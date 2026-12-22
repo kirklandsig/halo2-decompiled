@@ -3525,6 +3525,19 @@ struct s_unit_event
 // request selected before checking state 29. All three 29s keep ESI but invert the low-bit branch.
 // Selecting the all-unit call first in these forms 134 (zero pushes placed after the mode block). NOT kept at 28
 // or 29 because the region, pool and notification pointers and separate result flag require a byte match.
+// M3 lane 16 r296 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860, 0xdaa50, 0xd6800 and
+// 0xdb110, all MATCH each run; aligned rows unpaired raw/registers masked), all on the match-only 28 form (19/5), NOT
+// kept. One to eight, twelve, sixteen, twenty and twenty-four unused locals at the top 28 each (diagnostic, same
+// code): the operand order of the two notification lookups does not follow the count of locals. The destroy block
+// without the 0x10001 guard: the 0x10000 arm first 29 (21/7), a switch on the low bit with case 0 first 289 (1884 B,
+// 32/16), with case 1 first 268 (31/14), the three outcomes assigned in one chain 282 (1884 B, 42/25), the state
+// compare held in a bool declared ahead of the arms 113 (23/9: the arms in retail's order, but `sete` for the compare
+// and no 1 in ESI), survival held and cleared in the second arm 293 (21/7). With the guard and the 0x10000 test
+// repeated inside it 283 (1884 B, 26/12): the arms and the 1 in ESI are then retail's; what is left is the guard's own
+// `test eax, 0x10001; je`, the state pointer in EAX (retail EDX) with the scratch registers that follow it, and the
+// two notification operands. With both bits held in bools for the guard 453 (1884 B, +0xc). Reading (a guess from
+// these forms, not traced): the arms may have to weigh less than the vehicle block for the 1 to stay in ESI up to the
+// state compare, which retail gets with no test of its own. Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -5069,6 +5082,11 @@ enum
 // scores `311` (`1889 B`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 2 trials), combining
 // `tag`/`const` definition + `c_type_47f957` `unknownce` + `silent`, and combining `if/else` `max_body` + named
 // `event` with nested victim test both tie `229` (`1881 B`). Body unchanged at 309.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 309 at 1885 B, +0x21): on the body itself,
+// the two hit bits or'ed in one at a time 309, `reported` declared ahead of the count 309, the top flag bit tested as
+// `(data->flags & 0x80) == 0` 309, the next object's falloff as `damage *=` on the accumulator's own value 309 (all
+// the same length and first difference); the model tag looked up at its use with no pointer local 384 (1887 B).
+// Repeats: `friendly` or the children flags renamed and the report at function scope 309 each. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

@@ -716,6 +716,20 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // of the call 487, first flags reversed 4, tag getter after the flags 8. Const reference to the mode or the
 // obstacle pointer, six forms, and one read of a parameter through its address, seven of eight forms, 8 each; the
 // eighth, the movement parameter, 23.
+// M3 lane 13 r260 (reduced-image screens with 0x29c860 and 0x29cb10 MATCH; control 115). On the 2 form (NOT kept,
+// see above: statement order, swapped arms and one-use names). The path settings and the avoidance record each
+// declared in its own block, no shared storage 8 (+0x18f), both in one block 8; separate blocks with the resulting speed kept
+// in one variable from the call to the store 2, the cleanest 2 form so far. On the 2 form: the rotation helper
+// normalising its own result 2, with separate records 8; the flattening of both headings written out ahead of
+// normalize3d 8; the speed clamp from 0.0f minus the limit 2, as a ternary 2, with separate records 8; the rate
+// limit as one expression 22, as a ternary 22, as a ternary then added in place 2, with separate records 28, with
+// the clamp 22; one speed variable 2, also with `+=` 2, with the rate limit and the clamp 22; the drag limits set in
+// each arm 4. On separate records with one speed variable: the turn bit set with `|=` 2, cleared through a local 8,
+// cleared with a plain assignment 2, either or both through bit-fields 2 each; the component clamp as a ternary 2,
+// set in place 106 (2807 B); the planar rotation reading members directly 8, its left vector from the pointer 2, a
+// full left vector 8; the path entry as an indexed array 10, the +0x290 vector through one pointer 8, both 10;
+// 0x2c0d60's first parameter moved to ninth 2 (0x2c0d60 itself 702 -> 738). Reading: the two reloads flip if one
+// more value number is free, or one fewer split value is made, before the mode is split. Body unchanged at 115.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
