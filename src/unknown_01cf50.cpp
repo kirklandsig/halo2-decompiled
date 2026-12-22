@@ -5894,6 +5894,145 @@ real g_5259b4 = g_43f17c;
 #if !GAME_BUILD
 dword g_4b8430;
 #endif
+struct s_4e260_vertex
+{
+    dword packed;
+    dword coordinates;
+    dword color;
+    dword light;
+    dword direction;
+    real distance;
+};
+
+struct s_4e260_geometry
+{
+    long count;
+    s_4e260_vertex const *vertices;
+    byte unknown08[0x58 - 8];
+    s_stream_description stream;
+};
+
+typedef char assert_4e260_stream[(offsetof(s_4e260_geometry, stream) == 0x58) ? 1 : -1];
+
+struct s_4e260_page
+{
+    s_geometry_block_info block;
+    long count;
+    s_4e260_geometry const *geometry;
+};
+
+struct s_4e260_placement
+{
+    signed char model;
+    byte unknown01[5];
+    short page;
+    short first;
+    short count;
+    byte unknown0c[12];
+};
+
+struct s_4e260_table
+{
+    byte unknown00[0x10];
+    long page_count;
+    s_4e260_page *pages;
+    long placement_count;
+    s_4e260_placement const *placements;
+};
+
+typedef char assert_4e260_vertex[(sizeof(s_4e260_vertex) == 24) ? 1 : -1];
+typedef char assert_4e260_page[(sizeof(s_4e260_page) == 0x2c) ? 1 : -1];
+typedef char assert_4e260_placement[(sizeof(s_4e260_placement) == 24) ? 1 : -1];
+
+struct s_4e260_draw
+{
+    dword unknown00;
+    word first;
+    word count;
+};
+
+struct s_4e260_setting
+{
+    byte unknown00[8];
+    byte flags;
+    byte unknown09;
+    byte variant;
+    byte unknown0b;
+    real_bounds size;
+    byte unknown14[0x14];
+};
+
+struct s_4e260_group
+{
+    byte unknown00[0xc];
+    long count;
+    s_4e260_setting const *settings;
+};
+
+struct s_4e260_mesh
+{
+    byte unknown00[8];
+    real fade_start;
+    real fade_scale;
+    long group_count;
+    s_4e260_group const *groups;
+    long draw_count;
+    s_4e260_draw const *draws;
+    byte unknown20[8];
+    long index_count;
+    word const *indices;
+    long stream_count;
+    s_stream_description const *streams;
+    s_geometry_block_info block;
+};
+
+typedef char assert_4e260_draw[(sizeof(s_4e260_draw) == 8) ? 1 : -1];
+typedef char assert_4e260_setting[(sizeof(s_4e260_setting) == 40) ? 1 : -1];
+typedef char assert_4e260_group[(sizeof(s_4e260_group) == 20) ? 1 : -1];
+typedef char assert_4e260_mesh[(sizeof(s_4e260_mesh) == 0x5c) ? 1 : -1];
+
+struct s_4e260_lookup
+{
+    s_tag_reference const *entry;
+    s_4e260_mesh *definition;
+};
+
+struct s_4e260_structure
+{
+    s_match_globals base;
+    long table_count;
+    s_4e260_table const *tables;
+};
+
+struct s_4e260_palette
+{
+    s_palette_source_globals base;
+    byte unknown218[0x378 - 0x218];
+    long reference_count;
+    s_tag_reference const *references;
+};
+
+typedef char assert_4e260_tables[(offsetof(s_4e260_structure, tables) == 0x238) ? 1 : -1];
+typedef char assert_4e260_references[(offsetof(s_4e260_palette, references) == 0x37c) ? 1 : -1];
+
+struct s_4e260_pass
+{
+    byte unknown00[0x100];
+    long program;
+};
+
+struct s_4e260_material
+{
+    byte unknown00[4];
+    byte variant;
+    byte unknown05[3];
+    word format;
+    byte unknown0a[6];
+    s_4e260_pass const *pass;
+};
+
+typedef char assert_4e260_pass[(offsetof(s_4e260_material, pass) == 0x10) ? 1 : -1];
+
 // MiniMax I (11-16): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads still comes in the other order; the plain forms that keep the entry's address are the match-only ones already rejected (a reference to the entry scores 2).
 // MiniMax S (11-15): no new form, no lower score (127).
 // MiniMax I (11-14): no new form, no lower score (127): the reference entry form reaches 2 with the split index test and 4 with the combined one, but both keep the one-use reference, which the rules keep only on a byte match; the row 12 products written into named locals give 13 (they change the product order), the same products hoisted above the row 11 call give 210 (the frame grows), a reference to the whole reference table gives 487, hoisting the loop's part count gives 435, and the split index test on its own gives 125; the order of the [esp+0xd8] and [esp+0x54] reloads after the grow call survives every form tried.
@@ -6300,58 +6439,60 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
     function_0222d0(D3DRS_TWOSIDEDLIGHTING, 1);
     function_1bd50(0);
     s_octree_output *node = &g_4c5700[handle & 0xff];
-    byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
-    byte *references = *(byte **)((byte *)g_4e0350 + 0x37c);
-    byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
-    long model = *(long *)(references + (signed char)record[0] * 8 + 4);
-    byte *definition = g_4e3b44[model & 0xffff].bytes;
-    byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    word const *indices = *(word **)(definition + 0x2c);
-    if (function_12de70((s_geometry_block_info *)block, 3)
-        && function_12de70((s_geometry_block_info *)(definition + 0x38), 3))
+    s_4e260_table const *table = ((s_4e260_structure const *)g_4e0348)->tables;
+    s_tag_reference const *references = ((s_4e260_palette const *)g_4e0350)->references;
+    s_4e260_placement const *record = table->placements + ((handle >> 8) & 0x3fffff);
+    s_4e260_lookup model;
+    model.entry = references + record->model;
+    model.definition = TAG_GET(s_4e260_mesh, model.entry->tag_index);
+    s_4e260_page *page = table->pages + record->page;
+    word const *indices = model.definition->indices;
+    if (function_12de70(&page->block, 3)
+        && function_12de70(&model.definition->block, 3))
     {
-        real local_0 = *(real *)(definition + 8);
-        real local_1 = *(real *)(definition + 0xc);
+        real fade_start = model.definition->fade_start;
+        real fade_scale = model.definition->fade_scale;
         real constants[4] = {g_52598c[handle >> 30], g_525998[handle >> 30], 0.0f, 1.0f};
         D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
         point3f center;
         center.x = node->center.x - 4.0f;
         center.y = node->center.y - 4.0f;
         center.z = node->center.z - 4.0f;
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(material + 0x10) + 0x100), 1);
-        byte *stream = *(byte **)(definition + 0x34);
-        function_1c620((s_shader_cache *)g_51f0f0, *(long *)(stream + 0x10),
-            stream[1], *(long *)(stream + 8), g_43f408[stream[0]]);
+        s_4e260_material const *binding = (s_4e260_material const *)material;
+        function_1c590((s_shader_cache *)g_51f0f0, binding->pass->program, 1);
+        s_stream_description const *stream = model.definition->streams;
+        function_1c620((s_shader_cache *)g_51f0f0, stream->buffer,
+            stream->stride, stream->offset, g_43f408[stream->format]);
         function_1c710(g_51f0f0);
         function_1cdd0(0, 0);
-        function_1bbf0(tag, first, second, third, material[4], 10000.0f);
-        for (long part = 0; part < *(short *)(record + 0xa); ++part)
+        function_1bbf0(tag, first, second, third, binding->variant, 10000.0f);
+        for (long part = 0; part < record->count; ++part)
         {
-            long index = *(short *)(record + 8) + part;
-            byte *geometry = *(byte **)(block + 0x28);
-            if (index < 0 || index >= *(long *)geometry) continue;
-            byte *vertex = *(byte **)(geometry + 4) + index * 24;
-            dword packed = *(dword *)vertex;
-            byte *group = *(byte **)(definition + 0x14) + (packed & 7) * 20;
-            byte *settings = *(byte **)(group + 0x10) + ((packed >> 3) & 0x3f) * 40;
-            long variant = settings[0xa];
-            if (variant >= *(long *)(definition + 0x18)) continue;
-            byte *draw = *(byte **)(definition + 0x1c) + variant * 8;
-            if (*(word *)(draw + 6) <= 0) continue;
+            long index = record->first + part;
+            if (index < 0) continue;
+            s_4e260_geometry const *geometry = page->geometry;
+            if (index >= geometry->count) continue;
+            s_4e260_vertex const *vertex = geometry->vertices + index;
+            dword packed = vertex->packed;
+            s_4e260_group const *group = model.definition->groups + (packed & 7);
+            s_4e260_setting const *settings = group->settings + ((packed >> 3) & 0x3f);
+            byte variant = settings->variant;
+            if (variant >= model.definition->draw_count) continue;
+            s_4e260_draw const *draw = model.definition->draws + variant;
+            if (draw->count <= 0) continue;
             vector3f decoded_vector;
-            vector3f packed_vector = *function_4dd70(&decoded_vector, *(dword *)(vertex + 0x10));
-            dword coordinates = *(dword *)(vertex + 4);
+            vector3f packed_vector = *function_4dd70(&decoded_vector, vertex->direction);
             point3f decoded_position;
-            point3f position = *function_3f220(coordinates & 0x3ff, (coordinates >> 10) & 0x3ff, coordinates >> 20, &decoded_position);
+            point3f position = *function_3f220(vertex->coordinates & 0x3ff, (vertex->coordinates >> 10) & 0x3ff, vertex->coordinates >> 20, &decoded_position);
             real fraction = ((packed >> 16) & 0xf) * (1.0f / 15.0f);
-            real alpha = (*(real *)(vertex + 0x14) - local_0) * local_1;
+            real alpha = (vertex->distance - fade_start) * fade_scale;
             color3f light, color;
-            function_4ca00((s_4ca40_colors *)settings, vertex, &light, &color);
+            function_4ca00((s_4ca40_colors const *)settings, (byte const *)vertex, &light, &color);
             light.red *= color.red; light.green *= color.green; light.blue *= color.blue;
             position.x += center.x; position.y += center.y; position.z += center.z;
-            real size = (1.0f - fraction) * *(real *)(settings + 0xc) + fraction * *(real *)(settings + 0x10);
+            real size = (1.0f - fraction) * settings->size.lo + fraction * settings->size.hi;
             transform4x3f basis;
-            if (settings[8] & 1)
+            if (settings->flags & 1)
             {
                 real sine = (real)sin(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
                 real cosine = (real)cos(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
@@ -6379,8 +6520,8 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
             D3DDevice::SetVertexData4f(13, basis.forward.j * size, basis.left.j * size, basis.up.j * size, basis.position.y);
             D3DDevice::SetVertexData4f(14, basis.forward.k * size, basis.left.k * size, basis.up.k * size, basis.position.z);
             D3DDevice::SetVertexData4f(15, light.red, light.green, light.blue, 1.0f);
-            word count = *(word *)(draw + 6);
-            word first_index = *(word *)(draw + 4);
+            word count = draw->count;
+            word first_index = draw->first;
             function_1cf50();
             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, count, indices + first_index);
         }
