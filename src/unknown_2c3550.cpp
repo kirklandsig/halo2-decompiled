@@ -1851,6 +1851,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // (`2999 B`); outer `(entry->flags & 0x3f8)` guard on trace type chain 663 (`2986 B`); hoisting `search->result` ahead
 // of retry loop 703 (`2961 B`); countdown retry loop 715 (`2993 B`); exclusive `if`/`else if`/`else` actor flags 776
 // (`2986 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GB r194 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0 caveats on
+// 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): negated retry group/flag branch,
+// nested trace obstacle bounds test, and nested outer trace guard tie 625 (`2986/2986 B`, identical code); `radius >=
+// 0.2f`, `while (node_index > 0)` with `s_avoidance_node const *`, and `!= 0` retry count tests tie 625 (`2986/2986 B`,
+// branch-only diffs); ternary `maximum_height` after the actor lookup 626 (`2986 B`); failure scan testing `flag` ahead
+// of `flags & 2` 630 (`2986 B`); pointer-walk failure scan 638 (`2976 B`), retry loop 702 (`2986 B`), and ignored-group
+// loop 712 (`2986 B`); existing `copy_vector` across `previous_direction`, `world_start` fallback and `previous_point`
+// 727 (`2986 B`); `long` loop counters in both transform loops 756 (`2945 B, +0x1, fr=0x1f8c`); separate post-actor
+// `maximum_height` test 764 (`2986 B`). Still BLOCKED-BY 0x2c0d60 (702). Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
