@@ -3789,6 +3789,28 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // byte 50 (245 bytes, still saves EBP for the bound). Accumulate validity 99 or rejection 60 (compares in
 // memory but sets and tests two Booleans). Short validity 100, long rejection 99. NOT kept because the
 // second object lookup and different flag clears need a match.
+// M3 lane GB r196 (26 untried compiled fast trials + 1 repro across 2 batches with all 8 matched peers 0x1d5120,
+// 0x1c3770, 0xe0d70, 0xe0e00, 0xe1a80, 0xdd0d0, 0xb67a0 and 0x1d43d0 MATCH every run, 0 caveats on 0xe0c70; control
+// 63 at 245/245 B, +0x1a; body unchanged): on `HEAD` (where `0x1d5120` already takes `(..., rate, value, result)`),
+// the 52 base (`havok_component_main_rigid_body_index_get`, `biped_tick_length()`, second `BIPED_GET` count lookup,
+// `word_flags_set` clear 1, `bit_vector_set`) reproduces purely in `src/bipeds.cpp` at 52 (`249/245 B, +0x38`, NOT
+// kept: second lookup and mixed flag clears are match-only). On that 52 base: `0xa6810`-style `bool valid = true;
+// valid = valid && ...` and inner `bool ok = wide < size` ternary 49 each (`245 B, +0x38`, frees `EDX` for size by
+// reusing `EAX`), while seeding `valid` from `havok_component_index != NONE` or `unknown3aa != 0` (with or without an
+// index local) gives 64 (`246 B, +0x21`); inner `bool ok` `if/else`, `size > index`, `s_havok_array60 const *` bound,
+// both-short ternary (inline or through a file-local inline short ternary helper), `word_flags_set` bit 14 then 13 at
+// clear 1, `word_flags_set` at clears 1 and 3, `(char)settled` with byte-pointer shape address, and single-exit `goto`
+// sharing the final clear all tie 52 (`249 B, +0x38`, `EBP` borrowed); keeping a widened `long` live into `0x1d5120`
+// alongside the short `NONE` check hits 18 (`245 B, +0x38`, `EBP` still borrowed); `word_flags_set` at clear 2 only 53
+// (`249 B`, avoids `0x9fff` hoist but swaps clear 1 ahead of the count store); `word_flags_set` at clears 1 and 2 or
+// through a three-site file-local inline flag-clearing helper 110 each (`276 B, +0x0`, hoists `0xbfff` into `EDI`); a
+// three-site file-local inline mask helper, a two-bit union bitfield at all 3 clears, and separate `~0x2000`/`~0x4000`
+// masks at all 3 clears 59 each (`254 B`, hoist `0x9fff`); a 32-bit mask at all 3 clears 109 (`279 B`, not narrowed).
+// On clean `HEAD` (no second lookup): `word_flags_set` clear 2 + `biped_tick_length()` + `bit_vector_set` 78 (`231 B`),
+// + `havok_component_main_rigid_body_index_get` 56 (`245 B, +0x1a`, folds `cmp` into memory because all 7 registers
+// are live, NOT kept: -7 under keep bar and mixed clear 2); two-bit union bitfield + getter + `biped_tick_length()` +
+// `bit_vector_set` 63 (`250 B`); `0xa6810`-style `valid` update + `biped_tick_length()` + `bit_vector_set` 75 (`251 B`).
+// Body unchanged at 63.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {

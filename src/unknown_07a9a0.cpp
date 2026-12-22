@@ -3031,6 +3031,26 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `adding_group` in `if` + `{ result = false; return result; }` 887 (`2748 B, fr=0xb0`); calling existing matched
 // `session_summary_get_player_value` (`0x63220`) alone 972 (`2648 B, fr=0xc4`, stays out of line), with `long
 // histogram[16]` 972 (`2648 B, fr=0xa4`), combined 1085 (`2536 B, fr=0xa8`). Body unchanged at 791.
+// M3 lane GB r196 (22 untried compiled fast trials across 2 batches on the 791 base with all 18 matched peers
+// 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 791
+// at 2808/2828 B, +0x2, fr=0xd0, ret 4; body unchanged): a two-check opening `result` merge (`!summary ||
+// summary->player_count > capacity` setting `result = false`, then checking `!result || !variant || ...`) hits the
+// exact inliner boundary where `0x193300` expands and `0x1932c0` stays a call: paired with existing
+// `session_summary_get_player_value` (`0x63220`) it keeps `ret 4` and all 18 peers `MATCH` at 840 (`2796 B, fr=0xc4,
+// c=5, jt=9`), + `function_1934b0` in `add_mask` 929 (`2696 B, c=6, exact jt=7`), + result-first `ratings_party_spread`
+// 932 (`2692 B`), + scoped `machine_ids` & `memset` `long histogram[16]` 942 (`2692 B, fr=0xa4`), + outer `if (!result)
+// return result;` after the type-5 scan 928 (`2700 B, c=6, jt=7`); a one-check `!summary` merge ties 791 (`2808 B`,
+// same code). On the hand-written player loop, the two-check merge (via `result`, a bool local, or `!summary` early
+// return + mid merge) expands `0x193300` while keeping `0x1932c0` called but flips `session` to `ret 8` (breaking
+// `0x6d4c0` 242 and `0x73530` 8): alone 1039 (`2984 B, jt=9`), + `function_1934b0` (with `return false` or `{ result =
+// false; return result; }`) 904 (`2884 B, exact jt=7`), + result-first spread 881 (`2868 B`), + scoped `long histogram`
+// 853 (`2836 B, fr=0xb0, jt=7`), + loop `function_192e60` 945 (`2908 B, jt=9`) / 874 (`2788 B, fr=0xb0, jt=7`);
+// two-check no-early-return + `0x63220` + `1934b0` + scoped `long histogram` expands both `0x193300` and `0x63220`
+// (while `0x1932c0` stays a call) at 1012 (`2976 B, exact fr=0xb4, +0x7, ret 8`); three-check `else if` expands both
+// `0x193300` and `0x1932c0` (`1067` at `3004 B`, with `0x63220` `818` at `2828 B`, `jt=10, ret 8`). Clean `ret 4`
+// trials on `791`: positive-first group average and `0x1932c0` tested before `0x193300` tie 791 (`2808 B`),
+// `variant->type == 3 ? 1 : ...` minimum 862 (`2792 B`), `max_imbalance` local 889 (`2756 B`). Body unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
