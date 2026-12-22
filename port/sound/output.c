@@ -125,11 +125,12 @@ static unsigned channel_setting(void)
     return 2;
 }
 
-/* No host answered in time. One that answers later, with nobody waiting,
-   must not change the channels of a device that is running by then. (The
-   outputs' thread may still be in that call while the next device is made,
-   so what both use is read and written whole; what it then gets does not
-   matter, it plays nothing any more.) */
+/* No host answered in time. One that answers later must not change the
+   channels of the device that is running by then: the game has asked for
+   them and brings its frames in them, and the queue has the host opened
+   again with them before it plays (host_output.c). (The outputs' thread may
+   still be in that call while the next device is made, so what both use is
+   read and written whole.) */
 static int unanswered;
 
 unsigned sound_output_channels(void)
@@ -172,26 +173,31 @@ void sound_output_open(void)
 
 /* The host outputs, in the order auto tries them, each with its question
    to the host about its speakers and the line an explicit choice prints
-   when its output cannot open. On ELF hosts each output's file may be left
+   when its library cannot be used. On ELF hosts each output's file may be left
    out of a build; its entry is then skipped. */
 struct output_entry {
     const char *name;
-    const struct sound_sink *(*open)(void);
+    const struct sound_host *host;
+    int (*open)(void);
     unsigned (*speakers)(void);
     const char *unavailable;
 };
 #ifdef _WIN32
 static const struct output_entry outputs[] = {
-    {"windows", sound_windows_open, sound_windows_speakers, "sound: Windows wave output unavailable, using silence\n"},
+    {"windows", &sound_windows_host, sound_windows_open, sound_windows_speakers,
+     "sound: Windows wave output unavailable, using silence\n"},
 };
 #else
-extern const struct sound_sink *sound_pulse_open(void) __attribute__((weak));
-extern const struct sound_sink *sound_alsa_open(void) __attribute__((weak));
+extern const struct sound_host sound_pulse_host __attribute__((weak));
+extern const struct sound_host sound_alsa_host __attribute__((weak));
+extern int sound_pulse_open(void) __attribute__((weak));
+extern int sound_alsa_open(void) __attribute__((weak));
 extern unsigned sound_pulse_speakers(void) __attribute__((weak));
 extern unsigned sound_alsa_speakers(void) __attribute__((weak));
 static const struct output_entry outputs[] = {
-    {"pulse", sound_pulse_open, sound_pulse_speakers, "sound: PulseAudio unavailable, using silence\n"},
-    {"alsa", sound_alsa_open, sound_alsa_speakers, "sound: ALSA unavailable, using silence\n"},
+    {"pulse", &sound_pulse_host, sound_pulse_open, sound_pulse_speakers,
+     "sound: PulseAudio unavailable, using silence\n"},
+    {"alsa", &sound_alsa_host, sound_alsa_open, sound_alsa_speakers, "sound: ALSA unavailable, using silence\n"},
 };
 #endif
 
@@ -226,16 +232,34 @@ static void tell_choice(const char *choice)
     told = choice;
 }
 
+/* auto's look while it waits, on the queue's thread: the first output of
+   the table whose host opens takes the queue over, and is the one that is
+   looked for from then on, also when it is lost later. */
+static int open_any(void)
+{
+    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i)
+        if (outputs[i].open && outputs[i].open() > 0) {
+            sound_host_change(outputs[i].host, outputs[i].open);
+            return 1;
+        }
+    return 0;
+}
+
 /* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
-   table that opens, else silence. When the channel setting asks, each
-   output tried asks its host first and opens with what it answers; with
-   no output open the device has the pair. Made on the outputs' thread. */
-static const struct output_entry *tried; /* the last output tried: the one that opened, if any did */
+   table that opens. With none open, but a library here (no sound card or
+   no sound server yet, or another program has the device), the output
+   named, or for auto the first with a library, starts all the same and
+   waits for its host, auto for any of them; only without a library there
+   is silence for good. When the channel setting asks, each output tried
+   asks its host first and opens with what it answers; with no output open
+   the device has the pair. Made on the outputs' thread. */
+static const struct output_entry *tried; /* the last output tried: the one that opened or waits, if any does */
 static const struct sound_sink *opened;
 
 static void open_wanted(const char *wanted)
 {
     int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&setting, __ATOMIC_RELAXED);
+    const struct output_entry *waits = NULL;
     tried = NULL;
     opened = NULL;
     for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]) && !opened; ++i) {
@@ -246,18 +270,28 @@ static void open_wanted(const char *wanted)
             continue;
         if (ask)
             __atomic_store_n(&channels, host_channels(tried), __ATOMIC_RELAXED);
-        opened = tried->open();
+        int came = tried->open();
+        if (came > 0)
+            opened = sound_host_start_reopening(tried->host, tried->open);
+        else if (!came && !waits)
+            waits = tried;
         if (!opened && ask)
             __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
+    }
+    if (!opened && waits) {
+        tried = waits;
+        opened = sound_host_start_reopening(waits->host, automatic ? open_any : waits->open);
     }
 }
 
 const struct sound_sink *sound_host_open(const char *name)
 {
-    if (!sound_host_call(open_wanted, name)) {
+    const struct sound_sink *later;
+    if (!sound_host_call(open_wanted, name, setting ? setting : 2, &later)) {
         __atomic_store_n(&unanswered, 1, __ATOMIC_RELAXED);
-        fputs("sound: no answer from the sound host, using silence\n", stderr);
-        return NULL;
+        fputs(later ? "sound: no answer from the sound host yet, silence until it opens\n"
+                    : "sound: no answer from the sound host, using silence\n", stderr);
+        return later;
     }
     int automatic = !strcmp(name, "auto");
     if (automatic)

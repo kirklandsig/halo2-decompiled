@@ -28,6 +28,7 @@
 #ifndef PORT_WINDOW_BACKEND_H
 #define PORT_WINDOW_BACKEND_H
 
+#include <stdint.h>
 #include <stddef.h>
 
 #include "window.h" /* the events' parts and the messages' kinds */
@@ -115,8 +116,12 @@ extern const struct port_window_backend port_window_system_backend;
    metrics, the system's parameters), or the call that sets the window's
    title (round 342), by its name in the system's library, handed to a
    stand-in of the test's from now on and at a later opening; NULL gives
-   the system's own back. 1 when the name is one of the six */
+   the system's own back. 1 when the name is one of the table's
+   (window_system.c, port_system_display_calls: also the calls through
+   which a real PC does what Wine does not) */
 int port_window_system_stand_in(const char *name, void *call);
+/* a stand-in that says the system has no such call (the optional ones) */
+#define PORT_WINDOW_SYSTEM_LACKS ((void *)(uintptr_t)1)
 /* for tests of the system's backend: how many times the window asked
    again for a size the system cut while the display read no size */
 unsigned long port_window_system_asked_again(void);
@@ -213,6 +218,24 @@ void port_window_on_part(int part, double seconds);
    answer's) and times the gamepad state and the title itself */
 void port_window_on_event_part(int part, double seconds);
 void port_window_on_message(int kind);
+
+/* a window with a thread of its own (round 302 of the runtime's lane:
+   window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
+   bar"). Its backend says so once it is open (port_window_on_thread) and
+   then makes the calls above from that thread, at any moment: window.c
+   takes them under its lock, and its pump takes nothing.
+   port_window_on_thread_message: a message that thread took, its kind and
+   the seconds its handling took. port_window_on_switch: the full-screen
+   switch the last keys asked for, made now by the calling thread (it is
+   made at the next frame's events otherwise).
+   port_window_on_loop: the system's own loop begins (1) or ends (0): the
+   window held by its title bar or a border, or its menu open; told with
+   or without a thread of the window's own. Every key and button is let go,
+   as at the focus's loss, since the loop may take their releases */
+void port_window_on_thread(void);
+void port_window_on_thread_message(int kind, double seconds);
+void port_window_on_switch(void);
+void port_window_on_loop(int begins);
 
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);

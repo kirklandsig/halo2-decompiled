@@ -25,19 +25,42 @@
    spell shows whether the output had its reserve with the device and was
    then held up longer than that, or kept too little). SOUND_STAND_IN_REFUSE=alsa,
    pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
-   every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
+   every write after the first N ("all": every write); SOUND_STAND_IN_HOLD=N:MS holds the
    write after the first N up for MS milliseconds before the device looks
    at it (the output's thread held up, as a busy machine does now and then,
-   at a known moment); SOUND_STAND_IN_STALL=WHAT:MS has one of the Linux
+   at a known moment); SOUND_STAND_IN_STALL=WHAT:MS has one of the
    libraries' calls take that much longer, as when a server does not answer:
-   the question about the speakers (ask), the device's opening (open) or
-   its last sound's wait (drain); more than one with commas between. A device that waits for room sleeps once until its
+   the device's opening (open), and from the Linux libraries the question
+   about the speakers (ask) or the last sound's wait (drain); more than one
+   with commas between. A device that waits for room sleeps once until its
    buffer has it, as a real device's write sleeps in the kernel, rather than
    looking every millisecond (a minute of steady stream then costs the output's
    thread about 100 wakes a second, not 750). The wave device's own thread,
    like a system library's, stays after the device is closed: it is started
    with the first device and runs this library's code until the process
    ends, waking when a block is due and at least every 10 ms.
+
+   The wave device can also do what a real one does when it is pulled out
+   (SOUND_STAND_IN_LOSE=N:MS:HOW): after N writes to the first device it is
+   gone, no device opens for MS milliseconds (the answer for no such
+   device), and then one does. HOW is "write" (the next write is refused as
+   a device with no driver is, and a reset gives the blocks back), "stuck"
+   (writes are taken but nothing plays any more; the reset, the unprepare
+   and the close all fail and the blocks stay with the device, which fills
+   their samples with a pattern and marks them done later, while the next
+   device plays: a program that had freed them or used them again shows it)
+   or "absent" (no device from the start, N not used). "taken"
+   (SOUND_STAND_IN_LOSE=0:MS:taken) is "absent" with the answer for a device
+   another program has, and "halfway" opens and then refuses to be held
+   still until MS has gone by. The kernel library's and the server's stand-ins
+   know "write" (the next write fails for good, as on a card pulled out or a
+   server that ended, and nothing opens for MS milliseconds), and the kernel
+   library's "shape", whose device opens again at once but refuses its format
+   until MS has gone by. These two outputs let their library go with the
+   device, and this file's memory with it, so the time until which there is
+   none is kept in SOUND_STAND_IN_LOST, a setting of 20 digits that is
+   written in its place. SOUND_STAND_IN_REFUSE=six refuses only a format of
+   more than two channels, as a device that has no more does.
 
    Each stand-in also answers the outputs' question about the host's
    speakers (the server's default sink, the kernel library device's
@@ -87,6 +110,7 @@ static double carry_us;
 static unsigned long paced_frames;
 static double paced_us;
 static unsigned long fail_after, writes, taken;
+static int fail_all;
 static uint64_t play_end; /* when everything taken will have played, in microseconds */
 static int started;
 /* A paused device (the wave calls') plays nothing and keeps its place:
@@ -154,6 +178,7 @@ static void setup(void)
     paced_frames = 0;
     paced_us = 0;
     fail_after = fail ? strtoul(fail, NULL, 10) : 0;
+    fail_all = fail && !strcmp(fail, "all");
     writes = taken = 0;
     play_end = 0;
     started = 0;
@@ -181,7 +206,6 @@ static void held_up(void)
     }
 }
 
-#ifndef STAND_IN_WAVE
 /* SOUND_STAND_IN_STALL: each call named there takes its time. */
 static void stall(const char *what)
 {
@@ -195,7 +219,6 @@ static void stall(const char *what)
         }
     }
 }
-#endif
 
 static int refused(const char *kind)
 {
@@ -243,7 +266,7 @@ static unsigned numbers(const char *text, unsigned *out)
 
 static int failing(void)
 {
-    return fail_after && ++writes > fail_after;
+    return fail_all || (fail_after && ++writes > fail_after);
 }
 
 static void finish(const char *what)
@@ -260,6 +283,83 @@ static void finish(const char *what)
     if (calls_file)
         fclose(calls_file);
     frames_file = calls_file = NULL;
+}
+
+/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
+   until when no device opens. */
+enum { lose_none, lose_write, lose_stuck, lose_absent };
+static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
+static unsigned long lose_after, lose_ms, lose_writes;
+static uint64_t gone_until;
+
+static char *lost_place(void)
+{
+    char *place = getenv("SOUND_STAND_IN_LOST");
+    return place && strlen(place) == 20 ? place : NULL;
+}
+
+/* until when the device is lost, as an earlier load of this library kept it;
+   0 for none (the Windows build's headers have no call for 64 bits) */
+static uint64_t lost_before(void)
+{
+    const char *place = lost_place();
+    uint64_t time = 0;
+    while (place && *place >= '0' && *place <= '9')
+        time = time * 10 + (uint64_t)(*place++ - '0');
+    return time;
+}
+
+static void lose_setting(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_LOSE");
+    char *end;
+    if (lose_read)
+        return;
+    lose_read = 1;
+    if (!setting || !*setting)
+        return;
+    lose_after = strtoul(setting, &end, 10);
+    lose_ms = *end == ':' ? strtoul(end + 1, &end, 10) : 0;
+    if (*end != ':')
+        return;
+    lose_taken = !strcmp(end + 1, "taken");
+    lose_halfway = !strcmp(end + 1, "halfway");
+    lose_shape = !strcmp(end + 1, "shape");
+    lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
+    if (lose_how == lose_absent) {
+        gone = 1;
+        gone_until = lost_before() ? lost_before() : now_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place()) /* (the Linux libraries are loaded again at each look) */
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+    } else if (lost_before()) {
+        gone = 1; /* lost before this library was loaded again */
+        gone_until = lost_before();
+    }
+}
+
+/* One write to the device; 1 when it is gone by now. */
+static int lost_now(void)
+{
+    if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
+        char line[64];
+        gone = 1;
+        stuck = lose_how == lose_stuck;
+        gone_until = now_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place())
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+        snprintf(line, sizeof(line), "gone %lu", taken);
+        note(line);
+    }
+    return gone;
+}
+
+/* 1 while no device is there to open (a lost one's time has not passed). */
+static int still_gone(void)
+{
+    lose_setting();
+    if (gone && now_us() >= gone_until)
+        gone = stuck = 0;
+    return gone;
 }
 
 /* The frames the device holds that have not played yet. */
@@ -386,9 +486,9 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
     stall("open");
-    if (refused("alsa")) {
+    if (refused("alsa") || (still_gone() && !lose_shape)) {
         finish("refused");
-        return -EBUSY;
+        return gone ? -ENODEV : -EBUSY;
     }
     stream.dry = 0;
     buffer_frames = rate / 2;
@@ -415,7 +515,7 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
     frame_bytes = 2 * (channels ? channels : 2);
     opened_channels = channels;
     buffer_frames = latency / 1000 * (rate / 1000);
-    return 0;
+    return still_gone() ? -ENODEV : 0;
 }
 
 int snd_pcm_hw_params_malloc(struct stand_in_shape **shape)
@@ -511,6 +611,8 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
         return -EPIPE;
     if (failing())
         return -EIO;
+    if (lost_now())
+        return -ENODEV;
     if (ran_dry("underrun")) {
         s->dry = 1;
         return -EPIPE;
@@ -595,7 +697,7 @@ struct stand_in_connection *pa_simple_new(const char *server, const char *name, 
     if (error)
         *error = 0;
     stall("open");
-    if (refused("pulse")) {
+    if (refused("pulse") || still_gone()) {
         finish("refused");
         return NULL;
     }
@@ -609,7 +711,7 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
     (void)c;
     (void)error;
     held_up();
-    if (failing())
+    if (failing() || lost_now())
         return -1;
     ran_dry("dry");
     take(data, (unsigned)(bytes / frame_bytes), buffer_frames);
@@ -803,6 +905,12 @@ static pthread_t player;
 static int player_started;
 static int token;
 
+/* the wave calls' answers, and the blocks a stuck device kept */
+enum { answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
+static struct stand_in_block *kept[64], kept_as[64];
+static unsigned kept_count;
+static uint64_t kept_until;
+
 /* A wait on the device's lock until a time on the monotonic clock, or at
    most 10 ms; a write cuts it short. */
 static void wait_until(uint64_t when)
@@ -831,7 +939,17 @@ static void *play(void *unused)
     pthread_mutex_lock(&lock);
     for (;;) {
         uint64_t now = now_us();
-        while (running && held_count && !paused && now >= due[0]) {
+        if (kept_count && now >= kept_until) {
+            /* the stuck device's own late end: its blocks written to */
+            for (unsigned i = 0; i < kept_count; ++i) {
+                if (memcmp(kept[i], &kept_as[i], sizeof(kept_as[i])))
+                    note("kept block changed");
+                memset(kept[i]->samples, 0x5a, kept[i]->size);
+                kept[i]->state = (kept[i]->state & ~(uint32_t)block_held) | block_done;
+            }
+            kept_count = 0;
+        }
+        while (running && !stuck && held_count && !paused && now >= due[0]) {
             if (now - due[0] >= 20000) {
                 char line[64];
                 snprintf(line, sizeof(line), "late %lu %lu", (unsigned long)(now - due[0]), taken);
@@ -868,9 +986,22 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
                  more[13], more[14], more[15], more[16], more[17], more[18], more[19], more[20], more[21]);
         note(line);
     }
+    stall("open");
     if (refused("wave")) {
         finish("refused");
         return 1;
+    }
+    if (refused("six") && shape->channels > 2) {
+        finish("refused");
+        return answer_bad_format;
+    }
+    lose_setting();
+    if (gone && !lose_halfway) {
+        if (still_gone()) {
+            finish("refused");
+            return lose_taken ? answer_allocated : answer_no_device;
+        }
+        gone = stuck = 0;
     }
     if (!player_started && !pthread_create(&player, NULL, play, NULL)) {
         pthread_detach(player);
@@ -919,7 +1050,19 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     held_up();
     if (failing())
         return 1;
+    if (lost_now() && !stuck)
+        return answer_no_driver;
     pthread_mutex_lock(&lock);
+    for (unsigned i = 0; i < kept_count; ++i)
+        if (block == kept[i])
+            note("kept block given again");
+    if (stuck) {
+        /* taken, and never played */
+        block->state = (block->state & ~(uint32_t)block_done) | block_held;
+        held[held_count++] = block;
+        pthread_mutex_unlock(&lock);
+        return 0;
+    }
     ran_dry("dry");
     block->state = (block->state & ~(uint32_t)block_done) | block_held;
     take(NULL, block->size / frame_bytes, 0);
@@ -937,6 +1080,10 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
 unsigned __stdcall stand_in_reset(void *device)
 {
     (void)device;
+    if (stuck) {
+        note("reset fails");
+        return answer_no_driver;
+    }
     pthread_mutex_lock(&lock);
     for (unsigned i = 0; i < held_count; ++i)
         held[i]->state = (held[i]->state & ~(uint32_t)block_held) | block_done;
@@ -952,6 +1099,13 @@ unsigned __stdcall stand_in_reset(void *device)
 unsigned __stdcall stand_in_pause(void *device)
 {
     (void)device;
+    if (lose_halfway && gone) {
+        if (now_us() < gone_until) {
+            note("pause fails");
+            return answer_no_driver;
+        }
+        gone = 0;
+    }
     pthread_mutex_lock(&lock);
     ran_dry("dry");
     if (!paused) {
@@ -985,6 +1139,21 @@ unsigned __stdcall stand_in_restart(void *device)
 unsigned __stdcall stand_in_close(void *device)
 {
     (void)device;
+    if (stuck && held_count) {
+        /* the blocks stay with the device: written to 1.1 s after the
+           next one can open, when it plays (the output asks every second) */
+        pthread_mutex_lock(&lock);
+        memcpy(kept, held, held_count * sizeof(held[0]));
+        kept_count = held_count;
+        for (unsigned i = 0; i < kept_count; ++i)
+            kept_as[i] = *kept[i];
+        kept_until = gone_until + 1100000;
+        held_count = 0;
+        running = 0;
+        pthread_mutex_unlock(&lock);
+        finish("close fails");
+        return answer_playing;
+    }
     /* the device's thread stays, and marks nothing more */
     pthread_mutex_lock(&lock);
     running = 0;

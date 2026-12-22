@@ -158,6 +158,18 @@ static int port_is_frame_buffer(struct port_resource const *r)
 	return r && (r == port_graphics.back_buffer || r == port_graphics.front_buffer || r == port_graphics.depth_buffer);
 }
 
+/* lane 7's round 348: whether a texture stage still has the header set (a
+   texture, or a palette) */
+static int port_is_set(void const *header)
+{
+	int stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if ((void const *)port_graphics.textures[stage] == header ||
+			(void const *)port_graphics.palettes[stage] == header)
+			return 1;
+	return 0;
+}
+
 /* D3DResource_Release(resource): the game releases what it created
    (function_014a60: the four render textures and their level surfaces, a
    surface before its texture; function_01d2a0; function_1359d0's
@@ -166,7 +178,13 @@ static int port_is_frame_buffer(struct port_resource const *r)
    g_509444); it never
    reads the result. One reference less; a resource the device created
    goes away with its last (a level's surface releases its texture); a
-   header the game built itself only loses the reference. */
+   header the game built itself only loses the reference. Lane 7's round
+   348: a texture or a palette a stage still has set goes only when the
+   stage is given another (port_resource_unset below), as the console's
+   device keeps what is set on it. The draws read the stage's header until
+   then; and the game sets a texture only where its address differs from
+   the last one's (function_1cf50), so a new texture must not get the
+   address of one still set. */
 PORT_GFX_EXPORT(D3DResource_Release, "_D3DResource_Release@4");
 void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 {
@@ -180,11 +198,22 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	if (count > 1)
 		return;
 	r = port_resource_lookup(resource);
-	if (!r || port_is_frame_buffer(r))
+	if (!r || port_is_frame_buffer(r) || port_is_set(resource))
 		return;
 	if (r->parent)
 		port_D3DResource_Release((struct D3DResource *)r->parent);
 	port_resource_free(r);
+}
+
+/* lane 7's round 348: a stage was given another texture or palette
+   (graphics_state.c, which declares this itself): the one it had goes now
+   where the game has released its last reference and no stage has it */
+void port_resource_unset(void *header);
+void port_resource_unset(void *header)
+{
+	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
+	if (r && !(r->header.resource.Common & PORT_COMMON_REFCOUNT_MASK) && !port_is_frame_buffer(r) && !port_is_set(header))
+		port_resource_free(r);
 }
 
 /* round 362: HALO2_PORT_VULKAN_BUSY_OWN: unset or 1, a busy test of a
@@ -200,6 +229,77 @@ static int port_busy_own = -1;
    memory, or every test with the switch at 0), and busy tests of a
    header of type 0 that marked its first page alone (the switch at 2) */
 static unsigned long long port_busy_marks[5];
+
+/* round 370 (lane 2's proposal of its round 254): a lock, and a busy test
+   of the geometry cache's vertex memory, wait for that memory's queued
+   draws alone. They were what still waited for every queued draw on the
+   software path (the notes' line of waits by step: in 1,067 s of map C
+   368 locks and 230 busy tests found draws queued, 48.6 and 49.5 s of the
+   device's thread; the other steps together 0.9 s). The caller writes the
+   memory it named and no other, so the draws that neither read nor write
+   it may stay queued: DATA and BYTES are a lock's whole texture (every
+   face and level), or a vertex block's first page. A queued draw reads no
+   vertex memory at all (its triangles were made before it was queued), so
+   for a vertex block the page alone is asked about, as with
+   HALO2_PORT_VULKAN_BUSY_OWN=2.
+
+   HALO2_PORT_RESOURCE_WAITS: unset or 1, this; 0, every queued draw, as
+   before; check, this, and then every queued draw too, the memory read
+   before and after that second wait: a byte that changed was written by a
+   draw the first wait left out (counted and noted; a draw that reads the
+   memory late is what HALO2_PORT_RASTER_QUEUE=check finds). -1 not read
+   yet */
+static int port_resource_waits_mode = -1;
+/* waits for the memory alone, and with the check those compared and
+   those that differed */
+static unsigned long port_resource_waits[3];
+
+static unsigned long long port_resource_bytes_hash(BYTE const *at, size_t bytes)
+{
+	unsigned long long hash = 14695981039346656037ull;
+	size_t i;
+	DWORD word;
+	for (i = 0; i + 4 <= bytes; i += 4)
+	{
+		memcpy(&word, at + i, 4);
+		hash = (hash ^ word) * 1099511628211ull;
+	}
+	for (; i < bytes; i++)
+		hash = (hash ^ at[i]) * 1099511628211ull;
+	return hash;
+}
+
+static void port_resource_wait(int step, DWORD data, DWORD bytes)
+{
+	BYTE const *at;
+	unsigned long long before;
+	if (port_resource_waits_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_RESOURCE_WAITS");
+		port_resource_waits_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	if (!port_resource_waits_mode || !bytes || data < 0x61000u ||
+		(unsigned long long)data + bytes > PORT_VIDEO_PHYSICAL_END)
+	{
+		port_raster_wait(step);
+		return;
+	}
+	at = (BYTE const *)port_video_pointer(data);
+	port_resource_waits[0]++;
+	port_raster_wait_memory(at, bytes);
+	if (port_resource_waits_mode != 2)
+		return;
+	before = port_resource_bytes_hash(at, bytes);
+	port_raster_wait(PORT_STEP_CHECK);
+	port_resource_waits[1]++;
+	if (before != port_resource_bytes_hash(at, bytes) && !port_resource_waits[2]++)
+		port_graphics_note("graphics: a draw left queued by a wait for some memory alone wrote that memory");
+}
+
+void port_resource_wait_counts(unsigned long counts[3])
+{
+	memcpy(counts, port_resource_waits, sizeof(port_resource_waits));
+}
 
 /* round 362: what a busy test that answers not busy lets the game write.
    The game asks before it writes over or frees the tested resource's
@@ -253,8 +353,13 @@ static void port_busy_memory(struct D3DResource const *resource)
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
 		/* (lane 2's round 250: the wait is here now) finished with
-		   everything means every queued draw drawn */
-		port_raster_wait();
+		   everything means every queued draw drawn; round 370: but for
+		   the geometry cache's blocks on the software path alone
+		   (port_resource_wait) */
+		if (resource && type == 0 && !port_vulkan_on())
+			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~0xfffu, 0x1000);
+		else
+			port_raster_wait(resource && type == 0 ? PORT_STEP_BUSY_VERTEX : PORT_STEP_BUSY);
 		port_busy_marks[port_busy_own && resource && type == 0 ? 2 : 3]++;
 		port_memory_changes();
 		return;
@@ -297,7 +402,7 @@ PORT_GFX_EXPORT(D3DResource_BlockUntilNotBusy, "_D3DResource_BlockUntilNotBusy@4
 void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {
 	(void)resource;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BLOCK);
 	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
@@ -306,7 +411,7 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
 	(void)resource;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BLOCK);
 	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
@@ -320,8 +425,9 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 {
 	struct port_level l;
 	/* round 354: the game reads or writes the bits after a lock: every
-	   queued software draw is drawn first */
-	port_raster_wait();
+	   queued software draw is drawn first; round 370: every one that reads
+	   or writes the container's memory (port_resource_wait) */
+	port_resource_wait(PORT_STEP_LOCK, container ? container->Data : 0, container ? port_container_bytes(container) : 0);
 	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
@@ -394,7 +500,7 @@ void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT
 	struct port_level l;
 	(void)box;
 	(void)flags;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_LOCK);
 	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
@@ -418,7 +524,7 @@ D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 {
 	(void)flags;
 	/* round 354: a queued draw may still read the colours */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_PALETTE);
 	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!palette || !palette->Data)
 		return NULL;

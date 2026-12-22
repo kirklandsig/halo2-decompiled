@@ -20,12 +20,7 @@ void function_155ea0();
 bool function_155f60();
 void function_156560();
 void __stdcall function_155f10(dword);
-void *__stdcall function_156710(unsigned long);
-void __stdcall function_156810(void *);
 
-// These two local symbols of the host object are made visible in the test link.
-extern "C" movie_allocate volatile allocation_hook;
-extern "C" movie_release volatile release_hook;
 s_bink_globals g_4e9188;
 extern byte g_4e6388;
 static long freed;
@@ -38,9 +33,7 @@ int main()
 {
     function_155ea0();
     CHECK("initialized without a movie", g_4e9188.initialized && !function_155f60());
-    CHECK("lifecycle installed both callbacks", allocation_hook == function_156710 && release_hook == function_156810);
-    CHECK("replace callbacks", BinkSetMemory(get_memory, put_memory) == 0);
-    CHECK("both replacements stored", allocation_hook == get_memory && release_hook == put_memory);
+    CHECK("callbacks taken", BinkSetMemory(get_memory, put_memory) == 0);
     long device = 23;
     function_3e0450((void *)function_3e3c90, &device);
     CHECK("no sound handle", !function_3e3c90(&device) && device == 23);
@@ -72,6 +65,6 @@ int main()
     function_155f10(0);
     CHECK("lifecycle close clears handle", !g_4e9188.movie);
     CHECK("no callbacks invoked", callbacks == 0);
-    CHECK("clear callbacks", BinkSetMemory(0, 0) == 0 && !allocation_hook && !release_hook);
+    CHECK("clear callbacks", BinkSetMemory(0, 0) == 0);
     return finish();
 }

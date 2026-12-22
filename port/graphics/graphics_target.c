@@ -231,7 +231,7 @@ static void port_swizzled_compare(struct port_target const *swizzled, BYTE const
 	DWORD const *memory = (DWORD const *)swizzled->bits, *linear = (DWORD const *)rows;
 	DWORD x, y;
 	int different = 0;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	for (y = 0; y < swizzled->height && !different; y++)
 		for (x = 0; x < swizzled->width; x++)
 			if (linear[(size_t)y * swizzled->width + x] != memory[port_swizzle(x, y, swizzled->width, swizzled->height)])
@@ -251,10 +251,26 @@ static void port_swizzled_compare(struct port_target const *swizzled, BYTE const
    weak stand-ins that answered for port_raster_finish (round 354) and for
    lane 2's round 250 calls (round 364) are gone: graphics_raster.c
    defines all six on main */
-void port_raster_wait(void)
+/* round 370: STEP is the device's step that asks, for the notes */
+static struct port_step_counts port_step_counts;
+
+void port_raster_wait(int step)
 {
+	uint64_t began = step == PORT_STEP_BACKEND ? 0 : port_time_clock(), took;
 	port_target_counts.raster_waits++;
+	port_step_counts.waits[step]++;
 	port_raster_finish();
+	if (!began)
+		return;
+	took = port_time_clock() - began;
+	port_step_counts.ns[step] += took;
+	if (took >= 20000)
+		port_step_counts.longer[step]++;
+}
+
+void port_raster_wait_counts(struct port_step_counts *out)
+{
+	*out = port_step_counts;
 }
 
 /* round 357: the memory's epoch (graphics.h); it starts at 1, so a
@@ -289,7 +305,7 @@ static int port_swizzled_open(struct port_target const *swizzled, struct port_ta
 	}
 	/* round 354: a draw still queued on the copy in rows (one copy for
 	   every swizzled target) is drawn and given back first */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_SWIZZLED);
 	if (port_swizzled_room < bytes)
 	{
 		BYTE *more = realloc(port_swizzled_rows, bytes);
@@ -331,7 +347,7 @@ static void port_swizzled_close(struct port_target const *swizzled, struct port_
 		return;
 	}
 	/* round 354: the draws on the copy drawn before it goes back */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_SWIZZLED);
 	for (y = 0; y < swizzled->height; y++)
 		for (x = 0; x < swizzled->width; x++)
 			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
@@ -419,6 +435,22 @@ DWORD port_depth_of(float z)
 	return (DWORD)((double)z * PORT_DEPTH_MAX + 0.5);
 }
 
+/* ---- a frame left out (round 371, graphics_frames.c) ----
+
+   Whether the draw or the clear the game asks for now, in a frame that is
+   not drawn, is passed over: the frame's own targets (the back buffer,
+   the depth buffer, the scene's and the blooms' targets) are drawn anew
+   in every frame that is drawn, so what a frame left out would have put
+   there is never read. A swizzled target is drawn all the same: its
+   pixels are a texture the game keeps. */
+int port_target_passed(int clear)
+{
+	struct port_target target;
+	int kept = port_swizzled_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target);
+	port_frames_passed(kept ? 2 : clear != 0);
+	return !kept;
+}
+
 /* ---- the clear ---- */
 
 /* the bytes of a pixel each colour flag covers (see the top of the file) */
@@ -443,7 +475,7 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 		return;
 	}
 	/* round 354: the clear comes after the draws queued before it */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CLEAR);
 	for (row = 0; row < height; row++)
 	{
 		DWORD *pixels = (DWORD *)(target->bits + (size_t)(y + row) * target->pitch) + x;
@@ -507,6 +539,9 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 	struct port_target target;
 	DWORD mask = port_clear_mask(flags);
 	DWORD x0, y0, x1, y1;
+	/* round 371: a clear of a frame left out is passed over */
+	if (port_frame_left_out && port_target_passed(1))
+		return;
 	port_depth_clear(flags, z, stencil);
 	/* round 346: a swizzled target, cleared in its copy in rows. Round
 	   348: by the drawing backend on its image of the target when the
@@ -712,6 +747,104 @@ static void port_target_swap(struct port_triangle **triangles, unsigned *room, s
 	*cut_room = list_room;
 }
 
+/* round 370: the triangles that cannot touch a pixel of the draw's
+   rectangle are left out before either path sees them, and a draw with no
+   other triangle is not made at all. In the easy run's hall past volume 8
+   about a sixth of the draws covered no pixel (whole objects beside the
+   view, which the game's own test lets through), and on the backend each
+   still cost its record, its state and the host device's own look at it.
+   A triangle is left out where its three corners lie more than a pixel
+   outside the same side of the rectangle: a pixel is drawn where its
+   middle lies in the triangle, so neither path has one there, however its
+   corners are rounded. A corner at or behind the eye makes no
+   difference: with no depth test and on w the cuts above leave none, and
+   on z both paths draw at the corners' window places. One of no number
+   keeps its triangle. The list is packed only where at least one in eight
+   goes, since the triangles after the first one left out are moved. A
+   draw a visibility test counts keeps its list where all would go, so
+   the test still has its answer.
+
+   With the backend's check on, the memory's twin of the draw is made with
+   the whole list (port_outside_whole), so a pixel lost here would show in
+   the check. HALO2_PORT_OUTSIDE: unset or 1, so; 0, every triangle drawn,
+   as before. -1 not read yet */
+static int port_outside_mode = -1;
+/* triangles left out, draws not made */
+static unsigned long port_outside_counts[2];
+static struct port_triangle *port_outside_whole;
+static unsigned port_outside_room, port_outside_count;   /* the count: 0 where the draw's own list is the whole */
+
+static int port_outside_on(void)
+{
+	if (port_outside_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_OUTSIDE");
+		port_outside_mode = !(v && !strcmp(v, "0"));
+	}
+	return port_outside_mode;
+}
+
+/* for the test (outside_test.cpp) */
+int port_outside_choose(int mode)
+{
+	int const before = port_outside_on();
+	port_outside_mode = mode != 0;
+	return before;
+}
+
+void port_outside_counts_of(unsigned long counts[2])
+{
+	counts[0] = port_outside_counts[0];
+	counts[1] = port_outside_counts[1];
+}
+
+static int port_triangle_outside(struct port_triangle const *t, float left, float top, float right, float bottom)
+{
+	return (t->x[0] < left && t->x[1] < left && t->x[2] < left) || (t->x[0] > right && t->x[1] > right && t->x[2] > right) ||
+		(t->y[0] < top && t->y[1] < top && t->y[2] < top) || (t->y[0] > bottom && t->y[1] > bottom && t->y[2] > bottom);
+}
+
+/* the triangles of the list left to draw, packed at its start */
+static unsigned port_target_inside(struct port_triangle *triangles, unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
+{
+	float const left = (float)x0 - 1.0f, top = (float)y0 - 1.0f, right = (float)x1 + 1.0f, bottom = (float)y1 + 1.0f;
+	unsigned t, first = count, out = 0, made;
+	port_outside_count = 0;
+	if (!port_outside_on())
+		return count;
+	for (t = 0; t < count; t++)
+		if (port_triangle_outside(&triangles[t], left, top, right, bottom))
+		{
+			if (!out++)
+				first = t;
+		}
+	if (!out || out < count / 8 || (out == count && port_visibility_serial()))
+		return count;
+	if (port_vulkan_on() && port_vulkan_checking())
+	{
+		if (port_outside_room < count)
+		{
+			struct port_triangle *more = realloc(port_outside_whole, (size_t)count * sizeof(*more));
+			if (!more)
+				return count;
+			port_outside_whole = more;
+			port_outside_room = count;
+		}
+		memcpy(port_outside_whole, triangles, (size_t)count * sizeof(*triangles));
+		port_outside_count = count;
+	}
+	port_outside_counts[0] += out;
+	if (out == count)
+	{
+		port_outside_counts[1]++;
+		return 0;
+	}
+	for (made = first, t = first + 1; t < count; t++)
+		if (!port_triangle_outside(&triangles[t], left, top, right, bottom))
+			triangles[made++] = triangles[t];
+	return made;
+}
+
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target target)
 {
@@ -889,6 +1022,17 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	}
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
+	/* round 370: only the triangles that can touch it */
+	made = port_target_inside(triangles, made, x0, y0, x1, y1);
+	if (!made)
+	{
+		/* (the check's twin draws them in the memory, where no pixel may
+		   change) */
+		if (port_outside_count)
+			port_target_drawn(port_target_raster(&target, port_outside_whole, port_outside_count, x0, y0, x1, y1, mask,
+				pixel_on ? &pixel : NULL), 0);
+		return;
+	}
 	/* a draw whose pixels need the pixel stage (textures, the pixel
 	   program, the alpha test, the blend, the depth or the stencil test),
 	   and with the drawing backend on a draw with a triangle whose corners
@@ -926,8 +1070,8 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 						return;
 					/* 2: the check wants the same draw in memory, and the
 					   kept copies follow it */
-					port_target_drawn(port_target_raster(&target, triangles, made, x0, y0, x1, y1, mask,
-						pixel_on ? &pixel : NULL), 0);
+					port_target_drawn(port_target_raster(&target, port_outside_count ? port_outside_whole : triangles,
+						port_outside_count ? port_outside_count : made, x0, y0, x1, y1, mask, pixel_on ? &pixel : NULL), 0);
 					port_target_counts.software_draws++;
 					port_vulkan_software_drew(&target, x0, y0, x1, y1, &pixel);
 					return;
@@ -962,7 +1106,8 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 		if (done == 1)
 			return;
 		/* 2: the check draws in the memory as well */
-		port_target_drawn(port_target_raster(&target, triangles, made, x0, y0, x1, y1, mask, NULL), done == 0);
+		port_target_drawn(port_target_raster(&target, port_outside_count ? port_outside_whole : triangles,
+			port_outside_count ? port_outside_count : made, x0, y0, x1, y1, mask, NULL), done == 0);
 		port_target_counts.software_draws++;
 	}
 }
@@ -1013,7 +1158,7 @@ unsigned port_backend_read_back_buffer(unsigned char *pixels, unsigned room)
 	/* round 357 (lane 2's request 1 of its round 242): the tests read
 	   through these hooks with no device call before them, so every
 	   queued software draw is drawn first, as at the game's reads */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	if (!pixels || !port_back_buffer_target(&target))
 		return 0;
 	bytes = (size_t)target.width * target.height * 4;
@@ -1041,7 +1186,7 @@ unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 	DWORD row;
 	size_t bytes;
 	/* round 357: every queued draw drawn first (as above) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	if (!words || !port_depth_buffer_target(&target))
 		return 0;
 	bytes = (size_t)target.width * target.height * 4;
@@ -1059,7 +1204,7 @@ unsigned port_backend_read_depth_buffer(unsigned char *words, unsigned room)
 void port_backend_depth_counts(unsigned long counts[5])
 {
 	/* round 357: the counts with every queued draw in them (as above) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	counts[0] = port_target_counts.depth_software_clears;
 	counts[1] = port_target_counts.depth_backend_clears;
 	counts[2] = port_target_counts.depth_uncleared;
@@ -1070,7 +1215,7 @@ void port_backend_depth_counts(unsigned long counts[5])
 void port_backend_draw_counts(unsigned long counts[10])
 {
 	/* round 357: the counts with every queued draw in them (as above) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	counts[0] = port_target_counts.software_draws;
 	counts[1] = port_target_counts.backend_draws;
 	counts[2] = port_target_counts.undrawn;
@@ -1084,7 +1229,7 @@ void port_backend_draw_counts(unsigned long counts[10])
 void port_backend_counts(unsigned long counts[8])
 {
 	/* round 357: the counts with every queued draw in them (as above) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	counts[6] = port_target_counts.frames_checked;
 	counts[7] = port_target_counts.frames_different;
 	counts[0] = port_target_counts.software_clears;
@@ -1414,12 +1559,15 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		}
 		{
 			/* round 360: the textures' images of bytes */
-			unsigned long long bytes[4] = {0, 0, 0, 0};
+			unsigned long long bytes[4] = {0, 0, 0, 0}, fours[2] = {0, 0};
 			if (port_vulkan_on())
+			{
 				port_vulkan_texture_byte_counts(bytes);
+				port_vulkan_texture_four_counts(fours);
+			}
 			PORT_NOTE(file, "textures' images made of bytes, of four floats, fillings of bytes, made again of four floats "
-				"(a channel not a whole number over its divisor)\t%llu, %llu, %llu, %llu\n", bytes[0], bytes[1], bytes[2],
-				bytes[3]);
+				"(a channel not a whole number over its divisor), images made of fours, fillings of fours\t%llu, %llu, "
+				"%llu, %llu, %llu, %llu\n", bytes[0], bytes[1], bytes[2], bytes[3], fours[0], fours[1]);
 		}
 		{
 			/* round 364: the texture table's hint */
@@ -1445,6 +1593,14 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "the pixel stage's state commands recorded, left out as already recorded\t%llu, %llu\n",
 				states[0], states[1]);
 		}
+		{
+			/* round 371: draws made as one */
+			unsigned long long merged[3] = {0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_merge_counts(merged);
+			PORT_NOTE(file, "the pixel stage's draw commands, draws added to the one before as their state is the same "
+				"(HALO2_PORT_VULKAN_MERGE), their triangles\t%llu, %llu, %llu\n", merged[0], merged[1], merged[2]);
+		}
 		/* round 361: whether the pixel stage's shaders read the
 		   triangle's flat numbers from the subgroup's first lane, and the
 		   subgroup's lanes then */
@@ -1469,6 +1625,61 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 	/* round 354 */
 	PORT_NOTE(file, "waits for the software path's queued draws (port_raster_finish), of them at the top of a "
 		"present\t%lu, %lu\n", port_target_counts.raster_waits, port_target_counts.raster_waits_presenting);
+	/* round 370 */
+	{
+		static char const *const names[PORT_STEPS] = {"locks", "palette locks", "busy tests of vertex memory",
+			"other busy tests", "waits for a resource", "the device's busy test", "callbacks", "memory given back",
+			"clears", "swizzled copies", "visibility tests", "frames for the file or the window", "checks",
+			"the drawing backend"};
+		char steps[1536];
+		size_t used = 0;
+		int i;
+		for (i = 0; i < PORT_STEPS; i++)
+			if (port_step_counts.waits[i] && used < sizeof(steps))
+				used += (size_t)snprintf(steps + used, sizeof(steps) - used, "%s%s %lu (%lu long, %llu ms)",
+					used ? ", " : "", names[i], port_step_counts.waits[i], port_step_counts.longer[i],
+					port_step_counts.ns[i] / 1000000ull);
+		PORT_NOTE(file, "time: waits for every queued draw by the step that asked (those of 20 us or more, their time)\t%s\n",
+			used ? steps : "none");
+		{
+			unsigned long own[3];
+			port_resource_wait_counts(own);
+			PORT_NOTE(file, "locks and busy tests of vertex memory that waited for that memory's queued draws alone "
+				"(HALO2_PORT_RESOURCE_WAITS), with the check compared after every draw, and different\t%lu, %lu, %lu\n",
+				own[0], own[1], own[2]);
+		}
+	}
+	PORT_NOTE(file, "triangles left out as they lie outside the draw's rectangle (HALO2_PORT_OUTSIDE), draws not made as all "
+		"their triangles do\t%lu, %lu\n", port_outside_counts[0], port_outside_counts[1]);
+	/* round 371 */
+	{
+		struct port_frames_counts frames;
+		unsigned long visibility[PORT_VISIBILITY_COUNTS];
+		port_frames_counts_of(&frames);
+		port_visibility_counts(visibility);
+		PORT_NOTE(file, "frames drawn, frames left out (HALO2_PORT_DRAW_FRAMES), the draws and clears passed over in them, "
+			"those made in them as their target is kept\t%lu, %lu, %lu, %lu, %lu\n", frames.drawn, frames.left_out,
+			frames.draws, frames.clears, frames.kept);
+		PORT_NOTE(file, "visibility tests ended in a frame left out, reads answered with the last count known "
+			"(HALO2_PORT_VISIBILITY_WAIT)\t%lu, %lu\n", visibility[8], visibility[9]);
+	}
+	/* round 372 */
+	{
+		struct port_vulkan_waits waits;
+		int i, any = 0;
+		port_vulkan_waits_of(&waits);
+		PORT_NOTE(file, "visibility reads whose count was not taken yet: found finished, waited for with the submission that "
+			"holds it, with everything given to the host device\t%lu, %lu, %lu\n", waits.settles[0], waits.settles[1],
+			waits.settles[2]);
+		PORT_NOTE(file, "textures let go: with nothing left that reads them, once the submission that does was finished, once "
+			"everything given to the host device was, too early (never)\t%lu, %lu, %lu, %lu\n", waits.lets[0], waits.lets[1],
+			waits.lets[2], waits.lets[3]);
+		PORT_NOTE(file, "time: waits for everything the host device was given, by what asked (waits, ms)\t");
+		for (i = 0; i < PORT_VULKAN_DRAINS; i++)
+			if (waits.drains[i])
+				PORT_NOTE(file, "%s%s %lu %lu", any++ ? ", " : "", waits.names[i], waits.drains[i], waits.milliseconds[i]);
+		PORT_NOTE(file, "%s\n", any ? "" : "none");
+	}
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	/* round 352 */
 	PORT_NOTE(file, "frame pictures\t%s\n", port_frame_notes_only ? "none: the notes alone (HALO2_PORT_FRAME_NOTES=1)" :
@@ -1898,7 +2109,7 @@ static void port_frame_queued_compare(struct port_target const *target)
 	size_t const row = (size_t)target->width * 4;
 	DWORD y;
 	int different = 0;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_CHECK);
 	for (y = 0; y < target->height && !different; y++)
 		different = memcmp(port_frame_queued.pixels + y * row, (BYTE const *)target->bits + (size_t)y * target->pitch,
 			row) != 0;
@@ -2004,7 +2215,7 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 	/* round 354: the file's pixels with every queued draw in them (lane
 	   2's round 250: for a frame the file takes, where it was for every
 	   present) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_FRAME);
 	if (!port_frame_number)
 		clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
 	/* round 352: the notes alone */
@@ -2230,7 +2441,7 @@ static void port_window_frame(struct port_target const *target)
 			formats[which] = target->format;
 			return;
 		}
-		port_raster_wait();
+		port_raster_wait(PORT_STEP_FRAME);
 		if (port_window_present(target->bits, target->width, target->height, target->pitch, target->format))
 			port_window_frame_file(target->bits, target->width, target->height, target->pitch, number);
 		shown = number;
@@ -2298,10 +2509,43 @@ void port_target_present(void)
    no draw of that memory between. -1 not read yet */
 static int port_present_epoch = -1;
 
+/* round 371: the present of a frame left out: the frame file and the
+   window have nothing new. The last drawn frame's copy goes on to them as
+   soon as the host device has finished it (asked with no wait); the
+   software path's queue does not say what it has finished, so its copy
+   goes at the eighth such present, and a copy still out at the next
+   drawn frame's present goes there first (below) */
+static unsigned long port_presents_left_out;   /* since the last drawn frame's */
+
+static void port_target_present_left_out(void)
+{
+	struct port_target target;
+	port_presents_left_out++;
+	port_target_window_answer();
+	port_time_enter(PORT_TIME_FILE);
+	if (port_vulkan_on())
+	{
+		if ((port_frame_awaited || port_window_answering > 0) && port_vulkan_window_ready() &&
+			port_back_buffer_target(&target))
+		{
+			port_window_copied = 1;
+			port_window_frame(&target);
+		}
+	}
+	else if (port_presents_left_out == 8)
+		port_frame_queued_hand();
+	port_time_leave();
+}
+
 static void port_target_present_timed(void)
 {
 	struct port_target target;
 	int file_due;
+	if (port_frame_left_out)
+	{
+		port_target_present_left_out();
+		return;
+	}
 	/* round 354: the frame holds every draw queued before the present.
 	   Lane 2's round 250: nothing below reads the back buffer's memory
 	   without a wait of its own (the frame file waits when it takes a
@@ -2321,6 +2565,14 @@ static void port_target_present_timed(void)
 		port_memory_changes();
 	if (!port_back_buffer_target(&target))
 		return;
+	/* round 371: after frames left out, the drawn frame before them goes
+	   to the frame file and the window first, waited for if need be */
+	if (port_presents_left_out && port_vulkan_on() && (port_frame_awaited || port_window_answering > 0))
+	{
+		port_window_copied = 1;
+		port_window_frame(&target);
+	}
+	port_presents_left_out = 0;
 	port_window_copied = 0;
 	file_due = port_frame_due();
 	/* the frame is the back buffer as the game left it: what the game

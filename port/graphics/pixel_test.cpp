@@ -4498,6 +4498,14 @@ int main()
 		port_queued_copy_counts(counts);
 		printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
 	}
+	/* round 370: the locks and busy tests that waited for their memory's
+	   queued draws alone, with the check compared and different, for
+	   test.py */
+	{
+		unsigned long counts[3] = {0, 0, 0};
+		port_resource_wait_counts(counts);
+		printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
+	}
 	/* round 368: the triangles' corners and records written in one pass,
 	   one number at a time, with the check compared and different, for
 	   test.py */
@@ -4512,6 +4520,9 @@ int main()
 		unsigned long long counts[4] = {0, 0, 0, 0};
 		port_vulkan_texture_byte_counts(counts);
 		printf("texture bytes %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+		/* round 372: images of fours made, their fillings */
+		port_vulkan_texture_four_counts(counts);
+		printf("texture fours %llu %llu\n", counts[0], counts[1]);
 	}
 	/* round 364: the texture table's entries found through its hint, the
 	   table's searches, and with the hint's check the hints compared with

@@ -12,6 +12,10 @@
                           since the last pass on the real clock, at once (or
                           spread over SPREAD ms, as the mixer takes a while to
                           render a long pause); the pass lengths (ms) go round
+     six FRAMES           frames of six channels (HALO2_PORT_SOUND_CHANNELS=6),
+                          all at once: frame i holds i % 7000, -(i % 5000),
+                          3 * i % 4000, 12345, 5 * i % 3000 - 1500 and, every
+                          hundredth frame, 32000 and on the front left 20000
      steps STEP...        a host that fails, step by step: "open" and "close"
                           the output, "write:MS" numbered frames every 10 ms
                           for that long (the numbers go on from step to step
@@ -20,7 +24,10 @@
                           the calls it gets after that, and "wall:SECONDS" the
                           wall clock that much ahead (so a wait until a time
                           read from it lasts as it does when the user sets the
-                          clock back that much in the middle). Each open and
+                          clock back that much in the middle), and "nap:MS"
+                          the steady clock an hour ahead MS from now, as when
+                          the machine sleeps in the middle of what comes
+                          next (Windows's counts the sleep). Each open and
                           close is printed with how long it took (ms), each
                           open and sleep with the channels the device has
    A numbered frame i holds i's low 15 bits on the left, the rest on the right.
@@ -49,10 +56,19 @@ enum { block = 256, long_write_us = 20000 };
 static unsigned long writes, longest_us, long_writes;
 static int stopped, silent;
 
+#ifdef __linux__
+/* The program is linked so that its own reads of a clock come to the wrapper
+   below; the test's own times are the real clock's. */
+int __real___clock_gettime64(clockid_t which, struct timespec *now);
+#define real_gettime __real___clock_gettime64
+#else
+#define real_gettime clock_gettime
+#endif
+
 static uint64_t now_us(void)
 {
     struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
+    real_gettime(CLOCK_MONOTONIC, &now);
     return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
 }
 
@@ -95,15 +111,23 @@ static int start_limit(unsigned long seconds)
 }
 
 #ifdef __linux__
-/* The wall clock's lead in seconds ("wall"): the program is linked so that
-   its own reads of a clock come here. */
+/* The wall clock's lead in seconds ("wall"), and the times from which the
+   steady clock is an hour further ahead each ("nap"; only added to, so the
+   outputs' thread, which reads the clock meanwhile, never sees it go back). */
 static long wall_ahead;
-int __real___clock_gettime64(clockid_t which, struct timespec *now);
+enum { most_naps = 8, nap_s = 3600 };
+static uint64_t nap_at[most_naps];
+static unsigned naps;
 int __wrap___clock_gettime64(clockid_t which, struct timespec *now)
 {
     int answer = __real___clock_gettime64(which, now);
     if (!answer && which == CLOCK_REALTIME)
         now->tv_sec += wall_ahead;
+    if (!answer && which == CLOCK_MONOTONIC) {
+        uint64_t real = (uint64_t)now->tv_sec * 1000000u + (unsigned long)(now->tv_nsec / 1000);
+        for (unsigned i = __atomic_load_n(&naps, __ATOMIC_ACQUIRE); i--;)
+            now->tv_sec += real >= nap_at[i] ? nap_s : 0;
+    }
     return answer;
 }
 #endif
@@ -141,6 +165,25 @@ static void numbered(unsigned long first, unsigned long count)
         put(stereo, frames);
         first += frames;
         count -= frames;
+    }
+}
+
+/* Frames of six channels (the form above), in blocks. */
+static void six(unsigned long count)
+{
+    static int16_t samples[6 * block];
+    for (unsigned long at = 0; at < count;) {
+        unsigned frames = count - at < block ? (unsigned)(count - at) : block;
+        for (unsigned i = 0; i < frames; ++i, ++at) {
+            int16_t *frame = samples + 6 * i;
+            frame[0] = (int16_t)(at % 100 ? at % 7000 : 20000);
+            frame[1] = (int16_t)-(long)(at % 5000);
+            frame[2] = (int16_t)(3 * at % 4000);
+            frame[3] = 12345;
+            frame[4] = (int16_t)(at % 100 ? (long)(5 * at % 3000) - 1500 : 32000);
+            frame[5] = frame[4];
+        }
+        put(samples, frames);
     }
 }
 
@@ -285,6 +328,9 @@ static int steps(int count, char **step)
             set_name(step[i] + 4, 0);
         } else if (!strncmp(step[i], "wall:", 5)) {
             wall_ahead = (long)number;
+        } else if (!strncmp(step[i], "nap:", 4) && naps < most_naps) {
+            nap_at[naps] = start + (uint64_t)number * 1000;
+            __atomic_store_n(&naps, naps + 1, __ATOMIC_RELEASE);
 #endif
         } else {
             printf("UNKNOWN STEP %s\n", step[i]);
@@ -320,7 +366,7 @@ int main(int argc, char **argv)
     }
     if (argc < 2) {
         printf("usage: outputs_test [silent] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
-               "passes FRAMES MS,... | steps STEP...\n");
+               "passes FRAMES MS,... | six FRAMES | steps STEP...\n");
         return 2;
     }
     if (!strcmp(argv[1], "steps")) {
@@ -337,6 +383,8 @@ int main(int argc, char **argv)
         numbered(0, strtoul(argv[2], NULL, 10));
     else if (!strcmp(argv[1], "passes") && argc > 3)
         passes(strtoul(argv[2], NULL, 10), argv[3], argc > 4 ? strtoul(argv[4], NULL, 10) : 0);
+    else if (!strcmp(argv[1], "six") && argc > 2 && sound_output_channels() == 6)
+        six(strtoul(argv[2], NULL, 10));
     else if (!strcmp(argv[1], "gap")) {
         numbered(0, 4800);
         sleep_us(300000);

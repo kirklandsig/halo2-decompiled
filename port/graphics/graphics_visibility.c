@@ -25,6 +25,14 @@
    it must). Before, each such draw stopped the device's thread until
    every queued draw was drawn.
 
+   Round 371 (lane 3's request of its round 405): a frame left out
+   (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing for its
+   tests, and the count such a test gives is the last one known for the
+   same slot. While frames are left out, or with
+   HALO2_PORT_VISIBILITY_WAIT=0, a read does not wait for the host's
+   driver or for the queued draws either: a count not there yet is
+   answered with the last one known, and goes to the slot when it comes.
+
    With HALO2_PORT_VISIBILITY_LOG naming a file, each test ended and each
    result read is a line there, written at once (a run that stops at a
    fault keeps every line before it; the frame notes are written at most
@@ -77,13 +85,23 @@ static struct
 {
 	unsigned long serial;
 	DWORD index;
+	/* round 371: a test whose index went to a later one while it still
+	   waited for counts: the counts so far and those still out, so that
+	   the slot's last known count follows a host's driver that is more
+	   than three frames behind */
+	unsigned long pixels, pending;
 } port_visibility_ring[PORT_VISIBILITY_RING];
+
+/* round 371: the last whole count of each slot (function_20bb0's index is
+   slot * 3 + set), and the tests ended in a frame left out, by index */
+static unsigned long port_visibility_known[PORT_VISIBILITY_TESTS / 3 + 1];
+static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];
 
 static unsigned long port_visibility_count[PORT_VISIBILITY_COUNTS];
 enum
 {
 	PORT_VIS_ENDED, PORT_VIS_READ, PORT_VIS_DIFFERENT, PORT_VIS_FARTHEST, PORT_VIS_QUERIES, PORT_VIS_QUERIES_READ,
-	PORT_VIS_LOST, PORT_VIS_UNCLEARED
+	PORT_VIS_LOST, PORT_VIS_UNCLEARED, PORT_VIS_PASSED, PORT_VIS_KNOWN
 };
 
 /* a count that comes after its draw (a backend query's result, or since
@@ -113,8 +131,17 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 		{
 			test->pixels += pixels;
 			test->software += software;
-			if (test->pending)
-				test->pending--;
+			if (test->pending && !--test->pending)
+				port_visibility_known[port_visibility_ring[slot].index / 3] = test->pixels;
+			return;
+		}
+		/* round 371: its index went to a later test: the slot's last
+		   known count alone */
+		if (port_visibility_ring[slot].pending)
+		{
+			port_visibility_ring[slot].pixels += pixels;
+			if (!--port_visibility_ring[slot].pending)
+				port_visibility_known[port_visibility_ring[slot].index / 3] = port_visibility_ring[slot].pixels;
 			return;
 		}
 	}
@@ -133,13 +160,22 @@ static void port_visibility_collect(void)
 		port_visibility_late(serial, pixels, pixels);
 }
 
-/* everything a test still waits for brought in: the backend's queries
-   read, and (round 369) the test's last queued draw drawn, which leaves
-   every count queued before it finished too */
+/* everything a test still waits for brought in: the backend's queries for
+   it read (round 372: what is finished first, then a wait for the test's
+   own commands alone), and (round 369) the test's last queued draw drawn,
+   which leaves every count queued before it finished too */
 static void port_visibility_settle(struct port_visibility_test const *test)
 {
-	port_vulkan_queries_settle();
+	port_vulkan_queries_settle(test->serial);
 	port_raster_visibility_wait(test->serial);
+	port_visibility_collect();
+}
+
+/* round 371: what has come in by now, with no wait: the queries of the
+   commands the host device has finished, the queued draws that are drawn */
+static void port_visibility_look(void)
+{
+	port_vulkan_queries_look();
 	port_visibility_collect();
 }
 
@@ -209,7 +245,7 @@ void port_visibility_software(unsigned long pixels, int answer)
 	/* round 354: while a test counts, a draw's count is its whole count
 	   (lane 2's queue hands it over at its finish: graphics_target.c's
 	   port_target_drawn) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_VISIBILITY);
 	if (answer)
 		port_visibility_now.pixels += pixels;
 	port_visibility_now.software += pixels;
@@ -290,10 +326,33 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	if (!port_visibility_now.serial || port_visibility_now.ended)
 		port_visibility_count[PORT_VIS_UNCLEARED]++;
 	test = &port_visibility_tests[index];
+	/* round 371: in a frame left out nothing was drawn for the test: its
+	   read gives the slot's last known count, and the index keeps its
+	   earlier test, which may still wait for counts */
+	port_visibility_passed[index] = port_frame_left_out != 0;
+	if (port_frame_left_out)
+	{
+		port_visibility_now.ended = 1;
+		port_visibility_now.counting = 0;
+		port_visibility_count[PORT_VIS_PASSED]++;
+		return S_OK;
+	}
 	/* this index's earlier test: its counts still out are brought in
 	   first, so none of them is added to the test that takes its place */
 	if (test->pending)
-		port_visibility_settle(test);
+	{
+		if (port_frames_visibility_waits())
+			port_visibility_settle(test);
+		else
+			port_visibility_look();
+		/* round 371: not all there without a wait: the rest goes to the
+		   slot's last known count alone (port_visibility_late) */
+		if (test->pending && port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial == test->serial)
+		{
+			port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pixels = test->pixels;
+			port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pending = test->pending;
+		}
+	}
 	test->serial = port_visibility_now.serial;
 	test->pixels = port_visibility_now.pixels;
 	test->software = port_visibility_now.software;
@@ -304,6 +363,9 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	test->drawn = port_visibility_now.drawn;
 	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial = test->serial;
 	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].index = index;
+	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pending = 0;
+	if (!test->pending)
+		port_visibility_known[index / 3] = test->pixels;
 	port_visibility_now.ended = 1;
 	port_visibility_now.counting = 0;
 	port_visibility_count[PORT_VIS_ENDED]++;
@@ -330,6 +392,22 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		return E_FAIL;
 	}
 	test = &port_visibility_tests[index];
+	/* round 371: a test of a frame left out, or one whose count is not
+	   there yet where the read does not wait: the slot's last known count
+	   (0 before the slot's first) */
+	if (port_visibility_passed[index] || (test->pending && !port_frames_visibility_waits()))
+	{
+		port_visibility_look();
+		if (port_visibility_passed[index] || test->pending)
+		{
+			port_visibility_count[PORT_VIS_KNOWN]++;
+			if (pixels)
+				*pixels = (UINT)port_visibility_known[index / 3];
+			if (timestamp)
+				*timestamp = port_graphics.swaps;
+			return S_OK;
+		}
+	}
 	/* round 369: and the test's queued draws drawn and counted (the game
 	   reads a result two frames after the test, when they are long drawn:
 	   the wait is for the test's own last draw alone) */

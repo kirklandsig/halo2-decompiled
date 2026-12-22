@@ -2148,6 +2148,14 @@ struct s_physics_initial_state
 // B`); stepwise `(k+j)+i` dot on all four tail dots 191 (`1347 B`); `!landing` first in the animation guard 229 (`1388
 // B, +0x0`); single combined flag `|=` 381 (`1357 B, +0x5`) and dropping `else &= ~bit` after `state->flags = 0` 396
 // (`1329 B, +0x3c`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
+// M3 lane 13 r258 (fast screens; control 75 at 1385/1382 B, first +0x1f3). Reading of the operand ranks: the
+// axis's j and k reads go through a shared address and take even ranks only, so retail's order needs the
+// rotated copy numbered about 262 symbols later: a symbol count, not a spelling. Forms: a two-way pointer to the
+// state's forward vector read for the copy, the tests and the store, with the snap arm storing the goal and
+// returning, 141 (1382 B); that with the moved-away flag preset 166, with the up pointer declared first 166, with
+// the snap arm returning the global's rate 141 (same code), with the new cross through the existing cross3f_staged
+// 152, with the sine and cosine named 141 (same code), with the preset flag and the named sine and cosine 166.
+// Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

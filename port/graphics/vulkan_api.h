@@ -152,6 +152,7 @@ typedef uint32_t VkBool32;
 /* pipelines */
 #define VK_SHADER_STAGE_VERTEX_BIT 0x1
 #define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
+#define VK_FORMAT_R32G32B32A32_SINT 108
 #define VK_FORMAT_R32G32B32A32_SFLOAT 109
 #define VK_FORMAT_R32_SFLOAT 100        /* round 353: a shadow map's raw depths */
 #define VK_FORMAT_R8G8B8A8_UNORM 37     /* round 360: a texture's image of bytes, red first */
@@ -1153,6 +1154,7 @@ typedef struct VkMemoryBarrier
 	X(vkDestroyFence, void, (VkDevice, VkFence, const void *)) \
 	X(vkResetFences, VkResult, (VkDevice, uint32_t, const VkFence *)) \
 	X(vkWaitForFences, VkResult, (VkDevice, uint32_t, const VkFence *, VkBool32, uint64_t)) \
+	X(vkGetFenceStatus, VkResult, (VkDevice, VkFence)) \
 	X(vkCreateImage, VkResult, (VkDevice, const VkImageCreateInfo *, const void *, VkImage *)) \
 	X(vkDestroyImage, void, (VkDevice, VkImage, const void *)) \
 	X(vkGetImageMemoryRequirements, void, (VkDevice, VkImage, VkMemoryRequirements *)) \
@@ -1219,6 +1221,8 @@ typedef struct VkMemoryBarrier
 	X(vkCmdBeginQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t, VkFlags)) \
 	X(vkCmdEndQuery, void, (VkCommandBuffer, VkQueryPool, uint32_t)) \
 	X(vkGetQueryPoolResults, VkResult, (VkDevice, VkQueryPool, uint32_t, uint32_t, size_t, void *, VkDeviceSize, \
-		VkFlags))
+		VkFlags)) \
+	X(vkCmdCopyQueryPoolResults, void, (VkCommandBuffer, VkQueryPool, uint32_t, uint32_t, VkBuffer, VkDeviceSize, \
+		VkDeviceSize, VkFlags))
 
 #endif

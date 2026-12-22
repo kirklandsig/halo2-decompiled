@@ -1236,8 +1236,69 @@ somewhere counts as gone; an open that finds no room leaves the disk as it
 was, in both builds; two threads cannot both delete one file, nor make one
 save twice; no half of a save stays; a sleep never ends early
 (`runtime/README.md`, "What a Windows PC does and Wine does not show",
-"Handles" and "Saved games"). The 19 Windows programs make 1,170 checks in
-157 runs, every one passing with each DLL.
+"Handles" and "Saved games"). With lane 8's second reading (its round
+350) the 19 Windows programs make 1,189 checks in 157 runs, every one
+passing with each DLL.
+Round 301 (2026-12-22): the same reading for the rest of the port's
+Windows code: the sound output, the sockets, the headset, the window and
+the window library (the physics library's start needed nothing). Put
+right: a sound device that goes, hangs or is not there yet is looked for
+again; a socket's notices no longer end a send; two copies cannot share
+one port; the player's own network is chosen among several; the window
+follows displays of different scales and one that is unplugged, and
+takes keys, mice and wheels as real ones send them; the end of the
+session ends the game in order. Each is in its folder's README, with
+stand-ins that do what a PC does beside the test. The runtime itself is
+as round 300 left it.
+Round 302 (2026-12-22): on Windows the game goes on while its window is
+held by its title bar or a border, or has its system menu open. Until then
+it stood still that long, sound and network too, and a hold of half a
+minute broke a system link game apart. The window has a thread of its own
+there (`HALO2_PORT_WINDOW_THREAD=0` turns it off; `window/README.md`, "Held
+by its title bar"), and no key or button stays held after a hold, with
+either way. The Linux window needed no change. The two Linux sound outputs
+look again for a card or a sound server that goes while the game runs, as
+the Windows one has since round 301, in place of silence to the end
+(`sound/README.md`). The runtime is as round 300 left it.
+Round 303 (2026-12-22): on Windows a flood of a socket's notices (anyone
+on the network can send what causes them) no longer holds up a game's read
+or ends its send, and a socket whose way the host code has no place to keep
+is refused, so no read waits that must not (`online/README.md`; the
+socket's own test under Wine makes 61 checks, 51 before). `probe.py` reads
+the names of the game's objects 200 at a time (0.13 s for the Windows
+link's 457, 9.2 s before; the same names). The runtime is as round 300
+left it.
+Round 304 (2026-12-22): lane 8's second readings of the runtime and of the
+sound device (its rounds 350 and 351), taken in with this lane's own work
+on the same files. A sound host that goes is looked for in one way, the
+sound queue's, whatever the output. Two copies of the game on one drives
+folder no longer make one save twice (`runtime/README.md`, "Saved games").
+A sound host that takes longer to open than the five seconds the game
+waits is heard once it has opened, in place of silence to the end, and the
+waits for a host leave out the time the machine slept (`sound/README.md`,
+"A host that fails or does not answer"). The 19 Windows programs make
+1,199 checks in 157 runs, every one passing with each DLL.
+Round 305 (2026-12-22): a program a player starts first on a Windows PC,
+`check-pc.exe`, looks at what the port needs there and leaves one short
+text file to send; `runtime/pc_check.py` makes it, and "What only a Windows
+PC can show" has what it looks at and what is left for a person. On Linux
+a start with no sound card and no sound server waits for one, as the
+Windows output does (`sound/README.md`, "A host that fails or does not
+answer"). The window's check that the mouse is let go at the close tells
+Wine's own cut of the pointer's room from a pointer still held
+(`window/README.md`, "The pointer's room under Wine").
+The Windows image with `msvcrt.dll` links again: the pixel stage's first
+`powf` of a constant 2 had become a call of `exp2`, which that library
+lacks. The 19 Windows programs make 1,201 checks in 157 runs, every one
+passing with each DLL.
+Round 306 (2026-12-22): lane 1's mends of the window (its round 273) and
+this lane's thread for the Windows window (round 302) in one tree
+(`window/README.md`). The way from unpacking the folder to the first menu,
+read as a first-time player would: the game's program, started by itself,
+says that `play.cmd` starts it, and to unpack a ZIP file first
+(`runtime/README.md`, "Started by itself"), and `check-pc.exe` finds six
+more things that stop a player and says how to go on. The Windows programs
+make 1,201 checks in 193 runs.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1385,8 +1446,11 @@ lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
 round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
 rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
 2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
-this lane's 296, and #2237 lane 2's round 255 and lane 4's 369); the test
-programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
+this lane's 296, and #2237 lane 2's round 255 and lane 4's 369;
+2026-12-22: #2247 lane 2's rounds 256 and 257 and lane 4's 370 and 371), but
+for the rows that name lane 4's round 372 or this lane's
+rounds 302 and 305, whose port pull requests were not merged when they were
+written; the test programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
 letters by the drives' row). One switch is retired:
@@ -1436,19 +1500,23 @@ reads it.
 | `HALO2_PORT_RASTER_STREAM` | `graphics/` (lane 2, round 252) | unset or `1`: a queued draw's triangles copied into the queue with streaming stores; `0`: a plain copy (no pixel changes) |
 | `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
 | `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
-| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
+| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output (not in one run with `HALO2_PORT_PIXEL_WIDE=check`: this check sends every band the old way, and that one then has no band to compare and does not say so) |
 | `HALO2_PORT_RASTER_ROWS` | `graphics/` (lane 2, round 253) | unset or `1`: two draws writing the same memory in rows from the same start with the same pitch go on without waiting for each other whatever their sizes and formats; `0`: only when all are the same (no pixel changes) |
 | `HALO2_PORT_RASTER_TESTED` | `graphics/` (lane 2, round 253) | unset or `1`: a depth buffer a draw only tests (depth writes and the stencil off) counts as read for the queue's order; `0`: as written (no pixel changes) |
 | `HALO2_PORT_PIXEL_BYTES` | `graphics/` (lane 2, round 253) | unset or `1`: an 8888 texture's texels converted four parts at once; `0`: a part at a time (no pixel changes) |
 | `HALO2_PORT_PIXEL_DECODE` | `graphics/` (lane 2, round 253) | unset or `1`: a compressed level decoded a block at a time for the drawing backend; `0`: a texel at a time (no pixel changes) |
 | `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, rounds 254 and 255) | unset, `1` or `flat`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `w`, or a number above 16 (then also the most triangles such a draw may have): also a draw whose triangles are weighed through 1/w, from its corners' rows (a measurement: it spares waits and brought no frames); `0`: every such draw waits for the whole draw before it (no pixel changes) |
 | `HALO2_PORT_SWIZZLED_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the copy of a swizzled target into rows, and the copy back, wait in the queue in the draws' order; `0`: the device's own, after a wait each; `check`: both, compared; `open`: the copy back alone the device's own (a test's way to that path) |
+| `HALO2_PORT_RESOURCE_WAITS` | `graphics/` (lane 4, round 370) | unset or `1`: a lock and a vertex block's busy test wait for the queued draws that use that memory; `0`: for every queued draw, as before; `check`: both, one after the other, and the memory compared |
+| `HALO2_PORT_OUTSIDE` | `graphics/` (lane 4, round 370) | unset or `1`: a triangle whose corners all lie outside one side of the draw's rectangle is left out, and a draw of such triangles alone is not made; `0`: every triangle drawn, as before (no pixel changes) |
 | `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
 | `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
 | `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
 | `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
+| `HALO2_PORT_PIXEL_WIDE` | `graphics/` (lane 2, round 256) | unset or `1`: a span's pixels go side by side from the row's columns to the stored words, eight at once on a processor with AVX2 and FMA, else four; `4`: four on any processor; `0`: the steps before it; `check`: every band drawn both ways and compared, and each kept program of the combiners written again and compared, the counts on the error output; `check4`: the same with four (no pixel changes). Not in one run with `HALO2_PORT_RASTER_BAND=check`, under which every band goes the old way |
+| `HALO2_PORT_RASTER_DELAY` | `graphics/` (lane 2, round 256) | for tests: every band of a queued draw waits this many microseconds before it is drawn, so a reader that does not wait for its draws is seen; unset or `0`: none (no pixel changes) |
 | `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
@@ -1458,7 +1526,7 @@ reads it.
 | `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
 | `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
 | `HALO2_PORT_STREAM_ROWS` | `graphics/` (lane 4, round 368) | unset or `1`: a block of vertices drawn from the streams has its attributes read four vertices at a time straight into the vertex stage's rows, only those the program reads; `0`: a vertex at a time, as before; `check`: both, compared |
-| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows, in the runtime's memory for such code (on the Linux image; the Windows image still runs the loops, by the file's own condition: round 298 ran the code there from a scratch copy and found no difference, `runtime/README.md`, "Memory for instructions written at run time"); `0`: the loops over the plan, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, rounds 368 and 370) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows, in the runtime's memory for such code, on both images (the Windows image ran the loops until round 370, which ran the whole game there with both: 5,701,504 blocks the same; `runtime/README.md`, "Memory for instructions written at run time"); `0`: the loops over the plan, as before; `check`: both, compared |
 | `HALO2_PORT_VERTEX_INDEXED` | `graphics/` (lane 4, round 369) | unset or `1`: in a vertex program's code a constant read through the address register is the host's own instructions too; `0`: a call out of the code for it, as in round 368 |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
@@ -1474,6 +1542,9 @@ reads it.
 | `HALO2_PORT_VULKAN_STATE_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: a draw records only the state commands that change what its command buffer holds; `0`: every one at every draw, as before |
 | `HALO2_PORT_VULKAN_RECORD_PLANES` | `graphics/` (lane 4, round 367) | unset or `1`: the new record of texture planes (the planes made for the stages a shader reads them on alone, the draw's stages worked out once a draw); `0`: the old; `check`: both, compared |
 | `HALO2_PORT_VULKAN_RECORD_WIDE` | `graphics/` (lane 4, round 368) | unset or `1`: a triangle weighed through 1/w has its three corners and its record written in one pass from the processor's SSE registers; `0`: one number at a time, as before; `check`: both, compared |
+| `HALO2_PORT_VULKAN_MERGE` | `graphics/` (lane 4, round 371) | unset or `1`: draws next to each other with the same state go to the host device as one; `0`: each draw its own command, as before (no pixel changes) |
+| `HALO2_PORT_VULKAN_FIXED_STATE` | `graphics/` (lane 4, round 372) | unset or `1`: what a draw settles of its texture reads (the filters, the address modes, the kind of image) is written into its shader as constants; `0`: read from the uniform buffer at every pixel, as before (no pixel changes) |
+| `HALO2_PORT_VULKAN_TEXTURE_FOURS` | `graphics/` (lane 4, round 372) | unset or `1`: a texture whose channels are whole numbers over their divisors is kept as an image of fours (each texel with its three neighbours), so a filtered read takes one fetch; `0`: four floats a texel and four fetches, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
@@ -1483,6 +1554,8 @@ reads it.
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
+| `HALO2_PORT_DRAW_FRAMES` | `graphics/` (lane 4, round 371) | unset or `1`: every frame is drawn; `N`: one frame in N (an even N is taken as N + 1); `10s`: one every ten seconds, any number of seconds so. The game itself runs on through the frames left out, so a long run nobody watches gets further |
+| `HALO2_PORT_VISIBILITY_WAIT` | `graphics/` (lane 4, round 371) | unset: a read of a visibility test waits for the host device only in a run with every frame drawn; `0`: never; `1`: always, for a drawn frame's test |
 | `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
 | `HALO2_PORT_FRAME_FILE_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the frame file's frame is copied in the queue and handed to the writer at the next present; `0`: taken from the memory after a wait for every queued draw, as before; `check`: the queued copy compared with the memory after a wait |
 | `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
@@ -1495,6 +1568,7 @@ reads it.
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
 | `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
+| `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS` | `runtime/` (round 305) | the test of the Windows PC check only: another graphics loader, `none` or `refused` for the network, every part's time; a text file made with one of them says so |
 | `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
 | `HALO2_PORT_WINPLAY_PREFIX` | `winplay/` (lane 6) | the folder of the Windows run harness's own Wine prefix (default: one in the user's cache folder; the harness refuses a folder inside the checkout) |
 
@@ -2285,42 +2359,104 @@ console build stays the judge of what the game's source may contain.
   measured 2026-12-14) ([runtime/README.md](runtime/README.md) lists
   each).
 
+## The tests
+
+Each folder has its own. None opens a window on the display, and none needs
+the game's files. They can run at the same time, but for the ones that run
+under Wine with a window or with the game's network ports (the window's with
+`--wine`, the PC check's), which want no other Wine program beside them.
+
+| Command (from the checkout's root) | What it tests |
+| --- | --- |
+| `python3 port/probe.py` | which game files the port's compilers read ("Running the probe") |
+| `python3 port/runtime/test.py` | the system services on Linux; with `--windows --wine` as Windows programs |
+| `python3 port/runtime/pc_check.py --test` | the check program for a real Windows PC, under Wine, with faults put in |
+| `python3 port/platform/test.py` | the sizes and places of the platform layer's records, in each form the builds read the headers in (the compiler checks them, nothing is run: a second or two; lane 14's round 271) |
+| `python3 port/graphics/test.py` | the graphics device, on the software path and on Vulkan |
+| `python3 port/sound/test.py` | the sound device and the host's outputs |
+| `python3 port/library/test.py`, `python3 port/link/library_windows_test.py` | the other library calls, on Linux and as Windows programs |
+| `python3 port/online/build_test.py` | networking, the online service's stand-in and voice; `--native`, `--windows --wine` |
+| `python3 port/window/test.py` | the window; with `--wine` the Windows window too |
+| `python3 port/link/link_test.py` | the link |
+| `python3 port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the run harnesses' own scripts |
+
+`python3 port/menus/run.py` is not among them: it plays the menus on your own
+copy of the game's files. Since lane 14's round 271 its status 1 means that a
+path did not go as its script is written. Its tables under `build/menus/` are
+one file a path; `summary.txt` there is only made from them, a line for each
+path whose table is in the folder, so go by the path's own table.
+
 ## What only a Windows PC can show
 
-The Windows build has run only under Wine. These need a real PC (rounds
-299 and 300); each says what to do and what should happen.
+The Windows build has run only under Wine. Rounds 299 to 304 listed 23
+things that need a real PC. Round 305 sorted them: a program looks at what
+a program can see, and the rest is a list for a person, a line for each.
+Round 306 added two to the second list, 24 and 25.
 
-1. **The game's fixed memory.** Start the game ten times. It needs a
-   64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
-   0xf3140000 to 0xf4000000 free in its own space. If the first are not,
-   the standard error says so ("the game's memory ... could not be had").
-2. **A folder with other letters.** Put the drives' folder under one with
-   a space and letters outside English in its name. Saves and settings must
-   be there again at the next start. Before Windows 10 version 1903 only
-   the letters of the system's own code page work.
-3. **A protected folder.** Under `Program Files` the game's writes are now
-   refused rather than sent to a hidden copy, so the drives' folder must be
-   one the player may write to.
-4. **A memory stick.** With the drives' folder on FAT32 or exFAT, whose
-   file times are coarser, the second start should not copy the fonts
-   again. A file replaced while it is open goes through a second name there
-   (`port~`, eight digits, `.old`): after a normal end none of these should
-   be left. A drive (`HALO2_PORT_DRIVE_U` and the like) may also be the top
-   of an empty stick.
-5. **Virus scanners.** An unsigned program may be held back by the
-   system's download check or its folder protection. A file held for up to
-   71 ms at a time is tried again; one held longer fails the call.
-6. **The window hidden or covered on Windows 11.** The game must keep its
-   speed; the program now asks for that.
-7. **A click in the console window** selects text and stops every program
-   that writes there until a key is pressed. That is Windows's own rule,
-   and the game then stands still.
-8. **Ctrl+C in a batch file** also asks whether to end the batch job.
-   Under Wine it does not ask.
-9. **A real gamepad**, its rumble, and its motors stopping at each way
-   out.
-10. **A synced folder** (files that are on the net until they are opened):
-    the first read of such a file can take long.
+    python3 port/runtime/pc_check.py FOLDER
+
+puts `check-pc.exe` and `by-hand.txt` into a folder, best the one that
+`port/window/demo.py --windows-folder` made, beside `play.cmd`. On the PC
+the player starts `check-pc.exe` with a double click, or drags the folder
+that holds the game's maps folder onto it. It takes less than half a
+minute, says in plain words what passed and what did not, and leaves the same words
+in `pc-check.txt` beside itself: the one file to send. That file holds no
+user's or computer's name, no address, no folder and nothing out of the
+game's files (`port/runtime/windows/pc_check.c` says how that is kept).
+Beside `play.cmd` its last words on the screen say how to go on: the
+folder to drag onto `play.cmd`, and the keys for the title and the first
+screens. `pc_check.py --test` builds the program for both C libraries and
+runs it under Wine with faults put in.
+
+### What the check looks at by itself
+
+| Item | What it looks at |
+| --- | --- |
+| 1. The game's fixed memory | A 64-bit Windows, and ten starts in which 0x80060000 to 0x83150000 and 0xf3140000 to 0xf4000000 are the game's. If not, what sits there |
+| 2. A folder with other letters | A folder with a space and the letters of three languages in its name, made and listed again. Before Windows 10 version 1903 only the letters of the system's own code page work, and it says so |
+| 3. A protected folder | The drives' folder can be written to. Under `Program Files` it cannot, and the text says where to put the game instead |
+| 4. A memory stick | The kind of drive and file system, how finely it keeps a file's time, the room left, a file replaced and deleted while it is open, and that no second name (`port~`, eight digits, `.old`) stays |
+| 5. Virus scanners | 200 small files written, renamed and deleted, and the slowest of them (one held for up to 71 ms at a time is tried again, one held longer fails the call); the game's program there, whole, and not marked as downloaded. Run from Windows's temporary folder, as from inside a ZIP file, the check says to unpack the whole file first |
+| 6. Keeping time | 200 waits of a millisecond |
+| 9. A gamepad | How many the system's library finds |
+| 10. A synced folder | Files of the maps folder that are on the net until they are opened; whether each file can be opened. No byte of them is read. The check also says when a disc image or another file was given, when the maps folder is one folder further in, when it has no map file, an empty one or no fonts, and when the game's own folder is a synced one (its saves and copies would all be sent to the net) |
+| 11, 12. The sound device | Whether one opens, whether another program has it to itself, and whether half a second of silence plays at the right pace |
+| 14. A packet nobody takes | Packets to a copy that has gone do not disturb the socket. This and item 15 stay inside the PC, so the firewall does not ask |
+| 15. Two copies on one PC | A second socket on a port is refused, and the game's seven ports are free |
+| 16. A virtual machine or a tunnel | Whether the network the game would use is of a home network's kind |
+| 17, 21. The displays | Their number, sizes and scales, and whether this is a remote desktop |
+| 23. Two copies on one drives folder | Two processes take turns at the lock; one ended in the middle lets the other go on; no `port~saves.lock` stays |
+| The graphics card | Whether a 32-bit program gets a graphics card to draw with, or only the processor |
+
+### What a person looks at
+
+The numbers are the same. Each line says what to do, then what should
+happen.
+
+- **1. The game itself.** Start the game ten times with play.cmd. Its window opens with a picture every time.
+- **2. A folder with other letters.** Put the game's folder under one with a space and letters outside English in its name, play, save and start again. The profile and the save are there.
+- **4. A memory stick.** Play from a stick (FAT32 or exFAT) and start a second time. The second start is quicker than the first, and no file whose name begins with port~ is left in the folder drives.
+- **5. The download check.** Start play.cmd after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
+- **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
+- **7. A click in the text window.** Click into the text window behind the game. The game may stand still, by Windows's own rule, and goes on when a key is pressed there.
+- **8. Ctrl+C.** Press Ctrl+C in the text window. The game ends within a few seconds; Windows may ask whether to end the batch job.
+- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again.
+- **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
+- **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart.
+- **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.
+- **13. The microphone switched off.** Switch the microphone off for programs in Windows's privacy settings during a network game, then on again. The game goes on, and the others hear you again.
+- **14. The firewall and a copy that goes.** At the first system link game allow it on private networks; then end one of three copies in the middle of a game, once by its window and once by its network cable. The others see each other's games, their game goes on, and they can join a new one without a restart. Refused, the game only finds no game.
+- **15. Two copies on one PC.** Start a second copy while the first runs. Its log.txt says that a port is taken.
+- **16. A virtual machine or a tunnel.** On a PC that has one, start a system link game. A console or a PC on your own network finds it.
+- **17. Two displays of different scale.** Drag the window from one to the other, then unplug the second while the game is in full screen there, and leave full screen. The window keeps its size to the eye and stays sharp, and it is on the display that is left.
+- **18. The title bar held.** Hold the title bar with the mouse, drag a border, and leave the window's menu open, half a minute each, in a level, while one loads and in a system link game. The picture, the sound and the other players go on, and no key or button stays held. (If not, HALO2_PORT_WINDOW_THREAD=0 brings back the old way, in which the game stops until the button is up.)
+- **19. The screen locked, the PC asleep.** Lock and unlock the screen, then put the PC to sleep and wake it. The picture and the sound go on, the pointer is the window's again, and no key or button stays held.
+- **20. The PC shut down.** Shut the PC down while the game runs. Windows does not ask about a program that does not answer, and the last save is whole.
+- **21. A remote desktop.** Play through one, or in a virtual machine that shares the mouse. The mouse turns the view, as far as the pointer can go in the window.
+- **22. Other keyboards.** Press the right alt key of a German or French layout, and type with a Japanese or Chinese one. The left stick is not pressed, and no window for entering text opens over the game.
+- **23. Two copies on one folder.** Start two copies with one folder and make a profile of the same name in both at the same moment. The list has the name once.
+- **24. A maximised window.** Maximise the game's window, press F11 for full screen and F11 again, then click the button that makes the window smaller. It comes back from full screen maximised, the smaller window has the size and place it had before, and the mouse still turns the view.
+- **25. The way to the first menu.** Give the ZIP file to someone who has not seen the game's port, with nothing else said, and watch: unpacking, check-pc.exe, play.cmd, the title (Escape), a new profile and its name, the main menu. They get there with the folder's own words alone. Write down each place where they stopped or asked.
 
 ## The sort
 

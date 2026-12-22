@@ -125,6 +125,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            (port/link.py's own, which goes on at it); a second Ctrl+C
            while the exit-time function waits ends it at once; without
            time_limit.c (the control) Ctrl+C ends it at once as before
+  symbols  an object's symbols as link.py reads them itself (round 343):
+           what nm and readelf give, for test objects of both compilers
+           with every kind of symbol; what it leaves to those tools; and
+           the renamed copies --reuse keeps, made again when their object
+           or names change
   reuse    --reuse (round 322): a compile command compared with the
            object's path left out and the tag's folder written from the
            folder (command_key), so an object copied from another tag's
@@ -137,6 +142,13 @@ call, and links it with port/link.py's generated stand-ins three times:
            the object is older than its inputs, its text changed or the
            record is gone; and the Windows run's wait (windows_wait) at
            Ctrl+C: the program's own status, never stopped from here
+  sources  what a relink reads of the source text (round 344): the source
+           index made from the record an earlier link left is the one made
+           from the text, name for name and in the same order, for a
+           made-up tree; a changed, a new and a deleted file, a record
+           another link.py wrote and one that cannot be read; the headers
+           each file includes; the order and the threads kept_or_built
+           uses; and COFF objects' names read many at a time
   source   --source PORTFILE=FILE (round 324): on a made-up tree the pairs
            link.py takes (a port file of the Linux link and an existing
            file with the same ending) and each one it refuses with its
@@ -187,6 +199,17 @@ call, and links it with port/link.py's generated stand-ins three times:
   portopt  --port-opt: the port's C command with its optimisation level
            replaced (one -O flag, the rest kept in order), and the software
            pixel stage's file compiles with its folder's command at -O3
+  splitdebug the run image's file (round 342): its debug information goes to
+           a file beside it that it names; it loads the same bytes, keeps
+           its symbols and its build ID and runs the same; an image without
+           any, one objcopy cannot split and one with no objcopy installed
+           stay as they were linked; the program asks for no executable
+           stack
+  chains   the samples' call chains (round 343, lane 3's request): of a
+           program with 6 waiting threads and a busy one 300 calls deep,
+           none is worked out while the run stands still, the deep one goes
+           on past the bytes searched for its start, a waiting thread's is
+           worked out once, and --sample-chains leaves out the others'
   hostfp   --host-fp (round 328): the port's Linux C commands get
            -msse2 -mfpmath=sse at their end unless they name an -mfpmath of
            their own (port/graphics') or turn SSE off, and with 'folder'
@@ -248,7 +271,9 @@ call, and links it with port/link.py's generated stand-ins three times:
            --keep-run-files a drive that was there before the run stays,
            with what the run wrote in it, and one the run made is deleted;
            a loose file in the folder is no drive and stays; run.txt's
-           drives and deleted rows say so in the Linux run's words; and
+           drives and deleted rows say so in the Linux run's words; a
+           folder named in Cyrillic reaches the program by its name, in a
+           UTF-8 locale (round 343); and
            link.py refuses a --port-root that names a file, or nothing,
            before it makes its folder
   winsample the Windows run's samples and its run.log (rounds 327 and
@@ -373,12 +398,69 @@ call, and links it with port/link.py's generated stand-ins three times:
            than the list says, so a new short variable, or a new access past
            a listed one, fails the check; a listed variable no longer found
            (the game's source corrected it) or found with another size is
-           said, and its row is then to be deleted. --no-game-reach leaves it
+           said, and its row is then to be deleted. From the same compiles
+           (round 345) the functions and globals the files disagree about,
+           each of which must be in port/link/names_known.tsv.
+           --no-game-reach leaves it
            out (it takes about a minute); the list is written to
            build/port/link-test/game-reach/reach.tsv
+  names    one name, two meanings (round 345), on two game files made here
+           and a C file: the inline functions the two do not agree on are
+           listed (another constant, another text, another function of the
+           file's own behind the same call, the file's own variable, another
+           order of a class table's slots, a strong definition beside an
+           inline one), with the one the linker keeps, which the linked
+           program answers with; the ones that agree are not (the same call to
+           a function that lies elsewhere in its file, a switch's table, a C
+           file's text or constant elsewhere in its pool, a weak fallback of
+           a port file). The functions a caller is answered
+           by or passes to another way than the definition says are listed (a
+           result of another size, in registers where the definition writes it
+           through a pointer, a structure by value of another size) and a
+           global declared larger than it is defined; a result the caller
+           leaves, an incomplete type behind a class table and a global
+           declared smaller are not. The known list's words: new, more forms
+           than listed, gone, and gone not said of a part of the files. The
+           port's compiler only (GCC and clang's Linux target: that the lists
+           say why they are empty)
+  refused  a file the compiler refuses, at a relink with --reuse (round 345):
+           not tried again while its source, headers and command are the same,
+           its errors the first try's, and tried again once one of them
+           changes; a failure that is not the source's (a missing header, a
+           compiler that was killed or found no room) is always tried again.
+           The debug information's types GCC's link reads: the same from the
+           record as from the compiler
+  data     the folder of the game's data (round 346, port/link/data_folder.c):
+           a program of that file and a stand-in for the runtime's mapping,
+           started with whole folders made up here (map files of a header
+           and a few bytes, fonts of a version word), then with one thing
+           wrong at a time (round 349: the ten points lane 12 found): each
+           gets its line, a whole one none, main runs either way and not at
+           all with HALO2_PORT_DATA_CHECK, a folder that is not there is not
+           made, and port/link.py's report has the words; what the file says
+           of the game (the build, the sizes) is what the game's source says;
+           the lines are printed while the run goes, a Linux run's and a
+           Windows run's (round 347)
+  windata  (round 349) the same lines from a Windows program under Wine, with
+           no display, and the start file demo.py writes for a Windows PC
+           with that program in the game's place (left out where there is no
+           Wine; the port's compiler alone, as winnames)
+  winnames (round 349) the Windows image of the port's own files alone, for
+           each C library DLL, by the link's own steps: it lacks no name but
+           the game's own, and a compiler's call of exp2 put into one file
+           is named, for msvcrt.dll alone
+  player   (round 347) port/window/demo.py's one command and its folder for a
+           Windows PC ask the link for the optimised build, for the plain
+           one with --unoptimised, and an option given after -- counts;
+           demo.py, the start file it writes, link.py and the program have
+           the same words for a line on the game's data; the start file
+           says what is wrong before it starts the game, and demo.py refuses
+           a folder no run could start with, each with its reason (round 349)
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
-           run whose output fits deletes that file
+           run whose output fits deletes that file; a folder named in
+           Cyrillic is written in UTF-8, the run's own bytes as they were,
+           and no character of several bytes is cut in two (round 343)
   tools    the tools a link needs (round 320): on this host --check-tools
            finds every one the link's options need (exit 0); with a PATH
            that lacks the game files' compiler (or, for the port's compiler,
@@ -428,6 +510,7 @@ Files go to build/port/link-test/. Exit status 0 when every check passes.
 
 import argparse
 import collections
+import concurrent.futures
 import importlib.util
 import json
 import os
@@ -3558,6 +3641,43 @@ def check_reuse(link, out):
     json.loads(obj.with_suffix(".cmd").read_text())
     # the Windows run's wait: a plain program, its own status; at Ctrl+C
     # (which the program gets too) its status, never stopped from here
+    # the port's own objects (round 343): two of the tree's files built,
+    # kept by a second build, and built again once one's form or the
+    # command changed, its object's record is gone or it no longer compiles
+    form = rdir / "blocks_form.c"
+    names = ["port/library/blocks.c", "port/link/pad.c"]
+    form.write_text("int port_test_reuse_form(void) { return 1; }\n")
+
+    def port_build(folder, **more):
+        ns = argparse.Namespace(**dict(dict(
+            compiler="clang", scratch_sources={names[0]: os.path.relpath(form, ROOT)}, port_opt=None, define=[],
+            online_native=False, target="msvc-elf", no_linux_names=False, no_member_tables=False, stand_in=[],
+            jobs=2, reuse=True), **more))
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: names
+        getattr(link, "_SOURCE_TIMES", {}).clear()
+        try:
+            rows = link.build_port_sources(ns, [], rdir / folder)
+        finally:
+            link.port_link_files = only
+        return [r["file"] for r in rows] == names and [
+            "kept" if r.get("reused") else r["status"] for r in rows]
+    got = [port_build("own"), port_build("own"), port_build("own", reuse=False)]
+    shutil.copytree(rdir / "own", rdir / "copied")
+    got += [port_build("copied"), port_build("own", define=["PORT_TEST_REUSE=1"]), port_build("own")]
+    (rdir / "own" / "port" / "port__link__pad.cmd").unlink()
+    got.append(port_build("own"))
+    form.write_text("int port_test_reuse_form(void) { return 2; }\n")
+    os.utime(form, (time.time() + 5, time.time() + 5))
+    got.append(port_build("own"))
+    form.write_text("int port_test_reuse_form(void) { return no_such_name_r343; }\n")
+    os.utime(form, (time.time() + 5, time.time() + 5))
+    got.append(port_build("own"))
+    want = [["built", "built"], ["kept", "kept"], ["built", "built"], ["kept", "kept"], ["built", "built"],
+            ["built", "built"], ["kept", "built"], ["built", "kept"], ["failed", "kept"]]
+    if got != want or (rdir / "own" / "port" / "port__library__blocks.o").exists():
+        fails.append("the port's own objects: %s, expected %s; after a compile that failed its object %s" % (
+            got, want, "is still there" if (rdir / "own" / "port" / "port__library__blocks.o").exists() else "went"))
     said = ""
     if hasattr(link, "windows_wait"):
         env = dict(os.environ)
@@ -3590,7 +3710,1379 @@ def check_reuse(link, out):
           "follows a .cpp and a .inl included by name, not a header, and a header's own by-name source counts as a "
           "header; a Windows object's record is kept for the "
           "same command and text, from either of two commands, and refused when the object is older than its "
-          "inputs, its unit's text changed or the record is gone%s" % said)
+          "inputs, its unit's text changed or the record is gone; the port's own objects kept by the same rule, "
+          "one whose file no longer compiles deleted%s" % said)
+    return 0
+
+
+# two game files that share names, and what each means by them (check_names)
+NAMES_SHARED = r"""
+// generated by port/link/link_test.py
+int port_test_seen(int);
+inline int port_test_same(int a) { return port_test_seen(port_test_helper(a)) + 3; }
+inline int port_test_switch(int a)
+{
+	switch (a) { case 0: return 11; case 1: return 5; case 2: return 7; case 3: return 2; case 4: return 9; case 5: return 1; }
+	return 0;
+}
+inline int port_test_constant(int a) { return a + PORT_TEST_NUMBER; }
+inline const char *port_test_text(void) { return PORT_TEST_TEXT; }
+inline int port_test_deep(int a) { return port_test_other(a); }
+inline int port_test_own(void) { return ++port_test_count; }
+struct s_port_test_table
+{
+	PORT_TEST_SLOTS
+	int value;
+};
+inline int s_port_test_table::first(void) { return 1; }
+inline int s_port_test_table::second(void) { return 2; }
+struct s_port_test_opaque;
+struct s_port_test_untold { virtual s_port_test_opaque told(void); int value; };
+int PORT_TEST_USE(int a)
+{
+	s_port_test_table table;
+	s_port_test_table *volatile p = &table;
+	return port_test_same(a) + port_test_switch(a) + port_test_constant(a) + port_test_text()[0] + port_test_deep(a) +
+		port_test_own() + p->first() + port_test_strong(a);
+}
+"""
+NAMES_SOURCES = {
+    "first": r"""
+static int port_test_inner(int a) { return a + 1; }
+static int port_test_helper(int a) { return port_test_inner(a) * 2; }
+static int port_test_other(int a) { return a + 100; }
+static int port_test_count = 1;
+int port_test_strong(int a);
+#define PORT_TEST_NUMBER 1000
+#define PORT_TEST_TEXT "one"
+#define PORT_TEST_SLOTS virtual int first(void); virtual int second(void);
+#define PORT_TEST_USE port_test_use_first
+struct s_port_test_result { char value; s_port_test_result(char v) : value(v) {} };
+struct s_port_test_kept { int a, b; };
+struct s_port_test_given { int a; };
+struct s_port_test_right { int a, b, c; };
+struct s_port_test_long { int a, b; };
+struct s_port_test_part { int a, b, c; };
+s_port_test_result port_test_result(int a) { return s_port_test_result((char)a); }
+s_port_test_kept port_test_kept(int a) { s_port_test_kept k; k.a = a; k.b = 1; return k; }
+int port_test_given(s_port_test_given g, int a) { return g.a + a; }
+s_port_test_right port_test_right(s_port_test_right r) { r.a++; return r; }
+extern "C" int __cdecl port_test_left(int a) { return a; }
+s_port_test_long port_test_long;
+s_port_test_part port_test_part;
+int port_test_seen(int a) { return a; }
+""" + NAMES_SHARED + r"""
+s_port_test_opaque *port_test_nothing;
+struct s_port_test_opaque { int a, b, c; };
+s_port_test_opaque s_port_test_untold::told(void) { s_port_test_opaque o; o.a = value; return o; }
+""",
+    "second": r"""
+static int port_test_other(int a) { return a + 200; }
+static int port_test_inner(int a) { return a + 1; }
+static int port_test_between(int a) { return a ^ 5; }
+static int port_test_helper(int a) { return port_test_inner(a) * 2; }
+static int port_test_count = 1;
+int port_test_strong(int a) { return a - 6; }
+int port_test_apart(int a) { return port_test_between(a) + port_test_helper(a); }
+#define PORT_TEST_NUMBER 2000
+#define PORT_TEST_TEXT "two"
+#define PORT_TEST_SLOTS virtual int second(void); virtual int first(void);
+#define PORT_TEST_USE port_test_use_second
+struct s_port_test_result { int value; s_port_test_result(int v) : value(v) {} };
+struct s_port_test_kept { int a, b; s_port_test_kept(int v) : a(v), b(v) {} };
+struct s_port_test_given { int a, b; };
+struct s_port_test_right { int a, b, c; };
+struct s_port_test_long { int a, b, c; };
+struct s_port_test_part { int a, b; };
+s_port_test_result port_test_result(int a);
+s_port_test_kept port_test_kept(int a);
+int port_test_given(s_port_test_given g, int a);
+s_port_test_right port_test_right(s_port_test_right r);
+extern "C" void __cdecl port_test_left(int a);
+extern s_port_test_long port_test_long;
+extern s_port_test_part port_test_part;
+""" + NAMES_SHARED + r"""
+struct s_port_test_derived : s_port_test_untold { virtual int more(void); };
+int s_port_test_derived::more(void) { return value; }
+int port_test_calls_them(int a)
+{
+	s_port_test_given g; g.a = a; g.b = a;
+	s_port_test_right r; r.a = r.b = r.c = a;
+	s_port_test_derived d;
+	s_port_test_derived *volatile p = &d;
+	port_test_left(a);
+	return port_test_result(a).value + port_test_kept(a).a + port_test_given(g, a) + port_test_right(r).a +
+		port_test_long.c + port_test_part.a + p->more();
+}
+""",
+    "third": r"""
+// generated by port/link/link_test.py
+inline int port_test_strong(int a) { return a - 7; }
+int port_test_use_third(int a) { return port_test_strong(a); }
+"""}
+# two C files as the port's own are built: their texts and constants lie in
+# pools of the file, so the same one lies elsewhere in each
+NAMES_C = r"""
+#define WEAK __attribute__((weak))
+const char *port_test_only(void) { return PORT_TEST_BEFORE; }
+const unsigned short *port_test_only_wide(void) { return (const unsigned short *)PORT_TEST_BEFORE_WIDE; }
+double port_test_only_number(double a) { return a * PORT_TEST_BEFORE_NUMBER; }
+WEAK const char *port_test_c_same(void) { return "the same"; }
+WEAK const char *port_test_c_text(void) { return PORT_TEST_TEXT; }
+WEAK const unsigned short *port_test_c_wide_same(void) { return (const unsigned short *)L"the same"; }
+WEAK const unsigned short *port_test_c_wide(void) { return (const unsigned short *)PORT_TEST_WIDE; }
+WEAK double port_test_c_number_same(double a) { return a * 1.25; }
+WEAK double port_test_c_number(double a) { return a * PORT_TEST_NUMBER; }
+"""
+NAMES_C_DEFINES = (
+    '#define PORT_TEST_BEFORE "before"\n#define PORT_TEST_BEFORE_WIDE L"before"\n#define PORT_TEST_BEFORE_NUMBER 3.5\n'
+    '#define PORT_TEST_TEXT "one text"\n#define PORT_TEST_WIDE L"tex1"\n#define PORT_TEST_NUMBER 2.25\n',
+    '#define PORT_TEST_BEFORE "well before"\n#define PORT_TEST_BEFORE_WIDE L"well before"\n'
+    '#define PORT_TEST_BEFORE_NUMBER 4.5\n'
+    '#define PORT_TEST_TEXT "one next"\n#define PORT_TEST_WIDE L"tex2"\n#define PORT_TEST_NUMBER 2.75\n')
+NAMES_MAIN = r"""
+#include <stdio.h>
+extern int constant(int) __asm__("?port_test_constant@@YIHH@Z");
+int main(void)
+{
+	printf("%d\n", ((int (__attribute__((fastcall)) *)(int))constant)(1));
+	return 0;
+}
+"""
+
+
+def check_names(link, compile_cmd, out, drv, compiler, ms_names):
+    """One name, two meanings (round 345): body_rows on the objects of
+    NAMES_SOURCES and what the linked program answers with, port/link/reach.py
+    --names' rows on the same files, and names_against_known's words. The
+    number of failures (0 or 1)."""
+    ndir = out / "names"
+    if ndir.exists():
+        shutil.rmtree(ndir)
+    ndir.mkdir(parents=True)
+    bad = []
+
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    known = {("body", "a"): (2, "why a"), ("body", "b"): (2, "why b"), ("body", "c"): (3, "why c")}
+    words, new, gone = link.names_against_known({("body", "a"): 2, ("body", "b"): 3, ("body", "d"): 2}, known)
+    if new != [("body", "b"), ("body", "d")] or gone != [("body", "c")] or words[("body", "a")] != "listed (why a)" or \
+            "3 forms, 2 listed" not in words[("body", "b")] or "not in" not in words[("body", "d")]:
+        bad.append("the known list's words: %s, new %s, gone %s" % (words, new, gone))
+    if link.names_against_known({}, known, whole=False)[2]:
+        bad.append("a listed name said to be gone from a link of a part of the files")
+    listed = link.read_names_known(("body", "signature", "global"))
+    if not listed or not all(why and forms > 1 for forms, why in listed.values()):
+        bad.append("%s: %s" % (link.NAMES_KNOWN_FILE, listed))
+    # which link gets the list of bodies: the reason, and an empty list, where it is not made
+    objects = {}
+    for name, text in sorted(NAMES_SOURCES.items()):
+        (ndir / (name + ".cpp")).write_text(text)
+        p = link.run(compile_cmd + ["-c", "-o", rel(ndir / (name + ".o")), rel(ndir / (name + ".cpp"))])
+        if p.returncode != 0:
+            print("FAIL names: the %s file does not compile: %s" % (name, p.stderr[-600:]))
+            return 1
+        objects[rel(ndir / (name + ".o"))] = ndir / (name + ".o")
+    pairs = list(objects.items())
+    tables = dict((k, link.read_symbols(p)) for k, p in pairs)
+    src = dict((k, k[:-2] + ".cpp") for k in objects)
+    for opt, ms in ((None, ms_names), ("2", ms_names)):
+        line, fresh = link.body_report(argparse.Namespace(game_opt=opt), ndir, pairs, tables, src, (), ms, False)
+        rows = (ndir / "bodies.tsv").read_text().splitlines()[1:]
+        if opt or not ms:
+            if "not looked for" not in line or rows or fresh:
+                bad.append("bodies.tsv where it is not made (%s, Microsoft names %s): %r, %d rows" % (
+                    opt, ms, line, len(rows)))
+        elif len(rows) != len(fresh) or not all("new: not in" in r for r in rows):
+            bad.append("bodies.tsv: %d rows, %d new: %r" % (len(rows), len(fresh), line))
+    if not ms_names:
+        if bad:
+            print("FAIL names: " + "; ".join(bad))
+            return 1
+        print("ok   names: the known list's words (new, more forms, gone); the bodies are not compared in this "
+              "Linux-named link, and its list says why")
+        return 0
+    rows, shared = link.body_rows(pairs, tables)
+    got = dict((re.sub(r"^\?\??_?7?(\w+?)@.*$", r"\1", r[0]), r) for r in rows)
+    want = {"port_test_constant": 2, "port_test_text": 2, "port_test_deep": 2, "port_test_own": 2,
+            "s_port_test_table": 2, "port_test_strong": 2}
+    if dict((n, len(r[2])) for n, r in got.items()) != want:
+        bad.append("the bodies listed: %s, expected %s" % (dict((n, len(r[2])) for n, r in got.items()), want))
+    else:
+        first, second = pairs[0][0], pairs[1][0]
+        if got["s_port_test_table"][1] != "data" or got["port_test_deep"][1] != "code" or \
+                got["port_test_constant"][3] != first or got["port_test_strong"][3] != second:
+            bad.append("kinds and the one kept: %s" % [(n, r[1], r[3]) for n, r in sorted(got.items())])
+    # a port file's own fallback beside the strong definition: not listed
+    if any("port_test_strong" in r[0] for r in link.body_rows(pairs, tables, (pairs[2][0],))[0]):
+        bad.append("a port file's weak fallback is listed")
+    # texts and constants in a C object's pools: held by what they say, not by where they lie
+    pool = []
+    for i, defines in enumerate(NAMES_C_DEFINES):
+        c, o = ndir / ("pool%d.c" % i), ndir / ("pool%d.o" % i)
+        c.write_text(defines + NAMES_C)
+        p = link.run(["clang", "--target=i686-linux-gnu", "-O1", "-msse2", "-mfpmath=sse", "-fshort-wchar", "-c", "-o",
+                      rel(o), rel(c)])
+        if p.returncode != 0:
+            bad.append("a C file does not compile: " + p.stderr[-300:])
+        pool.append((rel(o), o))
+    if all(o.exists() for _, o in pool):
+        sections = link.run(["readelf", "-SW"] + [k for k, _ in pool]).stdout
+        crows, cshared = link.body_rows(pool, dict((k, link.read_symbols(o)) for k, o in pool))
+        cwant = ["port_test_c_number", "port_test_c_text", "port_test_c_wide"]
+        if [r[0] for r in crows] != cwant or cshared != 6 or \
+                not all(w in sections for w in (".rodata.str1", ".rodata.str2", ".rodata.cst")):
+            bad.append("the C files' texts and constants: %s of %d listed, expected %s" % (
+                [r[0] for r in crows], cshared, cwant))
+    # what the linker keeps: the first object's
+    (ndir / "main.c").write_text(NAMES_MAIN)
+    keys = [k for k, _ in pairs] + [rel(ndir / "main.o")]
+    p = link.run(["clang", "--target=i686-linux-gnu", "-c", "-o", keys[-1], rel(ndir / "main.c")])
+    answers = []
+    if p.returncode == 0:
+        both = [p for _, p in pairs] + [ndir / "main.o"]
+        for order in ((0, 1, 2, 3), (1, 0, 2, 3)):
+            named = dict((k, link.read_symbols(ROOT / k)) for k in keys)
+            copies, _ = link.rename_objects([both[i] for i in order], [keys[i] for i in order], named,
+                                            link.link_name_map(named)[0], ndir / "link-objects", 1)
+            image = ndir / "names.elf"
+            p = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(c) for c in copies] + [
+                "-Wl,--unresolved-symbols=ignore-all"])
+            kept = [r for r in link.body_rows([pairs[i] for i in order[:3]], tables)[0] if "constant" in r[0]]
+            answers.append((link.run([str(image)]).stdout.strip() if p.returncode == 0 else p.stderr[-300:],
+                            kept[0][3] == keys[order[0]] if kept else None))
+    if answers != [("1001", True), ("2001", True)]:
+        bad.append("the one the linker keeps, with either file first: %s %s" % (answers, p.stderr[-300:]))
+    # the names' signatures, and the globals' sizes
+    commands = [(src[k], list(compile_cmd)) for k in objects]
+    found, note = link.reach_rows(commands, ndir, 2)
+    listed_rows = (ndir / link.NAMES_FOUND_FILE).read_text().splitlines()[1:] if found is not None else [note]
+    sig = dict((re.sub(r"^\??(\w+?)@.*$", r"\1", r.split("\t")[1]), r.split("\t")) for r in listed_rows if "\t" in r)
+    want_sig = {"port_test_result": ("sret 1", "sret 4"), "port_test_kept": ("i64", "sret 8"),
+                "port_test_given": ("(i32, i32 inreg)", "(i32, i32, i32 inreg)"),
+                "port_test_long": ("8 bytes", "12 bytes")}
+    if set(sig) != set(want_sig) or any(a not in sig[n][3] or b not in sig[n][4] for n, (a, b) in want_sig.items()
+                                        if n in sig):
+        bad.append("the signatures listed: %s, expected %s" % (listed_rows, want_sig))
+    line, fresh = link.signature_report(ndir, False)
+    if len(fresh) != len(want_sig) or (ndir / link.NAMES_FOUND_FILE).exists() or \
+            len((ndir / "signatures.tsv").read_text().splitlines()) != 1 + len(want_sig):
+        bad.append("signatures.tsv: %r, new %s" % (line, fresh))
+    if bad:
+        print("FAIL names: " + "; ".join(bad))
+        return 1
+    print("ok   names: of %d names the files share, the %d they define differently listed (%s) with the one the "
+          "linker keeps (the program answers 1001 or 2001 by the order of the files); by their callers: %s; none of "
+          "the names that agree" % (shared, len(want), ", ".join(sorted(want)), ", ".join(
+              "%s %s for %s" % (n, b, a) for n, (a, b) in sorted(want_sig.items()))))
+    return 0
+
+
+def check_refused(link, compile_cmd, out, compiler):
+    """game_compile (round 345): a file its compiler refuses is not tried
+    again with --reuse until its source, a header or the command changes,
+    unless the failure was not the source's; and debug_types' rows from the
+    record. The number of failures (0 or 1)."""
+    rdir = out / "refused"
+    if rdir.exists():
+        shutil.rmtree(rdir)
+    (rdir / "obj").mkdir(parents=True)
+    bad = []
+    files = {"wrong.cpp": "int port_test_wrong(void) { return port_test_no_such_name; }\n",
+             "header.cpp": '#include "port_test_no_such_header.h"\nint port_test_header(void) { return 1; }\n',
+             "right.cpp": "int port_test_right_one(void) { return 1; }\nint port_test_number = 5;\n"}
+    for name, text in files.items():
+        (rdir / name).write_text(text)
+        os.utime(rdir / name, (time.time() - 100, time.time() - 100))
+    names = [os.path.relpath(rdir / n, ROOT) for n in files]
+    syntax = [c for c in compile_cmd] + ["-fsyntax-only"]
+    ran = []
+    real, headers = link.run, link.newest_header_time
+
+    def counted(cmd, **kw):
+        ran.append(cmd[-1])
+        return real(cmd, **kw)
+
+    def build(reuse=True, extra=(), header_time=0.0):
+        link._SOURCE_TIMES.clear()
+        del ran[:]
+        link.run, link.newest_header_time = counted, lambda root=None: header_time
+        try:
+            keep, one = link.game_compile(rdir / "obj", syntax, list(compile_cmd) + list(extra), reuse)
+            rows = list(link.kept_or_built(names, keep, one, 2))
+        finally:
+            link.run, link.newest_header_time = real, headers
+        return rows, [n for n in files if any(r.endswith(n) for r in ran)]
+    try:
+        first, tried = build()
+        if [r["status"] for r in first] != ["probe", "probe", "built"] or tried != list(files):
+            bad.append("the first link: %s, tried %s" % ([r["status"] for r in first], tried))
+        again, tried = build()
+        if tried != ["header.cpp"] or [r["status"] for r in again] != ["probe", "probe", "built"] or \
+                again[0].get("log") != first[0].get("log") or "port_test_no_such_name" not in again[0].get("log", "") or \
+                not again[0].get("reused") or again[1].get("reused"):
+            bad.append("a relink tried %s (expected header.cpp alone): %s" % (tried, again))
+        for what, kw, want in (("without --reuse", {"reuse": False}, list(files)),
+                               ("with another flag", {"extra": ["-DPORT_TEST_REFUSED=1"]}, list(files)),
+                               ("with the first command", {}, list(files)),
+                               ("with a newer header", {"header_time": time.time() + 50}, list(files))):
+            rows, tried = build(**kw)
+            if tried != want:
+                bad.append("%s: tried %s, expected %s" % (what, tried, want))
+        (rdir / "wrong.cpp").write_text("int port_test_wrong(void) { return 0; }\n")
+        os.utime(rdir / "wrong.cpp", (time.time() + 5, time.time() + 5))
+        rows, tried = build()
+        if tried != ["wrong.cpp", "header.cpp"] or rows[0]["status"] != "built":
+            bad.append("once its source is mended: tried %s, %s" % (tried, rows[0]))
+    finally:
+        link._SOURCE_TIMES.clear()
+    # what is not the source's: never taken as the answer
+    place = "%s:1:5: error: port_test\n" % names[0]
+    for code, log, want in ((1, place, True), (4, place, False), (-9, place, False), (1, "no place\n", False),
+                            (1, "gone.cpp:1:5: error: port_test\n", False),
+                            (1, place + "g++: fatal error: Killed signal terminated program cc1plus\n", False),
+                            (1, place + "cc1plus: out of memory allocating 64 bytes\n", False),
+                            (1, place + "/usr/bin/clang++-18: error: unable to execute command: Killed\n", False),
+                            (1, place + "x.cpp:9:1: internal compiler error: Segmentation fault\n", False),
+                            (1, place + "x.cpp:2:10: fatal error: a.h: No such file or directory\n", False)):
+        for codes, logs in (((code, 1), (log, place)), ((1, code), (place, log))):
+            if link.refused_for_source(codes, logs) != want:
+                bad.append("refused_for_source(%s, %r) is not %s" % (codes, logs, want))
+    if link.refused_before("cmd\n" + place + link.PROBE_LINE + "cmd\n" + place) is not None:
+        bad.append("a log with no word that the source was refused is taken as the answer")
+    said = ""
+    dump = link.find_tool("llvm-dwarfdump")
+    if compiler == "gcc" and dump:
+        (rdir / "dbg").mkdir()
+        makes = []
+        for reuse in (True, True, False):
+            link._SOURCE_TIMES.clear()
+            del ran[:]
+            link.run, link.newest_header_time = counted, lambda root=None: 0.0
+            try:
+                got = list(link.debug_types(names[2:], list(compile_cmd), rdir / "dbg", rdir, dump, 2, reuse))
+            finally:
+                link.run, link.newest_header_time = real, headers
+            makes.append((got, len(ran)))
+        link._SOURCE_TIMES.clear()
+        if [n for _, n in makes] != [2, 0, 2] or makes[0][0] != makes[1][0] or \
+                [v[:3] for v in makes[0][0][0][1]] != [("port_test_number", "int", 4)]:
+            bad.append("the types from the record: %s" % makes)
+        said = "; the debug information's types the same from the record"
+    shutil.rmtree(rdir)
+    if bad:
+        print("FAIL refused: " + "; ".join(bad))
+        return 1
+    print("ok   refused: a file the compiler refuses is not tried again until its source, a header or the command "
+          "changes, its errors the first try's; one that lacks a header, or whose compiler was killed, found no room "
+          "or failed itself, always is%s" % said)
+    return 0
+
+
+# an object with a symbol of each kind read_symbols tells apart
+SYMBOLS_SOURCE = r"""
+extern "C" {
+int port_test_common[3];
+int port_test_data = 5;
+static int port_test_static_data = 6;
+static int port_test_static_bss;
+extern const int port_test_constant;
+const int port_test_constant = 7;
+extern int port_test_missing(int);
+extern int port_test_missing_weak(int) __attribute__((weak));
+int port_test_weak_variable __attribute__((weak)) = 3;
+int port_test_weak(int a) __attribute__((weak));
+int port_test_weak(int a) { return a; }
+static int __attribute__((noinline)) port_test_local(int a)
+{ return a + port_test_static_data++ + port_test_static_bss++; }
+int port_test_function(int a) { return port_test_local(a) + port_test_missing(a) + (port_test_missing_weak ? 1 : 0); }
+__thread int port_test_thread = 1;
+int port_test_in_section __attribute__((section(".port_test_rows"), used)) = 9;
+}
+template <int N> struct s_port_test { static int value; int __attribute__((noinline)) get() { return value + N; } };
+template <int N> int s_port_test<N>::value = N;
+int port_test_use(void) { s_port_test<4> t; return t.get(); }
+"""
+
+
+# the runtime's mapping stood in for: d:\\maps in the setting's folder, else
+# in $PORT_TEST_ROOT/d, its name found without regard to case
+DATA_HOST = """\
+/* generated by port/link/link_test.py: a program of port/link/data_folder.c
+   alone. Its drive mapping knows the maps folder and no more; its clock,
+   with PORT_TEST_SLOW, goes on that many seconds at each reading */
+#ifdef _WIN32
+#include "port/runtime/host_windows.h"
+#else
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <unistd.h>
+int __real_clock_gettime(clockid_t clock, struct timespec *now);
+int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
+{
+	static int readings;
+	int status = __real_clock_gettime(clock, now);
+	if (getenv("PORT_TEST_SLOW"))
+		now->tv_sec = 1000 + readings++ * atoi(getenv("PORT_TEST_SLOW"));
+	return status;
+}
+#endif
+#include "port/runtime/host_paths.h"
+int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
+{
+	const char *folder = getenv("HALO2_PORT_DRIVE_D");
+	const char *root = getenv("PORT_TEST_ROOT");
+	char drive[4096];
+	struct dirent *entry;
+	DIR *directory;
+	if (strcmp(console_path, "d:\\\\maps") != 0)
+		return -1;
+	snprintf(drive, sizeof(drive), "%s%s", folder && *folder ? folder : root ? root : "",
+		folder && *folder ? "" : "/d");
+	snprintf(host_path, size, "%s/maps", drive);
+	if ((directory = opendir(drive)) != NULL)
+	{
+		while ((entry = readdir(directory)) != NULL)
+			if (strcasecmp(entry->d_name, "maps") == 0)
+				snprintf(host_path, size, "%s/%s", drive, entry->d_name);
+		closedir(directory);
+	}
+	return 0;
+}
+int main(void)
+{
+	printf("main ran\\n");
+#ifndef _WIN32
+	fflush(stdout);
+	if (getenv("PORT_TEST_WAIT"))
+		sleep(3);
+#endif
+	return 0;
+}
+"""
+
+
+class TimedOutput(object):
+    """Standard output for a while: each text written, and when."""
+
+    encoding = "utf-8"
+
+    def __init__(self):
+        self.said = []
+
+    def write(self, text):
+        if text.strip():
+            self.said.append((time.time(), text))
+        return len(text)
+
+    def flush(self):
+        pass
+
+
+def said_while(call):
+    """(what call returned, [(seconds before its end, text)] of what it
+    printed)."""
+    before, sys.stdout = sys.stdout, TimedOutput()
+    try:
+        got = call()
+        said, end = sys.stdout.said, time.time()
+    finally:
+        sys.stdout = before
+    return got, [(end - at, text) for at, text in said]
+
+
+def data_lines_at_once(link, image, folder, env, ddir):
+    """The program's lines on the game's data, printed while the run goes
+    (round 347): the Linux run's from its pipe, a Windows run's from the
+    file its standard error goes to. [what is wrong]."""
+    wrong = []
+    wanted = "port link: game data: a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."
+    run_env = dict(env, HALO2_PORT_DRIVE_D=str(folder), PORT_TEST_WAIT="1")
+    kept = dict(link.ENV)
+    link.ENV.clear()
+    try:
+        got, said = said_while(lambda: link.run_image(image, ddir, 30, env=run_env, stamps=[]))
+    finally:
+        link.ENV.update(kept)
+    if got[0] != 0 or [text for _, text in said] != [wanted] or said[0][0] < 1.5 or wanted not in got[2]:
+        wrong.append("the run's line as it comes: exit %s, printed (seconds before the end) %s" % (got[0], said))
+    errors = ddir / "windows-stderr.txt"
+    script = "printf 'port runtime: x\\nport link: game data: first \\320\\264.\\r\\nport link: game da' >&2; sleep 1; " \
+        "printf 'ta: second.\\r\\nport link: pad: y\\nport link: game data: no end' >&2; sleep 3; exit 4"
+    with open(errors, "wb") as f:
+        got, said = said_while(lambda: link.windows_wait(
+            ["sh", "-c", script], str(ddir), dict(os.environ), subprocess.DEVNULL, f, None,
+            link.FileLines(errors, link.say_data_line)))
+    if got != (4, None) or [text for _, text in said] != ["port link: game data: first \u0434.",
+                                                          "port link: game data: second."] or \
+            said[1][0] < 1.5 or said[0][0] - said[1][0] < 0.4:
+        wrong.append("a Windows run's lines as they come: %s, printed (seconds before the end) %s" % (got, said))
+    return wrong
+
+
+PLAY_PAGE = """for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P\""""
+
+
+def demo_refusals(demo, path, ddir, env):
+    """demo.py --data on folders no run starts with, and on one whose maps
+    folder is named in capitals (round 349). [what is wrong]."""
+    if not hasattr(demo, "data_refused"):
+        return ["demo.py does not say why it refuses a folder"]
+    wrong = []
+    for name in ("bare", "disc", "shut", "capitals/MAPS"):
+        (ddir / name).mkdir(parents=True)
+    (ddir / "disc" / "a.map").write_text("")
+    (ddir / "file").write_text("")
+    (ddir / "shut").chmod(0)
+    must = "must name the folder that holds the game's maps folder"
+    cases = [(None, must), ("", must), (ddir / "data", None), (ddir / "capitals", None),
+             (ddir / "nowhere", "there is no folder"), (ddir / "file", "is a file, not a folder"),
+             (ddir / "bare", "there is no maps folder in"), (ddir / "data" / "maps", "is the maps folder itself"),
+             (ddir / "disc", "is the maps folder itself"),
+             ('"%s"' % (ddir / "data"), "has a quotation mark or a space")]
+    if os.getuid():
+        cases.append((ddir / "shut", "may not be opened"))
+    for data, wanted in cases:
+        said = demo.data_refused(None if data is None else str(data))
+        if (said is None) != (wanted is None) or wanted and wanted not in said:
+            wrong.append("demo.py on %s: %r" % (data, said))
+    (ddir / "shut").chmod(0o755)
+    for data, status, wanted in ((ddir / "capitals", 0, ""), (ddir / "disc", 2, "is the maps folder itself")):
+        q = subprocess.run([sys.executable, str(path), "--dry-run", "--driver", "dummy", "--data", str(data)],
+                           capture_output=True, text=True, env=env)
+        if q.returncode != status or wanted not in q.stderr:
+            wrong.append("demo.py --data %s: exit %d, %r" % (data, q.returncode, q.stderr[-200:]))
+    return wrong
+
+
+def check_player_command(link, out):
+    """port/window/demo.py, the player's one command (round 347): it asks
+    the link for the optimised build, and for the plain one with
+    --unoptimised, an option given after -- being the last; and it, the
+    start file it writes for a Windows PC, link.py and the program have the
+    same words for a line on the game's data; and the start file shows the
+    program's lines in the letters they are written in (round 348). The
+    number of failures (0 or 1)."""
+    path = ROOT / "port" / "window" / "demo.py"
+    if not path.exists() or "--unoptimised" not in path.read_text() or not hasattr(link, "DATA_LINE_START"):
+        print("ok   player: skipped (this tree's demo.py builds as the link does)")
+        return 0
+    ddir = out / "player"
+    shutil.rmtree(ddir, ignore_errors=True)
+    (ddir / "data" / "maps").mkdir(parents=True)
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("HALO2_PORT_"))
+    wrong = []
+    here = ["--data", str(ddir / "data"), "--driver", "dummy", "--graphics", "software"]
+    asked = [(kind, words, levels) for kind in (here, ["--windows-folder", str(ddir / "folder")])
+             for words, levels in (([], ("2", "3")), (["--unoptimised"], (None, None)),
+                                   (["--", "--game-opt", "1"], ("1", "3")),
+                                   (["--unoptimised", "--", "--port-opt=2"], (None, "2")))]
+
+    def dry_run(case):
+        return subprocess.run([sys.executable, "-B", str(path), "--dry-run"] + case[0] + case[1], capture_output=True,
+                              text=True, env=env, cwd=str(ROOT), timeout=120)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(dry_run, asked))
+    for (kind, words, levels), q in zip(asked, answers):
+        line = next((x for x in q.stdout.splitlines() if x.startswith("  command: ")), "")
+        got = []
+        for option in ("--game-opt", "--port-opt"):
+            found = re.findall(r" %s[ =](\S+)" % option, line)
+            got.append(found[-1] if found else None)
+        if q.returncode != 0 or not line or tuple(got) != levels or ("--windows " in line) != (kind is not here):
+            wrong.append("%s: exit %s, levels %s, not %s (%s)" % (" ".join(kind[:1] + words), q.returncode, got,
+                                                                 list(levels), q.stderr[-200:]))
+    if (ddir / "folder").exists():
+        wrong.append("the dry run made the folder")
+    spec = importlib.util.spec_from_file_location("port_link_test_demo", path)
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    start, guide = demo.windows_texts({})
+    words = link.DATA_LINE_START.decode("ascii")
+    source = (ROOT / "port" / "link" / "data_folder.c").read_text()
+    if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source or \
+            start.count('find.exe" "%s" < "%%HERE%%\\log.txt"' % words.strip()) != 4 or "@" in \
+            start.replace("@echo off", "") or "@" in guide:
+        wrong.append("the words of a line on the game's data differ")
+    # the program's lines are UTF-8, a folder's name among them with any
+    # letters: the console reads them so wherever one is shown, and has its
+    # own page again after them (round 348)
+    lines = start.replace("\r\n", "\n").split("\n")
+    shown = [i for i, line in enumerate(lines) if ("find.exe" in line and "> nul" not in line) or " type " in line]
+    page = lines.index(PLAY_PAGE) if lines.count(PLAY_PAGE) == 1 else len(lines)
+    on = [i for i, line in enumerate(lines) if line == "chcp 65001 > nul"]
+    off = [i for i, line in enumerate(lines) if line == "if defined PAGE chcp %PAGE% > nul"]
+    if not shown or not on or len(on) != len(off) or page > on[0] or \
+            any(not any(a < i < b for a, b in zip(on, off)) for i in shown) or off[-1] != lines.index(":done") + 1:
+        wrong.append("the start file does not have the console read the program's lines as UTF-8 and take its own page "
+                     "again after them")
+    # what is wrong with the data is said before the game starts (round 349)
+    image = [i for i, line in enumerate(lines) if line.startswith('"%HERE%\\' + demo.WINDOWS_IMAGE)]
+    order = [lines.index(line) if lines.count(line) == 1 else -1
+             for line in ('set "HALO2_PORT_DATA_CHECK=1"', 'set "HALO2_PORT_DATA_CHECK="')]
+    starts = [i for i, line in enumerate(lines) if line.startswith("echo The game starts;")]
+    if len(image) != 2 or len(starts) != 1 or not order[0] < image[0] < order[1] < shown[0] < starts[0] < image[1] or \
+            order[0] < 0:
+        wrong.append("the start file does not say what is wrong with the data before it starts the game")
+    wrong += demo_refusals(demo, path, ddir, env)
+    shutil.rmtree(ddir, ignore_errors=True)
+    if wrong:
+        print("FAIL player: %s" % "; ".join(wrong))
+        return 1
+    print("ok   player: port/window/demo.py's command and its folder for a Windows PC ask for the optimised build, "
+          "--unoptimised for the plain one, an option after -- counts; the four places that name a line on the game's "
+          "data agree; the start file has the console read the program's lines as UTF-8, then its own page again, and "
+          "says what is wrong with the data before the game starts; demo.py refuses a folder that is none, a file, "
+          "shut, the maps folder itself or without one, each with its reason, and takes MAPS")
+    return 0
+
+
+DATA_BUILD = b"02.09.27.09809"       # the build of the game these sources are (g_450698)
+
+
+def data_map(path, extra=100, cut=None, version=8, head=b"daeh", foot=b"toof", build=DATA_BUILD, kind=0, length=None,
+             name=b"level", empty=0):
+    """A made-up map file: a header the game takes and extra bytes after it,
+    the last empty of them 0; length: the header's own word for the file's
+    length, when it is another."""
+    data = head + struct.pack("<iI", version, 0x800 + extra if length is None else length)
+    data = data.ljust(0x120, b"\0") + build.ljust(0x20, b"\0") + struct.pack("<h", kind)
+    data = data.ljust(0x198, b"\0") + name.ljust(0x20, b"\0")
+    data = data.ljust(0x7fc, b"\0") + foot + b"\1" * (extra - empty) + b"\0" * empty
+    path.write_bytes(data if cut is None else data[:cut])
+
+
+def data_font(path, version=0xf0000001):
+    """A made-up font file: its version where the game reads it."""
+    path.write_bytes(b"\0" * 0x200 + struct.pack("<I", version) + b"\1" * 60)
+
+
+def data_folder(ddir, name, maps="maps", **words):
+    """A whole made-up folder of the game's data in ddir: (it, its maps
+    folder). words: data_map's, for every map."""
+    maps = ddir / name / maps
+    (maps / "fonts").mkdir(parents=True)
+    for n, kind in (("MainMenu.map", 2), ("shared.map", 3), ("single_player_shared.map", 4), ("a.map", 1)):
+        data_map(maps / n, kind=kind, **words)
+    (maps / "fonts" / "font_table.txt").write_bytes(b"one-12\r\ntwo-13\r\none-12\r\n")
+    (maps / "fonts" / "font_table_kor.txt").write_bytes(b"one-12\nkor_Three-9")
+    for n in ("one-12", "Two-13", "kor_three-9"):
+        data_font(maps / "fonts" / n)
+    return ddir / name, maps
+
+
+THE_FOLDER = "Set HALO2_PORT_DRIVE_D to the folder that holds the maps folder of your own copy of the game."
+
+
+def data_cases(ddir):
+    """The folders of the data check, made in ddir: [(name, the setting
+    (None: none), what each line must hold, in any order)]."""
+    def one(name, change, wanted, setting=None, **words):
+        whole, maps = data_folder(ddir, name, **words)
+        change(maps)
+        cases.append((name, setting(whole) if setting else whole, wanted))
+
+    def fonts(name, change, wanted):
+        one(name, lambda maps: change(maps / "fonts"), wanted)
+
+    def bad_map(name, wanted, **words):
+        one(name, lambda maps: data_map(maps / "a.map", **words), wanted)
+    cases = []
+    nothing = lambda maps: None
+    # nothing wrong with these
+    one("whole", nothing, [])
+    one("upper", nothing, [], maps="MAPS")
+
+    def longer(maps):
+        with open(maps / "a.map", "ab") as f:
+            f.write(b"\0" * 5000)
+        (maps / "notes.txt").write_text("no map")
+        (maps / "._a.map").write_text("a hidden file beside it")
+        (maps / "fonts" / "notes.txt").write_text("no-such-font")
+        (maps / "fonts" / "font_table.old").write_text("no-such-font")
+        data_map(maps / "ends-in-3000-zeros.map", 9000, empty=3000)
+        data_map(maps / "header-alone.map", 0)
+        data_map(maps / "campaign.map", 100, kind=0)
+    one("longer", longer, [])
+    one("a name with spaces ", nothing, [])
+    # the folder itself
+    cases.append(("no setting", None, ["none. " + THE_FOLDER]))
+    cases.append(("an empty setting", "", ["none. " + THE_FOLDER]))
+    cases.append(("not there", ddir / "nowhere", ["there is no folder %s. %s" % (ddir / "nowhere", THE_FOLDER)]))
+    (ddir / "file").write_text("no folder")
+    cases.append(("a file", ddir / "file", ["%s is a file, not a folder. %s" % (ddir / "file", THE_FOLDER)]))
+    (ddir / "bare").mkdir()
+    cases.append(("no maps", ddir / "bare", ["there is no maps folder in %s. Set " % (ddir / "bare")]))
+    one("the maps folder", nothing, ["is the maps folder itself. Set HALO2_PORT_DRIVE_D to the folder it is in."],
+        lambda whole: whole / "maps")
+    one("the maps folder, no menus", lambda maps: (maps / "MainMenu.map").unlink(), ["is the maps folder itself"],
+        lambda whole: whole / "MAPS", maps="MAPS")
+    one("the maps folder, another name", lambda maps: (maps / "MainMenu.map").unlink(), ["is the maps folder itself"],
+        lambda whole: whole / "disc", maps="disc")
+    (ddir / "empty" / "maps").mkdir(parents=True)
+    cases.append(("the maps folder, empty", str(ddir / "empty" / "maps") + "/", ["is the maps folder itself"]))
+    cases.append(("empty", ddir / "empty", ["there is no map file in", "the fonts folder is missing from"]))
+    (ddir / "maps-file").mkdir()
+    (ddir / "maps-file" / "maps").write_text("a file")
+    cases.append(("maps a file", ddir / "maps-file", ["is a file, not the folder of the game's maps"]))
+    mark = "HALO2_PORT_DRIVE_D has a quotation mark or a space at an end of the folder's name: ["
+    one("marks", nothing, [mark], lambda whole: '"%s"' % whole)
+    one("a mark at the end", nothing, ["Take it off; %s is there." % (ddir / "a mark at the end")],
+        lambda whole: '%s"' % whole)
+    one("a space", nothing, [mark], lambda whole: "%s " % whole)
+    (ddir / "both ").mkdir()
+    one("both", nothing, [mark], lambda whole: "%s " % whole)
+    one("a mark, nothing there", nothing, ["there is no folder "], lambda whole: '"%s-none"' % whole)
+    # what is missing
+    one("no menus", lambda maps: (maps / "MainMenu.map").unlink(), ["mainmenu.map is missing from"])
+    one("\u0434\u0430\u043d\u043d\u044b\u0435", lambda maps: (maps / "MainMenu.map").unlink(),
+        ["mainmenu.map is missing from " + str(ddir / "\u0434\u0430\u043d\u043d\u044b\u0435")])
+    one("no level", lambda maps: (maps / "a.map").unlink(), ["there is no level's map in "])
+    # the maps
+    another = b"11081.07.04.30.0934.main"
+    one("another build", nothing, [" and others) are of another build of the game (%s): " % another.decode()],
+        build=another)
+    bad_map("one of another build", ["a.map is of another build of the game (02.01.07.4998): this program loads only "
+                                     "the maps of build 02.09.27.09809"], build=b"02.01.07.4998")
+    bad_map("no build", ["a.map is no map file of this game, or a damaged one"], build=b"\x07\x08")
+    bad_map("a build of letters", ["a.map is no map file of this game, or a damaged one"], build=b"unknown")
+    bad_map("cut", ["a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."], cut=0x800 + 60)
+    bad_map("short", ["a.map is cut short: it has only 1000 bytes"], cut=1000)
+    bad_map("its end empty", ["a.map is not whole: it has its length, but its end is empty"], extra=20000, empty=15000)
+    bad_map("empty behind its header", ["a.map is not whole"], extra=100, empty=100)
+
+    def kinds(maps):
+        data_map(maps / "a.map", version=7)
+        data_map(maps / "b.map", foot=b"none")
+        data_map(maps / "c.map", head=b"none")
+        data_map(maps / "d.map", kind=9)
+        data_map(maps / "e.map", name=b"x" * 32)
+    one("another kind", kinds, ["%s.map is no map file of this game" % n for n in "abcde"])
+
+    def lengths(maps):
+        data_map(maps / "a.map", length=0x7fffffff)
+        data_map(maps / "b.map", length=0x20800200, kind=4)
+        data_map(maps / "c.map", length=0x5000200, kind=1)
+        data_map(maps / "d.map", length=0x400)
+        data_map(maps / "e.map", length=0x80000900)
+    one("lengths no map has", lengths, ["%s.map is no map file of this game, or a damaged one" % n for n in "abcde"])
+
+    def many(maps):
+        for name in ["MainMenu.map"] + ["m%02d.map" % i for i in range(40)]:
+            data_map(maps / name, cut=0)
+    one("many", many, ["MainMenu.map is cut short: it has only 0 bytes"] + ["is cut short: it has only 0 bytes"] * 7 +
+        ["and 33 more map files like these"])
+    one("a folder named as a map", lambda maps: (maps / "b.map").mkdir(), ["b.map is no file. Copy it again."])
+    # the fonts
+    one("no fonts", lambda maps: shutil.rmtree(maps / "fonts"), ["the fonts folder is missing from"])
+
+    def emptied(f):
+        shutil.rmtree(f)
+        f.mkdir()
+    fonts("fonts empty", emptied, ["is empty: the game has no text without its fonts"])
+
+    def filed(f):
+        shutil.rmtree(f)
+        f.write_text("a file")
+    fonts("fonts a file", filed, ["is a file, not the folder of the game's fonts"])
+    fonts("a font missing", lambda f: (f / "Two-13").unlink(),
+          ["the font two-13, which font_table.txt names, is missing"])
+    fonts("a font cut short", lambda f: (f / "Two-13").write_bytes(b"\0" * 100), ["the font two-13 in "])
+    fonts("a font of zeros", lambda f: data_font(f / "one-12", 0), ["the font one-12 in "])
+    fonts("no table", lambda f: (f / "font_table.txt").unlink(), ["font_table.txt is missing from"])
+    fonts("an empty table", lambda f: (f / "font_table.txt").write_text(" \r\n"), ["font_table.txt names no font in"])
+
+    def tables(f):
+        for t in range(2):
+            (f / ("font_table_%d.txt" % t)).write_text("".join("f%d-%d\n" % (t, i) for i in range(12)))
+    fonts("many fonts missing", tables, ["is missing from"] * 8 + ["and 14 more fonts like these"])
+    # a name of more than 1 KB, in the line whole
+    deep = ddir / "long"
+    for i in range(12):
+        deep = deep / ("n" * 100)
+    deep.mkdir(parents=True)
+    cases.append(("a long name", deep, ["there is no maps folder in %s. Set HALO2_PORT_DRIVE_D to the folder that "
+                                        "holds it." % deep]))
+    # what the account may not read (root may read everything)
+    if os.getuid():
+        right = "may not be opened: your account has no right to read it"
+        shut = [("shut", lambda maps: maps.parent, [right]), ("maps shut", lambda maps: maps, [right]),
+                ("fonts shut", lambda maps: maps / "fonts", [right]),
+                ("a map shut", lambda maps: maps / "a.map", ["a.map cannot be read: Permission denied. Copy it"]),
+                ("a font shut", lambda maps: maps / "fonts" / "Two-13", ["the font two-13 in "])]
+        for name, which, wanted in shut:
+            one(name, lambda maps: which(maps).chmod(0), wanted)
+    return cases
+
+
+def data_remove(ddir):
+    """Deletes the data check's folders, those with no right to them too."""
+    for dirpath, names, files in os.walk(ddir) if ddir.exists() else ():
+        for n in names:
+            os.chmod(os.path.join(dirpath, n), 0o755)
+    shutil.rmtree(ddir, ignore_errors=True)
+
+
+def data_names_agree(source):
+    """What data_folder.c says of the game that the game's source says too:
+    the build, the largest file of each type of map, the header's places
+    and the fonts' version. [what differs]."""
+    def text(name):
+        return (ROOT / name).read_text(errors="replace")
+    wrong = []
+    ours = source.read_text()
+    builds = re.search(r"g_43e86c\[(\d+)\] =\s*\{(.*?)\n\};", text("src/unknown_012130.cpp"), re.S)
+    build = re.search(r'g_450698\[\] = "([^"]+)"', text("src/unknown_012130.cpp"))
+    said = re.search(r'game_build\[\] = "([^"]+)"', ours)
+    if not builds or builds.group(1) != "1" or "g_450698" not in builds.group(2) or not build or not said or \
+            said.group(1) != build.group(1) or DATA_BUILD.decode() != build.group(1):
+        wrong.append("the builds the game loads")
+    sizes = dict((int(k), int(v, 16)) for k, v in re.findall(r"case (\d+):\s*result = (0x[0-9a-f]+);",
+                                                             text("src/unknown_214ed0.cpp")))
+    said = re.search(r"largest\[\] = \{([^}]*)\}", ours)
+    if not sizes or not said or [int(x, 16) for x in said.group(1).split(",")] != [sizes[k] for k in sorted(sizes)] or \
+            sorted(sizes) != list(range(len(sizes))):
+        wrong.append("the largest file of each type of map")
+    verify = text("src/unknown_122870.cpp")
+    if "bool cache_header_verify(" not in verify or "header->version == 8)" not in verify or \
+            "cache_header_verify" not in ours or "MAP_VERSION = 8," not in ours:
+        wrong.append("the header's check")
+    if "k_font_header_version 0xf0000001" not in text("src/font_loading.cpp") or \
+            "FONT_VERSION 0xf0000001ul" not in ours:
+        wrong.append("the fonts' version")
+    return ["not as in the game's source: " + x for x in wrong]
+
+
+def data_line_faults(link, wanted, status, stdout, stderr):
+    """What is wrong with one start's lines: "" when each of wanted is in a
+    line of its own, there is no other line, main ran and link.py's report
+    has the words."""
+    rows, words = link.data_words(stderr.decode("latin-1"))
+    said = [row[2] for row in rows]
+    left = list(said)
+    for w in wanted:
+        hit = next((x for x in left if w in x), None)
+        if hit is not None:
+            left.remove(hit)
+        else:
+            left.append("(not said: %s)" % w)
+    if status != 0 or stdout.replace(b"\r", b"") != b"main ran\n" or left or \
+            len(said) != stderr.count(b"\n") or any(row[0] != "data" or len(row) != 5 for row in rows) or \
+            (words != "the game's data: " + " ".join(said) if said else words):
+        return "exit %s, %s" % (status, left or stderr[-300:])
+    return ""
+
+
+def check_data(link, out, compiler):
+    """port/link/data_folder.c's lines at the start (round 346; what lane 12
+    found in it, round 349), on folders made up here. The number of
+    failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    source = ROOT / "port" / "link" / "data_folder.c"
+    if not source.exists() or not hasattr(link, "data_words"):
+        print("ok   data: skipped (this tree's link says nothing of the game's data)")
+        return 0
+    ddir = out / "data"
+    data_remove(ddir)
+    ddir.mkdir(parents=True)
+    host, image = ddir / "data-host.c", ddir / "data.elf"
+    host.write_text(DATA_HOST)
+    base = link.folder_c_command("port/link") or (
+        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
+    q = link.run([f for f in base if f != "-c"] + ["-I.", "-Wl,--wrap=clock_gettime", "-o", rel(image),
+                                                  rel(source), rel(host)])
+    if q.returncode != 0:
+        print("FAIL data: the program does not build: %s" % q.stderr[-500:])
+        return 1
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("HALO2_PORT_"))
+    env["PORT_TEST_ROOT"] = str(ddir / "root")
+    wrong = data_names_agree(source)
+
+    def start(setting, wanted, **more):
+        e = dict(env, **more)
+        if setting is not None:
+            e["HALO2_PORT_DRIVE_D"] = str(setting)
+        r = subprocess.run([str(image)], capture_output=True, env=e, timeout=30, stdin=subprocess.DEVNULL)
+        if "HALO2_PORT_DATA_CHECK" in more:
+            # the look alone: main does not run, and the status says whether there was a line
+            if r.stdout or r.returncode != bool(wanted):
+                return "with HALO2_PORT_DATA_CHECK: exit %s, %r" % (r.returncode, r.stdout)
+            r.returncode, r.stdout = 0, b"main ran\n"
+        return data_line_faults(link, wanted, r.returncode, r.stdout, r.stderr)
+    cases = data_cases(ddir)
+    folders = dict((name, setting) for name, setting, wanted in cases)
+    for name, setting, wanted in cases:
+        faults = start(setting, wanted) or start(setting, wanted, HALO2_PORT_DATA_CHECK="1")
+        if faults:
+            wrong.append("%s: %s" % (name, faults))
+    # a folder whose files come slowly: 30 s between two readings of the clock, then 6 (past the 20 s with the last)
+    for seconds, wanted in (("30", ["only 1 of the 4 map files were looked at: they come slowly (30 s so far)"]),
+                            ("6", [])):
+        faults = start(folders["whole"], wanted, PORT_TEST_SLOW=seconds)
+        if faults:
+            wrong.append("%s s for each file: %s" % (seconds, faults))
+    if (ddir / "nowhere").exists():
+        wrong.append("the folder that is not there was made")
+    taken = link.port_link_files()
+    if "port/link/data_folder.c" not in taken:
+        wrong.append("the link does not take the file")
+    at_once = hasattr(link, "say_data_line")
+    if at_once:
+        wrong += data_lines_at_once(link, image, folders["cut"], env, ddir)
+    data_remove(ddir)
+    if wrong:
+        print("FAIL data: %d: %s" % (len(wrong), "; ".join(wrong)))
+        return 1
+    print("ok   data: %d folders, each with its lines and main run, and with HALO2_PORT_DATA_CHECK the lines and no "
+          "main: nothing said of 4 whole ones; the folder not given, not there (and not made), a file, shut, the maps "
+          "folder itself, a mark or a space at its name's end; no map, no menus, no level; maps of another build, cut "
+          "short, with an empty end, of a length no map has, of another kind, 41 at once (8 named, the menus' map "
+          "first); the fonts missing, empty, a file, one lacking or not whole; a name of over 1 KB whole; files that "
+          "come slowly; the build, the sizes and the versions as the game's source has them%s" % (
+              len(cases), "; printed while the run goes, from the Linux run's pipe and a Windows run's file"
+              if at_once else ""))
+    return 0
+
+
+def windows_path(path):
+    """A host path as Wine's drive Z: names it."""
+    return "Z:" + str(path).replace("/", "\\")
+
+
+def check_data_windows(link, probe, out):
+    """The same lines from a Windows program (round 349): data_folder.c and
+    the runtime's host layer, linked with the older C library, under Wine
+    with no display; and the start file demo.py writes for a Windows PC,
+    with that program in the game's place. The number of failures (0 or
+    1)."""
+    rt, lacking = link.windows_owners(probe)
+    tools = probe.windows_tools() if rt else None
+    dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None)) if rt else None
+    wine, why_not = probe.wine_ready() if tools and dll_dir else (None, "no Windows recipe, tools or DLLs")
+    if not wine:
+        print("ok   windata: skipped (%s)" % why_not)
+        return 0
+    ddir = out / "data-windows"
+    data_remove(ddir)
+    (ddir / "build").mkdir(parents=True)
+    build, host, exe = ddir / "build", ddir / "build" / "data-host.c", ddir / "build" / "data.exe"
+    host.write_text(DATA_HOST)
+
+    def run(cmd):
+        return link.run([str(c) for c in cmd])
+    objects, wrong = [], []
+    for cc, src in ((probe.WINDOWS_PORT_CC, "port/link/data_folder.c"),
+                    (probe.WINDOWS_PORT_CC, os.path.relpath(host, ROOT)),
+                    (rt.WINDOWS_CC, "port/runtime/host_windows.c")):
+        objects.append(build / (Path(src).stem + ".obj"))
+        q = run(list(cc) + ["-w", "-I.", "-c", src, "-o", objects[-1]])
+        if q.returncode != 0:
+            print("FAIL windata: %s does not compile for Windows: %s" % (src, q.stderr[-500:]))
+            return 1
+    starts, bad = probe.windows_start_objects(build, run)
+    c_libraries = probe.windows_import_libraries(tools, dll_dir, build, run)
+    if not starts or "msvcrt" not in c_libraries:
+        print("FAIL windata: no start-up (%s) or no msvcrt.dll" % bad)
+        return 1
+    system = probe.windows_decorated_libraries(tools, dll_dir, build, run, objects + list(starts.values()))[0]
+    q = run([tools["lld"]] + link.windows_link_flags(probe)[0] + ["/ENTRY:" + rt.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
+            objects + [starts["start"], starts["msvcrt"], c_libraries["msvcrt"][0]] + list(system))
+    if q.returncode != 0 or not exe.exists():
+        print("FAIL windata: the program does not link: %s" % (q.stdout + q.stderr)[-500:])
+        return 1
+    whole, _ = data_folder(ddir, "whole (1)")
+    other, _ = data_folder(ddir, "other", build=b"02.01.07.4998")
+    faulty, maps = data_folder(ddir, "faulty")
+    (maps / "fonts" / "Two-13").unlink()
+    data_map(maps / "a.map", extra=9000, empty=8000)
+    disc, maps = data_folder(ddir, "disc", "disc")
+    (maps / "MainMenu.map").unlink()
+    (ddir / "bare").mkdir()
+    deep = ddir / "long"
+    while len(windows_path(deep)) < 960:
+        deep = deep / ("n" * min(100, 975 - len(windows_path(deep))))
+    deep.mkdir(parents=True)
+    w = windows_path
+    both = ["the font two-13, which font_table.txt names, is missing from", "a.map is not whole"]
+    cases = [                    # name, the setting as a player types it, what each line must hold, the look alone
+        ("whole", w(whole), [], False), ("whole, the look alone", w(whole), [], True),
+        ("none", None, ["none. " + THE_FOLDER], False),
+        ("not there", w(ddir / "nowhere"), ["there is no folder %s. " % w(ddir / "nowhere")], False),
+        ("marks", '"%s"' % w(whole), ["Take it off; %s is there." % w(whole)], False),
+        ("a space", w(whole) + " ", ["Take it off; %s is there." % w(whole)], False),
+        ("bare", w(ddir / "bare"), ["there is no maps folder in %s. " % w(ddir / "bare")], False),
+        ("maps itself", w(disc / "disc"), ["is the maps folder itself"], False),
+        ("another build", w(other), ["4 of the 4 map files ("], False),
+        ("faulty", w(faulty), both, False), ("faulty, the look alone", w(faulty), both, True),
+        ("a long name", w(deep), ["there is no maps folder in %s. Set HALO2_PORT_DRIVE_D to the folder that holds it."
+                                  % w(deep)], False)]
+    # the start file, with this program in the game's place: name, its argument, the setting, its status, the words
+    # its output has in this order, those it has not
+    spec = importlib.util.spec_from_file_location("port_link_test_demo_w", ROOT / "port" / "window" / "demo.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    play = ddir / "play (x86)"
+    play.mkdir()
+    shutil.copyfile(exe, play / demo.WINDOWS_IMAGE)
+    (play / demo.WINDOWS_START).write_bytes(demo.windows_texts({})[0].encode("ascii"))
+    wrong_with = "What is wrong with the folder of the game's files:"
+    ended = "The game ended by itself."
+    plays = [("faulty", faulty, None, 0, [wrong_with, "is missing from", "The game starts;", wrong_with, ended], []),
+             ("whole", whole, None, 0, ["The game starts;", ended], [wrong_with]),
+             ("a setting with marks", None, '"%s"' % w(whole), 0, ["The game starts;", ended], [wrong_with]),
+             ("maps itself", disc / "disc", None, 2, ["is the maps folder itself: give the folder it is in."],
+              ["The game starts", "There is no maps folder"])]
+    batch = ["@echo off"]
+    for i, (name, setting, wanted, look) in enumerate(cases):
+        batch += ["setlocal", "set HALO2_PORT_DRIVE_D=" + setting if setting else "rem"]
+        batch += ["set HALO2_PORT_DATA_CHECK=1"] if look else []
+        at = w(ddir / ("case%d" % i))
+        batch += ['"%s" > "%s.out" 2> "%s.err" < nul' % (w(exe), at, at), 'echo %%errorlevel%% > "%s.status"' % at,
+                  "endlocal"]
+    for i, (name, given, setting, status, has, has_not) in enumerate(plays):
+        at = w(ddir / ("play%d" % i))
+        batch += ["setlocal", "set HALO2_PORT_DRIVE_D=" + setting if setting else "rem",
+                  'call "%s"%s > "%s.out" 2>&1 < nul' % (w(play / demo.WINDOWS_START),
+                                                         ' "%s"' % w(given) if given else "", at),
+                  'echo %%errorlevel%% > "%s.status"' % at, "endlocal"]
+    (ddir / "cases.bat").write_bytes(("\r\n".join(batch) + "\r\n").encode("ascii"))
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("HALO2_PORT_") and
+               k not in ("DISPLAY", "WAYLAND_DISPLAY"))
+    env.update(WINEDEBUG="-all", PORT_TEST_ROOT=w(ddir / "root"))
+    # Wine is waited for, never stopped: every program here ends by itself
+    subprocess.run([wine, "cmd", "/c", w(ddir / "cases.bat")], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def result(which, end):
+        file = ddir / (which + end)
+        return file.read_bytes().replace(b"\r", b"") if file.exists() else b""
+    for i, (name, setting, wanted, look) in enumerate(cases):
+        status, stdout = result("case%d" % i, ".status").strip(), result("case%d" % i, ".out")
+        if look:
+            if stdout or status != (b"1" if wanted else b"0"):
+                wrong.append("%s: status %r, %r" % (name, status, stdout))
+            status, stdout = b"0", b"main ran\n"
+        faults = data_line_faults(link, wanted, int(status or b"-1"), stdout, result("case%d" % i, ".err"))
+        if faults:
+            wrong.append("%s: %s" % (name, faults))
+    for i, (name, given, setting, status, has, has_not) in enumerate(plays):
+        said, place = result("play%d" % i, ".out").decode("utf-8", "replace"), 0
+        for words in has:
+            found = said.find(words, place)
+            if found < 0:
+                wrong.append("the start file, %s: not said in its place: %s" % (name, words))
+                break
+            place = found + len(words)
+        if any(words in said for words in has_not) or result("play%d" % i, ".status").strip() != b"%d" % status:
+            wrong.append("the start file, %s: status %r, %r" % (name, result("play%d" % i, ".status"), said[-600:]))
+    data_remove(ddir)
+    if wrong:
+        print("FAIL windata: %d: %s" % (len(wrong), "; ".join(wrong)))
+        return 1
+    print("ok   windata: the Windows program under Wine: %d starts, each with its lines (marks and a space at the "
+          "name's end as a command prompt leaves them, a name of 960 characters in a whole line, the look alone with "
+          "its status); the start file of a Windows PC's folder %d times: what is wrong said before the game starts "
+          "and after it, nothing said of a whole folder, a setting with marks taken, the maps folder itself refused" % (
+              len(cases), len(plays)))
+    return 0
+
+
+def windows_names_args(jobs, sources=()):
+    """port/link.py's options for a Windows image of the port's own files
+    alone (check_windows_names), as windows_link reads them."""
+    return argparse.Namespace(
+        compiler="clang", target="msvc-elf", std=None, cc=None, host_headers=False, game_build=False,
+        no_game_build=False, flag=[], port_flags=False, ms_native=False, game_opt=None, port_opt=None, define=[],
+        jobs=jobs, reuse=True, windows_library=None, windows_source=list(sources), windows_dlls=None, windows_run=None,
+        online_native=False, host_fp="sse", allow_left_out=False, allow_missing=False, stand_in=[], files=None)
+
+
+def game_defines(text, name, demangled):
+    """Whether the game's source (text) defines a name an image lacks: a
+    function by its body, a variable by a line that names it; a variable
+    only under a C++ name (a C name with no body in the source may be a C
+    library's)."""
+    word = re.escape(re.findall(r"[A-Za-z_]\w*", demangled.split("(")[0])[-1])
+    if re.search(r"(?m)^[^\s/#*][^;{}()]*\b%s\s*\([^;{}]*\)\s*\{" % word, text):
+        return True
+    return name.startswith("?") and "(" not in demangled and \
+        re.search(r"(?m)^[^\s/#*][^;(){}]*\b%s\b" % word, text) is not None
+
+
+def check_windows_names(link, probe, out, jobs):
+    """Round 349: the Windows image linked with each C library DLL, the
+    older one (msvcrt) among them, from the port's own files alone and by
+    the link's own steps (windows_link): every name it lacks must be one
+    the game's source defines. A name the C library lacks is so found in
+    the round that brings it, without a build of the whole game (round
+    348's exp2). Then once more with a port file in which the compiler makes
+    a call of exp2 (one the source writes is the host layer's): it must be
+    named, for msvcrt alone. The number of failures (0 or 1)."""
+    rt, lacking = link.windows_owners(probe)
+    if rt is None or not probe.windows_tools() or not probe.windows_dll_dir(windows_names_args(jobs)):
+        print("ok   winnames: skipped (%s)" % (", ".join(lacking) or "no lld-link and its tools, or no folder of DLLs"))
+        return 0
+    wout = out / "winnames"
+    wout.mkdir(parents=True, exist_ok=True)
+    text = "\n".join(p.read_text(errors="replace") for p in sorted((ROOT / "src").glob("*.cpp")))
+    wrong = []
+
+    def lacked(sources):
+        """{name: (demangled, who refers to it, the C libraries)}, or None and a line"""
+        table = wout / "windows" / "undefined.tsv"
+        if table.exists():
+            table.unlink()
+        lines = link.windows_link(windows_names_args(jobs, sources), probe, wout, [], {}, {}, [],
+                                  lambda name: ("runtime", "?"))
+        images = [wout / "windows" / ("image-%s.exe" % l) for l in probe.WINDOWS_C_LIBRARIES]
+        if not table.exists() or not all(i.exists() for i in images):
+            wrong.append("no image: %s" % " ".join(lines)[-600:])
+            return {}
+        rows = [r.split("\t") for r in table.read_text().splitlines()[1:]]
+        return dict((r[2], (r[1], r[4], r[6])) for r in rows if not game_defines(text, r[2], r[1]))
+    for name, (demangled, refs, libraries) in sorted(lacked([]).items()):
+        wrong.append("%s, which %s refers to, is in no object, not the game's, and not in %s" % (
+            demangled, refs, libraries))
+    if not wrong:
+        planted = wout / "pad-exp2.c"
+        planted.write_text((ROOT / "port" / "link" / "pad.c").read_text() +
+                           "\ndouble port_link_test_exp2(double x) { return __builtin_exp2(x); }\n")
+        got = lacked(["port/link/pad.c=%s" % planted])
+        if [(d, r, l) for d, r, l in got.values()] != [("exp2", "port/link/pad.c", "msvcrt")]:
+            wrong.append("a compiler's call of exp2 in a port file is not told: %s" % got)
+        planted.unlink()
+    if wrong:
+        print("FAIL winnames: %s" % "; ".join(wrong)[:1500])
+        return 1
+    print("ok   winnames: the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
+          "no name but the game's own; a compiler's call of exp2 put into one file is named, for msvcrt.dll alone")
+    return 0
+
+
+def check_symbols(link, out):
+    """read_symbols' own reader (round 343): elf_symbols gives the names,
+    types and sizes nm and readelf give (tool_symbols) for an object of
+    each compiler with a symbol of every kind a link tells apart, at -O0
+    and -O2, with a section a function; what it does not read (a COFF
+    object, a cut-off file) it leaves to the tools. And a renamed copy --reuse keeps is made again when its object
+    or its names change, and deleted with its object. The number of
+    failures (0 or 1)."""
+    d = out / "symbols"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    rel = lambda f: os.path.relpath(f, ROOT)
+    (d / "kinds.cpp").write_text(SYMBOLS_SOURCE)
+    fails, count, letters = [], 0, set()
+    builds = [(cc, opts) for cc in (["gcc", "-m32"], ["clang", "--target=i686-linux-gnu"])
+              for opts in (["-O0"], ["-O2", "-ffunction-sections", "-g"])]
+    for i, (cc, opts) in enumerate(builds):
+        obj = d / ("kinds%d.o" % i)
+        p = link.run(cc + opts + ["-c", "-o", rel(obj), rel(d / "kinds.cpp")])
+        if p.returncode != 0:
+            fails.append("%s: the test object does not build: %s" % (cc[0], p.stderr[-200:]))
+            continue
+        own, tools = link.elf_symbols(obj.read_bytes()), link.tool_symbols(obj)
+        if own != tools:
+            fails.append("%s %s: %s" % (cc[0], opts[0], "left to the tools" if own is None else
+                                        [(a, b) for a, b in zip(own, tools) if a != b][:3] or "another count"))
+        count += len(tools)
+        letters.update(t for n, t, size in tools)
+    if not set("UwWVTtDdbB") <= letters:
+        fails.append("the kinds in the test objects: %s" % "".join(sorted(letters)))
+    left = [("a COFF object", ["clang", "--target=i686-pc-windows-msvc"], "kinds.cpp")]
+    for what, cc, src in left:
+        obj = d / "left.o"
+        p = link.run(cc + ["-c", "-o", rel(obj), rel(d / src)])
+        if p.returncode != 0 or link.elf_symbols(obj.read_bytes()) is not None or \
+                link.read_symbols(obj) != link.tool_symbols(obj) or not link.read_symbols(obj):
+            fails.append("%s: not left to the tools" % what)
+    # many objects at once (round 344): each one's own symbols in their order, one written again since read again
+    many = [d / "kinds0.o", d / "left.o", d / "kinds2.o"]
+    want = [link.tool_symbols(o) for o in many]
+    got = link.symbols_of(many, 2)
+    got[0].clear()                                       # a caller's list is its own
+    if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
+        fails.append("symbols_of: not each object's own symbols in their order")
+    shutil.copyfile(d / "kinds1.o", d / "again.o")
+    before = link.symbols_of([d / "again.o"], 1)[0]
+    shutil.copyfile(d / "kinds0.o", d / "again.o")
+    if link.symbols_of([d / "again.o"], 1)[0] != want[0] or before == want[0]:
+        fails.append("symbols_of: an object written again was not read again")
+    whole = (d / "kinds0.o").read_bytes()
+    if any(link.elf_symbols(whole[:n]) not in (None,) for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
+        fails.append("a cut-off object was read")
+    # the renamed copies kept by --reuse
+    objs = [d / "kinds0.o", d / "kinds2.o"]
+    keys = [rel(o) for o in objs]
+    tables = dict((k, link.read_symbols(o)) for k, o in zip(keys, objs))
+
+    def renamed(objs, names):
+        got = link.rename_objects(objs, keys[:len(objs)], tables, names, d / "renamed", 1, reuse=True)[0]
+        return got, [f.stat().st_mtime_ns for f in got]
+    names = {"port_test_function": "port_test_renamed"}
+    first, second = renamed(objs, names), renamed(objs, names)
+    if first != second or any(o == g for o, g in zip(objs, first[0])):
+        fails.append("the renamed copies were made again with nothing changed")
+    os.utime(objs[0], (time.time() + 5, time.time() + 5))
+    third = renamed(objs, names)
+    fourth = renamed(objs, {"port_test_function": "port_test_other"})
+    if third[1][0] == first[1][0] or third[1][1] != first[1][1] or set(fourth[1]) & set(third[1]) or \
+            "port_test_other" not in [n for n, t, size in link.read_symbols(fourth[0][1])]:
+        fails.append("a renamed copy was kept though its object or its names changed, or made again though not")
+    renamed(objs[:1], names)
+    if [f.name for f in (d / "renamed").iterdir() if f.name.startswith("00001")]:
+        fails.append("the copy of an object no longer linked was left")
+    if fails:
+        print("FAIL symbols: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   symbols: %d symbols of %d test objects (types %s) read as nm and readelf read them; a COFF object left "
+          "to the tools; many read at once, one written again read again; a renamed copy kept while its object and "
+          "names are the same"
+          % (count, len(builds), "".join(sorted(letters))))
+    return 0
+
+
+INDEX_TREE = {
+    "src/one.cpp": '#include "../include/shared.h"\n#include "two.h"\n// @retail 0x00012345\n'
+                   'int function_12345(int a)\n{\n    return a + g_1000;\n}\n'
+                   '#if GAME_BUILD\nint g_1000 = 3;\n#else\nint g_1000;\n#endif\nstatic char *names[4];\n',
+    "src/two.cpp": '#include "shared.h"\nshort g_2000[8];\n// @retail 0x20\nvoid s_shape::clear() { size = 0; }\n'
+                   'static int unmarked(void) { return 1; }\n__declspec(noinline)\n/* @retail 0x40 */\n'
+                   'int marked(void) { return 2; }\n',
+    "src/two.h": "#define PORT_TEST_EMPTY\nextern short g_2000[];\ntypedef struct s_pair { int a, b; } pair_t;\n",
+    "include/shared.h": '#include "deeper.h"\nstruct s_shape { int size; void clear(); };\nextern int g_1000;\n',
+    "include/deeper.h": "typedef int (*handler_t)(int, char *);\ninline int twice(int a) { return a * 2; }\n",
+    "port/platform/layer.h": "typedef unsigned long port_word;\nint port_call(port_word a);\n",
+}
+INDEX_FIELDS = ("defs", "decls", "var_decls", "declared_game", "declared_port", "retail", "typedefs", "cond_ranges",
+                "empty_macros")
+
+
+def check_sources(link, out):
+    """What a relink reads of the source text (round 344): SourceIndex.scan
+    from its record, kept_or_built and coff_symbols_of, on files made here.
+    The number of failures (0 or 1)."""
+    if not hasattr(link, "kept_or_built"):
+        print("FAIL sources: port/link.py has no kept_or_built")
+        return 1
+    d = out / "sources"
+    shutil.rmtree(d, ignore_errors=True)
+    for name, text in INDEX_TREE.items():
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text)
+    fails, record, root = [], d / "record.json", link.ROOT
+
+    def fields(index):
+        # the names' order too: the lists are written in it
+        return [repr(list(v.items()) if isinstance(v, dict) else sorted(v))
+                for v in (getattr(index, f) for f in INDEX_FIELDS)]
+
+    def compare(what, kept):
+        """An index from the record against one from the text alone."""
+        plain, again = link.SourceIndex().scan(), link.SourceIndex().scan(record, True)
+        wrong = [f for f, a, b in zip(INDEX_FIELDS, fields(plain), fields(again)) if a != b]
+        srcs = [n for n in INDEX_TREE if (d / n).exists()]
+        if wrong or [sorted(plain.includes_of(s)) for s in srcs] != [sorted(again.includes_of(s)) for s in srcs]:
+            fails.append("%s: the index differs in %s" % (what, ", ".join(wrong) or "the included files"))
+        if again.kept_files != kept:
+            fails.append("%s: %d files taken from the record, expected %d" % (what, again.kept_files, kept))
+        return again
+    link.ROOT = d
+    try:
+        first = link.SourceIndex().scan(record)
+        if first.kept_files or not record.exists():
+            fails.append("a first scan: %d files from a record, record written: %s" % (first.kept_files,
+                                                                                   record.exists()))
+        index = compare("nothing changed", len(INDEX_TREE))
+        want = {"src/one.cpp": ["include/deeper.h", "include/shared.h", "src/two.h"],
+                "src/two.cpp": ["include/deeper.h", "include/shared.h"], "include/deeper.h": []}
+        got = dict((s, sorted(index.includes_of(s))) for s in want)
+        if got != want:
+            fails.append("the included files: %s" % got)
+        # each mark is the next definition's alone
+        marks = {"function_12345": "00012345", "s_shape::clear": "20", "marked": "40"}
+        if index.retail != marks or index.branch_at("src/one.cpp", 9) != 1 or \
+                "PORT_TEST_EMPTY" not in index.empty_macros or not index.defs.get("s_shape::clear") or \
+                index.declared_port.get("port_call") != "port/platform/layer.h:2" or \
+                "port_call" in index.declared_game or "g_1000" not in index.declared_game or \
+                "handler_t" not in index.typedefs or "port_word" in index.typedefs:
+            fails.append("the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
+        if link.SourceIndex().scan(record, False).kept_files:
+            fails.append("a link without --reuse took files from the record")
+        # a file changed though its time says otherwise: the text decides
+        st = (d / "src/two.cpp").stat()
+        (d / "src/two.cpp").write_text(INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000"))
+        os.utime(d / "src/two.cpp", ns=(st.st_atime_ns, st.st_mtime_ns))
+        index = compare("a changed file", len(INDEX_TREE) - 1)
+        if not index.defs.get("g_3000") or index.defs.get("g_2000"):
+            fails.append("a changed file: its old names stayed")
+        (d / "src/new.cpp").write_text("int g_4000;\n")
+        (d / "src/one.cpp").unlink()
+        index = compare("a new file and a deleted one", len(INDEX_TREE) - 1)
+        if index.defs.get("function_12345") or not index.defs.get("g_4000"):
+            fails.append("a deleted file's names stayed, or a new one's are missing")
+        whole = record.read_text()
+        for what, text in (("another link.py's record", whole.replace('"link.py": "', '"link.py": "0', 1)),
+                           ("a cut-off record", whole[:len(whole) // 2]), ("a record of another shape", "[]")):
+            record.write_text(text)
+            compare(what, 0)
+            if record.read_text() != whole:
+                fails.append("%s was not written again" % what)
+    finally:
+        link.ROOT = root
+    # the order, and who does what: the questions here, one after another
+    here, asked, made = threading.get_ident(), [], []
+
+    def keep(n):
+        asked.append((n, threading.get_ident()))
+        return "kept %d" % n if n % 3 else None
+
+    def build(n):
+        made.append((n, threading.get_ident()))
+        time.sleep(0.02 if n == 0 else 0)            # the first one done last
+        return "built %d" % n
+    got = list(link.kept_or_built(iter(range(10)), keep, build, 4))
+    if got != ["kept %d" % n if n % 3 else "built %d" % n for n in range(10)] or \
+            asked != [(n, here) for n in range(10)] or sorted(n for n, t in made) != [0, 3, 6, 9] or \
+            any(t == here for n, t in made):
+        fails.append("kept_or_built: %s; asked %s; built %s" % (got, asked, made))
+    # COFF objects' names, many at a time and one at a time
+    nm, said = link.find_tool("llvm-nm"), "no llvm-nm: the COFF objects' names not checked"
+    folder = d / "coff: objects"
+    folder.mkdir()
+    objs = [folder / ("o%d.obj" % i) for i in range(3)]
+    for i, obj in enumerate(objs):
+        (d / "coff.c").write_text("extern int port_test_far%d(int);\nint port_test_near%d = 1;\n"
+                                  "int port_test_call%d(void) { return port_test_far%d(port_test_near%d); }\n"
+                                  % ((i,) * 5))
+        p = link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-o", str(obj), str(d / "coff.c")]) \
+            if nm else None
+        if p is None or p.returncode != 0:
+            objs = []
+            break
+    if objs:
+        many = link.coff_symbols_of(nm, objs)
+        want = dict((o, (set(["_port_test_near%d" % i, "_port_test_call%d" % i]), set(["_port_test_far%d" % i])))
+                    for i, o in enumerate(objs))
+        near = dict((o, (set(n for n in a if "port_test" in n), b)) for o, (a, b) in many.items())
+        if near != want or any(link.coff_symbols(nm, o) != many[o] for o in objs) or \
+                sorted(link.coff_undefined(nm, objs)) != sorted((o, n) for o, (a, b) in many.items() for n in b):
+            fails.append("COFF objects' names: %s" % many)
+        said = "%d COFF objects' names read by one nm as by one each" % len(objs)
+    shutil.rmtree(d)
+    if fails:
+        print("FAIL sources: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   sources: the index from the record is the text's, name for name in the same order (%d files; one "
+          "changed under its old time, one new, one deleted), each address mark is the next definition's, a record of "
+          "another link.py's or cut off is read past and written again, and none is used without --reuse; "
+          "kept_or_built asks on one thread, builds on others and keeps the order; %s" % (len(INDEX_TREE), said))
     return 0
 
 
@@ -4857,6 +6349,11 @@ def check_game_reach(link, probe, args, out):
     m = re.search(r"(\d+) files read, (\d+) not", note)
     unread = int(m.group(2)) if m else None
     bad = []
+    names_said, names_new = link.signature_report(rdir, True)
+    if not names_said:
+        bad.append("port/link/reach.py left no list of the names the files disagree about")
+    elif names_new:
+        bad.append(names_said)
     if unread != 0:
         bad.append("%s of %d game files not read (%s)" % (unread if unread is not None else "some", len(files), note))
     for d, word in zip(drows, words):
@@ -4873,6 +6370,7 @@ def check_game_reach(link, probe, args, out):
         print("     gamereach: %s; the list: %s" % (said, os.path.relpath(rdir / "reach.tsv", ROOT)))
         return 1
     print("ok   gamereach: %s; %s" % (link.reach_known_note(state, known), said))
+    print("ok   gamereach: %s" % names_said)
     return 0
 
 
@@ -5879,6 +7377,233 @@ double port_test_hostfp(const double *a, int n)
 """
 
 
+def loaded_bytes(image):
+    """What the loader takes from an ELF file: each loaded segment's
+    address, flags and bytes, from its program headers."""
+    data = image.read_bytes()
+    at, size, count = struct.unpack_from("<I", data, 28)[0], *struct.unpack_from("<HH", data, 42)
+    rows = []
+    for k in range(count):
+        kind, off, addr, _, length, whole, flags, _ = struct.unpack_from("<8I", data, at + k * size)
+        if kind == 1:
+            # the file's own header, whose section table moved, is not the program's
+            start = 52 if off == 0 else 0
+            rows.append((addr, flags, whole, data[off + start:off + length]))
+        elif kind == 0x6474e551:
+            rows.append(("stack", flags))
+    return rows
+
+
+SPLIT_SOURCE = """extern int puts(const char *);
+int port_test_split_value = 7;
+int port_test_split(int a) { return a * port_test_split_value; }
+int main(void) { puts("split"); return port_test_split(6); }
+"""
+
+
+def check_split_debug(link, out, asm):
+    """The run image's file (round 342): split_debug moves the debug
+    information of an image linked with the stand-ins to a file beside it.
+    The image loads the same bytes, keeps its symbols and its build ID,
+    names the file, and runs with the same end; the file holds the debug
+    information. An image built without -g stays as it is, and so does one
+    objcopy cannot split, or with no objcopy at all. And the program asks
+    for no executable stack, which the stand-ins' object did until then.
+    The number of failures (0 or 1)."""
+    fails = []
+    d = out / "split"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    rel = lambda f: os.path.relpath(f, ROOT)
+    (d / "split.c").write_text(SPLIT_SOURCE)
+    (d / "stand-ins.s").write_text(link.standins_text([]))
+    for cmd in (asm + ["-c", "-o", rel(d / "stand-ins.o"), rel(d / "stand-ins.s")],
+                asm + ["-g", "-c", "-o", rel(d / "with.o"), rel(d / "split.c")],
+                asm + ["-c", "-o", rel(d / "without.o"), rel(d / "split.c")],
+                asm + ["-no-pie", "-Wl,--build-id", "-o", rel(d / "with.elf"), rel(d / "stand-ins.o"), rel(d / "with.o")],
+                asm + ["-no-pie", "-o", rel(d / "without.elf"), rel(d / "stand-ins.o"), rel(d / "without.o")]):
+        p = link.run(cmd)
+        if p.returncode != 0:
+            print("FAIL splitdebug: %s: %s" % (" ".join(cmd[-3:]), p.stderr[-300:]))
+            return 1
+    image, aside = d / "with.elf", d / ("with.elf" + link.DEBUG_FILE_SUFFIX)
+    symbols = lambda f: link.run(["nm", rel(f)]).stdout
+    notes = lambda f: link.run(["readelf", "-nW", rel(f)]).stdout.split("Build ID:")[-1].strip()
+    linked, names, build_id, size = loaded_bytes(image), symbols(image), notes(image), image.stat().st_size
+    shutil.copy(image, d / "whole.elf")
+    note = link.split_debug(image)
+    if not aside.exists() or not link.debug_bytes(aside):
+        fails.append("no debug information beside the image: %s" % note)
+    if link.debug_bytes(image) or image.stat().st_size >= size:
+        fails.append("the image still has %d bytes of it, %d bytes in all of %d" % (
+            link.debug_bytes(image), image.stat().st_size, size))
+    if loaded_bytes(image) != linked:
+        fails.append("the image does not load the same bytes")
+    if symbols(image) != names or notes(image) != build_id:
+        fails.append("the image's symbols or build ID changed")
+    if b".gnu_debuglink" not in image.read_bytes() or aside.name.encode() not in image.read_bytes():
+        fails.append("the image does not name %s" % aside.name)
+    if ("stack", 6) not in linked:
+        fails.append("the program's stack: %s, expected read and write alone" % [r for r in linked if r[0] == "stack"])
+    r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+    if r.returncode != 42 or r.stdout != b"split\n":
+        fails.append("the image ended with status %s, output %r" % (r.returncode, r.stdout[:80]))
+    # with no objcopy, or one that fails, the image stays as it was linked
+    for how, tool in (("not installed", None), ("exit 1", "false")):
+        again = d / "again.elf"
+        shutil.copy(d / "whole.elf", again)
+        whole, find = again.read_bytes(), link.find_tool
+        link.find_tool = lambda n: tool if n == "objcopy" else find(n)
+        try:
+            note = link.split_debug(again)
+        finally:
+            link.find_tool = find
+        if again.read_bytes() != whole or how not in note or len(list(d.glob("again.elf*"))) != 1:
+            fails.append("with objcopy %s: %r, files %s" % (how, note, sorted(f.name for f in d.glob("again.elf*"))))
+    plain = d / "without.elf"
+    whole = plain.read_bytes()
+    if link.split_debug(plain) != "no debug information" or plain.read_bytes() != whole or \
+            (d / ("without.elf" + link.DEBUG_FILE_SUFFIX)).exists():
+        fails.append("an image without debug information was changed")
+    if fails:
+        print("FAIL splitdebug: " + "; ".join(fails))
+        return 1
+    print("ok   splitdebug: %d bytes of %d moved beside the image, which loads the same bytes, runs the same and "
+          "names the file; its stack is not executable" % (size - image.stat().st_size, size))
+    return 0
+
+
+# a program with idle threads and a busy main thread, both many calls deep
+CHAINS_SOURCE = r"""
+#include <pthread.h>
+#include <unistd.h>
+static volatile unsigned count;
+__attribute__((noinline)) int port_test_down(int n, int busy)
+{
+	volatile char room[64];
+	room[0] = (char)n;
+	if (n > 0)
+		return port_test_down(n - 1, busy) + room[0];
+	for (;;) {
+		if (busy)
+			count++;
+		else
+			pause();
+	}
+}
+static void *waiting(void *p) { return (void *)(long)port_test_down(20, 0); }
+int main(void)
+{
+	pthread_t t;
+	int i;
+	for (i = 0; i < 6; i++)
+		pthread_create(&t, 0, waiting, 0);
+	return port_test_down(300, 1);
+}
+"""
+
+
+def check_sample_chains(link, out, cc):
+    """The samples' call chains (round 343, lane 3's round 405 request):
+    a program with 6 waiting threads and a busy main thread 300 calls deep
+    is sampled every 0.1 s. No chain is worked out while the run stands
+    still; the main thread's goes on past the bytes that are searched for
+    its start, up to SAMPLE_CHAIN_LINKS, each link the same function; a
+    waiting thread's is worked out once and kept while its stack is the
+    same; and the chains setting (--sample-chains) leaves out the other
+    threads' or every one, each keeping its place. The number of failures
+    (0 or 1)."""
+    d = out / "chains"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "chains.c").write_text(CHAINS_SOURCE)
+    image = d / "chains.elf"
+    p = link.run(cc + ["-O0", "-fno-omit-frame-pointer", "-no-pie", "-o", os.path.relpath(image, ROOT),
+                       os.path.relpath(d / "chains.c", ROOT), "-lpthread"])
+    if p.returncode != 0:
+        print("FAIL chains: the test program does not build: %s" % p.stderr[-300:])
+        return 1
+    fails, said = [], []
+    for chains in link.SAMPLE_CHAINS:
+        sampler = link.Sampler(image, 0.1, None, {}, chains=chains)
+        whole, worked, pids = sampler.code.call_chain, [], []
+        take = sampler.take
+
+        def noted(pid, seconds, may_stop):
+            pids[:] = [pid]
+            take(pid, seconds, may_stop)
+
+        def chain(sp, pc, data, read_mem):
+            with open("/proc/%d/stat" % pids[0]) as f:
+                st = f.read()
+            worked.append((st[st.rindex(")") + 2], len(data)))
+            return whole(sp, pc, data, read_mem)
+        sampler.take, sampler.code.call_chain = noted, chain
+        link.run_image(image, d, 1.2, sampler=sampler)
+        # the threads are all there from the second sample at the latest
+        samples = [rows for seconds, rows, scripts, picture in sampler.samples if len(rows) == 7][1:]
+        if len(samples) < 3:
+            fails.append("%s: %d samples with 7 threads" % (chains, len(samples)))
+            continue
+        still = [w for w in worked if w[0] in "Tt"]
+        if still:
+            fails.append("%s: %d of %d chains worked out while the run stood still" % (chains, len(still), len(worked)))
+        if any(n > link.SAMPLE_STACK_BYTES for state, n in worked):
+            fails.append("%s: more than SAMPLE_STACK_BYTES searched for a chain's start" % chains)
+        if len(sampler.held) != sampler.stops or not sampler.stops:
+            fails.append("%s: %d stops, %d timed" % (chains, sampler.stops, len(sampler.held)))
+        for rows in samples:
+            main_r = [r for r in rows if r[1]][0]
+            others = [r for r in rows if not r[1]]
+            names = [(sampler.code.function(a - 1) or (0, "?"))[1] for a, how in main_r[5]]
+            if any(r[3] is None or r[4] is None for r in rows):
+                fails.append("%s: a thread without its place" % chains)
+            elif chains == "none" and any(r[5] for r in rows) or chains == "main" and any(r[5] for r in others):
+                fails.append("%s: chains of threads left out" % chains)
+            elif chains != "none" and (len(names) < link.SAMPLE_CHAIN_LINKS or
+                                       set(names[:link.SAMPLE_CHAIN_LINKS]) != {"port_test_down"}):
+                fails.append("%s: the main thread's chain has %d links: %s" % (chains, len(names), names[-3:]))
+            elif chains == "all" and any(len(r[5]) < 21 for r in others):
+                fails.append("all: the waiting threads' chains have %s links" % [len(r[5]) for r in others])
+            if fails:
+                break
+        # a waiting thread's stack stays the same, so most samples work out the
+        # main thread's chain alone. Not every one: a thread is now and then
+        # caught as it goes back to its wait after the last stop, more often
+        # on a loaded machine (27 chains in 11 samples, round 344)
+        if chains == "all" and len(worked) > 7 * len(sampler.samples) / 2:
+            fails.append("all: %d chains worked out in %d samples of 7 threads" % (len(worked), len(sampler.samples)))
+        # the rule itself, on a made-up sample: a chain is kept while the
+        # thread's place and stack are the same, and only then
+        if chains == "all":
+            rows = [(n, n == 1, 0, 4096 * n, 64, bytes(16)) for n in (1, 2, 3)]
+            asked = []
+            sampler.code.call_chain = lambda sp, pc, data, read_mem: asked.append(sp) or [(sp, "test")]
+            first, second = sampler.chain_rows(rows, "all"), sampler.chain_rows(rows, "all")
+            moved = [rows[0], rows[1][:5] + (b"\1" * 16,), rows[2][:4] + (65, rows[2][5])]
+            sampler.chain_rows(moved, "all")
+            sampler.chain_rows(moved[:1], "all")
+            sampler.chain_rows(moved, "all")
+            if asked != [4096, 8192, 12288, 8192, 12288, 8192, 12288] or first != second:
+                fails.append("a made-up sample's chains worked out at the stacks %s" % asked)
+        (d / chains).mkdir(exist_ok=True)
+        note, lines = link.write_samples(d / chains, sampler, lambda a: "0x%08x" % a, lambda fn: True)
+        want = {"all": None, "main": "--sample-chains main", "none": "--sample-chains none"}[chains]
+        if (want or "--sample-chains") in note and want is None or want is not None and want not in note or \
+                "of the stops under" not in note:
+            fails.append("%s: the samples' line: %s" % (chains, note[:200]))
+        said.append("%s: %d worked out in %d samples" % (chains, len(worked), len(sampler.samples)))
+    p = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--check-tools", "--sample-chains", "main"],
+                       capture_output=True, text=True, cwd=str(ROOT), timeout=120)
+    if p.returncode != 1 or "--sample-chains goes with --sample" not in p.stderr:
+        fails.append("--sample-chains without --sample: exit %d, %r" % (p.returncode, p.stderr[-200:]))
+    if fails:
+        print("FAIL chains: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   chains: worked out after the run went on again, %d links deep for the main thread, one a waiting "
+          "thread while its stack is the same (%s)" % (link.SAMPLE_CHAIN_LINKS, "; ".join(said)))
+    return 0
+
+
 def check_hostfp(link, out):
     """--host-fp (round 328): with_host_fp adds HOST_FP_FLAGS at the end of
     a port C command that names neither (the sound folder's), only the
@@ -5966,6 +7691,13 @@ def check_hostfp(link, out):
     return 0
 
 
+# host_windows.h's powf is this cast of pow
+HOSTFP_POWER = """/* generated by link_test.py: a power of 2 */
+double pow(double x, double y);
+float power_of_two(float x) { return 0.99f * (float)pow(2.0f, -2.0f * x); }
+"""
+
+
 def windows_hostfp(link, out, src, fails):
     """--host-fp in the Windows build (round 330): windows_port_c_commands
     with this tree's probe and runtime test gives the compiler layer's, the
@@ -5976,7 +7708,11 @@ def windows_hostfp(link, out, src, fails):
     with the runtime's command for clang's Windows target is mulsd with the
     flags, and under 'folder' what the owner's command gives (x87's fmul
     when it names no SSE flag, as main's did before lane 12's round 285).
-    Appends to fails; the words for the ok line."""
+    The commands of the files that call the C library end with
+    WINDOWS_C_LIBRARY_FLAGS (round 348), and a power of 2 written in C
+    (HOSTFP_POWER) leaves no call of exp2, which msvcrt.dll has not, at
+    any level of --port-opt, through each of them. Appends to fails; the
+    words for the ok line."""
     import argparse as _argparse
     if not hasattr(link, "windows_port_c_commands"):
         return "the Windows commands not checked (port/link.py has no windows_port_c_commands)"
@@ -5996,13 +7732,14 @@ def windows_hostfp(link, out, src, fails):
               "port": list(probe.WINDOWS_PORT_CC)}
     for kind, own in owners.items():
         named = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in own)
-        want = own if named else own + [f for f in flags if f not in own]
+        library = [] if kind == "layer" else list(getattr(link, "WINDOWS_C_LIBRARY_FLAGS", []))
+        want = (own if named else own + [f for f in flags if f not in own]) + library
         if got["sse"].get(kind) != want:
             fails.append("the Windows %s command, default: %s (expected the owner's%s)" % (
                 kind, got["sse"].get(kind), "" if named else " with %s at its end" % " ".join(flags)))
-        if got["folder"].get(kind) != own:
+        if got["folder"].get(kind) != own + library:
             fails.append("the Windows %s command, 'folder': %s (expected the owner's %s)" % (
-                kind, got["folder"].get(kind), own))
+                kind, got["folder"].get(kind), own + library))
     said = "the Windows build's 3 port C commands (the compiler layer, the runtime and start-up, the others) " \
         "with the flags by default and as their owners wrote them under 'folder'"
     # the instructions of the runtime's Windows command, both ways
@@ -6022,6 +7759,27 @@ def windows_hostfp(link, out, src, fails):
                            errors="replace").stdout
         ops = set(m.group(1) for m in re.finditer(r"^\s*[0-9a-f]+:\s+([a-z][a-z0-9]*)", d, re.M))
         words[mode] = ("mulsd" in ops, any(o.startswith("fmul") for o in ops))
+    # a power of 2: no name that msvcrt.dll lacks
+    nm = link.find_tool("llvm-nm")
+    power = out / "hostfp-power.c"
+    power.write_text(HOSTFP_POWER)
+    asked = 0
+    for kind in ("runtime", "port") if nm else ():
+        for level in ("0", "1", "2", "3"):
+            obj = out / ("hostfp-power-%s-%s.obj" % (kind, level))
+            q = link.run(link.with_port_opt(got["sse"][kind], level) +
+                         ["-c", os.path.relpath(power, ROOT), "-o", os.path.relpath(obj, ROOT)])
+            if q.returncode != 0:
+                fails.append("a power of 2 with the Windows %s command does not compile: %s" % (kind, q.stderr[-300:]))
+                continue
+            asked += 1
+            listed = subprocess.run([nm, "-u", str(obj)], capture_output=True, text=True, errors="replace").stdout
+            names = sorted(set(w for w in listed.split() if w in ("_pow", "_exp2", "_exp2f", "_powf")))
+            if names != ["_pow"]:
+                fails.append("a power of 2 with the Windows %s command at -O%s asks the C library for %s (expected "
+                             "_pow alone: msvcrt.dll has no exp2)" % (kind, level, ", ".join(names) or "nothing"))
+    said += "; a power of 2 " + ("stays a call of pow at %d of 8 commands and levels" % asked if nm
+                                 else "not read (no llvm-nm)")
     own_sse = any(f in ("-msse2", "-mfpmath=sse") for f in owners["runtime"])
     want = {"sse": (True, False), "folder": (True, False) if own_sse else (False, True)}
     if words != want:
@@ -6828,6 +8586,7 @@ if not root.startswith("Z:/") or not os.path.isfile(sys.argv[1]):
 root = root[2:]
 drives = [d for d in os.listdir(root) if len(d) == 1]
 print("test: root " + root)
+print("test: locale " + os.environ.get("LC_ALL", ""))
 print("test: %%d files before" %% sum(len(n) for d in drives for t, s, n in os.walk(os.path.join(root, d))))
 for d in os.environ["HALO2_PORT_TEST_DRIVES"]:
     os.makedirs(os.path.join(root, d), exist_ok=True)
@@ -6873,9 +8632,11 @@ def check_windows_drives(link, out):
                                 lambda cmd, **kw: subprocess.CompletedProcess([], 0, "", ""), made_link, "msvcrt",
                                 [], {}, {}, {}, {})[0]
         rows = dict((r.split("\t")[0], r.split("\t")[2:4]) for r in (win / "run.txt").read_text().splitlines())
-        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", (win / "run.log").read_text(), re.M)
+        log = (win / "run.log").read_bytes().decode("utf-8", "backslashreplace")
+        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", log, re.M)
         root = Path(port_root) if port_root else win / "run" / "root"
         return {"line": line, "rows": rows, "root": said[0][0] if said else None,
+                "locale": re.findall(r"^test: locale (.*)$", log, re.M),
                 "before": int(said[1][1]) if len(said) > 1 else None,
                 "left": dict((str(p.relative_to(root)), len(p.read_text().splitlines()))
                              for p in sorted(root.rglob("*")) if p.is_file()) if root.exists() else None,
@@ -6888,6 +8649,9 @@ def check_windows_drives(link, out):
         (kept / "note.txt").write_text("not a drive\n")
         second = one("nz", kept, True)
         third = one("nuz", kept)
+        # a folder named outside ASCII (round 343, lane 12's round 299)
+        letters = wdir / "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
+        fourth = one("n", letters, True)
     finally:
         for n in names:
             os.environ.pop(n, None)
@@ -6915,6 +8679,9 @@ def check_windows_drives(link, out):
          [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []])
     hold("its deleted row", third["rows"].get("deleted"),
          ["deleted after reading: the drive folder u: and the frame file", there])
+    hold("a run in a folder named in Cyrillic", [fourth[k] for k in ("root", "locale", "before", "left")],
+         [str(letters), ["C.UTF-8"], 0, {"n/made.txt": 1}])
+    hold("its drives row", fourth["rows"].get("drives"), ["n: " + size, os.path.relpath(letters, ROOT)])
     for what, got in (("fresh", fresh), ("first", first), ("second", second), ("third", third)):
         if "the drives after the run (%s): " % (own if what == "fresh" else there) not in got["line"] or \
                 ("deleted after reading" in got["line"]) != (what in ("fresh", "third")):
@@ -6937,6 +8704,7 @@ def check_windows_drives(link, out):
     print("ok   windrives: a Windows run's drives in a folder of its own, gone after it (%s); with --port-root and "
           "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
           "without --keep-run-files %s, the drives there before the run kept with its writes, a loose file left; "
+          "a folder named in Cyrillic found by its name, in a UTF-8 locale; "
           "--port-root with a file's name, or with none, refused before anything is made" % (
               fresh["rows"]["deleted"][0], second["before"], third["rows"]["deleted"][0]))
     return 0
@@ -6962,9 +8730,9 @@ def check_windows_sample(link, out):
     lines = ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)]
     long_err = "".join(lines)
     keep = link.RUN_LOG_KEEP
-    plain = link.windows_run_log("head", "short\n", long_err)
-    desk = link.windows_run_log("head", "short\n", long_err, long_err)
-    want = "head\n--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
+    plain = link.windows_run_log("short\n", long_err)
+    desk = link.windows_run_log("short\n", long_err, long_err)
+    want = "--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
     if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long_err[-keep:] or \
             lines[0] in plain or "the whole of it" in desk or \
             any((wdir / n).exists() for n in ("run-stdout.txt", "run-stderr.txt", "run-wine-stderr.txt")):
@@ -7222,11 +8990,36 @@ def check_output(link, out):
         ("run-stdout.txt (%d lines)" % len(lines)) in note
     note2 = link.write_run_log(root, "head", "short\n", "")
     ok = ok and not whole.exists() and note2 == ""
-    link.shutil.rmtree(root)
     if not ok:
         print("FAIL output: note %r, then %r" % (note, note2))
         return 1
-    print("ok   output: %s; a later short run deleted it" % note)
+    # a run whose folder is named outside ASCII (round 343): link.py's own
+    # line in UTF-8, the run's lines with the bytes it wrote (UTF-8 or
+    # not), and a stream never cut inside a character
+    folder = "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
+    said = ("root " + folder + "\n").encode("utf-8")
+    fails = []
+    link.write_run_log(root, "drives in " + folder, said.decode("latin-1"), "odd byte \xff\n")
+    log = (root / "run.log").read_bytes()
+    if log != b"drives in " + folder.encode("utf-8") + b"\n# standard output\n" + said + \
+            b"\n# standard error\nodd byte \xff\n":
+        fails.append("run.log is %r" % log)
+    for more in range(4):
+        long_line = (folder * link.RUN_LOG_KEEP).encode("utf-8")[:2 * link.RUN_LOG_KEEP - more]
+        long_line = long_line.decode("utf-8", "ignore").encode("utf-8") + b"x" * more
+        tail = link.log_tail(long_line.decode("latin-1")).encode("latin-1")
+        try:
+            tail.decode("utf-8")
+        except UnicodeDecodeError as e:
+            fails.append("a stream cut inside a character (%d more bytes): %s" % (more, e))
+        if not long_line.endswith(tail) or not link.RUN_LOG_KEEP - 3 <= len(tail) <= link.RUN_LOG_KEEP:
+            fails.append("the part kept is %d bytes, not the stream's end" % len(tail))
+    link.shutil.rmtree(root)
+    if fails:
+        print("FAIL output: " + "; ".join(fails)[:600])
+        return 1
+    print("ok   output: %s; a later short run deleted it; a folder named in Cyrillic written in UTF-8, the run's "
+          "own bytes as they were, no character cut in two" % note)
     return 0
 
 
@@ -7559,12 +9352,33 @@ def main():
         note = link.fault_description(rn, err, f)[2] if f else ""
         rm = link.REGISTERS_RE.search(err)
         esp = int(rm.group(5), 16) if rm else None
+        # a call at a page's first byte (round 347): the word it writes is in
+        # the page below the stack pointer's. The stack's place is random,
+        # so runs until one ends so, 600 at most, each named an overflow
+        # with its words from the page past the missing one
+        edge, unnamed = 0, []
+        for n in range(600):
+            q = subprocess.run([str(image), "overflow"], capture_output=True, stdin=subprocess.DEVNULL)
+            text = q.stderr.decode("latin-1")
+            g, gm = link.FAULT_RE.search(text), link.REGISTERS_RE.search(text)
+            if not g or not gm:
+                unnamed.append(text[:200])
+                break
+            at_edge = int(gm.group(5), 16) & 0xfff == 0
+            edge += at_edge
+            if at_edge or n == 0:
+                said = link.fault_description(rn, text, g)[2]
+                if "a stack overflow" not in said or at_edge and "a missing page just below the stack" not in said or \
+                        len(re.findall(r"port link: stack 0x[0-9a-f]{8}", text)) != link.STACK_WORDS:
+                    unnamed.append(said)
+            if edge:
+                break
         plain_status, plain_err = run(image, "overflow", "plain")
         if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or len(words) != link.STACK_WORDS or \
                 len(chain) < 8 or set(chain) != {"port_test_overflow"} or "a stack overflow" not in note or \
-                esp is None or not (int(f.group(3), 16) >> 12) >= (esp >> 12):
-            print("FAIL overflow: exit %s, %d stack words, the frame pointer chain %s, read as %r; standard error "
-                  "%r" % (status, len(words), chain[:4], note, err[-300:]))
+                esp is None or not (int(f.group(3), 16) >> 12) >= (esp - 4 >> 12) or unnamed:
+            print("FAIL overflow: exit %s, %d stack words, the frame pointer chain %s, read as %r; at a page's first "
+                  "byte %s; standard error %r" % (status, len(words), chain[:4], note, unnamed, err[-300:]))
             failures += 1
         elif plain_status != -11 or "port link: signal" in plain_err:
             print("FAIL overflow: with no alternate stack the run ended with %s and %r (expected the signal, no "
@@ -7573,7 +9387,9 @@ def main():
         else:
             print("ok   overflow: a stack overflow on a thread with an alternate signal stack is reported whole "
                   "(%d stack words, %d frames of port_test_overflow): %s; with no alternate stack the run still "
-                  "ends by signal 11 with no report" % (len(words), len(chain), note))
+                  "ends by signal 11 with no report; %s" % (
+                      len(words), len(chain), note, "a call at a page's first byte, the fault in the page below, named "
+                      "one too (run %d)" % (n + 1) if edge else "no call at a page's first byte in %d runs" % (n + 1)))
 
     # alignment: every global at its object's alignment in the image, the
     # 16-byte aligned one listed (port/link.py's alignment.tsv)
@@ -7710,6 +9526,9 @@ def main():
     # portopt: the port's own C files at another optimisation level (--port-opt)
     failures += check_portopt(link, out)
     # hostfp: the port's own C files in SSE2 arithmetic unless their folder names its own (--host-fp)
+    failures += check_split_debug(link, out, asm)
+    # chains: the samples' call chains, worked out once the run goes on (--sample-chains)
+    failures += check_sample_chains(link, out, asm)
     failures += check_hostfp(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
@@ -7731,6 +9550,23 @@ def main():
     failures += check_watch_growth(link, out, image, unlink)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
+    # names: the names two files give different meanings (bodies.tsv, --reach's signatures.tsv)
+    failures += check_names(link, compile_cmd, out, drv, args.compiler, ms_names)
+    # refused: the files a compiler refuses, not tried again with --reuse
+    failures += check_refused(link, compile_cmd, out, args.compiler)
+    # data: what the program says of the game's data folder at its start (port/link/data_folder.c)
+    failures += check_data(link, out, args.compiler)
+    if ms_names:
+        # windata: the same from a Windows program, and the start file of a Windows PC's folder
+        failures += check_data_windows(link, probe, out)
+        # winnames: the names a Windows image of the port's own files lacks, with each C library
+        failures += check_windows_names(link, probe, out, args.jobs)
+    # player: port/window/demo.py's one command builds the optimised program
+    failures += check_player_command(link, out)
+    # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
+    failures += check_symbols(link, out)
+    # sources: the source index from the record an earlier link left, and the questions --reuse asks
+    failures += check_sources(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
     failures += check_leftout(link, out)
     # source: a port file built from a scratch form (--source)

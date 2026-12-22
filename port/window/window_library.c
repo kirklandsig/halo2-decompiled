@@ -44,7 +44,10 @@
    dummy drivers, which open nothing on any display. The library keeps
    the display's screen saver off while its video is started (its own
    default, which its "allow screen saver" setting turns round); on
-   Windows the process is asked to be aware of the display's density. */
+   Windows the process is asked to be aware of each display's density. A
+   renderer whose graphics device is lost for a while (a locked screen, a
+   PC that slept) is waited for before the surface takes over
+   (port_library_try_later). */
 
 #include <dlfcn.h>
 #include <stdint.h>
@@ -431,11 +434,48 @@ static void *port_library_make_texture(int access, unsigned width, unsigned heig
 	return texture;
 }
 
-/* the renderer gave up: it is let go, and the window's surface draws from
+/* A renderer that has drawn can fail for a while and then draw again: a
+   graphics card's device is lost while the screen is locked or a question
+   of the system's covers it, when the PC wakes, or when its driver is
+   started anew. So a frame it fails is left out and the next one tried
+   with textures made again, until it has failed for PORT_LIBRARY_PATIENCE
+   seconds of the window's having the focus (behind a locked screen it has
+   none, however long that lasts); then it is given up. */
+#define PORT_LIBRARY_PATIENCE 3.0
+#define PORT_LIBRARY_PATIENCE_STEP 0.1 /* the most one frame counts for: a PC's sleep is no failing */
+static int port_library_drew, port_library_failing;
+static double port_library_failed_at, port_library_failed_for;
+
+static int port_library_try_later(void)
+{
+	double now = port_window_clock(), step = now - port_library_failed_at;
+	if (!port_library_drew)
+		return 0; /* it never drew: nothing to wait for */
+	port_library_failed_at = now;
+	port_library_texture_lost = 1;
+	if (!port_library_failing)
+	{
+		port_library_failing = 1;
+		port_library_failed_for = 0;
+	}
+	else if (port_library_window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS)
+		port_library_failed_for += step < PORT_LIBRARY_PATIENCE_STEP ? step : PORT_LIBRARY_PATIENCE_STEP;
+	return port_library_failed_for < PORT_LIBRARY_PATIENCE;
+}
+
+/* the renderer failed a frame: 0, the frame is left out, while it may
+   draw again; else -1, it is let go, and the window's surface draws from
    now on (one note) */
-static void port_library_renderer_failed(const char *what)
+static int port_library_renderer_failed(const char *what)
 {
 	static char text[240]; /* once: there is no renderer after it */
+	/* a sharp filter's pass that failed half way leaves the renderer
+	   drawing into the pass's texture, whose size it would then tell as the
+	   window's at the next frame */
+	if (port_library_targets)
+		port_library_render_target(port_library_renderer, NULL);
+	if (port_library_try_later())
+		return 0;
 	snprintf(text, sizeof(text), "the window library's renderer could not %s (%s); the window's surface draws the "
 		"frames from now on%s", what, port_library_error(),
 		port_library_waits ? ", with no wait for the display's refresh" : "");
@@ -452,7 +492,15 @@ static void port_library_renderer_failed(const char *what)
 	port_library_destroy_renderer(port_library_renderer);
 	port_library_renderer = NULL;
 	port_library_renderer_name[0] = 0;
+	return -1;
 }
+
+#ifdef _WIN32
+/* the system's number for the last failure on this thread, and the one of
+   a file that is no library of this program's kind */
+static uint32_t (__attribute__((stdcall)) *port_library_last_error)(void);
+#define PORT_LIBRARY_WRONG_KIND 193u
+#endif
 
 static int port_library_open(char *why, size_t room)
 {
@@ -462,9 +510,49 @@ static int port_library_open(char *why, size_t room)
 	port_library_file = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
 	if (!port_library_file)
 		port_library_file = PORT_WINDOW_LIBRARY_FILE;
+#ifdef _WIN32
+	*(void **)&port_library_last_error = dlsym(dlopen("kernel32.dll", RTLD_NOW), "GetLastError");
+#endif
 	port_library = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
 	if (!port_library)
 	{
+#ifndef _WIN32
+		/* a file that is there and cannot be loaded, most often as another
+		   library it needs has no 32-bit form here: the loader's own words
+		   name that one, and "not there" would send the player after the
+		   wrong file */
+		const char *said = dlerror();
+		size_t own = strlen(port_library_file);
+		if (said && strncmp(said, port_library_file, own) != 0)
+		{
+			snprintf(why, room, "the window library %s cannot be loaded, as a library it needs is not there or not "
+				"right (%s)", port_library_file, said);
+			return 0;
+		}
+		if (said && !strstr(said, "No such file"))
+		{
+			snprintf(why, room, "the window library cannot be loaded (%s)", said);
+			return 0;
+		}
+#endif
+#ifdef _WIN32
+		/* a file of that name that is no library for a 32-bit program,
+		   as the 64-bit one of the same name most PCs' games have: said
+		   at once, since the system's own calls then open the window and
+		   the reason would be lost */
+		if (port_library_last_error && port_library_last_error() == PORT_LIBRARY_WRONG_KIND)
+		{
+			/* the line made by itself, not from the reason: the room
+			   for that is short, and a long path would end the line
+			   before it says what is wrong */
+			static char text[1200];
+			snprintf(why, room, "not a window library a 32-bit program can load: %s", port_library_file);
+			snprintf(text, sizeof(text), "the window library %s is there, but not one a 32-bit program can load; the "
+				"system's own window calls are used", port_library_file);
+			port_window_note(text);
+			return 0;
+		}
+#endif
 		snprintf(why, room, "the window library %s is not there", port_library_file);
 		return 0;
 	}
@@ -496,11 +584,12 @@ static int port_library_open(char *why, size_t room)
 	   termination signals stay off, and a driver asked for is the one */
 	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
 #ifdef _WIN32
-	/* Windows: the process aware of the display's density, as the
+	/* Windows: the process aware of each display's density, as the
 	   system's own backend makes it (sizes in the display's pixels, the
-	   picture not enlarged by the system); a version of the library
-	   without the setting leaves it as it is */
-	port_library_set("SDL_WINDOWS_DPI_AWARENESS", "system");
+	   picture not enlarged by the system; the library takes what an
+	   older Windows has of it); a version of the library without the
+	   setting leaves it as it is */
+	port_library_set("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
 #endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
@@ -559,6 +648,33 @@ static void port_library_size(unsigned *width, unsigned *height)
 	port_library_get_size(port_library_window, &w, &h);
 	*width = w > 0 ? (unsigned)w : 0;
 	*height = h > 0 ? (unsigned)h : 0;
+}
+
+/* the window's surface took a frame, or did not. One it does not take now
+   and then (the window changing its size) is no matter; none for a second
+   is a window that stays as it is with nothing said, so one line says it */
+#define PORT_LIBRARY_SURFACE_QUIET 1.0
+static int port_library_surface_took(int took)
+{
+	static char text[240]; /* once: a note's text is kept by the notes */
+	static double failing_since;
+	static int failing;
+	double now;
+	if (took || text[0])
+		return failing = 0, took;
+	now = port_window_clock();
+	if (!failing)
+	{
+		failing = 1;
+		failing_since = now;
+	}
+	else if (now - failing_since >= PORT_LIBRARY_SURFACE_QUIET)
+	{
+		snprintf(text, sizeof(text), "the window's surface has taken no frame for a second (%s); the window shows "
+			"none until it does", port_library_error());
+		port_window_note(text);
+	}
+	return 0;
 }
 
 /* the surface is asked for at each frame: after a change of the window's
@@ -621,8 +737,9 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
    by the nearest texel, or linear by the filter; for the sharp filter
    drawn first into the target texture at the whole factors' size, which
    is then drawn linear to the picture), handed to the display. The
-   inside's size is the renderer's output, in the display's pixels. -1
-   when the renderer gave up (the surface then draws) */
+   inside's size is the renderer's output, in the display's pixels. 0
+   while it fails for a moment (the frame left out), -1 when it gave up
+   (the surface then draws) */
 static int port_library_render(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
@@ -631,8 +748,9 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	struct port_library_rect to;
 	double began, copied, presented;
 	int covered;
-	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0 || out_width <= 0 ||
-		out_height <= 0)
+	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0)
+		return port_library_renderer_failed("tell the window's size");
+	if (out_width <= 0 || out_height <= 0)
 		return 0;
 	port_window_fit(width, height, (unsigned)out_width, (unsigned)out_height, picture);
 	if (port_library_texture_lost && port_library_target)
@@ -661,6 +779,8 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 			port_library_target_width = target_width;
 			port_library_target_height = target_height;
 		}
+		if (!port_library_target && port_library_try_later())
+			return 0;
 		if (!port_library_target)
 		{
 			static char text[200]; /* once: the pass is not tried again */
@@ -685,8 +805,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 		port_library_texture = port_library_make_texture(PORT_LIBRARY_TEXTURE_STREAMING, width, height, linear);
 		if (!port_library_texture)
 		{
-			port_library_renderer_failed("make a texture of the frame's size");
-			return -1;
+			return port_library_renderer_failed("make a texture of the frame's size");
 		}
 		port_library_texture_width = width;
 		port_library_texture_height = height;
@@ -701,8 +820,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	began = port_window_clock();
 	if (port_library_update_texture(port_library_texture, NULL, pixels, (int)pitch) != 0)
 	{
-		port_library_renderer_failed("take the frame");
-		return -1;
+		return port_library_renderer_failed("take the frame");
 	}
 	copied = port_window_clock();
 	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
@@ -711,8 +829,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 			port_library_copy(port_library_renderer, port_library_texture, NULL, NULL) != 0 ||
 			port_library_render_target(port_library_renderer, NULL) != 0))
 	{
-		port_library_renderer_failed("draw the sharp filter's pass");
-		return -1;
+		return port_library_renderer_failed("draw the sharp filter's pass");
 	}
 	to.x = (int)picture->x;
 	to.y = (int)picture->y;
@@ -737,8 +854,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 		(to.width > 0 && to.height > 0 && port_library_copy(port_library_renderer,
 			smooth == PORT_WINDOW_SHARP ? port_library_target : port_library_texture, NULL, &to) != 0))
 	{
-		port_library_renderer_failed("draw the picture");
-		return -1;
+		return port_library_renderer_failed("draw the picture");
 	}
 	port_window_on_part(PORT_WINDOW_PART_DRAW, port_window_clock() - copied);
 	if (port_library_keep)
@@ -768,6 +884,8 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	if (port_library_waits)
 		port_window_on_waited(presented);
 	port_window_on_part(PORT_WINDOW_PART_HANDOVER, presented);
+	port_library_drew = 1;
+	port_library_failing = 0;
 	return 1;
 }
 
@@ -785,7 +903,7 @@ static int port_library_show(const unsigned char *pixels, unsigned width, unsign
 		if (drawn >= 0)
 			return drawn;
 	}
-	return port_library_show_surface(pixels, width, height, pitch, picture);
+	return port_library_surface_took(port_library_show_surface(pixels, width, height, pitch, picture));
 }
 
 void port_window_library_keep_drawn(int on)

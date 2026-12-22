@@ -32,7 +32,12 @@
    keys (the window's scripted keyboard and mouse), walk (the map's walk
    key, left shift by its scan code: the left stick's keys push it part of
    the way while it is held; the third argument is the value they must
-   then give).
+   then give), pc, pc-old and pc-refused (what a real PC does and Wine does
+   not show: the system's calls handed to stand-ins that do it, on a
+   Windows of today, on one without the newer calls, and on one where
+   those are there and refuse), session-end
+   (the session ends: the program ends within the message, its exit-time
+   functions run).
    Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
@@ -252,6 +257,26 @@ static int load_system(void)
 		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState") &&
 		TEST_FIND(user, system_get_text, "GetWindowTextA") && TEST_FIND(user, system_invalidate, "InvalidateRect");
 #undef TEST_FIND
+}
+
+/* the window's handle. When the window has a thread of its own (the +own
+   modes, README.md "Held by its title bar") the two threads share one
+   state of the keyboard, so that this program can take the window's focus
+   away and give it back, as it does with a window of its own thread */
+static void *find_test_window(void)
+{
+	static int (TEST_SYSTEM_CALL *attach)(uint32_t one, uint32_t other, int on);
+	static uint32_t (TEST_SYSTEM_CALL *thread_of)(void *window, uint32_t *process);
+	void *window = system_find_window("port window", NULL);
+	if (!attach)
+	{
+		void *user = dlopen("user32.dll", RTLD_NOW);
+		*(void **)&attach = dlsym(user, "AttachThreadInput");
+		*(void **)&thread_of = dlsym(user, "GetWindowThreadProcessId");
+	}
+	if (window && attach && thread_of && thread_of(window, NULL) != (uint32_t)port_host_thread_id())
+		attach((uint32_t)port_host_thread_id(), thread_of(window, NULL), 1);
+	return window;
 }
 
 /* the display's place on the desktop, by README.md's rule ("Full screen
@@ -498,7 +523,7 @@ static void mode_frames(void)
 	snprintf(text, sizeof(text), "backend: %s; window %u x %u, scale %u", status.backend, status.width, status.height,
 		status.scale);
 	test_line("NOTE", "frames", text);
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	test_check("port_window_present", "the system has a window of the backend's class", test_window != NULL);
 	if (!test_window)
 		return;
@@ -556,7 +581,7 @@ static void mode_input(void)
 		test_check("gamepad", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	port_window_read_status(&status);
 	test_check("gamepad", "the window plugs the keyboard and mouse into the port the runtime gives it, once",
 		test_window != NULL && status.port == 0 && test_pad.claims == 1);
@@ -792,7 +817,7 @@ static void mode_resize(void)
 		test_check("resize", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("resize", "the system has a window of the backend's class", 0);
@@ -954,7 +979,7 @@ static void mode_scale_auto(void)
 		test_check("scale", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("scale", "the system has a window of the backend's class", 0);
@@ -1021,7 +1046,7 @@ static void mode_fullscreen_display(void)
 		test_check("display", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("display", "the system has a window of the backend's class", 0);
@@ -1432,7 +1457,7 @@ static void mode_display_fail(void)
 		test_check("display", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("display", "the system has a window of the backend's class", 0);
@@ -1556,11 +1581,11 @@ static void mode_display_none(void)
 	if (!present_sized(320, 240, 1))
 	{
 		test_check("display", "the window opens", 0);
-		test_window = system_find_window("port window", NULL);
+		test_window = find_test_window();
 		note_window_shape("display", "the first frame not shown");
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("display", "the system has a window of the backend's class", 0);
@@ -1621,7 +1646,7 @@ static void mode_cut(void)
 		test_check("cut", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window)
 	{
 		test_check("cut", "the system has a window of the backend's class", 0);
@@ -1702,7 +1727,7 @@ static void mode_answer(void)
 	char text[160], title[96];
 	size_t length;
 	present_test_frame();
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window || !test_pad.before_read)
 	{
 		test_check("answer", "the window is open", 0);
@@ -1855,7 +1880,7 @@ static void mode_walk(const char *value_text)
 		test_check("walk", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	port_window_read_status(&status);
 	test_check("walk", "the window opens with its keyboard and mouse in port 0 and its call before a read",
 		test_window != NULL && status.port == 0 && test_pad.before_read != NULL);
@@ -1956,61 +1981,893 @@ static void mode_walk(const char *value_text)
 	test_check("walk", "all up again", nothing_held());
 }
 
+/* ---- what a real PC does (round 301 of the runtime's lane) ----
+
+   Two displays of different densities, one of them unplugged later; keys
+   whose state the test tells; a mouse that reports places; a pointer's
+   room that other programs change; a clock that jumps. The backend's
+   calls go to these stand-ins, given before the window opens. The map is
+   the test's own (PC_MAP in test.py). */
+static struct
+{
+	void *context;                       /* the awareness asked for, and whether it is refused */
+	int refused, contexts, plain_aware;
+	uint32_t window_density, first_density, last_density;
+	int adjusts, ghosts;
+	unsigned char down[256];             /* the keys down now, by virtual key */
+	int mapped, last_kind;
+	uint32_t raw_flags;
+	int32_t raw_x, raw_y;
+	int raw_fails;
+	int takes, leaves;
+	int clips, room_fails;
+	struct test_rect room, last_clip;    /* the pointer's room, as the system has it */
+	int gone;                            /* no display shows a place left of the origin */
+	uint32_t later;                      /* the clock's jump */
+	int saver;                           /* the system's default procedure given a screen saver's command */
+	uint32_t key_time;                   /* the time the key messages carry; 0: their own */
+	int sizes;                           /* the displays' sizes given (pc_metric) */
+} pc;
+
+/* a message as the backend takes it off the queue */
+struct pc_message
+{
+	void *window;
+	uint32_t message;
+	uintptr_t wparam;
+	intptr_t lparam;
+	uint32_t time;
+	int32_t x, y;
+	uint32_t reserved;
+};
+static int (TEST_SYSTEM_CALL *system_peek)(struct pc_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove);
+
+static intptr_t (TEST_SYSTEM_CALL *system_send)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static intptr_t (TEST_SYSTEM_CALL *system_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static int (TEST_SYSTEM_CALL *system_to_screen)(void *window, int32_t *point);
+
+static int TEST_SYSTEM_CALL pc_context(void *context)
+{
+	pc.contexts++;
+	pc.context = context;
+	return !pc.refused;
+}
+
+static int TEST_SYSTEM_CALL pc_aware(void)
+{
+	pc.plain_aware++;
+	return 1;
+}
+
+static uint32_t TEST_SYSTEM_CALL pc_window_density(void *window)
+{
+	return window && !pc.refused ? pc.window_density : 0;
+}
+
+static uint32_t TEST_SYSTEM_CALL pc_first_density(void)
+{
+	return pc.refused ? 0 : pc.first_density;
+}
+
+/* the frame is as Wine's window has it, whatever the density; the density
+   asked for is kept */
+static int TEST_SYSTEM_CALL pc_adjust(struct test_rect *rect, uint32_t style, int menu, uint32_t extended,
+	uint32_t density)
+{
+	if (pc.refused)
+		return 0;
+	pc.adjusts++;
+	pc.last_density = density;
+	return system_adjust(rect, style, menu, extended);
+}
+
+static void TEST_SYSTEM_CALL pc_no_ghost(void)
+{
+	pc.ghosts++;
+}
+
+static int16_t TEST_SYSTEM_CALL pc_key_now(int key)
+{
+	return pc.down[key & 0xff] ? (int16_t)0x8000 : 0;
+}
+
+/* the scan codes of W and of the up arrow, an extended one */
+static uint32_t TEST_SYSTEM_CALL pc_map_key(uint32_t code, uint32_t kind)
+{
+	pc.mapped++;
+	pc.last_kind = (int)kind;
+	return pc.refused ? 0 : code == 'W' ? 0x11 : code == 0x26 ? 0xe048 : 0;
+}
+
+/* a raw report of the mouse (the header's 16 bytes, then its own) */
+static uint32_t TEST_SYSTEM_CALL pc_raw(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
+{
+	unsigned char *bytes = data;
+	const uint16_t flags = (uint16_t)pc.raw_flags;
+	(void)input;
+	(void)command;
+	(void)header;
+	if (pc.raw_fails || *size < 40)
+		return (uint32_t)-1;
+	memset(bytes, 0, 40);
+	bytes[4] = 40;
+	memcpy(bytes + 16, &flags, 2);
+	memcpy(bytes + 28, &pc.raw_x, 4);
+	memcpy(bytes + 32, &pc.raw_y, 4);
+	return 40;
+}
+
+static void *TEST_SYSTEM_CALL pc_take(void *window)
+{
+	(void)window;
+	pc.takes++;
+	return NULL;
+}
+
+static int TEST_SYSTEM_CALL pc_leave(void)
+{
+	pc.leaves++;
+	return 1;
+}
+
+static const struct test_rect pc_desktop = {-1920, 0, 1920, 1080};
+
+static int TEST_SYSTEM_CALL pc_clip(const struct test_rect *rect)
+{
+	if (rect)
+	{
+		pc.clips++;
+		pc.last_clip = *rect;
+	}
+	pc.room = rect ? *rect : pc_desktop;
+	return 1;
+}
+
+static int TEST_SYSTEM_CALL pc_clip_now(struct test_rect *rect)
+{
+	if (pc.room_fails)
+		return 0;
+	*rect = pc.room;
+	return 1;
+}
+
+/* the display a window is on: none, when the left one is gone and the
+   window is left of the origin, unless the nearest is asked for */
+static void *TEST_SYSTEM_CALL pc_monitor_of(void *window, uint32_t flags)
+{
+	struct test_rect rect;
+	return flags == 0 && pc.gone && system_window_rect(window, &rect) && rect.right <= 0 ? NULL : FAKE_MONITOR;
+}
+
+static int TEST_SYSTEM_CALL pc_peek(struct pc_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove)
+{
+	int any = system_peek(message, window, first, last, remove);
+	/* the right alt key's message at the given time, the one before it at
+	   it too, or a little before when the time is odd */
+	if (any && pc.key_time && message->message >= 0x100 && message->message <= 0x109)
+		message->time = pc.key_time - (message->wparam == 0x11 ? pc.key_time & 1 : 0);
+	return any;
+}
+
+/* while the mouse is tested the main display's size is 1024 x 768 and the
+   desktop's 2944 x 1080, whatever Wine's reads as at the moment; else as it
+   reads, since the window waits for that to ask for a size that was cut */
+static int TEST_SYSTEM_CALL pc_metric(int index)
+{
+	return !pc.sizes ? system_metric(index) : index == 0 ? 1024 : index == 1 ? 768 : index == 78 ? 2944 :
+		index == 79 ? 1080 : system_metric(index);
+}
+
+static uint32_t TEST_SYSTEM_CALL pc_ticks(void)
+{
+	return system_ticks() + pc.later;
+}
+
+static intptr_t TEST_SYSTEM_CALL pc_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	if (message == 0x112 && ((wparam & 0xfff0) == 0xf140 || (wparam & 0xfff0) == 0xf170))
+	{
+		pc.saver++;
+		return 0;
+	}
+	return system_default(window, message, wparam, lparam);
+}
+
+/* the stand-ins given; old: a Windows that has none of the newer calls
+   (the density's, 2017) and refuses the others where it can */
+static void pc_stand_ins(int old)
+{
+	static const struct
+	{
+		const char *name;
+		void *call;
+		int newer;
+	} table[] = {
+		{"SetProcessDpiAwarenessContext", (void *)pc_context, 1}, {"GetDpiForWindow", (void *)pc_window_density, 1},
+		{"GetDpiForSystem", (void *)pc_first_density, 1}, {"AdjustWindowRectExForDpi", (void *)pc_adjust, 1},
+		{"SetProcessDPIAware", (void *)pc_aware, 0}, {"GetRawInputData", (void *)pc_raw, 0},
+		{"MapVirtualKeyA", (void *)pc_map_key, 0}, {"GetAsyncKeyState", (void *)pc_key_now, 0},
+		{"ClipCursor", (void *)pc_clip, 0},
+		{"GetClipCursor", (void *)pc_clip_now, 0}, {"SetCapture", (void *)pc_take, 0},
+		{"ReleaseCapture", (void *)pc_leave, 0}, {"DisableProcessWindowsGhosting", (void *)pc_no_ghost, 0},
+		{"GetTickCount", (void *)pc_ticks, 0}, {"DefWindowProcA", (void *)pc_default, 0},
+		{"PeekMessageA", (void *)pc_peek, 0}, {"GetSystemMetrics", (void *)pc_metric, 0},
+	};
+	void *user = dlopen("user32.dll", RTLD_NOW);
+	unsigned i, taken = 0;
+	*(void **)&system_send = dlsym(user, "SendMessageA");
+	*(void **)&system_default = dlsym(user, "DefWindowProcA");
+	*(void **)&system_peek = dlsym(user, "PeekMessageA");
+	*(void **)&system_to_screen = dlsym(user, "ClientToScreen");
+	pc.room = pc_desktop;
+	pc.window_density = pc.first_density = 96;
+	pc.refused = old;
+	for (i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+		taken += port_window_system_stand_in(table[i].name,
+			old && table[i].newer ? PORT_WINDOW_SYSTEM_LACKS : table[i].call) != 0;
+	test_check("stand-ins", "the backend takes a stand-in for each call a real PC answers otherwise",
+		taken == i && system_send && system_default && system_to_screen &&
+		system_peek);
+}
+
+/* the window's inside on the desktop */
+static struct test_rect pc_inside(void)
+{
+	struct test_rect rect;
+	int32_t corner[2] = {0, 0};
+	memset(&rect, 0, sizeof(rect));
+	system_client(test_window, &rect);
+	system_to_screen(test_window, corner);
+	rect.left += corner[0];
+	rect.right += corner[0];
+	rect.top += corner[1];
+	rect.bottom += corner[1];
+	return rect;
+}
+
+/* the first frame, and more of them for a second when the system cut the
+   window as it opened (Wine, while another program starts: the window asks
+   for its size again at a later frame's events) */
+static int pc_open(void)
+{
+	int i, shown = present_test_frame();
+	for (i = 0; !shown && i < 50; i++)
+	{
+		test_sleep(20);
+		shown = present_test_frame();
+	}
+	if (!shown)
+	{
+		test_check("pc", "the window opens", 0);
+		return 0;
+	}
+	test_window = find_test_window();
+	test_check("pc", "the window opens", test_window != NULL && test_pad.before_read != NULL);
+	if (!test_window || !test_pad.before_read)
+		return 0;
+	if (system_get_focus() != test_window)
+		system_set_focus(test_window);
+	present_test_frame();
+	read_pad();
+	return 1;
+}
+
+static void pc_post(unsigned virtual_key, int scan, int down)
+{
+	intptr_t lparam = 1 | (intptr_t)(scan & 0xff) << 16 | (scan & 0x100 ? (intptr_t)1 << 24 : 0) |
+		(down ? 0 : (intptr_t)(3u << 30));
+	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, virtual_key, lparam);
+}
+
+static void pc_keys(int old)
+{
+	/* no scan code: a keyboard on the screen, a remote desktop */
+	pc_post('W', 0, 1);
+	read_pad();
+	test_check("keys", old ? "a key with no scan code the system cannot name either: nothing held" :
+		"a key with no scan code (a keyboard on the screen, a remote desktop) is known by its virtual key",
+		old ? nothing_held() : sticks_are(0, 32767, 0, 0) && pc.last_kind == 4);
+	pc_post('W', 0, 0);
+	pc_post(0x26, 0, 1);
+	read_pad();
+	test_check("keys", old ? "nor an arrow" : "and so is an extended one, the up arrow",
+		old ? nothing_held() : test_pad.buttons == 0x01);
+	pc_post(0x26, 0, 0);
+	read_pad();
+	pc_post(0xe7, 0x11, 1);
+	read_pad();
+	test_check("keys", "a sign typed by another program, whose code is the sign's, is no key", nothing_held());
+	pc_post(0xe7, 0x11, 0);
+	/* the codes pause and num lock share */
+	pc_post(0x13, 0x45, 1);
+	read_pad();
+	test_check("keys", "pause is pause", analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	pc_post(0x13, 0x45, 0);
+	pc_post(0x90, 0x145, 1);
+	read_pad();
+	test_check("keys", "and num lock num lock", analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+	pc_post(0x90, 0x145, 0);
+	pc_post(0xe2, 0x56, 1);
+	read_pad();
+	test_check("keys", "the key between the left shift and Z of European keyboards", test_pad.buttons == 0x10);
+	pc_post(0xe2, 0x56, 0);
+	read_pad();
+	/* the left control key the system makes up before the right alt key:
+	   the two of one time */
+	pc.key_time = 1000;
+	pc_post(0x11, 0x1d, 1);
+	pc_post(0x12, 0x138, 1);
+	read_pad();
+	test_check("keys", "the right alt key of many layouts presses no left control key", nothing_held());
+	pc_post(0x11, 0x1d, 0);
+	pc_post(0x12, 0x138, 0);
+	read_pad();
+	pc.key_time = 1001;
+	pc_post(0x11, 0x1d, 1);
+	pc_post(0x12, 0x138, 1);
+	read_pad();
+	test_check("keys", "a left control key pressed by the player before it does", analog_is(0, 0, 255, 0, 0, 0, 0, 0));
+	pc_post(0x11, 0x1d, 0);
+	pc_post(0x12, 0x138, 0);
+	read_pad();
+	pc.key_time = 0;
+	pc_post(0x11, 0x1d, 1);
+	read_pad();
+	test_check("keys", "the left control key itself does", analog_is(0, 0, 255, 0, 0, 0, 0, 0));
+	pc_post(0x11, 0x1d, 0);
+	read_pad();
+	/* both shift keys: the system tells of no release until the last */
+	pc_post('W', 0x11, 1);
+	pc.down[0xa0] = pc.down[0xa1] = 1;
+	pc_post(0x10, 0x2a, 1);
+	pc_post(0x10, 0x36, 1);
+	read_pad();
+	test_check("keys", "both shift keys and W: walking", test_pad.left_y > 0 && test_pad.left_y < 32767);
+	pc.down[0xa0] = 0;
+	read_pad();
+	read_pad();
+	test_check("keys", "the left one let go, of which no message comes: no longer walking", test_pad.left_y == 32767);
+	pc_post(0x10, 0x2a, 1);
+	pc.down[0xa0] = 1;
+	read_pad();
+	pc.down[0xa1] = 0;
+	read_pad();
+	test_check("keys", "the left again, the right one let go: walking still",
+		test_pad.left_y > 0 && test_pad.left_y < 32767);
+	pc.down[0xa0] = 0;
+	pc_post(0x10, 0x2a, 0);
+	pc_post('W', 0x11, 0);
+	read_pad();
+	read_pad();
+	test_check("keys", "all up: nothing held", nothing_held());
+}
+
+/* the speed of what was moved before read out of the window's sample */
+static void pc_settle(void)
+{
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		test_sleep(30);
+		read_pad();
+	}
+}
+
+/* the raw reports sent, a read after each; the right stick's most to the
+   right (positive) or left (negative) meanwhile */
+static int pc_moves(uint32_t flags, int count, int step_x, int start_x)
+{
+	int i, most = 0;
+	pc.raw_flags = flags;
+	for (i = 0; i < count; i++)
+	{
+		pc.raw_x = start_x + i * step_x;
+		pc.raw_y = 0x4000;
+		system_send(test_window, 0xff, 0, 1);
+		test_sleep(4);
+		read_pad();
+		if (abs(test_pad.right_x) > abs(most))
+			most = test_pad.right_x;
+	}
+	return most;
+}
+
+static void pc_mouse(int old)
+{
+	int i, presses = 0, takes, leaves;
+	pc.sizes = 1;
+	pc.raw_flags = 0;
+	pc.raw_x = 6;
+	system_send(test_window, 0xff, 0, 1);
+	test_sleep(20);
+	read_pad();
+	test_check("mouse", "a mouse that reports its motion turns the view", test_pad.right_x > 0);
+	pc_settle();
+	test_check("mouse", "one that reports places (a remote desktop, a virtual machine) turns it by the way between them",
+		pc_moves(1, 40, 600, 1000) > 0);
+	pc_settle();
+	test_check("mouse", "back the other way", pc_moves(1, 40, -600, 1000 + 39 * 600) < 0);
+	pc_settle();
+	test_check("mouse", "a place told again is no motion", pc_moves(1, 10, 0, 1000) == 0);
+	test_check("mouse", "nor is the first place on another count of the displays (all of them)",
+		pc_moves(3, 1, 0, 60000) == 0);
+	/* 15 of the desktop's 65,535 parts are two thirds of a pixel here */
+	test_check("mouse", "whose places turn it too, less than a pixel at a time added up", pc_moves(3, 60, 15, 60000) > 0);
+	pc.raw_fails = 1;
+	pc_settle();
+	test_check("mouse", "a report the system does not give is passed over", pc_moves(0, 10, 5, 5) == 0);
+	pc.raw_fails = 0;
+
+	/* a wheel of fine steps */
+	for (i = 0; i < 4; i++)
+	{
+		system_post(test_window, MESSAGE_WHEEL, (uintptr_t)30 << 16, 0);
+		read_pad();
+		presses += test_pad.analog[3] == 255;
+	}
+	read_pad();
+	test_check("mouse", "a wheel's notch given in four parts is a notch", presses == 1);
+	for (i = 0; i < 4; i++)
+		read_pad();
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)60 << 16, 0);
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)(uint16_t)-60 << 16, 0);
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)60 << 16, 0);
+	read_pad();
+	test_check("mouse", "a wheel turned to and fro by parts is none", nothing_held());
+	/* most of a notch down, then a whole one up, which does not pay for it */
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)(uint16_t)-110 << 16, 0);
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)120 << 16, 0);
+	read_pad();
+	test_check("mouse", "a notch the other way counts whole, whatever part came before it", test_pad.analog[3] == 255);
+	for (i = 0; i < 4; i++)
+		read_pad();
+
+	/* a button let go outside the window */
+	takes = pc.takes;
+	leaves = pc.leaves;
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	system_post(test_window, MESSAGE_RIGHT_DOWN, 0, 0);
+	read_pad();
+	test_check("mouse", "a button down: the mouse's messages stay the window's, asked for once for two buttons",
+		pc.takes == takes + 1 && pc.leaves == leaves);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	read_pad();
+	i = pc.leaves == leaves;
+	system_post(test_window, MESSAGE_RIGHT_UP, 0, 0);
+	read_pad();
+	test_check("mouse", "and are let go with the last button", i && pc.leaves == leaves + 1);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	read_pad();
+	system_set_focus(NULL);
+	read_pad();
+	test_check("mouse", "or with the focus (another window in front, the screen locked)", pc.leaves == leaves + 2 &&
+		nothing_held());
+	system_set_focus(test_window);
+	read_pad();
+	(void)old;
+	pc.sizes = 0;
+}
+
+static void pc_pointer(void)
+{
+	struct test_rect inside = pc_inside();
+	struct port_window_status status;
+	int clips;
+	test_check("pointer", "held inside the window with the focus", same_rect(&pc.room, &inside));
+	/* another program's own room for the pointer */
+	pc.room = pc_desktop;
+	pc.later += 300;
+	present_test_frame();
+	read_pad();
+	test_check("pointer", "another program takes the hold off: put back at the next look", same_rect(&pc.room, &inside));
+	clips = pc.clips;
+	pc.later += 300;
+	read_pad();
+	test_check("pointer", "a hold still there is left alone", pc.clips == clips);
+	pc.room = pc_desktop;
+	pc.room_fails = 1;
+	pc.later += 300;
+	read_pad();
+	test_check("pointer", "a room the system does not tell is left alone too", pc.clips == clips);
+	pc.room_fails = 0;
+	/* made active by its title bar: hit test 2, by a press of the left
+	   button */
+	system_set_focus(NULL);
+	read_pad();
+	test_check("pointer", "let go without the focus", same_rect(&pc.room, &pc_desktop));
+	pc.down[1] = 1;
+	system_send(test_window, 0x21, (uintptr_t)test_window, 2 | (intptr_t)0x201 << 16);
+	system_set_focus(test_window);
+	read_pad();
+	port_window_read_status(&status);
+	test_check("pointer", "a window made active by its title bar leaves the pointer to the player while the button "
+		"is down", status.focused == 1 && same_rect(&pc.room, &pc_desktop));
+	pc.down[1] = 0;
+	read_pad();
+	test_check("pointer", "and holds it once the button is up", same_rect(&pc.room, &inside));
+	system_set_focus(NULL);
+	read_pad();
+	pc.down[1] = 1;
+	system_send(test_window, 0x21, (uintptr_t)test_window, 1 | (intptr_t)0x201 << 16);
+	system_set_focus(test_window);
+	read_pad();
+	test_check("pointer", "one made active by a press inside it holds it at once", same_rect(&pc.room, &inside));
+	pc.down[1] = 0;
+	read_pad();
+}
+
+static void pc_answers(void)
+{
+	struct port_window_status before, after;
+	int i;
+	/* the game's rhythm: a read, then a frame whose events are left to the
+	   next read when the queue is empty */
+	for (i = 0; i < 4; i++)
+	{
+		read_pad();
+		present_test_frame();
+	}
+	read_pad();
+	port_window_read_status(&before);
+	present_test_frame();
+	port_window_read_status(&after);
+	i = after.takings[PORT_WINDOW_AT_FRAME] == before.takings[PORT_WINDOW_AT_FRAME];
+	read_pad();
+	port_window_read_status(&before);
+	pc.later += 1100;
+	present_test_frame();
+	port_window_read_status(&after);
+	test_check("answers", "a second after the queue was last asked a frame asks it, empty as it says it is, so the "
+		"system does not take the program for one that hangs", i && after.takings[PORT_WINDOW_AT_FRAME] >
+		before.takings[PORT_WINDOW_AT_FRAME]);
+	pc.saver = 0;
+	system_send(test_window, 0x112, 0xf140, 0);
+	system_send(test_window, 0x112, 0xf170, 2);
+	test_check("answers", "the screen saver and the display's rest are refused while the window is open", pc.saver == 0);
+}
+
+/* The two parts below move and size the window, which Wine cuts to nothing
+   while another of its programs starts. Such a moment can fall anywhere in
+   them, so a part with a wrong answer is done again from its beginning,
+   five times at most; code that is wrong is wrong each time. */
+#define PC_TURNS 5
+
+static void pc_press_full(void)
+{
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_test_frame();
+}
+
+/* the window put at a place with its inside 640 x 480 */
+static void pc_put(int left, int top)
+{
+	struct port_window_status status;
+	struct test_rect rect;
+	port_window_read_status(&status);
+	if (status.fullscreen)
+		pc_press_full();
+	set_rect(&rect, 0, 0, 640, 480);
+	system_adjust(&rect, system_get_long(test_window, -16), 0, 0);
+	system_place(test_window, NULL, left, top, rect.right - rect.left, rect.bottom - rect.top, 0x14);
+	present_test_frame();
+}
+
+/* full screen on the left display, which is unplugged meanwhile */
+static int pc_displays_turn(int right[3])
+{
+	struct test_rect before, after, shown;
+	pc.gone = 0;
+	set_rect(&fake.monitor_rect, -1920, 0, 0, 1080);
+	pc_put(-1500, 100);
+	system_window_rect(test_window, &before);
+	pc_press_full();
+	pc_press_full();
+	system_window_rect(test_window, &after);
+	right[0] = same_rect(&before, &after) && client_is(640, 480);
+	pc_press_full();
+	pc.gone = 1;
+	set_rect(&fake.monitor_rect, 0, 0, 1920, 1080);
+	system_send(test_window, 0x7e, 32, 0);
+	present_test_frame();
+	present_test_frame();
+	system_window_rect(test_window, &shown);
+	right[1] = same_rect(&shown, &fake.monitor_rect);
+	pc_press_full();
+	system_window_rect(test_window, &after);
+	right[2] = after.right - after.left == before.right - before.left &&
+		after.bottom - after.top == before.bottom - before.top &&
+		after.left == (1920 - (after.right - after.left)) / 2 && after.top == (1080 - (after.bottom - after.top)) / 2;
+	return right[0] && right[1] && right[2];
+}
+
+static void pc_displays(void)
+{
+	int right[3], turn;
+	fake.monitor_info = READ_GIVE;
+	port_window_system_stand_in("MonitorFromWindow", (void *)pc_monitor_of);
+	port_window_system_stand_in("GetMonitorInfoA", (void *)fake_monitor_info);
+	for (turn = 1; !pc_displays_turn(right) && turn < PC_TURNS; turn++)
+		test_sleep(200);
+	test_check("displays", "full screen on the second display and back: the place it had", right[0]);
+	test_check("displays", "that display unplugged: full screen on the one that is left", right[1]);
+	test_check("displays", "and back: the window's size in the middle of that one, not where nothing shows it", right[2]);
+	port_window_system_stand_in("MonitorFromWindow", NULL);
+	port_window_system_stand_in("GetMonitorInfoA", NULL);
+	present_test_frame();
+}
+
+static int pc_densities_turn(int right[3])
+{
+	struct test_rect to, now, over;
+	pc.window_density = 96;
+	pc_put(100, 100);
+	system_window_rect(test_window, &to);
+	set_rect(&to, to.left + 40, to.top + 30, to.left + 40 + (to.right - to.left) * 3 / 2,
+		to.top + 30 + (to.bottom - to.top) * 3 / 2);
+	pc.window_density = 144;
+	system_send(test_window, 0x2e0, 144 | 144 << 16, (intptr_t)&to);
+	present_test_frame();
+	system_window_rect(test_window, &now);
+	right[0] = same_rect(&now, &to);
+	pc_press_full();
+	system_window_rect(test_window, &over);
+	pc.window_density = 96;
+	system_send(test_window, 0x2e0, 96 | 96 << 16, (intptr_t)&to);
+	system_window_rect(test_window, &now);
+	right[1] = same_rect(&now, &over) && !same_rect(&now, &to);
+	pc_press_full();
+	system_window_rect(test_window, &now);
+	right[2] = same_rect(&now, &to);
+	return right[0] && right[1] && right[2];
+}
+
+static void pc_densities(void)
+{
+	int right[3], turn;
+	for (turn = 1; !pc_densities_turn(right) && turn < PC_TURNS; turn++)
+		test_sleep(200);
+	test_check("densities", "the window on a display of half more density takes the place the system suggests", right[0]);
+	test_check("densities", "in full screen its own", right[1]);
+	test_check("densities", "and back", right[2]);
+}
+
+static void mode_pc(void)
+{
+	struct port_window_status status;
+	pc_stand_ins(0);
+	pc.first_density = 120;
+	pc.window_density = 144;
+	if (!pc_open())
+		return;
+	test_check("densities", "the process asks once for each display's own density, before its window",
+		pc.contexts == 1 && pc.context == (void *)(intptr_t)-4 && pc.plain_aware == 0);
+	test_check("densities", "and works the window's frame out for the density of the display it opened on",
+		pc.adjusts > 1 && pc.last_density == 144 && client_is(640, 480));
+	test_check("answers", "the system is told once to put no picture of its own over a window slow to answer",
+		pc.ghosts == 1);
+	port_window_read_status(&status);
+	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
+	pc_keys(0);
+	pc_mouse(0);
+	pc_pointer();
+	pc_answers();
+	pc_displays();
+	pc_densities();
+}
+
+/* a Windows without the newer calls, one of whose others gives nothing */
+static void mode_pc_old(void)
+{
+	struct port_window_status status;
+	pc_stand_ins(1);
+	if (!pc_open())
+		return;
+	test_check("densities", "without the newer calls the process is marked aware of the main display's density",
+		pc.contexts == 0 && pc.plain_aware == 1 && client_is(640, 480));
+	port_window_read_status(&status);
+	test_check("pc", "the window has the focus and the mouse", status.focused == 1 && status.captured == 1);
+	pc_keys(1);
+	pc_mouse(1);
+	pc_pointer();
+	/* calls missing altogether, from now on */
+	port_window_system_stand_in("GetAsyncKeyState", PORT_WINDOW_SYSTEM_LACKS);
+	port_window_system_stand_in("GetClipCursor", PORT_WINDOW_SYSTEM_LACKS);
+	port_window_system_stand_in("SetCapture", PORT_WINDOW_SYSTEM_LACKS);
+	port_window_system_stand_in("ReleaseCapture", PORT_WINDOW_SYSTEM_LACKS);
+	port_window_system_stand_in("MapVirtualKeyA", PORT_WINDOW_SYSTEM_LACKS);
+	pc_post('W', 0, 1);
+	pc_post(0x10, 0x2a, 1);
+	pc_post(0x10, 0x36, 1);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	pc.later += 2000;
+	read_pad();
+	test_check("pc", "a system that lacks the calls: the keys and the buttons it can tell",
+		analog_is(0, 0, 0, 0, 0, 0, 0, 255) && sticks_are(0, 0, 0, 0));
+	pc_post(0x10, 0x2a, 0);
+	pc_post(0x10, 0x36, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_test_frame();
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_test_frame();
+	read_pad();
+	test_check("pc", "and full screen and back, nothing held", nothing_held() && client_is(640, 480));
+}
+
+/* the newer calls there, and each refusing: an awareness settled before the
+   program began (a setting of the file's properties, a manifest) */
+static void mode_pc_refused(void)
+{
+	struct test_rect before, after;
+	pc_stand_ins(0);
+	pc.refused = 1;
+	if (!pc_open())
+		return;
+	test_check("densities", "the newer density call refused: the older one made, and the frame worked out as before it",
+		pc.contexts == 1 && pc.plain_aware == 1 && client_is(640, 480));
+	system_window_rect(test_window, &before);
+	system_send(test_window, 0x2e0, 144 | 144 << 16, 0);
+	present_test_frame();
+	system_window_rect(test_window, &after);
+	test_check("densities", "a change of density with no place suggested changes nothing", same_rect(&before, &after));
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_test_frame();
+	post_key(SCAN_F11, 1, 0);
+	post_key(SCAN_F11, 0, 0);
+	present_test_frame();
+	system_window_rect(test_window, &after);
+	test_check("densities", "full screen and back: the place it had", same_rect(&before, &after));
+}
+
+/* ---- the end of the session (round 301 of the runtime's lane) ----
+
+   The system may end the program once its window has answered the message
+   that says the session ends. So the answer waits for the program's own
+   end: the exit-time function here takes a second, and must be over
+   before the answer. */
+static int session_answered;
+
+static void session_exit_checks(void)
+{
+	struct port_window_status status;
+	test_sleep(1000);
+	port_window_read_status(&status);
+	test_check("session", "at the end of the session the program ends by itself, its exit-time functions run before "
+		"the system has its answer", !session_answered && status.state == PORT_WINDOW_CLOSED);
+}
+
+static void mode_session_end(void)
+{
+	pc_stand_ins(0);
+	if (!pc_open())
+		return;
+	atexit(session_exit_checks);
+	system_send(test_window, 0x16, 0, 0);
+	present_test_frame();
+	{
+		struct port_window_status status;
+		port_window_read_status(&status);
+		test_check("session", "a session that does not end after all (another program refused) leaves the window open",
+			status.state == PORT_WINDOW_OPEN);
+	}
+	system_send(test_window, 0x16, 1, 0);
+	session_answered = 1;
+	test_check("session", "the program ended before the answer", 0);
+}
+
 /* the close: the start-up's exit, on a thread of its own, runs the
    exit-time functions while this program's main thread goes on (as the
    game's would), so the window is done with first. Checked in an exit-time
    function of the test's, registered before the close: the window hidden
    (its style), the pointer no longer held in the window (where the hold
    took effect on this desktop), the mouse let go, and the gamepad's state
-   at a read nothing held (a key and a button were down at the close) */
+   at a read nothing held (a key and a button were down at the close).
+
+   The pointer's room under Wine. While another program of the prefix
+   starts, the display reads no size for a moment, and Wine then cuts the
+   pointer's room to nothing (0,0-0,0) and leaves it so when the display
+   has its size again: also a room the window let go of before (README.md,
+   "Full screen and the display's size"). So the window's own calls are
+   counted here as it makes them, with the room read right after each; and
+   an empty room at the exit is no answer to whether the pointer is let go:
+   the check fails and says that it met such a moment, and test.py runs the
+   mode again */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
+static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;
 static int test_clip_took;
+static struct
+{
+	int calls, released, result, read; /* the last one: a release, its result, the read after it */
+	struct test_rect room;
+} test_clip_last;
+
+/* the pointer's room: the system's answer, 0 for a read that failed */
+static int read_room(struct test_rect *room)
+{
+	memset(room, 0, sizeof(*room));
+	return system_clip_now && system_clip_now(room);
+}
+
+static int empty_room(const struct test_rect *room)
+{
+	return room->right <= room->left || room->bottom <= room->top;
+}
+
+static int TEST_SYSTEM_CALL counted_clip(const struct test_rect *rect)
+{
+	int result = system_clip(rect);
+	test_clip_last.calls++;
+	test_clip_last.released = rect == NULL;
+	test_clip_last.result = result;
+	test_clip_last.read = read_room(&test_clip_last.room);
+	return result;
+}
 
 static void close_exit_checks(void)
 {
 	struct port_window_status status;
 	struct test_rect clip;
 	int32_t style = system_get_long(test_window, -16);
-	char text[160];
+	int read, wider;
+	char text[400];
 	port_window_read_status(&status);
 	test_check("close", "at the exit after the close: the window closed and hidden at the close (its style; the "
 		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & 0x10000000) && status.hidden_at_close == 1);
-	memset(&clip, 0, sizeof(clip));
-	if (system_clip_now)
-		system_clip_now(&clip);
+	read = read_room(&clip);
 	/* the pointer's room after: not the window's any more, and larger
 	   (the whole display; its size is not compared, since another
 	   program of Wine's in the same prefix can change the display's
 	   size the desktop reads) */
-	test_check("close", "at the exit after the close: the mouse let go (the pointer no longer held in the window)",
+	wider = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
+		clip.top <= test_clip_held.top && clip.right >= test_clip_held.right && clip.bottom >= test_clip_held.bottom;
+	test_check("close", "at the exit after the close: the mouse let go (the window's last call for the pointer a "
+		"release that worked, and the pointer no longer held in the window)",
 		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0 &&
-		(!test_clip_took || (!same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
-			clip.top <= test_clip_held.top && clip.right >= test_clip_held.right &&
-			clip.bottom >= test_clip_held.bottom)));
+		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && wider)));
 	if (!test_clip_took)
 		test_line("NOTE", "close", "the pointer's hold took no effect on this desktop; the capture's state is checked");
+	else if (!read)
+		test_line("NOTE", "close", "the read of the pointer's room at the exit failed: it says nothing of the hold");
+	else if (empty_room(&clip))
+		test_line("MOMENT", "display", "at the exit after the close: the pointer's room reads empty, cut while the "
+			"display read no size");
 	read_pad();
 	test_check("close", "at the exit after the close: the game's read gives nothing held (W and the left button "
 		"were down at the close)", nothing_held());
 	snprintf(text, sizeof(text), "the pointer held in %ld,%ld-%ld,%ld before the close, in %ld,%ld-%ld,%ld at the "
-		"exit; free %ld,%ld-%ld,%ld before the window opened", (long)test_clip_held.left, (long)test_clip_held.top,
+		"exit (the read gave %d); free %ld,%ld-%ld,%ld before the window opened; the window's last of %d calls %s, gave "
+		"%d, the room then %ld,%ld-%ld,%ld (the read gave %d)", (long)test_clip_held.left, (long)test_clip_held.top,
 		(long)test_clip_held.right, (long)test_clip_held.bottom, (long)clip.left, (long)clip.top, (long)clip.right,
-		(long)clip.bottom, (long)test_clip_free.left, (long)test_clip_free.top, (long)test_clip_free.right,
-		(long)test_clip_free.bottom);
+		(long)clip.bottom, read, (long)test_clip_free.left, (long)test_clip_free.top, (long)test_clip_free.right,
+		(long)test_clip_free.bottom, test_clip_last.calls, test_clip_last.released ? "a release" : "a hold",
+		test_clip_last.result, (long)test_clip_last.room.left, (long)test_clip_last.room.top,
+		(long)test_clip_last.room.right, (long)test_clip_last.room.bottom, test_clip_last.read);
 	test_line("NOTE", "close", text);
 }
 
-static void mode_close(void)
+static void held_stand_in(void);
+static void held_close(void);
+static void mode_close(int in_hold)
 {
 	struct port_window_status status;
+	void *user = dlopen("user32.dll", RTLD_NOW);
 	/* the pointer's room with no hold: before the window opens (a new
 	   shown window takes the focus, and with it the mouse) */
-	*(void **)&system_clip_now = dlsym(dlopen("user32.dll", RTLD_NOW), "GetClipCursor");
-	if (system_clip_now)
-		system_clip_now(&test_clip_free);
+	*(void **)&system_clip_now = dlsym(user, "GetClipCursor");
+	*(void **)&system_clip = dlsym(user, "ClipCursor");
+	read_room(&test_clip_free);
+	port_window_system_stand_in("ClipCursor", (void *)counted_clip);
+	if (in_hold)
+		held_stand_in();
 	present_test_frame();
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	port_window_read_status(&status);
 	test_check("close", "the window is open", status.state == PORT_WINDOW_OPEN && test_window != NULL);
 	if (!test_window)
@@ -2022,14 +2879,23 @@ static void mode_close(void)
 	}
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	if (in_hold)
+		test_sleep(200); /* the window's own thread takes them as they come */
 	read_pad();
 	port_window_read_status(&status);
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
 		status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 && test_pad.analog[7] == 255 &&
 		(system_get_long(test_window, -16) & 0x10000000) != 0);
-	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
+	test_clip_took = read_room(&test_clip_held) && !empty_room(&test_clip_held) &&
 		!same_rect(&test_clip_held, &test_clip_free);
 	atexit(close_exit_checks);
+	if (in_hold)
+	{
+		/* closed (from the task bar, by Alt+F4 in another way) while the
+		   title bar is held: inside the system's own loop */
+		held_close();
+		return;
+	}
 	system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	present_test_frame();
 	/* the run must be over before this ends */
@@ -2211,6 +3077,484 @@ static void filter_inside(int width, int height)
 	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
 }
 
+/* ---- the window held by its title bar, or with its system menu open
+   (README.md, "Held by its title bar") ----
+
+   The system then keeps the messages of the thread the window belongs to
+   in a loop of its own until the button is up. A thread beside this one
+   plays the player: it posts the command the title bar's press gives (or
+   the menu's), so that the system's real loop runs, and ends it after some
+   seconds, while this thread goes on as the game does: a frame, a read.
+   (Wine's loop of a move goes on only while the mouse's button is down by
+   the thread's own state of the keys, so held_wine_default sets that; the
+   input calls that would press it are refused on a desktop nobody sees.) */
+static struct
+{
+	int menu;                /* the system menu, else the title bar */
+	unsigned milliseconds;   /* the hold */
+	int work;                /* half way: 1 keys and the mouse, 2 the game's frame of another size, 3 the window
+	                            made larger, 4 closed, 5 dragged to a display of another scale, whose settings change */
+	/* what it saw half way, and whether it is done */
+	volatile int begun, half, done;
+	int in_loop, looping, clipped;
+	long redrawn;
+	uint32_t from, to;
+} held;
+static uint32_t held_last_shown, held_longest;
+static unsigned long held_frames;
+static int held_something; /* reads with something held while the loop ran */
+static int held_resized;   /* the frame of another size, shown while the loop ran */
+
+/* whether the window's thread is in the system's loop: 1 a move or a
+   sizing, 2 a menu, by the system's own account of that thread */
+static int held_loop_of(void *window)
+{
+	struct
+	{
+		uint32_t size, flags;
+		void *windows[6];
+		struct test_rect caret;
+	} thread;
+	static uint32_t (TEST_SYSTEM_CALL *thread_of)(void *window, uint32_t *process);
+	static int (TEST_SYSTEM_CALL *thread_state)(uint32_t thread, void *state);
+	if (!thread_state)
+	{
+		void *user = dlopen("user32.dll", RTLD_NOW);
+		*(void **)&thread_of = dlsym(user, "GetWindowThreadProcessId");
+		*(void **)&thread_state = dlsym(user, "GetGUIThreadInfo");
+	}
+	memset(&thread, 0, sizeof(thread));
+	thread.size = sizeof(thread);
+	if (!thread_state || !thread_state(thread_of(window, NULL), &thread))
+		return 0;
+	return thread.flags & 2 ? 1 : thread.flags & 4 ? 2 : 0;
+}
+
+/* whether the pointer is held in the window now: its room the window's
+   inside, wherever the player has moved it (Wine's loop moves it a little
+   past the display's corner here, where the system cuts the room) */
+static int held_pointer(void)
+{
+	static int (TEST_SYSTEM_CALL *to_screen)(void *window, int32_t *point);
+	struct test_rect clip, inside;
+	if (!to_screen)
+		*(void **)&to_screen = dlsym(dlopen("user32.dll", RTLD_NOW), "ClientToScreen");
+	if (!system_clip_now || !system_clip_now(&clip) || !system_client(test_window, &inside) ||
+		!to_screen(test_window, &inside.left) || !to_screen(test_window, &inside.right))
+		return 0;
+	inside.left = inside.left < 0 ? 0 : inside.left;
+	inside.top = inside.top < 0 ? 0 : inside.top;
+	return same_rect(&clip, &inside);
+}
+
+/* the window's inside made black, as where another window lay over it */
+static void held_wipe(void)
+{
+	static int (TEST_SYSTEM_CALL *fill)(void *dc, int x, int y, int width, int height, uint32_t how);
+	void *dc = system_get_dc(test_window);
+	*(void **)&fill = dlsym(dlopen("gdi32.dll", RTLD_NOW), "PatBlt");
+	fill(dc, 0, 0, 160, 120, 0x42);
+	system_release_dc(test_window, dc);
+}
+
+static void *held_player(void *unused)
+{
+	struct port_window_status status;
+	(void)unused;
+	held.from = system_ticks();
+	system_post(test_window, 0x112, held.menu ? 0xf093 : 0xf012, 0x00200020);
+	held.begun = 1;
+	test_sleep(held.milliseconds / 2);
+	port_window_read_status(&status);
+	held.looping = status.looping;
+	held.in_loop = held_loop_of(test_window);
+	held.clipped = held_pointer();
+	if (held.work == 1)
+	{
+		/* W's release, and D pressed and not let go: a move's loop hands
+		   the release on (or, on a PC, keeps it), and keeps the press.
+		   F, sent straight to the window, stands for a press a loop does
+		   hand on; and the mouse moves, as it does in any drag */
+		post_key(SCAN_W, 0, 0);
+		post_key(SCAN_D, 1, 0);
+		system_send(test_window, MESSAGE_KEY_DOWN, 0, 1 | SCAN_F << 16);
+		system_send(test_window, 0xff, 0, 1);
+	}
+	else if (held.work == 5)
+	{
+		/* the system's message of a display of another scale, with the
+		   place it suggests, sent within the drag; then the display's
+		   settings change */
+		struct test_rect to = {0, 0, 640, 480};
+		system_adjust(&to, (uint32_t)system_get_long(test_window, -16), 0, 0);
+		to.right -= to.left, to.bottom -= to.top, to.left = to.top = 0;
+		system_send(test_window, 0x2e0, 144u << 16 | 144u, (intptr_t)&to);
+		system_send(test_window, 0x7e, 32, 768 << 16 | 1024);
+		test_sleep(300);
+		held.redrawn = client_is(640, 480) ? 0 : 1;
+	}
+	else if (held.work == 3)
+	{
+		/* smaller (nothing of the window is uncovered), its inside
+		   wiped, then larger: the last frame drawn again each time */
+		filter_inside(160, 120);
+		test_sleep(300);
+		held.redrawn = compare_window(160, 120, 160 * 4, 1);
+		held_wipe();
+		held.redrawn += compare_window(160, 120, 160 * 4, 1) > 0 ? 0 : 1;
+		system_invalidate(test_window, NULL, 1);
+		test_sleep(300);
+		held.redrawn += compare_window(160, 120, 160 * 4, 1);
+		filter_inside(480, 360);
+		test_sleep(300);
+		held.redrawn += compare_window(160, 120, 160 * 4, 3);
+	}
+	else if (held.work == 4)
+		system_post(test_window, MESSAGE_CLOSE, 0, 0);
+	held.half = 1;
+	test_sleep(held.milliseconds - held.milliseconds / 2);
+	if (held.menu)
+	{
+		system_post(test_window, 0x1f, 0, 0); /* the menu called off, then escape */
+		system_post(test_window, MESSAGE_KEY_DOWN, 0x1b, (intptr_t)(1 | SCAN_ESCAPE << 16));
+		system_post(test_window, MESSAGE_KEY_UP, 0x1b, (intptr_t)(0xc0000001u | SCAN_ESCAPE << 16));
+	}
+	else
+		system_post(test_window, MESSAGE_LEFT_UP, 0, 0x00200020);
+	held.to = system_ticks();
+	held.done = 1;
+	return NULL;
+}
+
+/* the raw input's data: the mouse moved 40 to the right */
+static uint32_t TEST_SYSTEM_CALL held_raw(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
+{
+	struct
+	{
+		uint32_t type, size;
+		void *device;
+		uintptr_t wparam;
+		uint16_t flags, room;
+		uint32_t buttons, raw_buttons;
+		int32_t dx, dy;
+		uint32_t extra;
+	} mouse = {0, sizeof(mouse), NULL, 0, 0, 0, 0, 0, 40, 0, 0};
+	(void)input, (void)command, (void)header;
+	if (*size < sizeof(mouse))
+		return (uint32_t)-1;
+	memcpy(data, &mouse, sizeof(mouse));
+	return sizeof(mouse);
+}
+
+/* a frame and a read, as the game's turn; the longest time between two
+   frames kept */
+static void held_turn(void)
+{
+	uint32_t now;
+	struct port_window_status status;
+	int shown = port_window_present(test_frame, held_resized ? 160 : 320, held_resized ? 120 : 240,
+		held_resized ? 160 * 4 : 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	read_pad();
+	now = system_ticks();
+	if (shown)
+	{
+		if (held_last_shown && now - held_last_shown > held_longest)
+			held_longest = now - held_last_shown;
+		held_last_shown = now;
+		held_frames++;
+	}
+	port_window_read_status(&status);
+	if (status.looping && held.begun && !held.done && !nothing_held())
+		held_something++;
+	test_sleep(8);
+}
+
+/* the player's hold, this thread going on: with a pause (milliseconds)
+   the game loads something half a second into it, no frame and no read */
+static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
+{
+	pthread_t thread;
+	int i;
+	memset(&held, 0, sizeof(held));
+	held.menu = menu;
+	held.milliseconds = milliseconds;
+	held.work = work;
+	held_last_shown = held_longest = 0;
+	held_frames = 0;
+	held_something = 0;
+	held_turn();
+	pthread_create(&thread, NULL, held_player, NULL);
+	while (!held.done)
+	{
+		if (pause && held.begun && system_ticks() - held.from > 500)
+		{
+			test_sleep(pause);
+			held_last_shown = 0; /* the game's own pause, not the window's */
+			pause = 0;
+		}
+		if (work == 2 && held.half && !held_resized)
+		{
+			struct port_window_status status;
+			uint32_t from = system_ticks(), took;
+			make_frame(160, 120, 160 * 4, 31);
+			held_resized = 1;
+			held_turn();
+			took = system_ticks() - from;
+			port_window_read_status(&status);
+			held_resized = status.looping && !held.done && took < 1000 && client_is(320, 240) &&
+				compare_window(160, 120, 160 * 4, 2) == 0 ? 2 : 1;
+			held_last_shown = 0;
+		}
+		held_turn();
+	}
+	for (i = 0; i < 12; i++)
+		held_turn();
+	pthread_join(thread, NULL);
+}
+
+/* the default procedure as a PC's: a press on the title bar with the
+   mouse still first waits half a second, in which this thread takes
+   nothing at all; then the loop, which keeps every key and mouse message
+   for itself, the releases too (Wine's hands the releases on) */
+static intptr_t (TEST_SYSTEM_CALL *held_own_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static int held_pc_loops;
+static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	static int (TEST_SYSTEM_CALL *wait)(void *message, void *window, uint32_t first, uint32_t last);
+	static intptr_t (TEST_SYSTEM_CALL *dispatch)(const void *message);
+	struct
+	{
+		void *window;
+		uint32_t message;
+		uintptr_t wparam;
+		intptr_t lparam;
+		uint32_t time;
+		int32_t x, y, room;
+	} next;
+	if (message != 0x112 || (wparam & 0xfff0) != 0xf010)
+		return held_own_default(window, message, wparam, lparam);
+	*(void **)&wait = dlsym(dlopen("user32.dll", RTLD_NOW), "GetMessageA");
+	*(void **)&dispatch = dlsym(dlopen("user32.dll", RTLD_NOW), "DispatchMessageA");
+	test_sleep(500);
+	held_pc_loops++;
+	system_send(window, 0x231, 0, 0);
+	while (wait(&next, NULL, 0, 0) > 0 && next.message != MESSAGE_LEFT_UP)
+		if (!(next.message >= 0x100 && next.message <= 0x109) && !(next.message >= 0x200 && next.message <= 0x20e))
+			dispatch(&next);
+	system_send(window, 0x232, 0, 0);
+	return 0;
+}
+
+static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	static int (TEST_SYSTEM_CALL *set_keys)(const unsigned char *keys);
+	unsigned char keys[256];
+	intptr_t answer;
+	if (message != 0x112 || (wparam & 0xfff0) != 0xf010)
+		return held_own_default(window, message, wparam, lparam);
+	*(void **)&set_keys = dlsym(dlopen("user32.dll", RTLD_NOW), "SetKeyboardState");
+	memset(keys, 0, sizeof(keys));
+	keys[1] = 0x80;
+	set_keys(keys);
+	answer = held_own_default(window, message, wparam, lparam);
+	keys[1] = 0;
+	set_keys(keys);
+	return answer;
+}
+
+/* the pointer held again: the window looks after it a few times a second */
+static int held_waits_for_pointer(void)
+{
+	int i;
+	for (i = 0; i < 60 && !held_pointer(); i++)
+		held_turn();
+	return held_pointer();
+}
+
+static void held_note(const char *what)
+{
+	struct port_window_status status;
+	char text[300];
+	port_window_read_status(&status);
+	snprintf(text, sizeof(text), "%s, held %.1f s: %lu frames, the longest time between two %.3f s; the system's loop "
+		"%s; the window's count %lu loops, %.3f s, %lu frames shown meanwhile; %lu messages on the window's own thread, "
+		"%.3f ms", what, (held.to - held.from) / 1000.0, held_frames, held_longest / 1000.0,
+		held.in_loop == 1 ? "a move" : held.in_loop == 2 ? "a menu" : "not seen", status.loops,
+		status.loop_microseconds / 1e6, status.loop_frames,
+		status.thread_messages[0] + status.thread_messages[1] + status.thread_messages[2],
+		status.thread_microseconds / 1e3);
+	test_line("NOTE", "held", text);
+}
+
+/* the close mode's hold: the close comes half way into it */
+static void held_stand_in(void)
+{
+	*(void **)&held_own_default = dlsym(dlopen("user32.dll", RTLD_NOW), "DefWindowProcA");
+	port_window_system_stand_in("DefWindowProcA", (void *)held_wine_default);
+}
+
+static void held_close(void)
+{
+	make_frame(320, 240, 320 * 4, 5);
+	held_run(0, 3000, 4, 0);
+	test_sleep(5000);
+	test_check("close", "the program ended at the close", 0);
+}
+
+static void mode_held(int pc)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOW_THREAD");
+	int own = !(setting && strcmp(setting, "0") == 0), i;
+	struct port_window_status status;
+	void *user = dlopen("user32.dll", RTLD_NOW);
+	*(void **)&system_clip_now = dlsym(user, "GetClipCursor");
+	*(void **)&system_send = dlsym(user, "SendMessageA");
+	*(void **)&held_own_default = dlsym(user, "DefWindowProcA");
+	if (system_clip_now)
+		system_clip_now(&test_clip_free);
+	port_window_system_stand_in("DefWindowProcA", pc ? (void *)held_pc_default : (void *)held_wine_default);
+	port_window_system_stand_in("GetRawInputData", (void *)held_raw);
+	make_frame(320, 240, 320 * 4, 5);
+	held_turn();
+	test_window = find_test_window();
+	port_window_read_status(&status);
+	test_check("held", own ? "the window opens with a thread of its own" :
+		"with HALO2_PORT_WINDOW_THREAD=0 the window opens on the presenting thread",
+		test_window != NULL && status.state == PORT_WINDOW_OPEN && status.own_thread == own);
+	if (!test_window)
+		return;
+	if (system_get_focus() != test_window)
+		system_set_focus(test_window);
+	held_turn();
+	test_sleep(200);
+	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
+		!same_rect(&test_clip_held, &test_clip_free);
+
+	/* held by its title bar, W and the left button down as it begins */
+	post_key(SCAN_W, 1, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	test_sleep(100);
+	held_turn();
+	test_check("held", "before the hold: W and the left button held", test_pad.left_y == 32767 &&
+		test_pad.analog[7] == 255);
+	held_run(0, 3000, 1, 0);
+	held_note("the title bar");
+	port_window_read_status(&status);
+	test_check("held", "the title bar held: the system's loop ran (its own account of the thread, or the stand-in's), "
+		"and the window counts one", (pc ? held_pc_loops == 1 : held.in_loop == 1) && status.loops == 1 &&
+		!status.looping && status.loop_microseconds > 2000000 && status.loop_microseconds < 6000000);
+	if (own)
+	{
+		test_check("held", "the title bar held 3 s: the frames go on (less than a second between any two)",
+			held_longest < 1000 && status.loop_frames > 10);
+		test_check("held", "and every read while the loop runs has nothing held", held.looping && !held_something);
+	}
+	else
+		test_check("held", "the title bar held 3 s: the game stands still that long, as before",
+			held_longest > 2700 && status.loop_frames == 0);
+	test_check("held", "let go: no key and no button stays held, though the loop kept their releases", nothing_held());
+	system_send(test_window, 0xff, 0, 1);
+	test_sleep(20);
+	held_turn();
+	test_check("held", "and the mouse turns the view again, which it did not while it dragged the window",
+		test_pad.right_x > 0);
+	for (i = 0; i < 40 && !nothing_held(); i++)
+		held_turn();
+	if (test_clip_took)
+		test_check("held", "the pointer is the player's during the hold, and the window's again after it",
+			!held.clipped && held_waits_for_pointer() && status.captured == 1);
+	else
+		test_line("NOTE", "held", "the pointer's hold took no effect on this desktop");
+	post_key(SCAN_D, 0, 0);
+	post_key(SCAN_F, 0, 0);
+	post_key(SCAN_Q, 1, 0);
+	test_sleep(100);
+	held_turn();
+	test_check("held", "and the next key pressed counts (Q: B)", test_pad.analog[1] == 255);
+	post_key(SCAN_Q, 0, 0);
+	test_sleep(100);
+	held_turn();
+
+	/* its system menu open, a key down as it opens and let go in it */
+	post_key(SCAN_W, 1, 0);
+	test_sleep(100);
+	held_turn();
+	held_run(1, 2000, 1, 0);
+	held_note("the system menu");
+	port_window_read_status(&status);
+	test_check("held", "the system menu open: the system's loop ran, and the window counts it", held.in_loop == 2 &&
+		status.loops == 2 && !status.looping);
+	test_check("held", own ? "the menu open 2 s: the frames go on (less than a second between any two)" :
+		"the menu open 2 s: the game stands still that long, as before", own ? held_longest < 1000 :
+		held_longest > 1800);
+	test_check("held", "the menu closed: no key stays held", nothing_held());
+	post_key(SCAN_D, 0, 0);
+	post_key(SCAN_F, 0, 0);
+
+	/* the game's picture changes its size meanwhile: the window's thread,
+	   in the system's loop, is asked for the new size */
+	if (own)
+	{
+		held_run(0, 2000, 2, 0);
+		held_note("the title bar, the game's picture changing size");
+		test_check("held", "a frame of another size while the title bar is held: the window has its size, and the "
+			"picture, at once", held_resized == 2 && held_longest < 1000);
+	}
+	else
+	{
+		make_frame(160, 120, 160 * 4, 31);
+		held_resized = 1;
+		held_turn();
+	}
+
+	/* a level's loading meanwhile (no frame, no read), and the window made
+	   larger in it */
+	held.redrawn = -2;
+	held_run(0, 3000, 3, 2500);
+	held_note("the title bar, with the game loading for 2.5 s of it");
+	port_window_read_status(&status);
+	if (own)
+	{
+		test_check("held", "the game loading, and the window made smaller, uncovered and made larger while it is held: "
+			"the last frame drawn again each time, by the window's own thread", held.redrawn == 0);
+		test_check("held", "and in the whole run no stretch in which the window did not answer",
+			status.unanswered_half_seconds == 0);
+	}
+	test_check("held", "after it: the frames go on, nothing held", nothing_held() && held_frames > 5 &&
+		compare_window(160, 120, 160 * 4, 3) == 0);
+
+	/* dragged to a display of another scale; then the full-screen key */
+	held_run(0, 2000, 5, 0);
+	held_note("the title bar, dragged to a display of another scale");
+	test_check("held", own ? "dragged to a display of another scale, whose settings change: the size the system "
+		"suggests taken within the drag, and the frames go on" : "dragged to a display of another scale, whose "
+		"settings change: the size the system suggests taken within the drag", held.redrawn == 0 &&
+		(!own || held_longest < 1000) && compare_window(160, 120, 160 * 4, 4) == 0 && nothing_held());
+	for (i = 0; i < 2; i++)
+	{
+		int turn;
+		post_key(SCAN_F11, 1, 0);
+		post_key(SCAN_F11, 0, 0);
+		/* with the window's own thread while the game loads: no frame, no
+		   read; else at the frames after it */
+		if (own)
+		{
+			test_sleep(700);
+			port_window_read_status(&status);
+		}
+		for (turn = 0; turn < 100 && !own; turn++)
+		{
+			held_turn();
+			port_window_read_status(&status);
+			if (status.fullscreen == !i && turn > 5)
+				break;
+		}
+		test_check("held", i ? "and again leaves it, the window as it was" : own ? "after it the full-screen key fills "
+			"the display, the game loading meanwhile" : "after it the full-screen key fills the display", status.fullscreen == !i && !(system_get_long(test_window, -16) & 0x00c00000) == !i &&
+			(!i || client_is(640, 480)));
+	}
+}
+
 /* the filter (test.py runs it with each word): a 160 x 120 frame of noise
    at scale 2, then in the player's sizes, each read back and checked
    against the rule (sharp at a whole scale is the nearest pixel; linear
@@ -2230,7 +3574,7 @@ static void mode_filter(void)
 	make_noise_frame(160, 120, 160 * 4, 1);
 	port_window_present(test_frame, 160, 120, 160 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 	port_window_read_status(&status);
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	test_check("filter", "the first frame opens the window on the system's own calls", status.state == PORT_WINDOW_OPEN &&
 		test_window != NULL && strstr(status.backend, "system's own window calls") != NULL);
 	if (!test_window)
@@ -2295,7 +3639,7 @@ static void mode_title(void)
 		}
 		present_sized(320, 240, 40 + (unsigned)i);
 		if (i == 0)
-			test_window = system_find_window("port window", NULL);
+			test_window = find_test_window();
 		port_window_read_status(&status);
 		if (status.title_updates != seen)
 		{
@@ -2480,7 +3824,7 @@ static void mode_events(void)
 		test_check("events", "the window opens", 0);
 		return;
 	}
-	test_window = system_find_window("port window", NULL);
+	test_window = find_test_window();
 	if (!test_window || !test_pad.before_read)
 	{
 		test_check("events", "the window and its call before a read", 0);
@@ -2594,10 +3938,10 @@ static void mode_events(void)
 
 /* the moments the display reads no size: every 5 ms the desktop window's
    rectangle and the screen's metrics are read, and a line is written when
-   one of them stops giving a size, or gives its first after none (a
-   program that began in such a moment). A display that never gives one
-   (Wine's ordinary desktop without a display, the no-display mode) has no
-   moments. At most 50 lines */
+   one of them stops giving a size, gives none at the first reading (a
+   program that began in such a moment, and may end in it; Wine's ordinary
+   desktop without a display, the no-display mode, says so too), or gives
+   its first after that. At most 50 lines */
 static void *test_moments(void *unused)
 {
 	uint32_t began = system_ticks();
@@ -2608,10 +3952,10 @@ static void *test_moments(void *unused)
 		char text[100];
 		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
 			system_metric(0) > 0 && system_metric(1) > 0;
-		if ((had && reads && !now) || (!had && now && !first))
+		if ((had && reads && !now) || (!had && now && !first) || (first && !now))
 		{
 			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
-				now ? " until then" : "");
+				now ? " until then" : first ? " from the start" : "");
 			test_line("MOMENT", "display", text);
 			lines++;
 		}
@@ -2634,7 +3978,8 @@ int __cdecl system(const char *command);
    start file has no words of its own for) and what it says of the graphics
    device ("on" or "off"). It writes the settings it was given, the window's
    state file as the game's window would, and the lines of the log the start
-   file looks for. With "again" it starts the start file a second time while
+   file looks for ("data": two on the folder of the game's data, as
+   port/link/data_folder.c writes them). With "again" it starts the start file a second time while
    it runs itself, as a player's second click would */
 static int play_stand_in(const char *how, const char *self)
 {
@@ -2643,9 +3988,13 @@ static int play_stand_in(const char *how, const char *self)
 	const char *state = getenv("HALO2_PORT_WINDOW_STATE_FILE");
 	FILE *file = state ? fopen(state, "w") : NULL;
 	unsigned i;
+	/* U with two dots, "karty" in Russian letters and "Japan" in Japanese
+	   ones, as the port writes every name: in UTF-8 */
+	const char *const letters = "\xc3\x9c" "bung \xd0\xba\xd0\xb0\xd1\x80\xd1\x82\xd1\x8b \xe6\x97\xa5\xe6\x9c\xac";
 	if (file)
 	{
-		fputs("open: a stand-in's window\n", file);
+		fprintf(file, "open: a stand-in's window%s%s\n", strstr(how, "page") ? " in " : "",
+			strstr(how, "page") ? letters : "");
 		fclose(file);
 	}
 	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
@@ -2654,6 +4003,11 @@ static int play_stand_in(const char *how, const char *self)
 	fprintf(stderr, "graphics: Vulkan backend %s (a stand-in)\n", strstr(how, "off") ? "off" : "on");
 	if (strstr(how, "fault"))
 		fputs("port library: the start-up values were not found (a stand-in)\n", stderr);
+	if (strstr(how, "data"))
+		fputs("port link: game data: a stand-in's file is cut short\n"
+			"port link: game data: a stand-in's folder is missing\n", stderr);
+	if (strstr(how, "page"))
+		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);
 	if (strstr(how, "again") && strrchr(self, '\\'))
 	{
@@ -2699,7 +4053,7 @@ int main(int argc, char **argv)
 	else if (strcmp(mode, "display") == 0)
 		mode_display();
 	else if (strcmp(mode, "close") == 0)
-		mode_close();
+		mode_close(argc > 3);
 	else if (strcmp(mode, "answer") == 0)
 		mode_answer();
 	else if (strcmp(mode, "no-display") == 0)
@@ -2720,12 +4074,33 @@ int main(int argc, char **argv)
 		mode_events();
 	else if (strcmp(mode, "keys") == 0)
 		mode_keys();
+	else if (strcmp(mode, "pc") == 0)
+		mode_pc();
+	else if (strcmp(mode, "pc-old") == 0)
+		mode_pc_old();
+	else if (strcmp(mode, "pc-refused") == 0)
+		mode_pc_refused();
+	else if (strcmp(mode, "session-end") == 0)
+		mode_session_end();
+	else if (strcmp(mode, "held") == 0)
+		mode_held(argc > 3);
 	else if (strcmp(mode, "walk") == 0)
 		mode_walk(argc > 3 ? argv[3] : "20883");
 	else
 	{
 		test_line("FAIL", "test", "no such mode");
 		return 1;
+	}
+	/* a program that began while the display read no size knows it only
+	   once the display reads one (test_moments), so after a check that
+	   failed the end waits for that, a second at most; a display that never
+	   does leaves no line, and the failure stands */
+	if (test_failures)
+	{
+		int waited;
+		for (waited = 0; waited < 1000 && !(system_metric(0) > 0 && system_metric(1) > 0); waited += 5)
+			test_sleep(5);
+		test_sleep(50);
 	}
 	fprintf(test_out, "done %d\n", test_failures);
 	fflush(test_out);

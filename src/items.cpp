@@ -2114,6 +2114,25 @@ struct s_item_flags_view_10b850
 // `item_cross_product` on marker `matrix.left` alone 815 (`4110 B`); SSE ternary abs in flow alone 871 (`4114 B,
 // fr=0x148`, dropping the x87 `fabs` cell); settle-first condition + `if/else` bounce correction on 748 891 (`4133 B`).
 // Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 AC r796 (control 748). Retail and the opening body both call 0x1697c0 directly. Calling 0x16a040
+// still leaves it out of line (861). collision_test_points expands correctly (855). vehicle_magnitude 871,
+// vehicle_cross for the flow side 938, both 927, both with collision_test_points 925. Together these share
+// the ray and flow at +0xb8 with all 24 call targets correct. Frame 0x130 vs 0x12c, carrier at +0x37 vs
+// +0x10. No change to 0x16a040 needed for slot reuse. Entry flag stores and gravity reload still differ.
+// function_bf5d0 at +0x112 837 (extra call), function_0bfe20 on bit 29 854 (memory OR, one flags read),
+// test_bit on the four dword tests 959 when linked. function_f8070 for spin alone / with word_flags_set
+// 819/870 (extra call). Sharing field_bit_test with the biped users 811, with function_0bfe20 864,
+// on the 0x130 frame at the four byte stores / all eight flag tests 913/915. No carrier slot reuse.
+// contact_dot for the three normal projections / all five / with dot3f for flow 797/767/797, with
+// vector3f_scale on angular velocity 743 (4115 B, k added last on all three, most gains after the marker,
+// NOT kept, five fewer differences and the two parts alone regress). Scaled angular projection alone /
+// incoming dots alone / flow dots alone 844/760/760. function_1f087b for flow / both bases 927/749
+// (last call back at row 871), cross_k_split_23de50 for both bases 791. Shared ray with the contact
+// cross, separate normal and flow dots and ordered magnitude 925. Typed point, plane, object, node,
+// location and word/dword face views on the vehicle / contact forms 894/902. Both get all three
+// normal sums in retail's j, i, k order. On the latter, early settled and collision word 901,
+// plus split admission with one count store and two correction branches 900, plus typed support,
+// material and tag fields 905. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

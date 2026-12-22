@@ -20,6 +20,14 @@
      of this library can serve the sound output and the headset of one
      program at once (system_link_game_test.py --host-sound names it in
      both settings). A paused device's clock stands still.
+   - On Windows its devices can go away as real ones do, while
+     PORT_TEST_WAVE_GONE is set (online_windows_test.c sets and clears it
+     as it goes): "refuse", the headset pulled out: no device opens, and an
+     open one refuses the next block; "stuck", a driver that hangs: no
+     device opens, no block comes back, and the reset, the unprepare and
+     the close fail. The blocks a stuck device kept are written to and
+     marked as done once the setting is cleared, long after its user let it
+     go: a user that had freed them shows it.
    - On both hosts, a playing stream of any other form than the
      headset's (the sound output's: port/sound's pulse.c on a POSIX host,
      output_windows.c on Windows) writes what it gets to the file
@@ -296,10 +304,29 @@ struct wave_device
 	struct timespec paused_at;
 	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
 	int number;                            /* in the process's count of devices */
+	int stuck, left;                       /* it hung (wave_gone), and its user let it go so */
 	pthread_mutex_t lock;
 	pthread_t thread;
 	volatile int stop;
 };
+
+/* what the test has made of the devices now (PORT_TEST_WAVE_GONE) */
+enum { wave_there, wave_refuses, wave_stuck };
+enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
+
+static int wave_gone(void)
+{
+	const char *how = getenv("PORT_TEST_WAVE_GONE");
+	return !how || !*how ? wave_there : !strcmp(how, "stuck") ? wave_stuck : wave_refuses;
+}
+
+/* a device that hung stays so for good */
+static int wave_hangs(struct wave_device *device)
+{
+	if (wave_gone() == wave_stuck)
+		device->stuck = 1;
+	return device->stuck;
+}
 
 static void wave_log(const char *text, const struct wave_device *device)
 {
@@ -347,7 +374,17 @@ static void *wave_thread(void *argument)
 	{
 		struct timespec pause = { 0, 2000000 };
 		pthread_mutex_lock(&device->lock);
-		while (device->count && !device->paused &&
+		if (wave_hangs(device) && device->left && wave_gone() != wave_stuck)
+		{
+			/* the late end of a device that hung */
+			while (device->count)
+			{
+				struct wave_block *block = device->waiting[--device->count];
+				memset(block->data, 0x5a, block->length);
+				block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+			}
+		}
+		while (!device->stuck && device->count && !device->paused &&
 			device->samples + device->waiting[0]->length / device->step <= wave_due(device))
 			wave_give_back(device);
 		pthread_mutex_unlock(&device->lock);
@@ -366,6 +403,8 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	if (!out || which != 0xffffffffu || !format || format->kind != 1 || format->bits != 16 ||
 		format->step != 2 * format->channels || format->bytes_a_second != format->rate * format->step)
 		return 1;
+	if (wave_gone())
+		return WAVE_NO_DEVICE;
 	name = stand_in_file(recording, format->rate, format->channels);
 	if (!name)
 		return 1;
@@ -413,6 +452,8 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 	if (!device || device->recording != recording || !block || size != sizeof(*block) ||
 		!(block->flags & WAVE_PREPARED) || (block->flags & WAVE_OUT))
 		return 1;
+	if (wave_gone() == wave_refuses)
+		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
 	if (device->count < WAVE_ROOM && (recording || fwrite(block->data, 1, block->length, device->file) == block->length))
 	{
@@ -431,6 +472,8 @@ static unsigned int wave_reset(struct wave_device *device)
 {
 	if (!device)
 		return 1;
+	if (wave_hangs(device))
+		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
 	while (device->count)
 	{
@@ -470,6 +513,11 @@ static unsigned int wave_pause(struct wave_device *device, int pause)
 
 static unsigned int wave_close(struct wave_device *device)
 {
+	if (device && wave_hangs(device) && device->count)
+	{
+		device->left = 1;
+		return WAVE_STILL_PLAYING;
+	}
 	if (!device || device->count)
 		return 1;
 	device->stop = 1;

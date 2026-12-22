@@ -233,7 +233,7 @@ static __forceinline s_120791 function_120791(real const *arg_0, real const *arg
 }
 
 // @retail 0x120790
-real *function_120790(real *out, real const *plane, real const *point, short axis, byte side)
+inline real *function_120790(real const *plane, real const *point, short axis, byte side, real *out)
 {
 	long local_0 = side + axis * 2;
 	short a = g_440b94[local_0][0];

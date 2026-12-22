@@ -11,7 +11,7 @@
 # it out of the session; then B back out of whatever the game shows. Each press
 # in the game is a tap. Needs the player's executable (port/menus/README.md, "A
 # game start").
-# menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d
+# menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d --ends any
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
