@@ -1238,6 +1238,17 @@ save twice; no half of a save stays; a sleep never ends early
 (`runtime/README.md`, "What a Windows PC does and Wine does not show",
 "Handles" and "Saved games"). The 19 Windows programs make 1,170 checks in
 157 runs, every one passing with each DLL.
+Round 301 (2026-12-22): the same reading for the rest of the port's
+Windows code: the sound output, the sockets, the headset, the window and
+the window library (the physics library's start needed nothing). Put
+right: a sound device that goes, hangs or is not there yet is looked for
+again; a socket's notices no longer end a send; two copies cannot share
+one port; the player's own network is chosen among several; the window
+follows displays of different scales and one that is unplugged, and
+takes keys, mice and wheels as real ones send them; the end of the
+session ends the game in order. Each is in its folder's README, with
+stand-ins that do what a PC does beside the test. The runtime itself is
+as round 300 left it.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -2288,7 +2299,7 @@ console build stays the judge of what the game's source may contain.
 ## What only a Windows PC can show
 
 The Windows build has run only under Wine. These need a real PC (rounds
-299 and 300); each says what to do and what should happen.
+299 to 301); each says what to do and what should happen.
 
 1. **The game's fixed memory.** Start the game ten times. It needs a
    64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
@@ -2321,6 +2332,42 @@ The Windows build has run only under Wine. These need a real PC (rounds
    out.
 10. **A synced folder** (files that are on the net until they are opened):
     the first read of such a file can take long.
+11. **A headset pulled out while the game plays**, then put back; also a
+    wireless one switched off and on, and the default device changed in the
+    sound settings. The sound must come back within about two seconds, on
+    the new device, with no restart. The same with no device at all when
+    the game starts.
+12. **A device another program has to itself** (some music programs take
+    it so): the game stays silent and sounds once that program lets go.
+13. **The microphone switched off for programs** in the system's privacy
+    settings: the headset's microphone is silent, the game goes on, and it
+    works once the setting is on again.
+14. **The firewall's question** at the first network game. It may come up
+    behind a full-screen window. Allowed on private networks, other
+    copies see this one's game; refused, they do not, and the game must
+    say nothing worse than that no game was found.
+15. **Two copies on one PC**: the second must say that the port is taken.
+16. **A PC with a virtual machine or a tunnel**, whose networks come first
+    in the system's list: a system link game must still be found by a
+    console or a PC on the player's own network.
+17. **Two displays of different scale.** Drag the window from one to the
+    other: it keeps its size to the eye and stays sharp. Unplug the second
+    while the game is in full screen there, then leave full screen: the
+    window must be on the display that is left.
+18. **The title bar held with the mouse** stops the game until the button
+    is up. That is the system's own rule for a program whose window and
+    game share a thread. It must go on afterwards, and a system link game
+    may have dropped the player by then.
+19. **The screen locked and unlocked, and the PC put to sleep and woken.**
+    No key or button may stay held, the pointer must be the window's again,
+    and the picture and the sound must go on.
+20. **The PC shut down while the game runs.** The system must not ask about
+    a program that does not answer, and the last save must be whole.
+21. **A remote desktop, or a virtual machine whose mouse is shared**: the
+    mouse turns the view, as far as the pointer can go in the window.
+22. **Other keyboards**: the right alt key of a German or French layout
+    must not press the left stick, and with a Japanese or Chinese one no
+    window for entering text may open over the game.
 
 ## The sort
 

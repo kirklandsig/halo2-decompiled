@@ -538,7 +538,8 @@ OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIB
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
                     "SOUND_STAND_IN_HOLD", "HALO2_PORT_SOUND_TICK_MS", "SOUND_STAND_IN_PPM",
                     "HALO2_PORT_SOUND_FOLLOW", "HALO2_PORT_SOUND_CHANNELS",
-                    "HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY", "SOUND_STAND_IN_SPEAKERS")
+                    "HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY", "SOUND_STAND_IN_SPEAKERS", "SOUND_STAND_IN_LOSE",
+                    "SOUND_STAND_IN_APPEND")
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 # The Windows stand-in: a DLL whose calls test.py exports under the names
@@ -758,6 +759,28 @@ NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
 # REPEAT_AT_ONCE at a time.
 WINDOWS_LIMIT = ["limit", "300"]
 LINGER_WAIT_MS = "300"
+# A device that goes away (a headset pulled out) and one that is not there
+# when the game starts: LOST_FRAMES numbered frames as the game's mixer
+# brings them, every 20 ms, while the wave stand-in is without a device from
+# its LOST_AFTER'th write (or from the start) for LOST_MS. The output asks for a
+# device every second (output_windows.c, wave_again_ms), so one plays again
+# within about a second of the time it can: the frames taken are in order,
+# with one gap, up to the last one. The gap is what came while there was no
+# device and the queue's lead held back again, plus, for a device that only
+# stopped, the output's patience with it (wave_patience_ms, 2 s) and the ten
+# blocks it had. LOST_SLACK_MS is a busy machine's.
+LOST_FRAMES = 336000
+LOST_AFTER = 100
+LOST_MS = 1500
+LOST_SLACK_MS = 1200
+LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
+              "stuck": (LOST_MS, "nothing given back, the reset and the close failing"),
+              "absent": (LOST_MS, "none from the start"),
+              "taken": (LOST_MS, "another program's from the start"),
+              "halfway": (LOST_MS, "one that opens and then refuses, from the start")}
+LOST_LINE = "sound: windows output: the sound device stopped, looking for one every second"
+NONE_LINE = "sound: windows output: no sound device to play on now, looking for one every second"
+FOUND_LINE = "sound: windows output: a sound device is there, playing on it"
 REPEAT_RUNS = 48
 REPEAT_AT_ONCE = 12
 
@@ -1394,6 +1417,47 @@ def outputs_linux(host, env, log):
     return passed, failures, finish
 
 
+def lost_device_check(result, kind):
+    """A device lost or missing for a while (LOST_KINDS): (label, problems)."""
+    first_line = NONE_LINE if kind in ("absent", "taken", "halfway") else LOST_LINE
+    problems = []
+    said = [l for l in result.stderr if not re.fullmatch(r"sound: windows output: (\d+ underruns, \d+ frames dropped|"
+                                                         r"followed the device's clock: .*)", l)]
+    if said != [first_line, FOUND_LINE] or "STOPPED" in result.stdout or result.value("ACTIVE") != ["1"]:
+        problems.append("messages " + " | ".join(result.stderr))
+    taken = frame_numbers(result.record)
+    gaps = [(i, b - a - 1) for i, (a, b) in enumerate(zip(taken, taken[1:])) if b != a + 1]
+    if kind in ("absent", "taken", "halfway"):
+        # the gap is before the first frame
+        gap = taken[0] if taken else None
+        wrong = gaps
+    else:
+        gap = gaps[0][1] if gaps else None
+        wrong = gaps[1:] or not taken or taken[0] != 0
+        # the device's own count of what it had taken when it went
+        before = [int(line.split()[1]) for line in result.calls if line.startswith("gone ")]
+        if not gaps or before != [gaps[0][0] + 1]:
+            problems.append(f"the device went after {before} frames, the gap is after "
+                            f"{gaps[0][0] + 1 if gaps else None}")
+    # the blocks a stuck device kept are its own: not let go, not used again
+    touched = [line for line in result.calls if line.startswith("kept ")]
+    if touched:
+        problems.append(f"{len(touched)} blocks the device still had were touched: {touched[0]}")
+    if wrong or gap is None or any(size < 0 for _, size in gaps):
+        problems.append(f"{len(taken)} frames taken, gaps {gaps[:4]}")
+    else:
+        least = 0 if kind == "stuck" else LOST_MS - 100
+        most = LOST_MS + 1000 + LOST_SLACK_MS + (2000 if kind == "stuck" else 0)
+        if not least * 48 <= gap <= most * 48:
+            problems.append(f"a gap of {gap // 48} ms")
+    if not taken or taken[-1] != LOST_FRAMES - 1:
+        problems.append(f"the last frame taken is {taken[-1] if taken else None}, not {LOST_FRAMES - 1}")
+    writes = result.value("WRITES")
+    problems += write_problems(writes)
+    return (f"a sound device gone for {LOST_MS} ms ({LOST_KINDS[kind][1]}): the output finds one again and plays to the "
+            f"end (a gap of {gap // 48 if gap is not None else '?'} ms, {write_text(writes)})", problems)
+
+
 def windows_outputs(host_env, log):
     """The Windows output as a Windows program under Wine, with its stand-in DLL."""
     sys.path.insert(0, str(ROOT / "port"))
@@ -1499,6 +1563,8 @@ def windows_outputs(host_env, log):
     paused = begin(LONG_PAUSE_ARGUMENTS, "windows", **LONG_PAUSE_SETTINGS)
     drifting = [(ppm, begin(DRIFT_ARGUMENTS, "windows", SOUND_STAND_IN_PPM=str(ppm),
                             HALO2_PORT_SOUND_QUEUE_MS=DRIFT_WINDOWS_QUEUE_MS)) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
+    losing = [(kind, begin(["passes", str(LOST_FRAMES), "20"], "windows", SOUND_STAND_IN_APPEND="1",
+                           SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_KINDS[kind][0]}:{kind}")) for kind in LOST_KINDS]
 
     def attempt(arguments, output, **extra):
         counter[0] += 1
@@ -1549,13 +1615,32 @@ def windows_outputs(host_env, log):
     problems, dropped, longest = drop_check(result, "windows", 24000)
     check(f"slow host ({dropped} of 24000 frames dropped, longest write {longest} us)", problems)
     check(*held_host_check(attempt(HELD_HOST_ARGUMENTS, "windows", **HELD_HOST_SETTINGS), "windows", "dry"))
-    result = attempt(["gap"], "windows", SOUND_STAND_IN_FAIL_AFTER="3")
-    check("failing host stops the output",
-          [] if "STOPPED" in result.stdout and result.stderr == ["sound: output stopped, using silence"] and
-          result.frames == numbered(0, len(result.frames)) else ["got " + " | ".join(result.stderr)])
+    result = attempt(["gap"], "windows", SOUND_STAND_IN_FAIL_AFTER="3", SOUND_STAND_IN_APPEND="1")
+    check("a failing device is let go, and the output goes on without one",
+          [] if "STOPPED" not in result.stdout and result.stderr[:1] == [LOST_LINE] and
+          result.frames[:3 * HOST_WRITE_FRAMES] == numbered(0, 3 * HOST_WRITE_FRAMES)
+          else ["got " + " | ".join(result.stderr)])
     result = attempt(["burst", "480"], "windows", SOUND_STAND_IN_REFUSE="wave")
-    check("refused device", [] if result.stderr == ["sound: Windows wave output unavailable, using silence"] and
+    check("no device at all: the output waits for one", [] if result.stderr == [NONE_LINE] and
+          result.value("ACTIVE") == ["1"] and not result.frames else ["got " + " | ".join(result.stderr)])
+    result = attempt(["burst", "480"], "windows", HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_no_such_sound.dll")
+    check("no library", [] if result.stderr == ["sound: Windows wave output unavailable, using silence"] and
           result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])
+    # six speakers asked for on a device that has two: its frames hold the
+    # front pair with the centre and the rear on their sides
+    result = attempt(["six", "9600"], "windows", SOUND_STAND_IN_REFUSE="six", SOUND_STAND_IN_APPEND="1",
+                     HALO2_PORT_SOUND_CHANNELS="6")
+
+    def folded(i):
+        rear = 5 * i % 3000 - 1500 if i % 100 else 32000
+        added = (3 * i % 4000 + rear) * 181
+        added = abs(added) // 256 * (1 if added >= 0 else -1)
+        return tuple(max(-32768, min(32767, front + added)) for front in
+                     (i % 7000 if i % 100 else 20000, -(i % 5000)))
+    check("six channels refused: played as two, the centre and the rear on their sides",
+          [] if result.frames == [folded(i) for i in range(9600)] and
+          "sound: windows output: the device takes no six channels, playing them as two" in result.stderr
+          else [f"{len(result.frames)} frames, " + " | ".join(result.stderr)])
     result = attempt(["burst", "4800"], "auto")
     check("auto takes windows", [] if result.stderr == ["sound: auto output: windows"] and
           result.frames == numbered(0, 4800) else ["got " + " | ".join(result.stderr)])
@@ -1601,12 +1686,11 @@ def windows_outputs(host_env, log):
                   f"{runs - len(bad)} clean\n" + "".join(b + "\n" for b in bad))
         return bad
 
-    # Wine's own wave calls, with no sound driver: each choice's one line
-    for output, line in (("windows", "sound: Windows wave output unavailable, using silence"),
-                         ("auto", "sound: auto output: silence")):
+    # Wine's own wave calls, with no sound driver: a PC without a device
+    for output, lines in (("windows", [NONE_LINE]), ("auto", [NONE_LINE, "sound: auto output: windows"])):
         result = attempt(["silent", "burst", "4800"], output, HALO2_PORT_SOUND_WINDOWS_LIBRARY=None)
-        check(f"Wine's wave calls, no sound driver: {output} says so",
-              [] if result.stderr == [line] and result.value("ACTIVE") == ["0"] else ["got " + " | ".join(result.stderr)])
+        check(f"Wine's wave calls, no sound driver: {output} says so and waits for a device",
+              [] if result.stderr == lines and result.value("ACTIVE") == ["1"] else ["got " + " | ".join(result.stderr)])
     # and on the null device: the device opens, takes every block of the
     # mixer's two captures (zeros in place of their samples) with nothing
     # dropped, the mixer's writes stay short, the output finishes, and auto
@@ -1655,6 +1739,11 @@ def windows_outputs(host_env, log):
                 check(*drift_check(drifted.finish(log), "windows", ppm, "dry", True))
             except (OSError, RuntimeError) as error:
                 failures.append(f"drift {ppm}: {str(error)[-2000:]}")
+        for kind, lost in losing:
+            try:
+                check(*lost_device_check(lost.finish(log), kind))
+            except (OSError, RuntimeError) as error:
+                failures.append(f"lost device, {kind}: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
         # their threads up
         bad = repeated(["burst", "4800"], "auto", REPEAT_RUNS, REPEAT_AT_ONCE)
