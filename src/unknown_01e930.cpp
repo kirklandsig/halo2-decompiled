@@ -1486,6 +1486,25 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // alone or also open 295 each, separate protection and completion tests 308. Original
 // loop with common cleanup for open and both texture checks 231 (1104 B), selecting
 // the open result 258. NOT kept: 231 rearranges the branches and grows by six bytes.
+// M3 lane 13 r259 (fast screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0 and 0x163870 or 0x1358c0, MATCH
+// each run; control 245 at 1098 B, +0x2). In place: the memory-status helper returning the kilobytes to its one store
+// 245 (same code); the retry count a `short` 267, a `dword` 246; the second clock reading named and the elapsed time
+// as `now < start ? 0 : now - start` 292 (1105 B); `dword large = flags & 0x100` with the size local passed to the
+// first protect call 245 (aligned 107 against 140); the bitmap's format stored ahead of the texture call and passed
+// to it 244 (a moved store, NOT kept). With /arch:SSE on this file (the allowed move, screened only) the
+// function_80e14 lead with one loading result, the skip flag, the mask tests, interleaved surround stores and a
+// returned format and copy-flags pair reads 294 at 1087 B, aligned 13; left there are the two entry stores, the zero
+// register's place, the loop pad, and 10 / height in ESI / DI for EBP / SI. The mask as a named dword instead 280,
+// with the pair 283 (1100 B: the mask takes EBP and the size goes to memory, the reverse of retail).
+// Reading: 10 and 3 held in registers and two dead zeros at the entry would fit two output values cleared at the top
+// and filled by an expanded call. Tried on the lead, both cleared at the top: filled through pointers, through
+// references, by a switch on a constant kind, by an ordinary function in another file expanded at link time, as two
+// one-value records (with initialisers or constructors) 294 each, aligned 17 (10 and 3 fold, the zeros vanish); a
+// cleared pair assigned from a returned pair, in this file or another, 294, aligned 13 (the zeros vanish). When that
+// call stays out of line (diagnostic) both zeros stay, at the values' own homes, 173 (1119 B). A 28-byte record with
+// its last dword cleared at the top 294; returned whole from a helper in either file 315 (1119 or 1120 B: it is
+// copied by rep movs); passed by value or copied to a second one 294; its last dword cleared through a loop index 282
+// (1099 B). Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

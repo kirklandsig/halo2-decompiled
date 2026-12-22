@@ -4338,6 +4338,16 @@ real g_47ff30 = 2.5f;
 // 672. Both cleared positions copied from the zero point 730 (3250 B). Both slip magnitudes through fabs 746 (3207
 // B). The turn-rate product grouped 673. The bank clamp through MIN and MAX 672. The facing's k named 693 (3259 B).
 // Forward push with the mass first 672.
+// M3 lane F r664. Both spill dt at +10. Retail spills acceleration at +34, ours at +20.
+// The extra word in our 0x100 frame is the mass at +70 across the transform calls. Retail reuses +14 for
+// angular velocity, weights and force. Three scaled contributions through vector3f_add 719, passing the
+// scale results to both adds 690, accumulating from forward with two returned scales 704, returned forward
+// scale with vector3f_add_scaled 719. Both 690 and 704 get 0xfc and 756 instructions with acceleration
+// at +14 and mass still spilled. Returned drag vectors 682, target axis then scaled_difference3f 683.
+// Final scales as call arguments with saved mass 674, with the field 712 (five reads). Forward planar dot
+// plus k 721, sharing planar copies with slip 732, separate slip copies 732, full dots on both other axes
+// 720. Axis copies via copy_vector 853, bank via vehicle_turn_toward 672. Mass-weighted errors scaled
+// together 706, scaling only by the state gain 710. Both recover rates in EDX and state in EBX.
 // M3 lane 16 r292 (672, unchanged; fast screens with the thirteen peers MATCH each run). The three fractions
 // through a file-local clamp-and-scale helper 727 (3227 B), dividing in the helper 729 (3224 B); each clamp
 // followed by its own fraction with the reciprocal between the first two, as retail forms them, 715 (3244 B). The
@@ -7611,7 +7621,7 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
    start, thrust toward the speed along the facing (faster diving, with
    boost), strafing, lift against gravity, and a torque that turns the
    vehicle toward its facing, pitched and banked into its turns */
-// score 948 (was 959): earlier 978, 1052, 1087, 1095; spin magnitude now uses existing length_sq3f(&vehicle->angular_velocity) (matching all 11 x87 spin instructions byte-for-byte); frame 0xfc versus 0xd8, index/offset and vector/rotation homes remain.
+// score 948 (was 959): earlier 978, 1052, 1087, 1095; spin magnitude now uses existing length_sq3f(&vehicle->angular_velocity) (matching all 11 x87 spin instructions byte-for-byte); frame 0xf8 (earlier 0xfc) versus 0xd8, index/offset and vector/rotation homes remain.
 // M3 lane 12 r195 (fast; a frame trace of the stack packing): ours has four 36-byte slots (desired alone,
 // current+rotation copy, inertia+facing, flipped alone), retail three; desired is live from entry because its address
 // comes back from 0x142eb0 and goes on to 0x141f60. The first product into its own matrix 1031 (desired/inertia and
@@ -8789,6 +8799,23 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // The vehicle's mass named once for its three uses 1029 (5107 B), the top speed field named 1119, the tick length
 // named 1085. The flip start writing through the vehicle already held 1186 (5075 B). The boost test with the flip
 // flag first 1086. The definition declared where it is read 948 (same code).
+// F665. First +0x2, frame 0xf8 vs 0xd8. After saves retail uses 0x64 for both goals, drift and
+// prediction. Ours puts the goals at 0xa8 and drift with lateral velocity and force at 0x64.
+// dot3f_kij along 959, with both velocity dots 1028. cross_product2d slip 948 (same code), planar
+// velocity through lift and slip 1038 (frame 0xf4). Planar drift difference after vector3f_scale
+// 965 with a separate projection, its returned pointer or in place. The limit calls taking the scale
+// results for measured velocity 1054, both goals 1086, both lateral inputs 1054, all three 1086.
+// Subtracting the projected k,i,j dot then adding the lateral acceleration 1061 (frame 0xd4,
+// facing and current share 0x60). Angular target less vehicle angular velocity via scaled_difference3f
+// 1011, using the scale return 1011, in place 1016. planar_scale for drift separate or in place 965,
+// one planar velocity for drift, lift and slip 1077. With byte boost and a separate relative output,
+// planar lift and slip 1082 (frame 0xd4), also drift 1087 (0xdc), scale results at both limits 1150
+// (0xd8, +0x19, index still EDI). Speed and turn rate arrays 1106.
+// Lateral remainder with byte boost 1077, with separate relative product too 1115. Both reach 0xd8,
+// but spill the header displacement to 0x94 vs 0x28 and unroll the sign checks. Torque by adding
+// scaled up, left and forward rows 1000, three scale products then two vector sums 1064. Passing
+// the response times mass to the final scale gives 1027 and 1064. The response load moves from
+// rows 1070 and 1067 to 1090 and 1089 vs retail 1093. All fifteen peers matched.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
