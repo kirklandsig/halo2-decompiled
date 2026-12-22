@@ -1411,7 +1411,7 @@ long function_10f5f0(long object_index);
 // flag-result byte stores at [esp+0x13] are a byte flag here, which reproduces retail's shift form but measures 577;
 // sharing the slot would need a local moved in scope, so the body stands.
 // MiniMax D (11-19): no new form, no lower score (561): the 12-byte frame difference is retail sharing one stack slot between the six-real buffer and the linear velocity where this build keeps them apart, and retail's five dead flag-result byte stores at [esp+0x13] have no counterpart; the sum loop is still unrolled four times where retail counts down.
-// score 561 (was 561): earlier 562; frame 0x1990 versus retail 0x1984, native flag-result byte stores (the six dead [esp+0x13]
+// score 554 (was 561): earlier 562; frame 0x1990 versus retail 0x1984, native flag-result byte stores (the six dead [esp+0x13]
 // earlier at 561 (was 562). Frame 0x1990 versus retail 0x1984, native flag-result byte stores (the six dead [esp+0x13]
 // stores), sum-loop unrolling, the flags348 write/read forms and scalar/SSE homes remain.
 // Statement walk (b5L, 2026-11-06, retail 0xefde0-0xf0699, block by block against disasm and align.py): every field
@@ -1980,6 +1980,13 @@ long function_10f5f0(long object_index);
 // an out-of-line call it ends sooner and the frame is retail's 0x1984 (510, first +0x128). 0xb77d0's address read in
 // five other places (into a local, or at the first call, the second call, the null test or every use) MATCH, 561 here
 // each; without it 558 here, but 0xb77d0 56 and 0x2056e0 lost. Still BLOCKED-BY 0xb77d0. Body unchanged.
+// M3 lane 16 r294: the body on retail's control flow, KEPT FOR THE BEHAVIOUR, 561 -> 554 (2252 B; the gain alone is under
+// the bar). The old body ran the falling-damage, boost and headlight blocks on all paths. Retail skips them, through its
+// jumps to 0xf05c7, when the definition's type is 6 (0xeff13), when the vehicle has stopped (0xeff1b), when flag bit 6 is
+// clear (0xeff31), when it has a parent (0xeff45, after 0xb9b90) and when the +0x2ac record's bit 0 is set (0xeff5c); every
+// path through the simulated arm reaches them at 0xf0354. Main's one velocity is kept, the three names start as `{ 0 }`,
+// and the rest is the r293 form above: the bit views, the point difference, squared length and scale helpers, MIN / MAX,
+// four word_flags_set calls under a fresh read of bit 5. With the names zeroed by memset 569 (2256 B).
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {
@@ -1988,14 +1995,13 @@ bool __stdcall function_efde0(long vehicle_index)
 	byte *definition = VEHICLE_DEFINITION_GET(vehicle);
 	bool stopped = function_f1320(vehicle_index);
 	bool changed = false;
-	word flags_c0 = vehicle->flags_c0;
 	vector3f linear_velocity;
 
-	if (((flags_c0 >> 12) & 1) && vehicle->havok_component_index != NONE)
+	if (TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit12) && vehicle->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 		real powered = (vehicle->control_flags & 0x2000) ? 1.0f : 0.0f;
-		real open = ((flags_c0 >> 10) & 1) ? 1.0f : 0.0f;
+		real open = TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit10) ? 1.0f : 0.0f;
 		real position = MAX(powered, open);
 
 		function_1d24a0(component, position);
@@ -2003,7 +2009,7 @@ bool __stdcall function_efde0(long vehicle_index)
 		if (position > 0.0f)
 			changed = true;
 	}
-	if (!(*((byte *)vehicle + 0xc1) & 1))
+	if (!TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit8))
 	{
 		vehicle->unknown0bc = g_510c54->game_time;
 		changed = true;
@@ -2011,7 +2017,7 @@ bool __stdcall function_efde0(long vehicle_index)
 	if (stopped)
 		function_efc30(vehicle_index);
 
-	if (*(short *)(definition + 0x1f0) != 6 && !stopped && ((*(byte *)&vehicle->flags_c0 >> 6) & 1))
+	if (*(short *)(definition + 0x1f0) != 6 && !stopped && TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit6))
 	{
 		if (vehicle->parent_object_index != NONE)
 		{
@@ -2023,9 +2029,9 @@ bool __stdcall function_efde0(long vehicle_index)
 
 			function_ef4f0(vehicle_index, &steering);
 			changed |= function_ef870(vehicle_index);
-			if ((*((byte *)vehicle + 0xc1) & 1) && !function_efb60(vehicle_index))
+			if (TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit8) && !function_efb60(vehicle_index))
 			{
-				if ((vehicle->flags349 & 1) && vehicle->havok_component_index != NONE)
+				if (TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit8) && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 					real buffer[6];
@@ -2048,7 +2054,7 @@ bool __stdcall function_efde0(long vehicle_index)
 				function_ba1d0(vehicle_index, &linear_velocity, NULL);
 				if (function_205be0(&state, vehicle_index))
 				{
-					if (!((vehicle->flags348 >> 2) & 1))
+					if (!TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit2))
 					{
 						switch (*(short *)(definition + 0x1f0))
 						{
@@ -2088,8 +2094,8 @@ bool __stdcall function_efde0(long vehicle_index)
 					}
 					vehicle->unknown3fc = count ? total / (real)count : 0.0f;
 
-					if (((*(byte *)&vehicle->flags_c0 >> 6) & 1) && ((1 << definition[0x1f0]) & 0x28) &&
-						vehicle->unknown25c > 0.0f && !function_cc380(vehicle_index) && !((vehicle->flags_10a >> 2) & 1))
+					if (TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit6) && ((1 << definition[0x1f0]) & 0x28) &&
+						vehicle->unknown25c > 0.0f && !function_cc380(vehicle_index) && !TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_10a)->bit2))
 					{
 						byte *bsp = (byte *)g_4e0348;
 						real lower = *(real *)(bsp + 0x1c);
@@ -2108,130 +2114,115 @@ bool __stdcall function_efde0(long vehicle_index)
 						{
 							vector3f offset;
 
-							offset.i = *(real *)(bsp + 0x1c4) - position->x;
-							offset.j = *(real *)(bsp + 0x1c8) - position->y;
-							offset.k = *(real *)(bsp + 0x1cc) - position->z;
+							vector3d_from_points3d(position, (point3f const *)(bsp + 0x1c4), &offset);
 
-							real distance_squared = offset.k * offset.k + offset.j * offset.j + offset.i * offset.i;
+							real distance_squared = length_sq3f(&offset);
 
 							if (distance_squared > radius * radius)
 							{
 								real distance = (real)sqrt(distance_squared);
 								real scale = (distance - radius) / distance * rate;
 
-								linear_velocity.i += offset.i * scale;
-								linear_velocity.j += offset.j * scale;
-								linear_velocity.k = offset.k * scale + linear_velocity.k * damping;
+								vector3f_scale(&offset, scale, &offset);
+								linear_velocity.i += offset.i;
+								linear_velocity.j += offset.j;
+								linear_velocity.k = offset.k + linear_velocity.k * damping;
 							}
 						}
 						function_b77d0(vehicle_index, &linear_velocity, NULL);
 					}
 				}
 			}
-		}
-	}
 
-	if (g_4e6948->mode != 4 && ((*(dword *)(definition + 0x1ec) >> 6) & 1))
-	{
-		byte *globals = *(byte **)((byte *)g_4e034c + 0x144);
-
-		function_ba1d0(vehicle_index, &linear_velocity, NULL);
-		if (0.0f - *(real *)(globals + 0x5c) > linear_velocity.k)
-		{
-			for (long child_index = *(long *)((byte *)vehicle + 0x10); child_index != NONE; )
+			if (g_4e6948->mode != 4 && TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->bit6))
 			{
-				s_vehicle_header *header = VEHICLE_HEADER_GET(child_index);
-				s_vehicle *child = header->vehicle;
+				byte *globals = *(byte **)((byte *)g_4e034c + 0x144);
 
-				if (((1 << child->object_type) & 1) && !((child->flags_10a >> 7) & 1))
+				function_ba1d0(vehicle_index, &linear_velocity, NULL);
+				if (0.0f - *(real *)(globals + 0x5c) > linear_velocity.k)
 				{
-					s_type_1e6529 damage;
+					for (long child_index = *(long *)((byte *)vehicle + 0x10); child_index != NONE; )
+					{
+						s_vehicle_header *header = VEHICLE_HEADER_GET(child_index);
+						s_vehicle *child = header->vehicle;
 
-					damage.material_index = NONE;
-					function_d6660(&damage, *(long *)(globals + 0x28));
-					function_d7b80(&damage, child_index, NONE, NONE, NONE, NULL);
+						if (((1 << child->object_type) & 1) && !TEST_FIELD_BIT(VEHICLE_WORD_BITS(child->flags_10a)->bit7))
+						{
+							s_type_1e6529 damage;
+
+							damage.material_index = NONE;
+							function_d6660(&damage, *(long *)(globals + 0x28));
+							function_d7b80(&damage, child_index, NONE, NONE, NONE, NULL);
+						}
+						child_index = *(long *)((byte *)child + 0xc);
+					}
 				}
-				child_index = *(long *)((byte *)child + 0xc);
 			}
-		}
-	}
 
-	SET_FLAG(vehicle->flags_134, 23, vehicle->control_flags & 1);
-	if ((vehicle->flags_134 >> 23) & 1)
-	{
-		if (1.0f > vehicle->boost)
-		{
-			vehicle->boost = *(real *)(definition + 0x25c) * g_510c54->rate + vehicle->boost;
-			if (vehicle->boost > 1.0f)
-				vehicle->boost = 1.0f;
-			changed = true;
-		}
-	}
-	else if (vehicle->boost > 0.0f)
-	{
-		vehicle->boost = vehicle->boost - *(real *)(definition + 0x25c) * g_510c54->rate;
-		if (!(vehicle->boost > 0.0f))
-			vehicle->boost = 0.0f;
-		changed = true;
-	}
-
-	bool fast = !((real)fabs(vehicle->speed) < *(real *)(definition + 0x214));
-	bool alternate = (vehicle->flags348 >> 5) & 1;
-	bool lit = (alternate ? vehicle->flags348 >> 1 : vehicle->flags348) & 1;
-
-	if (fast != lit)
-	{
-		dword mask = fast ? 0xffffffff : 0;
-
-		if (alternate)
-		{
-			long count = *(long *)(definition + 0x2f0);
-			byte *light = *(byte **)(definition + 0x2f4);
-
-			for (long i = 0; i < count; i++)
+			SET_FLAG(vehicle->flags_134, 23, vehicle->control_flags & 1);
+			if (TEST_FIELD_BIT(VEHICLE_DWORD_BITS(vehicle->flags_134)->bit23))
 			{
-				if (((*(dword *)(light + 4) >> 4) & 1) && *(long *)(light + 0x48) != NONE)
-					mask &= ~(1 << *(long *)(light + 0x48));
-				light += 0x4c;
+				if (1.0f > vehicle->boost)
+				{
+					vehicle->boost = *(real *)(definition + 0x25c) * g_510c54->rate + vehicle->boost;
+					vehicle->boost = MIN(vehicle->boost, 1.0f);
+					changed = true;
+				}
 			}
-		}
-		function_ba7f0(vehicle_index, NONE, 0, mask);
-		if (alternate)
-		{
-			if (fast)
+			else if (vehicle->boost > 0.0f)
 			{
-				vehicle->flags348 |= 2;
-				vehicle->flags348 &= ~1;
+				vehicle->boost = vehicle->boost - *(real *)(definition + 0x25c) * g_510c54->rate;
+				vehicle->boost = MAX(vehicle->boost, 0.0f);
+				changed = true;
 			}
-			else
+
+			bool fast = (real)fabs(vehicle->speed) >= *(real *)(definition + 0x214);
+			bool alternate = TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit5);
+			bool lit = alternate ? TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit1) : TEST_FIELD_BIT(vehicle->flags348 & 1);
+
+			if (fast != lit)
 			{
-				vehicle->flags348 &= ~2;
-				vehicle->flags348 &= ~1;
+				dword mask = fast ? 0xffffffff : 0;
+
+				if (alternate)
+				{
+					long count = *(long *)(definition + 0x2f0);
+					byte *light = *(byte **)(definition + 0x2f4);
+
+					for (long i = 0; i < count; i++)
+					{
+						if (TEST_FIELD_BIT(VEHICLE_DWORD_BITS(*(dword *)(light + 4))->bit4) && *(long *)(light + 0x48) != NONE)
+							mask &= ~(1 << *(long *)(light + 0x48));
+						light += 0x4c;
+					}
+				}
+				function_ba7f0(vehicle_index, NONE, 0, mask);
+				if (TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit5))
+				{
+					word_flags_set((word *)&vehicle->flags348, 1, fast);
+					word_flags_set((word *)&vehicle->flags348, 0, false);
+				}
+				else
+				{
+					word_flags_set((word *)&vehicle->flags348, 1, false);
+					word_flags_set((word *)&vehicle->flags348, 0, fast);
+				}
 			}
-		}
-		else
-		{
-			vehicle->flags348 &= ~2;
-			if (fast)
-				vehicle->flags348 |= 1;
-			else
-				vehicle->flags348 &= ~1;
 		}
 	}
 
 	bool unattached = vehicle->parent_object_index == NONE &&
-		(vehicle->havok_component_index == NONE || !(*((byte *)vehicle + 0xc1) & 1));
+		(vehicle->havok_component_index == NONE || !TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags_c0)->bit8));
 	if ((function_113e40(vehicle_index) && function_10f5f0(vehicle_index) != 0x400000c) || unattached)
 	{
 		changed = true;
 		function_bba20(vehicle_index);
 	}
 
-	long names[3];
+	long names[3] = { 0 };
 
 	names[0] = 0x7000101;
 	names[1] = 0x7000101;
-	names[2] = 0;
 
 	bool result = function_e6830(vehicle_index);
 
@@ -2241,7 +2232,8 @@ bool __stdcall function_efde0(long vehicle_index)
 	vehicle->unknown3c8 = NONE;
 	vehicle->unknown3cc = NONE;
 	function_b9ef0(vehicle_index, &vehicle->unknown3d0);
-	return result | changed;
+	result |= changed;
+	return result;
 }
 
 /* clears the sixteen entries of the physics state's block at +0xbc0;

@@ -3495,6 +3495,12 @@ real magnitude3d(vector3f const *v);
 // drops to `191` (`2864/2882 B, fr=0xb964, cur=ebx, 627/629 insns`, matching ~240 consecutive tail instructions through
 // the outer loop back-edge except 6 second-ray scale lines, NOT kept: declaration/statement/sum-operand order is
 // match-only; + `point2f const &` vertex/next refs `574` at `2848 B, fr=0xb960, cur=ebp`). Body unchanged at 326.
+// M3 lane 16 r294 (fast screens with 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x120790, 0x2469b0, 0x17a380 and 0xc2d00
+// MATCH each run; control 326 at 2896 B): a `point2f const &` for the first vertex only 521 (2908 B, frame 0xb964,
+// cursor still in EBX), the same taken ahead of the next index 521; for the second vertex only 576 (2898 B, frame
+// 0xb960, cursor in retail's EBP), the same code as with both vertices, and with the first taken ahead of the index
+// 576. So the second vertex's reference alone moves the cursor to EBP and drops the four frame bytes. The next index
+// wrapped by a comparison in place of `%` 622 (2915 B). Body unchanged.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
