@@ -143,50 +143,13 @@ long recorded_animation_get_frames(long object_index)
 	return result;
 }
 
-struct s_type_339e8b;
-struct playback_unit_control_view;
-
-/* the event-stream codecs (unknown_29ed40.cpp and
-   unknown_29f3e0.cpp) */
-void __stdcall function_29f080(s_type_339e8b *controller,
-	playback_unit_control_view *control, byte const **cursor, byte version);
-bool __stdcall function_29f0c0(s_type_339e8b *controller,
-	playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
-void __stdcall function_29f3e0(s_type_339e8b *controller,
-	playback_unit_control_view *control, byte const **cursor, byte version);
-bool __stdcall function_29f400(s_type_339e8b *controller,
-	playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
-
-struct s_recorded_animation_version
-{
-	void (__stdcall *initialize)(s_type_339e8b *controller,
-		playback_unit_control_view *control, byte const **cursor, byte version);
-	bool (__stdcall *apply)(s_type_339e8b *controller,
-		playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
-};
-
-/* retail's g_46fd54 and g_46fd4c: unknown_29f3e0.cpp and
-   unknown_29ed40.cpp define these pairs as const objects with
-   internal linkage, so this file keeps its own copies until they are shared */
-static s_recorded_animation_version const recorded_animation_version_v1 =
-{
-	function_29f3e0,
-	function_29f400
-};
-
-static s_recorded_animation_version const recorded_animation_version_current =
-{
-	function_29f080,
-	function_29f0c0
-};
-
 /* the codecs of each recording version (1..4) */
-s_recorded_animation_version const *const g_46fd5c[4] =
+extern s_recorded_animation_version const *const g_46fd5c[4] =
 {
-	&recorded_animation_version_v1,
-	&recorded_animation_version_v1,
-	&recorded_animation_version_v1,
-	&recorded_animation_version_current
+	&g_46fd54,
+	&g_46fd54,
+	&g_46fd54,
+	&g_46fd4c
 };
 
 /* a cutscene recording of the scenario (0x34 bytes) */

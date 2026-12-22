@@ -857,8 +857,8 @@ struct s_planar_camera;
 struct s_timed_effect_globals;
 void function_441b0(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
 s_timed_effect_globals *function_01fd20(s_timed_effect_globals *result);
-s_bit_vector_pool *function_1320f0(long mode, long pass, bool enabled, long extra,
-	byte const *camera, byte const *plane, real distance, void *filter, real offset, long identifier);
+s_bit_vector_pool *function_1320f0(long mode, long extra, byte const *camera, long pass,
+	byte const *plane, real distance, void *filter, bool enabled, real offset, long identifier);
 void function_133390(s_bit_vector_pool const *data);
 void __stdcall function_133520(s_bit_vector_pool *data);
 void function_133720(s_bit_vector_pool *data, bool enabled);

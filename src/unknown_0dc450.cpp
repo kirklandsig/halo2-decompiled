@@ -213,14 +213,3 @@ void __stdcall biped_place(long arg_159e6d, byte const *placement);
 bool __stdcall function_dd360(long arg_159e6d);
 void __stdcall function_dd990(long arg_159e6d);
 void __stdcall function_de4c0(long arg_159e6d);
-
-/* the callbacks of the table at 0x467a88 */
-void *g_467a88[29] =
-{
-	(void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_175f40, (void *)function_72c70,
-	(void *)function_dc450, (void *)function_dc4c0, (void *)function_dc540, (void *)biped_place, 0,
-	0, (void *)function_dc550, (void *)function_dd360, (void *)function_dd990, 0,
-	(void *)function_de3b0, 0, 0, (void *)function_dc580, 0,
-	0, 0, (void *)function_dffa0, 0, 0,
-	0, (void *)function_de4c0, 0, (void *)function_72c70
-};

@@ -1846,7 +1846,7 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // fr=0x1c, 209/209 insns; body unchanged): on HEAD (11 trials): `(real)rate * (real)g_510c54->game_time` after
 // `fraction` ties 114 (`884 B`, same code); chaining `random_unit_vector`'s returned pointer into `function_30bf0` at
 // the first draw alone (`887 B`) and `(real)((double)fraction * oscillation * oscillation * 0.15f)` (`884 B`) both
-// score 119; `long rate` with `time` ahead of `fraction` keeping `real oscillation` 121 (`884 B`); file-local inline
+// give 119. `long rate` with `time` ahead of `fraction` keeping `real oscillation` 121 (`884 B`); file-local inline
 // rotation helpers shaped like 0x11d3b0 or the `(1.0f - cosine) * dot3f` / `axis->* * dot` form 140 each (`884 B,
 // 210/209 insns`), with existing `basis_dot_xzy` 148 (`880 B`) or `dot3f_kij` 157 (`880 B, fr=0x18`); dropping `short
 // rate` for `(long)g_510c54->field_2_3` after `fraction` 163 (`881 B`); `long rate` alone on HEAD 185 (`881 B`); `long
@@ -1904,6 +1904,13 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // local with `(j+k)+i` dot and `cross_j/k/i` or with reference parameters both score 108 (887 B, fr=0x1c, same code
 // shape as cross-TU `rotate_vector_146320`), while inlining `cross_i` drops to 153 (863 B, fr=0x18). Body unchanged at
 // 114.
+// M3 AC794 (16 shared rotation trials). First +0x2. Retail spills the j and k differences before scaling, as at
+// 0x2922b0. Retail multiplies by axis i from the stack four times. Here direction k reloads twice and cross j stays in XMM4.
+// In rotate_direction, subtract in each row 114, after all sums 148, split each cross or all three 114, scale the
+// cross terms first 150 (880 B, frame 0x20, spills scaled terms), accumulate each row 172. vector3f_scale on the
+// staged cross, axis or input 132/147/184, vector3f_add_scaled on axis or input 146/168, three scaled vectors 151.
+// All cost matches. Same text in all four rotations, projection updated in place 140 (15 lost), paired cross products
+// around the dot 149 (18 lost), axial sum first 146 (16 lost), axis and input via vector3f_scale 147 (18 lost).
 // M3 lane GB r192 (18 valid untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
 // 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH on every non-pow run, 0 caveats; control 114 at
 // 884/880 B, +0x2, fr=0x1c, 209/209 insns; body unchanged): on HEAD (11 trials), existing `scale_vector_by_double`
