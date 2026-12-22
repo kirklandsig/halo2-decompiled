@@ -1658,7 +1658,10 @@ that DLL does not export either),
 the float forms of the math calls (`asinf` and `log10f` since round 276,
 for the online folder's voice files) and `fmin`, `fmax`, `log2`, `exp2`,
 `lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
-made from `exp`, since clang turns a power of 2 into a call of `exp2`),
+made from `exp`, since clang turns a power of 2 into a call of `exp2`, and
+`powf` is a call of its own since round 305 for the same reason: written
+inline, a `powf(2, x)` in the pixel stage became `exp2`, and the Windows
+image with `msvcrt.dll`, the one a player's folder gets, no longer linked),
 `fputc` and the standard output (`stdout`, above; since round 276),
 the floating-point environment, and a library loaded at run time
 (`dlopen`, `dlsym`, `dlclose`; below). The
@@ -1955,6 +1958,46 @@ table is needed in the image (`/SAFESEH:NO`).
 **What only a real PC can show** is a short list in
 [port/README.md](../README.md), "What only a Windows PC can show".
 
+### The check a player starts first on a Windows PC
+
+`windows/pc_check.c` (2026-12-22, round 305) is a program of its own,
+`check-pc.exe`, not a part of the game: it looks at what the port needs of
+a Windows PC, says in plain words what passed and what did not, and leaves
+the same words in `pc-check.txt`. `pc_check.py FOLDER` builds it into a
+player's folder with `by-hand.txt`, the list of what only a person can
+see; port/README.md, "What only a Windows PC can show", has both lists. It
+links the whole runtime, so the game's memory is reserved before `main` as
+in the game, and the network's host part.
+
+- Each part runs in a process of its own, which the program starts from
+  itself, so a driver that crashes or does not come back ends its own part
+  only. A part ends itself when its time is over; nothing is ended from
+  outside.
+- The game's memory is asked for in ten processes, each with a layout of
+  its own. If something sits there, the text gives the file name of the
+  library, when it is one.
+- The text file holds fixed words and numbers. Three kinds of name come
+  from outside (a graphics card's, a file system's, a library's), each
+  through a filter that lets plain letters through and leaves a name out
+  that has the user's or the computer's name, a folder or an address in
+  it.
+- No microphone is opened, the sockets are for the PC alone, and of the
+  game's files not one byte is read.
+
+`pc_check.py --test` runs it under Wine with no display, with both C
+libraries, as it is and with 23 faults put in: a folder of the game's files
+that is missing, has no maps folder, is a file, has a file that may not be
+opened, or was not given; a place that cannot be written to; the game's
+program gone or cut short; no sound device, one another program has, one
+that plays nothing; no network, no socket, a port held by another program;
+no graphics loader, a software driver alone, a driver that crashes or does
+not come back; a card whose name holds the user's or the computer's name,
+an address or a folder; no gamepad library. Each run is checked for the
+words that must come, the lines of every other part, the exit status, the
+form of the text file, that no made name and no byte of the made files is
+in it or on the screen, that the folder is as it was, and that no process
+of it still runs. 48 of 48 runs pass. No real Windows has run it yet.
+
 ## Handles
 
 A handle is an index into the runtime's table (4096 entries), as a pointer
@@ -2004,6 +2047,13 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`,
 An empty path names nothing: it fails as a path that is not found (round
 349; before, it was the title's own drive).
 
+To match a name without regard to case the folder is listed. When the host
+cannot list it (the user may not read it, or the program has no room for
+another open file), the call fails with that error, and not as a name that
+is not found: the game would take that for a file that does not exist
+(lane 1's round 272). A search leaves out a name whose file is gone by the
+time it comes to it.
+
 A drive's folder is made the first time a path on it is mapped. So the game's
 disc can stay where it is (`HALO2_PORT_DRIVE_D=/path/to/disc`), and its
 writable drives land under the user's data folder. The same mapping serves
@@ -2050,6 +2100,12 @@ No window is needed: event devices are read whichever window has the focus.
 The user needs read access to the device (the group `input`, or the
 desktop's access list for the seat's user).
 
+Which port a pad gets (lane 1's round 272): pads found together at the
+start are taken by device number (`event3` before `event12`), not in the
+order the folder lists them; and a pad that comes back after it was
+unplugged gets the port it had when that port is free, else the lowest
+free one.
+
 The game's side of the map is the game's own: function_124c00 reads analog
 button j from byte j and digital button j from bit `1 << j`; the order of
 the game's buttons is the text parser's button names (analog first, then
@@ -2061,15 +2117,20 @@ confirm; a stick's y is positive up.
 | A, B | analog 0, 1 | `BTN_A`, `BTN_B` |
 | X, Y | analog 2, 3 | `BTN_X`, `BTN_Y` (swapped with `HALO2_PORT_GAMEPAD_SWAP_XY=1`) |
 | black, white | analog 4, 5 | `BTN_TR`, `BTN_TL` (the bumpers: the port's choice) |
-| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` |
+| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` (a trigger's button counts only when the pad reports no axis for it) |
 | dpad up, down, left, right | bits 0x01, 0x02, 0x04, 0x08 | `ABS_HAT0Y` -1/+1, `ABS_HAT0X` -1/+1, or `BTN_DPAD_*` |
 | start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` |
 | left, right thumb | bits 0x40, 0x80 | `BTN_THUMBL`, `BTN_THUMBR` |
 | left, right stick | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY` (y inverted), scaled from the device's range |
 
+Some pads have their right stick on the axes others use for the triggers
+(lane 1's round 272): a pad that reports neither `ABS_RX` nor `ABS_RY`, and
+whose triggers are the brake and gas axes or two buttons, has its right
+stick on `ABS_Z` and `ABS_RZ`.
+
 A report (`SYN_REPORT`) hands the state over; after `SYN_DROPPED` the
 events up to the next report are skipped and the device's keys and axes
-are read again.
+are read again, of the axes only those the pad reports.
 
 **Rumble** (2026-12-14). A gamepad whose device reports the kernel's
 rumble effect (`FF_RUMBLE` among its force-feedback bits) and that opened

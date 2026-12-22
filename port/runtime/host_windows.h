@@ -569,7 +569,9 @@ static inline float port_host_floorf(float x) { return (float)floor(x); }
 static inline float port_host_ceilf(float x) { return (float)ceil(x); }
 static inline float port_host_fabsf(float x) { return __builtin_fabsf(x); }
 static inline float port_host_sqrtf(float x) { return (float)sqrt(x); }
-static inline float port_host_powf(float x, float y) { return (float)pow(x, y); }
+/* (not inline: with 2 for x the compiler would make a call of the C
+   library's exp2 of it, and msvcrt.dll has none; host_windows.c) */
+float port_host_powf(float x, float y);
 static inline float port_host_expf(float x) { return (float)exp(x); }
 static inline float port_host_logf(float x) { return (float)log(x); }
 static inline float port_host_sinf(float x) { return (float)sin(x); }

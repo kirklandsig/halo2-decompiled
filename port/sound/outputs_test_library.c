@@ -328,7 +328,9 @@ static void lose_setting(void)
     lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
     if (lose_how == lose_absent) {
         gone = 1;
-        gone_until = now_us() + (uint64_t)lose_ms * 1000;
+        gone_until = lost_before() ? lost_before() : now_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place()) /* (the Linux libraries are loaded again at each look) */
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
     } else if (lost_before()) {
         gone = 1; /* lost before this library was loaded again */
         gone_until = lost_before();

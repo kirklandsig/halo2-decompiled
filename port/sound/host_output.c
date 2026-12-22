@@ -271,7 +271,8 @@ void sound_host_underrun(void)
 }
 
 /* The host failed a write: its device went away, or its server ended, or
-   (the Windows output, which starts all the same) none opened yet; or it
+   none opened yet (an output whose library is here starts all the same,
+   and waits); or it
    opened after the game had stopped waiting for it. The output is closed
    and opened again, every reopen_ms until the host takes it, so the game
    has its sound back when the host does; the queue takes the mixer's
@@ -292,7 +293,7 @@ static int reopen(const struct sound_host *output)
             rest(hold_check_us);
         if (!closing) {
             pthread_mutex_unlock(&lock);
-            opened = sound_output_channels() == width && open_again();
+            opened = sound_output_channels() == width && open_again() > 0;
             pthread_mutex_lock(&lock);
         }
     }
@@ -315,13 +316,17 @@ static void serve(void)
     unsigned long lead_us = frames_us(lead);
     unsigned long window = 4ul * lead > follow_window_frames ? 4ul * lead : follow_window_frames;
     int holding = 1; /* the host is dry: the next frames wait for the lead */
-    const struct sound_host *output = host; /* the same until the close is done */
+    /* the same until the close is done, but for a wait that ends with
+       another output's host (sound_host_change) */
+    const struct sound_host *output = host;
     enum { never, now, over } silence = late ? now : never; /* what was said of a time without sound */
     int open = !late; /* a host that opened late is opened once more */
     struct follow follow;
     late = 0;
-    if (!open)
+    if (!open) {
         open = reopen(output);
+        output = host;
+    }
     follow_restart(&follow);
     while (open) {
         uint64_t idle = count ? 0 : monotonic_us();
@@ -396,6 +401,7 @@ static void serve(void)
         if (!ok) {
             add(&stops, 1);
             open = reopen(output);
+            output = host;
             streamed = 0;
             holding = 1;
             continue;
@@ -627,4 +633,12 @@ const struct sound_sink *sound_host_start_reopening(const struct sound_host *out
         return &queue;
     output->finish(0);
     return NULL;
+}
+
+void sound_host_change(const struct sound_host *output, int (*again)(void))
+{
+    pthread_mutex_lock(&lock);
+    host = output;
+    open_again = again;
+    pthread_mutex_unlock(&lock);
 }

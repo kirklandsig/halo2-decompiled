@@ -671,7 +671,7 @@ def demo_module():
     return demo
 
 
-def demo_checks(log):
+def demo_checks(log, notes):
     """demo.py without a build or a run: its controls table against the
     default map in window.c, and what its dry run says it would set"""
     checks = []
@@ -717,6 +717,28 @@ def demo_checks(log):
     command = next((line for line in lines if line.startswith("  command: ")), "")
     checks.append(("PASS" if "port/link.py" in command and "--run 3600" in command else "FAIL", "demo",
                    "demo.py's dry run names the one link command it would start (an hour's run)"))
+    # how the program is built (lane 7's round 347): the game's files and
+    # the port's own optimised, by the link's two options, and neither of
+    # them with --unoptimised. A demo.py from before that round has no such
+    # choice, and a note says that it was not checked
+    if hasattr(demo, "build_options"):
+        plain = run(dry + ["--driver", "dummy", "--unoptimised"], log, env=env)
+        plain_command = next((line for line in plain.stdout.splitlines() if line.startswith("  command: ")), "")
+        folders = [run([sys.executable, "port/window/demo.py", "--dry-run", "--windows-folder",
+                        str(OUT / "demo-no-such-folder")] + words, log, env=env) for words in ([], ["--unoptimised"])]
+        folder_commands = [next((line for line in made.stdout.splitlines() if line.startswith("  command: ")), "")
+                           for made in folders]
+        checks.append(("PASS" if " --game-opt 2 --port-opt 3 " in command and plain.returncode == 0 and
+                       "port/link.py" in plain_command and "-opt" not in plain_command and
+                       [made.returncode for made in folders] == [0, 0] and
+                       " --game-opt 2 --port-opt 3 " in folder_commands[0] and
+                       "port/link.py" in folder_commands[1] and "-opt" not in folder_commands[1] and
+                       not (OUT / "demo-no-such-folder").exists() else "FAIL", "demo",
+                       "demo.py's dry run asks the link for the optimised build (--game-opt 2 --port-opt 3), and for "
+                       "neither with --unoptimised; --windows-folder's dry run the same"))
+    else:
+        notes.append("demo: this tree's demo.py has no optimised build to ask for (lane 7's round 347): its options for "
+                     "the link were not checked")
     checks.append(("PASS" if command and "--flag" not in command else "FAIL", "demo",
                    "demo.py's link command adds no compile flag of its own (port/compat gives the game's min and max)"))
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_FULLSCREEN=1" not in lines and
@@ -2705,19 +2727,31 @@ PLAY_CASES = [
     ("again", "data", "again on", {}, 0,
      ["cannot be written: a game started from this folder still runs", "the second start's status 2",
       "open: a stand-in's window", "The game ended by itself."], ["nothing: the game", "ended with status"]),
+    ("data-lines", "data", "data on", {}, 0,
+     ["What is wrong with the folder of the game's files:", "port link: game data: a stand-in's file is cut short",
+      "port link: game data: a stand-in's folder is missing", "The game ended by itself."],
+     ["the processor did", "stopped at a fault", "nothing: the game"]),
     ("no-data", None, "own on", {}, 2, ["Drag the folder that holds the game's own maps folder"],
      ["The game starts", "ended by itself"]),
     ("no-maps", "empty", "own on", {}, 2, ["There is no maps folder in"], ["The game starts", "ended by itself"]),
 ]
+# what the start file says of the data's folder, and only when the game's
+# log has a line on it (lane 7's round 347; the data-lines case)
+PLAY_DATA_WORDS = "What is wrong with the folder of the game's files"
 
 
-def play_checks(wine, exe, out, windows_path, env, log):
+def play_checks(wine, exe, out, windows_path, env, log, notes):
     """the start file demo.py --windows-folder writes, run by Wine's command
     interpreter from a folder whose name has a space and parentheses, with
     the Windows test program in the game's place (its play_stand_in): what
     it sets for the game, and what it tells the player"""
     checks = []
     demo = demo_module()
+    cases = PLAY_CASES
+    if not hasattr(demo, "DATA_LINE"):
+        cases = [case for case in cases if case[0] != "data-lines"]
+        notes.append("play data-lines: this tree's start file says nothing of the data's folder (lane 7's round 347): "
+                     "not checked")
     start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
                                    "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
     folders = {}
@@ -2732,7 +2766,7 @@ def play_checks(wine, exe, out, windows_path, env, log):
     empty.mkdir()
     # one command for all the cases, each with settings of its own
     lines = ["@echo off"]
-    for name, given, how, settings, *_ in PLAY_CASES:
+    for name, given, how, settings, *_ in cases:
         folder = folders["beside" if given == "beside" else "apart"]
         lines += ["setlocal", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
         lines += ['set "%s=%s"' % pair for pair in settings.items()]
@@ -2750,7 +2784,9 @@ def play_checks(wine, exe, out, windows_path, env, log):
     base = dict((name, value) for name, value in env.items() if not name.startswith("HALO2_PORT_"))
     subprocess.run([wine, "cmd", "/c", windows_path(batch)], cwd=ROOT, env=base, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for name, given, how, settings, want, has, has_not in PLAY_CASES:
+    for name, given, how, settings, want, has, has_not in cases:
+        if name != "data-lines":
+            has_not = has_not + [PLAY_DATA_WORDS]
         texts = {}
         for kind in ("txt", "status", "settings"):
             file = out / ("play-%s.%s" % (name, kind))
@@ -3174,7 +3210,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                                                    "left to the script"))
         return text
 
-    checks += play_checks(wine, exe, out, windows_path, env, log)
+    checks += play_checks(wine, exe, out, windows_path, env, log, notes)
 
     modes = WINE_MODES
     if library_dll and os.path.isfile(library_dll):
@@ -3639,9 +3675,9 @@ def main():
                       if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
                    "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
-    checks += demo_checks(log)
-    skipped = []
     notes = []
+    checks += demo_checks(log, notes)
+    skipped = []
     if not problems:
         p = run([str(exe), "library"], log, env=environment("library", {}))
         has_library = "LIBRARY yes" in p.stdout

@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 SOUND = ROOT / "port" / "sound"
@@ -515,8 +516,10 @@ def output_checks(env, log):
         if fallback.stderr.splitlines() != [notice] or "HOST 1 0" not in fallback.stdout.splitlines():
             raise RuntimeError("missing host library did not fall back to silence with one message")
         host = capture("mixer_test", ["host"], directory, pulse_env, log)
-        if "HOST 1 1" in host.stdout.splitlines() and not host.stderr:
-            pulse_result = "connected"
+        # with no server the output waits for one (round 305)
+        waits = "sound: pulse output: no sound device now, silence until one opens"
+        if "HOST 1 1" in host.stdout.splitlines() and host.stderr.splitlines() in ([], [waits]):
+            pulse_result = "no server, the output waits for one" if host.stderr else "open"
         elif "HOST 1 0" in host.stdout.splitlines() and host.stderr.splitlines() == [notice]:
             pulse_result = "unavailable, silent fallback"
         else:
@@ -802,8 +805,13 @@ LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
 # while the game runs, and for the kernel library a card that opens again
 # before it takes a format. One that is not there at the start still leaves
 # the choice to the next output, or to silence.
-LOST_LINUX = {"alsa": {"write": "the next write refused", "shape": "the next write refused, then its format"},
-              "pulse": {"write": "the next write refused"}}
+LOST_LINUX = {"alsa": {"write": "the next write refused", "shape": "the next write refused, then its format",
+                       "absent": "no card from the start"},
+              "pulse": {"write": "the next write refused", "absent": "no server from the start"}}
+# auto with neither a server nor a card at the start (round 305): (what
+# comes, the settings, the output that must play then, the one named first)
+LOST_AUTO = [("the server comes", {}, "pulse"),
+             ("a card comes, and no server", {"SOUND_STAND_IN_REFUSE": "pulse"}, "alsa")]
 LOST_LINE = "sound: windows output: no sound device now, silence until one opens"
 FOUND_LINE = "sound: windows output: a sound device opened, playing on it"
 REPEAT_RUNS = 48
@@ -1280,9 +1288,10 @@ def setting_check(run, name, setting, ms):
 #   the pair the game has gone by since, though the host had said six before
 #   it stalled and was opened with six; and when that host is lost later on,
 #   it is said and opened again as any other;
-# - one that answers late that it opens nothing ends the output, and one
-#   that answers after the device was closed gives the host back and leaves
-#   the next device its sound;
+# - one that answers late that it has nothing now is waited for as a lost
+#   one is, and plays once it has (round 305; until then that ended the
+#   output), and one that answers after the device was closed gives the host
+#   back and leaves the next device its sound;
 # - the question before the open does not answer: silence, and a late answer
 #   changes nothing the game reads (the channels, looked at while the open
 #   after it is slow too);
@@ -1318,8 +1327,9 @@ FAILING_HOST_RUNS = {
              {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}", "SOUND_STAND_IN_SPEAKERS": SIX_SPEAKERS}),
     "late, lost": (["open", "set:SOUND_STAND_IN_STALL=", "write:5500", "close"],
                    {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}", "SOUND_STAND_IN_FAIL_AFTER": "100"}),
-    "nothing": (["open", "write:4000", "close"], {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}",
-                                                  "SOUND_STAND_IN_REFUSE": {"alsa": "alsa", "pulse": "pulse"}}),
+    "nothing": (["open", "set:SOUND_STAND_IN_STALL=", "write:3500", "set:SOUND_STAND_IN_REFUSE=", "write:2500", "close"],
+                {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}",
+                 "SOUND_STAND_IN_REFUSE": {"alsa": "alsa", "pulse": "pulse"}}),
     "open": (["open", "close", "set:SOUND_STAND_IN_STALL=", "sleep:4500", "open", "write:500", "close"],
              {"SOUND_STAND_IN_STALL": f"open:{HOST_PATIENCE_MS + 2000}"}),
     "question": (["open", "sleep:4500", "close"], {"SOUND_STAND_IN_STALL": f"ask:{HOST_PATIENCE_MS + 2000},open:4000",
@@ -1394,10 +1404,19 @@ def failing_host_check(name, kind, run):
             problems.append(f"{len(numbers)} frames, to {numbers[-1:]}")
         label = "a host that opened late and is lost after a second: said, and opened again"
     elif name == "nothing":
-        expect("said", said, [UNANSWERED_YET, "sound: output stopped, using silence"])
-        expect("opened, then active", [opens[0][0], wrote[0][2]], [True, False])
-        expect("frames taken", len(numbers), 0)
-        label = "no answer to the open, then that it opens nothing: the output ends"
+        expect("said", said, [UNANSWERED_YET, f"sound: {kind} output: a sound device opened, playing on it"])
+        expect("opened, then active", [opens[0][0]] + [w[2] for w in wrote], [True, True, True])
+        if numbers[-1:] != [wrote[1][1] - 1] or not numbers or numbers[0] < wrote[1][0] - 48000:
+            problems.append(f"{len(numbers)} frames, from {numbers[:1]} to {numbers[-1:]} of {wrote}")
+        label = "no answer to the open, then that the host has nothing now: waited for, and played on when it has"
+    elif name == "nothing, then a card":
+        expect("said", said, [UNANSWERED_YET, "sound: alsa output: a sound device opened, playing on it"])
+        expect("the card's opens", [c for c in run.calls if c.startswith("open ")], ["open default 0 1"])
+        expect("opened, then active", [opens[0][0]] + [w[2] for w in wrote], [True, True, True])
+        steps = {b - a for a, b in zip(numbers, numbers[1:])}
+        if numbers[-1:] != [wrote[1][1] - 1] or numbers[0] < wrote[1][0] - 48000 or steps != {1}:
+            problems.append(f"{len(numbers)} frames, from {numbers[:1]} to {numbers[-1:]} of {wrote}, steps {steps}")
+        label = "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
     elif name == "open":
         expect("said", said, [UNANSWERED_YET])
         expect("opened", [o[0] for o in opens], [True, True])
@@ -1589,6 +1608,12 @@ def outputs_linux(host, env, log):
     failing = [(name, kind, begin(["steps", *(s.format(kind=kind) for s in steps)], kind, SOUND_STAND_IN_APPEND="1",
                                   **{k: v[kind] if isinstance(v, dict) else v for k, v in extra.items()}))
                for name, (steps, extra) in FAILING_HOST_RUNS.items() for kind in ("alsa", "pulse")]
+    # auto opened late, with a server that has nothing and no card's library yet, and then the card
+    failing.append(("nothing, then a card", "alsa",
+                    begin(["steps", "open", "set:SOUND_STAND_IN_STALL=", "write:3500",
+                           f"set:{variable['alsa']}={libraries['alsa']}", "write:3000", "close"], "auto",
+                          SOUND_STAND_IN_APPEND="1", SOUND_STAND_IN_STALL=f"open:{HOST_PATIENCE_MS + 2000}",
+                          SOUND_STAND_IN_REFUSE="pulse", **{variable["alsa"]: f"{libraries['alsa']}.not-yet"})))
     counted = [(ppm, mode, subprocess.Popen([follow, str(ppm), str(FOLLOW_SECONDS), mode], cwd=out, env=base, text=True,
                                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT)) for ppm, mode in FOLLOW_CASES]
@@ -1597,6 +1622,9 @@ def outputs_linux(host, env, log):
     losing = [(kind, how, begin(["passes", str(LOST_FRAMES), "20"], kind, SOUND_STAND_IN_APPEND="1",
                                 SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_MS}:{how}", SOUND_STAND_IN_LOST="0" * 20))
               for kind in ("alsa", "pulse") for how in LOST_LINUX[kind]]
+    waiting = [(what, comes, begin(["passes", str(LOST_FRAMES), "20"], "auto", SOUND_STAND_IN_APPEND="1",
+                                   SOUND_STAND_IN_LOSE=f"0:{LOST_MS}:absent", SOUND_STAND_IN_LOST="0" * 20, **extra))
+               for what, extra, comes in LOST_AUTO]
 
     def finish():
         for kind, how, lost in losing:
@@ -1605,6 +1633,12 @@ def outputs_linux(host, env, log):
                 check(f"{kind}: {label}", problems)
             except (OSError, RuntimeError) as error:
                 failures.append(f"{kind} lost device ({how}): {str(error)[-2000:]}")
+        for what, comes, lost in waiting:
+            try:
+                label, problems = lost_device_check(lost.finish(log), "absent", comes, chosen="pulse")
+                check(f"auto, no server and no card at the start, then {what}: {label}", problems)
+            except (OSError, RuntimeError) as error:
+                failures.append(f"auto waiting ({what}): {str(error)[-2000:]}")
         for name, kind, background in failing:
             try:
                 check(*failing_host_check(name, kind, background.finish(log)))
@@ -1705,10 +1739,14 @@ def outputs_linux(host, env, log):
         # an explicit choice that cannot open: its one line, silence
         notice = {"alsa": "sound: ALSA unavailable, using silence",
                   "pulse": "sound: PulseAudio unavailable, using silence"}[kind]
-        for how, extra in (("missing library", {variable[kind]: missing}), ("refused device", {"SOUND_STAND_IN_REFUSE": kind})):
-            result = attempt(driver, ["burst", "480"], kind, **extra)
-            check(f"{kind} {how}", [] if result.stderr == [notice] and result.value("ACTIVE") == ["0"]
-                  else ["got " + " | ".join(result.stderr)])
+        result = attempt(driver, ["burst", "480"], kind, **{variable[kind]: missing})
+        check(f"{kind} missing library", [] if result.stderr == [notice] and result.value("ACTIVE") == ["0"]
+              else ["got " + " | ".join(result.stderr)])
+        # with its library here it waits for a device, as the Windows output does
+        result = attempt(driver, ["burst", "480"], kind, SOUND_STAND_IN_REFUSE=kind)
+        check(f"{kind} refused device: the output waits for one",
+              [] if result.stderr[:1] == [LOST_LINE.replace("windows", kind)] and result.value("ACTIVE") == ["1"] and
+              not result.frames else ["got " + " | ".join(result.stderr)])
     # auto: the server first, then the kernel library, then silence, said once
     for label, extra, want in (
             ("auto takes pulse", {}, "pulse"),
@@ -1737,18 +1775,38 @@ def outputs_linux(host, env, log):
     # does not exist: its calls are found, its own messages kept out
     result = attempt(driver, ["burst", "480"], "alsa", HALO2_PORT_SOUND_ALSA_LIBRARY="",
                      HALO2_PORT_SOUND_ALSA_DEVICE="port_test_no_such_device")
-    check("installed kernel library, absent device", [] if result.stderr == ["sound: ALSA unavailable, using silence"]
+    check("installed kernel library, absent device: the output waits for one",
+          [] if result.stderr in (["sound: ALSA unavailable, using silence"], [LOST_LINE.replace("windows", "alsa")])
           else ["got " + " | ".join(result.stderr)])
+    # and waiting for one keeps no memory: every look, one a second, loads the
+    # library again, and the settings it read (about 70 KB) used to stay behind
+    settings = dict(base, HALO2_PORT_SOUND_OUTPUT="alsa", HALO2_PORT_SOUND_ALSA_LIBRARY="",
+                    HALO2_PORT_SOUND_ALSA_DEVICE="port_test_no_such_device")
+    waiter = subprocess.Popen([driver, "silent", "passes", str(9 * 48000), "20"], cwd=out, env=settings,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sizes = []
+    for seconds in (2.5, 4.5):
+        time.sleep(seconds)
+        sizes += [int(l.split()[1]) for l in Path(f"/proc/{waiter.pid}/status").read_text().splitlines()
+                  if l.startswith("VmRSS")]
+    waiter.wait()
+    log.write(f"$ the wait's memory: {sizes} KB, exit {waiter.returncode}\n")
+    check("installed kernel library, absent device: the wait keeps no memory",
+          [] if len(sizes) == 2 and sizes[1] - sizes[0] < 100 and not waiter.returncode
+          else [f"{sizes} KB, exit {waiter.returncode}"])
     return passed, failures, finish
 
 
-def lost_device_check(result, kind, output="windows"):
-    """A device lost or missing for a while (LOST_KINDS, LOST_LINUX): (label, problems)."""
+def lost_device_check(result, kind, output="windows", chosen=None):
+    """A device lost or missing for a while (LOST_KINDS, LOST_LINUX): (label,
+    problems). chosen: auto's first choice (LOST_AUTO), whose name its own
+    line and the first of the device's lines have."""
     how = LOST_KINDS[kind][1] if output == "windows" else LOST_LINUX[output][kind]
     problems = []
     said = [l for l in result.stderr if not re.fullmatch(rf"sound: {output} output: (\d+ underruns, \d+ frames dropped|"
                                                          r"followed the device's clock: .*)", l)]
-    if said != [l.replace("windows", output) for l in (LOST_LINE, FOUND_LINE)] or "STOPPED" in result.stdout or result.value("ACTIVE") != ["1"]:
+    lines = [LOST_LINE.replace("windows", chosen or output), FOUND_LINE.replace("windows", output)]
+    if said != ([f"sound: auto output: {chosen}"] if chosen else []) + lines or "STOPPED" in result.stdout or result.value("ACTIVE") != ["1"]:
         problems.append("messages " + " | ".join(result.stderr))
     taken = frame_numbers(result.record)
     gaps = [(i, b - a - 1) for i, (a, b) in enumerate(zip(taken, taken[1:])) if b != a + 1]

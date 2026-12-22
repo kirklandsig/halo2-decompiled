@@ -1278,6 +1278,19 @@ waits is heard once it has opened, in place of silence to the end, and the
 waits for a host leave out the time the machine slept (`sound/README.md`,
 "A host that fails or does not answer"). The 19 Windows programs make
 1,199 checks in 157 runs, every one passing with each DLL.
+Round 305 (2026-12-22): a program a player starts first on a Windows PC,
+`check-pc.exe`, looks at what the port needs there and leaves one short
+text file to send; `runtime/pc_check.py` makes it, and "What only a Windows
+PC can show" has what it looks at and what is left for a person. On Linux
+a start with no sound card and no sound server waits for one, as the
+Windows output does (`sound/README.md`, "A host that fails or does not
+answer"). The window's check that the mouse is let go at the close tells
+Wine's own cut of the pointer's room from a pointer still held
+(`window/README.md`, "The pointer's room under Wine").
+The Windows image with `msvcrt.dll` links again: the pixel stage's first
+`powf` of a constant 2 had become a call of `exp2`, which that library
+lacks. The 19 Windows programs make 1,201 checks in 157 runs, every one
+passing with each DLL.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1544,6 +1557,7 @@ reads it.
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
 | `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
+| `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS` | `runtime/` (round 305) | the test of the Windows PC check only: another graphics loader, `none` or `refused` for the network, every part's time; a text file made with one of them says so |
 | `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
 | `HALO2_PORT_WINPLAY_PREFIX` | `winplay/` (lane 6) | the folder of the Windows run harness's own Wine prefix (default: one in the user's cache folder; the harness refuses a folder inside the checkout) |
 
@@ -2336,91 +2350,70 @@ console build stays the judge of what the game's source may contain.
 
 ## What only a Windows PC can show
 
-The Windows build has run only under Wine. These need a real PC (rounds
-299 to 304); each says what to do and what should happen.
+The Windows build has run only under Wine. Rounds 299 to 304 listed 23
+things that need a real PC. Round 305 sorted them: a program looks at what
+a program can see, and the rest is a list for a person, a line for each.
 
-1. **The game's fixed memory.** Start the game ten times. It needs a
-   64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
-   0xf3140000 to 0xf4000000 free in its own space. If the first are not,
-   the standard error says so ("the game's memory ... could not be had").
-2. **A folder with other letters.** Put the drives' folder under one with
-   a space and letters outside English in its name. Saves and settings must
-   be there again at the next start. Before Windows 10 version 1903 only
-   the letters of the system's own code page work.
-3. **A protected folder.** Under `Program Files` the game's writes are now
-   refused rather than sent to a hidden copy, so the drives' folder must be
-   one the player may write to.
-4. **A memory stick.** With the drives' folder on FAT32 or exFAT, whose
-   file times are coarser, the second start should not copy the fonts
-   again. A file replaced while it is open goes through a second name there
-   (`port~`, eight digits, `.old`): after a normal end none of these should
-   be left. A drive (`HALO2_PORT_DRIVE_U` and the like) may also be the top
-   of an empty stick.
-5. **Virus scanners.** An unsigned program may be held back by the
-   system's download check or its folder protection. A file held for up to
-   71 ms at a time is tried again; one held longer fails the call.
-6. **The window hidden or covered on Windows 11.** The game must keep its
-   speed; the program now asks for that.
-7. **A click in the console window** selects text and stops every program
-   that writes there until a key is pressed. That is Windows's own rule,
-   and the game then stands still.
-8. **Ctrl+C in a batch file** also asks whether to end the batch job.
-   Under Wine it does not ask.
-9. **A real gamepad**, its rumble, and its motors stopping at each way
-   out.
-10. **A synced folder** (files that are on the net until they are opened):
-    the first read of such a file can take long.
-11. **A headset pulled out while the game plays**, then put back; also a
-    wireless one switched off and on, and the default device changed in the
-    sound settings. The sound must come back within about two seconds, on
-    the new device, with no restart. The same with no device at all when
-    the game starts. A device that is slow to open (a television, a
-    wireless headset just switched on) may be silent at first, and must
-    then be heard.
-12. **A device another program has to itself** (some music programs take
-    it so): the game stays silent and sounds once that program lets go.
-13. **The microphone switched off for programs** in the system's privacy
-    settings: the headset's microphone is silent, the game goes on, and it
-    works once the setting is on again.
-14. **The firewall's question** at the first network game. It may come up
-    behind a full-screen window. Allowed on private networks, other
-    copies see this one's game; refused, they do not, and the game must
-    say nothing worse than that no game was found.
-    Then end one copy in the middle of a system link game (close its
-    window, and once more by pulling its network cable): the others' game
-    goes on, and they can find and join a new one without a restart. The
-    system tells a socket of every packet its peer no longer takes, and
-    Wine does not.
-15. **Two copies on one PC**: the second must say that the port is taken.
-16. **A PC with a virtual machine or a tunnel**, whose networks come first
-    in the system's list: a system link game must still be found by a
-    console or a PC on the player's own network.
-17. **Two displays of different scale.** Drag the window from one to the
-    other: it keeps its size to the eye and stays sharp. Unplug the second
-    while the game is in full screen there, then leave full screen: the
-    window must be on the display that is left.
-18. **The title bar held with the mouse**, a border dragged, and the
-    system menu left open, half a minute each, in a level and in a system
-    link game: the picture, the sound and the other players go on, and no
-    key or button stays held afterwards. Also while a level loads (the
-    last picture stays in the window) and with the mouse kept still. If
-    anything goes wrong there, `HALO2_PORT_WINDOW_THREAD=0` brings back the
-    old way, in which the game stops until the button is up.
-19. **The screen locked and unlocked, and the PC put to sleep and woken.**
-    No key or button may stay held, the pointer must be the window's again,
-    and the picture and the sound must go on.
-20. **The PC shut down while the game runs.** The system must not ask about
-    a program that does not answer, and the last save must be whole.
-21. **A remote desktop, or a virtual machine whose mouse is shared**: the
-    mouse turns the view, as far as the pointer can go in the window.
-22. **Other keyboards**: the right alt key of a German or French layout
-    must not press the left stick, and with a Japanese or Chinese one no
-    window for entering text may open over the game.
-23. **Two copies on one drives folder.** Start two copies with the same
-    folder, make a profile of one name in both at the same moment, and look
-    at the list: the name is there once. End one copy from the task list
-    while it saves: the other must go on within two seconds, and no
-    `port~saves.lock` stays in the folder.
+    python3 port/runtime/pc_check.py FOLDER
+
+puts `check-pc.exe` and `by-hand.txt` into a folder, best the one that
+`port/window/demo.py --windows-folder` made, beside `play.cmd`. On the PC
+the player starts `check-pc.exe` with a double click, or drags the folder
+that holds the game's maps folder onto it. It takes less than half a
+minute, says in plain words what passed and what did not, and leaves the same words
+in `pc-check.txt` beside itself: the one file to send. That file holds no
+user's or computer's name, no address, no folder and nothing out of the
+game's files (`port/runtime/windows/pc_check.c` says how that is kept).
+`pc_check.py --test` builds the program for both C libraries and runs it
+under Wine with faults put in.
+
+### What the check looks at by itself
+
+| Item | What it looks at |
+| --- | --- |
+| 1. The game's fixed memory | A 64-bit Windows, and ten starts in which 0x80060000 to 0x83150000 and 0xf3140000 to 0xf4000000 are the game's. If not, what sits there |
+| 2. A folder with other letters | A folder with a space and the letters of three languages in its name, made and listed again. Before Windows 10 version 1903 only the letters of the system's own code page work, and it says so |
+| 3. A protected folder | The drives' folder can be written to. Under `Program Files` it cannot, and the text says where to put the game instead |
+| 4. A memory stick | The kind of drive and file system, how finely it keeps a file's time, the room left, a file replaced and deleted while it is open, and that no second name (`port~`, eight digits, `.old`) stays |
+| 5. Virus scanners | 200 small files written, renamed and deleted, and the slowest of them (one held for up to 71 ms at a time is tried again, one held longer fails the call); the game's program there, whole, and not marked as downloaded |
+| 6. Keeping time | 200 waits of a millisecond |
+| 9. A gamepad | How many the system's library finds |
+| 10. A synced folder | Files of the maps folder that are on the net until they are opened; whether each file can be opened. No byte of them is read |
+| 11, 12. The sound device | Whether one opens, whether another program has it to itself, and whether half a second of silence plays at the right pace |
+| 14. A packet nobody takes | Packets to a copy that has gone do not disturb the socket. This and item 15 stay inside the PC, so the firewall does not ask |
+| 15. Two copies on one PC | A second socket on a port is refused, and the game's seven ports are free |
+| 16. A virtual machine or a tunnel | Whether the network the game would use is of a home network's kind |
+| 17, 21. The displays | Their number, sizes and scales, and whether this is a remote desktop |
+| 23. Two copies on one drives folder | Two processes take turns at the lock; one ended in the middle lets the other go on; no `port~saves.lock` stays |
+| The graphics card | Whether a 32-bit program gets a graphics card to draw with, or only the processor |
+
+### What a person looks at
+
+The numbers are the same. Each line says what to do, then what should
+happen.
+
+- **1. The game itself.** Start the game ten times with play.cmd. Its window opens with a picture every time.
+- **2. A folder with other letters.** Put the game's folder under one with a space and letters outside English in its name, play, save and start again. The profile and the save are there.
+- **4. A memory stick.** Play from a stick (FAT32 or exFAT) and start a second time. The second start is quicker than the first, and no file whose name begins with port~ is left in the folder drives.
+- **5. The download check.** Start play.cmd after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
+- **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
+- **7. A click in the text window.** Click into the text window behind the game. The game may stand still, by Windows's own rule, and goes on when a key is pressed there.
+- **8. Ctrl+C.** Press Ctrl+C in the text window. The game ends within a few seconds; Windows may ask whether to end the batch job.
+- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again.
+- **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
+- **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart.
+- **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.
+- **13. The microphone switched off.** Switch the microphone off for programs in Windows's privacy settings during a network game, then on again. The game goes on, and the others hear you again.
+- **14. The firewall and a copy that goes.** At the first system link game allow it on private networks; then end one of three copies in the middle of a game, once by its window and once by its network cable. The others see each other's games, their game goes on, and they can join a new one without a restart. Refused, the game only finds no game.
+- **15. Two copies on one PC.** Start a second copy while the first runs. Its log.txt says that a port is taken.
+- **16. A virtual machine or a tunnel.** On a PC that has one, start a system link game. A console or a PC on your own network finds it.
+- **17. Two displays of different scale.** Drag the window from one to the other, then unplug the second while the game is in full screen there, and leave full screen. The window keeps its size to the eye and stays sharp, and it is on the display that is left.
+- **18. The title bar held.** Hold the title bar with the mouse, drag a border, and leave the window's menu open, half a minute each, in a level, while one loads and in a system link game. The picture, the sound and the other players go on, and no key or button stays held. (If not, HALO2_PORT_WINDOW_THREAD=0 brings back the old way, in which the game stops until the button is up.)
+- **19. The screen locked, the PC asleep.** Lock and unlock the screen, then put the PC to sleep and wake it. The picture and the sound go on, the pointer is the window's again, and no key or button stays held.
+- **20. The PC shut down.** Shut the PC down while the game runs. Windows does not ask about a program that does not answer, and the last save is whole.
+- **21. A remote desktop.** Play through one, or in a virtual machine that shares the mouse. The mouse turns the view, as far as the pointer can go in the window.
+- **22. Other keyboards.** Press the right alt key of a German or French layout, and type with a Japanese or Chinese one. The left stick is not pressed, and no window for entering text opens over the game.
+- **23. Two copies on one folder.** Start two copies with one folder and make a profile of the same name in both at the same moment. The list has the name once.
 
 ## The sort
 

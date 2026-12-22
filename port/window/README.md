@@ -2478,9 +2478,10 @@ then the program's status is the one the system's Ctrl+C gives,
 0xC000013A; the start-up's exit, which the close starts on a thread of
 its own, runs the test's own exit-time function, which finds the window
 hidden (its style; `hidden_at_close`), the mouse let go (the pointer's
-hold ended, where the hold took effect on that desktop: the pointer's
-room no longer the window's, and larger) and nothing held at the game's
-read), and `answer` (`port_window_answer` on the system's own calls:
+hold ended, where the hold took effect on that desktop: the window's last
+call for the pointer a release that worked, and the pointer's room no
+longer the window's, and larger; "The pointer's room under Wine") and
+nothing held at the game's read), and `answer` (`port_window_answer` on the system's own calls:
 the waiting messages taken with no frame and no read, nothing taken
 back to back, on another thread or at once after a frame or a read, a 2.5 s wait answered at most every
 50 ms with the title, as the system reads it, at `0.0 frames a
@@ -2630,6 +2631,27 @@ stand-in ("Which graphics card draws"); no host here has a graphics card,
 so a real card's driver, and what the install lines bring, are for a
 person on such a host. The line on a second card's missing driver knows
 NVIDIA's own driver alone.
+
+**The pointer's room under Wine** (round 305 of the runtime's lane). The
+check that the mouse is let go at the close failed once: held in
+192,157-832,637 before the close, in 0,0-0,0 at the exit. In 100 runs with
+every hold call, its result and the desktop's size written down (loads of
+about 80 to 110), 7 failed: none of 30 quiet ones, 6 of 40 while other
+programs of the same Wine prefix started, 1 of 30 under processor load. No
+read failed, and in every run the window had made its release and the
+system had answered that it worked. What came between is Wine's: while
+another program starts, its display reads no size for a few milliseconds,
+and at that moment it cuts the pointer's room to nothing and does not give
+it back when the size returns. So the window leaves nothing undone and is
+as it was; the check changed. It now asks for the window's own last call
+(counted through a stand-in that passes each call on): a release, and one
+that worked. A failed read of the room is said to be one and fails; a room
+that reads empty after a release that worked is written as a `MOMENT`, and
+`test.py` runs the mode again, as for the window's size. A copy of the
+window that never lets go fails it 6 times of 6, where the old check would
+have passed it (Wine frees the pointer itself when the window is hidden);
+a read made to fail is told as one; 55 runs with other programs starting
+passed.
 
 ## Checklist for the supervised run (a person at a real display)
 

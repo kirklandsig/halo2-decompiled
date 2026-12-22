@@ -2143,6 +2143,12 @@ double port_host_exp2(double x)
 	return ldexp(exp((x - whole) * 0.693147180559945309417), (int)whole);
 }
 
+/* here, where the compiler cannot see a 2 for x (host_windows.h) */
+float port_host_powf(float x, float y)
+{
+	return (float)pow(x, y);
+}
+
 /* SSE's conversions round in the current rounding mode. The compiler's
    own vector forms are used directly: its SSE header includes a C library
    header, which a Windows build here does not have. */

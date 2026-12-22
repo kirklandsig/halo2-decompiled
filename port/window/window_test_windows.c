@@ -2767,42 +2767,88 @@ static void mode_session_end(void)
    function of the test's, registered before the close: the window hidden
    (its style), the pointer no longer held in the window (where the hold
    took effect on this desktop), the mouse let go, and the gamepad's state
-   at a read nothing held (a key and a button were down at the close) */
+   at a read nothing held (a key and a button were down at the close).
+
+   The pointer's room under Wine. While another program of the prefix
+   starts, the display reads no size for a moment, and Wine then cuts the
+   pointer's room to nothing (0,0-0,0) and leaves it so when the display
+   has its size again: also a room the window let go of before (README.md,
+   "Full screen and the display's size"). So the window's own calls are
+   counted here as it makes them, with the room read right after each; and
+   an empty room at the exit is no answer to whether the pointer is let go:
+   the check fails and says that it met such a moment, and test.py runs the
+   mode again */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
+static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;
 static int test_clip_took;
+static struct
+{
+	int calls, released, result, read; /* the last one: a release, its result, the read after it */
+	struct test_rect room;
+} test_clip_last;
+
+/* the pointer's room: the system's answer, 0 for a read that failed */
+static int read_room(struct test_rect *room)
+{
+	memset(room, 0, sizeof(*room));
+	return system_clip_now && system_clip_now(room);
+}
+
+static int empty_room(const struct test_rect *room)
+{
+	return room->right <= room->left || room->bottom <= room->top;
+}
+
+static int TEST_SYSTEM_CALL counted_clip(const struct test_rect *rect)
+{
+	int result = system_clip(rect);
+	test_clip_last.calls++;
+	test_clip_last.released = rect == NULL;
+	test_clip_last.result = result;
+	test_clip_last.read = read_room(&test_clip_last.room);
+	return result;
+}
 
 static void close_exit_checks(void)
 {
 	struct port_window_status status;
 	struct test_rect clip;
 	int32_t style = system_get_long(test_window, -16);
-	char text[160];
+	int read, wider;
+	char text[400];
 	port_window_read_status(&status);
 	test_check("close", "at the exit after the close: the window closed and hidden at the close (its style; the "
 		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & 0x10000000) && status.hidden_at_close == 1);
-	memset(&clip, 0, sizeof(clip));
-	if (system_clip_now)
-		system_clip_now(&clip);
+	read = read_room(&clip);
 	/* the pointer's room after: not the window's any more, and larger
 	   (the whole display; its size is not compared, since another
 	   program of Wine's in the same prefix can change the display's
 	   size the desktop reads) */
-	test_check("close", "at the exit after the close: the mouse let go (the pointer no longer held in the window)",
+	wider = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
+		clip.top <= test_clip_held.top && clip.right >= test_clip_held.right && clip.bottom >= test_clip_held.bottom;
+	test_check("close", "at the exit after the close: the mouse let go (the window's last call for the pointer a "
+		"release that worked, and the pointer no longer held in the window)",
 		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0 &&
-		(!test_clip_took || (!same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
-			clip.top <= test_clip_held.top && clip.right >= test_clip_held.right &&
-			clip.bottom >= test_clip_held.bottom)));
+		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && wider)));
 	if (!test_clip_took)
 		test_line("NOTE", "close", "the pointer's hold took no effect on this desktop; the capture's state is checked");
+	else if (!read)
+		test_line("NOTE", "close", "the read of the pointer's room at the exit failed: it says nothing of the hold");
+	else if (empty_room(&clip))
+		test_line("MOMENT", "display", "at the exit after the close: the pointer's room reads empty, cut while the "
+			"display read no size");
 	read_pad();
 	test_check("close", "at the exit after the close: the game's read gives nothing held (W and the left button "
 		"were down at the close)", nothing_held());
 	snprintf(text, sizeof(text), "the pointer held in %ld,%ld-%ld,%ld before the close, in %ld,%ld-%ld,%ld at the "
-		"exit; free %ld,%ld-%ld,%ld before the window opened", (long)test_clip_held.left, (long)test_clip_held.top,
+		"exit (the read gave %d); free %ld,%ld-%ld,%ld before the window opened; the window's last of %d calls %s, gave "
+		"%d, the room then %ld,%ld-%ld,%ld (the read gave %d)", (long)test_clip_held.left, (long)test_clip_held.top,
 		(long)test_clip_held.right, (long)test_clip_held.bottom, (long)clip.left, (long)clip.top, (long)clip.right,
-		(long)clip.bottom, (long)test_clip_free.left, (long)test_clip_free.top, (long)test_clip_free.right,
-		(long)test_clip_free.bottom);
+		(long)clip.bottom, read, (long)test_clip_free.left, (long)test_clip_free.top, (long)test_clip_free.right,
+		(long)test_clip_free.bottom, test_clip_last.calls, test_clip_last.released ? "a release" : "a hold",
+		test_clip_last.result, (long)test_clip_last.room.left, (long)test_clip_last.room.top,
+		(long)test_clip_last.room.right, (long)test_clip_last.room.bottom, test_clip_last.read);
 	test_line("NOTE", "close", text);
 }
 
@@ -2811,11 +2857,13 @@ static void held_close(void);
 static void mode_close(int in_hold)
 {
 	struct port_window_status status;
+	void *user = dlopen("user32.dll", RTLD_NOW);
 	/* the pointer's room with no hold: before the window opens (a new
 	   shown window takes the focus, and with it the mouse) */
-	*(void **)&system_clip_now = dlsym(dlopen("user32.dll", RTLD_NOW), "GetClipCursor");
-	if (system_clip_now)
-		system_clip_now(&test_clip_free);
+	*(void **)&system_clip_now = dlsym(user, "GetClipCursor");
+	*(void **)&system_clip = dlsym(user, "ClipCursor");
+	read_room(&test_clip_free);
+	port_window_system_stand_in("ClipCursor", (void *)counted_clip);
 	if (in_hold)
 		held_stand_in();
 	present_test_frame();
@@ -2838,7 +2886,7 @@ static void mode_close(int in_hold)
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
 		status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 && test_pad.analog[7] == 255 &&
 		(system_get_long(test_window, -16) & 0x10000000) != 0);
-	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
+	test_clip_took = read_room(&test_clip_held) && !empty_room(&test_clip_held) &&
 		!same_rect(&test_clip_held, &test_clip_free);
 	atexit(close_exit_checks);
 	if (in_hold)
@@ -3930,7 +3978,8 @@ int __cdecl system(const char *command);
    start file has no words of its own for) and what it says of the graphics
    device ("on" or "off"). It writes the settings it was given, the window's
    state file as the game's window would, and the lines of the log the start
-   file looks for. With "again" it starts the start file a second time while
+   file looks for ("data": two on the folder of the game's data, as
+   port/link/data_folder.c writes them). With "again" it starts the start file a second time while
    it runs itself, as a player's second click would */
 static int play_stand_in(const char *how, const char *self)
 {
@@ -3950,6 +3999,9 @@ static int play_stand_in(const char *how, const char *self)
 	fprintf(stderr, "graphics: Vulkan backend %s (a stand-in)\n", strstr(how, "off") ? "off" : "on");
 	if (strstr(how, "fault"))
 		fputs("port library: the start-up values were not found (a stand-in)\n", stderr);
+	if (strstr(how, "data"))
+		fputs("port link: game data: a stand-in's file is cut short\n"
+			"port link: game data: a stand-in's folder is missing\n", stderr);
 	fflush(stderr);
 	if (strstr(how, "again") && strrchr(self, '\\'))
 	{

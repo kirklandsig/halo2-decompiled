@@ -56,16 +56,28 @@ const struct sound_sink *sound_host_start(const struct sound_host *host);
    returns 1 when the host is open. Without it a failure ends the output. */
 const struct sound_sink *sound_host_start_reopening(const struct sound_host *host, int (*again)(void));
 
+/* From again, on the queue's thread: the host that opened is HOST, not the
+   one the queue was started for, and AGAIN opens it from now on (auto,
+   which waits for whichever of its outputs has a host first). Both have
+   the same reserve. */
+void sound_host_change(const struct sound_host *host, int (*again)(void));
+
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
-/* The outputs (the output table in output.c names them, and opens them
-   through sound_host_call). Each loads its library at run time, opens the
-   host's default device and starts the queue, or returns NULL without a
-   message. */
-const struct sound_sink *sound_pulse_open(void);
-const struct sound_sink *sound_alsa_open(void);
-const struct sound_sink *sound_windows_open(void);
+/* The outputs (the output table in output.c names them, opens them through
+   sound_host_call and starts the queue). Each has what it gives the queue
+   and its open, which loads its library at run time and opens the host's
+   default device, without a message: 1 when it is open; 0 when the host
+   has none now but may have one later (no device, no server that answers,
+   a device another program has to itself); -1 when it never will (no
+   library, or one without the calls). With nothing open its play fails and
+   its finish does nothing, so a queue started all the same looks for the
+   host as it does for one that was lost. */
+extern const struct sound_host sound_pulse_host, sound_alsa_host, sound_windows_host;
+int sound_pulse_open(void);
+int sound_alsa_open(void);
+int sound_windows_open(void);
 
 /* Each output's question to its host about its speakers, asked before the
    output opens when HALO2_PORT_SOUND_CHANNELS asks the host (unset or

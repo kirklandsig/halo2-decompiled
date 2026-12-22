@@ -399,23 +399,20 @@ static int open_device(void)
     return 1;
 }
 
+const struct sound_host sound_windows_host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
+                                              wave_holding};
+
 /* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
-   calls to load in its place (the sound test's stand-in). NULL only when
-   the library or one of its calls is missing: with no device to play on
-   the output starts all the same, and its first write has the queue look
-   for one. */
-const struct sound_sink *sound_windows_open(void)
+   calls to load in its place (the sound test's stand-in). */
+int sound_windows_open(void)
 {
-    static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
-                                           wave_holding};
     wave = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
     device = NULL;
     /* the output's whole set, and the pause and restart that hold a new
        device still */
     if (!wave || !wave->output || !wave->out_pause || !wave->out_restart)
-        return NULL;
-    open_device();
-    return sound_host_start_reopening(&host, open_device);
+        return -1;
+    return open_device();
 }
 
 #endif
