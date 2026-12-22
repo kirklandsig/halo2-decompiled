@@ -2029,6 +2029,21 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // vector3f, the definition's jitter and force triples through two `vector3f const *`, or the exclusion vector with the
 // spawn speeds through a pointer 819 each; the two definition pointers alone 822. Still BLOCKED-BY 0x38390. Body
 // unchanged at 822.
+// M3 lane GB r197 (14 untried compiled fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all MATCH
+// every run, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0, ret 8, 0x36b50 242; body unchanged): on clean
+// HEAD (0x38390 expanded, ret 8, 0x36b50 242): `> 1.0f` fade ternary and nested velocity-clamp ifs tie 822 (same
+// code); `long end = start + count` with indexed particle/vertex pointers and `for/break` scan 831 (`3491 B`); live
+// direct `g_4e0348` count and volumes in `for` 856 (`3499 B`); combined `px`/`py` out-of-range wrap 873 (`3515 B`);
+// `if (count > 0)` around `for (j = start; j < start + count; ++j)` 878 (`3499 B`). Guard-free `while (i <
+// volume_count)` with the `scale`-reused two-arm lifetime keeps 0x38390 out of line: plain `while` 961 (`3350 B,
+// fr=0xcc, ret 8, 0x36b50 242`); two-cursor `while` + plain `j` + `for/break` scan 908 (`3385 B, fr=0xd0, ret 4,
+// 0x36b50 249`), + `function_259d0`/`function_x82e52f` across all 15 draws 901 (`3421 B`, `3422 B` with
+// `transform4x3f const *` for the first matrix). On the `if (volume_count > 0)` + `scale`-reused two-arm lifetime
+// match-pursuit lead (0x38390 out of line, `ret 4, fr=0xd0, 0x36b50 249`; NOT kept: match-only repeated volume guard,
+// moved declarations, wrapped 0x12de70 block and swapped wrap arms): `function_259d0`/`function_x82e52f` draws 809
+// (`3449 B, +0x26`, same with pre-radius `g_4e0348` load), explicit real `(hi - lo) * rand + lo` spawn lifetime/size
+// 827 (`3435 B`), + named `0.0001f` threshold and `limit` ahead of `start` 834 (`3435 B`). Still BLOCKED-BY 0x38390
+// (the link's inline limit). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
