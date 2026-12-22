@@ -8155,6 +8155,11 @@ public:
 // slot query 508 or both 540, both with bound 603. The 515 and 508 forms
 // recover the 0x106030 call. Presence in the flag 550 or 548 with slot query,
 // first ordinal test ahead of compatibility 506.
+// M3 lane 16 r290 (476, unchanged): slot loop with an early continue on the definition compare 495 (1815 B). The
+// four modes cleared with one word 495 (1786 B). Weapon flags read through the named weapon 522 (1751 B). The
+// hand's slot index as a long with the NONE test first 498. The held total counted down from the total 512 (1802
+// B). The pickup loop's result set after the player index 476. The first pass's state pair swapped 476. The dual
+// pair filled by a loop 476.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
