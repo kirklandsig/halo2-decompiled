@@ -6236,6 +6236,18 @@ dword g_4b8430;
 // single-vector fast constant setter and member stipple/draw calls) scores 8 (`2406 B, +0x611`), moving `up.i * size`
 // ahead of both `forward.k` and `forward.j` (`d8, k, j, size`) while pushing `left.i` behind `forward.j`, showing that
 // cross-TU LTCG inlining sets the split-piece free-list phase. Body unchanged at 127.
+// M3 lane GB r195 (10 untried compiled fast trials with all 11 matched peers 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00,
+// 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B,
+// +0xc2; body unchanged): on plain HEAD without the geometry local (2 trials): signed `long model_index` with a
+// typed `s_tag_reference const *entry`, and explicit `sizeof`/`offsetof` byte indexing both score 125 (`2406 B,
+// +0xc2`, model load still fused). On the clean-bounds `2` base (`0x4ebd0` entry reference + no geometry local, 8
+// trials, NOT kept: match-only reference): `size` on the LHS of all nine basis-scale products and inlining
+// `PIN(alpha, 0.0f, 1.0f)` into the eleventh vertex upload tie 2 (`2406 B, +0x736`); replacing only the entry or
+// only the exit `function_0222d0` call with a direct two-sided lighting state write each scores 4 (`2406 B, +0x736`,
+// leaving `g2` as `k, j, d8, size` while flipping `g3` to `k` ahead of `up.j * size`); naming `real angle` inside
+// the aligned branch scores 6 (`2406 B, +0x611`, swapping `forward.k` ahead of `left.i` at `g0`/`g1`), and before
+// the branch 366 (`2382 B`); loading `first_index` before `count` scores 6 (`2406 B, +0x736`); passing `position`
+// directly to rows 12..14 scores 21 (`2406 B, +0x334`). Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7674,6 +7686,17 @@ void function_47ea0(short stage, byte flags);
 // then ternary-raised 318 (`1594 B, al=12, mk=11`, same with post-width `height` local), with `if (width < field_10)`
 // 316 (`1598 B, al=17`); split `if (perspective)` call with `width` ternary 308 (`1593 B, al=18`, + post-width
 // `height` 314 at `1594 B, al=15`). Body unchanged at 317.
+// M3 lane GB r195 (10 untried compiled fast trials checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010 and 0x508d0
+// MATCH every run; control 317 at 1592/1592 B, +0x7f, fr=0x20b8, base +0xc; body unchanged): on HEAD (7 trials):
+// `s_501e0` member width getter ties 317 (`1592 B`, same code); pre-width `height` local feeding `width` ternary 323
+// (`1594 B, fr=0x20bc, base +0x10`) or keeping field ternary 330 (`1601 B, fr=0x20bc, base +0x10, jbe/jmp`);
+// `perspective == true` and `!!perspective` both hoist `setne` to a stack byte at 328 (`1592 B, fr=0x20bc`);
+// `basis_dot_xzy` depth + 2-use `radius` + `PIN` (keeping `position` after `depth`) 331 (`1576 B, fr=0x20b8, base
+// +0xc, al=42`); existing `normalize3d` + clean loop 2 332 (`1575 B, fr=0x20b8, base +0xc, al=42`). On the clean
+// loop-2 + plain-inline ordered normalizer base (3 trials, NOT kept: match-only): `s_501e0` member width getter 315
+// (`1592 B, +0x97, fr=0x20b8, base +0xc, jbe/jmp`); pre-width `height` local feeding `width` 330 (`1599 B, fr=0x20bc,
+// base +0x10, al=29`) or keeping field ternary 309 (`1606 B, fr=0x20bc, base +0x10, jbe/jmp, al=14, mk=9`). Body
+// unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
