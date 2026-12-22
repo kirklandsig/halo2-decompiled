@@ -106,6 +106,12 @@ static int port_time_asked(void)
 	return port_time_wanted;
 }
 
+/* round 370: the clock in nanoseconds where the times are read, else 0 */
+uint64_t port_time_clock(void)
+{
+	return port_time_asked() ? port_time_now() : 0;
+}
+
 /* whether this thread is the measured one (the first to ask is; none
    when the times are not asked for) */
 static int port_time_measured(void)

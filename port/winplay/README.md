@@ -16,6 +16,9 @@ file.
 | --- | --- |
 | `run.py` | the run harness: builds the Windows image with port/link.py (or uses one built before with the same settings), runs it under Wine in a prefix of its own with no display, keeps the frames asked for, and writes a short run report under `build/winplay/NAME/` |
 | `test.py` | checks the harness with no game data, no Windows image and no Wine |
+| `plan.py` | plans ways through a going run's level for `--plan-ways`, in a process beside the harness (round 346) |
+| `starts/resume.txt` | the menus' presses from start-up into the campaign's saved game, for a run begun from kept saves (`--saves-from`, round 346) |
+| `ways/level-way.txt` | the kept ways through the level after the second (`--level-way`) |
 | `scripts/look-walk.txt` | walk.txt's steps in a round of 20 s (the view up 3 s, down 3 s, forward 8 s) |
 | `scripts/walk.txt` | a second gamepad script for `--then`: what the pad does once a campaign level has given the player the controls (the view up and down, then forward, a turn, forward); sticks only |
 
@@ -61,6 +64,12 @@ lld-link) and Wine:
         --script campaign --script-hold 8 --seconds 3000 --xbe FILE --name way   # on into the level
                                                   # after the second: its scripts' waits answered,
                                                   # by the kept way's places first, then the search
+    python3 port/winplay/run.py ... --plan-ways --save-at 45,2 --keep-saves first --name long   # the same,
+                                                  # ways planned over the level's collision mesh where the
+                                                  # file has none; the game saved and gone on from before
+                                                  # volumes 45 and 2, its profile kept
+    python3 port/winplay/run.py ... --plan-ways --saves-from first-2 --seconds 1800 --name short   # begun
+                                                  # from the save before volume 2 (no --script, no --difficulty)
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -997,14 +1006,16 @@ a comment, and each line is one of:
   stop (round 345, below);
 - `onward V W [S]`: a stand for V's script that has lasted S seconds (40
   when the line gives none) walks the way to volume W, once (round 345,
-  below);
+  below); with S 0 that way is begun in V's box, as soon as the unit is in
+  it (round 346, below);
 - `stand V  x y z`: once the wait for volume V has passed and its script
   goes on, the player stands at this place: up to 6 pushes straight at
   it while the unit is more than 0.35 from it (a place more than 4.0
   away or 0.6 off in height is not walked to);
 - `avoid V X Y R`: the cells whose middle lies within R of (X, Y), flat,
   are no cells of the search for volume V;
-- `run V`: the way to volume V is run, not walked (round 345, below).
+- `run V`: the way to volume V is run, not walked (round 345, below); a
+  volume with no way in the file has a planned one (round 346) run.
 
 A way file that changes while a run goes on is read again before the next
 wait is gone for (round 345), so a way learnt from one run can be given to
@@ -1038,12 +1049,14 @@ what the globals read, how long, why it ended) and each stand place
 (how far it was, the pushes, how near the unit came).
 
 The kept file, `ways/level-way.txt`, is for that level (52 trigger
-volumes): since round 345, 189 places in fourteen ways, to volumes 12,
+volumes): since round 346, 234 places in 21 ways, to volumes 12,
 13, 7, 8, 9, 10 and 0, then, once the structure has changed, 45, 16, 46
-and 2, and past the change back 43, 42 and 17, in the order the level
-asks for them, each leg walked by a real run (43 and 42 first in round
-345's batch B, with both C libraries) but the way to 17, which no run
-has walked: its stair was seen in kept frames and placed from them (the
+and 2, and past the change back 43, 42, 17, 41, 40, 39, 18, 24, 19 and
+20, in the order the level asks for them. Each leg to 40 was walked by a
+real run (43 and 42 first in round 345's batch B; 17, 41 and 40 in round
+346, the last with one C library only; the places of 17's stair are
+port/play's round 405's). The ways to 39, 18, 24, 19 and 20 are planned
+over the collision mesh and not walked to their ends (the
 ways to 9, 10 and 0 are port/play's round 403 places: after volume 8 the
 other script waits for volume 9, then 10, and only then lets the
 structure change; volume 0 is reached round the low room's south end,
@@ -1168,6 +1181,9 @@ A fight ends with no enemy left to fight, with none within 4.0 and no hit
 for 8 s, after 60 s, or when the shield is low and
 no enemy within 3.0 (the retreat's turn); then the walk has 8 s before
 the next, 25 s when the fight told on nobody, cut short by a new hit.
+Since round 346 a burst lasts 0.9 s of the game's frames, 6 reads at the
+least and 14 at the most, since one read is one frame: 6 of them are 5 s
+at 1.2 frames a second and 0.5 s at 12.
 There is no fight before the level's first wait is gone for: units stand
 at touching distance in its opening scene, their teams not yet set. The
 report gives each fight (when, where, the enemies in range, bursts, look
@@ -1219,8 +1235,13 @@ script 341 reached that step, the unit at full body and shield in round
 The kept file now has `after 16 global 31 not 0`, the global script 341
 sets just before the blast. While nothing but such a wait is left the
 unit stands, and walks to an enemy in reach as in a stand for a squad's
-end (below). A set back begins the line anew. The report gives each wait
-that was too early, from when to when.
+end (below). Nor is a row of the structure table gone for then whose way
+leads on through that wait's box (round 346: a run from a save before
+volume 45 set off for volume 2 at once, past the waits for 45 and 16),
+nor one for a value the structure index has already, nor any within 30 s
+of a passed wait, when the next script may not have asked yet (two runs
+past volume 2 set off for volume 4, the last row, by mistake). A set back begins the line anew. The report gives
+each wait that was too early, from when to when.
 
 **On to the door the squad is behind (`onward V W`, round 345).** After
 volume 15 script 341 waits for a group's count; the stand for it lasted 8
@@ -1229,6 +1250,32 @@ round 345 the unit had made 104 pushes at enemies it could not reach when
 it was stopped. The group is behind the door on the way to volume 45,
 which opens for a unit beside it. `onward 15 45 40` walks that way once
 the stand has lasted 40 s.
+
+**On from inside a box (`onward V W 0`, round 346).** A wait counts as
+passed once three reads of the scripts no longer show its test, about 5 s
+after the unit came into the box. In volume 17's box up to 8 enemies stand
+within 9, and its script comes to its end with that wait, so no stand
+began either: 4 units that passed it were killed 8 to 31 s later where
+they stood. With 0 seconds the way on is begun in the box itself, once for
+each time the volume is gone for, and is walked to its end whatever the
+scripts do meanwhile, unless a wait with somewhere to go is read first. A
+wait still tested at that way's end is gone for again, and the unit then
+stands in the box as before. At that way's end the next volume's line, if
+it has 0 seconds too, leads on at once, so the kept file's lines take the
+unit from volume 2 by 43, 42, 17, 41, 40 and 39 to 18 in one run. No fight
+begins between such a box and the next way with an enemy further than 2.0,
+for 20 s at most, and the reads that show a wait gone are counted while a
+push is under way too: a fight of 51 s had kept 43's wait, long gone, from
+being noticed, and the unit stood in it on the stair until it was dead.
+
+**A stand for the other script (round 346).** Two scripts wait for volume
+16. The answer goes for the wait of one, and once it has passed stood for
+that script alone. That one then asked for the structure the level had
+just left, which no stand gives, so the stand ended; the other waited for
+a squad's end. The unit stood there with no look round and no hunt, 11
+minutes in one run. With no wait to go for, the answer now stands for a
+script that waits for a count of the living, one seen at a passed volume's
+wait first, and hunts its squad.
 
 **Less waiting between pushes (round 345).** A cycle of the walk (a push
 of 2 reads, its reading, the next) took 1.6 s in round 344's runs, about
@@ -1259,6 +1306,69 @@ stick turned as the view does, and it is struck only once the weapon in
 hand is empty. One that 4 bursts left as it was (a wall between) begins
 no more fights from that far. The report counts those pushes, and each
 one's line ends "backing away".
+
+**Grenades (round 346).** port/play's fights throw them, and its runs on
+easy were not set back once up to volume 2 (its round 405). The fight now
+does too: at an enemy the view is on, 2.8 to 7.5 away, that has 0.3 of its
+shield or more or another enemy within 2.0 of it, when no unit at peace is
+within 3.0 of it; three in a fight at most, 5 s apart. The report counts
+them with each fight.
+
+**Planned ways (`--plan-ways [FILE]`, round 346).** Where the way file
+has no way near the unit, or its way has failed, the answer used to walk
+straight at the volume's box and then to search by trying cells, which
+never found this level's stairs. With this option it asks for a way first.
+`plan.py`, a process beside the harness, reads the loaded structure's
+collision mesh from the run's memory with port/online's `Mesh` and `Ways`
+classes (lane 14's `menu_fight.py`, called by path; FILE names another
+copy) and finds the cheapest way to a place inside the box: steps, drops
+and jumps, keeping off edges and off the way file's avoided places. The
+host lets only a process's parent open its memory, so the harness opens
+it, for reading, and hands the open file down; nothing is written to it.
+
+Only the part of the level round the unit and the goal is laid out on the
+classes' grid, 10 beyond them, then 28 when that has no way; each surface
+is cut to it first. (Laid out whole, as a multiplayer map is, the level
+took 10 GB in one of the class's four processes and gave no answer in 150
+s: one far surface covers millions of the 0.2 wide columns. Cut, a plan
+takes 0.1 to 10.4 s and 80 to 93 MB on the real level at a load of 165.)
+
+A planned way is walked as a kept one is; a leg the plan jumps is pushed
+with a jump at once. When it fails, the place that held the unit costs
+more and another is asked for, 4 in all; then come the straight walk and
+the search. A way that cannot get all the way there is walked when it
+ends 2.0 or more nearer than the unit stands. Where the way file has a way
+to that volume the plan may end on any place of it instead, and the rest
+of the file's places follow: the stair up to volume 17 has a flight the
+plan finds no steps on, which the file's way has. In a stand for a squad's
+end, an enemy the straight pushes do not reach is walked to by a planned
+way, on any floor, 45 away at most and 70 long, twice for each. The mesh
+is read anew when the structure changes. Doors and machines are no part
+of it, so a way may lead through a shut door. The report gives each plan
+(what for, places, length, seconds, whether it gets there); `report.json`
+has its places.
+
+**A run from a kept save (`--save-at`, `--keep-saves`, `--saves-from`,
+round 346).** A run from start-up needs 4,000 to 5,000 s to volume 2 on
+this machine. port/play's round 405 found the way round that, and this is
+the same for the Windows image. Before it goes for the wait of a volume
+`--save-at` names, the answer saves and quits through the pause screen;
+the game writes its newest checkpoint to the player's profile, and the
+menus lead back to it. `--keep-saves NAME` copies the profile's two drives
+to `build/winplay/saves/NAME-VOLUME` meanwhile. `--saves-from NAME-VOLUME`
+begins a run from such a copy: `starts/resume.txt` presses the menus, and
+the level answer begins as soon as the way file's level is there, its
+places' frame from the file's `start` line. A file named `save-now` in a
+going run's folder asks for a save at once (kept as NAME-asked). A quit
+that does not leave the level in 120 s (a scene opens no pause) is tried
+once more, then left. The step back to the checkpoint is no set back in
+the report's counts. Such a run has seen no change of the structure of its
+own, so a row of the table that leads back is left alone, as after a
+change it made itself, unless the unit is by the own places of the way to
+that row's volume already. A save the Linux build's run made (port/play's
+`--keep-saves`, the same main) loads in the Windows image too: copy its
+two folders to `build/winplay/saves/NAME-VOLUME`. `--clean` deletes the
+kept saves.
 
 **A stand until a squad's end (round 344).** After the structure change
 the level's scripts wait, between their volumes, until none of a squad is
@@ -1677,10 +1787,11 @@ scratch folder, write what a build and a run write:
   nearer the unit all the while (nothing gone for until the hold ends,
   then the held wait first), and one ended at its most; avoided places
   no cells of the search and on no plan; the kept file of the folder
-  (thirteen ways since round 345, three of them run, one hold on globals 21 and 19, one stand
+  (21 ways since round 346, 12 of them run, one hold on globals 21 and 19, one stand
   place, one avoided place, no leg longer than 3.5, the way to volume 0
   led to by the ways to 10, 9, 8, 7, 13 and 12, the way to volume 42 by
-  those to 43, 2, 46, 16, 45 and 0). And
+  those to 43, 2, 46, 16, 45 and 0, the way to volume 20 by those to 19,
+  24, 18, 39, 40, 41, 17 and 42). And
   the stand-in level rebuilt from round 341's reads, in the start's
   frame: the stair shut toward the platform, its foot reached only
   through the door, the room beyond and a strip under the landing. Its
@@ -1712,14 +1823,17 @@ scratch folder, write what a build and a run write:
   where the answer that only walks has three; a unit of another team at
   peace with the player's by the table is not fought; one behind a wall
   is let be and the walk goes on; nothing is fired past a unit at peace
-  in the line; and no fight before the first wait is gone for;
+  in the line; and no fight before the first wait is gone for; and a burst
+  as long in seconds at a slow frame as at a fast one (round 346);
 - a stand until a squad's end (`level_hunt`, round 344): the script waits
   after the first volume until none of a squad lives, the squad 8.5
   away: the unit walks to it after 20 s, the fight ends it, and the next
   volume is walked to; with the fight off it stands to the end; an enemy
   beyond the leash is let be; one that keeps its distance whatever the
   unit does is let be after 8 pushes, though each of them moved the unit
-  (round 345);
+  (round 345); and with two scripts at the first volume, the squad the
+  second one waits for is hunted while the first asks for nothing a stand
+  gives (round 346);
 - the weapons (`level_arms`, round 345): the fight's level with two
   weapons and their rounds, read through the stand-in object headers:
   the one in hand empty after 3 rounds and changed for the other; both
@@ -1735,17 +1849,38 @@ scratch folder, write what a build and a run write:
   volumes asked for has an `after` line: the other is walked to first,
   this one once its global is set, or once the line's most seconds are
   over; without the line it goes first; a set back begins the line anew;
+  a row of the structure table whose way leads by it is not gone for in
+  its place (round 346);
 - a way file that changes during a run (`level_reread`, round 345): a way
   added once the first wait has passed is read and walked for the next; a
   file spoilt meanwhile is not used, and the report says so;
 - the way on during a stand (`level_onward`, round 345): a script that
   goes on only once the unit is at the end of the way to another volume:
   the way is walked 40 s into the stand and the next wait passes; without
-  the line the unit stands to the end;
+  the line the unit stands to the end; with 0 seconds (round 346) the way
+  is begun in the box, before the wait is seen gone, and walked to its end
+  though the script ends there; a wait not passed by then is gone for
+  again;
 - a way that is run (`level_run`, round 345): the fight's level with an
   enemy nothing reaches beside the way: several places in one push, no
   fight and no retreat on it, every place reached; the same way walked
   is not at its end in 300 s;
+- grenades (`level_throw`, round 346): thrown at an enemy with a shield in
+  reach, not at a lone one without, none beside a unit at peace; the fight
+  is over sooner by them;
+- planned ways (`level_plan`, round 346): `plan.py` against a small
+  stand-in for port/online's classes (round a wall into a box, to a place,
+  round a place that held the unit, no floor there, no level loaded); then
+  a level with a wall and a planner behind the answer: the way asked for
+  before any straight walk, asked for again with what held the unit, one
+  question only where there is none, a way to an enemy a stand waits for
+  beyond the straight pushes' leash, only the part of a level round the
+  unit and the goal laid out, and a plan that ends on a kept way followed
+  by the rest of it;
+- the game's own save (`level_saves`, round 346): saved before a volume's
+  wait, the profile copied, gone on from with no set back counted; a quit
+  that does nothing tried twice, then left; a save asked for by a file; a
+  run begun from one, which answers nothing in any other level;
 - a wait to be out of a volume (`level_out`, round 344): which volumes
   of an expression are asked to be empty; a stand-in level whose group
   leaves the box only while the player stands beside its door: the way
@@ -1878,7 +2013,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 345, 2026-12-15 to 21)
+## How far a run gets (rounds 328 to 346, 2026-12-15 to 21)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -3555,6 +3690,102 @@ the harness was changed between the batches, so each says what it had.
 - No crash and no end by a signal in the 11 runs; round 344's crash did
   not come again.
 
+**Round 346: volumes 17 and 41 passed with both C libraries and 40 with
+one, runs begun from a kept save, and what stops the unit there.** Main's
+source is round 345's (main 54e1c3cf8), so the optimised images are that
+round's, 5,399,552 bytes each, no name missing. Every run was a software
+run on easy with `--level-way`, `--new-threads`, the host's record of a
+fault and Wine's exception lines. The load was 184 to 233 as the first
+runs began, 119 to 138 for most of the later ones and 60 to 100 at the end.
+
+A third image, for scratch use only, draws on every tenth presented frame
+and leaves the rest of the game as it is (one file of port/graphics in a
+scratch form, `--windows-source`; the report says so at its top). The game's
+own thread takes about 26 ms a frame; the 16 drawing threads take 8 to 10 s
+of processor time. So this image shows 10 to 15 frames a second in the
+level where main's shows about 1.2 at that load, and a way that takes half
+an hour with main's image is tried every 100 s.
+
+| run, image | begun from | 45 | 16 | 2 (the structure 2 to 0) | 43 | 42 | 17 | 41 | set backs | frames, seconds |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B: main's `msvcrt` | start-up | 4,911 | 5,574 | - | - | - | - | - | 0 | 15,293, 6,251 |
+| E: main's `msvcrt` | before 2 | | | 1,797 | 1,941 | - | **2,280** | - | 2 | 5,534, 2,507 |
+| G: scratch `ucrtbase` | before 2 | | | 371 | 461 | 483 | **784** | - | 2 | 12,361, 1,173 |
+| H: scratch `ucrtbase` | before 2 | | | 459 | 476 | 761 | **841** | - | 6 | 16,327, 1,375 |
+| I: scratch `msvcrt` | past 2 | | | 230 | 481 | 504 | **583**, 810 | - | 6 | 14,602, 1,118 |
+| M: scratch `msvcrt` | past 2 | | | 589 | 360 | - | - | - | 3 | 10,584, 803 |
+| N: scratch `ucrtbase` | before 45 | 353 | 518 | - | - | - | - | - | 1 | 12,197, 706 |
+| O: scratch `msvcrt` | past 2 | | | 237 | 326 | 397 | - | - | 6 | 12,497, 769 |
+| P: scratch `ucrtbase` | before 45 | 272 | 504 | - | - | - | - | - | 0 | 6,114, 586 (a crash) |
+| T: scratch `msvcrt` | past 2 | | | 263 | 320 | 374 | **399**, 672, 775 | **806** | 8 | 21,650, 1,201 |
+| U: scratch `ucrtbase` | before 45 | - | - | - | - | - | - | - | 0 | 12,179, 686 |
+| W: main's `ucrtbase` | past 2 | | | 291 | 301 | 467 | **341**, 515, 820 | - | 3 | 5,237, 961 |
+| X: scratch `ucrtbase` | past 2 | | | 272 | 442 | 460 | **341**, 491 | **510**, and 40 at **528** | 1 | 6,042, 540 |
+| Y: scratch `msvcrt` | past 2 | | | 251 | 264 | 272 | **305**, 450 | - | 3 | 9,363, 540 |
+
+Twelve more runs were ended by hand after 3 s to 59 min, to make room or to
+go on with newer code. Two of them (Q and S, main's `ucrtbase`) passed volume 2
+at 365 and 407 s and then set off for volume 4 by mistake, the reason for
+the rule above that no structure row is gone for just after a wait.
+
+- **Volume 17** passed 15 times in 8 runs, with main's own image and
+  both C libraries (E and W) and with the scratch image and both. **41 and
+  40** are walked with the scratch image only so far: 41 with both
+  libraries (T and X), 40 with `ucrtbase` (X, which was at the 5th place of
+  the way to 39 when its time ended). The
+  stair is the one at the landing's south end, whose places port/play's
+  round 405 had walked.
+- **After 17 the unit stood, and died.** Its script ends with that wait, so
+  no stand opened and no way was walked; 4 units were killed 8 to 31 s
+  later, up to 8 enemies within 9 of them. The way on is now begun in the
+  box (`onward 17 41 0`, above).
+- **Two doors past 17** are not in the collision mesh: one across the way
+  east at x 21.4, one at the end of the west walkway, at about (17.5,
+  -53.4). The first let run T's units through 11 and 6 s after the wait
+  and run W's after 63 s, nearly dead by then; it held run Y's until it
+  was dead, 13 s, and stood open to run X's at once. What opens it is not
+  known. The first of T's two was killed just behind it; the second, and
+  X's, walked on into volume 41, the shield gone or nearly.
+- **Two other ways to 41** were tried in the last runs (W, X, Y): down the
+  west walkway, held at (17.50, -52.85), and from there east, held at (20.3,
+  -50.5) twice. The mesh has a whole way down that walkway into the box, so
+  something not in it stands there. A unit on that walkway got its whole shield back in 7 s.
+- **A corner cost the rest.** In these walks the unit stood 5 to 12 s, or
+  for good, 0.6 short of one place of the way up: the place lay behind the
+  corner of a wall. The walked tracks show it, and the file's places go
+  round it now, and round the foot of 42's slope, which stopped a unit too.
+- **From volume 2 to 17 without a stop**: 2, 43, 42 and 17 at 350, 359, 374
+  and 399 s in run T, and 2 to 17 in 50 s in run W with main's image, once
+  each box's way on is begun in it. Before, a fight of up to 60 s began in each
+  box, though the room's squads cannot die then.
+- **The stand after 16** is the other script's now: in run P the answer
+  stood for script 344, hunted its squad by a planned way, and met round
+  344's crash 80 s later. Run U stood for script 341's squad to its end,
+  686 s: it was begun from a save before 45, had not seen volume 15 pass,
+  and so never set off for the door the squad is behind.
+- **Round 344's crash came again**, once in this round's runs: run P, 586
+  s, an access violation reading 0x8427e18c at `function_1bed40`+0x33
+  (src/unknown_1be9e0.cpp), called from `joint_deactivate` and
+  `actor_behavior_current_update48`; the same place, callers and part of
+  the level (the squads past volume 16).
+- **The planner** has a whole way from 17 to every volume after it, in the
+  order the level asks for them: 41 (9.2 long), 40 (8.7), 39 (11.3), 18
+  (11.4), 24 (4.2), 19 (6.6), 20 (6.6), 32 (12.4), 34 (10.7), 35 (6.3) and
+  4 (26.4). It does not know the doors.
+- **Saves** cross between the images, the libraries and the two builds: a
+  save of the Linux build's run loads in the Windows image. `--save-at`
+  takes a run back to its last checkpoint, here to just before volume 2
+  (T lost its places past 17 and past 41 by it).
+- **The set backs**: 0 in run B, whose unit backs away from an enemy with a
+  shield (round 345's last form) and came by volume 45's door and to 16
+  alive; 40 in the 10 runs past it, most of them by one stroke of an enemy
+  within 0.9 or by the fire of two in 43's room.
+- **Side by side with the Linux build** (port/play's run, 1,500 s, frame
+  8,090, against runs B and W): 9 screens light the same count of pixels in
+  B and in it, none with the same checksum; the first, black frame is the
+  same picture. Run W's 96 kept frames: 6 under the same number,
+  3 such screens, the same one picture.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -3680,13 +3911,22 @@ the harness was changed between the batches, so each says what it had.
   waits are volumes 43, 42 and 17 there. Round 345 runs the ways to 43 and
   42 (above): 6 entries in 3
   runs, 3 set backs, all in one run, 27, 29 and 248 s after the entry.
-- *Volume 17* (the harness): its box is on a walkway 1.4 above the landing
-  of volume 42, where enemies stand and fire down. The way up has not been
-  found: the search went no further than 3 from the landing's middle in
-  880 s (batch B), since it plans toward the box, east of the landing. The
-  kept frames show a stair rising west along each end wall of the landing;
-  the kept file has a way up the north one, worked out from those frames
-  and not walked yet.
+  Round 346 begins each way on in the box before it and does not stop to
+  fight between them: the best walk from volume 2 to 17's box took 43
+  s. Units still die there (above).
+- *Past volume 17* (the harness): 17 itself is passed since round 346,
+  by the stair at the landing's south end. Two doors past it are not in
+  the collision mesh, so no plan knows them: one across the way east, at
+  x 21.4 of the way file's frame, and one at the end of the west walkway,
+  at about (17.5, -53.4). The first was open to one unit at once, let others
+  through 6, 11 and 63 s after the wait had passed and held one until it
+  was dead; the unit stands before it among up to 12 enemies. Two runs
+  came through it into volume 41, one of them on into 40 (above). What
+  opens it is not known. The ways to 39, 18, 24, 19 and 20 are planned, not
+  walked to their ends.
+- *A run from a save before volume 45* (the harness): it has not seen
+  volume 15 pass, so the way on from there (`onward 15 45 40`) does not
+  begin; run U stood so for script 341's squad to its end (above).
 - *A squad's last enemy behind a wall* (the harness): after volume 15
   script 341 waits on a squad's count; in batches A and F two runs stood
   602 s on it. The walk to the nearest enemy made 182 pushes at one it
@@ -3696,7 +3936,8 @@ the harness was changed between the batches, so each says what it had.
   the door the squad is behind (`onward`): 3 stands ended 6 to 25 s after
   that walk began, 2 to 5 places in.
 - *The game's read of a prop that is none* (the game source, or the
-  port's memory): the crash of round 344's batch B, above.
+  port's memory): the crash of round 344's batch B, above. It came again
+  in round 346 (run P), at the same place and by the same callers.
 - *An end by the host's signal 11* (port/graphics' Vulkan backend, or
   the host's software graphics driver under it; not the start-up, not
   the harness): 2 runs of 18 in round 340 and 2 of 12 in round 341, none
@@ -3785,10 +4026,13 @@ volume 2, where the index goes back to 0 (2 runs, one with each C
 library; on the default difficulty one run came past volume 46). With
 the weapons changed and the ways past the change run (round 345) they
 pass volumes 43 and 42 in the room beyond, with both C libraries, and
-the doors there open. Left: the way up to volume 17, on the walkway above
-the landing (kept, not yet walked); the player's unit kept alive on the way to volume 16 and in
-that room (5 walks of 7 came through to 16 since the way is run; 3 set
-backs in 6 entries of that room); the search itself, which still does not find
+the doors there open. With the stair's places and each way on begun in
+the box before it (round 346) they pass volumes 17 and 41 with both C
+libraries, and 40 with one. Left: volumes 39 and 18, whose ways are planned
+and not walked to their ends, and the seven after them; the player's unit
+kept alive from volume 2 on and at the door past 17; the stand after
+volume 16 (a planned way hunts its squad since round 346, not yet to the
+squad's end); the search itself, which still does not find
 the stair from the platform;
 `--answer-revert` in a real revert; and the look tests' other branch
 should it come.

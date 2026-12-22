@@ -17,6 +17,8 @@ game file or another lane's file.
 | --- | --- |
 | `run.py` | the harness: builds the sampler, runs `port/play/run.py` with it, reads the run's files and writes `build/speed/NAME/table.md` (and `speed.json`) |
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
+| `host/places_test.c` | `test.py`'s: the corners' places against the assembly (round 257) |
+| `host/levels_test.c` | `test.py`'s: the bound on a triangle's levels against each pixel's (round 257) |
 | `test.py` | checks the harness with no game data |
 
 ## Running it
@@ -154,6 +156,12 @@ nothing is copied), or the run stops at the level's first game tick.
   printed: the draws whose combiners ran as machine code, the draws left
   to the C combiners (the code writer refuses a few kinds), the spans run
   both ways and how many came out different in any bit.
+- **The check of the pixels side by side** (round 256): in a run with
+  `HALO2_PORT_PIXEL_WIDE=check` (or `check4`), the last counts the
+  software raster stage printed: the bands drawn both by the spans whose
+  pixels go side by side and by the steps before them, how many came out
+  different in a byte, a pixel or a count, the pixels they wrote, and how
+  many differences were described.
 - **The spans' levels of detail at once** (round 244): in a run with
   `HALO2_PORT_PIXEL_PLAN=check`, the last counts the software pixel
   stage printed beside the check's: the spans whose levels of detail it
@@ -2060,3 +2068,216 @@ default, under every check, with the switches off, with the extension
 on), and a run of the whole game under the checks compared 4,331
 visibility counts and over a million samplers' levels with none
 different.
+
+## What it found (round 256 of lane 2)
+
+**A span's pixels side by side from end to end** (on; in
+graphics_pixel.c and graphics_raster.c, the parts headed "round 256").
+Until now a drawing thread took four pixels at once in two steps, the
+levels of detail and the combiners, and one at a time in all the others:
+the edges, the depth and stencil tests, the inputs, the texture reads,
+the blend and the store. Now every step from the row's columns to the
+stored words takes eight pixels at once on a processor with AVX2 and FMA,
+and four on any other x86 one. The code is written once: each of the two
+files includes itself twice at its end, for the two widths. What each
+piece did:
+
+- the band walk's rows, eight columns at a time, in a small triangle by
+  the edges' signs alone;
+- a texel as one 32-bit word whatever its format, compressed blocks
+  kept in a small tile of rows a stage, each block looked up once a
+  span; the clamp, the border and the wrap on a power of two in the
+  lanes;
+- the combiners written again for eight pixels, from the program's
+  values and not register by register: equal values once, values nothing
+  reads left out, and a clamp left out where the value's range shows it
+  does nothing;
+- a triangle's last pixels, too few for a span, wait for the next
+  triangle's of the same draw;
+- no level of detail for a stage whose texels are the same at any level,
+  and no logarithm for a span with no pixel past level 0;
+- the next triangle, and the depth and pixel rows it covers, fetched
+  before they are needed.
+
+**What it gave.** Map C's steady scene (697 draws a frame), the round's
+starting files and its last ones side by side, processor time a frame in
+the drawing threads: 644 ms and 280 ms, 56% less; on the device's thread
+42.5 and 24.1 ms. (Round 255 had 667 ms for the start's code on a
+quieter machine, so the figure hardly moves with the load.) The menus
+past the title screen take 27 to 52% less. By kind of work, in ms a
+frame of the drawing threads:
+
+| Work | Start | End |
+| --- | --- | --- |
+| the texture reads | 306 | 106 |
+| the band walk: rows, tests, inputs, blend, stores | 132 | 65 |
+| the combiners and the span around them | 77 | 16 |
+| the levels of detail | 63 | 26 |
+| looking for a band to draw, the queue, waiting | 21 | 23 |
+
+**Frames a second** could not be measured as last round did: the other
+lanes held the machine at four to seven times its processors for the
+whole round, and each run got about one processor. There the scene went
+from 1.45 to 2.66 frames a second over the same 297 seconds. With free
+processors the frame would wait for the device's thread, which now has
+24.1 ms of work a frame, a quarter of it bands it draws itself.
+
+**A trap in the frames a second of a loaded machine.** A run now and
+then starts itself again under another name (the device's memory needs a
+place the host sometimes gives to a library). On this machine processes
+of the game's usual name run at a lower priority than others, so such a
+run gets four to six times the processor time of the ones beside it, and
+its frames a second say nothing about the code. The sampled threads'
+name in the table shows it: compare frames a second only between runs
+whose threads have the same name, and processor time a frame otherwise.
+
+**The draws the passes' table refuses.** With HALO2_PORT_RASTER_PASSES=w
+(round 255; still off by default) a counting image kept which of the
+table's guards turned a draw weighed through 1/w away, each time such a
+draw met one it reads from. In map C's steady scene, once it has settled,
+the extension takes no draw at all: the 18,948 it took in that run came
+before, in the menus, the loading and the scene's first frames. Over the
+scene's last 461,774 queued draws (about 660 frames) it refused 24,753
+times for a flat triangle (one with the same w at its corners) inside a
+draw of more than 16 triangles, and 2,608 times for a q that is zero, of
+both signs or out of range. The guards on the corners' places, on w and
+on the size and spread of the coordinates refused nothing in the whole
+run. Before that it refused 9,845 times for the flat triangle, 7,853 for
+a stage in texture mode 2, 420 for a draw of more than 4,096 triangles,
+110 for a flat triangle's own guards and 6 for q. Round 255's runs show
+the same (their count of such draws stands still in the scene), so the
+frames lost there under load were not lost by draws the extension took.
+It can only be worth a new try once a flat triangle in a large draw is
+taken too: by its corners' rows, with the guard on slivers kept, since a
+flat triangle's coordinate comes from a plane.
+
+**Every frame the same.** `HALO2_PORT_PIXEL_WIDE=check` draws every band
+of such a draw both ways, by the steps before this round and by the new
+ones, and compares the bytes, the pixels and the counts; the table has
+its last counts. A run of the whole game under it, into the steady
+scene, drew 7,143,424 bands both ways (2.7 billion pixels) with none
+different, and the graphics test's programs 70,895 with none different.
+Random draws over every texture format, address mode, filter, blend and
+test gave the same hash with the start's files and the last ones in
+every way tried. The graphics test gave its 11 checksums by
+default, under the check, held at four pixels and with the delay below.
+The check compares only the counts a band
+makes: with one drawing thread a draw's counts are the device's own, to
+which the thread that hands the draws over adds meanwhile, and the
+check's first form reported those as differences.
+`HALO2_PORT_PIXEL_WIDE=0` is the loop before this round, `4` holds the
+width at four, and `check4` compares that one.
+
+**A delay for tests.** `HALO2_PORT_RASTER_DELAY=N` keeps every band of a
+queued draw back N microseconds, so that a frame or a result read
+without waiting for its draws is read before they are done and a test
+sees it. No byte changes with it: the graphics test and the random draws
+give the same checksums at 200 and 300 microseconds.
+
+## What it found (round 257 of lane 2)
+
+**The steady scene, alone on a quiet machine, start and end.** For the first
+time in two rounds the machine's load fell under 40 (23 to 37 on 32
+processors), so the scene ran alone, 300 seconds a run, 68 of them in
+the scene: 24.3 frames a second with the round's starting files and 28.2
+with its form at that point (without the kept programs, the old way's
+planes left out and the threads' own bands below). The two halves of a
+run differ by more than that (20 to 30 a second), as the
+other lanes' work came and went, so the pair says that the scene is at
+the edge of 30 and not that a sixth was won. The game holds itself to
+30 there: its thread spent 12 ms of each frame waiting for the refresh,
+and 15.9 working, where the start had 18.3.
+
+**What the round gave, both side by side on a full machine** (load about
+90 to 110, the same priority, 760 seconds). The menus' screens take 18
+to 58% less processor time a frame. The steady scene takes 270 ms in the
+drawing threads in place of 280, and 22 on the device's as before: its
+texture reads (110 ms) and band walk (67) did not change, setting its
+draws up went from 20 to 12, the levels of detail from 27 to 25. A
+second pair, one run after the other at a load of about 60, took 272 ms
+in place of 297, at 10.5 and 10.9 frames a second: the work fell, and at
+such a load the rate shows only what the other programs leave over.
+
+**What changed in the stages** (graphics_pixel.c and graphics_raster.c,
+the parts headed "round 257"; no pixel differs):
+
+- *The dot-product stages side by side.* The texture modes that turn a
+  texel into part of a vector (9, 11, 12 and 17) sent their whole draw
+  pixel by pixel through the texture stages. They now go eight at a
+  time, their levels of detail worked out after the texels they come
+  from. The menus' warp of the whole screen went from 371 to 78 ns a
+  pixel in the micro benchmark, and a reflection through two cube maps
+  from 623 to 186.
+- *32-bit textures in rows, eight texels at a time.* Eight texels next
+  to each other are one load and one permute; no gather instruction,
+  which took 10.6 ns against 5.9 for eight dependent reads here. Four
+  such textures in one draw: 55 to 43 ns a pixel.
+- *The screen drawn onto itself.* The game copies the whole screen onto
+  itself through its pixel program once a frame. A draw that reads its
+  own target went pixel by pixel in the old order; one that reads at
+  each pixel that pixel's own texel alone (whole-pixel corners, the
+  texture coordinate the window's place) needs no order, and its filter
+  weighs with zeros, so one texel is read in place of four: 68 to 13 ns
+  a pixel.
+- *Triangles that cover no pixel of a band.* The list of a draw's
+  corners now has, for a triangle whose box is at most 8 columns by 16
+  rows, the bands it has a pixel in and not those its box touches.
+- *Magnified triangles take level 0 once.* The level of detail took six
+  divisions a stage for eight pixels, and for a magnified texture gave 0
+  at each. A bound on the coordinates' changes over the triangle's box
+  on a band, with room for every step's rounding, now shows it once for
+  all of them (`port_pixel_plan_near`). `host/levels_test.c` holds
+  random cases at the very edge of the bound: 237 million pixels in a
+  million cases, none with a level; in 95 of 100 cases a tenth more
+  finds one, so little is given away.
+- *A program written once.* The combiners' machine code was written again
+  for every draw, 8 ms a frame of map C's steady scene for its 697
+  draws. The last 256 different programs are now kept with everything
+  they were made from (every mapping, constant and texture kind, compared
+  in full), and a draw with the same takes a copy. The code finds its
+  numbers from one register, so a copy needs one word put right.
+  Under `HALO2_PORT_PIXEL_WIDE=check` each copy is also written again and
+  the two compared ("graphics: pixel programs kept").
+- *A drawing thread keeps its first band.* It used to move on a band
+  after every pass, and so left the rows whose pixels and depth words
+  its processor still held: 303 and 292 ms a frame in the steady scene.
+
+**Every frame the same.** The graphics test gives its 11 checksums by
+default and under the checks (`HALO2_PORT_PIXEL_WIDE=check`, and
+`HALO2_PORT_RASTER_BAND=check` beside it).
+Random draws gave the start's bytes and counts in every way tried, 2.7
+million bands of them drawn both ways. Two of the random tests had not
+reached what they were for: the draws that read their own target had
+corners 0.00001 of a pixel off and were all refused, and no program ever
+came twice. A test of a new way needs a count of how often it is taken.
+A run of the whole game under the first alone, into the steady scene, drew
+20,185,088 bands both ways (8.1 billion pixels) with none different; one
+under the second compared 4.4 billion bands' bits and 2.2 billion depth
+and stencil tests, and 589,824 kept programs, with none different.
+
+**One check at a time.** Under `HALO2_PORT_RASTER_BAND=check` every band
+goes the old way, so `HALO2_PORT_PIXEL_WIDE=check` beside it draws none
+both ways and compares the kept programs alone, and nothing says so. Two
+of the round's checked runs had both switches on and had to be run
+again. The count is the proof: a run that checked the pixels prints
+"graphics: raster wide check: ... bands drawn both ways".
+
+**A change that cost more than it gave, and how it was seen.** The first
+form of the zero weights asked every span of every texture whether its
+weights were zero. The screen's copy gained, and the micro benchmark's
+meshes lost 7 to 13%, which the whole game showed as a dearer steady
+scene. Only 32-bit textures in rows ask now. A shape that a change is
+not for belongs in the benchmark as much as the one it is for.
+
+**Side by side needs the same priority.** The trap told above bit again:
+of three runs started together one kept the normal priority and got
+twice the processor time of the others. A run started at the lower
+priority (`nice -n 10`) cannot differ in that way, whatever name it goes
+by.
+
+**For lane 4: two calls.** `port_assemble_places` gives the three vertex
+numbers of each triangle a draw keeps after the cull, 12 bytes each in
+place of 348, and says no when a cut could touch the draw;
+`host/places_test.c` compares it with the assembly on random draws.
+`port_raster_queued_pixels` gives the pixels of the queue's finished
+draws that the device's count does not have yet, without a wait.

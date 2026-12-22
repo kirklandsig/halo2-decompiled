@@ -32,6 +32,7 @@ source.
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). The plans take the title's list of profiles as they find it: a new profile and its name on a new drive, the saved profile on a drive a run kept, so a run can start from another run's whole drives; `--profile kept` or `new` says which one a run is to have (round 264). The step reads the list from the copy's memory, its items, their profiles' names and the accounts they remember, and the focus, and moves the focus a checked tap at a time: `--profile-name NAME` takes a saved profile by its name on a drive with several (round 265). The list of accounts is read the same way and answered with a checked move ("Don't sign in", or the first account in the sign-in plans); a profile whose automatic sign-in ends in the network problems dialog is taken again after Cancel, since the game tries that sign-in once a run; and the summary reads each saved profile's remembered account from the game's profile files at the start and the end (round 266). The plans `system-link-host-game-end` and `system-link-join-game-end` take a system link game to its end: the host ends it from the pause screen (its list and the dialog that asks, read from the copy's memory and answered with checked moves), every copy shows the results, and the host's B there brings the lobby back; `--games N` plays N games one after another, `--review` opens the last game's results again from the lobby, `--pause-look` reads a joining copy's pause list, `--leave COPY` has a joining copy leave from the results, and `--quit COPY` has a copy quit the running game from its pause list (when it is the host, the copies that stay go on with the leader the session has then). The runner reads each copy's session owner state and the results' rows for the summary, and the profile step follows a list of profiles that scrolls (round 267). With `--fight` nobody opens a pause screen: each copy's player walks to the others and fights them on its gamepad (`menu_fight.py`) until the game ends by its own rules; `--quit host --games N` goes on after the host has quit with games the session's new leader starts from the lobby; and the runner reads from each copy's memory whether it leads its session (round 268). |
 | `menu_fight.py` | The player `menu_run.py --fight` steers (round 268). It reads the players, their places and vitality, the view, the scores and the map's collision mesh from the copy's memory, works out where a player can stand and the way to the nearest enemy, and writes the pad file's `steer` lines: the sticks to walk and turn, the trigger, a melee blow, a jump. It writes nothing to a copy's memory and holds nothing of any map. |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). The line `end` makes the program end itself the way the host's Ctrl+C ends it, for a copy the runner must not signal (round 263). The line `steer` sets the whole gamepad at once, both sticks and any buttons, from the game's next read for a number of its reads, and the next one takes its place at once: for a player in a map (round 268). The thread asks the runtime for its stack for a fault's report first of all (round 263). Host code; without the variable it does nothing. |
+| `online_windows_test.c` | What a real Windows PC does to this folder's host code and Wine does not show ("On Windows: the host side"): a program of its own, for Windows only. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. With `--native` the programs link the runtime's file with the fault calls too, and the native test is run twice more, each time with one of the headset's threads made to run its stack out: the run must write the runtime's line for it and then end by the fault (round 263). |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -1315,7 +1316,8 @@ clients, 20 s in the map and one game (`--speak FILE --speakers
   it checks the patched headset on the host layer's loader. The
   microphone sends only the words, and both words are heard through
   it. When the stand-in has nothing to record from or play on, the
-  headset is silent.
+  headset is silent (since round 301 of the runtime's lane it also looks
+  for a device every two seconds).
 
 ## The sound output and the headset on one library (round 255)
 
@@ -4341,22 +4343,60 @@ the game must see none of them:
   something is there.
 - A datagram longer than the room for it is an error there. Here it is
   cut off, as on a POSIX host.
-- A datagram socket fails its next read when a datagram it sent could not
-  be delivered. The host part turns that notice off for every datagram
-  socket, and passes over one that comes all the same.
+- A datagram socket fails its next read, or its next send, when a datagram
+  it sent could not be delivered, or was passed on by too many machines.
+  The host part turns both notices off for every datagram socket (the
+  second since round 301 of the runtime's lane). It passes over one that
+  comes at a read all the same, and makes a send again that got one in
+  place of its own answer.
+- A send with no room for the moment is a send that would wait, and the
+  network switched off (a cable, a sleep) or a host known to be down is no
+  route: Windows has numbers of its own for these.
+- A second program may bind a port another one has, and then gets a part
+  of its datagrams. So a port is asked for alone before it is bound, and
+  the second copy is told that the port is taken ("Ports that are taken",
+  round 249). A port the game asks to share is shared, and a system that
+  refuses the request binds the port as before.
 - A wait on no socket at all is an error there. Here it is a pause.
-- The interface list has no word for "running", so the first interface
-  that is up and is not the loopback one is taken. The broadcast address
+- The interface list has no word for "running", and a PC often has more
+  than one interface that is up: a virtual machine's network, a tunnel, a
+  cable with nothing at its other end. The one the system would send to a
+  far host from is taken (a datagram socket is given a far address, which
+  sends nothing, and asked for its own). When that is not in the list, the
+  first that did not give itself its address is taken, else the first. The
+  loopback one is never taken. The broadcast address
   it gives is all ones, so the host part works it out from the mask.
 
 The sound headset's wave devices are the default ones, opened for 8,000
 samples a second of 16 bits on one channel. Four blocks of 20 ms wait at
 the microphone and at most three at the earpiece, and the host part looks
-every 2 ms for a block that is done. `PORT_ONLINE_HEADSET_LIBRARY` names
+every 2 ms for a block that is done.
+
+The headset's devices can go away and come back (round 301 of the
+runtime's lane): one that is pulled out, hangs or was never there is asked
+for again every two seconds, and one line says so each time. Until one
+opens, the microphone gives a quiet room (too quiet to be sent as
+speech) and the earpiece drops what
+it is given, both at the pace of their blocks. Before, the thread ended
+and the headset stayed silent for the rest of the run. Blocks a device
+that hangs has not given back are left to it.
+
+`PORT_ONLINE_HEADSET_LIBRARY` names
 another library with the same 13 calls, which is how the test stands in
 for them. The headset needs both of the host layer's sets whole (the
 seven microphone calls and the six earpiece calls); with either set short
 it stays silent, as it does when the library is not there.
+
+`online_windows_test.c` checks what a real PC does here and Wine does not
+show (51 checks, run by `build_test.py --windows --wine`). Its stand-ins
+answer some of the socket library's calls as Windows's public description
+says it does: both notices at a read and a send, a full buffer, a network
+that is off, two programs on one port, the adapters of a PC with a virtual
+machine, no socket left. Six threads talk at once while every third call
+gets a notice. The headset's devices are pulled out, hang and come back,
+also with both of its threads running (`PORT_TEST_WAVE_GONE` in
+`online_native_test_server.c`). The host code as it was before fails 34 of
+the 51.
 
 `build_test.py --native` checks the name rule on every build: it lists
 what each host object refers to (`host-names.txt`) and fails if one of
