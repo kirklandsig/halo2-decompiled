@@ -491,8 +491,6 @@ void __stdcall function_b3e90(byte *results)
 
 s_upload_storage g_upload_storage;
 
-s_transaction_storage g_transaction_storage;
-
 byte g_546a88;
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);
 bool function_b6570(s_upload_ab *upload);
