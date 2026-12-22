@@ -30,6 +30,14 @@
        WATCH_SLOW=call:ms    vkQueueWaitIdle, vkWaitForFences or
                              vkCreateGraphicsPipelines takes that much longer
                              (round 375: a driver that stops the program)
+       WATCH_LOST=n[,n...]   the first device is lost at its n-th submission,
+                             the next one opened at its own n-th, and so on
+                             (round 376): from then on every call that can say
+                             so says it, until another device is opened
+                             (a WATCH_FAIL with the result -4 loses it at that
+                             call, where no submission says it first)
+       WATCH_GONE=k          after each loss no device can be opened k times
+       WATCH_CARDS_LOST=a,b  the devices there once one was lost (WATCH_CARDS)
    WATCH_LOG names the report, rewritten as it goes: a line for each kind of
    fault, REPORT, how many times and what it is, and a line of totals.
 
@@ -111,6 +119,14 @@ static void report(char const *format, ...)
 	write_log();
 }
 
+/* WATCH_LOST: the device open now is lost; the openings still to refuse */
+static int is_lost, gone;
+static void lose(void)
+{
+	if (!is_lost)
+		gone = getenv("WATCH_GONE") ? atoi(getenv("WATCH_GONE")) : 0;
+	is_lost = 1;
+}
 static int failing(char const *name, int *result)
 {
 	int i, hit = 0;
@@ -123,6 +139,8 @@ static int failing(char const *name, int *result)
 				*result = fails[i].result;
 				hits++;
 				hit = 1;
+				if (*result == VK_ERROR_DEVICE_LOST)
+					lose();
 			}
 		}
 	return hit;
@@ -143,6 +161,19 @@ static void slow(char const *name)
 		;
 }
 #define FAIL(name) do { int result_; if (failing(#name, &result_)) return result_; } while (0)
+/* the devices opened so far; the submissions of the one open now */
+static int devices_n;
+static long device_submits;
+static long lost_at(void)
+{
+	char const *v = getenv("WATCH_LOST");
+	int i;
+	for (i = 1; v && i < devices_n; i++)
+		if ((v = strchr(v, ',')) != NULL)
+			v++;
+	return v ? atol(v) : 0;
+}
+#define LOST() do { if (is_lost) { hits++; return VK_ERROR_DEVICE_LOST; } } while (0)
 
 __attribute__((constructor)) static void start(void)
 {
@@ -521,6 +552,12 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 	FAIL(vkCreateInstance);
 	if (no_loader)
 		return -9;
+	if (gone)
+	{
+		gone--;
+		hits++;
+		return -9;
+	}
 	return r_vkCreateInstance(i, a, o);
 }
 EXPORT void vkDestroyInstance(VkInstance i, const void *a)
@@ -537,7 +574,7 @@ static void read_cards(void)
 {
 	static struct { char const *name; uint32_t type; } const types[] = { { "other", 0 }, { "integrated", 1 }, { "discrete", 2 },
 		{ "virtual", 3 }, { "software", 4 } };
-	char const *v = getenv("WATCH_CARDS");
+	char const *v = getenv(devices_n && getenv("WATCH_CARDS_LOST") ? "WATCH_CARDS_LOST" : "WATCH_CARDS");
 	unsigned k;
 	card_count = 0;
 	while (v && *v && card_count < 8)
@@ -572,7 +609,7 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 	VkResult r;
 	uint32_t one = 1, k;
 	FAIL(vkEnumeratePhysicalDevices);
-	if (card_count < 0)
+	if (card_count < 0 || (!d && devices_n))
 		read_cards();
 	if (!card_count)
 		return r_vkEnumeratePhysicalDevices(i, n, d);
@@ -641,21 +678,36 @@ EXPORT void vkGetPhysicalDeviceFeatures(VkPhysicalDevice d, port_vk_physical_dev
 }
 EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, const void *a, VkDevice *d)
 {
+	VkResult r;
 	FAIL(vkCreateDevice);
-	return r_vkCreateDevice(REAL(p), i, a, d);
+	r = r_vkCreateDevice(REAL(p), i, a, d);
+	if (!r)
+	{
+		devices_n++;
+		device_submits = 0;
+		is_lost = 0;
+	}
+	return r;
 }
 EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 {
-	static char const *const checked[] = { "", "image", "view", "buffer", "memory", "framebuffer", "pass", "pipeline" };
 	int i, kind;
 	struct object *o;
 	unsigned long left[16] = { 0 };
 	for (i = 0; i < 65536; i++)
 		for (o = table[i]; o; o = o->next)
 			left[o->kind]++;
-	for (kind = 1; kind <= PIPELINE; kind++)
-		if (left[kind])
-			report("left when the device goes: %lu %ss", left[kind], checked[kind]);
+	/* (the sets go with their pool, the command buffers with theirs) */
+	for (kind = 1; kind <= SAMPLER; kind++)
+		if (left[kind] && kind != SET && kind != COMMANDS)
+			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
+	/* another device's may have the same names */
+	for (i = 0; i < 65536; i++)
+		while ((o = table[i]) != NULL)
+		{
+			o->used = 0;
+			drop(o->kind, o->handle);
+		}
 	write_log();
 	r_vkDestroyDevice(d, a);
 }
@@ -692,6 +744,18 @@ EXPORT VkResult vkDeviceWaitIdle(VkDevice d)
 	VkResult r;
 	FAIL(vkDeviceWaitIdle);
 	IN(vkDeviceWaitIdle);
+	if (is_lost)
+	{
+		/* what was held back is never drawn, what was given ends (the host's
+		   own device is not lost), and what was being recorded is over */
+		held_count = 0;
+		r_vkDeviceWaitIdle(d);
+		all_finished(recording);
+		recording++;
+		hits++;
+		OUT;
+		return VK_ERROR_DEVICE_LOST;
+	}
 	let_go();
 	r = r_vkDeviceWaitIdle(d);
 	all_finished(recording - 1);
@@ -703,6 +767,9 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	VkResult r = 0;
 	struct object *f;
 	FAIL(vkQueueSubmit);
+	if (++device_submits == lost_at())
+		lose();
+	LOST();
 	IN(vkQueueSubmit);
 	if (n != 1 || s->commandBufferCount != 1)
 		report("a submission of more than one command buffer (not followed)");
@@ -741,6 +808,7 @@ EXPORT VkResult vkQueueWaitIdle(VkQueue q)
 {
 	VkResult r;
 	FAIL(vkQueueWaitIdle);
+	LOST();
 	slow("vkQueueWaitIdle");
 	IN(vkQueueWaitIdle);
 	r = let_go();
@@ -785,6 +853,7 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 	VkResult r;
 	uint32_t i;
 	FAIL(vkWaitForFences);
+	LOST();
 	slow("vkWaitForFences");
 	pthread_mutex_lock(&lock);
 	let_go();
@@ -805,6 +874,7 @@ EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 	VkResult r;
 	struct object *o;
 	FAIL(vkGetFenceStatus);
+	LOST();
 	pthread_mutex_lock(&lock);
 	if (held_count && ++status_asked > 40)
 		let_go();
@@ -824,6 +894,9 @@ EXPORT void vkDestroyCommandPool(VkDevice d, VkCommandPool p, const void *a)
 {
 	if (recording > finished + 1)
 		report("the command pool destroyed while commands are out");
+	/* what was being recorded in it goes with it, and was never given */
+	all_finished(recording);
+	recording++;
 	r_vkDestroyCommandPool(d, p, a);
 }
 EXPORT VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo *i, VkCommandBuffer *c)
@@ -1647,11 +1720,16 @@ EXPORT void vkCmdPushConstants(VkCommandBuffer c, VkPipelineLayout l, VkFlags s,
 /* ---- descriptor sets ---- */
 EXPORT VkResult vkCreateSampler(VkDevice d, const VkSamplerCreateInfo *i, const void *a, VkSampler *s)
 {
+	VkResult r;
 	FAIL(vkCreateSampler);
-	return r_vkCreateSampler(d, i, a, s);
+	r = r_vkCreateSampler(d, i, a, s);
+	if (!r)
+		make(SAMPLER, *s);
+	return r;
 }
 EXPORT void vkDestroySampler(VkDevice d, VkSampler s, const void *a)
 {
+	drop(SAMPLER, s);
 	r_vkDestroySampler(d, s, a);
 }
 EXPORT VkResult vkCreateDescriptorPool(VkDevice d, const VkDescriptorPoolCreateInfo *i, const void *a,
@@ -1839,6 +1917,7 @@ EXPORT VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool q, uint32_t f, uin
 	VkDeviceSize stride, VkFlags flags)
 {
 	FAIL(vkGetQueryPoolResults);
+	LOST();
 	if (flags & 2)
 	{
 		pthread_mutex_lock(&lock);

@@ -527,7 +527,19 @@ frame left out still draws goes to the host device at its own present, and a
 target the game draws anew in every frame is no longer made in all of them:
 the stops of seconds in the campaign came from there. A fog factor that is
 no finite number draws alike on both paths. The tests: steps 45 and 55. The
-section on round 375, at the end.
+section on round 375, below.
+
+Since round 376 a graphics card that is lost while the game runs (its driver
+was updated or started again, the PC slept) no longer ends the backend: the
+software path draws until the card can be opened again, which is tried at
+the end of that frame and then every few seconds, and the log says what
+happened (`HALO2_PORT_VULKAN_AGAIN`: `0` the software path from then on, as
+before). After a time in which the program did not run at all, a PC that
+slept, the game is no longer given every vertical blank of that time at
+once. And the backend draws the game's water: texture mode 6, and textures
+of pairs of signed bytes, by the rule of lane 2's round 261, without which
+both paths read 0 there. The tests: steps 56 and 57. The section on round
+376, at the end.
 
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
@@ -1331,6 +1343,30 @@ is described in the section on round 354, below.
    what is given to the host device at their presents (25 checks). The
    frame's notes have two more lines (137): the blanks held back, and the
    frames left out whose draws went to the host device at their own present.
+56. (round 376) `watch_test.cpp` loses the host's graphics card while it
+   draws and must have it open again (the watch's `WATCH_LOST` says at which
+   submission): early, with counts of visibility tests out, late, twice,
+   with a driver that is not there for two tries, with another card in its
+   place, five times in a row (then it is given up), first heard of by a
+   call that makes an image or a pipeline or that begins or ends a command
+   buffer, with `HALO2_PORT_VULKAN_AGAIN=0`, and never. Every picture drawn
+   after the opening is the software path's, as many frames are held back
+   as cards were lost, and the watch finds nothing left over from the lost
+   card. A
+   further run is stopped by `test.py` for three seconds, as a PC that
+   sleeps stops it: at most 15 blanks may come at once. The water's test runs
+   under the watch too, beside the seven programs of step 54: 76 runs in
+   all.
+   The frame's notes have two more lines: the times the program did
+   not run, and the cards lost, opened again and tried in vain, with the
+   frames held back.
+57. (round 376) the game's water. `water_test.cpp` draws rectangles whose
+   pixel it works out from the rule itself, for each of the 16 ways the four
+   parts of a pair of bytes can be signed and on each of the stages 1 to 3,
+   then six frames of 48 random draws: on the headless device, on the
+   backend, and there with the check. The three make the same pictures. It
+   says so and ends where the software path does not know the mode (it is
+   lane 2's round 261).
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -1407,7 +1443,8 @@ run: no Windows host ran the image this round.)
 | `behind_test.cpp` | frames handed on, and one resource's memory waited for, while the drawing thread is behind (round 370): whole-frame blended quads on one drawing thread, the frame file's and the window's frames compared with the same scenes read through a lock, a lock and a busy test that must not wait and a lock that must (step 43) |
 | `outside_test.cpp` | the triangles left out because they lie outside the draw's rectangle (round 370): random triangles in and around a small viewport, drawn with the leaving out and with every triangle, the pictures and the depth buffers compared, on both paths and with the backend's check (step 44) |
 | `stipple_test.cpp` | the 32 by 32 stipple pattern's holes (round 373): random patterns on random draws, on both paths and with the backend's check (step 50) |
-| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55) |
+| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55); since round 376 the card lost and opened again, and the program stopped for seconds (step 56) |
+| `water_test.cpp` | the game's water (round 376): texture mode 6 and textures of pairs of signed bytes, on both paths and with the backend's check (step 57) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once; since round 364 the fourth frame (the frame file's) presented straight after its draws and read after the present, and the list from the streams reading every other kind of part into registers the game's program does not read (step 37) |
 | `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it; since round 352 the depth buffer's memory read as a 32-bit colour texture, and a texture written again between two draws of a frame; since round 353 a shadow map drawn again and read in two draws with no lock between, and a depth target's image parked for a colour target over its memory; since round 355 the count of the shapes with the early depth test at its end; since round 357 the wait before the texture written again (as the game waits), and the epoch's counts at its end; since round 360 frame 11, every format of the game's bitmaps (random texels, swizzled and linear, the blocks and the palette) through the point and the linear filter, and the count of the images of bytes at its end; since round 361 the subgroup's lanes printed beside the first lane; since round 362 a busy test on a texture, its memory written, and the two textures drawn again (step 35); since round 365 the counts of the descriptor sets made, taken again and the pools' resets, and of the state commands recorded and left out, at its end (step 38); since round 367 the counts of the record's planes at its end (step 40); since round 369 the queued copies' counts at its end (step 42) |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
@@ -1467,15 +1504,19 @@ addresses) through port/runtime's call for a block at two addresses
 (`port_host_map_twin`, since round 341; on Windows, where a view starts
 on a 64 KB boundary, the block starts 0x5000 lower and is that much
 longer). The device's start-up runs after the runtime's own (which holds
-the game's memory first). The host's address randomisation sometimes puts the C library
-or the loader inside the second range (a 32-bit process's libraries land
-anywhere from about 0xf0000000 up; one run in twenty here). The device
-then runs the program again once, at once and before anything is printed,
-with randomisation off for that run (the libraries then sit above
-0xf4000000); the process keeps its id, arguments and environment. Frame buffers, palettes and created textures come from there,
-so the game's conversions land on the same memory. The window holds the
-frame buffers (3 x 1.2 MB at 640 x 480), the palette and the render
-textures the start-up creates with room to spare.
+the game's memory first). The host's address randomisation sometimes puts
+the C library or the loader inside the second range (a 32-bit process's
+libraries land anywhere from about 0xf0000000 up; one start in ten), and on
+Windows a library or another program's part can sit there. The runtime then
+starts the program again, before anything is printed, until every fixed
+place is its own (since its round 309; port/runtime/README.md, "The fixed
+places"); on Linux the process keeps its id, arguments and environment.
+With an older runtime `graphics_memory.c` does it itself on Linux, once, as
+before: it goes by whether the runtime's `port_host_places_again` is there.
+Frame buffers, palettes and created textures come from there, so the game's
+conversions land on the same memory. The window holds the frame buffers
+(3 x 1.2 MB at 640 x 480), the palette and the render textures the start-up
+creates with room to spare.
 
 ## Formats and sizes
 
@@ -5896,11 +5937,10 @@ game writes are counted, not read.
   (`HALO2_PORT_FRAME_FILE`) when one is named. The backend draws into
   images of its own and presents nothing to a display itself.
 - The `0xf0000000` view needs the addresses 0xf3145000 to 0xf4000000 free
-  when the program starts. When randomisation took them, the program runs
-  again without it (above); when even that fails (a host that refuses to
-  turn randomisation off), the two read-backs that use the view
-  (function_13f10's screen shot, function_13d80) would fault. The test
-  reports it.
+  when the program starts. When something else took them, the runtime
+  starts the program again (above); when no start helps it says what sits
+  there, and the game's first call for its memory ends the program with
+  status 2.
 - The palette header call gets the palette's address with bit 31 cleared
   (function_015b70); a map's palettes above 2 GB in the host process would
   not be found again at `| 0x80000000`. The device itself never reads them.
@@ -8469,3 +8509,140 @@ the frame file, but no run changed the clock under it.
   fail without that wait (round 374). One pixel two steps apart in round
   374's run of map I was not traced.
 - No real card has run any of this.
+
+### A graphics card lost and opened again, a PC that slept, and the water's shader (round 376)
+
+**A lost card.** A driver that is updated or started again, a PC that
+slept, a card that hung or was pulled out: each makes the host's Vulkan
+calls answer that the device is lost, and nothing made on it can be used
+again. The backend then turned itself off, and the software path drew until
+the next start of the game, many times slower (lane 1's review, its round
+276). Now (`graphics_vulkan.c`, "a lost device"):
+
+- The call that hears of it says so on the standard error, with the card's
+  name and what failed. A failure that may only be a sign of it (a lock, a
+  buffer that cannot be made) asks the device first.
+- The software path draws the rest of that frame. The frame is not shown and
+  not written to the frame file: what the card had drawn of it is gone.
+- At the end of its present, where no call of the backend is under way,
+  everything made on the lost card goes and the card is opened again as at
+  the start. The next frame's draws fill the textures and targets from the
+  game's memory as they need them, and the shapes' list makes the pipelines
+  again (round 373).
+- Where the card is not there yet, it is asked for again after 1, 2, 4 and
+  8 seconds and then every 15, for as long as the game runs. For the first
+  ten seconds only the card that was lost is taken, so that one whose driver
+  is being replaced does not lose its place to a slower one.
+- A card lost five times, each within a minute of its opening, is given up:
+  something the port asks of it brings it down.
+  `HALO2_PORT_VULKAN_AGAIN=0` gives up at the first loss, as before.
+
+A player reads one of these:
+
+| Line | When |
+| --- | --- |
+| the graphics card was lost (NAME: WHAT). A driver that was updated or started again does that, or a PC that slept. | at once |
+| the processor draws until the card can be opened again | with it |
+| the graphics card is open again (NAME) after N s, at try K | when it is |
+| the graphics card cannot be opened yet (WHY): it is tried again every few seconds | once, at the first try in vain |
+| that was the 5th time, each within a minute: the processor draws from here on. A new start of the game tries the card again | when it is given up |
+
+What cannot be had back is what only the card held: a target the game drew
+once and reads ever after has in the memory what was there before that
+draw. The targets the game draws in every frame are whole at the next one.
+A visibility test whose count was still out keeps its last known count,
+where 0 would have put a light out for a moment.
+
+**A PC that slept.** The vertical blank's thread waits for each blank's own
+time and makes up for one it wakes late for, so that a busy computer loses
+none. After a night asleep it gave every blank of the night at once: lane
+1's review counted 191,004 in the first second, and the game's clock ran
+through them. Now a thread later than a quarter of a second
+(`PORT_STOP_NANOSECONDS`, the most a stop in the device's calls may give,
+round 375) goes on from now (`port_vblank_missed`, `graphics_device.c`).
+The blanks missed are neither given nor counted.
+
+**The water.** Its pixel stage has texture mode 6 on stages 1 to 3, fed by a
+texture of pairs of bytes on stage 0 (format code 40). The rule is lane 2's
+round 261 (`port_pixel_push`, `graphics_pixel.c`), and the backend's half
+follows it step for step: with (a, b) the blue and the green of what the
+feeding stage read, a stage reads its flat texture at
+
+    u / q + (M00 a + M10 b),   v / q + (M01 a + M11 b)
+
+with its level of detail that of its own coordinates, without the push. The
+four numbers go in the uniform buffer's vectors 42 to 45, which nothing
+used. The backend draws a draw when the game makes it, so it reads them from
+the device's states there. The parts of a pair are signed where the stage's
+colour sign says so. That makes 16 kinds of one format, so a texture's image
+is told from another's by its kind too: the same bytes may be read both
+ways. Such a texture's image holds four floats a texel. Until lane 2's round
+is in a tree, its software path does not know the mode, no draw comes with
+it, and this half lies still.
+
+Compared in the game, with the check on every drawn frame and lane 2's round
+laid over (a drawn frame every 8 seconds; "stage draws" are the texture
+stages in mode 6 that were drawn):
+
+| Map | Frames and depth buffers compared | Different | Stage draws | What was in view |
+| --- | --- | --- | --- | --- |
+| G | 70 and 70 | none | 103 | open water, rippled, with the sky in it |
+| J | 124 and 124 | none | 13 | the sea, in five drawn frames |
+| F | 284 and 282 | none | 17 | the mode's draws on the way; the level's own water was not reached |
+| I | 149 and 149 | none | 22 | no open water |
+
+At most 195 pixels of a run were one step apart in a byte, none two.
+
+**What the tests notice.** Each of these was taken out or put in once, to see
+the test fail:
+
+| Change | What says so |
+| --- | --- |
+| the frame a card was lost in is shown | twelve of the thirteen lost-card cases: the frames held back are too few |
+| the question to the device where something could not be made | the case "image": the card is never opened again |
+| the last known count of a visibility test | three cases: a count of 0 |
+| the ten seconds for the same card alone | the case "other": the wrong card is taken |
+| the state of the visibility tests' pools at the start | nine cases end in a crash |
+| the samplers, or the command buffers before what they name | the watch: something left over, or destroyed while in use |
+| the blanks missed in a sleep | the stopped run: 181 at once |
+| the pair's two parts, or two of the four numbers, exchanged | the water's test, part one |
+| q left out; stage 0 always the feeding stage | the water's test, part one |
+| a texture's kind left out of its key | the water's test, part one |
+
+Four of the resets at a new opening may be taken out one at a time and
+nothing changes, as another one does the same work: the textures' count, the
+state sent last, the pass left open and the memory's epoch.
+
+**A level's first drawn frame.** Asked: does making the pipelines of the
+shapes' file (round 373) before the frame take them out of the game's time,
+and does a real driver have the same work? Measured on the software host,
+each draw of the frame timed by itself, with the first use of each pipeline
+kept apart ("first uses") and beside it what the same draws take later:
+
+| Frame | Shapes' list | Host's own store of code | Load | Making pipelines | First uses | The same draws later |
+| --- | --- | --- | --- | --- | --- | --- |
+| a level's first, 39 first uses of 551 draws | none | none | 80 | 1.8 s | 20.6 s | 0.05 s |
+| the title's first, 26 of 322 | none | none | 95 | 1.3 s | 16.4 s | 0.17 s |
+| the title's, 22 of 456 | there | none | 60 | 0.0005 s | 8.3 s | 0.10 s |
+| the title's, 21 of 253 | there | empty, being filled | 50 | 0.0004 s | 5.0 s | 0.07 s |
+| the title's, 21 of 313 | there | filled | 66 | 0.0006 s | 0.5 s | 0.31 s |
+| the title's, 21 of 405 | none | filled | 70 | 1.1 s | 0.6 s | 0.22 s |
+
+- The list takes the making of the pipelines out of the frame, 45 to 50 ms
+  each. That is the part a real driver has: it makes a pipeline's code when
+  the pipeline is made. (That is how the interface is meant to be used, not
+  a measurement: no computer here has a card.) So with one, a level seen
+  before starts without that stop.
+- The software host puts its own code off to a pipeline's first draw, where
+  no list reaches it: 0.4 to 0.6 s a shape on a busy computer. It keeps that
+  code in a store on the disk, so each shape costs it once for each PC. A
+  run that hides the store, as many of this folder's measurements do, pays
+  it every time.
+- What no list of the last run can hold is a level never seen. Its pipelines
+  are made at their first draws. A list made once from all levels and sent
+  along with the port would cover those.
+
+**What is left.** A lost card on a real card and driver: here the stand-in
+loader of the tests loses it. The water in this tree by itself, once lane
+2's round 261 is in it. A list of all levels' shapes. The new start of
+`graphics_memory.c`, which can go once every tree has the runtime's.

@@ -416,8 +416,10 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	if (test->pending)
 	{
 		/* the backend went off with queries out: the software path's count
-		   is all there is */
-		test->pixels = test->software;
+		   is all there is; round 376: without one (the test's draw was the
+		   backend's alone) the slot's last known count, as for a frame left
+		   out, and not 0, which would put a light out for a moment */
+		test->pixels = test->software ? test->software : port_visibility_known[index / 3];
 		test->pending = 0;
 	}
 	if (test->serial)

@@ -2027,6 +2027,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			port_stop_counts_get(&stops);
 			PORT_NOTE(file, "frames in which the device's calls took longer than the vertical blanks the game is given "
 				"for them, the blanks held back\t%lu, %lu\n", stops.stops, stops.held);
+			/* round 376 */
+			PORT_NOTE(file, "times the program did not run (a PC that slept), whose vertical blanks were left out\t%lu\n",
+				stops.sleeps);
+		}
+		{
+			/* round 376: the host's device lost (graphics_vulkan.c) */
+			unsigned long losses[3];
+			port_vulkan_loss_counts(losses);
+			PORT_NOTE(file, "graphics devices lost while the program ran, opened again, tries that failed, frames not "
+				"shown for it\t%lu, %lu, %lu, %lu\n", losses[0], losses[1], losses[2], port_frames_kept_back());
 		}
 		/* round 375: what frames left out still draw (port_target_passed) */
 		PORT_NOTE(file, "frames left out whose draws went to the host device at their own present\t%lu\n",
@@ -2874,6 +2884,7 @@ static void port_window_frame(struct port_target const *target)
 	static unsigned char *pixels;
 	static size_t room;
 	static unsigned long shown;
+	static int queued[2];
 	unsigned long number = port_graphics.swaps + 1;
 	size_t bytes = (size_t)target->width * target->height * 4;
 	int window = port_window_wanted();
@@ -2897,7 +2908,6 @@ static void port_window_frame(struct port_target const *target)
 		static size_t rooms[2];
 		static unsigned long tickets[2], numbers[2];
 		static DWORD widths[2], heights[2], formats[2];
-		static int queued[2];
 		unsigned which = (unsigned)(number & 1), other = which ^ 1;
 		if (queued[other])
 		{
@@ -2940,6 +2950,10 @@ static void port_window_frame(struct port_target const *target)
 		shown = number;
 		return;
 	}
+	/* round 376: the backend is on, after a time without it perhaps (a lost
+	   device opened again, with every queued copy drawn): what the queue
+	   copied then is older than what the window has */
+	queued[0] = queued[1] = 0;
 	if (port_window_copied || !window)
 	{
 		unsigned char const *copy;
@@ -2972,6 +2986,22 @@ static void port_window_frame(struct port_target const *target)
 
 static void port_target_present_timed(void);
 
+/* round 376: the devices lost by the end of the last present, and the frames
+   not shown because one was lost in them */
+static unsigned long port_present_losses, port_present_kept_back;
+
+static unsigned long port_losses_now(void)
+{
+	unsigned long losses[3];
+	port_vulkan_loss_counts(losses);
+	return losses[0];
+}
+
+unsigned long port_frames_kept_back(void)
+{
+	return port_present_kept_back;
+}
+
 /* round 349: the present's time; the check's and the frame file's are
    parts of their own (round 350: the window's frame is in the frame
    file's part, the frame going out) */
@@ -2979,6 +3009,9 @@ void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);
 	port_target_present_timed();
+	/* round 376: a lost device is opened again here, between two frames */
+	port_vulkan_again();
+	port_present_losses = port_losses_now();
 	port_time_leave();
 }
 
@@ -3095,6 +3128,14 @@ static void port_target_present_timed(void)
 			port_vulkan_check_swizzled();
 			port_time_leave();
 		}
+	}
+	/* round 376: the device was lost in this frame, and what it had drawn of
+	   it went with it: the window and the frame file keep the frame before,
+	   and the next one is drawn whole, by the device or the software path */
+	if (port_losses_now() != port_present_losses)
+	{
+		port_present_kept_back++;
+		return;
 	}
 	port_time_enter(PORT_TIME_FILE);
 	port_frame_file(&target, file_due, port_window_copied);

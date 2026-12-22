@@ -571,6 +571,7 @@ struct port_stop_counts
 {
 	unsigned long stops; /* frames with blanks held back */
 	unsigned long held;  /* the blanks held back */
+	unsigned long sleeps; /* round 376: times the program did not run (port_vblank_missed) */
 };
 void port_stop_counts_get(struct port_stop_counts *out);
 /* round 365: the window's answer within a long frame (port/window's
@@ -1581,6 +1582,19 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
    many such presents had some */
 int port_vulkan_give(void);
 unsigned long port_vulkan_given_left_out(void);
+/* round 376: the host's graphics device lost while the program runs (its
+   driver was updated or started again, the PC slept, the card is gone).
+   port_vulkan_lost: 1 from the call that said so until the device is open
+   again or given up; the backend is off then and the software path draws.
+   port_vulkan_again: a present's end, by the game's thread: opens the device
+   again when it is time to try. port_vulkan_loss_counts: devices lost,
+   opened again, tries that failed */
+int port_vulkan_lost(void);
+void port_vulkan_again(void);
+void port_vulkan_loss_counts(unsigned long counts[3]);
+/* round 376: the frames neither the window nor the frame file got because a
+   device was lost in them (graphics_target.c) */
+unsigned long port_frames_kept_back(void);
 /* round 350: the window's next frame among those copied after frame
    `after`: the newest before frame `now` (this present's), its commands
    waited for if need be; else this present's own if its commands were

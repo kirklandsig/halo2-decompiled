@@ -49,7 +49,9 @@
    and its kept copy, so the frame compares what the two drew.
 
    When the loader, a device or any call fails, a note says so once and
-   the backend turns itself off: the headless device's own paths go on. */
+   the backend turns itself off: the headless device's own paths go on.
+   A device that is lost while the program runs is opened again (round 376;
+   the section "a lost device" at the end). */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -61,6 +63,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "graphics.h"
 #include "vulkan_api.h"
@@ -424,14 +427,26 @@ static size_t port_vk_vertex_limit(void)
 
 /* ---- failing ---- */
 
+/* round 376: the device was lost and is to be opened again
+   (port_vulkan_again); what failed last */
+static int port_vk_lost;
+static char const *port_vk_why;
+
 /* a call failed: say so once and go back to the headless paths (the
-   images stay as they are; nothing reads them again) */
+   images stay as they are; nothing reads them again). While the device is
+   lost, which was said, only what failed is kept, for port_vulkan_again */
 static int port_vulkan_fail(char const *what)
 {
-	fprintf(stderr, "graphics: Vulkan backend off, the headless device goes on: %s\n", what);
+	if (!port_vk_lost)
+		fprintf(stderr, "graphics: Vulkan backend off, the headless device goes on: %s\n", what);
+	port_vk_why = what;
 	port_vulkan_state = -1;
 	return 0;
 }
+
+/* round 376: the same for a call that says why it failed: a lost device is
+   opened again ("a lost device", below) */
+static int port_vk_broke(VkResult result, char const *what);
 
 /* round 374 (lane 1's review): the same where the host device still works
    and only something could not be made (no room for an image, for the
@@ -453,7 +468,8 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes);
 
 static int port_vulkan_load(void)
 {
-	port_vulkan_library = dlopen(PORT_VULKAN_LOADER, RTLD_NOW | RTLD_LOCAL);
+	if (!port_vulkan_library)
+		port_vulkan_library = dlopen(PORT_VULKAN_LOADER, RTLD_NOW | RTLD_LOCAL);
 	if (!port_vulkan_library)
 		return port_vulkan_fail("the host has no Vulkan loader (" PORT_VULKAN_LOADER ")");
 #define PORT_VULKAN_LOOKUP(name, result, arguments) \
@@ -885,8 +901,13 @@ static int port_vulkan_start(void)
 			return port_vulkan_fail("no render pass for the depth buffer");
 	}
 	/* registered after the host device exists, so it runs before the
-	   driver's own exit handlers */
-	atexit(port_vulkan_stop);
+	   driver's own exit handlers (once: a device opened again is ended by
+	   the same call) */
+	{
+		static int registered;
+		if (!registered)
+			registered = atexit(port_vulkan_stop) == 0;
+	}
 	return 1;
 }
 
@@ -1202,19 +1223,19 @@ static VkResult port_vk_wait_idle(void)
 static int port_vk_begin(void)
 {
 	VkCommandBufferBeginInfo info;
+	VkResult begun;
 	if (port_vk_recording)
 		return 1;
 	/* round 350: the buffer may still be running from a present two
 	   submissions back: it is waited for before it is recorded again */
 	if (port_vk_pending[port_vk_current])
 	{
+		VkResult waited;
 		port_time_enter(PORT_TIME_WAIT);
-		if (port_vk_wait_fence(port_vk_current) != VK_SUCCESS)
-		{
-			port_time_leave();
-			return port_vulkan_fail("the host device did not finish a frame's commands");
-		}
+		waited = port_vk_wait_fence(port_vk_current);
 		port_time_leave();
+		if (waited != VK_SUCCESS)
+			return port_vk_broke(waited, "the host device did not finish a frame's commands");
 		port_vk_pending[port_vk_current] = 0;
 		if (port_vk_finished < port_vk_numbers[port_vk_current])
 			port_vk_finished = port_vk_numbers[port_vk_current];
@@ -1230,8 +1251,9 @@ static int port_vk_begin(void)
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-	if (vkBeginCommandBuffer(port_vk_commands, &info) != VK_SUCCESS)
-		return port_vulkan_fail("a command buffer could not be begun");
+	begun = vkBeginCommandBuffer(port_vk_commands, &info);
+	if (begun != VK_SUCCESS)
+		return port_vk_broke(begun, "a command buffer could not be begun");
 	port_vk_state_forget();
 	port_vk_recording = 1;
 	return 1;
@@ -1602,6 +1624,7 @@ static void port_vk_host_reads(void)
 static int port_vk_flush(int why)
 {
 	VkSubmitInfo submit;
+	VkResult result;
 	uint64_t from;
 	int i;
 	if (!port_vk_recording && !port_vk_in_flight)
@@ -1620,26 +1643,29 @@ static int port_vk_flush(int why)
 		port_vk_queries_copy();
 		port_vk_host_reads();
 		port_vk_recording = 0;
-		if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
+		result = vkEndCommandBuffer(port_vk_commands);
+		if (result != VK_SUCCESS)
 		{
 			port_time_leave();
-			return port_vulkan_fail("a command buffer could not be ended");
+			return port_vk_broke(result, "a command buffer could not be ended");
 		}
 		memset(&submit, 0, sizeof(submit));
 		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 		submit.commandBufferCount = 1;
 		submit.pCommandBuffers = &port_vk_commands;
-		if (vkQueueSubmit(port_vk_queue, 1, &submit, VK_NULL_HANDLE) != VK_SUCCESS)
+		result = vkQueueSubmit(port_vk_queue, 1, &submit, VK_NULL_HANDLE);
+		if (result != VK_SUCCESS)
 		{
 			port_time_leave();
-			return port_vulkan_fail("the host device did not take the commands");
+			return port_vk_broke(result, "the host device did not take the commands");
 		}
 		port_vk_submitted++;
 	}
-	if (port_vk_wait_idle() != VK_SUCCESS)
+	result = port_vk_wait_idle();
+	if (result != VK_SUCCESS)
 	{
 		port_time_leave();
-		return port_vulkan_fail("the host device did not take the commands");
+		return port_vk_broke(result, "the host device did not finish the commands");
 	}
 	port_time_leave();
 	port_vk_drain_ns[why] += port_time_clock() - from;
@@ -1695,22 +1721,26 @@ static int port_vk_ring_turn(void)
 static int port_vk_give(int present)
 {
 	VkSubmitInfo submit;
+	VkResult result;
 	if (!port_vk_recording)
 		return 1;
 	port_vk_close_pass();
 	port_vk_queries_copy();
 	port_vk_host_reads();
 	port_vk_recording = 0;
-	if (vkEndCommandBuffer(port_vk_commands) != VK_SUCCESS)
-		return port_vulkan_fail("a command buffer could not be ended");
-	if (vkResetFences(port_vk_device, 1, &port_vk_fences[port_vk_current]) != VK_SUCCESS)
-		return port_vulkan_fail("a fence could not be reset");
+	result = vkEndCommandBuffer(port_vk_commands);
+	if (result != VK_SUCCESS)
+		return port_vk_broke(result, "a command buffer could not be ended");
+	result = vkResetFences(port_vk_device, 1, &port_vk_fences[port_vk_current]);
+	if (result != VK_SUCCESS)
+		return port_vk_broke(result, "a fence could not be reset");
 	memset(&submit, 0, sizeof(submit));
 	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit.commandBufferCount = 1;
 	submit.pCommandBuffers = &port_vk_commands;
-	if (vkQueueSubmit(port_vk_queue, 1, &submit, port_vk_fences[port_vk_current]) != VK_SUCCESS)
-		return port_vulkan_fail("the host device did not take the commands");
+	result = vkQueueSubmit(port_vk_queue, 1, &submit, port_vk_fences[port_vk_current]);
+	if (result != VK_SUCCESS)
+		return port_vk_broke(result, "the host device did not take the commands");
 	port_vk_pending[port_vk_current] = 1;
 	port_vk_numbers[port_vk_current] = ++port_vk_submitted;
 	port_vk_draws_given[port_vk_current] = port_vk_draws_given_last = port_vk_draw_now;
@@ -2566,6 +2596,11 @@ static int port_vk_go_off(char const *what)
 {
 	if (port_vulkan_state > 0)
 	{
+		/* round 376: a device that is lost may first be seen by something
+		   it does not make: asked, with a wait the copies need anyway */
+		VkResult result = vkDeviceWaitIdle(port_vk_device);
+		if (result == VK_ERROR_DEVICE_LOST)
+			return port_vk_broke(result, what);
 		port_vk_images_to_memory(0, 0xffffffffu, PORT_DOWNLOAD_RETIRED, 0, NULL);
 		port_vk_carry_access(0, 0xffffffffu);
 	}
@@ -3945,6 +3980,8 @@ struct port_vulkan_texture
 	DWORD const *palette;
 	DWORD format, width, height, pitch, size, face_bytes;
 	DWORD levels;                        /* the image's mip levels */
+	int kind;                            /* how its texels are read (round 376: one format has kinds of its own,
+	                                        some of a pair's parts signed) */
 	int cube, swizzled;
 	int volume;                          /* a volume (round 343): its slices as layers, depth of them at level 0 */
 	DWORD depth;
@@ -5518,6 +5555,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->bits = s->bits;
 	texture->palette = s->palette;
 	texture->format = s->format;
+	texture->kind = s->kind;
 	texture->width = s->width;
 	texture->height = s->height;
 	texture->pitch = s->pitch;
@@ -5878,7 +5916,7 @@ static inline int port_vk_texture_has_key(struct port_vulkan_texture const *entr
 	DWORD levels, DWORD texel_bytes)
 {
 	return entry->used && !entry->target && !entry->snapshot && entry->bits == s->bits && entry->palette == s->palette &&
-		entry->format == s->format &&
+		entry->format == s->format && entry->kind == s->kind &&
 		entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
 		entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
 		entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
@@ -6656,6 +6694,15 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		   343): 48 and 49, a part a stage */
 		u[4 * 48 + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
 		u[4 * 49 + k] = (float)s->address_w;
+		/* round 376: the four numbers of a stage of the water's (texture
+		   mode 6), 42 to 45, a vector a stage */
+		if (pixel->texture_modes[k] == 6)
+		{
+			memcpy(u + 4 * (42 + k), &D3D__TextureState[k][D3DTSS_BUMPENVMAT00], sizeof(float));
+			memcpy(u + 4 * (42 + k) + 1, &D3D__TextureState[k][D3DTSS_BUMPENVMAT01], sizeof(float));
+			memcpy(u + 4 * (42 + k) + 2, &D3D__TextureState[k][D3DTSS_BUMPENVMAT10], sizeof(float));
+			memcpy(u + 4 * (42 + k) + 3, &D3D__TextureState[k][D3DTSS_BUMPENVMAT11], sizeof(float));
+		}
 	}
 	/* the blend colour (19), for the shaders that blend themselves */
 	port_vk_word_color(pixel->blend_color, u + 4 * 19);
@@ -8061,7 +8108,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		DWORD mode = shape->modes[stage];
 		int no_border = 0;
 		if (!(shape->reads & (1u << stage)) ||
-			!(mode == 1 || mode == 2 || mode == 3 || mode == 9 || mode == 11 || mode == 12))
+			!(mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12))
 			continue;
 		/* a depth texture: the shaders compare it under modes 1 and 2
 		   alone (round 344); the software path reads it under the rest */
@@ -8646,12 +8693,12 @@ static int port_vk_wait_number(unsigned long number)
 	if (wait < 0)
 		return 0;   /* not given yet (still being recorded) */
 	port_time_enter(PORT_TIME_WAIT);
-	if (port_vk_wait_fence(wait) != VK_SUCCESS)
 	{
+		VkResult waited = port_vk_wait_fence(wait);
 		port_time_leave();
-		return 0;
+		if (waited != VK_SUCCESS)
+			return port_vk_broke(waited, "the host device did not finish a frame's commands");
 	}
-	port_time_leave();
 	port_vk_pending[wait] = 0;
 	if (port_vk_finished < port_vk_numbers[wait])
 		port_vk_finished = port_vk_numbers[wait];
@@ -9226,11 +9273,285 @@ void port_vulkan_carry_counts(unsigned long counts[7])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* ---- a lost device (round 376) ----
+
+   A driver that is updated or started again, a PC that slept, a card that
+   hung or was taken away: the host's calls then say that the device is lost,
+   and nothing made on it can be used again. Until this round the backend
+   turned itself off for good, and the software path drew until the next
+   start of the game (lane 1's review, its round 276: many times slower).
+
+   Now the call that hears of it says so in the log, and the software path
+   draws the draws that follow, as after any failure. At the end of that
+   frame's present, where no call of the backend is under way, everything
+   made on the lost device goes (port_vk_release) and the device is opened
+   again as at the start: the next frame is drawn by it, with every texture
+   and target filled from the game's memory when a draw first needs it, and
+   the pipelines made from the shapes' list (port_vk_shapes_begin). A driver
+   that is not there yet is asked for again after 1, 2, 4, 8 and then every
+   15 seconds, for as long as the game runs; for the first ten seconds only
+   the device that was lost is taken, so that a card whose driver is just
+   being replaced does not lose its place to a slower one.
+
+   What is lost: what only the device's images held. A target drawn in every
+   frame is whole again at the next one. One the game drew once and only
+   reads since then has in the memory what was there before that draw. The
+   frame in which the device was lost is not shown (graphics_target.c).
+
+   A device lost PORT_VK_LOSSES times, each within a minute of its opening,
+   is given up: something the port asks of it brings it down.
+   HALO2_PORT_VULKAN_AGAIN=0 gives up at the first loss, as before. */
+#define PORT_VK_LOSSES 5
+#define PORT_VK_LOSS_NEAR 60000          /* milliseconds */
+#define PORT_VK_SAME_DEVICE 10000
+static long long port_vk_lost_at, port_vk_again_at, port_vk_opened_at;
+static int port_vk_losses_near, port_vk_tries;
+static char port_vk_lost_name[sizeof(port_vulkan_name)];
+static unsigned long port_vk_loss_count[3];
+
+static long long port_vk_milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
+}
+
+static int port_vk_broke(VkResult result, char const *what)
+{
+	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
+	int asked = !(again && !strcmp(again, "0"));
+	if (result != VK_ERROR_DEVICE_LOST || port_vk_lost)
+		return port_vulkan_fail(what);
+	port_vulkan_state = -1;
+	port_vk_why = what;
+	port_vk_lost_at = port_vk_again_at = port_vk_milliseconds();
+	port_vk_losses_near = port_vk_loss_count[1] && port_vk_lost_at - port_vk_opened_at < PORT_VK_LOSS_NEAR ?
+		port_vk_losses_near + 1 : 1;
+	port_vk_loss_count[0]++;
+	port_vk_tries = 0;
+	memcpy(port_vk_lost_name, port_vulkan_name, sizeof(port_vk_lost_name));
+	fprintf(stderr, "graphics: the graphics card was lost (%s: %s). A driver that was updated or started again does "
+		"that, or a PC that slept.\n", port_vulkan_name, what);
+	if (asked && port_vk_losses_near < PORT_VK_LOSSES)
+	{
+		port_vk_lost = 1;
+		fprintf(stderr, "graphics: the processor draws until the card can be opened again\n");
+	}
+	else if (asked)
+		fprintf(stderr, "graphics: that was the %dth time, each within a minute: the processor draws from here on. A new "
+			"start of the game tries the card again\n", port_vk_losses_near);
+	else
+		fprintf(stderr, "graphics: the processor draws from here on (HALO2_PORT_VULKAN_AGAIN is 0)\n");
+	return 0;
+}
+
+/* everything made on the host device goes, once it has finished or is lost,
+   and what the backend knows of it is as it was before the start. What
+   stays: the settings read, the counts for the notes, the memory of the
+   program's own, the loader. (Every handle may be 0: a start that failed
+   half way ends here too.) */
+#define PORT_VK_GO(destroy, handle) \
+	do \
+	{ \
+		if (handle) \
+			destroy(port_vk_device, handle, NULL); \
+		handle = VK_NULL_HANDLE; \
+	} while (0)
+
+static void port_vk_release(void)
+{
+	int i;
+	if (port_vk_device)
+	{
+		/* the shapes' thread first: it makes pipelines with the passes and
+		   layouts below */
+		port_vk_shapes_stop();
+		vkDeviceWaitIdle(port_vk_device);
+		/* the command buffers first, with the commands of one that was not
+		   given to the device: they name what is destroyed below */
+		PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
+		memset(port_vk_command_buffers, 0, sizeof(port_vk_command_buffers));
+		port_vk_commands = NULL;
+		port_vk_current = 0;
+		/* nothing is out from here on: no commands, no count awaited (a
+		   visibility test whose count was still out keeps what it has:
+		   graphics_visibility.c), nothing carried */
+		port_vk_recording = 0;
+		port_vk_in_flight = 0;
+		memset(port_vk_pending, 0, sizeof(port_vk_pending));
+		memset(port_vk_part_due, 0, sizeof(port_vk_part_due));
+		port_vk_finished = port_vk_submitted;
+		port_vk_draws_given_last = port_vk_draw_now;
+		port_vk_query_done = port_vk_query_copied = port_vk_query_used;
+		port_vk_held.count = 0;
+		port_vk_open_pass = VK_NULL_HANDLE;
+		port_vk_open_framebuffer = VK_NULL_HANDLE;
+		port_vk_state_forget();
+		port_vk_carried.count = 0;
+		port_vk_carry_busy.count = 0;
+		port_vk_carry_all_busy = 0;
+		for (i = 0; i < port_vk_texture_top; i++)
+			port_vk_texture_destroy(&port_vk_textures[i]);
+		port_vk_texture_top = 0;
+		memset(port_vk_texture_hints, 0, sizeof(port_vk_texture_hints));
+		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
+			port_vk_image_destroy(&port_vulkan_images[i]);
+		/* the drawing's */
+		for (i = 0; i < 16; i++)
+			PORT_VK_GO(vkDestroyPipeline, port_vk_pipelines[i]);
+		PORT_VK_GO(vkDestroyPipelineLayout, port_vk_pipeline_layout);
+		PORT_VK_GO(vkDestroyShaderModule, port_vk_vertex_shader);
+		PORT_VK_GO(vkDestroyShaderModule, port_vk_fragment_shader);
+		PORT_VK_GO(vkDestroyBuffer, port_vk_vertex_buffer);
+		PORT_VK_GO(vkFreeMemory, port_vk_vertex_memory);
+		port_vk_vertex_floats = NULL;
+		port_vk_vertex_used = 0;
+		port_vk_drawing = 0;
+		/* the pixel stage's */
+		for (i = 0; i < port_vk_shader_count; i++)
+			PORT_VK_GO(vkDestroyShaderModule, port_vk_shaders[i].module);
+		free(port_vk_shaders);
+		port_vk_shaders = NULL;
+		port_vk_shader_count = 0;
+		for (i = 0; i < port_vk_pipeline_count; i++)
+			if (port_vk_pipeline_table[i].made)
+				PORT_VK_GO(vkDestroyPipeline, port_vk_pipeline_table[i].pipeline);
+		free(port_vk_pipeline_table);
+		port_vk_pipeline_table = NULL;
+		port_vk_pipeline_count = 0;
+		for (i = 0; i < port_vk_sampler_count; i++)
+			PORT_VK_GO(vkDestroySampler, port_vk_sampler_table[i].sampler);
+		port_vk_sampler_count = 0;
+		/* (round 365: the kept sets go with their pools) */
+		for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
+			PORT_VK_GO(vkDestroyDescriptorPool, port_vk_descriptor_pools[i]);
+		memset(port_vk_slot_sets, 0, sizeof(port_vk_slot_sets));
+		PORT_VK_GO(vkDestroyBuffer, port_vk_uniform_buffer);
+		PORT_VK_GO(vkFreeMemory, port_vk_uniform_memory);
+		port_vk_uniform_bytes = NULL;
+		port_vk_uniform_used = 0;
+		PORT_VK_GO(vkDestroyBuffer, port_vk_texture_staging);
+		PORT_VK_GO(vkFreeMemory, port_vk_texture_staging_memory);
+		port_vk_texture_staging_bytes = NULL;
+		port_vk_texture_staging_used = 0;
+		PORT_VK_GO(vkDestroyPipelineLayout, port_vk_pixel_layout);
+		PORT_VK_GO(vkDestroyDescriptorSetLayout, port_vk_pixel_set_layout);
+		PORT_VK_GO(vkDestroyShaderModule, port_vk_pixel_vertex);
+		port_vk_pixel_ready = 0;
+		port_vk_pixel_drawing = 0;
+		/* (what the host device reads is asked of the next one anew) */
+		memset(port_vk_bytes_refused, 0, sizeof(port_vk_bytes_refused));
+		port_vk_texture_bytes_mode = -1;
+		port_vk_texture_fours_mode = -1;
+		/* the visibility tests' */
+		PORT_VK_GO(vkDestroyQueryPool, port_vk_query_pool);
+		PORT_VK_GO(vkDestroyBuffer, port_vk_query_buffer);
+		PORT_VK_GO(vkFreeMemory, port_vk_query_memory);
+		port_vk_query_bytes = NULL;
+		port_vk_query_state = 0;
+		/* the depth buffer's words' */
+		PORT_VK_GO(vkDestroyPipeline, port_vk_dc_pipeline);
+		PORT_VK_GO(vkDestroyPipelineLayout, port_vk_dc_layout);
+		PORT_VK_GO(vkDestroyDescriptorPool, port_vk_dc_pool);
+		port_vk_dc_set = VK_NULL_HANDLE;
+		PORT_VK_GO(vkDestroyDescriptorSetLayout, port_vk_dc_set_layout);
+		PORT_VK_GO(vkDestroyShaderModule, port_vk_dc_module);
+		PORT_VK_GO(vkDestroyBuffer, port_vk_dc_buffer);
+		PORT_VK_GO(vkFreeMemory, port_vk_dc_memory);
+		port_vk_dc_size = 0;
+		port_vk_dc_state = 0;
+		/* the carried bytes' and the window's */
+		PORT_VK_GO(vkDestroyBuffer, port_vk_carry);
+		PORT_VK_GO(vkFreeMemory, port_vk_carry_memory);
+		port_vk_carry_bytes = NULL;
+		port_vk_carry_state = 0;
+		for (i = 0; i < PORT_VULKAN_WINDOW_COPIES; i++)
+		{
+			PORT_VK_GO(vkDestroyBuffer, port_vk_window_copies[i].buffer);
+			PORT_VK_GO(vkFreeMemory, port_vk_window_copies[i].memory);
+			memset(&port_vk_window_copies[i], 0, sizeof(port_vk_window_copies[i]));
+		}
+		/* the start's */
+		PORT_VK_GO(vkDestroyRenderPass, port_vk_render_pass);
+		PORT_VK_GO(vkDestroyRenderPass, port_vk_depth_pass);
+		PORT_VK_GO(vkDestroyRenderPass, port_vk_both_pass);
+		port_vk_depth_format = 0;
+		port_vk_depth_float = 0;
+		for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
+			PORT_VK_GO(vkDestroyFence, port_vk_fences[i]);
+		vkDestroyDevice(port_vk_device, NULL);
+		port_vk_device = NULL;
+		port_vk_queue = NULL;
+	}
+	if (port_vk_instance)
+		vkDestroyInstance(port_vk_instance, NULL);
+	port_vk_instance = NULL;
+	port_vk_physical = NULL;
+}
+
+int port_vulkan_lost(void)
+{
+	return port_vk_lost;
+}
+
+void port_vulkan_loss_counts(unsigned long counts[3])
+{
+	int i;
+	for (i = 0; i < 3; i++)
+		counts[i] = port_vk_loss_count[i];
+}
+
+void port_vulkan_again(void)
+{
+	long long now;
+	int opened;
+	/* (the game's thread alone writes both) */
+	if (!port_vk_lost || port_vk_milliseconds() < port_vk_again_at)
+		return;
+	/* (opening a device takes a while: the blanks of a stop) */
+	port_stop_begin();
+	/* what the software path was given meanwhile is in the memory before
+	   an image or a texture is made from it */
+	port_raster_wait(PORT_STEP_BACKEND);
+	pthread_mutex_lock(&port_vulkan_lock);
+	port_vk_tries++;
+	port_vk_release();
+	opened = port_vulkan_start();
+	now = port_vk_milliseconds();
+	if (opened && strcmp(port_vulkan_name, port_vk_lost_name) && now - port_vk_lost_at < PORT_VK_SAME_DEVICE)
+	{
+		opened = 0;
+		port_vk_why = "only another graphics device is there";
+	}
+	if (opened)
+	{
+		port_vk_lost = 0;
+		port_vk_opened_at = now;
+		port_vk_loss_count[1]++;
+		/* no texture of before is known any more, and none kept of the
+		   memory (graphics.h's port_memory_changes) */
+		port_memory_changes();
+		port_vulkan_state = 1;
+		fprintf(stderr, "graphics: the graphics card is open again (%s) after %.1f s, at try %d\n", port_vulkan_name,
+			(double)(now - port_vk_lost_at) / 1000.0, port_vk_tries);
+	}
+	else
+	{
+		port_vk_release();
+		port_vk_loss_count[2]++;
+		port_vk_again_at = now + (port_vk_tries < 5 ? 1000LL << (port_vk_tries - 1) : 15000);
+		if (port_vk_tries == 1)
+			fprintf(stderr, "graphics: the graphics card cannot be opened yet (%s): it is tried again every few "
+				"seconds\n", port_vk_why);
+	}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	port_stop_end();
+}
+
 /* when the program ends: the host device finishes and goes, unless
    another thread is inside the backend at that moment */
 static void port_vulkan_stop(void)
 {
-	int i;
 	if (pthread_mutex_trylock(&port_vulkan_lock) != 0)
 		return;
 	/* the backend went off with commands given: the driver is done with them
@@ -9240,115 +9561,7 @@ static void port_vulkan_stop(void)
 	if (port_vulkan_state > 0)
 	{
 		port_vk_flush(PORT_DRAIN_END);
-		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
-			port_vk_image_destroy(&port_vulkan_images[i]);
-		vkDeviceWaitIdle(port_vk_device);
-		for (i = 0; i < 16; i++)
-			if (port_vk_pipelines[i])
-				vkDestroyPipeline(port_vk_device, port_vk_pipelines[i], NULL);
-		if (port_vk_pipeline_layout)
-			vkDestroyPipelineLayout(port_vk_device, port_vk_pipeline_layout, NULL);
-		port_vk_shapes_stop();
-		for (i = 0; i < port_vk_shader_count; i++)
-		{
-			if (port_vk_shaders[i].module)
-				vkDestroyShaderModule(port_vk_device, port_vk_shaders[i].module, NULL);
-		}
-		for (i = 0; i < port_vk_texture_top; i++)
-			port_vk_texture_destroy(&port_vk_textures[i]);
-		for (i = 0; i < port_vk_sampler_count; i++)
-			vkDestroySampler(port_vk_device, port_vk_sampler_table[i].sampler, NULL);
-		port_vk_sampler_count = 0;
-		for (i = 0; i < port_vk_pipeline_count; i++)
-			if (port_vk_pipeline_table[i].made)
-				vkDestroyPipeline(port_vk_device, port_vk_pipeline_table[i].pipeline, NULL);
-		free(port_vk_pipeline_table);
-		port_vk_pipeline_table = NULL;
-		port_vk_pipeline_count = 0;
-		for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
-		{
-			if (port_vk_descriptor_pools[i])
-				vkDestroyDescriptorPool(port_vk_device, port_vk_descriptor_pools[i], NULL);
-			port_vk_descriptor_pools[i] = VK_NULL_HANDLE;
-		}
-		/* round 365: the kept sets went with their pools */
-		memset(port_vk_slot_sets, 0, sizeof(port_vk_slot_sets));
-		if (port_vk_uniform_buffer)
-			vkDestroyBuffer(port_vk_device, port_vk_uniform_buffer, NULL);
-		if (port_vk_uniform_memory)
-			vkFreeMemory(port_vk_device, port_vk_uniform_memory, NULL);
-		if (port_vk_texture_staging)
-			vkDestroyBuffer(port_vk_device, port_vk_texture_staging, NULL);
-		if (port_vk_texture_staging_memory)
-			vkFreeMemory(port_vk_device, port_vk_texture_staging_memory, NULL);
-		if (port_vk_both_pass)
-			vkDestroyRenderPass(port_vk_device, port_vk_both_pass, NULL);
-		if (port_vk_query_state > 0)
-			vkDestroyQueryPool(port_vk_device, port_vk_query_pool, NULL);
-		if (port_vk_query_buffer)
-			vkDestroyBuffer(port_vk_device, port_vk_query_buffer, NULL);
-		if (port_vk_query_memory)
-			vkFreeMemory(port_vk_device, port_vk_query_memory, NULL);
-		port_vk_query_buffer = VK_NULL_HANDLE;
-		port_vk_query_memory = VK_NULL_HANDLE;
-		port_vk_query_bytes = NULL;
-		port_vk_query_state = 0;
-		free(port_vk_shaders);
-		port_vk_shaders = NULL;
-		port_vk_shader_count = 0;
-		if (port_vk_pixel_layout)
-			vkDestroyPipelineLayout(port_vk_device, port_vk_pixel_layout, NULL);
-		if (port_vk_pixel_set_layout)
-			vkDestroyDescriptorSetLayout(port_vk_device, port_vk_pixel_set_layout, NULL);
-		if (port_vk_pixel_vertex)
-			vkDestroyShaderModule(port_vk_device, port_vk_pixel_vertex, NULL);
-		if (port_vk_vertex_shader)
-			vkDestroyShaderModule(port_vk_device, port_vk_vertex_shader, NULL);
-		if (port_vk_fragment_shader)
-			vkDestroyShaderModule(port_vk_device, port_vk_fragment_shader, NULL);
-		if (port_vk_vertex_buffer)
-			vkDestroyBuffer(port_vk_device, port_vk_vertex_buffer, NULL);
-		if (port_vk_vertex_memory)
-			vkFreeMemory(port_vk_device, port_vk_vertex_memory, NULL);
-		vkDestroyRenderPass(port_vk_device, port_vk_render_pass, NULL);
-		if (port_vk_depth_pass)
-			vkDestroyRenderPass(port_vk_device, port_vk_depth_pass, NULL);
-		for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
-			if (port_vk_fences[i])
-				vkDestroyFence(port_vk_device, port_vk_fences[i], NULL);
-		if (port_vk_dc_pipeline)
-			vkDestroyPipeline(port_vk_device, port_vk_dc_pipeline, NULL);
-		if (port_vk_dc_layout)
-			vkDestroyPipelineLayout(port_vk_device, port_vk_dc_layout, NULL);
-		if (port_vk_dc_pool)
-			vkDestroyDescriptorPool(port_vk_device, port_vk_dc_pool, NULL);
-		if (port_vk_dc_set_layout)
-			vkDestroyDescriptorSetLayout(port_vk_device, port_vk_dc_set_layout, NULL);
-		if (port_vk_dc_module)
-			vkDestroyShaderModule(port_vk_device, port_vk_dc_module, NULL);
-		if (port_vk_dc_buffer)
-			vkDestroyBuffer(port_vk_device, port_vk_dc_buffer, NULL);
-		if (port_vk_dc_memory)
-			vkFreeMemory(port_vk_device, port_vk_dc_memory, NULL);
-		if (port_vk_carry)
-			vkDestroyBuffer(port_vk_device, port_vk_carry, NULL);
-		if (port_vk_carry_memory)
-			vkFreeMemory(port_vk_device, port_vk_carry_memory, NULL);
-		port_vk_carry = VK_NULL_HANDLE;
-		port_vk_carry_memory = VK_NULL_HANDLE;
-		port_vk_carry_state = 0;
-		port_vk_carried.count = 0;
-		for (i = 0; i < PORT_VULKAN_WINDOW_COPIES; i++)
-		{
-			if (port_vk_window_copies[i].buffer)
-				vkDestroyBuffer(port_vk_device, port_vk_window_copies[i].buffer, NULL);
-			if (port_vk_window_copies[i].memory)
-				vkFreeMemory(port_vk_device, port_vk_window_copies[i].memory, NULL);
-			memset(&port_vk_window_copies[i], 0, sizeof(port_vk_window_copies[i]));
-		}
-		vkDestroyCommandPool(port_vk_device, port_vk_pool, NULL);
-		vkDestroyDevice(port_vk_device, NULL);
-		vkDestroyInstance(port_vk_instance, NULL);
+		port_vk_release();
 		port_vulkan_state = -1;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);

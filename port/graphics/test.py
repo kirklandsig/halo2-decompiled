@@ -44,7 +44,11 @@ off, showed no frame and loaded nothing; two more runs of each (headless
 and Vulkan) turn the window on, on the window library's dummy video
 driver with no display in the environment, so nothing reaches a screen,
 and check it showed every presented frame and that the frame file is
-still the same bytes. And it runs two screens: every name the device defines for the game is
+still the same bytes. water_test.cpp draws the game's water (round 376)
+on both paths and with the check. watch_test.cpp runs the backend through
+a stand-in for the host's Vulkan loader that watches it and can lose the
+graphics card under it, and one of its runs is stopped for some seconds
+from here, as a PC that sleeps stops it. And it runs two screens: every name the device defines for the game is
 one the game's source uses, and each one's symbol is the one a game object
 compiled with the platform headers references (name, calling convention,
 argument bytes). Output goes to build/port/graphics/ (objects, the
@@ -58,8 +62,10 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GRAPHICS = ROOT / "port" / "graphics"
@@ -133,6 +139,15 @@ STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
 STIPPLE_CHECKS = {"headless": 5, "vulkan": 6, "vulkan-check": 5}   # a draw with no pixel stage: the backend's run alone
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
+# round 376: the game's water (water_test.cpp): texture mode 6 and the
+# textures of pairs of bytes, on the headless device, on the backend and
+# there with its check; every path makes the same pictures. A software path
+# that does not read the mode (lane 2's part) is reported and no failure
+WATER_TEST = "water_test.cpp"
+WATER_MODES = ("headless", "vulkan", "vulkan-check")
+WATER_CHECKS = 3
+WATER_FRAMES = 7        # the rule's and the six random ones
+
 # round 373: the list of shapes kept from run to run (graphics_shapes.c),
 # one more host C test: its file whole, cut off, damaged and of another
 # kind, and random runs against a model
@@ -173,10 +188,29 @@ WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in M
 # round 375: the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
 WATCH_STOPS = (("lock", "vkQueueWaitIdle:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
+# round 376: devices lost and opened again (the again part): its words (how many are lost, opened again, whether the
+# backend is on at the end, a rest a frame while there is none) and the watch's settings; the lines the log must have
+WATCH_AGAIN = (
+    ("none", "0 0 1", {}, ()),
+    ("early", "1 1 1", {"WATCH_LOST": "3"}, ("the graphics card was lost", "the graphics card is open again")),
+    ("read", "1 1 1", {"WATCH_LOST": "9", "WATCH_LAZY": "1"}, ("the graphics card is open again",)),
+    ("late", "1 1 1", {"WATCH_LOST": "24", "WATCH_KINDS": "1"}, ("the graphics card is open again",)),
+    ("twice", "2 2 1", {"WATCH_LOST": "7,12", "WATCH_LAZY": "1"}, ("the graphics card is open again",)),
+    ("gone", "1 1 1 200", {"WATCH_LOST": "9", "WATCH_GONE": "2"}, ("cannot be opened yet", "at try 3")),
+    ("other", "1 1 1 700", {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
+     ("cannot be opened yet (only another graphics device is there)", "open again (watch integrated)")),
+    ("five", "5 4 0", {"WATCH_LOST": "6,6,6,6,6"}, ("that was the 5th time",)),
+    # first said by a call that makes something, not by a submission
+    ("image", "1 1 1", {"WATCH_FAIL": "vkCreateImage:1:1:-4"}, ("the graphics card is open again",)),
+    ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("the graphics card is open again",)),
+    ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("the graphics card is open again",)),
+    ("ended", "1 1 1", {"WATCH_FAIL": "vkEndCommandBuffer:5:1:-4"}, ("the graphics card is open again",)),
+    ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
+WATCH_STOPPED = 3.0              # the seconds the slept part's program is stopped for
 WATCH_AT_ONCE = 4
 # other tests' programs, run under the watch too (their own checks pass and it reports nothing)
 WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_test.cpp", "stipple_test.cpp", "frames_test.cpp",
-                  "outside_test.cpp")
+                  "outside_test.cpp", "water_test.cpp")
 # the backend with room for 256 textures (1,024 without it), for the checks of
 # what happens once the room is full
 ROOM_256 = {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}
@@ -2270,6 +2304,61 @@ def run_stipple_test(objs, log, report):
     return status
 
 
+def run_water_test(objs, log, report):
+    """water_test.cpp in each of WATER_MODES, at the same time; returns 0 when its checks pass, the three make the same
+    pictures and no frame of the run with the check differed"""
+    status, pictures = 0, {}
+    exe = build_test(WATER_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % WATER_TEST)
+        return 1
+
+    def one(mode):
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if mode != "headless":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        if mode == "vulkan-check":
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        return run_built(exe, log, env=env, tag=mode)
+    with concurrent.futures.ThreadPoolExecutor(len(WATER_MODES)) as pool:
+        results = list(pool.map(one, WATER_MODES))
+    for mode, result in zip(WATER_MODES, results):
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if mode != "headless" and not backend.startswith("vulkan"):
+            report.append("the water (%s, %s): NOT RUN: no Vulkan here" % (WATER_TEST, mode))
+            continue
+        if any(line.startswith("water: this path does not read") for line in lines):
+            # (the software path says which modes are known, to the backend too)
+            fine = result["status"] == 0 and result["done"] and (mode == "headless" or "unknown" in pictures)
+            pictures["unknown"] = None
+            report.append("the water (%s, %s): %s" % (WATER_TEST, mode, "NOT YET: the software path does not read texture "
+                                                      "mode 6 (graphics_pixel.c)" if fine else "not drawn"))
+            status |= not fine
+            continue
+        checks = result["calls"].get("water", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        pictures[mode] = [line.split()[2] for line in lines if re.match(r"water \d+ [0-9a-f]{8}$", line)]
+        compared = next(([int(n) for n in re.findall(r"\d+", line)][:2] for line in lines
+                         if line.startswith("frames checked ")), [0, 0])
+        held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
+        same = len(set(pictures[mode])) == WATER_FRAMES - 1 and pictures[mode] == pictures.get("headless")
+        report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s%s" % (
+            WATER_TEST, mode, good, len(checks) - good, len(pictures[mode]), "" if mode == "headless" else
+            ", the headless device's" if same else ", NOT the headless device's",
+            "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL water: %s" % what)
+        if not (good == len(checks) == WATER_CHECKS and held and same and result["status"] == 0 and result["done"]):
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (WATER_TEST, result["status"]))
+    return status
+
+
 def run_watch_test(objs, log, report):
     """round 374: watch_test.cpp, a run for each fault lane 1's review found in the backend, through the stand-in for
     the host's Vulkan loader; returns 0 when every one of them stays mended"""
@@ -2314,8 +2403,21 @@ def run_watch_test(objs, log, report):
                 env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
         try:
             command = [programs[words[0]]] if words[0] in programs else [late_exe if words[0] == "hours" else exe] + words
-            p = subprocess.run([str(w) for w in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
-                               timeout=300, env=env)
+            if words[0] == "slept":
+                # round 376: stopped once it says it is ready, for some seconds
+                with subprocess.Popen([str(w) for w in command], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=env) as p:
+                    first = []
+                    for line in p.stdout:
+                        first.append(line)
+                        if line.startswith("ready"):
+                            time.sleep(0.3)
+                            p.send_signal(signal.SIGSTOP)
+                            time.sleep(WATCH_STOPPED)
+                            p.send_signal(signal.SIGCONT)
+                p = subprocess.CompletedProcess(command, p.returncode, "".join(first), "")
+            else:
+                p = subprocess.run([str(w) for w in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                                   timeout=300, env=env)
             output, status = p.stdout + "".join("stderr: " + line + "\n" for line in p.stderr.splitlines()), p.returncode
         except subprocess.TimeoutExpired as e:
             output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -2343,6 +2445,8 @@ def run_watch_test(objs, log, report):
     jobs += [("card-%d" % i, ["card"], {"WATCH_CARDS": cards}) for i, (cards, _) in enumerate(WATCH_CARDS)]
     jobs += [("lost-%d" % n, ["lost"], {"WATCH_LAZY": "1", "WATCH_FAIL": "vkQueueSubmit:%d:100000:-4" % n})
              for n in WATCH_LOST]
+    jobs += [("again-headless", ["again"], None), ("slept", ["slept"], None)]
+    jobs += [("again-%s" % name, ["again"] + words.split(), dict(watch)) for name, words, watch, _ in WATCH_AGAIN]
     for seed, count in WATCH_WORK:
         jobs += [("work-%d-headless" % seed, ["work", seed, count], None), ("work-%d" % seed, ["work", seed, count], {}),
                  ("work-%d-kinds" % seed, ["work", seed, count], {"WATCH_KINDS": "1", "WATCH_LAZY": "1"})]
@@ -2397,6 +2501,9 @@ def run_watch_test(objs, log, report):
     refused = 0
     for n in WATCH_LOST:
         check(got["lost-%d" % n]["failed"] > 0, "lost-%d: no call failed" % n)
+    for name, _, _, said in WATCH_AGAIN:
+        for line in said:
+            check(any(line in l for l in got["again-%s" % name]["lines"]), "again-%s: the log does not say: %s" % (name, line))
     for name, result in got.items():
         if not name.startswith("work-") or name.endswith("headless"):
             continue
@@ -2906,6 +3013,8 @@ def main():
     if run_behind_test(objs, log, report):
         status = 1
     if run_stipple_test(objs, log, report):
+        status = 1
+    if run_water_test(objs, log, report):
         status = 1
     if run_shapes_test(objs, log, report):
         status = 1

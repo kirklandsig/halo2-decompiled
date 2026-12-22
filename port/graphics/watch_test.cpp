@@ -27,6 +27,12 @@
              the backend goes on (fault 9: WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (fault 10: WATCH_FAIL)
+     again   the same with a device that can be opened again (round 376):
+             frames with a texture, a target drawn anew and read, the depth
+             buffer and a visibility test, every one but those a device was
+             lost in read back right, on whichever path (WATCH_LOST)
+     slept   says when it is ready to be stopped from outside; the blanks
+             given in the second after it is let go on (round 376)
      stop    the vertical blanks the game is given while a call of the
              device takes long (round 375): its own marks around a wait, and
              a lock, a draw and a present on a host device whose waits or
@@ -124,6 +130,7 @@ static DWORD next(void)
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl atoi(const char *text);
+extern "C" int __cdecl fflush(void *file);
 static D3DSurface *back, *depth;
 static void *g_device;
 static DWORD g_pixels[WIDTH * HEIGHT];
@@ -668,6 +675,136 @@ static void lost_part(void)
 	}
 }
 
+/* a visibility test begun, as function_20bb0 does it (method 0x17c8, 0x17cc) */
+static void begin_count(void)
+{
+	DWORD **device = (DWORD **)g_device;
+	DWORD volatile *push = device[0];
+	if (push >= device[1])
+		push = D3D::MakeRequestedSpace(D3D::CDevice::m_PushSegmentSize >> 1, D3D::CDevice::m_PushSegmentSize);
+	push[0] = 0x817c8;
+	push[1] = 1;
+	push[2] = 1;
+	device[0] = (DWORD *)(push + 3);
+}
+
+/* ---- again ---- */
+
+/* a rectangle at (x, y), 40 x 40, a texture's texels across it (u, v: how
+   many) or, with none, the vertex colour; at a depth */
+static void again_draw(D3DTexture *t, float u, float v, DWORD color, float x, float y, float z)
+{
+	float const xs[4] = { x, x + 40, x + 40, x }, ys[4] = { y, y, y + 40, y + 40 };
+	D3DDevice_SetTexture(0, t);
+	if (t)
+		stage_states(1, 3);
+	one_register(t ? 1 : 0, t ? 8 : 4);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		if (t)
+			D3DDevice_SetVertexData4f(2, i == 1 || i == 2 ? u : 0.0f, i >= 2 ? v : 0.0f, 0.0f, 1.0f);
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, z, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+static DWORD again_pixel(int x, int y)
+{
+	return g_pixels[y * WIDTH + x] & 0xffffff;
+}
+
+/* LOSSES devices are lost on the way; the backend is on (ON) or off at the
+   end, opened again OPENED times */
+static void again_part(int losses, int opened, int on, int rest)
+{
+	enum { FRAMES = 40 };
+	static D3DTexture still, small_read;
+	static D3DSurface small;
+	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
+	DWORD base = port_video_physical(block);
+	unsigned long counts[3], last = 0;
+	int wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0;
+	int const from_software = !port_vulkan_on();
+	/* a texture written once, before the first frame */
+	for (int i = 0; i < 64 * 64; i++)
+		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
+	rows_header(&still, 0x12, base, 64, 64, 0x40001);
+	rows_header(&small, 0x12, base + 32 * K, 64, 64, 0x50001);
+	rows_header(&small_read, 0x12, base + 32 * K, 64, 64, 0x40001);
+	for (int n = 0; n < FRAMES; n++)
+	{
+		DWORD const ground = 0xff000000 | (n * 0x030201), mark = 0xff000000 | (0x10 + n * 0x040302);
+		UINT pixels = 0;
+		int bad;
+		/* a target of its own, drawn anew in this frame */
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		fill(&small, 64, mark);
+		D3DDevice_SetRenderTarget(back, depth);
+		clear_all(ground);
+		again_draw(&still, 64, 64, 0, 20, 20, 0.5f);
+		again_draw(&small_read, 64, 64, 0, 80, 20, 0.5f);
+		/* the depth buffer: a near rectangle, then a farther one over it */
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
+		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+		again_draw(NULL, 0, 0, 0xff00ff00, 140, 20, 0.25f);
+		begin_count();
+		again_draw(NULL, 0, 0, 0xffff0000, 160, 20, 0.75f);
+		D3DDevice_EndVisibilityTest(n % 3);
+		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+		/* a test read two frames after it, as the game reads its own */
+		if (n >= 2)
+		{
+			while (D3DDevice_GetVisibilityTestResult((n - 2) % 3, &pixels, NULL) != 0)
+				;
+			/* (a device lost in a test's first use leaves no count known) */
+			if (pixels == 0 && (unknown & 1 << (n - 2)))
+				printf("note frame %d: no count was known yet\n", n - 2);
+			else
+				wrong_counts += pixels != 20 * 40;
+		}
+		/* (in some frames the picture is read, in others only presented) */
+		if (n % 4 != 3)
+			read_back();
+		D3DDevice_Swap(0);
+		port_vulkan_loss_counts(counts);
+		if (counts[0] != last)
+		{
+			last = counts[0];
+			skipped++;
+			if (n < 3)
+				unknown |= 1 << n;
+			continue;
+		}
+		if (n % 4 == 3)
+			continue;
+		looked++;
+		software += !port_vulkan_on();
+		bad = again_pixel(40, 30) != 0x3366cc || again_pixel(40, 50) != 0xcc6633 || again_pixel(100, 40) != (mark & 0xffffff) ||
+			again_pixel(150, 40) != 0x00ff00 || again_pixel(170, 40) != 0x00ff00 || again_pixel(190, 40) != 0xff0000 ||
+			again_pixel(300, 300) != (ground & 0xffffff);
+		if (bad && !wrong++)
+			printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n, again_pixel(40, 30), again_pixel(40, 50),
+				again_pixel(100, 40), again_pixel(150, 40), again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300));
+		if (rest && port_vulkan_lost())
+			Sleep(rest);
+		/* the test ends once the device is there again: a few frames more */
+		if (opened && (int)counts[1] >= opened && ++late > 12 && n < FRAMES - 1 && losses == (int)counts[0])
+			n = FRAMES - 2;
+	}
+	port_vulkan_loss_counts(counts);
+	printf("note again: %d frames read, %d of them by the software path, %d with a loss; %lu lost, %lu opened again, %lu "
+		"tries failed; %d counts wrong\n", looked, software, skipped, counts[0], counts[1], counts[2], wrong_counts);
+	TEST_CHECK("again", "every frame but those a device was lost in is right", looked > 10 && wrong == 0);
+	TEST_CHECK("again", "a visibility test whose device was lost has the count known last", wrong_counts == 0);
+	TEST_CHECK("again", "the devices lost, those opened again, and the backend at the end", from_software ||
+		((int)counts[0] == losses && (int)counts[1] == opened && port_vulkan_on() == on));
+	TEST_CHECK("again", "each frame a device was lost in is kept from the window and the frame file, and no other",
+		port_frames_kept_back() == counts[0]);
+}
+
 /* ---- stop ---- */
 
 /* the game's count of blanks (function_14280, main_vblank_callback's) */
@@ -771,6 +908,44 @@ static void stop_part(char const *what)
 		&& next <= MOST + SPARE);
 }
 
+/* ---- slept ---- */
+
+/* the program stopped from outside for some seconds and let go on: the steady
+   clock has gone on, as it does over a PC's sleep on Windows. The words of
+   test.py's stop come between the two lines */
+static void slept_part(void)
+{
+	struct port_stop_counts before, after;
+	long from, second, burst;
+	D3DDevice_SetVerticalBlankCallback(count_blank);
+	D3DDevice_Swap(0);
+	Sleep(300);
+	port_stop_counts_get(&before);
+	printf("ready\n");
+	fflush(NULL);
+	/* the stop comes within this time; the blanks are read every few
+	   milliseconds, so what came at once after it shows */
+	burst = 0;
+	from = blanks_given;
+	do
+	{
+		long const seen = blanks_given;
+		Sleep(5);
+		if (blanks_given - seen > burst)
+			burst = blanks_given - seen;
+		port_stop_counts_get(&after);
+	}
+	while (after.sleeps == before.sleeps && blanks_given - from < 1200);
+	from = blanks_given;
+	Sleep(1000);
+	second = blanks_given - from;
+	port_stop_counts_get(&after);
+	printf("note slept: at most %ld blanks at once, %ld in the second after the stop, %lu stops seen\n", burst, second,
+		after.sleeps - before.sleeps);
+	TEST_CHECK("slept", "a program stopped for seconds gets none of the blanks missed, and then one after another",
+		after.sleeps == before.sleeps + 1 && burst <= 15 && second >= 50 && second <= 70);
+}
+
 /* ---- work ---- */
 
 struct place { DWORD at, w, h, kind; char const *name; };     /* kind: 0 rows, 1 swizzled, 2 depth 0x2a, 3 depth 0x2e */
@@ -808,18 +983,6 @@ static DWORD hash_target(int i)
 	DWORD h = hash_words(2166136261u, r.pBits, bytes_of(i) / 4);
 	D3DSurface_UnlockRect(&surfaces[i]);
 	return h;
-}
-
-static void begin_count(void)
-{
-	DWORD **device = (DWORD **)g_device;
-	DWORD volatile *push = device[0];
-	if (push >= device[1])
-		push = D3D::MakeRequestedSpace(D3D::CDevice::m_PushSegmentSize >> 1, D3D::CDevice::m_PushSegmentSize);
-	push[0] = 0x817c8;
-	push[1] = 1;
-	push[2] = 1;
-	device[0] = (DWORD *)(push + 3);
 }
 
 static void work_part(DWORD first_seed, int ops)
@@ -1026,12 +1189,24 @@ int main(int count, char **words)
 		full_part();
 	else if (!strcmp(part, "lost"))
 		lost_part();
+	else if (!strcmp(part, "again"))
+		again_part(count > 2 ? atoi(words[2]) : 0, count > 3 ? atoi(words[3]) : 0, count > 4 ? atoi(words[4]) : 1,
+			count > 5 ? atoi(words[5]) : 0);
+	else if (!strcmp(part, "slept"))
+		slept_part();
 	else if (!strcmp(part, "stop"))
 		stop_part(count > 2 ? words[2] : "marks");
 	else if (!strcmp(part, "work"))
 		work_part(count > 2 ? atoi(words[2]) : 1, count > 3 ? atoi(words[3]) : 400);
 	else if (strcmp(part, "card"))
 		TEST_CHECK("watch", "the program's word names a part", 0);
+	{
+		/* round 376: with the check, what it compared */
+		unsigned long counts[8];
+		port_backend_counts(counts);
+		if (port_vulkan_checking())
+			printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
+	}
 	printf("done %d\n", test_failures);
 	return test_failures != 0;
 }

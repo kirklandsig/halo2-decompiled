@@ -112,6 +112,29 @@ static long port_vblank_period(void)
 	return 1000000000L / (long)rate;
 }
 
+/* round 376 (lane 1's review, its round 276): the blanks of a time in which
+   the program did not run. The thread waits for each blank's own time and
+   makes up for one it wakes late for, so that a busy computer loses none.
+   But after a night asleep (Windows' steady clock counts the sleep; on Linux
+   a program stopped and let go on is the same) every blank of the night was
+   given at once, 191,004 in the first second by lane 1's count, and the
+   game's clock ran through them. The console never had such a time. So a
+   thread later than the quarter of a second a stop inside the device's calls
+   may give (port_stop_blank) goes on from now: the blanks missed are neither
+   given nor counted. The device's own count leaves them out too, so
+   D3DDevice_Swap's pace goes on from where it was. */
+static void port_vblank_missed(struct timespec *next)
+{
+	struct timespec now;
+	long long late;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	late = (now.tv_sec - next->tv_sec) * 1000000000LL + (now.tv_nsec - next->tv_nsec);
+	if (late <= PORT_STOP_NANOSECONDS)
+		return;
+	*next = now;
+	port_stop_counted.sleeps++;
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
@@ -126,6 +149,7 @@ static void *port_vblank_main(void *unused)
 		port_d3dvblankcallback callback;
 		long period = port_vblank_period();
 		int given;
+		port_vblank_missed(&next);
 		next.tv_nsec += period;
 		while (next.tv_nsec >= 1000000000L)
 		{

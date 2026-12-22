@@ -497,6 +497,8 @@ enum
 	                            and minifying filters (1 linear), 1 for coordinates in texels (a linear
 	                            texture), 1 for an image of bytes (a render target's own); the border
 	                            colour */
+	PORT_U_PUSH = 42,        /* 4 (round 376): each stage's four numbers under texture mode 6 (its
+	                            D3DTSS_BUMPENVMAT00, 01, 10 and 11); 46 and 47 are not used */
 	PORT_U_DEPTH = 48,       /* each stage's volume depth at level 0, a part a stage (round 343; 1 for others) */
 	PORT_U_ADDRESS_W = 49,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
 	PORT_U_DIVISOR = 50,     /* 4 (round 360): each stage's divisors of an image of bytes' four channels (255
@@ -2389,7 +2391,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		DWORD mode = key->modes[stage];
 		/* a depth texture under mode 2 (round 344) is a flat image */
 		int cube = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
-		if ((mode == 1 || mode == 2 || mode == 3 || mode == 9 || mode == 11 || mode == 12) &&
+		if ((mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12) &&
 			(key->reads & (1u << stage)))
 		{
 			f->samplers[stage] = port_variable(s, (key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[cube], 0);
@@ -2623,6 +2625,24 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			case 4:
 				for (c = 0; c < 4; c++)
 					t[c] = port_clampf(s, coord[c], 0.0f, 1.0f);
+				break;
+			case 6:
+				/* the water (round 376; the rule is lane 2's round 261,
+				   graphics_pixel.c's port_pixel_push): a flat texture at
+				   the stage's own place over q, moved by the pair an
+				   earlier stage read (its blue the first, its green the
+				   second) turned by the stage's four numbers */
+				if (reads && stage)
+				{
+					uint32_t q = port_select(s, port_cmp(s, OP_FNOTEQUAL, coord[3], zero), coord[3], port_f(s, 1.0f));
+					uint32_t const *pair = f->regs[8 + key->input_textures[stage]];
+					uint32_t place[2];
+					for (c = 0; c < 2; c++)
+						place[c] = port_xadd(s, port_xdiv(s, coord[c], q), port_xadd(s,
+							port_xmul(s, port_uniform(f, PORT_U_PUSH + (int)stage, c), pair[2]),
+							port_xmul(s, port_uniform(f, PORT_U_PUSH + (int)stage, 2 + c), pair[1])));
+					port_sample_flat_ids(f, stage, place[0], place[1], t);
+				}
 				break;
 			case 17: case 9: case 11: case 12:
 			{
