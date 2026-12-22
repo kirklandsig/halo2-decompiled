@@ -631,6 +631,36 @@ int main()
 	/* ---- frame 6: the push words the game writes itself ---- */
 	{
 		clear_viewport(0, 0, 640, 480, 0xff000000);
+		/* function_1ed70's form (round 348): the primitive begun by a call,
+		   its colour written through the device's pointer (register 9 as
+		   four bytes, red the lowest), its corners given by calls; the
+		   register held another colour before, and words written after the
+		   last corner change it once more before the end */
+		{
+			static float const corners[4][2] = { { 440, 300 }, { 520, 300 }, { 520, 360 }, { 440, 360 } };
+			DWORD **device = (DWORD **)D3D__pDevice;
+			D3DDevice_SetVertexData4f(9, 1.0f, 0.0f, 1.0f, 1.0f);
+			D3DDevice_Begin(D3DPT_QUADLIST);
+			DWORD *push = device[0];
+			if (push >= device[1])
+				push = D3DDevice_MakeSpace();
+			push[0] = 0x41964;
+			push[1] = 0xff30a050;
+			device[0] = push + 2;
+			for (int i = 0; i < 4; i++)
+				D3DDevice_SetVertexData4f(0, (corners[i][0] - 320.0f) / 320.0f, (240.0f - corners[i][1]) / 240.0f, 0.5f,
+					1.0f);
+			push = device[0];
+			if (push >= device[1])
+				push = D3DDevice_MakeSpace();
+			push[0] = 0x41964;
+			push[1] = 0xffffffff;
+			device[0] = push + 2;
+			D3DDevice_End();
+			expect_rectangle(440, 300, 520, 360, 0xffffffffu, 0xff50a030);
+		}
+		TEST_CHECK("draw", "function_1ed70's words (a colour written into the push buffer inside a primitive given by "
+			"calls) colour the vertices given after them", backend_holds_expected());
 		/* function_1c330's attribute table: 16 entries of 16 bytes
 		   (stream, offset, format, two flags), every format 2 (no parts)
 		   but those the vertex has: register 0 four floats (0x42),

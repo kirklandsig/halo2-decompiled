@@ -158,6 +158,18 @@ static int port_is_frame_buffer(struct port_resource const *r)
 	return r && (r == port_graphics.back_buffer || r == port_graphics.front_buffer || r == port_graphics.depth_buffer);
 }
 
+/* lane 7's round 348: whether a texture stage still has the header set (a
+   texture, or a palette) */
+static int port_is_set(void const *header)
+{
+	int stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if ((void const *)port_graphics.textures[stage] == header ||
+			(void const *)port_graphics.palettes[stage] == header)
+			return 1;
+	return 0;
+}
+
 /* D3DResource_Release(resource): the game releases what it created
    (function_014a60: the four render textures and their level surfaces, a
    surface before its texture; function_01d2a0; function_1359d0's
@@ -166,7 +178,13 @@ static int port_is_frame_buffer(struct port_resource const *r)
    g_509444); it never
    reads the result. One reference less; a resource the device created
    goes away with its last (a level's surface releases its texture); a
-   header the game built itself only loses the reference. */
+   header the game built itself only loses the reference. Lane 7's round
+   348: a texture or a palette a stage still has set goes only when the
+   stage is given another (port_resource_unset below), as the console's
+   device keeps what is set on it. The draws read the stage's header until
+   then; and the game sets a texture only where its address differs from
+   the last one's (function_1cf50), so a new texture must not get the
+   address of one still set. */
 PORT_GFX_EXPORT(D3DResource_Release, "_D3DResource_Release@4");
 void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 {
@@ -180,11 +198,22 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	if (count > 1)
 		return;
 	r = port_resource_lookup(resource);
-	if (!r || port_is_frame_buffer(r))
+	if (!r || port_is_frame_buffer(r) || port_is_set(resource))
 		return;
 	if (r->parent)
 		port_D3DResource_Release((struct D3DResource *)r->parent);
 	port_resource_free(r);
+}
+
+/* lane 7's round 348: a stage was given another texture or palette
+   (graphics_state.c, which declares this itself): the one it had goes now
+   where the game has released its last reference and no stage has it */
+void port_resource_unset(void *header);
+void port_resource_unset(void *header)
+{
+	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
+	if (r && !(r->header.resource.Common & PORT_COMMON_REFCOUNT_MASK) && !port_is_frame_buffer(r) && !port_is_set(header))
+		port_resource_free(r);
 }
 
 /* round 362: HALO2_PORT_VULKAN_BUSY_OWN: unset or 1, a busy test of a

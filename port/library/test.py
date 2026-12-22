@@ -68,8 +68,6 @@ def link(family, objects, log):
     for obj in objects:
         dest = OUT / ("link_" + obj.name)
         flags = ["--redefine-syms=" + str(mapping)]
-        if obj.stem == "movie":
-            flags += ["--globalize-symbol=allocation_hook", "--globalize-symbol=release_hook"]
         if obj.stem == "pages_test":
             flags += ["--redefine-sym", "observe_page_delete=__wrap_" + page_delete,
                       "--redefine-sym", "real_page_delete=__real_" + page_delete]

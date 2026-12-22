@@ -5674,7 +5674,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
     byte const *shader = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
     byte const *tables = *(byte **)(shader + 0x5c);
     byte const *shader_entry = *(byte **)(tables + 4);
-    long pass_count = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15) >> 9;
+    word range = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15);
+    long pass_count = range >> 9;
     long width0, height0, width1, height1, width2, height2, width3, height3;
     texture_surface_dimensions(1, &width0, &height0);
     texture_surface_dimensions(25, &width1, &height1);
@@ -5712,7 +5713,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
         }
         if (!function_16610(*(long const *)(definition + 0x44), 15, pass, variant, target, false)) continue;
         s_filter_coordinates const *coordinates = NULL;
-        if (*(long const *)(record + 0x58) > 0)
+        long coordinates_count = *(long const *)(record + 0x58);
+        if (coordinates_count > 0)
             coordinates = *(s_filter_coordinates **)(record + 0x5c);
         long row = 0;
         while (row < rows - 1)

@@ -1,5 +1,6 @@
 /* Split direct and reflected sound at the driver's reference frequency. */
 #include "state.h"
+#include <float.h>
 #include <math.h>
 
 double sound_crossover(double hz)
@@ -47,7 +48,7 @@ void sound_room_shape(const struct source_settings *source, struct sound_split b
     for (unsigned path = 0; path < 2; ++path) {
         double base = source->room_levels[path][0];
         if (path)
-            base /= 1 + fmax(0, source->environment.flRoomRolloffFactor) * distance;
+            base /= 1 + fmin(fmax(0, source->environment.flRoomRolloffFactor), FLT_MAX) * distance;
         low[path] = base * source->room_levels[path][1];
         high[path] = base * source->room_levels[path][2];
     }

@@ -1,0 +1,660 @@
+/* port/link/data_folder.c: says at the start what is wrong with the folder of
+   the game's data.
+
+   The game reads its data from its disc drive, d:, which the runtime maps
+   to the folder HALO2_PORT_DRIVE_D names (port/runtime/paths.c; without
+   the setting, the folder d under the drives' root). On the console the
+   disc is always there and whole, so the game has no words for a file that
+   is not: it goes on without it, and a player who gave the wrong folder,
+   or whose copy stopped half way, sees a black picture and no reason.
+
+   This file looks at the folder once, before main, and writes one line on
+   the standard error for each thing that is wrong, with what to do:
+
+   - no folder was named; the one that was is not there, is a file, may not
+     be opened, or is there without a quotation mark or a space at an end
+     of the name;
+   - it has no maps folder, or is the maps folder itself;
+   - a file the menus or every level take is missing (the three below), or
+     there is no level's map beside them;
+   - a map file is of another build of the game, is none at all, is cut
+     short (its header, include/unknown_122870.h, names its own length,
+     which the file must have), or has its length and an empty end, as a
+     copy that broke off leaves it;
+   - the fonts folder is missing, empty or a file, or lacks a font its own
+     tables name, or a font in it is not whole;
+   - the files come so slowly that the look at them was ended (a folder
+     that is kept online and fetched as it is read).
+
+   It changes nothing: the game starts as before, also with no data at all,
+   which the port's test runs do. A folder with nothing wrong gets no line.
+   With HALO2_PORT_DATA_CHECK set to anything the program ends after the
+   look, with status 1 when a line was written and 0 when none was: a
+   start file can so say what is wrong before it starts the game.
+
+   Of a map file it reads the header and the last few bytes and nothing
+   else, of a font one word, and it names a file only on the player's own
+   terminal. Letters' case does not matter in a name, as in the runtime's
+   mapping.
+
+   A constructor, so an image needs only to link this file. Its number puts
+   it after the runtime's own start (101) and the physics library's values
+   (200), and before the game's static constructors. */
+
+#ifdef _WIN32
+#include "../runtime/host_windows.h" /* the same calls on Windows */
+#else
+#define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+
+#include "../runtime/host_paths.h"
+
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
+
+#define DATA_SETTING "HALO2_PORT_DRIVE_D"
+#define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
+#define PREFIX "port link: game data: "
+
+enum
+{
+	/* the map header: its bytes and the places of its words, the version
+	   the game takes (cache_header_verify, src/unknown_122870.cpp) */
+	HEADER_BYTES = 0x800,
+	BUILD_PLACE = 0x120,
+	BUILD_BYTES = 0x20,
+	TYPE_PLACE = 0x140,
+	NAME_PLACE = 0x198,
+	NAME_BYTES = 0x20,
+	FOOTER_PLACE = 0x7fc,
+	MAP_VERSION = 8,
+	/* the end of a map file that is looked at: in a whole one the tags are
+	   there, and no more than a few bytes at its very end are 0 */
+	END_BYTES = 0x1000,
+	/* a font file's version: its place and its value (font_loading.cpp) */
+	FONT_VERSION_PLACE = 0x200,
+	/* a font table: the bytes the game reads of it and the most fonts it
+	   takes from one (font_table_parse, src/font_loading.cpp) */
+	TABLE_BYTES = 0x800,
+	TABLE_FONTS = 11,
+	FONT_NAME = 64,
+	/* the most map files, and the most fonts, named one by one */
+	NAMED_FILES = 8,
+	/* the look at the map files takes about a millisecond; past this many
+	   seconds it ends */
+	LOOK_SECONDS = 20
+};
+#define FONT_VERSION 0xf0000001ul
+
+/* the build of the game these sources are: the game loads a map of no
+   other (g_450698 and version_is_compatible, src/unknown_012130.cpp) */
+static const char game_build[] = "02.09.27.09809";
+
+/* the largest file of each type of map (cache_file_get_maximum_size,
+   src/unknown_214ed0.cpp), by the header's type */
+static const unsigned long largest[] = {0x11800000, 0x5000000, 0x5000000, 0xb400000, 0x20800000};
+#define TYPES (sizeof(largest) / sizeof(largest[0]))
+
+/* the files the menus and every level take, and the reason said for each */
+static const struct
+{
+	const char *name;
+	const char *why;
+} needed[] = {
+	{"mainmenu.map", "the picture stays black without it"},
+	{"shared.map", "the multiplayer maps need it"},
+	{"single_player_shared.map", "the campaign's levels need it"}
+};
+#define NEEDED (sizeof(needed) / sizeof(needed[0]))
+
+/* One line, written whole however long a folder's name makes it: fprintf
+   cuts a line for the standard error at 1 KB on Windows. */
+#define SAY(...) \
+	do \
+	{ \
+		int said_length = snprintf(NULL, 0, PREFIX __VA_ARGS__); \
+		char *said = said_length > 0 ? malloc((size_t)said_length + 1) : NULL; \
+		if (said) \
+		{ \
+			snprintf(said, (size_t)said_length + 1, PREFIX __VA_ARGS__); \
+			fputs(said, stderr); \
+			free(said); \
+		} \
+	} while (0)
+
+static unsigned long word_at(const unsigned char *p)
+{
+	return p[0] | (unsigned long)p[1] << 8 | (unsigned long)p[2] << 16 | (unsigned long)p[3] << 24;
+}
+
+/* a folder's name and a file's in it, as one name to be freed; NULL when
+   there is no memory */
+static char *joined(const char *folder, const char *name)
+{
+	size_t size = strlen(folder) + strlen(name) + 2;
+	char *path = malloc(size);
+	if (path)
+		snprintf(path, size, "%s/%s", folder, name);
+	return path;
+}
+
+/* whether there is something of this name that is no folder */
+static int is_other(const char *path)
+{
+	struct stat status;
+	return stat(path, &status) == 0 && !S_ISDIR(status.st_mode);
+}
+
+/* 0 when a folder opens, else why not (errno's number) */
+static int why_closed(const char *path)
+{
+	DIR *directory;
+	errno = 0;
+	directory = opendir(path);
+	if (!directory)
+		return errno ? errno : ENOENT;
+	closedir(directory);
+	return 0;
+}
+
+/* whether a folder that does not open for this reason is not there. Windows
+   gives "invalid argument" for a name it does not allow and for a folder
+   the account has no right to: only the second is there. */
+static int is_missing(const char *path, int error)
+{
+	struct stat status;
+	return error == ENOENT || error == ENOTDIR || (error == EINVAL && stat(path, &status) != 0);
+}
+
+/* the line for a folder that is there and does not open */
+static void say_closed(const char *path, int error)
+{
+	if (error == EACCES || error == EINVAL)
+		SAY("%s may not be opened: your account has no right to read it. Give it that right, or make a copy "
+			"of your own.\n", path);
+	else
+		SAY("%s cannot be opened: %s.\n", path, strerror(error));
+}
+
+static int ends_with(const char *name, const char *end)
+{
+	size_t length = strlen(name), wanted = strlen(end);
+	return length > wanted && strcasecmp(name + length - wanted, end) == 0;
+}
+
+/* a map file by its name; a hidden file ("._shared.map", which one system
+   leaves beside each file it copies) is none the game opens */
+static int is_map_name(const char *name)
+{
+	return name[0] != '.' && ends_with(name, ".map");
+}
+
+/* whether a folder holds a name, letters' case aside, and the name as the
+   folder has it (match: FONT_NAME bytes, or NULL); with no name, whether it
+   holds a map file */
+static int holds(const char *folder, const char *name, char *match)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int found = 0;
+	if (!directory)
+		return 0;
+	while (!found && (entry = readdir(directory)) != NULL)
+	{
+		found = name ? strcasecmp(entry->d_name, name) == 0 : is_map_name(entry->d_name);
+		if (found && match)
+			snprintf(match, FONT_NAME, "%.63s", entry->d_name);
+	}
+	closedir(directory);
+	return found;
+}
+
+/* reads up to size bytes at a place in a file; how many, -1 on an error */
+static long read_at(int fd, unsigned long place, unsigned char *bytes, size_t size)
+{
+	size_t used = 0;
+	while (used < size)
+	{
+		long got = (long)pread(fd, bytes + used, size - used, (off_t)(place + used));
+		if (got < 0 && errno == EINTR)
+			continue;
+		if (got < 0)
+			return -1;
+		if (got == 0)
+			break;
+		used += (size_t)got;
+	}
+	return (long)used;
+}
+
+/* whether the header names a build as every build of the game does, digits
+   and points first, and one that is not this one */
+static int is_other_build(const unsigned char *header)
+{
+	const char *build = (const char *)header + BUILD_PLACE;
+	size_t i;
+	if (build[0] < '0' || build[0] > '9')
+		return 0;
+	for (i = 0; i < BUILD_BYTES && build[i]; i++)
+		if (build[i] < ' ' || build[i] > '~')
+			return 0;
+	return i < BUILD_BYTES && strcmp(build, game_build) != 0;
+}
+
+/* what the game asks of a header beyond its two marks (cache_header_verify),
+   and this build's name */
+static int header_reads(const unsigned char *header)
+{
+	unsigned long type = header[TYPE_PLACE] | (unsigned long)header[TYPE_PLACE + 1] << 8;
+	unsigned long length = word_at(header + 8);
+	return word_at(header + 4) == MAP_VERSION && type < TYPES && length >= HEADER_BYTES && length <= largest[type] &&
+		memchr(header + NAME_PLACE, 0, NAME_BYTES) != NULL &&
+		memcmp(header + BUILD_PLACE, game_build, sizeof(game_build)) == 0;
+}
+
+enum map_state
+{
+	MAP_WHOLE,
+	MAP_FAULTY,
+	MAP_OTHER_BUILD
+};
+
+/* One map file: a faulty one gets a line (say 0: none); of one of another
+   build the build is kept (BUILD_BYTES), and the caller has the line. */
+static enum map_state look_at_map(const char *folder, const char *name, int say, char *build)
+{
+	unsigned char header[HEADER_BYTES], end[END_BYTES];
+	struct stat status;
+	unsigned long length, i;
+	long used = -1, got = -1;
+	int fd = -1, error = 0, regular = 1;
+	enum map_state state = MAP_FAULTY;
+	char *path = joined(folder, name);
+	if (!path)
+		return MAP_WHOLE;
+	if (stat(path, &status) != 0)
+		error = errno;
+	else if (!S_ISREG(status.st_mode))
+		regular = 0;
+	else if ((fd = open(path, O_RDONLY | O_CLOEXEC)) < 0 || (used = read_at(fd, 0, header, sizeof(header))) < 0)
+		error = errno;
+	free(path);
+	if (!regular)
+	{
+		if (say)
+			SAY("%s is no file. Copy it again.\n", name);
+	}
+	else if (error)
+	{
+		if (say)
+			SAY("%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", name,
+				strerror(error));
+	}
+	else if (used < HEADER_BYTES)
+	{
+		if (say)
+			SAY("%s is cut short: it has only %ld bytes. Copy it again.\n", name, used);
+	}
+	else if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
+	{
+		if (say)
+			SAY("%s is no map file of this game (its header does not read). Copy it again.\n", name);
+	}
+	else if (is_other_build(header))
+	{
+		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
+		state = MAP_OTHER_BUILD;
+	}
+	else if (!header_reads(header))
+	{
+		if (say)
+			SAY("%s is no map file of this game, or a damaged one (its header does not read). Copy it again.\n",
+				name);
+	}
+	else if ((unsigned long long)status.st_size < (length = word_at(header + 8)))
+	{
+		if (say)
+			SAY("%s is cut short: %lu of its %lu bytes are there. Copy it again.\n", name,
+				(unsigned long)status.st_size, length);
+	}
+	else
+	{
+		unsigned long wanted = length - HEADER_BYTES < END_BYTES ? length - HEADER_BYTES : END_BYTES;
+		got = read_at(fd, length - wanted, end, wanted);
+		for (i = 0; got > 0 && i < (unsigned long)got && end[i] == 0; i++)
+			;
+		if (got == (long)wanted && (i < wanted || wanted == 0))
+			state = MAP_WHOLE;
+		else if (say && got < 0)
+			SAY("%s cannot be read to its end: %s. Copy it again.\n", name, strerror(errno));
+		else if (say)
+			SAY("%s is not whole: it has its length, but its end is empty, as when a copy breaks off. Copy it "
+				"again.\n", name);
+	}
+	if (fd >= 0)
+		close(fd);
+	return state;
+}
+
+/* One font a table names: 0 when it is whole, else 1 and a line (say 0: no
+   line). */
+static int look_at_font(const char *fonts, const char *name, const char *table, int say)
+{
+	unsigned char version[4];
+	char match[FONT_NAME];
+	long got = -1;
+	int fd, error = 0;
+	char *path = holds(fonts, name, match) ? joined(fonts, match) : NULL;
+	if (!path)
+	{
+		if (say)
+			SAY("the font %s, which %s names, is missing from %s: the game's text needs it. Copy the whole fonts "
+				"folder again.\n", name, table, fonts);
+		return 1;
+	}
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0 || (got = read_at(fd, FONT_VERSION_PLACE, version, sizeof(version))) < 0)
+		error = errno;
+	if (fd >= 0)
+		close(fd);
+	free(path);
+	if (!error && got == (long)sizeof(version) && word_at(version) == FONT_VERSION)
+		return 0;
+	if (say && error)
+		SAY("the font %s in %s cannot be read: %s. Copy it again, or give your account the right to read it.\n",
+			name, fonts, strerror(error));
+	else if (say)
+		SAY("the font %s in %s is not whole: the game's text needs it. Copy it again.\n", name, fonts);
+	return 1;
+}
+
+/* the fonts folder, as the maps folder names it; returns how many things
+   are wrong */
+static int look_at_fonts(const char *maps, const char *name)
+{
+	/* the fonts looked at: the tables name most of them more than once */
+	char seen[TABLE_FONTS * 4][FONT_NAME];
+	int seen_count = 0, files = 0, main_table = 0, wrong = 0;
+	DIR *directory;
+	struct dirent *entry;
+	char *fonts = joined(maps, name);
+	int error = fonts ? why_closed(fonts) : 0;
+	if (!fonts)
+		return 0;
+	if (error)
+	{
+		if (is_other(fonts))
+			SAY("%s is a file, not the folder of the game's fonts: the game has no text without them. Copy the "
+				"whole fonts folder there.\n", fonts);
+		else
+			say_closed(fonts, error);
+		free(fonts);
+		return 1;
+	}
+	directory = opendir(fonts);
+	while (directory && (entry = readdir(directory)) != NULL)
+	{
+		char text[TABLE_BYTES], *place = text;
+		char *path;
+		long used = -1;
+		int fd, count = 0;
+		if (entry->d_name[0] == '.')
+			continue;
+		files++;
+		if (strncmp(entry->d_name, "font_table", 10) != 0 && strcasecmp(entry->d_name, "font_table.txt") != 0)
+			continue;
+		if (!ends_with(entry->d_name, ".txt") || (path = joined(fonts, entry->d_name)) == NULL)
+			continue;
+		fd = open(path, O_RDONLY | O_CLOEXEC);
+		if (fd >= 0)
+		{
+			used = read_at(fd, 0, (unsigned char *)text, sizeof(text) - 1);
+			close(fd);
+		}
+		free(path);
+		text[used > 0 ? used : 0] = 0;
+		while (count < TABLE_FONTS)
+		{
+			char font[FONT_NAME];
+			size_t length = 0;
+			int i;
+			while (*place && strchr(" \t\r\n", *place))
+				place++;
+			while (place[length] && !strchr(" \t\r\n", place[length]))
+				length++;
+			if (!length)
+				break;
+			snprintf(font, sizeof(font), "%.*s", (int)length, place);
+			place += length;
+			count++;
+			for (i = 0; i < seen_count && strcasecmp(seen[i], font) != 0; i++)
+				;
+			if (i < seen_count)
+				continue;
+			if (seen_count < (int)(sizeof(seen) / sizeof(seen[0])))
+				strcpy(seen[seen_count++], font);
+			wrong += look_at_font(fonts, font, entry->d_name, wrong < NAMED_FILES);
+		}
+		if (strcasecmp(entry->d_name, "font_table.txt") == 0)
+			main_table = count > 0 ? 1 : -1;
+	}
+	if (directory)
+		closedir(directory);
+	if (wrong > NAMED_FILES)
+		SAY("and %d more fonts like these.\n", wrong - NAMED_FILES);
+	if (main_table <= 0)
+	{
+		if (!files)
+			SAY("%s is empty: the game has no text without its fonts. Copy the whole fonts folder there.\n", fonts);
+		else
+			SAY("font_table.txt %s %s: the game has no text without it. Copy the whole fonts folder there.\n",
+				main_table ? "names no font in" : "is missing from", fonts);
+		wrong++;
+	}
+	free(fonts);
+	return wrong;
+}
+
+static unsigned long seconds_now(void)
+{
+	struct timespec now;
+	return clock_gettime(CLOCK_MONOTONIC, &now) == 0 ? (unsigned long)now.tv_sec : 0;
+}
+
+/* the maps folder's files, each line above; returns how many things are
+   wrong */
+static int look_at_maps(const char *maps)
+{
+	struct dirent *entry;
+	int wrong = 0, faulty = 0, others = 0, files = 0, looked = 0, slow = 0, pass;
+	char fonts[FONT_NAME] = "", other_name[256] = "", other_build[BUILD_BYTES] = "";
+	unsigned char have[NEEDED] = {0};
+	unsigned long began = seconds_now(), took = 0;
+	size_t i, levels = 0;
+	/* first what is there, then the files the menus need, then the rest */
+	for (pass = 0; pass < 3 && !slow; pass++)
+	{
+		DIR *directory = opendir(maps);
+		if (!directory)
+		{
+			say_closed(maps, errno);
+			return wrong + 1;
+		}
+		while (!slow && (entry = readdir(directory)) != NULL)
+		{
+			enum map_state state;
+			char build[BUILD_BYTES];
+			if (pass == 0 && strcasecmp(entry->d_name, "fonts") == 0)
+				snprintf(fonts, sizeof(fonts), "%.63s", entry->d_name);
+			if (!is_map_name(entry->d_name))
+				continue;
+			for (i = 0; i < NEEDED && strcasecmp(entry->d_name, needed[i].name) != 0; i++)
+				;
+			if (pass == 0)
+			{
+				files++;
+				if (i < NEEDED)
+					have[i] = 1;
+				else
+					levels++;
+				continue;
+			}
+			if ((pass == 1) != (i < NEEDED))
+				continue;
+			state = look_at_map(maps, entry->d_name, faulty < NAMED_FILES, build);
+			looked++;
+			if (state == MAP_FAULTY)
+				faulty++;
+			if (state == MAP_OTHER_BUILD && others++ == 0)
+			{
+				snprintf(other_name, sizeof(other_name), "%.255s", entry->d_name);
+				strcpy(other_build, build);
+			}
+			took = seconds_now() - began;
+			slow = took > LOOK_SECONDS && looked < files;
+		}
+		closedir(directory);
+	}
+	if (faulty > NAMED_FILES)
+		SAY("and %d more map files like these.\n", faulty - NAMED_FILES);
+	if (others == 1)
+		SAY("%s is of another build of the game (%s): this program loads only the maps of build %s, the Xbox "
+			"disc's. Use the one of your own copy of that disc.\n", other_name, other_build, game_build);
+	else if (others)
+		SAY("%d of the %d map files (%s and others) are of another build of the game (%s): this program loads only "
+			"the maps of build %s, the Xbox disc's. Use the maps folder of your own copy of that disc.\n", others,
+			files, other_name, other_build, game_build);
+	if (slow)
+		SAY("only %d of the %d map files were looked at: they come slowly (%lu s so far). The game reads them all "
+			"the time, so have the whole folder kept on this PC (a synced folder may fetch a file only as it is "
+			"read).\n", looked, files, took);
+	if (!files)
+	{
+		SAY("there is no map file in %s. Copy the whole maps folder of your own copy of the game there.\n", maps);
+		wrong++;
+	}
+	for (i = 0; files && i < NEEDED; i++)
+		if (!have[i])
+		{
+			SAY("%s is missing from %s: %s. Copy it there.\n", needed[i].name, maps, needed[i].why);
+			wrong++;
+		}
+	if (files && !levels)
+	{
+		SAY("there is no level's map in %s: the menus work without one, and no game can start. Copy the whole maps "
+			"folder there.\n", maps);
+		wrong++;
+	}
+	if (!fonts[0])
+	{
+		SAY("the fonts folder is missing from %s: the game has no text without it. Copy it there.\n", maps);
+		wrong++;
+	}
+	else if (!slow)
+		wrong += look_at_fonts(maps, fonts);
+	return wrong + faulty + (others != 0) + slow;
+}
+
+/* The name without the quotation marks and spaces at its ends (a setting
+   made with them has them in it), in bare; 0 when there are none, or
+   nothing else. */
+static int bare_name(const char *name, char *bare, size_t size)
+{
+	static const char marks[] = " \t\r\n\"'";
+	size_t first = 0, last = strlen(name);
+	while (name[first] && strchr(marks, name[first]))
+		first++;
+	while (last > first && strchr(marks, name[last - 1]))
+		last--;
+	if (last == first || last - first == strlen(name) || last - first >= size)
+		return 0;
+	snprintf(bare, size, "%.*s", (int)(last - first), name + first);
+	return 1;
+}
+
+/* whether a folder with no maps folder in it is the maps folder itself: it
+   holds map files, or has the name */
+static int is_maps_folder(const char *folder)
+{
+	char name[8];
+	size_t last = strlen(folder), first;
+	while (last && (folder[last - 1] == '/' || folder[last - 1] == '\\'))
+		last--;
+	for (first = last; first && folder[first - 1] != '/' && folder[first - 1] != '\\'; first--)
+		;
+	snprintf(name, sizeof(name), "%.*s", (int)(last - first < 5 ? last - first : 5), folder + first);
+	return holds(folder, NULL, NULL) || strcasecmp(name, "maps") == 0;
+}
+
+#define THE_FOLDER "the folder that holds the maps folder of your own copy of the game"
+
+/* returns how many things are wrong */
+static int look_at_data_folder(void)
+{
+	const char *folder = getenv(DATA_SETTING);
+	char maps[4096], bare[4096];
+	int closed;
+	if (folder && !*folder)
+		folder = NULL;
+	if (folder)
+	{
+		/* before the mapping, which makes a drive's folder that is missing */
+		closed = why_closed(folder);
+		if ((closed || !holds(folder, "maps", NULL)) && bare_name(folder, bare, sizeof(bare)) && !why_closed(bare))
+		{
+			SAY(DATA_SETTING " has a quotation mark or a space at an end of the folder's name: [%s]. Take it off; "
+				"%s is there.\n", folder, bare);
+			return 1;
+		}
+		if (closed && is_other(folder))
+			SAY("%s is a file, not a folder. Set " DATA_SETTING " to " THE_FOLDER ".\n", folder);
+		else if (closed && is_missing(folder, closed))
+			SAY("there is no folder %s. Set " DATA_SETTING " to " THE_FOLDER ".\n", folder);
+		else if (closed)
+			say_closed(folder, closed);
+		if (closed)
+			return 1;
+	}
+	if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0)
+		return 0;
+	closed = why_closed(maps);
+	if (!closed)
+		return look_at_maps(maps);
+	if (is_other(maps))
+		SAY("%s is a file, not the folder of the game's maps. Copy the whole maps folder there.\n", maps);
+	else if (!is_missing(maps, closed))
+		say_closed(maps, closed);
+	else if (!folder)
+		SAY("none. Set " DATA_SETTING " to " THE_FOLDER ".\n");
+	else if (is_maps_folder(folder))
+		SAY("%s is the maps folder itself. Set " DATA_SETTING " to the folder it is in.\n", folder);
+	else
+		SAY("there is no maps folder in %s. Set " DATA_SETTING " to the folder that holds it.\n", folder);
+	return 1;
+}
+
+static void __attribute__((constructor(210))) data_folder_start(void)
+{
+	const char *check = getenv(CHECK_SETTING);
+	int saved = errno;
+	int wrong = look_at_data_folder();
+	if (check && *check)
+#ifdef _WIN32
+		exit(wrong != 0);
+#else
+		_exit(wrong != 0);
+#endif
+	errno = saved;
+}
