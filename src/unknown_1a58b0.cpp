@@ -2221,7 +2221,7 @@ struct s_1a4c01
 };
 
 // @retail 0x1a4c00
-bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, vector3f *direction, point3f *point)
+bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
 	s_object_marker_target const *target = (s_object_marker_target const *)pair;
