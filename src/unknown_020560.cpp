@@ -2662,6 +2662,27 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // swapped `distance_sq3f(position, ...)` `403` (`2124 B, fr=0x2c`); late `first` with 2 or 3 tail `nearest`
 // references drops to `fr=0x20`/`0x24` (`548` at `2112 B`, `720` at `2263 B`, `672` on `393` at `2219 B`, `edi=0`).
 // Body unchanged at 417.
+// M3 lane GA r196 (26 untried compiled fast trials plus 2 controls across 2 batches checking all 6 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020, 0x23690 and 0x226d0 MATCH unless noted, 0 caveats; control 417 at 2094/2122 B,
+// +0x2, fr=0x1c, edi=1; body unchanged): on main, `if (second) { ... } else copy_light_sample(first, ...)` scores
+// `415` (`2099 B, fr=0x1c, edi=1`, -2 under keep bar, NOT kept); moving `position` to first parameter in both
+// `0x22cf0` and its caller `0x23690` (matching `0x23690`'s retail argument setup, `0x23690` stays MATCH) ties `417`
+// (`2094 B, fr=0x1c, edi=1`); `dot3f_kij` + 2nd-diff `particle_direction_squared_2b` `589` (`2076 B, fr=0x1c`);
+// changing `copy_light_sample` from `__forceinline` to plain `static inline` outlines it at `826` (`1869 B, fr=0x1c`).
+// On the `397` structural base (`point_offset_along_vector(-1.0f)` + `source->entries` + 2nd-diff `k,j,i` distance +
+// `inline function_022c30`; controls without/with `inline function_022c30` both `397` at `2124/2122 B, +0x9, fr=0x2c,
+// edi=0, ox24=5`, `m00=0`/`5`): combining `delta` from `source->entries[nearest]` and `first = &source->entries[nearest]`
+// with `if (second) ... else` scores `393` (`2124 B, fr=0x2c, edi=0, ox24=0, m00=5`, matching retail's dual `nearest`
+// indexing and `lea ebp, [eax + ecx]` verbatim; NOT kept: relies on match-only `397` base), and ties `393` with
+// `position` first (`0x23690` MATCH), `dot3f(&offset, &delta)`, `particle_direction_squared_2b` or `dot3f_kij` (`824`
+// at `1872 B, fr=0x20` with plain `static inline copy_light_sample`). Also on `397`: scan-1 `while`, local renames,
+// and `position` first (`0x23690` MATCH) tie `397`; `if (second) ... else` scores `403` (`402` with `nearest` declared
+// before `count == 1`); `vector3d_from_points3d` delta, dual `nearest` (`point_offset_along_vector` or
+// `vector3d_from_points3d`), and `opposite` ahead of `delta` drop to `fr=0x20` at `555` (`2112 B`, `556` with
+// `dot3f_kij`, `592` at `2080 B` with inline `k,i,j` delta); explicit `((j*j+k*k)+i*i)` dot `571` (`2110 B, fr=0x2c`);
+// `dword` loop/nearest index `588` (`2148 B, fr=0x2c`); plain `static inline copy_light_sample` `798` (`1897 B,
+// fr=0x2c`); `do/while` on scan 1 `951` (`1743 B, fr=0x30`, breaks `0x23690` `204`) and both scans `1647` (`1054 B,
+// fr=0x14`, breaks `0x23690` `204`). Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -1876,6 +1876,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // endpoint arm 612 with or without real_point3d_set, one early index 734. NOT kept at 617/612 (2961 bytes)
 // because both read [esi+0xc] per node where retail saves [eax+0x18] once. The 612 also splits the CX load
 // at the join into two AX loads. Split index alone 708, both frame reads through the step 625.
+// M3 lane GB r197 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0
+// caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): nested retry group/bit
+// test 623 (`2986 B`, -2 under bar); testing `object_index` ahead of `input->type == NONE` on the blocking scan 624
+// (`2986 B`, -1 under bar); `bool found = false` assigned on first search hit, testing `search->result != NONE` ahead
+// of `flag3_count > 0`, per-arm `break` in the blocking type chain, `s_slot_handler const *` for `g_46eeb8[9]`, and
+// storing extra-obstacle `radius` ahead of `center` all tie 625 (`2986 B`); `step != 0` at both start selection and
+// retry 626 (`2986 B`); `delta.k = 0.0f` inside `if (distance > 0.0f)` 642 (`2986 B`); unconditional retry bit-1 clear
+// before conditional set 684 (`2986 B`); component-wise `previous_direction` copy 701 (`2993 B`); flat `if (avoid &&
+// ...)` retry arm first 713 (`2986 B`); `if (inserted_count > 0)` guarding `*out_count` copy-out 734 (`3010 B`); and
+// `if/else` on `*(long *)(actor + 0x26c) != NONE` in the actor-flags block 764 (`2986 B`). Still BLOCKED-BY 0x2c0d60
+// (702) and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
