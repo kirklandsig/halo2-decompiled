@@ -4173,6 +4173,22 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // code each); the old end's fade duration read in the conversion instead of a local 543 (2500 B), also with the stop
 // arm's 543. The release test stored as the result and then tested 632 (2518 B, retail's length, but the aligned
 // rows are no closer). Body unchanged at 495.
+// M3 lane 13 r261 (fast screens with 0x21b070, 0x21aeb0, 0x21cf80, 0x21b940, 0x21bd00, 0x21be20, 0x18a7b0, 0x21d630,
+// 0x21a050 and 0x21a080, all MATCH each run; control 495 at 2504/2518 B, aligned 250, register-masked 146).
+// Re-measured: the alternate bit read inside the definition guard 656 (2488 B, first difference +0x1c; the entry is
+// then retail's row for row up to the creation call, with 1 held in EBX). New forms: the next-state walk (table
+// walk, next-state store and the pending impulse start) in one file-local inline that returns the next sound 736
+// (2430 B); that with the alternate bit read inside the definition guard 751 (2414 B); the walk inline with the
+// three alternate-state tests through one inline bool 739 (2422 B); the in-guard bit with both 757 (2406 B); the
+// in-guard bit with the inline bool for the three tests and no walk inline 690 (2480 B, register-masked 126).
+// Reading, with registers and stack offsets masked: the in-guard form differs from retail in the creation compare
+// (retail compares ahead of the index and created stores), the source pointer (retail loads it into EDX and copies
+// it to ESI for the record copy, the pool base holding ESI), the gains clear (retail stores a zeroed register at
+// four direct offsets), the start arm's state store (retail stores 0 and reads the byte back), the alternate
+// compares (retail compares two bytes after `setne`), the interleaved impulse bits, and the track loop's roles
+// (retail: track in EBP, the track definition in a frame home and in EDX inside the walk). Putting the walk in an
+// inline makes the function 74 bytes shorter and does not move the track into EBP. NOT kept (every form is above
+// 495). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

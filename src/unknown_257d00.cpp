@@ -4120,6 +4120,29 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // B); case 2's `unknown77` assigned from the call and then tested 530 (2416 B); the script record fetched ahead of the
 // actor 608 (2416 B, +0x3); case 4 reading the facing in place with case 13 as a plain break 627 (2384 B, +0x9). Body
 // unchanged.
+// M3 lane 13 r261 (fast screens with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each
+// run; control 399 at 2416/2396 B, aligned 157, register-masked 132). On this body the actor pointer holds EBX and
+// the state parameter EDI, as in retail; every retail-shaped form below exchanges the two (first difference +0x9).
+// Re-measured: case 2's turn facing as an aggregate copy 607 (2400 B); case 4 through the shared dot on the state's
+// facing 611 (2400 B); both 623 (2384 B); case 0 written last in the switch with case 13 left to the default 491
+// (2420 B, aligned 150, the flag test then follows case 0 as in retail); all four 603 at retail's 2396 B
+// (exchanged). New forms: case 0 last, case 13 to the default, case 4 through the shared dot, and case 2's turn
+// record written as the matched siblings write it (type, mode, the vector read in place, the flag) 603 (2396 B,
+// exchanged); that with cases 9 and 11 comparing the actor's unit first 603; that with case 7/8's flag as `unit ==
+// actor's unit ? flag : true` 601 (2376 B); that with case 18's two targets read once into nested two-use locals 601
+// (2376 B, register-masked 107; with EBX and EDI swapped back the aligned count is 159); the first form with case
+// 18's two locals only 549 (2396 B); case 0 last with case 2's turn record in the siblings' order and case 4 as
+// written here 619 (2404 B); the 601 form with the four request cases' flag set and type store through one
+// file-local inline 601 (2376 B), with case 5's timer written as an if/else 573 (2396 B), with case 20's else arm as
+// `flag = target == NONE || done` 605 (2372 B); the request inline alone on this body 417 (2416 B, not exchanged).
+// Register ledger: on this body the datum ranks 227 (EBP), the actor 184 (EBX) and the state parameter is coloured
+// one step later at 91 (EDI); with the 601 form the datum ranks 215, the state parameter is coloured second at 198
+// (EBX) and the actor after it at 165 (EDI). The state's rank is made mostly in the four request cases (their blocks
+// give 40, 48, 32 and 18 of its 410 points; case 18's block rises from 40 to 48 with the two locals), in the tail's
+// publish block (80) and in case 4 (36 with direct reads, 24 as written here); the actor's in its definition block
+// (96), the tail's publish block (108) and case 2's store block (32 with the aggregate copy, 54 with this body's
+// float copy). So the retail-shaped case 2 and case 4 together move about 34 points from the actor to the state, and
+// none of the forms above gives them back. NOT kept (every form is above 399). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -2112,6 +2112,26 @@ void swarm_leader_detach(long actor_index);
 // with `short` counts `for` loop, loop-local `g_502424` pool ahead of the memory `if`, four-field-initialized
 // `s_data_datum_iterator` with `data_datum_iterator_next_inlined`, and `while (true)` `break` prop scan over
 // `data_iterator_next_inlined` all tie 297 (`996/980 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 13 r261 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00
+// and 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B, the
+// handler-named form 297 at 996 B, the slot pointer named after the stop read 297, the argument as a NULL pointer
+// assigned under `slot_index < 4` 281 at 964 B). On the 4 form: the slot's type read as the low half of a four-byte
+// read (`(short)*(long *)&actor->slots[slot_index]`) 4; as `(short)(*(dword *)&slot & 0xffff)` 4; through a 16-bit
+// bit-field view of the slot's first word 4 (the same code each: the conversion folds before registers are picked,
+// so no pick is added between the type and the handler loads). On the handler-named form: the walk body's entry
+// addressed by `sizeof` arithmetic off the owner's array 297; the walk index declared and cleared right after the
+// actor lookup with the walk as `for (; memory_index < 4; ...)` 297; the type as the low half of a four-byte read
+// 297 (the same code each). Register ledger of the four rebuilt forms: the cached actor ranks 14 on the 4 form, 16
+// with the slot pointer named (the call block then counts six values in place of seven, the select's result no
+// longer being a value of its own) and 18 with the handler named (the test block counts six in place of five),
+// against the memory walk's stepped pointer at 15 in each. In all four the slot address is generated ahead of the
+// type load, which reads through it, and the `lea` is then sunk as far as the registers allow: on the 4 form the
+// scratch picks run pool ECX, slot offset EDX, type ECX (EAX is bound to the address for the whole block), handler
+// EDX (the offset is dead once the address is formed), so the `lea` stays ahead of the handler load; with the
+// if-assigned argument the address takes the offset's own register and the `lea` lands between the stop test and its
+// jump as in retail, but the select is a branch. The calls that end the slot loop and the prop walk also count the
+// actor pool's global as a value of their blocks. NOT kept (no form below 59 but the listed match-only 4 form). Body
+// unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
