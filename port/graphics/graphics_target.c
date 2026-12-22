@@ -435,6 +435,22 @@ DWORD port_depth_of(float z)
 	return (DWORD)((double)z * PORT_DEPTH_MAX + 0.5);
 }
 
+/* ---- a frame left out (round 371, graphics_frames.c) ----
+
+   Whether the draw or the clear the game asks for now, in a frame that is
+   not drawn, is passed over: the frame's own targets (the back buffer,
+   the depth buffer, the scene's and the blooms' targets) are drawn anew
+   in every frame that is drawn, so what a frame left out would have put
+   there is never read. A swizzled target is drawn all the same: its
+   pixels are a texture the game keeps. */
+int port_target_passed(int clear)
+{
+	struct port_target target;
+	int kept = port_swizzled_describe((struct D3DPixelContainer const *)port_graphics.render_target, &target);
+	port_frames_passed(kept ? 2 : clear != 0);
+	return !kept;
+}
+
 /* ---- the clear ---- */
 
 /* the bytes of a pixel each colour flag covers (see the top of the file) */
@@ -523,6 +539,9 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 	struct port_target target;
 	DWORD mask = port_clear_mask(flags);
 	DWORD x0, y0, x1, y1;
+	/* round 371: a clear of a frame left out is passed over */
+	if (port_frame_left_out && port_target_passed(1))
+		return;
 	port_depth_clear(flags, z, stencil);
 	/* round 346: a swizzled target, cleared in its copy in rows. Round
 	   348: by the drawing backend on its image of the target when the
@@ -1571,6 +1590,14 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "the pixel stage's state commands recorded, left out as already recorded\t%llu, %llu\n",
 				states[0], states[1]);
 		}
+		{
+			/* round 371: draws made as one */
+			unsigned long long merged[3] = {0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_merge_counts(merged);
+			PORT_NOTE(file, "the pixel stage's draw commands, draws added to the one before as their state is the same "
+				"(HALO2_PORT_VULKAN_MERGE), their triangles\t%llu, %llu, %llu\n", merged[0], merged[1], merged[2]);
+		}
 		/* round 361: whether the pixel stage's shaders read the
 		   triangle's flat numbers from the subgroup's first lane, and the
 		   subgroup's lanes then */
@@ -1621,6 +1648,18 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 	}
 	PORT_NOTE(file, "triangles left out as they lie outside the draw's rectangle (HALO2_PORT_OUTSIDE), draws not made as all "
 		"their triangles do\t%lu, %lu\n", port_outside_counts[0], port_outside_counts[1]);
+	/* round 371 */
+	{
+		struct port_frames_counts frames;
+		unsigned long visibility[PORT_VISIBILITY_COUNTS];
+		port_frames_counts_of(&frames);
+		port_visibility_counts(visibility);
+		PORT_NOTE(file, "frames drawn, frames left out (HALO2_PORT_DRAW_FRAMES), the draws and clears passed over in them, "
+			"those made in them as their target is kept\t%lu, %lu, %lu, %lu, %lu\n", frames.drawn, frames.left_out,
+			frames.draws, frames.clears, frames.kept);
+		PORT_NOTE(file, "visibility tests ended in a frame left out, reads answered with the last count known "
+			"(HALO2_PORT_VISIBILITY_WAIT)\t%lu, %lu\n", visibility[8], visibility[9]);
+	}
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	/* round 352 */
 	PORT_NOTE(file, "frame pictures\t%s\n", port_frame_notes_only ? "none: the notes alone (HALO2_PORT_FRAME_NOTES=1)" :
@@ -2450,10 +2489,43 @@ void port_target_present(void)
    no draw of that memory between. -1 not read yet */
 static int port_present_epoch = -1;
 
+/* round 371: the present of a frame left out: the frame file and the
+   window have nothing new. The last drawn frame's copy goes on to them as
+   soon as the host device has finished it (asked with no wait); the
+   software path's queue does not say what it has finished, so its copy
+   goes at the eighth such present, and a copy still out at the next
+   drawn frame's present goes there first (below) */
+static unsigned long port_presents_left_out;   /* since the last drawn frame's */
+
+static void port_target_present_left_out(void)
+{
+	struct port_target target;
+	port_presents_left_out++;
+	port_target_window_answer();
+	port_time_enter(PORT_TIME_FILE);
+	if (port_vulkan_on())
+	{
+		if ((port_frame_awaited || port_window_answering > 0) && port_vulkan_window_ready() &&
+			port_back_buffer_target(&target))
+		{
+			port_window_copied = 1;
+			port_window_frame(&target);
+		}
+	}
+	else if (port_presents_left_out == 8)
+		port_frame_queued_hand();
+	port_time_leave();
+}
+
 static void port_target_present_timed(void)
 {
 	struct port_target target;
 	int file_due;
+	if (port_frame_left_out)
+	{
+		port_target_present_left_out();
+		return;
+	}
 	/* round 354: the frame holds every draw queued before the present.
 	   Lane 2's round 250: nothing below reads the back buffer's memory
 	   without a wait of its own (the frame file waits when it takes a
@@ -2473,6 +2545,14 @@ static void port_target_present_timed(void)
 		port_memory_changes();
 	if (!port_back_buffer_target(&target))
 		return;
+	/* round 371: after frames left out, the drawn frame before them goes
+	   to the frame file and the window first, waited for if need be */
+	if (port_presents_left_out && port_vulkan_on() && (port_frame_awaited || port_window_answering > 0))
+	{
+		port_window_copied = 1;
+		port_window_frame(&target);
+	}
+	port_presents_left_out = 0;
 	port_window_copied = 0;
 	file_due = port_frame_due();
 	/* the frame is the back buffer as the game left it: what the game
