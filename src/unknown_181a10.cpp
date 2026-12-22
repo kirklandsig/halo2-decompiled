@@ -2120,6 +2120,19 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // sides, typed material or distinct shape types each 233 (1245 bytes, frame 0x40, one data load, NOT kept,
 // five under 238). Full contact with origin vector and dot3f in both arms via components 308, vector3f_assign
 // 318, whole vector 238. Both outputs by aggregate with component inputs 342, adding kind-24 base 357.
+// M3 lane GA r195 (13 untried compiled fast trials with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0 caveats on
+// 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on clean HEAD (7 trials), 3-statement
+// `0x168b40`-style `plane.d` (`z*k + y*j`, then `+= scale*d`, `+= x*i`) scores 239 (`1247 B`); `real_point3d_set` on
+// `origin` and `hit` + aggregate `results[key].position = hit` keeping direct `origin.x/y/z` (origin first or hit
+// first) scores 334 (`1260 B, fr=0x40`); file-local `z,y,x` or `x,y,z` point-copy helper on `origin` and `hit` +
+// aggregate publish keeping direct `origin.x/y/z` scores 333/334 (`1259/1260 B, fr=0x40`); direct `x,y,z` or `z,y,x`
+// `origin` and `hit` writes + aggregate publish keeping direct `origin.x/y/z` scores 349/348 (`1248/1247 B, fr=0x40`).
+// On the clean `232` base (`0x182020`-style `if/else` `batch_shape_pointer` + 2-use `parent_shape`; 6 trials): typed
+// BSP/instance/definition/surface structs tie 232 (`1244 B`, NOT kept: -6 under bar); 3-statement `plane.d` scores
+// 233 (`1244 B`); `real_point3d_set` on `origin` alone 245 (`1257 B`); `word` `entry`/`surface` 297 (`1243/1243 B`);
+// `s_query_batch_result *result = &results[key]` in the publish block 399 (`1189 B`) or across the body 442 (`1145 B`).
+// Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

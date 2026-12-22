@@ -1119,6 +1119,9 @@ bool g_47f05b;
 // by trailing base / converted pointer / member size / remaining bytes, 54/51/54/54.
 // A relative start or both margins resolved in the base or outer constructor 34 each.
 // All eight lose 0x146b80. Still missing the abstract table store and the arm reload.
+// M3 lane GA r195 (one fast screen; 0x146980 and 0x146b80 MATCH): the memory object as a class that holds its own storage,
+// the pool placed after that class's size and the reference count raised by a member call 35 (140 B, +0x25). Body
+// unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
