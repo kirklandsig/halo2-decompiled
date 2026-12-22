@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_1cec30.h"
 #include "unknown_0259d0.h"
+#include "object_tag_definitions.h"
 #include <new>
 // @flags /O2 /arch:SSE /Gr
 
@@ -1374,6 +1375,18 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // origin-first integration all tie 262 (`1192 B`, identical code); split `else if` for shape types `4` and `0x15` 277
 // (`1200 B`); negative early return inside `capsule_update_1e55d0` (alone, with double-evaluated max radius, or with
 // `memcpy` position store) 288 each (`1212 B`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body unchanged at 262.
+// AC791: +0xbb is the table displacement. At +0x137 ESI holds the request
+// across the root type query in retail, the rigid body here. The +0x30
+// and +0xc children through their own records separately or together,
+// tag owner and segment, typed body with both children with or without
+// segment ends, and the shared shape query all 262. Direct body field
+// tests 267, membership selected by root type 297 (either query, separate
+// arms or segment parameter also 297). Holding the request for membership
+// only 280 with either radius clamp, testing the child on a root miss 285.
+// Shared positive flag store 297/280, one capsule and sphere verdict 312/295
+// (field reads / held request). Shifted movement flags 277, with held
+// request and segment maximum 275 (extra index spill at +0x1b7). All five
+// type calls remain. The movement tag's flags with the original mask 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
@@ -1424,7 +1437,7 @@ void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_bipe
 		else if (INPUT_SHAPE(input)->v5() == 4 || (INPUT_SHAPE(input)->v5() == 0x15 && (*(c_z_shape_view **)((byte *)INPUT_SHAPE(input) + 0xc))->v5() == 4)) *(dword *)out |= 2;
 		else *(dword *)out &= ~2;
 	}
-	if (**(dword const **)(input + 8) & 0x20)
+	if ((*(s_biped_movement const *const *)(input + 8))->flags & 0x20)
 	{
 		long object_index = *(long *)(state + 4);
 		function_b7740(object_index, &velocity, NULL, false);

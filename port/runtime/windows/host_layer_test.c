@@ -8,7 +8,7 @@
    run on the host layer (port/runtime/test.py builds and runs both; the
    Windows one under Wine). Each check prints "PASS <call> <what>" or
    "FAIL <call> <what>". HALO2_PORT_ROOT names a folder the test may write
-   in.
+   in, with test.py's files of known times in its times folder.
 
    For Windows this one file is also a small library of its own: built
    with PORT_HOST_LAYER_LIBRARY (test.py links that as
@@ -527,6 +527,33 @@ int main(void)
 			TEST_CHECK("S_ISREG", "is true for a plain file and false for a folder",
 				file_ok && folder_ok && S_ISREG(file_status.st_mode) && !S_ISREG(folder_status.st_mode) &&
 				S_ISDIR(folder_status.st_mode));
+		}
+		/* a file's write time to 100 ns (the Windows C library's own is a
+		   whole second): test.py makes the files and sets their times, in
+		   nanoseconds, so both hosts' programs must read the same units; a
+		   link has the time of the file it names */
+		{
+			static const struct { const char *name; long long seconds; long units; } kept[4] = {
+				{"one.bin", 1766454400, 1234567}, {"two.bin", 1766454400, 9999999}, {"old.bin", 946684800, 1},
+				{"link.bin", 1766454400, 1234567}};
+			int i, by_name = 0, by_handle = 0;
+			for (i = 0; i < 4; i++)
+			{
+				char path[1024];
+				struct stat status;
+				snprintf(path, sizeof(path), "%s/times/%s", root, kept[i].name);
+				if (stat(path, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
+					status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
+					by_name++;
+				fd = open(path, O_RDONLY | O_CLOEXEC);
+				if (fd >= 0 && fstat(fd, &status) == 0 && status.st_mtim.tv_sec == kept[i].seconds &&
+					status.st_mtim.tv_nsec / 100 == kept[i].units && status.st_size == 5)
+					by_handle++;
+				if (fd >= 0)
+					close(fd);
+			}
+			TEST_CHECK("stat", "gives a file's write time to 100 ns, a link the time of its file (4 names)", by_name == 4);
+			TEST_CHECK("fstat", "gives an open file's write time to 100 ns (4 files)", by_handle == 4);
 		}
 		{
 			static const char block[] = "name\0value\0";
