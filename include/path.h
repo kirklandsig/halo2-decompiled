@@ -6,6 +6,7 @@
 #define PATH_H
 
 #include "unknown_11c920.h"
+#include <string.h>
 #include "unknown_0259d0.h"
 
 /* what an actor may path through (0x1c bytes, function_1f9240) */
@@ -51,6 +52,24 @@ struct s_path_source
 	real unknown48;
 	real unknown4c;
 };
+
+/* the part of the actor's character block that sets the radius of its path source */
+struct s_path_radius_block
+{
+	byte unknown00[4];
+	real radius;
+};
+
+/* clears a path source and sets what every source has */
+static inline void path_source_initialize(s_path_source *source, real radius, byte unknown04, long object_index, real unknown4c)
+{
+	memset(source, 0, sizeof(*source));
+	source->radius = radius;
+	source->unknown04 = unknown04;
+	source->object_index = object_index;
+	source->unknown0c = NONE;
+	source->unknown4c = unknown4c;
+}
 
 /* a location a search may begin from (0x1c bytes) */
 struct s_path_location
