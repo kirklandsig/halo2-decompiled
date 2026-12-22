@@ -3032,6 +3032,18 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `adding_group` in `if` + `{ result = false; return result; }` 887 (`2748 B, fr=0xb0`); calling existing matched
 // `session_summary_get_player_value` (`0x63220`) alone 972 (`2648 B, fr=0xc4`, stays out of line), with `long
 // histogram[16]` 972 (`2648 B, fr=0xa4`), combined 1085 (`2536 B, fr=0xa8`). Body unchanged at 791.
+// F663. Still 0xd0 vs 0xb4 at +2. The opening lookup expands and the upper capacity and group
+// maximum stay calls. The machine search at 0x63280 alone or in the rejection test 939/939,
+// with the shared player value 1086. Separate roster and bounds with both calls 1041 gives seven
+// calls but keeps the search and player calls. Retail compares all entries even after a hit.
+// Full scan after successive roster and interval results 1130, with the shared player value 1066.
+// With dword bins 997, also using the team predicate in the last count loop 1001. Single return
+// 997/1001 too. These get both clears at +0x44 but ret 8 loses 0x6d4c0 and 0x73530.
+// Available slots on the successful roster arm 1027, with the shared player value 845. The latter
+// keeps both callers but subtracts before the bounds. One rejection after the scan 1044, also
+// dword bins 1003, also the team predicate 1002. Starting false, accepting a roster that fits and
+// carrying the count to the subtraction after the scan 1054, with the player call 852, also the team
+// predicate 921. With the player call, one rejection and dword bins 1015. NOT kept, none lowers 791.
 // M3 lane GB r196 (22 untried compiled fast trials across 2 batches on the 791 base with all 18 matched peers
 // 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
 // 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 791

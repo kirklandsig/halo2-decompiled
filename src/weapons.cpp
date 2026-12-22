@@ -610,7 +610,7 @@ void function_101980(long weapon_index, short rounds_loaded, short magazine_inde
 }
 
 // @retail 0x101b10
-long function_101b10(long barrel_index, long weapon_index)
+long function_101b10(long weapon_index, long barrel_index)
 {
 	long result = 0;
 
@@ -1099,7 +1099,7 @@ bool function_101b80(long weapon_index, short barrel_index, point3f *point)
 	s_object_marker markers[64];
 	bool result = false;
 	long object_index = function_101ec0(weapon_index);
-	long marker_name = function_101b10(barrel_index, weapon_index);
+	long marker_name = function_101b10(weapon_index, barrel_index);
 	short count = function_b8d30(object_index, marker_name, markers, 64, false);
 
 	if (count > 0)
@@ -3459,7 +3459,7 @@ void __stdcall function_102fb0(long weapon_index, short barrel_index)
     if (WEAPON_BIT_AT(barrel_definition, 0, 12))
     {
         s_object_marker markers[64];
-        long marker_name = function_101b10(barrel_index, weapon_index);
+        long marker_name = function_101b10(weapon_index, barrel_index);
         long owner_index = function_101ec0(weapon_index);
         long count = function_b8d30(owner_index, marker_name, markers, 64, false);
         if (count >= 1)
@@ -3965,7 +3965,7 @@ bool function_16a7c0(point3f const *from, point3f const *to, long ignore_object_
     long ignore_unit_index, point3f *clipped);
 bool function_106400(long object_index, bool flag);
 bool function_106320(s_entry_pair *pair);
-bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, vector3f *direction, point3f *point);
+bool function_1a4c00(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction);
 bool function_1fddd0(long actor_index, point3f const *origin, vector3f *direction,
     real *out_speed, real *spread, long *out_object);
 short function_15cca0(long player_index, byte code);
@@ -4010,1025 +4010,8 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// score 734 (was 845): The first difference at +0x1 is the stack probe against retail's 0x1e98 (0x1ea4 at 1105,
-// earlier 1120). Entry lookup and indexing agree before the first spills. Retail’s 0x88-byte damage event sits above the
-// distinct clipping output and the creation request. The trials replace the raw damage buffer with the existing
-// event layout and test whether direct member publication changes the workspace allocation while preserving the
-// values and call tuples.
-// Earlier at 1121 (was 1121): the projectile code is kept as a dword and narrowed to a short where it is stored (retail
-// writes the code as a dword at 0x104450 and reads a word back from the slot at 0x105233), which gives the function
-// retail's length (5212 bytes). What still differs is the frame (0x1ea4 against retail's 0x1e98, twelve bytes bigger)
-// and the parameter offsets that follow from it, the game mode read (a byte load plus a sign extension where retail
-// reads it with one move at 0x10428d) and the layout of the locals below the creation block.
-// MiniMax B (11-14): lane B pass over 0x104150; the two parameters are read directly instead of through a pointer to
-// them, and the projectile code is a dword narrowed at the store. Not kept: a creation block twelve bytes smaller (the
-// frame stays over), the complement and the owner result held in variables, the average loop rewritten, the game mode
-// helper inlined, the marker select spelled as a bool.
-// Earlier 1143 from 1161 after comparing each statement with retail (11-05, w1B). The shot spread is
-// computed only while it is still 0 (0x104dbe-0x104dcb: ucomiss, lahf, test ah 0x44, jp past the block) and low/high fall
-// back to +0x74/+0x78 when +0x5c/+0x60 are 0, writing `spread` itself (0x104e4a; the cone call at 0x104e8b reads it);
-// function_1fddd0 gets (average-or-origin, direction) (0x1048a9-0x1048da; the source passed the average as the direction);
-// function_109e00 fills its own vector (0x1046a1: [esp+0xec]) for the has_motion blend (0x1050c8) while the speed dot
-// product reads the function_c8290 vector (0x1046b8-0x1046e0; the source shared one vector, which differed whenever
-// function_109e00 wrote it); the mark code passed to function_15cca0 is tag+0x128 & 0x3f with no 0x40 bit (0x104437-0x104444).
-// The normalize is inline as in retail (0x104f1d-0x105044), summing i*i + k*k + j*j where function_30bf0 sums i, j, k
-// (last-ulp only). Same results, retail's shape: the second function_101fb0 call (a lookup) only when the projectile tag is
-// set (0x104c8b); the target entry is a short (0x104835, 0x104866) copied with the object index as 8 bytes (0x105276-0x105284);
-// marker index and shot counter are shorts; node_count starts at 0 (0x10535b); the synchronized point starts as {0.0f}
-// (0x104260, the value g_468788 points at); up/forward/velocity live in the creation block; the projectile is re-fetched
-// for the target store and `&= ~2` (0x10526f, 0x105292).
-// Left: retail lays the player-controlled/actor `else if` straight after the player branch (0x104890-0x104935) but ours
-// outlines it after the spread block. Round 3 (w3A, fast check): the cause is the `if (!aimed) continue;` edge to the
-// loop latch; with the continue replaced by a store (a diagnostic only, as it changes behaviour) the actor block stays inline
-// as in retail. Not kept: `aimed` as a loop-scope bool preset true and tested after the whole unit block 1118 (retail tests
-// it only inside the actor branch, 0x10492d, and the other paths jump past it to 0x10493b; a preset then overridden value);
-// `if (player_index != NONE) player_controlled = true;` as at retail 0x1045df 1136, alone, at retail's 5212 bytes (a flag set
-// inside a test). On top of both: the rest of the body wrapped in `if (aimed)` (identical code), the actor tested first with
-// the player branch as the `else` 1123, the marker-select `continue` as a bool in three spellings (identical code;
-// retail 0x1044e5-0x1044ef materialises it with sete/test/je, ours emits jne). The mark-code expression (retail 0x104437:
-// `xor/and/xor` merge of the byte at [esp+0x13], the network flag's slot, with the low six bits, then `and 0xffffff3f`) has
-// no natural C spelling: plain `& 0x3f` here. The average loop is retail's (0x104360): retail's `jmp`/`lea ebx,[ebx]`
-// before it is the loop-head alignment pad (also at 0x104480); only its pointer anchor differs ([eax-8..eax] against ours
-// [eax-4..eax+4]). Frame 0x1ea4 against retail 0x1e98: the locals below the creation block are 12 bytes bigger (retail:
-// synchronized point 0xf8, creation 0x104, clipped above it at 0x1c8; ours: clipped between them); moving
-// `repeated_direction` into the projectile block changed nothing.
-// Steps (fast check): behaviour fixes 1221, creation block 1314, normalize_inline instead of the function_30bf0 call 1274,
-// short target + loop-top initialisers 1252, shift-style flag tests + projectile refetches 1143.
-// Permuter, 40 minutes (11-05): 1082 only with the `unit_index != NONE` test dropped (a behaviour change), temporaries and
-// casts. Not kept.
-// Lane N round 411 (fast control 1121).
-// Muzzle trace point 1121.
-// Ballistic placement 1121.
-// Hit transform homes 1121.
-// Synchronized node 1137.
-// Placement owner scope 1121.
-// Placement owner once 1158.
-// Damage mode gate 1121.
-// Shot player slot 1121.
-// Unit flag field 1121 (kept after plain check).
-// m3 lane 2 r105 (fast): `owner_index` renamed to sort first or last, `special_marker` renamed to sort first 1121
-// each (the same homes: these are spill slots); `motion` declared just before the 0xc8290 call 1135 (5197 bytes), at
-// the top of the unit block 1121; `repeated_direction` at loop scope 1121; `center` and `clipped` declared apart 1121.
-// The frame stays 0x1ea4 in all of them.
-// M3 lane 6 r196 (fast): retail's frame below the markers, from the top: inverse 0x274, center 0x268, point 0x25c, damage
-// 0x1d4, clipped 0x1c8, creation 0x104, synchronized point 0xf8, unit velocity 0xec, motion 0xb4, average 0x78, axis 0x6c,
-// origin 0x48, direction 0x28 (offsets after the four pushes). Ours has creation above clipped and 12 more bytes of small
-// locals. Retail's two rotations keep no 12-byte result: the axis and the direction are written back in place, with
-// single floats spilled (0xc8, 0xd0, 0xd4) and the dot product summed i, k, j; ours keeps two 12-byte results (24 bytes).
-// Rotation through the shared in-place helper (axis_rotation.h, sine and cosine computed first) 1190 (5150 B, frame
-// 0x1ea0); the file's helper with three scalar results written back 1239 (5115 B, frame 0x1e94); the axis read as
-// `markers[marker_index].matrix.up` (retail reads it by index, not through the marker pointer) 1121 (same code), with the
-// shared helper 1185 (5155 B, 0x1ea0); `point3f clipped, center;` 1121 (same code).
-// Round 145 (m3 lane 16, fast, control 1121): retail rotates in place (cross terms precomputed, one spilled, result.i
-// stored straight back, j/k kept in registers into the second rotation; no 12-byte result temps): the file's
-// weapon_emission_rotate body written in place with the three cross terms named 1211 (5146 bytes, frame 0x1ea0,
-// register-masked aligned 286 -> 212); the same with the dot summed i, k, j 1211; with only cross_j/cross_k named 1211.
-// Retail's spread fallbacks are selects that re-read the field (`x != 0 ? x : y`, 0x104dd6-0x104e0a): that form 1121
-// (other code, register-masked 275); control bit 6 through the 0x16e flag view (retail's shr at 0x104e66) 1120; both
-// 1125 (5217 bytes); both on the in-place rotation 1194 (5162 bytes); with the axis read by marker index 1190 (5166
-// bytes, register-masked 210/229). The in-place forms are 46-66 bytes short of retail, so the length gap is elsewhere
-// (retail duplicates the 0x1fddd0 argument pushes in both arms of the average/origin select at 0x1048c3).
-// Muzzle trace with origin as input and output 1181. Muzzle trace with center as input and output 1136.
-// Marker input with the origin as trace output 1185. Clipped position transferred by point setter 1140.
-// Clipping position read directly by marker index 1121. Clipped output declared after filling the center
-// 1121. Creation position and forward through component setters 1122. Motion vector scoped to the admitted
-// unit phase 1121. NOT kept: The three shared clipping outputs recover the 0x1e98 frame and move the first
-// difference to +0x75, but they shorten the body and regress. Retail passes a separate clipped point. The
-// copy and motion-scope forms tie or regress.
-// M3 lane 8 r200 (fast; raw score / order-insensitive masked difference, control 1121/111). Forms that follow retail's
-// code, each on top of the one before: the marker name and the marker object looked up into locals before the marker
-// call (retail calls 0x101b10, then 0x101ec0, then pushes), markers read by index with no marker pointer (retail keeps
-// index * 0x70), `if (player_index != NONE) player_controlled = true;`, the primary index preset NONE and then set, the
-// trace's ignore index named before the call 1115/96; the rotation helper in place with the three cross terms named
-// (retail computes the i row's cross term at its use and the j and k cross terms before the first store), a short
-// projectile code, the unit flag as bit 18 of the dword at 0x108 1187/72 (frame 0x1e98, first difference at +0x53);
-// projectile index and count as if/else arms that each read +0x6a, the owner filled in if/else arms, the spread
-// fallbacks as `field == 0.0f ? fallback : field`, bit 6 of 0x16e shifted 1176/67; the actor call written in both arms
-// of the bit 8 test (retail pushes the three out pointers in each arm), the target type as a long (retail movzx), the
-// shot counter post-incremented inside its comparison (retail loads the limit before the store), projectile flag bit 1
-// cleared through a pointer to the flags field, the unit flag from the word at 0x10a (retail shifts a byte by 2) 1122/46
-// (5197 bytes; the frame is 0x1e9c from this step on); the parent walk tested through the unit pointer with the index
-// read through a pointer to the parent field advanced each pass 1037/41 at 5212 bytes (retail's `add eax, 0x24c`, reload),
-// against the value walk 1122, a guarded do-while 1122 and a field pointer with a guarded do-while 1091; the spread
-// angle through the existing 0x259d0 range function and the turn as the same function over [0, 2 pi] (retail multiplies
-// by 1/65535 and then by 2 pi), the axis copied before the angles, the dot terms written j, k, i (retail sums i, k, j)
-// 1039/38, the random block then retail's instruction for instruction. The marker select and the actor's aim result as
-// one flag tested after the unit block 1219/90 (the actor block stays in line as in retail, but the flag takes a stack
-// byte and the frame is 0x1e94); as two preset flags 1172/71 (retail's sete/test for the select, the actor block out of
-// line again); nested ifs in place of both continues: the same code.
-// What still differs on the 1037 form (frame 0x1e9c): (1) this build keeps a float zero in xmm7 across the marker loop and
-// direction.j in memory, where retail keeps direction i/k/j in xmm5/xmm3/xmm2 from the inherited-speed dot product to
-// the end of the rotation and has a zero register only inside the projectile loop (set after the 0xb7930 call; the
-// loop-top resets use xmm0); that also decides whether the actor block is laid out in line. Against it: chained reset
-// `a = b = c = 0.0f` 1095; double literals in the loop's four zero comparisons 1115 (the outer zero register goes and
-// the actor block comes back in line, but the loop then has no zero register); integer stores for every zero outside
-// the loop 1132 (a diagnostic); a clobbering call beside 0xb7b40 and beside 0xd6c80, 0xb7b40's real body in place of
-// its stand-in, and the weapons file compiled ahead of 0xb7930's file all change nothing; 0xb7930 declared inline in
-// its own file gives retail's zero placement (1146, ordered masked difference 458 -> 227) but costs 0x293130 and is not
-// retail's form, since retail's 0x293130 keeps a zero in xmm2 across that call. (2) The mark code: retail merges the
-// tag's six bits into an uninitialised byte with xor/and/xor and clears bits 6 and 7 with a 32-bit and before the
-// push; a bit-field aggregate filled in full folds to `and 0x3f` plus a store and reload (as the byte does now), and
-// only the six-bit field written with `& ~0xc0` at the call gives retail's instructions in a compile-only test, which
-// needs 0x15cca0's code parameter typed that way. (3) The clipped point sits above the creation block in retail
-// (0x1c8) and below it here (0x104): the large locals sort by reference count over size; three references (the
-// address and two fields) put it in retail's place, the address alone puts it above the damage block, and the natural
-// four leave it below the creation block, so retail's creation block carries more references than ours. (4) The marker
-// count in ebp (ours ebx), the average loop's pointer anchored at z (ours y), and `average * reciprocal` computed in
-// place (ours copies the reciprocal; the operand order makes no difference).
-// Not kept: the forms that are acceptable without a match taken alone (in-place rotation, existing random functions,
-// if/else arms, field re-reads, the actor call in both arms, markers by index, long target type, short code) measure
-// 1191 (5156 bytes, frame 0x1e9c), a rise, and the rest are match-only forms; the body is main's.
-// Shared rotation for the axis only 1140, direction only 1143. In-place rotation with all direction
-// components captured or just the first two 1205/1205, with both vectors captured 1229. Projection
-// before trig 1121, with in-place direction snapshots 1204. Separate range and turn scopes 1121.
-// The in-place snapshots recover the 0x1e98 frame and move the first difference to +0x79,
-// but finish 93-97 bytes short. The original separate clipping workspace remains.
-// Ordinary-case exclusion 1138, synchronized-only first 1143, exhaustive ordinary-first conditional
-// 1140, default network case first 1153; independently computed synchronization 1143 and independent
-// synchronization/network results 1157. Switch with case 2 first or default first 1121 each.
-// NOT kept: the conditionals lengthen the body, and neither switch order changes the 0x1ea4 frame.
-// Typed barrel tag, named projectile field, native barrel flags and aggregate placement owner 1121
-// each. Owner presence branch 1122 at 5199 bytes, admitted motion 1121, tracer from the two tests
-// 1119 at 5212 bytes, complete damage initializer 1121. NOT kept: tracer gains two and retains the
-// 0x1ea4 frame. The owner branch shortens the body and regresses.
-// Rotation through complete setter 1248, aggregate result 1121; shared dot
-// with setter 1216, staged cross scalars with setter 1244. Shared cross,
-// alias-safe cross, and shared cross with direct component stores 1186 each;
-// shared dot/cross with setter 1165. NOT kept: the setter alone drops the frame
-// to 0x1e94 and shortens the body by 107 bytes. The shared cross forms use
-// 0x1eac. Separate clipping and the native frame gap remain.
-// Shared marker position 1154, marker origin/direction setters 1122/1149, i-k-j inherited/perpendicular
-// dot products 1144/1121, actor speed scale-add 1121, synchronized point setter 1136, inherited velocity setter 1121.
-// NOT kept: the marker direction setter grows the frame to 0x1eac and the remaining forms keep 0x1ea4.
-// Round 452: Creation up through a setter or an aggregate in each case 1136/1299.
-// Join component outcomes before a setter, field stores, or an aggregate 1143/1143/1171.
-// Repeated-direction setter on capture, restore, or both 1142/1139/1137.
-// The grouped result assignments expand the 0x1ea4 frame, and neither separate
-// component publication nor repeat transfer recovers retail's 0x1e98.
-// M3 lane 5 r220 (fast, control 1121): retail aligns the average, marker and projectile loop heads (jmp over a pad
-// where 6 to 10 bytes are needed) and not the parent walk (12 needed); ours pads only the parent walk (9 needed), so
-// the pads follow the code length ahead of each loop, not a source form. The up vector's `else if (ay <= az)` with its
-// arms in retail's order (the az >= ay arm falls through at 0x104f79) 1122; the mode helper's test on a long local
-// 1121 (same code: the compare is still narrowed to `cmp al, 4`); the helper given the caller's long mode as a
-// parameter 1135 (retail's `movsx eax` / `cmp eax, 4` section then exact; a parameter picked by score); the rotation
-// dot summed i, k, j 1121 (same code); the three loop-top floats reset by one chained assignment 1154 (5197 B); the
-// inherited-speed dot written j, k, i (retail computes i, k, j from direction registers) 1145 (5239 B).
-// Rotation through the shared setter 1248, aggregate rotation result 1121, rotation returned by value from
-// pointers 1121, fixed axis by value 1150, staged and direct shared cross 1186 each, shared i-k-j projection
-// 1131, changing vector passed and returned by value 1185. NOT kept: no gain. The setter reduces the frame to
-// 0x1e94 but shortens the body to 5105 bytes.
-// Inherited velocity aggregate 1168, named perpendicular components and staged correction 1121 each,
-// shared vector addition 1132, named actor correction, staged actor result and both staged results 1121 each,
-// named cone minimum terms 1154. NOT kept: ties and regressions. The 0x1ea4 frame still exceeds 0x1e98.
-// Typed damage event with member stores or value initialization 1145/1145. Typed owner aggregate 1122.
-// Origin/axis/both setters 1128/1168/1140. Chained origin stores 1145. Owner aggregate with chained origins
-// 1158. NOT kept: none improve the opening frame or score.
-// Marker-average scalar sums, indexed with direct seeds or initial point copy and component/point stores
-// 1194/1139/1135/1142. The same four forms with a marker cursor 1171/1141/1130/1204. NOT kept: the 0x1ea4 frame
-// remains and the scores rise.
-// Fixed axis components with complete result or direct output 1154/1190; fixed axis
-// with projected products and direct output 1228. Projected products before direct
-// output or complete result 1215/1138. Named cosine complement with direct output
-// 1215. Shared dot and projected products before complete result or direct output
-// 1138/1215. NOT kept: the 0x1e9c frame forms shorten the body to 5125–5141 bytes
-// and raise the score. The separate clipping point and opening rotation remain.
-// Rotation result by value, explicit destination, returned destination, or staged component stores:
-// saved axis 1121/1121/1121/1239, direct marker axis 1141/1141/1141/1273.
-// NOT kept: the saved-axis result forms tie. The separate clipped point and retail frame remain.
-// The rotation still needs the retail scalar homes at the 0x1e98 frame.
-// Dot before cosine, cross before cosine, dot then cross, or cross then dot:
-// vector result 1121 each, staged scalar result stores 1239 each.
-// NOT kept: the vector forms tie and the scalar forms reserve 0x1e94 and shorten the body to 5115 bytes.
-// Caller-owned rotation output, component stores or setter: one result for both saved inputs 1132/1132,
-// separate results 1214/1210, direct marker input with separate results 1273/1273, or direct marker input
-// with a shared result 1142/1142. NOT kept: one result for the saved inputs recovers 0x1e98 and first +0x75
-// at 5195 bytes, but raises the score. The separate trace point and original rotations remain.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): both weapon_emission_rotate calls through include/axis_rotation.h's helper 1190 (5150 B). Restored.
-// M3 lane 3 r301 (fast, control 1121; lane 8's saved lead re-measured 1039): each marker's position read through a
-// pointer inside the averaging loop (three uses) 1121: the loop is then retail's instruction for instruction, the
-// pointer anchored at z (1040 on the lead); a lead, no gain here. The scaling after it as `reciprocal * average.x`,
-// `average.x *= 1.0f / (real)marker_count`, `average.x /= count`, through a pointer to the average or with (real)
-// casts on the products: the same code each in a compile-only screen (retail multiplies the sums in place). The game
-// mode through a long-returning inline accessor used by the function and the mode-4 helper 1121 (same code).
-// Diagnostics on the lead: compiled without link-time code generation it shows retail's seven zero sites exactly
-// (xmm0 at the marker loop top, xmm1 at the speed clamp, a memory compare for the aim test, xmm7 after the 0xb7930
-// call, after the cone call and in the unit-velocity block, a memory compare after the creation call); an
-// unsummarised call right after the 0xb7930 call gives the same seven sites in the linked image and loads all three
-// direction components into registers ahead of the speed dot product, 1096 (5216 bytes); the three loop-top resets as
-// integer stores 962 (5199 bytes, frame 0x1ea0; a cast that only steers). So the open cause is one fact: retail sets
-// the zero again after the 0xb7930 call in the projectile loop (0x104d91) where this build keeps xmm7 across that
-// call. The callee writes only xmm0 and retail's 0x293130 keeps xmm2 across it, and 307 of the 311 retail call sites
-// that keep an xmm register across a call fit exact kill sets of the callee, so retail does know the callee's set
-// and still does not carry the zero into the loop.
-// M3 lane 2 r147 (H2M_FAST, control 1121; al = aligned rows exact/register-masked/register-and-stack-masked, 771/553/287):
-// the projectile tag and count assigned in both arms of the barrel-0 override (retail reads +0x6a in each arm and
-// multiplies with a 16-bit imul, 0x104c2a) 1116 (5214 B; that arm is then retail's instruction for instruction); with the
-// delayed-shot test as `delayed > 0` (retail jbe) 1116; with the rejected target reset as two statements, object first
-// (retail's store order) 1116; with the target type as a long 1155 (5197 B); the third form with the projectile owner
-// filled in if/else arms (retail 0x104cd5..0x104d15) 1131 (5195 B, al 683/533/316), with the actor call in both arms of
-// the bit-8 test 1128 (5215 B, al 718/560/266); the third form with only the actor call in both arms 1159 (5245 B). The
-// 1116 forms gain 5, under the bar. Lead: retail builds the mark code at 0x104437 as a six-bit field inserted into an
-// uninitialised stack byte with bits 6-7 cleared, a one-byte bit-field record passed by value to 0x15cca0, which hands it
-// to 0x196ef0; typing that parameter reaches 0x197160 and its caller in another lane's file. Body unchanged.
-// Shared spread weight, named blended endpoints or separate endpoint products 1121 each.
-// Captured default endpoints 1134; early spread position 1140; cone products 1154; shot-wide default weight 1158; selected shot scale 1154.
-// NOT kept: the local blend ties; the shot-wide form grows the frame. The 0x1ea4 probe remains.
-// Whole rotation result with direction, axis or cross component locals 1154/1154/1121.
-// Direction/axis, direction/cross, axis/cross or all three 1121/1154/1154/1121.
-// Both inputs and in-place projection 1154. NOT kept: ties or shorter bodies with higher scores.
-// The separate clipping output and 0x1ea4 frame remain in the opening body.
-// The 0x1ea4 frame and holder-walk register assignments still differ. NOT kept: native player fields
-// tie, final actor and player reads expand the frame, and the other holder forms shorten the body and
-// raise the score. first parent retained across the walk 1154; aim permission from both final tests
-// 1153; aim permission seeded by the original parent 1152; native player fields in the holder walk 1121;
-// actor observation from the resolved holder 1147; player observation from the resolved holder 1123; aim
-// address from the resolved holder 1169; three values from the resolved holder 1152; shared typed holder
-// pool during traversal 1143.
-// Staged cosine contributions, additive subtotals and sine-weighted cross terms before rotation publication:
-// complete vectors 1177/1154/1154, direct component stores 1245/1216/1239. Result-vector updates in two
-// or three phases 1250/1257. NOT kept: all raise the score and move away from retail length. The
-// 0x1ea4 frame and separate clipping output remain.
-// The 0x1ea4 probe and separate point homes remain.
-// Separate world point using the getter result 1120; synchronization output in place 1141 or 1140 with getter result.
-// Muzzle center or clipped point reused for the world point 1136/1136, both with getter result 1134/1134.
-// World point transformed in place and copied 1155.
-// NOT kept: the first form gains one. Sharing a point reaches frame 0x1e98 but shortens the body; retail keeps distinct clipping and synchronization points.
-// Shared setters for clip-to-origin, marker-to-origin, request position and request direction
-// 1140/1125/1139/1157. Both origins 1136, both request fields 1122,
-// clip and request position 1128, all four 1151.
-// NOT kept: the request pair retains retail length but the 0x1ea4 probe and distinct
-// point homes persist. The other transfers also raise the score.
-// The 0x1ea4 probe and the clipping and request homes still differ. Standard clip copy 1121,
-// named owner and wielder homes 1121, named speed and spread homes 1121, named first projectile
-// direction 1121, shared special-marker draw 1121, separate target outputs 1139 (0x1eac frame),
-// standard request copies 1121, interleaved request fields 1125 at 5215 B, standard motion copy
-// 1121, standard synchronization point clear 1130.
-// M3 lane 13 r161 (fast, control 1121): the inherited speed through the existing dot3f 1138 (5196 B); the unit-velocity
-// projection through dot3f 1121 (same code); both 1138; the three loop-top resets as one chained `= 0.0f` 1154
-// (5197 B); the inherited-speed clamp compared with a double zero 1168 (5165 B). A forced-ranking search over the
-// zero's web (ours one xmm7 web across both loops, ranked 202/272) found no single ranking or cut that moves the
-// count: the frame (0x1ea4 against 0x1e98) still decides every stack offset.
-// M3 lane 12 r203 (H2M_FAST with 0x1055b0 MATCH, control 1121; aligned 1177, 740 with stack offsets masked, 508 with
-// registers masked too): the rotation helper's dot through the existing dot3f 1121 (same code); the rotation in place
-// as matched 0x1055b0 spells it (dot3f, three named cross terms) 1190 (5150 B; aligned 940/633/386); in place with the
-// i row's cross term at its use and cross_j, cross_k named 1211 (5146 B; aligned 900/633/398); with cross_k named
-// ahead of cross_j 1219 (5131 B); the 1211 form with the actor call written in both arms of the bit-8 test (retail
-// pushes the three out pointers in each arm and merges the call) 1190 (5144 B; aligned 980/651/403).
-// M3 lane 6 r261 (fast screen, control 1121): the frame packer places slots from the bottom by reference density
-// (references x 1000 / size); ours puts the clipped point (4 references, 333) below the creation block (60, 306) where
-// retail has it above, and keeps two 12-byte rotation results where retail spills three single floats, which leaves
-// ours 11 bytes larger below the creation block. Forms: the marker name and object looked up into named locals before
-// the marker call, as matched 0x101b80 and 0x102fb0 do (retail's call order; match-only) 1142 (5213 B, one row out of
-// step behind the mode read); with the mode-4 helper given the caller's mode 1117 (5213 B); with the rotation in place
-// (three cross terms named) 1172 (5150 B); the in-place rotation alone with the dot summed i, k, j 1211 (5146 B); that
-// with the axis copied ahead of the angles 1209 (5146 B). Body unchanged.
-// M3 lane 6 r262 (fast screen with 0x1055b0, 0x101fb0 and 0x103e60 MATCH; control 1121): the special marker's upper bound
-// read at its one use with no local 1121 (same code); the turn drawn inside the first rotation call with no local (the
-// same draw order) 1121 (same code); the clipped point copied into the origin member by member 1140 (5213 B); both
-// bounds read at each use with no locals 1154 (5197 B); the inherited-speed clamp as a conditional expression 1121
-// (same code). Frame reading: retail packs the synchronized point directly below the creation block and the clipped
-// point directly above it, so its clipped point carries 3 weighted references (density between the damage block's 220
-// and the creation block's 306) where ours carries 4 (333). All restored.
-// M3 lane 11 r188 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x293130, all MATCH unless said; control
-// 1121, aligned 770, 508 with registers, stack offsets and jump targets masked; body unchanged). Lane 8 r200's saved
-// lead rebuilt on today's file 1039 (5212 B, frame 0x1e9c, masked 463). The zero register is the same case as
-// 0x263810's seat maxima in src/unknown_265cb0.cpp: retail does not carry a float register across one call (here
-// 0xb7930, there 0xc8f60) although another retail caller of that function does (0x293130, 0x274470). Measured on the
-// lead: `inline` on 0xb7930's one definition 1147 (5168 B) with the masked count down from 463 to 215, the zero then
-// set after the 0xb7930 call as retail has it, but 0x293130 drops to 161; the same on main's body 1157 (5176 B,
-// masked 436, 0x293130 161). Inert on the lead (1039, the same code): 0xb7930 through a file-local `__forceinline`
-// forwarding wrapper; an `inline` declaration of 0xb7930 in this file only. Retail holds byte-identical functions
-// at different addresses (0x202370 and 0x2024c0, 169 bytes each, and nine other groups), so its link did not fold
-// identical functions and the call is not to a folded twin.
-// BLOCKED-BY 0xb7930: this call needs the callee's register use unknown here while 0x293130 keeps it known.
-// M3 lane 12 r210 (H2M_FAST with 0x1055b0 and 0x138880, MATCH each run; control 1121 at 5212 B, aligned exact/stack/
-// register-masked 771/501/305): the mode-4 test now calls the existing 0x138880, which this file had copied as a static
-// inline helper; the link expands it here as retail does (same code, 1121; the existing 0x138860, "mode is not 4", in
-// its place 1121, same code). Retail's expansion compares the caller's sign-extended mode (`cmp eax, 4`) where ours
-// shares a byte load and compares `al`. The mode test on the caller's local (`mode != 4`) 1146 (the read becomes
-// retail's `movsx eax, byte` / `cmp eax, 4`, but the result retail materialises with `sete` goes); the marker name and
-// object looked up into named locals first (retail's call order, re-measured) 1142 (5213 B), with the local mode test
-// 1152, with the 0x138880 call 1142. A scan of both listings finds retail keeping no XMM register across any call in this
-// function, while ours carries the zero in XMM7 across 0x101fb0 and 0xb7930 into the projectile loop. Body otherwise
-// unchanged.
-// M3 lane 2 r176 (H2M_FAST, control 1121): the projectile owner filled in if/else arms with NONE in every field of the
-// else arm (retail stores the index in each arm inside the loop where ours hoists it) 1122 (5199 B); the game mode as a
-// char local 1126 (every mode compare narrows to a byte, retail's are 32-bit); the rotation helper in place with the j and
-// k cross terms named ahead of the first store and the dot summed i, k, j 1207 (5150 B, frame 0x1ea0); that with the
-// owner arms, the projectile index and count in if/else arms and the actor call written in both arms of the bit-8 test
-// 1181 (5155 B); the index/count arms with the actor call in both arms 1159 (5245 B); the actor call in both arms alone
-// 1152 (5246 B: the call is shared as in retail, but the actor block stays after the projectile-loop head). Reading:
-// call-anchored offsets on the in-place form put ours 26 bytes longer from the actor call to the projectile owner lookup
-// and retail longer after it (+25 to the creation call, then +14, +9, +9), so main's 5212 bytes come from a rotation
-// about 116 bytes larger than retail's; the rows drift +6..+12 behind retail after row 186, and 1014 of 1198 rows differ
-// even with stack offsets and registers masked. Body unchanged.
-// M3 lane 5 r272 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x293130, all MATCH; control 1121 at 5212 B,
-// aligned 771 / 501 / 306 exact, offset-masked, fully masked). Packer reading: the 12-byte excess is the two rotation
-// results, which take two 12-byte cells (each refuses the other's cell as interfering, though their references do not
-// overlap) where retail keeps three single floats. Forms: the marker read by index at its three uses with no marker
-// pointer 1123 (masked 302); the rotation result copied back member by member 1229 (5123 B); the axis copy declared
-// ahead of the two bounds 1121 (masked 302); both index reads and member copies 1195 (5138 B); each rotation call in a
-// block of its own 1121 (same code, the two cells stay apart). The shared in-place rotation re-measured 1190 (5150 B,
-// frame 0x1ea0, aligned 715 / 468 / 265): its 62 missing bytes are spread over about twenty places (argument pushes in
-// each arm of the aim call, index-addressed marker reads, the random draws), not one block. Body unchanged.
-// M3 lane 11 r195 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130 and 0x1fddd0, all MATCH; control
-// 1121). Kept, same code: the two angle draws through the existing function_x82e52f (the file's private copy of its
-// body removed), the special-marker draw through the existing _random, and 0x1fddd0's speed output typed as the real
-// it is (no `(long *)` cast at the call) 1121 each and together. On that: the rotation helper plain `inline` 1121 and its
-// result declared ahead of the angles 1121 (same code each). Retail's call to 0xb7930 passes the record in ESI (a
-// custom convention, so 0xb7930 was compiled ahead of this function), yet no XMM value is kept across it here.
-// M3 lane 11 r198 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930 and 0x1fddd0, all MATCH; control 1121, 493 rows
-// differing with registers and stack offsets masked): the game mode read at both compares with no local 1157 (5197 B,
-// masked 478: the byte load and its sign extension become one load, but the loop pads move); the target pair cleared by
-// two member stores 1121 (same code); the two marker-count fallbacks as one `||` test 1182 (5184 B); the damage gate
-// through the existing 0x138880 1121 (same code); the delayed shots as `projectile_count *= delayed + 1` 1121 (same
-// code). Reading: both builds set the zero again after the cone call (0x146320 really writes XMM7); only retail also
-// sets it again after the 0xb7930 call, which writes XMM0 alone, so the open point is still that one call. Body unchanged.
-// M3 lane 8 r269 (H2M_FAST with 0x1055b0, 0xb7930 and 0x293130, all MATCH; control 1121, 1197 rows against retail's
-// 1198, 995 differing aligned and 549 with registers and offsets masked): the barrel-counter bool assigned from the
-// compare in the else arm with no false preset 1119, but 1194 rows with 1004 / 554 differing (it becomes `setge` and a
-// test where retail keeps `jl` and the store of 1 at 0x104db3, and the block after the projectile loop moves), not kept;
-// the actor-speed tests against `0.0f` 1121; the repeated direction declared inside the projectile branch 1121; the
-// spread fallback bounds as two `?:` that read the field again 1121; the desired-speed difference named once 1121.
-// Retail reads the counter limit into CX before the counter (0x104d9d) and stores the incremented counter between the
-// compare and the branch; it also sets the XMM7 zero right at the barrel's +0x10 test (0x104d91), after the 0xb7930
-// call. Body unchanged.
-// M3 lane 6 r282 (fast screens with 0x15cca0, 0x1055b0, 0xb7930 and 0x293130; control 1121; body unchanged). The mark
-// code as a one-byte bit-field record (a six-bit code and a two-bit rest) passed by value to 0x15cca0, which only read
-// its byte back (0x15cca0 then differs, 37; a real change needs the record through 0x15cca0, 0x196ef0, which switches on
-// `code & 0x3f`, and the mark's code field): both fields written 1121, the rest as two one-bit flags 1121, the rest
-// cleared first 1121, a braced initializer 1121 (each folds to `and 0x3f` with a store and reload, as now); only the
-// six-bit field written 1154 (5188 B: retail's xor/and/xor insert, but into a register and then through memory, where
-// retail inserts into the stack byte's value and clears bits 6-7 with a 32-bit and before the push). Retail's own
-// 0x138880 compares the mode as a byte; only its expansion here compares the widened mode.
-// M3 lane 8 r273 (fast screen with 0x1055b0, 0xb7930, 0x293130 and 0x11d000, all MATCH; control 1121; aligned exact /
-// stack-masked / register-masked rows 771 / 501 / 293). Kept, 1120 in the plain check: the up vector through the
-// existing 0x11d000 in place of its body written out here (retail's code there is that function's expansion instruction
-// for instruction: three fabs cells, `0 - x` in each arm, the z >= y arm second), 1136 alone; with the projectile's bit-1
-// clear through the existing bit_vector_set (retail forms the flags' address and reads, masks and writes through it)
-// 1120 (759 / 482 / 284; the clear alone on the old body 1120). Reading: our code is 5201 bytes plus 11 bytes of padding
-// against retail's 5212 bytes of code, and retail pads three loop heads (average, marker and projectile loops) where ours
-// pads only the parent walk. The actor block (the 0x1fddd0 call) sits about 900 bytes later than retail's, inside the
-// projectile loop; diagnostics, not source: without its `continue` it sits where retail has it (1198), and so it does
-// with the three loop-top float resets as integer stores (1135), so the float zero's one register piece across both
-// loops decides that layout. Forms on the kept body: each marker position read through a `point3f const *` in the
-// average loop 1120 (retail's loop instruction for instruction; a pointer local, match-only); the unit flag through the
-// existing 0x10a bit view, `TEST_FIELD_BIT(...->bit2)`, 1121 (retail's byte load, `shr dl, 2` and `test dl, 1` exactly),
-// with the position pointer too 1121; the parent walk through a `long const *` to the parent field 1160 (5190 B: the
-// pointer folds back, retail's `add eax, 0x24c` does not appear); the game mode read at both compares with no local 1125.
-// M3 lane 6 r285 (H2M_FAST with 0x1055b0, MATCH each run; control 1120 at 5212 B, 1193 rows against retail's 1198,
-// aligned exact / stack-masked / register-masked 1151 / 705 / 488; body unchanged). Forms: the inherited-speed dot
-// product written i, k, j (the order retail sums every dot here) 1120 (other code, masked 509); k, j, i 1137
-// (5229 B); j, k, i 1153 (5245 B); through the existing dot3f 1149 (5184 B); with the motion member on the left of
-// each product 1121. The float zero's sites did not move in any of the five. Lane 8's lead rebuilt on today's file
-// 1039 (5212 B, 859 / 631 / 463), the zero still one XMM7 piece over both loops.
-// Readings, which correct two earlier lines. (1) Retail does keep XMM registers across calls in this function: the
-// zero in XMM7 across the 0x1055b0 call (set at 0x104eb1, call at 0x105066, `je 0x105171` at 0x1050c2, compared at
-// 0x105177; 0x105130 only sets it again after XMM7 served as a temporary at 0x105113), and direction i, k, j in
-// XMM5, XMM3, XMM2 across the 0x106400 and 0x106320 calls (the 0x104831 path joins at 0x10494d, past the reloads at
-// 0x10493b). So "no XMM value is kept across a call here" does not hold; only the piece's start is open. (2) The
-// allocator's cost for the zero is 2 x block weight x (references - places where it is set again): 3 loop-top
-// resets at weight 2 and 11 loop references at weight 4 against 8 weight-2 and 8 weight-4 places, 100 - 96 = 4, so
-// the one piece over both loops is taken by a margin of one reference. With one of the three resets as an integer
-// store (a diagnostic) the cost is 0 and no zero register is used anywhere, the loop included (1142, 5188 B, masked
-// 416): a failed piece is not split, so the margin is not the cause. (3) Retail's first XMM7 zero sits at its
-// first use (0x104d91, in the block after the `or` at 0x104d84), not right after a call, while every later one
-// follows a call or a temporary at once; that is how a piece that begins there looks, and a call that clobbers
-// every XMM register put (a diagnostic) either right after the second 0x101fb0 call, ahead of the loop (1150,
-// 5179 B, 913 / 691 / 442), or right after the 0xb7930 call (1136, 5197 B, 898 / 667 / 419) gives exactly retail's
-// sites: XMM0 at the marker loop top, XMM1 at the speed clamp, memory compares for the aim test and after the
-// creation call, XMM7 at the first loop use, after the cone call and in the unit-velocity block. With it all three
-// direction components count 9 references and take registers (XMM2, XMM3, XMM4) and the actor block is in line; on
-// main's body they count 9, 7 and 6, and the third, at 6, has cost 0 and stays in memory. So the preheader's
-// 0x101fb0 call is as good a candidate for the unknown call as 0xb7930, and it has no retail caller that keeps an
-// XMM register across it (four call sites, none on the straight path after the call), where 0xb7930 has 0x293130
-// (zero set at 0x29319c, call at 0x293344, compared at 0x293365). 0x101fb0 writes no XMM register and calls only
-// the leaf 0xbadc0, as 0xb7930 does.
-// BLOCKED-BY 0x101fb0 or 0xb7930: one of the two calls between the rotation and 0x104d91 must clobber every XMM
-// register here; no source form of this function reaches that.
-// M3 lane 11 r208 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000 and 0x138880, all
-// MATCH; control 1120 at 5212 B, aligned exact / register-and-stack-masked 1151 / 495; body unchanged). Two readings.
-// (1) The unknown call: `inline` on 0x101fb0's one definition (a diagnostic; that function is a contributor's, so it
-// could only be held) 1155 (5168 B, aligned 921 / 452), 0xfdfb0 and 0x103e60 still MATCH (its third caller 0x102fb0
-// reads 539 in this reduced image and 523 with it): the zero is then set where retail sets it, so 0x101fb0 seen
-// without its register summary is enough and 0xb7930 need not change.
-// (2) Retail sums every dot here i, k, j and holds the direction's components in registers because of the order the
-// members are first named: a sum's terms are sorted by rank, a member's rank is the ordinal of its first reference, and
-// this function's own statements are numbered ahead of anything an expanded helper names. Retail's order needs j
-// numbered first, then k, then i, with the motion member ahead of the direction member in each product. The
-// inherited-speed dot written `motion.j * direction.j + motion.k * direction.k + motion.i * direction.i` gives
-// retail's block instruction for instruction (direction i, k, j loaded into registers and copied, the motion members
-// as memory operands, the direction at retail's +0x28) 1151 (5245 B, frame 0x1ea8, aligned 1163 / 513: the rest of the
-// body shifts); direction first in the same j, k, i order 1153 (5245 B); motion first written i, j, k 1121 (k, j, i with
-// the direction in registers); through the existing dot3f, (direction, motion) 1149 (5184 B) and (motion, direction)
-// 1151 (5182 B): k, j, i, the helper's members are numbered late; through the vector type's array member, direction
-// first 1136 (5228 B), motion first 1134 (5226 B): k, j, i. The unit-velocity dot through dot3f in either argument order
-// 1120 (same code). Retail's unit-velocity block shows the same numbering (forward i above the unit velocity's i, the
-// unit velocity's j and k above forward's; forward j and k loaded before i and held, i read from memory at each use),
-// which no statement order of the three velocity rows gives, so the i member's late number has a cause not found yet.
-// Term orders are match-only forms: leads for a round that can match the whole body.
-// M3 lane GD r4 (fast with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
-// 0x146320, 0x1ecf50, all MATCH; control 1120 at 5212 B, fr=0x1ea4, aligned 1128 / masked 474; 40 trials): best bundle
-// rotate_vector_146320 + function_259d0 + dot3f(&motion, &direction) + has_motion vector3f_scale/vector3f_add +
-// actor_speed vector3f_scale/vector3f_add (no one-use desired) + no marker ptr + short projectile_code + barrel++ >= def
-// + TEST_FIELD_BIT (flag10a_2, flag6) + actor/barrel0/owner arms + spread fallbacks -> 1110 (5212 B, fr=0x1e98, +0x75,
-// sy=0xf8, cr=0x104, al=758/mk=155; same 1110 with rotate_direction or uv dot without actor delta; without duplicated
-// actor call 1135 at 5185 B, +0x79, al=729/mk=149). Other trials: vector3f_scale/add average 1161 (5191 B); velocity
-// vector3f_scale + has_motion + vector3f_add_scaled 1119 (mk=384, 0x1fddd0 in line), with staged actor delta 1120
-// (mk=396); has_motion vector3f_scale/add alone 1130 (5223 B, mk=373, 0x1fddd0 in line and clipped above creation);
-// rotate_direction alone 1197 (5143 B, fr=0x1ea0, mk=349, exact 7 xmm7 zero sites); rotate_vector_146320 alone 1196
-// (mk=371); rotate_direction + function_259d0 1213 (mk=299, exact 222 rotation rows); tracer limit <= barrel++ alone 1121;
-// short projectile_code alone 1137 (5197 B); clean non-rot bundle 1121; full rot_dir + scale_avg + staged_vel 1203
-// (mk=266); same keeping weapon_emission_rotate 1154 (mk=318); rotate_direction + has_motion 1184, + 259d0 1164, no
-// marker ptr 1185, + has_motion 1139 (cr=0x10c); clean full nomot 1169 (mk=243), + has_motion 1124 (5212 B, cr=0x10c),
-// dword code 1181/1125, 146320 1124, swapdot 1161 (5165 B, fr=0x1e98, +0x75, sy=0xf8, al=823/mk=155), + no mode local
-// 1146; kept form with orig has_motion 1139/1116 (fr=0x1ea0, x7=7), with desired kept 1153 (5166 B, cr=0x110, mk=146),
-// with vector3f_scale inherited_speed 1142 (5176 B, cr=0x110).
-// Held by machine 3 (not on main): the 1110 bundle also splits the chained target store, re-indexes markers[] and
-// re-reads the spread fields, types the header byte as long, writes delayed > 0 and duplicates the 0x1fddd0 call;
-// those count only with a byte match. The helpers alone score worse (rotate_vector_146320 alone 1196).
-// M3 lane GB r69 (36 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; plain-confirmed 1105 at 5194/5212 B, 89/89 matched peers and flippers
-// MATCH). Kept 1120 -> 1105 (aligned 1151 -> 827, reg-masked 794 -> 723): short projectile_code, three-use pos pointer
-// in the average loop, TEST_FIELD_BIT on flag10a_2 and flag16e_6, byte-width barrel flag0 test, if-form primary_index,
-// player_controlled, barrel0, owner (single WEAPON_GET), type == 0 / else if (type != 1), mode != 4 damage wrapper, and
-// post-increment barrel shot counter. Also tried (restored): with delayed > 0, ternary spread fallbacks and markers[]
-// re-indexing 1051 (5232 B, match-only forms); without re-indexing 1092 (5212 B); without arms 1113/1127 (5212 B);
-// existing axis_rotation.h + function_259d0 + dot3f + has_motion/actor_speed vector3f_scale/vector3f_add (breaks the
-// outer-loop xmm7 zero web without touching 0x101fb0 or 0xb7930) recovers retail's 0x1e98 frame and all large stack
-// struct offsets at 1179/1170/1174 (5146-5153 B, first +0x53/+0x79, aligned 526-620, reg+stack-masked 152-193 vs 488),
-// and with player_controlled as if (frame 0x1e9c) 1156-1178 (reg+stack-masked 136-153, diagnostic probe with split
-// 0x1fddd0 1147, reg+stack-masked 113); vector3f_scale on inherited_speed 1197; in-place parent walk 1120/1163;
-// pointer parent walk 1174; dot3f alone on kept 1139 (frame 0x1ea8); switch(header[3]) 1173-1178.
-// M3 lane 8 r279 (fast screen; control 1105 at 5194 B, aligned 827, stack-masked 562, register-masked 486).
-// Diagnostic (0x101fb0 is not this lane's): `inline` on 0x101fb0's definition 1201 (5152 B, aligned 909,
-// register-masked 376: the zero sites are then retail's, the rest moves). LEAD (a score rise, not kept): 0xa7d50's
-// node parameter typed `long` at its definition and this file's declaration (retail sign-extends the synchronized
-// node from its word home at the call, `movsx edx, word ptr [esp + 0x8c]`): 0xa7d50 stays MATCH and the tail is
-// retail's instruction for instruction, but 1124 (5195 B, aligned 835): the average loop changes with it (a pad
-// ahead of it, the z accumulate folds its load). With that, the marker name and marker object in named locals ahead
-// of the marker call 1164; those two locals alone 1165; the mode range as `mode == 4 || mode == 5` 1105 (other code,
-// aligned 829). Allocator reading: the three direction components are float candidates over the dot product to the
-// rotation with 9, 7 and 6 references and cost 4 x references - 24, so the third stays in memory; the zero is
-// coloured in a later pass and finds only XMM7 free. Body unchanged.
-// M3 lane 5 r295 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558): the mode local
-// typed `char`, the field's own type, 1155 (5178 B); the mode read twice with no local 1155 (5178 B, same code); the
-// rejected target reset as two statements, object first (retail's store order), re-measured on this base 1125; the two
-// loop-top flags renamed so their name order swaps 1105, the create flag renamed to sort after the network flag 1105
-// (both the same code: these byte homes do not follow name order). Body unchanged.
-// M3 lane 1 r214 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980,
-// 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827): scope moves for the frame packer, each the
-// same code (1105, aligned 827): the center and clipped points declared at the marker loop's top or at the function's
-// top; the creation record declared ahead of the projectile loop; the synchronized node's point and inverse declared at
-// the projectile loop's top; the damage buffer declared at the marker loop's top. The packer follows interference and
-// reference counts, not scope. BLOCKED-BY 0x101fb0 (a contributor's: its unknown register summary is what puts the zero
-// and the direction components where retail has them, see lane 11 r208 above). Body unchanged.
-// M3 lane 6 r296 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, register-masked 486). Reading of the
-// mode block: retail sign-extends the mode once (`movsx eax, byte ptr [eax + 0xc]`) and runs the range test and the
-// expanded 0x138880's `== 4` on that one value, keeping 0x138880's result byte (clear, set under the test, then
-// negated into the create flag); ours keeps the byte in AL for 0x138880's compare and widens it apart for the range
-// test. 0x138880 itself compares the byte in retail, so the expanded copy reads the caller's widened value. Forms:
-// 0x138880 (a machine 3 body, restored) with a widened `long` local in either declaration order 1105 (same code;
-// 0x138880, 0x138860 and 0x138840 MATCH), reading the mode through a one-line accessor 1105 (same code); here the
-// mode local as `int` 1105 (same code), as `short` 1108; the create flag from the mode local (`mode != 4`, three
-// spellings) 1177 (5178 B, aligned 828: the one sign-extending load and all three compares on EAX are then retail's,
-// but the flag is a setne with no result byte); the range test as `mode > 3 && mode < 6` 1105 (other code, aligned
-// 829); 0x138880 at the loop's end in place of the open `!= 4` test 1109 (5212 B, aligned 848); the create flag
-// stored ahead of the network flag 1123; the kind as an if chain 1131; the default arm falling through into case 2
-// 1099 (aligned 825, under the threshold; its synchronize store then follows the create flag where retail stores it
-// ahead of the second kind test), with the create flag first 1123, with case 1 last 1099 (same code), with the
-// `> 3 && < 6` range 1099, with 0x138880 at the loop's end 1084 (5212 B, aligned 838, register-masked 499: a
-// positional gain from the equal size while more rows differ and the mode block is further from retail's, not kept).
-// Diagnostics with file-local predicates (new one-caller helpers, leads only): the `== 4` test through a predicate
-// of 0x138880's shape that takes the mode local gives retail's mode block row for row, 1165 (5180 B, aligned 824);
-// the range test through a predicate of 0x138840's shape 1090 (5212 B, aligned 840); both on the local 1149
-// (5196 B). BLOCKED-BY 0x101fb0 as above. Body unchanged.
-// M3 lane 3 r361 (reduced-image screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000,
-// 0x138880, 0xfd980, 0x146320 and 0x1ecf50, all MATCH; control 1105 at 5194 B, aligned 827, stack-masked 558). The
-// marker select as one preset flag (`bool selected = true;`, set from the modulo test under the count and bit-12
-// test, then `if (!selected) continue;`) 1151 (5192 B, aligned 832: retail's `sete` / `test` / `je` rows, the rest
-// moves); the average loop's adds as `average.x += pos->x` 1105 (same code); the average's scale as `reciprocal *
-// average.x` 1105 (same code: retail multiplies each sum by the reciprocal in place, ours copies the reciprocal
-// first, and the operand spelling does not decide it); both 1105; the preset flag with the compound adds 1151.
-// BLOCKED-BY 0x101fb0 as above. Body unchanged.
-// M3 lane GA r86 (9 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, +0x1, fr=0x1ea4, 1192/1198 insns,
-// al=827, mk_st=488): on 1105, `function_259d0(&seed, NULL, 0, lower, upper)` alone 1105 (`mk_st=477`); dropping
-// one-use `desired` with `actor_speed > 0.0f` 1109 (`5212 B`); calling existing `function_d6660` for `damage` init
-// 1234 (`5065 B`, stays out of line because `damage.cpp` is `/Ob1`); `vector3f_scale` on `inherited_speed` +
-// `vector3f_add_scaled` on `actor_speed` (no `desired`) 1104 (`5212 B`, -1 under bar); `has_motion` via `dot3f` +
-// `vector3f_add_scaled` + `vector3f_add` alone 1137 (`5212 B, fr=0x1ea8, mk_st=307`). On the clean `axis_rotation.h` +
-// `function_259d0` + `dot3f` x2 + `has_motion`/`actor_speed` helper base (deleting `weapon_emission_rotate`):
-// `rotate_vector_170d70` 1170 (`5167 B, fr=0x1e9c, 1178/1198 insns, al=775, mk_st=147`, net-0 length across both
-// rotations); `function_x84d9e8` + `vector3f_add_scaled` 1170 (`5166 B, fr=0x1ea0, mk_st=181`); `function_x84d9e8` +
-// `vector3f_scale` on `inherited_speed` 1188 (`5148 B, fr=0x1e9c, mk_st=155`); `function_x84d9e8` + `uv` dot +
-// `vector3f_add_scaled` `actor_speed` 1194 (`5159 B, fr=0x1e9c, mk_st=158`). Body unchanged at 1105.
-// M3 lane 8 r288 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320 and 0x1ecf50, all MATCH each run; control 1105 at 5194/5212 B, first +0x1). Forms: the
-// dual-wield scale as `scale = (real)dual;` 1190 (5178 B); the special marker as a short, the draw narrowed at its
-// store, 1144 (5190 B); the marker count as a long 1126 (5212 B); the damage tag read at its test and at its store
-// with no local 1105 (5194 B); the target type byte read by index with no header pointer 1105 (5194 B).
-// BLOCKED-BY 0x101fb0 as above. Body unchanged.
-// M3 lane GD r29 (98 fast trials with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; plain-confirmed 802 from 1105 at 5216/5212 B, +0x1,
-// fr=0x1e9c vs 0x1e98, 1199/1198 insns, al=515, st=183, mk_st=61 vs baseline 5194/5212 B, fr=0x1ea4, al=827, st=564,
-// mk_st=487): disproves the earlier 0x101fb0/0xb7930 block — deleting file-local `weapon_emission_rotate` and calling
-// existing shared helpers (`axis_rotation.h` `rotate_vector_170d70`, `function_259d0` for both angle and turn, `dot3f`
-// x2, `vector3f_scale` x4, `vector3d_from_points3d`, `vector3f_add` x2) breaks the outer `xmm7` zero web naturally
-// without editing 0x101fb0 or 0xb7930, brings `0x1fddd0` inline (26/26 exact with the two-arm bit-8 `if/else` call),
-// and matches Seg 19 (92/93) and Seg 20 (90/90 exact). Kept by machine 3 at review (real forms only, full check 943, 0 lost): the shared vector/rotation helpers,
-// the `u_weapon_mark_code` 6-bit bitfield union for the `0x15cca0` mark code (retail's exact bitfield insert
-// `xor/and 0x3f/xor/and 0xffffff3f`), the two-arm bit-8 `0x1fddd0` call (retail has two call setups), `long type =
-// header[3]`, `delayed > 0`, and `0xa7d50` taking `long node` (sole caller; `0xa7d50` stays MATCH, Seg 31 23/23).
-// Held as a match-only lead (802 together with the forms above): dropping `desired` and the `marker` pointer local,
-// reading `up` before the two angles, split target clears, `spread` fallbacks as ternaries, `owner` field order
-// (`unknown4, unknown0, unknown8`) and `damage` field order matching `0xd6660` (Seg 28 64/64). At 802 (mk_st=61) what remained: frame 0x1e9c vs 0x1e98 (4 B: `actor_index` has 16 refs
-// vs retail's 15 from one reload after the parent walk, splitting `0x10..0x13` into `0x12..0x13` + `0x1a..0x1b`, and
-// `dual` coalesces with `has_motion` rather than `tracer`); Seg 4 `mode == 4` widened compare (`cmp al, 4` vs retail
-// `cmp eax, 4`, tied to `0x138880`); Seg 8 unit setup + parent walk (`add eax, 0x24c; cmp [eax], -1` + `selected` bool);
-// Seg 10/17 `direction` dot order `(k+j)+i` vs retail `(i+k)+j` (8 masked diffs in 222-insn Seg 17); Seg 21
-// `creation.linear_velocity` reg set `xmm2,5,6` vs retail `xmm1,2,5` (5 masked diffs). Not kept (fast scores): on main,
-// `u_weapon_mark_code` + `damage`/`owner` order 1069 (fr=0x1ea8, bigger); clean helpers without bit-8 split 1165
-// (5163 B, fr=0x1ea0, mk_st=115), + `u_weapon_mark_code`/`node`/`type`/`delayed>0` 1141 (fr=0x1e9c), + `markers[]`/
-// ternaries/`damage`/`owner` 1110/1109; bit-8 split without `u_weapon_mark_code` or with `code.modifier = 0` 1158;
-// without `damage`/`owner`/`node` 802 (5215 B, mk_st=73); without `spread` ternaries 893; keeping `marker` pointer 992;
-// `vector3f_add` in `average` loop 1131; `function_138860()` 1110 (same code); `player_controlled = player_index != NONE`
-// 1110 (exact fr=0x1e98, first +0x75, al=415, mk_st=86; on match-only base 1078, fr=0x1e98, al=393, mk_st=71);
-// `rotate_vector_146320` / `rotate_direction` / `function_x84d9e8` on helper base 1144/1144/1150 (fr=0x1ea0);
-// `basis_dot_xzy` 945 (fr=0x1ea0); `has_motion` `dot3f`/`vector3f_add` arg swaps unchanged. Match-only structural leads
-// (held as patches, not kept unmatched): one-use `marker_name`/`marker_object`/`ignore_object`/`error` + unit setup order
-// 736 (5212 B, mk_st=58), + `mode == 4` predicate + `damage` + `node` 726 (1198/1198 insns, al=493, st=154, mk_st=47);
-// + `selected` bool + `long *parent_slot` 1022 (5212 B, 1198/1198 insns, al=350, mk_st=56; with `uordA` 1119, mk_st=45).
-// M3 lane 2 r209 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at 5182/5212 B, first +0x1, frame 0x1e9c,
-// aligned 564, 245 with stack offsets masked, 195 with XMM registers masked as well). Re-measured on this body:
-// `player_controlled = player_index != NONE;` 1129 (5170 B, frame 0x1e98 as retail, first +0x75, aligned 494 but
-// stack-masked 291: the frame is retail's and more rows differ); the parent walk on an object pointer
-// (`while (parent of active_unit != NONE)`, the index read from the pointer each turn) 1120 (5178 B, stack-masked
-// 247: retail's `add eax, 0x24c` / `cmp dword ptr [eax], -1` slot walk is not reached); the unit block's locals
-// declared tag, player, actor, active index, aim 943 (same code); the direct flag with the pointer walk 1128
-// (stack-masked 287); the direct flag with that declaration order 1129 (same code as the flag alone). Body unchanged.
-// M3 lane GD r34 (21 compiled untried fast trials across 2 batches with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930,
-// 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943 at
-// 5182/5212 B, fr=0x1e9c, 1195/1198 insns, al=551, st=259, mk=111): existing shared `vector3f_add_scaled` on
-// `actor_speed` (dropping `desired` and `delta`) 943 (al 538, st 239, mk 109: matches Seg 21 `creation.linear_velocity`
-// and `speed` registers `xmm1/xmm2/xmm5/xmm6` verbatim, 0 score change so not kept); `long *parent_slot` (with or
-// without `parent` local) 909 (5182 B, al 565, mk 125: positional only because `unit` stays live after the loop);
-// `long gunner` before loop + `parent_slot` 941 (al 547, st 255), + `vector3f_add_scaled` 941 (al 534, st 235), +
-// retail unit setup order 1134 (al 538, st 245); `long gunner` + `unit` walk (no `parent_slot`) 941 (al 536, st 245),
-// + `vector3f_add_scaled` 1120 (al 528, st 230); `average` 3-use `reciprocal` in-place mul 943 (same code);
-// `normalize3d(&creation.up)` 1120; `bool selected` 1152 (mk 106); `basis_dot_xzy(&motion, &direction)` 1127
-// (fr=0x1ea0); standalone re-measures of GD r29's held leads on 943: dropping `desired` 943 (same code), dropping
-// `marker` pointer 932 (5194 B, al 561), + no `desired` 928, `spread` ternaries 845 (5200 B, al 545, st 251, mk 107),
-// dropping `marker` + `spread` ternaries 708 (5212 B, 1198/1198 insns, al 555, mk 105), + `reciprocal` + no `desired`
-// 836, + `parent_slot` 1126; match-pursuit stack (`GD r29` lead + `selected` + `parent_slot`) 851 (5213 B, al 524,
-// st 194, mk 56), + `uord` + `gunner` + `vector3f_add_scaled` 1103 (5212 B, al 487, st 187, mk 60: eliminates the
-// post-loop `actor_index` reload and lands `player_controlled` at retail `[esp+0x26]`). Body unchanged at 943.
-// M3 lane 12 r242 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, MATCH each run; control 943 at 5182 B, frame 0x1e9c, aligned 184 of 1195
-// with stack offsets masked). Frame reading from the packer's order (byte homes first, most referenced first; a later
-// object joins the newest home it does not overlap; homes are then laid out densest first, references x 1000 / size):
-// here synchronize 5, tracer 4, player_controlled 3, has_motion 3, create_projectile 3, network_projectile 3, then dual
-// (2) joins has_motion and the mark code (1) joins network_projectile; the dword home shared by the projectile counter,
-// actor_index and the two angle temporaries has 17 references (4250) and so sorts between the two 5000 bytes and the
-// two 4000 bytes, which costs the extra 4 bytes. Retail (bytes at 0x11 synchronize, 0x12 dual then tracer, 0x13
-// network_projectile, the dword at 0x14; create_projectile, player_controlled and has_motion at 0x25 to 0x27) needs
-// two counts: tracer at 3 references, so that it is the newest home dual can join, and that dword home at 16 (retail
-// has 15 visible accesses of 0x14 where this build has 16: retail keeps actor_index in EDX from its load through the
-// parent walk to the `!= NONE` test, this build reloads it once after the walk because ECX is reused for the tag
-// lookup). Forms: the tracer test as one `||` condition with a single store and the counter reset in its block gives
-// tracer 3 references and dual joins it, but with the dword home still at 17 the frame grows to 0x1ea0, 1128; the
-// parent walk on a slot pointer (`long *parent_slot`, re-measured) 909 (frame 0x1e9c, aligned 179, 131 against 124
-// with registers masked, the reload stays); both 1130 (0x1ea0, the dword home still 17); both with the tag and
-// project flag read ahead of actor_index 1131 (5179 B, 0x1e9c), the single store with that order 1129. The mode
-// predicate: 0x138880 with a `long mode` local, as its 2-to-5 sibling has, 943 (same code here, 0x138880 and its
-// seven callers still match); 0x138880 through an inline accessor returning long 943 (same code); a predicate taking
-// this function's own `mode` local (diagnostic, a one-caller helper) gives retail's `movsx eax` load and `cmp eax, 4`
-// rows, 1096 (aligned 179). Body unchanged.
-// M3 lane 4 r319 (fast screen with the same twelve callees, all MATCH; control 943; with registers and offsets masked
-// 1128 of 1195 rows align, the same 32 calls as retail): the primary-weapon bool passed as the comparison itself 1129
-// (5185 B, retail's 0x1e98 frame, first difference +0x53: one byte home fewer, the slots then shift); the projectile
-// tag's byte pointer read in the test 943 and the unit tag's pointer read in the projection flag 943 (same code each);
-// the spread angle bounds passed directly 1012 (5198 B); the marker array declared first 943 (same code). Body
-// unchanged.
-// M3 lane GA r103 (18 compiled untried fast trials across 2 batches with all 12 matched peers/callees MATCH throughout;
-// control 943 at 5182/5212 B, +0x1, fr=0x1e9c; body unchanged): `active_unit` pointer walk (`while (active_unit->24c
-// != NONE)`) with `unit_tag`/`project` before `player_index`/`actor_index` eliminates the post-loop `actor_index`
-// reload (`cmp edx, -1`) but spills `unit->gunner` to `[esp+0x14]` (`fr=0x1ea0`, `1152`; + `||` tracer `1153`; +
-// `basis_dot_xzy(&direction, &motion)`/`(&creation.forward, &unit_velocity)` `1115`, matching both `(i+k)+j` dots; +
-// `vector3f_add_scaled` `actor_speed` `1122`; + reloading `spread` ternaries `1127` at `5212 B`; + no `marker` ptr
-// + `add_scaled` `1100`, + `basis_dot_xzy` `1127`, + `axis`/`owner` order `1102`); `active_unit` walk keeping HEAD
-// unit order `1120` (`fr=0x1e9c`, + `||` tracer `1155` at `fr=0x1ea0`); `basis_dot_xzy` both sites alone on HEAD
-// `1177` (`fr=0x1ea0`); HEAD + `spread` ternaries + `||` tracer `1111` (`fr=0x1ea0`); `long gunner` + `long *parent_slot`
-// keeping HEAD unit order `941` (`-2`, `fr=0x1e9c`; + `||` tracer `1128` at `fr=0x1ea0`); `long gunner` + `parent_slot`
-// + `unit_tag` first + `||` tracer keeps `gunner` in `edi`, eliminates the post-loop `actor_index` reload, drops the
-// `[esp+0x14]` dword home to 14 refs and `[esp+0x12]` tracer to 3 refs, and lands `player_controlled`/`has_motion` at
-// retail `[esp+0x26]`/`[esp+0x27]`, but leaves `network_projectile` isolated at `[esp+0x1b]` (`fr=0x1e9c`, `1134`; on
-// the `708` base + `add_scaled` + `0xd6660` damage order `1110`); `0xd6660` damage init order alone `944`; `unit_tag`
-// first alone `1129` (`fr=0x1e9c`). Body unchanged at 943.
-// M3 lane GB r103 (21 compiled untried fast trials across 2 batches with all 12 matched peers/callees MATCH throughout;
-// control 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=646, st=188, mk=70; body unchanged): on the `long
-// gunner` + `parent_slot` + `unit_tag` first + `||` tracer base (`1134`, `fr=0x1e9c`, `[esp+0x14]` at 16 total refs
-// tying `network_projectile+code` at 4 refs / density 4000), replacing the two-arm bit-8 `0x1fddd0` `if/else` with a
-// single ternary `0x1fddd0(actor_index, bit8 ? &average : &origin, ...)` drops `actor_index` by 1 packer ref and snaps
-// `fr` to exact retail `0x1e98`, `+0x53`, and all six low slots (`+0x11` sync, `+0x12` dual/tracer, `+0x13` net/code,
-// `+0x14` 15, `+0x18` 14, `+0x1c` 13) (`1152`, `al=538`; on `nomarker` + `vector3f_add_scaled` + `spread` ternaries +
-// `up` first `1108` at `al=493, st=156, mk=53`; + `0xd6660` damage/`owner` order `1118` at `al=489, st=152, mk=49`),
-// though losing retail's two `0x1fddd0` push setups and shifting `+0x20` below `create_projectile`/`player_controlled`/
-// `has_motion` (`+0x21..+0x23`). Keeping the two-arm `0x1fddd0` on `nomarker` + `add_scaled` + `spread` ternaries +
-// `up` first + `0xd6660` damage/`owner` order hits `st=139, mk=38` (`1113`, `5197 B, fr=0x1e9c`; without damage/`owner`
-// order `1113`, `st=149, mk=46`; without `spread`/`up` `1127`, `st=180, mk=70`). Other untried forms: `byte *active_unit`
-// walk with retail unit setup order `1163` (+ `active_index != unit_index` `1141`, + `||` tracer `1164`); `bool selected`
-// wrapping the loop body on HEAD `1152` (`mk=67`, on `t04` `1158`, + direct `g_4e6948->mode` `1142`); direct `g_4e6948->mode`
-// `958` (`mk=69`); `mode == 4 || mode == 5` `1131`; pre-init `owner = { NONE, NONE, NONE }` `1125`; `average` without
-// `pos` ptr `946`; nested `if (synchronize) if (...)` `943` (same code); `t04` bool decl order `1134`, `parent_slot`
-// before `gunner` `1134`, `long i` `1157`. Body unchanged at 943.
-// M3 lane GA r109 (20 compiled untried fast trials across 2 batches with all 12 matched peers MATCH throughout; control
-// 943 at 5182/5212 B, +0x1, fr=0x1e9c, 1195/1198 insns, al=564, st=251, mk=125; body unchanged): `real error =
-// WEAPON_REAL_AT(barrel, 0x1c)` ahead of ternary `low`/`high` fallbacks (`918` at `5212/5212 B`, `mk=118`; + dropping
-// `marker` ptr + `vector3f_add_scaled` `918`, `st=214, mk=107`, NOT kept: hoisted one-use memory read is match-only)
-// matches all 34 instructions of retail's `0x104dd1..0x104e58` spread block verbatim (including `movss xmm5, [ebx+0x1c]`
-// hoisted before the `0x5c` compare and `mulss xmm0, xmm5`). Clearing the upper mark-code bits (`code.flag6 = 0;
-// code.flag7 = 0;`, `code.modifier = 0;`, `code.raw &= 0x3f;`, `code.raw &= (byte)~0xc0;`, or plain bitfield struct)
-// collapses the bitfield insert to `and cl, 0x3f` (`1158` at `5175 B` alone; with `||` tracer `1180`, `fr=0x1e98, +0x53,
-// al=441`; + `gunner`/`parent_slot`/`unit_tag` first `1193`, `5150 B`; + match-pursuit stack `1135`/`1154`, `al=405/399,
-// mk=77/80`, losing retail's `xor/and 0x3f/xor/and 0xffffff3f` at `[esp+0x13]`). On the `gunner` + `parent_slot` +
-// `unit_tag` + `||` tracer base (keeping `code.raw & 0x3f` and two-arm `0x1fddd0`), renaming `network_projectile`/
-// `actor_index` (`1134`, `fr=0x1e9c`) and reordering the entry bools (`1135`, `fr=0x1e9c`) do not flip the density-4000
-// tie against `[esp+0x14]`. Other untried forms on HEAD: 1-expression ternary `spread` `855` (`5200 B, al=572, mk=125`,
-// NOT kept: worse `al`), `dot3f(&direction, &motion)` `904` (`al=565, mk=131`, NOT kept: worse `al`/`mk`, still
-// `(j+k)+i`), `switch (g_4e6948->mode)` `1131`, `for`-loop `gunner` + `unit_tag` first `1122` (`fr=0x1ea0`). Body unchanged.
-// M3 lane 11 r222 (fast screen with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, all MATCH each run; control 943, aligned 564, masked 126). Kept 943 -> 845
-// (fast and plain checks agree; 5200 B): the spread fallbacks as conditional expressions reading the definition field
-// at each use (`low = field 0x5c == 0 ? field 0x74 : field 0x5c`, the same for high with 0x60 and 0x78); retail's
-// non-zero arm reloads `movss xmm0, [ebp + 0x5c]` (0x104deb, and 0x104e05 for 0x60) instead of keeping the tested
-// value (aligned 561, masked 112). Other forms: the parent walk through a `long *parent_slot` 909 (aligned 573, worse:
-// our build folds the pointer back into the value walk, so the gain is positional); that plus the marker selection as
-// a `bool` 1154. On the kept body: the up-vector copy ahead of the two angle calls (retail copies it at 0x104934,
-// before both 0x259d0 calls) 823 (aligned 550, masked 84; a declaration moved past calls, held as a lead); the
-// slot-pointer walk 784 (positional); no `marker` pointer, `markers[marker_index]` indexed at each use (retail's
-// [esp+0x20] home holds `marker_index * 0x70` and every use indexes `[esp + eax + 0x308]`) 708 at retail's 5212 B,
-// 1198/1198 instructions (a named local written out at each use, held as a lead); the `tracer` test as one `||`
-// condition 1111 (frame 0x1ea0); the up-vector copy and the indexed marker together 686 (5213 B, aligned 540, masked
-// 78), the best lead.
-// M3 lane 4 r321 (fast screen with the same twelve callees, all MATCH; control 845; with stack offsets masked 1018 of
-// 1198 rows align, with registers masked too 1128). The clip's ignore index named before the 0x16a7c0 call, as matched
-// 0xc8290 writes the same clip (retail calls 0xbaf40 before it pushes the clipped point) 732 (5197 B, 1198/1198
-// instructions; masked alignment unchanged, so the gain is positional; a one-use call result, held as a lead); the
-// unit tag and projection flag read first in the unit block 1108 (5197 B); the average scaled in place by a named
-// reciprocal 845 (same code); the damage event's three 1.0f stores as separate statements 845 (same code); the
-// actor-speed correction through the existing `vector3f_add_scaled` 840 (under the bar). Body unchanged.
-// M3 lane GA r117 (14 compiled untried fast trials on the 845 base with all 12 matched peers 0x1055b0, 0x101fb0,
-// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
-// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, st=251, mk=107; body unchanged): `average /= marker_count`
-// 989 (`5192 B, st=256, mk=109`, still emits `movaps` + `inv * avg`); `switch` rewritten as `if (pred != 1) ... if
-// (pred != 2)` 1078 (`5197 B, fr=0x1e9c, st=260, mk=110`); `case 2: network_projectile = false` 849 (`5200 B, st=253`,
-// folded away before packing); `bool selected` with `continue` (no body wrap) 1139 (`5197 B, st=253, mk=102`);
-// `byte *walk_unit` + `bool has_parent` 768 (`5192 B, fr=0x1e9c, ins=1198/1198, st=241, mk=110`, NOT kept: emits
-// non-retail `setne dl`, shorter than 5200/5212 B and worsens `mk`); `byte *walk_unit` + `long gunner` 843 (`5200 B,
-// st=247, mk=108`); `point3f const *aim_origin` `if/else` into single `0x1fddd0` 1121 (`5182 B, fr=0x1e9c`); split
-// tracer reset in both arms 845 (`5200 B, st=253, mk=107`); `0xd6660` damage store order on 845 845 (`5200 B, st=235,
-// mk=98`); `owner` store order `(unknown4, unknown0, unknown8)` on 845 845 (`5200 B, st=249`); `has_motion` via
-// `vector3f_add_scaled(..., 0.0f - along)` + `vector3f_add` 1101 (`5200 B, st=321, mk=142`); `average /=` + `0xd6660`
-// damage order + `vector3f_add_scaled` actor_speed 840 (`5200 B, st=217, mk=96`, -5 under bar); frame-tie probes on
-// `gunner` + `parent_slot` + `unit_tag` first + `||` tracer with `if (pred != 1)` 1123 and `case 2: net=false` 1010
-// (both `5213 B, fr=0x1e9c`, leaving the density-4000 tie unbroken). Body unchanged at 845.
-// M3 lane GC r52 (24 compiled untried fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
-// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH each run;
-// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=561, st=251, mk=107; body unchanged): on the `long
-// gunner` + `parent_slot` + `unit_tag` first + `||` tracer base (`1115`, `fr=0x1e9c`), explicit `network_projectile =
-// false` in `case 1`, `case 2`, and `else` breaks the density-4000 tie while keeping both two-arm `0x1fddd0` and
-// `u_weapon_mark_code` (`1134`, `5181 B, +0x53, fr=0x1e98, ex=472, st=262, mk=113`, emitting an extra `else` store;
-// `else` alone `1010` and `case 1` alone `979` stay `fr=0x1e9c`, and on `else`-only + match-pursuit stack `1122` at
-// `5212 B, ex=479, st=182, mk=72`), and `point3f const *aim_origin` `if/else` into a single `0x1fddd0` call snaps to
-// `fr=0x1e98` (`1100`, `5171 B, +0x75, ex=439`, losing the two push blocks); `byte *walk = unit` + `long gunner` `1100`
-// (`5212 B, fr=0x1ea0`, does not emit `add eax, 0x24c`), ternary over two `0x1fddd0` calls `1115`, `while` projectile
-// loop `1113` (`fr=0x1ea0`), post-inc `i++`/`i == 0` `1115`, function-scope `u_weapon_mark_code` `1115`, `else { if
-// (actor_index != NONE) }` `1115`, explicit `case 0` `981`, an inline actor-state check helper `1119` (`fr=0x1e9c`),
-// and an inline bit-8 `0x1fddd0` wrapper `935` (`fr=0x1ea0`) all leave the tie unbroken. On 845 HEAD: `byte *walk` +
-// `gunner` + `unit_tag` first `1100` (`fr=0x1ea0`); `vector3f average` `989`; single-expression `bool fire` marker
-// select `734` (`5197 B, ins=1198, ex=566, st=256, mk=105`, NOT kept: shorter, worse `ex`/`st`, and a flag set inside
-// a test and tested right after); pre-initialized `projectile_index`/`projectile_count` `797` (`5212 B, ins=1209,
-// ex=605, st=299, mk=152`, NOT kept: positional only); 4-use `dword *proj_flags` `857`; `vector3f_add_scaled` +
-// `0xd6660` damage order + `owner` store order `844` (`5194 B, ex=528, st=218, mk=100`, -1 under bar); ternary over
-// two `0x1fddd0` calls, `else { if (actor_index != NONE) }`, `bit_vector_test` on sync flags, and the inline
-// actor-state check helper all tie 845 (`5200 B`). Body unchanged at 845.
-// M3 lane GA r121 (22 compiled untried fast trials across 3 batches with all 12 matched peers 0x1055b0, 0x101fb0,
-// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 plus 0x138860
-// in batch 3 MATCH every run; control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, ex=568, st=257, mk=150; body
-// unchanged): on the `long gunner` + `long *parent_slot` + `unit_tag` first + `||` tracer base (keeping two-arm
-// `0x1fddd0` and `u_weapon_mark_code`), the full retail stack (`nomarker` + `up` first + `vector3f_add_scaled` +
-// `0xd6660` damage/`owner` order + split target clear + `bool selected` + `marker_name`/`marker_object`/`ignore_object`
-// + hoisted `error`) hits exact `5212/5212 B` and `1198/1198` insns at `1117` (`fr=0x1e9c, ex=510, st=189, mk=55`, with
-// `[esp+0x1b]` still above `[esp+0x14]`; with `function_138860()` at `create_projectile` alone identical `1117`; with
-// `function_138860()` at the damage gate alone or both sites `1107` at `5198 B, ex=478, st=216, mk=84`, flipping the
-// density-4000 tie so `+0x11..+0x30` match retail's low slots while keeping `fr=0x1e9c` from a higher spill; without
-// `selected` `1145` at `5212 B, mk=57`; with `long projectile_code` + `long synchronized_node` `1018` at `5199 B,
-// mk=94`, + `basis_dot_xzy` x2 `1109` at `fr=0x1ea4`; `long projectile_code`/`synchronized_node` alone on `G` `1092`, +
-// `selected` `1156`, + `nomarker`/`up`/damage/`owner`/split `1151`). On 845 HEAD: split target clear `843` (`5200 B,
-// mk=148`), + `vector3f_add_scaled` + `0xd6660` damage/`owner` order `838` (`5200 B, ex=532, st=221, mk=134`, -7 under
-// bar); `function_138860()` at both sites `734` (`5197 B, ins=1198, ex=573, st=262`, NOT kept: positional from 3 B
-// shrink, worse `ex`/`st`; at `create_projectile` alone `845` identical); `TEST_FIELD_BIT` on barrel `flag3/5/7/8` ties
-// `845`; `long projectile_code` `1135`, `long synchronized_node` `1044`, both `1113`; `gunner` + `parent_slot` keeping
-// HEAD unit order `1116`; typed damage struct in `0xd6660` order `1109` (`fr=0x1ea0`); `vector3f_add` in `average` loop
-// `1152`; `||` tracer + split target + `vector3f_add_scaled` `1132` (`fr=0x1ea0`). Body unchanged at 845.
-// M3 lane 16 r254 (16 fast screens; control 845 at 5200/5212 B, 608 rows different once aligned, 281 with stack
-// offsets masked; body unchanged). HELD lead, not kept: the damage event started through a call to the existing
-// initialiser 0xd6660 in place of that body written out here by hand, with 0xd6660 defined `inline` in its own file.
-// Retail expands the initialiser at this site (the `rep stosd` of 0x22 dwords at 0x10541b with the NONE and 1.0f
-// stores after it, no call). The form gives the same 845 (5200 B, aligned 585, masked 268) with 0xd6660 and the
-// seven users screened beside it unchanged, but the full check then loses four matched users of the initialiser,
-// which expand it where retail calls it: 0xcfc90 233 (520/432 B), 0xcffc0 20 (181/177 B), 0x1da6d0 167 (812/774 B)
-// and 0x1da9e0 173 (586/541 B). Retail calls 0xd6660 from 27 functions and expands it only here, so a plain `inline`
-// on it is not retail's form; screen all 27 before trying another. Without `inline` the call stays a call: 972
-// (5071 B), and 1311 / 1318 / 1448 with one or both early `continue`s ahead of it dropped as a diagnostic, so the
-// site's weight is not the limit; a callee of an `/Ob1` file is expanded in another file only from an `inline`
-// definition. Other trials: the marker row indexed at each of its three uses with no marker pointer 708 (5212 B and
-// retail's 1198 instructions; a value written out at each use, match-only); `vector3f_add_scaled` for the actor-speed
-// correction 840 (aligned 594, masked 263; 5 under the bar); `long gunner` named for the loop entry and the test
-// after the loop, the walk stepping the value, 845 (other code, aligned 605, masked 283); both 980 (5192 B); the mode
-// range test as a file-local inline predicate with its own widened local (diagnostic) 734 (5197 B; the mode rows stay
-// `mov al` / `movsx ecx, al` / `cmp al, 4`); both marker-call arguments named in retail's call order 1113 (5197 B),
-// with `vector3f_add_scaled` 837 (5192 B; one-use locals, match-only); `vector3f_add_scaled` + the two target clears
-// as separate statements 838 (5200 B, aligned 592, masked 261; 7 under the bar); indexed markers +
-// `vector3f_add_scaled` + the named arguments 1109 (5212 B). On the held form: + `vector3f_add_scaled` 1101 (5212 B,
-// 1203 instructions), + the split clears as well 1148 (5190 B). The frame is still 4 bytes over (0x1e9c against
-// 0x1e98) from the packing of the byte homes, as the earlier paragraphs say.
-// M3 lane 12 r248 (fast screens with the twelve matched peers, all MATCH each run; control 845 at 5200/5212 B, 180
-// rows different once aligned with stack offsets masked). The marker fetch through a file-local inline wrapper taking
-// the object, the marker name, the buffer and the count (the false flag passed inside it) gives retail's
-// call-then-push order at the 0xb8d30 call (both argument calls first, the marker name kept in EBX, then `push 0x40`),
-// 1113 (5197 B, aligned 180: the has-motion dot product's operand order moves the other way; with the dot's operands
-// swapped as well 1113); a one-caller helper, held as a lead. The has-motion dot with its operands swapped 845 (same
-// code); the actor-speed correction reading `actor_speed` with no `desired` copy 845 (same code); the primary slot read
-// through the unit's typed `current_weapon_slot` field 845 (same code); the pending reload count at +0x1a2 in a local
-// used for the test and the product 848. Body unchanged.
-// M3 lane 7 r292 (fast screens; control 845 at 5200/5212 B; with stack offsets masked 181 rows differ once aligned,
-// 71 with registers masked too). The bool tracer initialised from the one `||` expression 993 (5212 B, frame 0x1ea0);
-// the unit tag lookup ahead of the player and actor reads with the single-store `||` tracer test 1111 (0x1ea0; the
-// scheduler still loads the actor first); the tag and projection flag first, then player, aim, the aim flag and the
-// actor read last 1107 (5197 B, 0x1e9c; the walk then loads the tag first and player_controlled lands at retail's
-// byte, but the parent value spills); that with the walk on a `long *parent_slot` 1110; that with the single-store
-// tracer test 1107 (0x1e9c, dual moves to 0x13). Body unchanged.
-// M3 lane 13 r220 (fast screen with 0x1055b0, 0x101fb0 and 0x138880, MATCH each run; control 845 at 5200/5212 B, 561
-// rows differ once aligned, most by the frame's extra 4 bytes). Forms: the unit index chosen by a conditional 1130;
-// the create flag declared after the two false flags 844 and the network and synchronize flags declared the other
-// way round 844 (declaration orders, 1 under the bar each); the average declared beside the synchronized point 845
-// (same code: the scale still multiplies the reciprocal first, retail the sum first); the two marker-count resets
-// joined in one test 1167 (5187 B). Body unchanged.
-// M3 lane AO r15 (fast with 0x1055b0, 0x101fb0 and 0x138880, MATCH each run; control 845 at 5200/5212 B). Retail's
-// mode block reads the mode once with `movsx eax, byte` and makes the default case's mode-4 test on that widened value
-// (`xor cl, cl; cmp eax, 4; jne; mov cl, 1; test cl, cl; sete`); ours expands 0x138880 there, whose byte compare
-// merges with the range test's load (`mov al` / `movsx ecx, al` / `cmp al, 4`), so the inlined helper is not what
-// retail compares. The default case's result as a false-then-set bool tested on the `mode` local gives retail's whole
-// mode block row for row, but 968 (5200 B; the slot homes move: a lead, NOT kept: a helper's body written out). Other
-// forms: the default as `!(mode == 4)` 1152 (the range rows become retail's, the result a `setne`); the mode local
-// typed `char` 1000 (5192 B), `short` 965; the range test reading the field at each use 863 (5192 B); the existing
-// 0x138860 called for the result 845 and `function_138880() ? false : true` 845 (same code); the switch as nested
-// `if`s on the barrel's synchronize type 1078 (5197 B). Body unchanged.
-// M3 lane 8 r304 (H2M_FAST with 0x1055b0, 0x101fb0 and 0x138880 MATCH each run; control 845 at 5200/5212 B; masked
-// aligned rows 630). Retail's byte homes form two triples (synchronize, dual, network flag at the bottom cell; create,
-// tracer and player-controlled flags in a later cell) where ours packs three pairs, which is the frame's extra 4 bytes.
-// Forms: the unit tag and projection flag read after the parent walk 1124 (5187 B), with the tracer as one `||` test
-// setting the flag and clearing the counter 1124; the projection flag alone after the walk 1109 (5212 B); the two aim
-// tests in the other order 777 (masked 524: our code then tests the parent slot first, against retail's actor-first
-// order, and one instruction fewer realigns the projectile loop; an order picked by score, not kept), that with the
-// tracer `||` 1108; the aim tests swapped with the tag after the walk 1103 (5212 B); `use_aim` declared after the walk
-// 1061. Body unchanged.
-// M3 lane 15 r218 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980 MATCH each run; control 845, 5200/5212 B).
-// Frame model: slots of a frame over 0x80 bytes sort by density (references x 1000 / size) in a middle-pivot
-// quicksort; replayed on the packer's slot lists it gives our layouts exactly. On the tracer `||` form with the
-// indexed marker the order is retail's (synchronize, tracer/dual, network flag, the 4-byte slot at +0x14, then the barrel definition,
-// projectile count, create, player and motion flags, direction) exactly when the slot shared by the projectile index,
-// `actor_index` and the two rotation cosines has 16 references instead of 17; no other one-slot change gives it.
-// Likely extra reference: on the no-parent path ours reloads `actor_index` from its home after the walk, where retail
-// keeps it in EDX (retail reads the unit tag, then the player and actor fields). Forms: the tracer `||` block 1111
-// (frame 0x1ea0); the indexed marker 708 (5212 B; match-only per the earlier review); the marker selection as a
-// `bool` started true 1139 (5197 B), with the indexed marker 698 (a flag set inside a test, match-only); the indexed
-// marker with the tracer `||` 1096 (0x1ea0); either with the walk through a `long const *` parent slot 1125 / 1100;
-// the unit tag declared first, with the indexed marker and tracer `||` 1096 (same code), with the projection flag
-// first too 1115 (5193 B), with the indexed marker alone 708 (same code). Body unchanged.
-// M3 lane 16 r264 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200 B,
-// register-masked aligned 112). Retail loads the barrel's +0x1c fraction into XMM5 at the top of the spread block and
-// multiplies by the register; ours multiplies by the field. Forms: that fraction read into a local at the top of the
-// spread block (one use) 918 (5212 B, masked 119); the synchronized target and node declared after the flag-27 scale
-// test 854; on the indexed-marker lead (708, re-measured): with the fraction local 912 (5216 B), with the
-// synchronized declarations after the scale test 717; the aim flag as one direct expression after the walk (no
-// `true` start and two clears) 1155 (5176 B). Body unchanged.
-// M3 lane 13 r228 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
-// frame 0x1e9c, aligned exact/offset-masked/register-masked 468/181/71). Forms: the primary weapon test through the
-// existing function_cbd50 on the slot (as this file's 0x101690 calls it) 1107; re-measured on this body: the
-// player flag set directly (`player_controlled = player_index != NONE;`) 1111 (5188 B, first +0x75), the mode range as
-// `mode == 4 || mode == 5` 989 (5192 B), the average loop's adds as `+=` 845 (same code); the target type byte held in
-// a `byte` local 1144 (5192 B). Body unchanged.
-// The 0x1e9c frame splits the dual and tracer bytes at +0x12 and +0x1b. Retail shares +0x12 in 0x1e98.
-// Typed unit and driver 845, named driver slot 784, holder walk 989. Final holder for aim 1170, player and aim
-// 1168, all three fields 1136 (+0x75, frame 0x1e98), player alone 1133. Keeping the first driver alongside the
-// slot 732. NOT kept: a new field pointer, 5197/5212 B and the no-driver edge still reloads the actor.
-// Tracer suppression by conjunction or default false 995/900, refining the zero test 888, reset on the other
-// arm 993, nonzero ternary 888, suppression from both arms 995.
-// M3 lane 11 r238 (H2M_FAST with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212 B,
-// frame 0x1e9c). The parent walk: ours keeps the first parent field in EDX across the walk and reloads the actor from
-// its home on the no-parent path; retail keeps the parent field in ECX and the actor in EDX. A forced-ranking search
-// over the actor and first-parent decisions gives 840 at best (the actor's register choice alone). Forms: the unit
-// tag declared first in the unit block 845 (same code); the final parent test as `active_index != unit_index` 789
-// (5200 B; positional only: it emits `cmp esi, [esp+0x48]` where retail has `cmp ecx, -1`, and it reads the same
-// fact through a second path, so it is a lead, not kept); a named `gunner_index` for the walk start and the final test 845 (same code); the final test
-// through the unit fetched again from its index 1145 (5192 B); the walk as a `for` with the step on the parent field
-// 1233 (5244 B). Body unchanged.
-// M3 lane GC r59 (24 untried compiled fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
-// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH; control
-// 845 at 5200/5212 B, +0x1, frame 0x1e9c/0x1e98, al=729, mk=237; body unchanged): existing shared `vector3f_add_scaled`
-// for the actor-speed adjustment 840 (`5200 B, al=716, mk=219`, -5 under keep bar, fixes the actor-speed velocity block);
-// `byte *` current-unit walk without `parent` local 989 (`5192 B`, snaps all five walk registers EDI/ESI/EDX/EBP/EBX
-// and actor check to retail, still reloads `[esp+0x14]` on the no-parent edge; + `unit_tag` first 989, + single-if `||`
-// tracer 1132 at `0x1ea0`, + indexed `markers[marker_index]` 1097, + first-parent local 843, + 1-use gunner-slot pointer
-// 784 positional at `al=729, mk=242`, + retail spread/owner/damage/add_scaled order 813 at `al=682, mk=189`); `long *`
-// parent-slot walk (`while` or `for`) 784 (`5200 B, al=729, mk=242`, positional lockstep re-sync at tail, NOT kept: new
-// field pointer and `mk` worse; + `unit_tag` first 784, + `tracer ||` + indexed markers 1100 at `5212 B, 0x1ea0`, + all
-// retail extras 1107 at `5216 B, mk=181`, + initial-parent local 732 at `al=730, mk=238`, + clean retail extras 760 at
-// `5199 B, al=694, mk=197`); on HEAD: `damage` store order 844 (`al=711, mk=220`), `axis` before `upper` 823 (`5199 B,
-// al=718, mk=231`, NOT kept: statement order), `owner` store order 845 (`mk=235`), all retail extras combined 983. Frame
-// stays 0x1e9c (0x1ea0 on `tracer ||`) because `[esp+0x14]` keeps its no-parent reload and 17 references.
-// M3 lane GC r62 (20 untried compiled fast trials across 2 batches with all 12 matched peers 0x1055b0, 0x101fb0,
-// 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880, 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50 MATCH every run;
-// control 845 at 5200/5212 B, +0x1, fr=0x1e9c, ins=1199/1198, st=251, mk=107; body unchanged): hoisting `unit_tag`
-// ahead of `if (!flag10a_2)` alone 845 (same code), and with `actor_index` declared before `player_index`/
-// `active_index` inside the guard 1110 (5197 B, fr=0x1e9c: eliminates the no-parent `[esp+0x14]` reload so `[esp+0x14]`
-// drops to retail's exact 15 visible accesses, with `byte *` walk 1140, with `long *` first-parent/parent-slot walk
-// 1110, with `long` first-parent value 1110, and with single-if `||` tracer 1139 / 1110 at `fr=0x1e9c` rather than
-// `0x1ea0` because `dual` joins `tracer` at `[esp+0x13]`, though `network_projectile`+`code` at density 4000 still
-// sorts after `[esp+0x14]` at `+0x1b`); adding indexed `markers[marker_index]` + `target` before `origin`/`direction`
-// 1143 (5193 B, fr=0x1e9c, mk=105), + `axis` before `function_259d0`, `owner.unknown4` first, `real error`,
-// `vector3f_add_scaled`, short-circuited `projectile_tag_bytes` and `synchronized_node` first 1098 (5212/5212 B,
-// fr=0x1e9c, st=177, mk=72), + `0xd6660` damage order + split target clear 1098 (st=166, mk=67), + `bool selected` 1137
-// (st=180, mk=74), + `mode == 4` local bool 1137 (st=172, mk=71), + both 1127 (st=174, mk=71), + retail `marker_name`/
-// `marker_object`/`ignore` argument order 1076 (5212/5212 B, ins=1200, st=151, mk=51; + damage order and split target
-// clear 1076 at 5212/5212 B, fr=0x1e9c, st=140, mk=46). On clean 845 HEAD: short-circuited `projectile_tag_bytes` 845
-// (same code), `target` first + `synchronized_node` first + short-circuited tag 846 (5200 B, st=225, mk=104; +
-// `vector3f_add_scaled` 841 at st=207, mk=102, -4 under bar), second `WEAPON_GET(weapon_index)` for `unit_index` +
-// `vector3f_add_scaled` 840 (-5 under bar), and pre-`if` `unit_tag` + `vector3f_add_scaled` + short-circuited tag 840
-// (-5 under bar). Body unchanged at 845.
-// M3 lane 2 r229 (fast screen with 0x1055b0, 0x101fb0, 0x138880 and 0xfd980, MATCH each run; control 845 at 5200/5212
-// B, frame 0x1e9c, aligned 468, stack-masked 181, register-masked 112). The frame, home by home: a replay of the slot
-// packing and the density sort over the counted references puts every home of this body at retail's offset once three
-// counts change, and each has a source form.
-// (1) `tracer` counts 4 here (two `= true` stores, counted before the tails merge), so `has_motion` and not `tracer`
-// is the newest byte home `dual` can join. One `||` test with one store counts 3 and `dual` joins it (r242's count).
-// (2) The dword home of the shot counter, `actor_index` and the two rotation cosines counts 17; the 17th is the reload
-// of `actor_index` after the walk on the no-parent path. With `long active_index = unit_index;` declared after the tag
-// and projection flag (retail loads it there: `mov esi, [esp+0x3c]` follows the tag flags read) the unit index is not
-// held in a register across the tag lookup, the actor keeps its register through the walk, the home counts 16 and ties
-// at density 4000 with the network flag's home, which the sort then leaves first as in retail.
-// (3) The target pair counts 15 (density 1875) against the unit index's 7 (1750) and sorts first; retail has the unit
-// index at +0x3c and the target at +0x40. One clear in place of the two tail-merged ones counts 13 (1625); written `if
-// (!((type == 0 && seat != NONE) || type == 1))` it also gives retail's rows (`jne` past the clear, `jmp` to it, `cmp
-// edx, 1`, `je`), where `(type == 0 && seat == NONE) || (type != 0 && type != 1)` gives `je` / `jmp`.
-// With all three the frame is retail's 0x1e98, all 53 homes sit at retail's offsets and the first difference moves
-// from +0x1 to +0x13d (the mode read). Forms (each new): (1)+(2) 784 (5192 B, first +0x8b, aligned 198, stack-masked
-// 164); (2) alone 790 (aligned 217); (1) alone 1111 as before; (3) alone 843; (1)+(3) 1111; (2)+(3) 776 (first +0xbc);
-// (1)+(2)+(3) 770 (5192 B, first +0x13d, aligned 186, stack-masked 165), the best positional lead. NOT kept: the gain
-// comes from the moved `active_index` declaration (1111 and 843 without it), a match-only form.
-// On (1)+(2): retail's load order in the declarations (tag, player, actor, projection, active, aim, aim flag) 1118
-// (5195 B; the home counts 16 but the tie leaves the network flag after it); the `byte *` walk 1132 (home still 17),
-// with the late `active_index` 1095 (5176 B, first +0x8b, aligned 194), with retail's load order 1151; the indexed
-// marker 785 (5212 B, aligned 209); + the clip's ignore index named and the axis copied ahead of the angles 783 (5212
-// B, aligned 179, stack-masked 151); + both marker-call arguments named in retail's call order 960 (5212 B, aligned
-// 167, stack-masked 139, register-masked 53); + the `long *` slot walk 1107 (aligned 174); + the marker select as a
-// `bool` 1030 with the slot walk (5225 B) and 1041 without (both first +0x1: the flag takes a byte home, so retail's
-// `sete` / `test` is a register value, not a local).
-// On that 960 form, the target clear: as one ternary condition 1112 (first +0x13d; both arms materialise with `sete` /
-// `setne`), chained 1107 (5192 B); the positive `||` 1103 (5193 B, aligned 156); a `valid` flag 1128 (5225 B, +0x1)
-// and a `clear` flag 1038 (+0x1), each with a byte home; two clears as separate statements 960 (register-masked 51,
-// the store order is retail's); the negated `||` 957 (5212 B, first +0x13d, aligned 151, stack-masked 138,
-// register-masked 51 in 37 hunks), the best aligned lead; on (1)+(2) alone the ternary 924.
-// What that lead still differs in, registers masked: the mode read, the average's scale operands, the marker select's
-// `sete`, the origin copy's store schedule, the parent slot walk, the rotation block's order, the barrel fraction's
-// register, the has-motion products and the damage stores. The mode read stays first: its retail rows need the `== 4`
-// test on this function's own widened local, which only a copy of 0x138880 taking the mode gives (a twin of an
-// existing function, not a form to keep). Body unchanged.
-// M3 lane 13 r232 (H2M_FAST with 0x1055b0, 0x101fb0, 0x103e60, 0xb7930, 0x293130, 0x1fddd0, 0x11d000, 0x138880,
-// 0xfd980, 0x146320, 0x1ecf50 and 0xa7d50, MATCH each run; control 845 at 5200/5212 B, 1199/1198 instructions,
-// aligned exact / stack-masked / register-masked 561 / 237 / 113). Retail makes both argument calls of the marker
-// lookup, and of the clip, before any push, as an inline helper taking those values as arguments would. Forms: the
-// marker lookup through a file-local forceinline four-argument wrapper of 0xb8d30 (a one-caller helper, diagnostic)
-// 1113 (5197 B); the marker select as `!(... == marker_index)` 845 (same code); the has-motion projection passed
-// straight to vector3f_scale with no `along` local 835 (5212 B, but 1209 instructions and aligned 567 / 243 / 121:
-// positional only, not kept); the spread as `(high - low) * fraction + low` 845, the low and high blends as
-// `edge * (1.0f - scale) + low * scale` 845, the spread block through a file-local inline helper taking the barrel
-// fraction as a parameter (diagnostic) 845 (the same code each: the fraction load stays below the selects); the
-// synchronized point brace-initialised with three zeros 1159. Body unchanged.
-// AC722. At 845 the frame is 0x1e9c, with the no-driver reload from +0x14 and separate dual and tracer bytes.
-// Including the original unit in the walk 1170, reading the final fields after that walk 1149. unit_get_current_weapon
-// and unit_action_pool_hand_weapon_get 845 each. With the first, driver_index by active index 1123, by value 845,
-// all selected fields by index 1043. actor_moving_get, named seat and holder fields 845 each, two object_get
-// owner reads 1110, named seat with a single rejection 843. Last driver or original unit by index or pointer 996
-// each, separate no-driver arm 1112, driver result with single tracer and rejection stores 1110.
-// unit_weapon_in_slot, weapon_get_owner_unit_index, weapon_get_102e10 or object_get for the new object 734 each.
-// NOT kept: 5197 B, further from 5212, with the same extra reload. weapon_inventory_unit_get 1159, mark player
-// via object_get 1110. With vector3f_add_scaled the owner getter gives 840, slot 980, named rejection 838 (seven points).
-// Single aim rejection 1144, excluding type one first 1032, scale result passed into vector3d_from_points3d 845.
-// Separate point sum 1095, vector sum via vector3f_add 1176 (retail's three multiplies but result at +0x1c4),
-// component loop 1140, scale_particle_vector_2b 845.
-// On the complete frame with indexed markers, early axis and named marker and clip inputs, vector3f_add_scaled
-// 787, suppression from the widened mode 914, early fraction and owner and node store order 1049, selection
-// local to the multi-marker arm 859, target first and event store order 835. On 835 the inherited dot in
-// j,k,i order gives 1107, plus basis_dot_xzy on the projection 1127. Testing the holder and advancing through
-// its link gives 701 at 5212 B (three trailing int3), first +0x170, ECX and EDX setup for 0x101b10 reversed.
-// Both 0x24c adds and the actor in EDX now agree. Selection still emits jne in place of sete, test and je.
-// On 701, owner index first on both paths and unit after geometry 702. On 702, chained factors 1048, single
-// admission expression 702, preset selection 830 (sete, test and je with the retail frame), widened slot 700
-// (5216 B, frame back to 0x1e9c and actor at +0x18). The 830 form has 1146 aligned instructions out of 1198.
-// In-place vector3f_add on 701 gives 1079, on 830 gives 778 (whole average loop agrees, 1150 aligned).
-// On 830, basis_dot_xzy on the first or both dots 1089/1088, function_x84d9e8 on both rotations 1119.
-// NOT kept: order of active index, axis, target and stores, one-use inputs, repeated indexing, local flags
-// and new field pointer are match-only. Direct mode test diagnostic only. Each lead held as a patch.
-// Kept (AC r722, machine 3 review): the primary test reads the slot through unit_weapon_view_get and
-// unit_weapon_in_slot, the shared form matched code uses, 845 -> 734 (5197 B); the 845 trials above predate it.
-// AC731. The 0x1e9c frame still has the no-driver reload at +0x14 and tracer at +0x1b instead of +0x12.
-// NOT kept: bit_vector_test on the nine barrel tests or all twelve dword tests 731 each. Only the header loads
-// at 0x10522f, 0x105272 and 0x105295 improve. Three points fall short of the eight required.
-// WEAPON_UNIT_GET at the mark and object_header_get for the sync parent 734 each. unit_has_index_1fc
-// with two clears or one 849 each, function_101f20 for inventory 1220 (one extra call in all three).
-// object_get_or_null for mark, placement, driver loop or unit 1108/925/1097/1084. The unit lookup keeps the actor in
-// EDI but adds a null test. bit_vector_set on the event 734. event_mode_sends 1148 restores the mode movsx
-// but still tests mode 2. With one tracer store, one rejection and active_index after projection, 1145
-// (frame 0x1e98, actor in EDX, dual and tracer at +0x11, first +0xbc). The moved declaration is match-only.
-// Marker sum in place through vector3f_add 1112 (all three multiplies agree), real_point3d_set 846,
-// copy_point_28f8d0 for the seed or function_28f500 for the reciprocal 734 each. function_2922b5 both turns 846.
-// Normalizing the function_11d000 result and using function_1d3fc1 for up 734 each. basis_dot_xzy on motion
-// alone 846, dot3f_kij on both dots 888. point_offset_along_vector on motion or speed 1046/980, flock_add_direction
-// on speed 980. subtract_points3f or the speed scale passed to vector3f_add 734 each, full projection through
-// dot3f, vector3f_scale, subtract_points3f and vector3f_add 840. scaled_difference3f 845, function_1d24a3 on both sums 734.
-// interpolate_linear for the three angle blends or the new object's factor 734 each, timed_effect_interpolate 977.
-// At 734 the frame is 0x1e9c. The actor reload at the no-driver join and separate dual and tracer bytes remain.
-// With the shared slot test, unit_weapon_view_get and TAG_GET on the links 734, walking the current record
-// with unit_weapon_view_get or object_get 843 each. Combined aim permission with actor_moving_get 1149.
-// Typed barrel counts and second entry, tracer fields, real_bounds, interpolate_real, bit_vector_set on both
-// flags, bit_vector_test on projection and object_get for the effect owner 734 each. One object_header_get
-// for type and seat 734, with one rejection 1109. Testing mode 5 for creation 1174 (match only).
-// Typed projectile with WEAPON_GET or object_header_get, projectile tag via TAG_GET, aim record alone,
-// embedded in s_weapon_unit or also using that unit for both owners 734 each. function_c7100 leaves a call,
-// retaining the initial fields 1114, fetching all fields afterwards 1170 (frame 0x1e98, first +0x75).
-// function_28f998 for the average gives the three in-place multiplies, 1112 with or without function_28f9e1,
-// scale alone 734. Both turns via function_293133 or function_29c9ee 1014/977, marker up as direct input 1187.
-// function_292220 or function_28e774 on velocity 734 each, function_294240 for the correction 980.
-// function_11d580 with both outputs or just the perpendicular 1066/1078 (match only, dot grouping).
-// One tracer reset, one typed rejection and the active index after projection with function_28f998 give
-// 1132 (0x1e98, first +0x13d, actor kept in EDX). With function_293133 or function_29c9ee 1147/1150.
-// NOT kept: the active index declaration moved, which requires a byte match.
-// Both sides have 1198 instructions. The probe is four bytes over. The unlinked path reloads the actor.
-// The first word store after the event clear goes to +0x22 instead of +0x7c.
-// With the shared slot test, permission from the holder 1114, with the typed walk 1112, with final fields
-// 1159 (all 0x1e98 but tracer at +0x13). Actor result then holder veto 952, link cursor 1145, veto
-// inside the walk 1156, permission by arm 1150, link first at the join 1108, late link result 1149.
-// Holder permission with a single target clear 1164, a single tracer reset 1109, both 1160.
-// The reset restores the shared byte at +0x12, but the unit index stays at +0x58 instead of +0x3c.
-// Transform pointer 734, word turn flag 824, typed turn byte and delay word 734, signed remainder 734,
-// direct word product 846. Location pointer 845, typed event with material constructor or index 845/845,
-// owner from g_440564 on the raw or typed event 998/998. Mean by record 1170, chosen record pointer
-// 1170, outer or both walks by record 1165/1220, marker result by arm 1102.
-// Selection predicate as in 0x1d8f50 1131 (sete, test, je at 0x1044ea), on the held frame with
-// function_28f998 1126 (first +0x13d), with named call inputs 1159.
-// Saving the first typed link too 1085 (both 0x24c adds still missing). Marker name alone 1108.
-// NOT kept: one-caller helper, moved declaration, field pointer and one-use inputs.
-// Creation from the network flag with function_138880 or widened mode 1181/1177, flags derived from
-// the signed kind 1144, kind in the synchronization guard 1149. function_272af3 for the correction 980,
-// bit_vector_test and bit_vector_set on all dword shift tests and masked writes 731.
-// NOT kept: the same three header loads improve, below the eight-point threshold. Held as a patch.
-// The probe still reserves 0x1e9c instead of 0x1e98. The unlinked path reloads the actor into ECX.
-// Actor state from the upper half of the dword 1132, short via DATUM 734. Unit headers via DATUM,
-// object_header_get or moving_object_get, in_inventory, seat via DATUM and new object headers via DATUM 734 each.
-// Named barrel flags 12 and 13, short kind, offset array, spacing fields and six-bit event code 734 each.
-// 0x1063b5 reads a dword and 0x104833 takes a word. Separate s_projectile_target with short or long
-// source entry 734 each. projectile_set_target leaves a call with either source, 1166 (aligned frame 0x1eb4).
-// Adding function_0bfe20 as in 0xa0c50 gives 1172.
-// function_0bfe20 on the tracer alone 845 (extra movaps in the projection), on all four writes 734.
-// On inherited speed, platform projection or both, dot_product2d on i,j 985/1083/972, dot_product2d_stepwise
-// 989/1097/1017, function_184441 749/734/749, dot_product2d on j,k 1132/968/1104.
-// scale_vector_by_double on mean, inherited speed, projection or correction 1118/916/1122/1143.
-// All four double scales also raised 0x1a4c00 to 19 in preview.
-// function_11d580 with only the parallel output 1071 (extra call and different dot grouping).
-// M3 lane 5 r333 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B), earlier forms
-// re-measured on the 734 body: the player flag set directly (`player_controlled = player_index != NONE;`) 1143
-// (5185 B, first +0x75); markers read by index with no marker pointer 1099 (retail's 5212 B, first +0x1); the
-// tracer set by one test (`== 0.0f || counter++ >= limit`) 1114; the actor's rejected target cleared once under
-// one negated test 734 (same score, main's two clears kept); the player flag, one tracer test and one clear
-// together 1109 (5185 B). Body unchanged.
-// m3 lane 5 r336 (fast screen, same peers, control 734). The unit's actor read declared after the type flag:
-// the actor stays in a register across the unlinked path (no reload), and the frame becomes retail's 0x1e98
-// with the opening rows matching up to +0x8b, but 829 (5189 B: the dual and synchronize bytes take +0x11/+0x10
-// against retail's +0x12/+0x11 and the unit index stays at +0x5c against +0x3c); with the aim flag also
-// declared ahead of it 830. The actor read after the type lookup but before the flag 734 (same code), the type
-// lookup first 734 (same code). The marker selection as a named bool under the count and bit tests 734 (same
-// code), on the 829 form 829. Body unchanged.
-// m3 lane 1 r259 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B). The unit index's
-// NONE declared first (a constant moved earlier) 734 (same code); the unit index as one conditional definition 744 (5189
-// B); the item flag and the unit index read through a second weapon lookup 1181 (5213 B); the special marker declared just before its random pick 749 (5212 B, first +0x1); the
-// synchronized point zeroed member by member 1169 (5193 B). Body unchanged.
+/* fires one barrel of a weapon: for each marker that fires this shot it takes the aim from the unit's player or actor,
+   creates the barrel's projectiles there and applies the barrel's own damage */
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {
@@ -5036,8 +4019,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
     s_weapon_barrel *barrel = &weapon->barrels[barrel_index];
     s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
     byte *barrel_definition = (byte *)&definition->barrels[barrel_index];
-    long unit_index = NONE;
-    if (weapon->item_flags & 1) unit_index = weapon->unit_index;
+    long unit_index = weapon_get_owner_unit_index(weapon_index);
     long owner_index = function_101fb0(weapon_index);
     dword seed = (dword)weapon_index;
     long special_marker = NONE;
@@ -5069,8 +4051,9 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         }
     }
     s_object_marker markers[64];
-    short marker_count = function_b8d30(function_101ec0(weapon_index),
-        function_101b10(barrel_index, weapon_index), markers, 64, false);
+    long marker_name = function_101b10(weapon_index, barrel_index);
+    long marker_object_index = function_101ec0(weapon_index);
+    short marker_count = function_b8d30(marker_object_index, marker_name, markers, 64, false);
     if (!marker_count) marker_count = 1;
     if (!WEAPON_BIT_AT(barrel_definition, 0, 3)) marker_count = 1;
     point3f average;
@@ -5080,9 +4063,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         for (short i = 0; i < marker_count; ++i)
         {
             point3f const *pos = &markers[i].matrix.position;
-            average.x = pos->x + average.x;
-            average.y = pos->y + average.y;
-            average.z = pos->z + average.z;
+            vector3f_add((vector3f const *)pos, (vector3f const *)&average, (vector3f *)&average);
         }
         vector3f_scale((vector3f *)&average, 1.0f / (real)marker_count, (vector3f *)&average);
     }
@@ -5093,12 +4074,13 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
     long projectile_tag = WEAPON_LONG_AT(barrel_definition, 0x90);
     if (projectile_tag != NONE && owner_index != NONE)
     {
-        long player_index = WEAPON_LONG_AT(WEAPON_GET(owner_index), 0x13c);
-        if (player_index != NONE)
+        byte const *owner = (byte const *)WEAPON_GET(owner_index);
+        if (WEAPON_LONG_AT(owner, 0x13c) != NONE)
         {
+            byte const *projectile_bytes = g_4e3b44[projectile_tag & 0xffff].bytes;
             u_weapon_mark_code code;
-            code.type = WEAPON_BYTE_AT(g_4e3b44[projectile_tag & 0xffff].bytes, 0x128);
-            projectile_code = function_15cca0(player_index, code.raw & 0x3f);
+            code.type = WEAPON_BYTE_AT(projectile_bytes, 0x128);
+            projectile_code = function_15cca0(WEAPON_LONG_AT(owner, 0x13c), code.raw & 0x3f);
         }
     }
     vector3f repeated_direction;
@@ -5111,37 +4093,49 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         real spread = 0.0f;
         real actor_speed = 0.0f;
         bool player_controlled = false;
-        if (marker_count > 1 && WEAPON_BIT_AT(barrel_definition, 0, 12) &&
-            WEAPON_BYTE_AT(barrel, 0x2e) % marker_count != marker_index) continue;
-        s_object_marker const *marker = &markers[marker_index];
-        point3f origin = marker->matrix.position;
-        vector3f direction = marker->matrix.forward;
-        s_entry_pair target = { NONE, NONE };
+        /* bit 12: the shots take the markers in turn */
+        bool selected = true;
+        if (marker_count > 1 && WEAPON_BIT_AT(barrel_definition, 0, 12))
+        {
+            long next_marker = WEAPON_BYTE_AT(barrel, 0x2e) % marker_count;
+            selected = next_marker == marker_index;
+        }
+        if (!selected) continue;
+        s_entry_pair target;
+        target.object_index = NONE;
+        target.entry_index = NONE;
+        point3f origin = markers[marker_index].matrix.position;
+        vector3f direction = markers[marker_index].matrix.forward;
         if (!(TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel_definition)->flag6)) && unit_index != NONE)
         {
             byte *unit = (byte *)WEAPON_GET(unit_index);
             if (!TEST_FIELD_BIT(((s_weapon_bits_102540 *)unit)->flag10a_2))
             {
-                long active_index = unit_index;
                 long player_index = WEAPON_LONG_AT(unit, 0x13c);
                 long actor_index = WEAPON_LONG_AT(unit, 0x12c);
                 s_entry_pair *aim = (s_entry_pair *)(unit + 0x1c8);
                 s_unit_definition const *unit_tag = (s_unit_definition const *)g_4e3b44[WEAPON_LONG_AT(unit, 0) & 0xffff].bytes;
                 bool project = (bool)((unit_tag->unit.flags >> 3) & 1);
+                long active_index = unit_index;
                 bool use_aim = true;
                 if (player_index != NONE) player_controlled = true;
-                long parent = WEAPON_LONG_AT(unit, 0x24c);
-                while (parent != NONE)
+                /* a unit with a driver (+0x24c) is aimed by that driver */
+                byte *holder = unit;
+                long const *parent = (long const *)(unit + 0x24c);
+                while (WEAPON_LONG_AT(holder, 0x24c) != NONE)
                 {
-                    active_index = parent;
-                    byte *parent_bytes = (byte *)WEAPON_GET(parent);
-                    actor_index = WEAPON_LONG_AT(parent_bytes, 0x12c);
-                    player_index = WEAPON_LONG_AT(parent_bytes, 0x13c);
-                    aim = (s_entry_pair *)(parent_bytes + 0x1c8);
-                    parent = WEAPON_LONG_AT(parent_bytes, 0x24c);
+                    active_index = *parent;
+                    holder = (byte *)WEAPON_GET(active_index);
+                    actor_index = WEAPON_LONG_AT(holder, 0x12c);
+                    player_index = WEAPON_LONG_AT(holder, 0x13c);
+                    aim = (s_entry_pair *)(holder + 0x1c8);
+                    parent = (long const *)(holder + 0x24c);
                 }
-                if (actor_index != NONE && WEAPON_SHORT_AT(g_4f55f0->data + (actor_index & 0xffff) * 0x888, 0x6fe) == 4)
-                    use_aim = false;
+                if (actor_index != NONE)
+                {
+                    bool combat_state_four = WEAPON_SHORT_AT(g_4f55f0->data + (actor_index & 0xffff) * 0x888, 0x6fe) == 4;
+                    if (combat_state_four) use_aim = false;
+                }
                 if (WEAPON_LONG_AT(unit, 0x24c) != NONE) use_aim = false;
                 function_c8290(active_index, &origin, &direction, &motion,
                     player_index != NONE ? (real *)(barrel_definition + 0x7c) : NULL, project, use_aim, true);
@@ -5150,10 +4144,11 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 if (inherited_speed < 0.0f) inherited_speed = 0.0f;
                 if (WEAPON_BIT_AT(barrel_definition, 0, 3))
                 {
-                    origin = marker->matrix.position;
+                    origin = markers[marker_index].matrix.position;
                     point3f center, clipped;
                     function_cafc0(unit_index, &center);
-                    if (function_16a7c0(&center, &origin, function_baf40(unit_index), NONE, &clipped)) origin = clipped;
+                    long ignore_index = function_baf40(unit_index);
+                    if (function_16a7c0(&center, &origin, ignore_index, NONE, &clipped)) origin = clipped;
                 }
                 if (player_index != NONE)
                 {
@@ -5169,7 +4164,7 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                         target.object_index = weapon->object_index_194;
                         target.entry_index = weapon->entry_177;
                     }
-                    else function_1a4c00(player_index, aim, primary, &direction, &origin);
+                    else function_1a4c00(player_index, aim, primary, &origin, &direction);
                 }
                 else if (actor_index != NONE)
                 {
@@ -5182,13 +4177,11 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                     {
                         byte *header = (byte *)g_4e0300->data + (target.object_index & 0xffff) * 12;
                         long type = header[3];
-                        if (type == 0)
+                        if (!((type == 0 && WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) != NONE) || type == 1))
                         {
-                            if (WEAPON_SHORT_AT(WEAPON_GET(target.object_index), 0x1fc) == NONE)
-                                target.object_index = target.entry_index = NONE;
+                            target.object_index = NONE;
+                            target.entry_index = NONE;
                         }
-                        else if (type != 1)
-                            target.object_index = target.entry_index = NONE;
                     }
                     if (!aimed) continue;
                 }
@@ -5196,11 +4189,11 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         }
         if ((WEAPON_BYTE_AT(barrel, 4) & 0x20) && marker_index == special_marker)
         {
+            vector3f axis = markers[marker_index].matrix.up;
             real lower = WEAPON_REAL_AT(barrel_definition, 0x40) * 0.01745329238474369f;
             real upper = WEAPON_REAL_AT(barrel_definition, 0x44) * 0.01745329238474369f;
             real angle = function_259d0(&seed, NULL, 0, lower, upper);
             real turn = function_259d0(&seed, NULL, 0, 0.0f, 6.2831854820251465f);
-            vector3f axis = marker->matrix.up;
             rotate_vector_170d70(&axis, &direction, (real)sin(turn), (real)cos(turn));
             rotate_vector_170d70(&direction, &axis, (real)sin(angle), (real)cos(angle));
         }
@@ -5208,7 +4201,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         short projectile_count;
         if (barrel_index == 0 && WEAPON_SHORT_AT(weapon, 0x1a2) > 0)
         {
-            projectile_index = WEAPON_LONG_AT(definition->barrels, 0x17c);
+            byte const *second_barrel = (byte const *)&definition->barrels[1];
+            projectile_index = WEAPON_LONG_AT(second_barrel, 0x90);
             projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a) * WEAPON_SHORT_AT(weapon, 0x1a2);
             WEAPON_SHORT_AT(weapon, 0x1a2) = 0;
         }
@@ -5229,14 +4223,14 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 if (projectile_owner_index != NONE)
                 {
                     byte *owner_obj = (byte *)WEAPON_GET(projectile_owner_index);
-                    owner.unknown0 = WEAPON_LONG_AT(owner_obj, 0x13c);
                     owner.unknown4 = projectile_owner_index;
+                    owner.unknown0 = WEAPON_LONG_AT(owner_obj, 0x13c);
                     owner.unknown8 = WEAPON_SHORT_AT(owner_obj, 0x138);
                 }
                 else
                 {
-                    owner.unknown0 = NONE;
                     owner.unknown4 = NONE;
+                    owner.unknown0 = NONE;
                     owner.unknown8 = NONE;
                 }
                 s_weapon_projectile_creation creation;
@@ -5246,18 +4240,22 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 if (player_controlled) creation.flags |= 4;
                 /* retail: a barrel whose +0x10 is zero always fires a tracer; otherwise the
                    signed shot counter at +0xe counts up to the definition's +0x2e */
-                if (WEAPON_REAL_AT(barrel, 0x10) == 0.0f) tracer = true;
-                else if (WEAPON_SHORT_AT(barrel, 0xe)++ >= WEAPON_SHORT_AT(barrel_definition, 0x2e)) tracer = true;
-                if (tracer) WEAPON_SHORT_AT(barrel, 0xe) = 0;
+                if (WEAPON_REAL_AT(barrel, 0x10) == 0.0f ||
+                    WEAPON_SHORT_AT(barrel, 0xe)++ >= WEAPON_SHORT_AT(barrel_definition, 0x2e))
+                {
+                    tracer = true;
+                    WEAPON_SHORT_AT(barrel, 0xe) = 0;
+                }
                 if (spread == 0.0f)
                 {
+                    real fraction = WEAPON_REAL_AT(barrel, 0x1c);
                     real low = WEAPON_REAL_AT(barrel_definition, 0x5c) == 0.0f ?
                         WEAPON_REAL_AT(barrel_definition, 0x74) : WEAPON_REAL_AT(barrel_definition, 0x5c);
                     real high = WEAPON_REAL_AT(barrel_definition, 0x60) == 0.0f ?
                         WEAPON_REAL_AT(barrel_definition, 0x78) : WEAPON_REAL_AT(barrel_definition, 0x60);
                     low = low * scale + WEAPON_REAL_AT(barrel_definition, 0x74) * (1.0f - scale);
                     high = high * scale + WEAPON_REAL_AT(barrel_definition, 0x78) * (1.0f - scale);
-                    spread = low + (high - low) * WEAPON_REAL_AT(barrel, 0x1c);
+                    spread = low + (high - low) * fraction;
                 }
                 if (!(WEAPON_BIT_AT(barrel_definition, 0, 5) && TEST_FIELD_BIT(((s_weapon_bits_102540 *)weapon)->flag16e_6)))
                 {
@@ -5277,22 +4275,17 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 vector3f_scale(&creation.forward, inherited_speed, &creation.linear_velocity);
                 if (has_motion)
                 {
-                    real along = dot3f(&creation.forward, &unit_velocity);
                     vector3f parallel, perpendicular;
-                    vector3f_scale(&creation.forward, along, &parallel);
+                    vector3f_scale(&creation.forward, dot3f(&creation.forward, &unit_velocity), &parallel);
                     vector3d_from_points3d((point3f *)&parallel, (point3f *)&unit_velocity, &perpendicular);
                     vector3f_add(&creation.linear_velocity, &perpendicular, &creation.linear_velocity);
                 }
                 if (actor_speed > 0.0f)
                 {
-                    real speed = WEAPON_REAL_AT(g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes, 0x17c);
-                    real desired = actor_speed;
-                    if (speed > desired)
-                    {
-                        vector3f delta;
-                        vector3f_scale(&creation.forward, desired - speed, &delta);
-                        vector3f_add(&creation.linear_velocity, &delta, &creation.linear_velocity);
-                    }
+                    byte const *projectile_bytes = g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes;
+                    if (WEAPON_REAL_AT(projectile_bytes, 0x17c) > actor_speed)
+                        vector3f_add_scaled(&creation.linear_velocity, &creation.forward,
+                            actor_speed - WEAPON_REAL_AT(projectile_bytes, 0x17c), &creation.linear_velocity);
                 }
                 if (create_projectile)
                 {
@@ -5313,7 +4306,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                             WEAPON_BIT_AT(projectile_tag_bytes, 0xbc, 5) && WEAPON_BIT_AT(projectile, 0x12c, 13))
                         {
                             long parent_index = WEAPON_LONG_AT(projectile, 0x150);
-                            if (WEAPON_LONG_AT(WEAPON_GET(parent_index), 0xd4) != NONE)
+                            byte const *parent_weapon = (byte const *)WEAPON_GET(parent_index);
+                            if (WEAPON_LONG_AT(parent_weapon, 0xd4) != NONE)
                             {
                                 long node_count = 0;
                                 transform4x3f *matrices = function_b8c00(parent_index, &node_count);
@@ -5325,8 +4319,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                                     function_b9dd0(index, &point);
                                     function_141590(&matrices[node], &inverse);
                                     transform4x3f_apply_point(&inverse, &point, &synchronized_point);
-                                    synchronized_target = parent_index;
                                     synchronized_node = node;
+                                    synchronized_target = parent_index;
                                 }
                             }
                         }
@@ -5334,28 +4328,33 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
             }
         }
-        if (g_4e6948->mode != 4)
+        long loop_mode = g_4e6948->mode;
+        if (loop_mode != 4)
         {
             long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
             if (damage_tag != NONE)
             {
+                /* the damage event: 0xd6660's defaults, expanded here in retail, then what the barrel sets */
                 byte damage[0x88];
                 memset(damage, 0, sizeof(damage));
                 WEAPON_LONG_AT(damage, 0) = damage_tag;
-                WEAPON_LONG_AT(damage, 4) |= 8;
-                WEAPON_LONG_AT(damage, 8) = WEAPON_LONG_AT(damage, 0xc) = NONE;
+                WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
+                WEAPON_LONG_AT(damage, 0xc) = NONE;
+                WEAPON_LONG_AT(damage, 8) = NONE;
                 WEAPON_SHORT_AT(damage, 0x10) = NONE;
                 WEAPON_LONG_AT(damage, 0x14) = NONE;
-                WEAPON_LONG_AT(damage, 0x18) = unit_index;
                 WEAPON_LONG_AT(damage, 0x1c) = NONE;
                 WEAPON_SHORT_AT(damage, 0x20) = NONE;
                 WEAPON_SHORT_AT(damage, 0x22) = g_4686c4;
+                WEAPON_REAL_AT(damage, 0x58) = 1.0f;
+                WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
+                WEAPON_SHORT_AT(damage, 0x7e) = NONE;
+                WEAPON_LONG_AT(damage, 4) |= 8;
+                WEAPON_REAL_AT(damage, 0x54) = 1.0f;
                 *(point3f *)(damage + 0x24) = origin;
                 *(point3f *)(damage + 0x30) = origin;
-                WEAPON_REAL_AT(damage, 0x54) = WEAPON_REAL_AT(damage, 0x58) = WEAPON_REAL_AT(damage, 0x5c) = 1.0f;
                 *(vector3f *)(damage + 0x6c) = direction;
-                WEAPON_SHORT_AT(damage, 0x7c) = g_47d8e0;
-                WEAPON_SHORT_AT(damage, 0x7e) = NONE;
+                WEAPON_LONG_AT(damage, 0x18) = unit_index;
                 damage[0x84] = barrel_definition[0x88] & 0x3f;
                 object_get_root_location(weapon_index, (s_location *)(damage + 0x1c));
                 if (unit_index != NONE) object_get_damage_owner(unit_index, (s_damage_owner *)(damage + 8));

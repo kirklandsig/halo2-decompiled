@@ -2469,6 +2469,31 @@ struct s_actor_looking_structure_view
 // either dot swapped, the angle first or no `best` pointer 128 each, the if / else fraction 129. On W grouped: the
 // maximum, the selected test swapped, the angle first or no `best` pointer 9 each. QW with dot3f and the maximum 36,
 // with the selected test swapped 38; Q grouped with it swapped 126. Body unchanged.
+// M3 lane 16 r297 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, MATCH each run; control 4).
+// Rank reading on lane 6 r325's lead (late const pointer, dot3f score, clamp and product as two statements, 15): the
+// score's products weigh i 0x81b8, j 0x81f8, k 0x8238, so the sum comes out k, j, i. A name used directly in the body
+// is numbered ahead of every name that comes from an expanded inline, forward's k at its clear (8), its i and j when
+// dot3f is expanded (262, 263; numbers run 0-31, then on from 256). Retail's i, k, j from a sorted sum needs j less
+// than 32 names after the k clear and i more than 32 after it; a dot that reads i ahead of j cannot give that at any
+// count, so retail's loop sum is either grouped or reads j of forward earlier in the body. Written flat with j first
+// the numbers do swap (j 22, i 23): 25 on that lead, 144 (928 B) with both traces through a seven-argument inline (W).
+// Diagnostic, unused longs ahead of the best index on the lead: 2 to 26 15; 27 and 28 25; 32 to 89 15; 121 to 249 29.
+// Forms with dot3f (T: the clamp and the product as two statements): the direction pointer formed at the loop's top
+// and used throughout, T 144 (926 B), T W 143, W 126, T with a path-data getter inline (Q) 81, T Q W 126, Q W 125;
+// formed after the copy, T 46, T W 46, T Q 135, T Q W 135, W 141, Q W 66; the path data through 0x1fa7f0 (it is
+// expanded in place, 924 B), T 42, T W 45; on W, the clamp as a maximum macro around the dot in one statement or two
+// 140, as an if 20; on the late pointer that macro 127 either way; on 0x1fa7f0 with W the macro 58; both traces through
+// the eight-argument declaration, T 35 (first +0x13b), T with the late pointer 37, one statement 139, T with 0x1fa7f0
+// 45, T with Q 136. Grouped sums: `j + (i + k)` and `j + (k + i)` 4 each (same code), T 63, W 9, T W 145, late pointer
+// 146, T with it 141; through 0x1fa7f0 138, T 126, W 139, T W 127; pointer after the copy 67, T 145, W 90, T W 147.
+// Through basis_dot_xzy with 0x1fa7f0 143, T 145.
+// After the matched twin 0x2551f0 (it turns eight directions by the same step and scores each through an inline): the
+// score as an inline taking the forward vector, the direction and the fraction, dot3f and a one-statement clamp in it,
+// 127 (928 B); with the twin's two pointer locals 145 (927 B) with dot3f's arguments either way round, 146 (928 B)
+// with the clamp as its own statement, 145 with W, 83 (924 B) with 0x1fa7f0, 52 (924 B) on the grouped sum. On lane 6
+// r325's 16 form (basis_dot_xzy, late pointer, the angle in both trig arguments; re-measured 16): with W 20, with W
+// and no pointer 20, with W and the maximum macro 20, both traces through the eight-argument declaration 31, the first
+// only 31, both and no pointer 31, both and the clamp in two statements 145 (926 B), 0x1fa7f0 79. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
