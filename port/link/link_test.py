@@ -125,6 +125,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            (port/link.py's own, which goes on at it); a second Ctrl+C
            while the exit-time function waits ends it at once; without
            time_limit.c (the control) Ctrl+C ends it at once as before
+  symbols  an object's symbols as link.py reads them itself (round 343):
+           what nm and readelf give, for test objects of both compilers
+           with every kind of symbol; what it leaves to those tools; and
+           the renamed copies --reuse keeps, made again when their object
+           or names change
   reuse    --reuse (round 322): a compile command compared with the
            object's path left out and the tag's folder written from the
            folder (command_key), so an object copied from another tag's
@@ -193,6 +198,11 @@ call, and links it with port/link.py's generated stand-ins three times:
            any, one objcopy cannot split and one with no objcopy installed
            stay as they were linked; the program asks for no executable
            stack
+  chains   the samples' call chains (round 343, lane 3's request): of a
+           program with 6 waiting threads and a busy one 300 calls deep,
+           none is worked out while the run stands still, the deep one goes
+           on past the bytes searched for its start, a waiting thread's is
+           worked out once, and --sample-chains leaves out the others'
   hostfp   --host-fp (round 328): the port's Linux C commands get
            -msse2 -mfpmath=sse at their end unless they name an -mfpmath of
            their own (port/graphics') or turn SSE off, and with 'folder'
@@ -254,7 +264,9 @@ call, and links it with port/link.py's generated stand-ins three times:
            --keep-run-files a drive that was there before the run stays,
            with what the run wrote in it, and one the run made is deleted;
            a loose file in the folder is no drive and stays; run.txt's
-           drives and deleted rows say so in the Linux run's words; and
+           drives and deleted rows say so in the Linux run's words; a
+           folder named in Cyrillic reaches the program by its name, in a
+           UTF-8 locale (round 343); and
            link.py refuses a --port-root that names a file, or nothing,
            before it makes its folder
   winsample the Windows run's samples and its run.log (rounds 327 and
@@ -384,7 +396,9 @@ call, and links it with port/link.py's generated stand-ins three times:
            build/port/link-test/game-reach/reach.tsv
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
-           run whose output fits deletes that file
+           run whose output fits deletes that file; a folder named in
+           Cyrillic is written in UTF-8, the run's own bytes as they were,
+           and no character of several bytes is cut in two (round 343)
   tools    the tools a link needs (round 320): on this host --check-tools
            finds every one the link's options need (exit 0); with a PATH
            that lacks the game files' compiler (or, for the port's compiler,
@@ -3564,6 +3578,43 @@ def check_reuse(link, out):
     json.loads(obj.with_suffix(".cmd").read_text())
     # the Windows run's wait: a plain program, its own status; at Ctrl+C
     # (which the program gets too) its status, never stopped from here
+    # the port's own objects (round 343): two of the tree's files built,
+    # kept by a second build, and built again once one's form or the
+    # command changed, its object's record is gone or it no longer compiles
+    form = rdir / "blocks_form.c"
+    names = ["port/library/blocks.c", "port/link/pad.c"]
+    form.write_text("int port_test_reuse_form(void) { return 1; }\n")
+
+    def port_build(folder, **more):
+        ns = argparse.Namespace(**dict(dict(
+            compiler="clang", scratch_sources={names[0]: os.path.relpath(form, ROOT)}, port_opt=None, define=[],
+            online_native=False, target="msvc-elf", no_linux_names=False, no_member_tables=False, stand_in=[],
+            jobs=2, reuse=True), **more))
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: names
+        getattr(link, "_SOURCE_TIMES", {}).clear()
+        try:
+            rows = link.build_port_sources(ns, [], rdir / folder)
+        finally:
+            link.port_link_files = only
+        return [r["file"] for r in rows] == names and [
+            "kept" if r.get("reused") else r["status"] for r in rows]
+    got = [port_build("own"), port_build("own"), port_build("own", reuse=False)]
+    shutil.copytree(rdir / "own", rdir / "copied")
+    got += [port_build("copied"), port_build("own", define=["PORT_TEST_REUSE=1"]), port_build("own")]
+    (rdir / "own" / "port" / "port__link__pad.cmd").unlink()
+    got.append(port_build("own"))
+    form.write_text("int port_test_reuse_form(void) { return 2; }\n")
+    os.utime(form, (time.time() + 5, time.time() + 5))
+    got.append(port_build("own"))
+    form.write_text("int port_test_reuse_form(void) { return no_such_name_r343; }\n")
+    os.utime(form, (time.time() + 5, time.time() + 5))
+    got.append(port_build("own"))
+    want = [["built", "built"], ["kept", "kept"], ["built", "built"], ["kept", "kept"], ["built", "built"],
+            ["built", "built"], ["kept", "built"], ["built", "kept"], ["failed", "kept"]]
+    if got != want or (rdir / "own" / "port" / "port__library__blocks.o").exists():
+        fails.append("the port's own objects: %s, expected %s; after a compile that failed its object %s" % (
+            got, want, "is still there" if (rdir / "own" / "port" / "port__library__blocks.o").exists() else "went"))
     said = ""
     if hasattr(link, "windows_wait"):
         env = dict(os.environ)
@@ -3596,7 +3647,104 @@ def check_reuse(link, out):
           "follows a .cpp and a .inl included by name, not a header, and a header's own by-name source counts as a "
           "header; a Windows object's record is kept for the "
           "same command and text, from either of two commands, and refused when the object is older than its "
-          "inputs, its unit's text changed or the record is gone%s" % said)
+          "inputs, its unit's text changed or the record is gone; the port's own objects kept by the same rule, "
+          "one whose file no longer compiles deleted%s" % said)
+    return 0
+
+
+# an object with a symbol of each kind read_symbols tells apart
+SYMBOLS_SOURCE = r"""
+extern "C" {
+int port_test_common[3];
+int port_test_data = 5;
+static int port_test_static_data = 6;
+static int port_test_static_bss;
+extern const int port_test_constant;
+const int port_test_constant = 7;
+extern int port_test_missing(int);
+extern int port_test_missing_weak(int) __attribute__((weak));
+int port_test_weak_variable __attribute__((weak)) = 3;
+int port_test_weak(int a) __attribute__((weak));
+int port_test_weak(int a) { return a; }
+static int __attribute__((noinline)) port_test_local(int a)
+{ return a + port_test_static_data++ + port_test_static_bss++; }
+int port_test_function(int a) { return port_test_local(a) + port_test_missing(a) + (port_test_missing_weak ? 1 : 0); }
+__thread int port_test_thread = 1;
+int port_test_in_section __attribute__((section(".port_test_rows"), used)) = 9;
+}
+template <int N> struct s_port_test { static int value; int __attribute__((noinline)) get() { return value + N; } };
+template <int N> int s_port_test<N>::value = N;
+int port_test_use(void) { s_port_test<4> t; return t.get(); }
+"""
+
+
+def check_symbols(link, out):
+    """read_symbols' own reader (round 343): elf_symbols gives the names,
+    types and sizes nm and readelf give (tool_symbols) for an object of
+    each compiler with a symbol of every kind a link tells apart, at -O0
+    and -O2, with a section a function; what it does not read (a COFF
+    object, a cut-off file) it leaves to the tools. And a renamed copy --reuse keeps is made again when its object
+    or its names change, and deleted with its object. The number of
+    failures (0 or 1)."""
+    d = out / "symbols"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    rel = lambda f: os.path.relpath(f, ROOT)
+    (d / "kinds.cpp").write_text(SYMBOLS_SOURCE)
+    fails, count, letters = [], 0, set()
+    builds = [(cc, opts) for cc in (["gcc", "-m32"], ["clang", "--target=i686-linux-gnu"])
+              for opts in (["-O0"], ["-O2", "-ffunction-sections", "-g"])]
+    for i, (cc, opts) in enumerate(builds):
+        obj = d / ("kinds%d.o" % i)
+        p = link.run(cc + opts + ["-c", "-o", rel(obj), rel(d / "kinds.cpp")])
+        if p.returncode != 0:
+            fails.append("%s: the test object does not build: %s" % (cc[0], p.stderr[-200:]))
+            continue
+        own, tools = link.elf_symbols(obj.read_bytes()), link.tool_symbols(obj)
+        if own != tools:
+            fails.append("%s %s: %s" % (cc[0], opts[0], "left to the tools" if own is None else
+                                        [(a, b) for a, b in zip(own, tools) if a != b][:3] or "another count"))
+        count += len(tools)
+        letters.update(t for n, t, size in tools)
+    if not set("UwWVTtDdbB") <= letters:
+        fails.append("the kinds in the test objects: %s" % "".join(sorted(letters)))
+    left = [("a COFF object", ["clang", "--target=i686-pc-windows-msvc"], "kinds.cpp")]
+    for what, cc, src in left:
+        obj = d / "left.o"
+        p = link.run(cc + ["-c", "-o", rel(obj), rel(d / src)])
+        if p.returncode != 0 or link.elf_symbols(obj.read_bytes()) is not None or \
+                link.read_symbols(obj) != link.tool_symbols(obj) or not link.read_symbols(obj):
+            fails.append("%s: not left to the tools" % what)
+    whole = (d / "kinds0.o").read_bytes()
+    if any(link.elf_symbols(whole[:n]) not in (None,) for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
+        fails.append("a cut-off object was read")
+    # the renamed copies kept by --reuse
+    objs = [d / "kinds0.o", d / "kinds2.o"]
+    keys = [rel(o) for o in objs]
+    tables = dict((k, link.read_symbols(o)) for k, o in zip(keys, objs))
+
+    def renamed(objs, names):
+        got = link.rename_objects(objs, keys[:len(objs)], tables, names, d / "renamed", 1, reuse=True)[0]
+        return got, [f.stat().st_mtime_ns for f in got]
+    names = {"port_test_function": "port_test_renamed"}
+    first, second = renamed(objs, names), renamed(objs, names)
+    if first != second or any(o == g for o, g in zip(objs, first[0])):
+        fails.append("the renamed copies were made again with nothing changed")
+    os.utime(objs[0], (time.time() + 5, time.time() + 5))
+    third = renamed(objs, names)
+    fourth = renamed(objs, {"port_test_function": "port_test_other"})
+    if third[1][0] == first[1][0] or third[1][1] != first[1][1] or set(fourth[1]) & set(third[1]) or \
+            "port_test_other" not in [n for n, t, size in link.read_symbols(fourth[0][1])]:
+        fails.append("a renamed copy was kept though its object or its names changed, or made again though not")
+    renamed(objs[:1], names)
+    if [f.name for f in (d / "renamed").iterdir() if f.name.startswith("00001")]:
+        fails.append("the copy of an object no longer linked was left")
+    if fails:
+        print("FAIL symbols: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   symbols: %d symbols of %d test objects (types %s) read as nm and readelf read them; a COFF object left "
+          "to the tools; a renamed copy kept while its object and names are the same"
+          % (count, len(builds), "".join(sorted(letters))))
     return 0
 
 
@@ -5915,8 +6063,9 @@ def check_split_debug(link, out, asm):
     The image loads the same bytes, keeps its symbols and its build ID,
     names the file, and runs with the same end; the file holds the debug
     information. An image built without -g stays as it is, and so does one
-    objcopy cannot split, or with no objcopy at all. And the program asks for no executable stack, which the
-    stand-ins' object did until then. The number of failures (0 or 1)."""
+    objcopy cannot split, or with no objcopy at all. And the program asks
+    for no executable stack, which the stand-ins' object did until then.
+    The number of failures (0 or 1)."""
     fails = []
     d = out / "split"
     shutil.rmtree(d, ignore_errors=True)
@@ -5977,6 +6126,122 @@ def check_split_debug(link, out, asm):
         return 1
     print("ok   splitdebug: %d bytes of %d moved beside the image, which loads the same bytes, runs the same and "
           "names the file; its stack is not executable" % (size - image.stat().st_size, size))
+    return 0
+
+
+# a program with idle threads and a busy main thread, both many calls deep
+CHAINS_SOURCE = r"""
+#include <pthread.h>
+#include <unistd.h>
+static volatile unsigned count;
+__attribute__((noinline)) int port_test_down(int n, int busy)
+{
+	volatile char room[64];
+	room[0] = (char)n;
+	if (n > 0)
+		return port_test_down(n - 1, busy) + room[0];
+	for (;;) {
+		if (busy)
+			count++;
+		else
+			pause();
+	}
+}
+static void *waiting(void *p) { return (void *)(long)port_test_down(20, 0); }
+int main(void)
+{
+	pthread_t t;
+	int i;
+	for (i = 0; i < 6; i++)
+		pthread_create(&t, 0, waiting, 0);
+	return port_test_down(300, 1);
+}
+"""
+
+
+def check_sample_chains(link, out, cc):
+    """The samples' call chains (round 343, lane 3's round 405 request):
+    a program with 6 waiting threads and a busy main thread 300 calls deep
+    is sampled every 0.1 s. No chain is worked out while the run stands
+    still; the main thread's goes on past the bytes that are searched for
+    its start, up to SAMPLE_CHAIN_LINKS, each link the same function; a
+    waiting thread's is worked out once and kept while its stack is the
+    same; and the chains setting (--sample-chains) leaves out the other
+    threads' or every one, each keeping its place. The number of failures
+    (0 or 1)."""
+    d = out / "chains"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "chains.c").write_text(CHAINS_SOURCE)
+    image = d / "chains.elf"
+    p = link.run(cc + ["-O0", "-fno-omit-frame-pointer", "-no-pie", "-o", os.path.relpath(image, ROOT),
+                       os.path.relpath(d / "chains.c", ROOT), "-lpthread"])
+    if p.returncode != 0:
+        print("FAIL chains: the test program does not build: %s" % p.stderr[-300:])
+        return 1
+    fails, said = [], []
+    for chains in link.SAMPLE_CHAINS:
+        sampler = link.Sampler(image, 0.1, None, {}, chains=chains)
+        whole, worked, pids = sampler.code.call_chain, [], []
+        take = sampler.take
+
+        def noted(pid, seconds, may_stop):
+            pids[:] = [pid]
+            take(pid, seconds, may_stop)
+
+        def chain(sp, pc, data, read_mem):
+            with open("/proc/%d/stat" % pids[0]) as f:
+                st = f.read()
+            worked.append((st[st.rindex(")") + 2], len(data)))
+            return whole(sp, pc, data, read_mem)
+        sampler.take, sampler.code.call_chain = noted, chain
+        link.run_image(image, d, 1.2, sampler=sampler)
+        # the threads are all there from the second sample at the latest
+        samples = [rows for seconds, rows, scripts, picture in sampler.samples if len(rows) == 7][1:]
+        if len(samples) < 3:
+            fails.append("%s: %d samples with 7 threads" % (chains, len(samples)))
+            continue
+        still = [w for w in worked if w[0] in "Tt"]
+        if still:
+            fails.append("%s: %d of %d chains worked out while the run stood still" % (chains, len(still), len(worked)))
+        if any(n > link.SAMPLE_STACK_BYTES for state, n in worked):
+            fails.append("%s: more than SAMPLE_STACK_BYTES searched for a chain's start" % chains)
+        if len(sampler.held) != sampler.stops or not sampler.stops:
+            fails.append("%s: %d stops, %d timed" % (chains, sampler.stops, len(sampler.held)))
+        for rows in samples:
+            main_r = [r for r in rows if r[1]][0]
+            others = [r for r in rows if not r[1]]
+            names = [(sampler.code.function(a - 1) or (0, "?"))[1] for a, how in main_r[5]]
+            if any(r[3] is None or r[4] is None for r in rows):
+                fails.append("%s: a thread without its place" % chains)
+            elif chains == "none" and any(r[5] for r in rows) or chains == "main" and any(r[5] for r in others):
+                fails.append("%s: chains of threads left out" % chains)
+            elif chains != "none" and (len(names) < link.SAMPLE_CHAIN_LINKS or
+                                       set(names[:link.SAMPLE_CHAIN_LINKS]) != {"port_test_down"}):
+                fails.append("%s: the main thread's chain has %d links: %s" % (chains, len(names), names[-3:]))
+            elif chains == "all" and any(len(r[5]) < 21 for r in others):
+                fails.append("all: the waiting threads' chains have %s links" % [len(r[5]) for r in others])
+            if fails:
+                break
+        # a waiting thread's stack never changes: one chain each, then kept
+        # (the main thread's is its own at each sample, at most)
+        if chains == "all" and len(worked) > 7 * 2 + len(sampler.samples):
+            fails.append("all: %d chains worked out in %d samples of 7 threads" % (len(worked), len(sampler.samples)))
+        (d / chains).mkdir(exist_ok=True)
+        note, lines = link.write_samples(d / chains, sampler, lambda a: "0x%08x" % a, lambda fn: True)
+        want = {"all": None, "main": "--sample-chains main", "none": "--sample-chains none"}[chains]
+        if (want or "--sample-chains") in note and want is None or want is not None and want not in note or \
+                "of the stops under" not in note:
+            fails.append("%s: the samples' line: %s" % (chains, note[:200]))
+        said.append("%s: %d worked out in %d samples" % (chains, len(worked), len(sampler.samples)))
+    p = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--check-tools", "--sample-chains", "main"],
+                       capture_output=True, text=True, cwd=str(ROOT), timeout=120)
+    if p.returncode != 1 or "--sample-chains goes with --sample" not in p.stderr:
+        fails.append("--sample-chains without --sample: exit %d, %r" % (p.returncode, p.stderr[-200:]))
+    if fails:
+        print("FAIL chains: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   chains: worked out after the run went on again, %d links deep for the main thread, one a waiting "
+          "thread while its stack is the same (%s)" % (link.SAMPLE_CHAIN_LINKS, "; ".join(said)))
     return 0
 
 
@@ -6929,6 +7194,7 @@ if not root.startswith("Z:/") or not os.path.isfile(sys.argv[1]):
 root = root[2:]
 drives = [d for d in os.listdir(root) if len(d) == 1]
 print("test: root " + root)
+print("test: locale " + os.environ.get("LC_ALL", ""))
 print("test: %%d files before" %% sum(len(n) for d in drives for t, s, n in os.walk(os.path.join(root, d))))
 for d in os.environ["HALO2_PORT_TEST_DRIVES"]:
     os.makedirs(os.path.join(root, d), exist_ok=True)
@@ -6974,9 +7240,11 @@ def check_windows_drives(link, out):
                                 lambda cmd, **kw: subprocess.CompletedProcess([], 0, "", ""), made_link, "msvcrt",
                                 [], {}, {}, {}, {})[0]
         rows = dict((r.split("\t")[0], r.split("\t")[2:4]) for r in (win / "run.txt").read_text().splitlines())
-        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", (win / "run.log").read_text(), re.M)
+        log = (win / "run.log").read_bytes().decode("utf-8", "backslashreplace")
+        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", log, re.M)
         root = Path(port_root) if port_root else win / "run" / "root"
         return {"line": line, "rows": rows, "root": said[0][0] if said else None,
+                "locale": re.findall(r"^test: locale (.*)$", log, re.M),
                 "before": int(said[1][1]) if len(said) > 1 else None,
                 "left": dict((str(p.relative_to(root)), len(p.read_text().splitlines()))
                              for p in sorted(root.rglob("*")) if p.is_file()) if root.exists() else None,
@@ -6989,6 +7257,9 @@ def check_windows_drives(link, out):
         (kept / "note.txt").write_text("not a drive\n")
         second = one("nz", kept, True)
         third = one("nuz", kept)
+        # a folder named outside ASCII (round 343, lane 12's round 299)
+        letters = wdir / "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
+        fourth = one("n", letters, True)
     finally:
         for n in names:
             os.environ.pop(n, None)
@@ -7016,6 +7287,9 @@ def check_windows_drives(link, out):
          [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []])
     hold("its deleted row", third["rows"].get("deleted"),
          ["deleted after reading: the drive folder u: and the frame file", there])
+    hold("a run in a folder named in Cyrillic", [fourth[k] for k in ("root", "locale", "before", "left")],
+         [str(letters), ["C.UTF-8"], 0, {"n/made.txt": 1}])
+    hold("its drives row", fourth["rows"].get("drives"), ["n: " + size, os.path.relpath(letters, ROOT)])
     for what, got in (("fresh", fresh), ("first", first), ("second", second), ("third", third)):
         if "the drives after the run (%s): " % (own if what == "fresh" else there) not in got["line"] or \
                 ("deleted after reading" in got["line"]) != (what in ("fresh", "third")):
@@ -7038,6 +7312,7 @@ def check_windows_drives(link, out):
     print("ok   windrives: a Windows run's drives in a folder of its own, gone after it (%s); with --port-root and "
           "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
           "without --keep-run-files %s, the drives there before the run kept with its writes, a loose file left; "
+          "a folder named in Cyrillic found by its name, in a UTF-8 locale; "
           "--port-root with a file's name, or with none, refused before anything is made" % (
               fresh["rows"]["deleted"][0], second["before"], third["rows"]["deleted"][0]))
     return 0
@@ -7063,9 +7338,9 @@ def check_windows_sample(link, out):
     lines = ["frame %06d \xe9\n" % i for i in range(link.RUN_LOG_KEEP // 10)]
     long_err = "".join(lines)
     keep = link.RUN_LOG_KEEP
-    plain = link.windows_run_log("head", "short\n", long_err)
-    desk = link.windows_run_log("head", "short\n", long_err, long_err)
-    want = "head\n--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
+    plain = link.windows_run_log("short\n", long_err)
+    desk = link.windows_run_log("short\n", long_err, long_err)
+    want = "--- standard output\nshort\n\n--- standard error\n%s\n" % long_err[-keep:]
     if plain != want or desk != want + "\n--- Wine's own standard error\n%s\n" % long_err[-keep:] or \
             lines[0] in plain or "the whole of it" in desk or \
             any((wdir / n).exists() for n in ("run-stdout.txt", "run-stderr.txt", "run-wine-stderr.txt")):
@@ -7323,11 +7598,36 @@ def check_output(link, out):
         ("run-stdout.txt (%d lines)" % len(lines)) in note
     note2 = link.write_run_log(root, "head", "short\n", "")
     ok = ok and not whole.exists() and note2 == ""
-    link.shutil.rmtree(root)
     if not ok:
         print("FAIL output: note %r, then %r" % (note, note2))
         return 1
-    print("ok   output: %s; a later short run deleted it" % note)
+    # a run whose folder is named outside ASCII (round 343): link.py's own
+    # line in UTF-8, the run's lines with the bytes it wrote (UTF-8 or
+    # not), and a stream never cut inside a character
+    folder = "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
+    said = ("root " + folder + "\n").encode("utf-8")
+    fails = []
+    link.write_run_log(root, "drives in " + folder, said.decode("latin-1"), "odd byte \xff\n")
+    log = (root / "run.log").read_bytes()
+    if log != b"drives in " + folder.encode("utf-8") + b"\n# standard output\n" + said + \
+            b"\n# standard error\nodd byte \xff\n":
+        fails.append("run.log is %r" % log)
+    for more in range(4):
+        long_line = (folder * link.RUN_LOG_KEEP).encode("utf-8")[:2 * link.RUN_LOG_KEEP - more]
+        long_line = long_line.decode("utf-8", "ignore").encode("utf-8") + b"x" * more
+        tail = link.log_tail(long_line.decode("latin-1")).encode("latin-1")
+        try:
+            tail.decode("utf-8")
+        except UnicodeDecodeError as e:
+            fails.append("a stream cut inside a character (%d more bytes): %s" % (more, e))
+        if not long_line.endswith(tail) or not link.RUN_LOG_KEEP - 3 <= len(tail) <= link.RUN_LOG_KEEP:
+            fails.append("the part kept is %d bytes, not the stream's end" % len(tail))
+    link.shutil.rmtree(root)
+    if fails:
+        print("FAIL output: " + "; ".join(fails)[:600])
+        return 1
+    print("ok   output: %s; a later short run deleted it; a folder named in Cyrillic written in UTF-8, the run's "
+          "own bytes as they were, no character cut in two" % note)
     return 0
 
 
@@ -7812,6 +8112,8 @@ def main():
     failures += check_portopt(link, out)
     # hostfp: the port's own C files in SSE2 arithmetic unless their folder names its own (--host-fp)
     failures += check_split_debug(link, out, asm)
+    # chains: the samples' call chains, worked out once the run goes on (--sample-chains)
+    failures += check_sample_chains(link, out, asm)
     failures += check_hostfp(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
@@ -7833,6 +8135,8 @@ def main():
     failures += check_watch_growth(link, out, image, unlink)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
+    # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
+    failures += check_symbols(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
     failures += check_leftout(link, out)
     # source: a port file built from a scratch form (--source)
