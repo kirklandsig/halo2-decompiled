@@ -3512,6 +3512,19 @@ struct s_unit_event
 // 293 each. On main's body every single-bit test shifted 420, the vehicle and 0x10000 tests alone 420. Still open
 // on the 28 form: the operand order of the two notification lookups, and the constant 1 that retail keeps in ESI
 // through the destroy block.
+// M3 F661 confirmed the 28 form keeps 1 in ESI through the state comparison. Its 0x10001 test comes before the
+// bit-0 test, replacing the later bit-16 test, so the state pointer takes EAX instead of EDX. The +0xd4 sends
+// still use [edx+ecx+8] and [esi+ecx+8] instead of ECX first. The native s_unit_request sent through function_e6900
+// alone 442, also with object_get and object_header_get throughout. On 28, named component fields and the native
+// request, the object view of function_a7a30, either shared getter at the sends or throughout all tie 28. Component
+// then object 56, object then component 33. Reading through each datum directly or via object_header_get 533
+// each (data first on the first load but an extra add), datum then object 511, component or object field address
+// 515/532. Short-circuit mask gate 287, named all-unit or player policy 284/283. State in the eligibility test
+// 289, common survival result 288, state inside the short-circuit or combined gate 308/283, disjoint mask 262.
+// Separate eligibility and scope with two literal calls 29 as branches or a conditional, assigning survival 293,
+// request selected before checking state 29. All three 29s keep ESI but invert the low-bit branch.
+// Selecting the all-unit call first in these forms 134 (zero pushes placed after the mode block). NOT kept at 28
+// or 29 because the region, pool and notification pointers and separate result flag require a byte match.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
