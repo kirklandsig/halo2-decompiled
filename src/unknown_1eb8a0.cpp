@@ -1496,6 +1496,47 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // it; 755..757 with `f = third3` if-clamp or a `s->distance` local); moving `n = 6.f` ahead of `rem` with `j+(k+i)`
 // `sqrt`s scores 567 (`2886 B`), 562 (`2884 B`) with `PIN` inside the step helper, and 561 (`2887 B`) as a member
 // method on `s_ease_state`. Body unchanged at 567.
+// AC797. The 0x24 frame and 734 rows agree. At +0x9 EBX takes the direction instead
+// of the reference velocity. The three mode reads should precede the 0.375 products.
+// copy_vector on the reassigned / selected reference 661/684 (the latter gets CMOVE
+// in EDX), on all direction fallbacks 662. vector3f_assign on the reference 567.
+// Selected copy with vector3f_scale / scale_particle_vector_2b 682 each, with both
+// projections through dot3f 681. particle_vector_squared_2b / dot3f_kij for both
+// activation lengths 666 each (k,i,j against i,k,j), particle_direction_squared_2b
+// for the output distance 667. Initial scale through scale_particle_vector_2b /
+// vector3f_assign 668/670. Both square helpers 666, activation squares with the
+// point and direction helpers 678, both squares with all activation helpers 726.
+// subtract_points3f at all four differences 684, also with its result passed on 684.
+// square_root for the three roots 567, with both square helpers 666. Both operations
+// from distance3d with point_offset_along_vector 564 (2883 bytes, NOT kept, gain 3).
+// Mode first with component_time_step throughout, one speed result / explicit upper
+// bound / PIN / both vector scales 706/733/669/716 (0x20 frame, caller 0x1eb6f0
+// rises to 22). Both scales with live limit and selected copy 716 (caller recovered),
+// half areas before the remainder 788, shared activation and projection 684.
+// Match attempts with a three-site speed helper, shared vector operations and the
+// selected copy through copy_vector scored 679 with distance3d, 671 with component_time_step,
+// squared output displacement 679, in-place frequency scale 693. Caps at the sites
+// with distance3d 679. Half areas with early six-tick default 764 (+0x1d), in-place
+// halves with the squared displacement and fractional duration added to six 742.
+// Returning subtract_points3f directly to both normalizations with all three targets
+// through point_offset_along_vector 567, also feeding magnitude3d 567, also using
+// square_root 567. With all activation vector helpers 682, both scales with the
+// returned differences 684. On the three-site speed path with both returned operations,
+// floor first with aggregate / copy_vector 680/680, component_time_step 665, MIN on
+// the rising cap 680, live counter 679, MAX on low half 669, early half areas 758.
+// basis_dot_xzy for both displacement squares with the three target projections
+// and both target-to-direction updates 559 (2882 bytes). Same 559 with square_root,
+// returned point differences or both. This gets i,k,j at both lengths and the EDI
+// stores at +0x4df. NOT kept: only the combination gains. Target updates alone 567,
+// squares with square_root 669, adding only projections / directions 672/680.
+// With subtract_points3f on every difference including the initial displacement,
+// both squares score 743 without projections, 731 with them. vector3f_assign for the
+// initial / both stack differences 667/676, with squares and target updates 730 each.
+// copy_vector for the steady output 661, also for the settling copy 667, for both
+// complete output writes with / without the settling copy 730 each (caller 8), also
+// for the conditional sample 737, with in-place step scales and the k,j,i square 750
+// (caller 11). Measuring the copy with square_root of particle_direction_squared_2b
+// 571, +0x2c/28/24 instead of +0x20/1c/18. Body stays at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

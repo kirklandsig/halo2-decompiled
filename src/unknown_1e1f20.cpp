@@ -2088,6 +2088,18 @@ void swarm_leader_detach(long actor_index);
 // *handler`, `short i = 0` in the counts loop, and explicit `!= 0` on `unknown00a[0]` / `unknown007` / `unknown009` all
 // tie 297 (`996 B, fr=0x24`), and a pointer-walked counts loop alone scores 298 (`997 B, fr=0x24`). Body unchanged at
 // 59.
+// AC797. At +0x40 the handler still takes EDX before the callback can use ECX, so the slot
+// address has to come first. The earlier 4 at 980 bytes differs only in rows 20-23.
+// actor_datum_get with the owner and prop views 59, also with the fresh invitation owner
+// and element_502424_get 59. The swarm leader fields 59. handler_object_get for the unit
+// fixes only +0x316 at 58. actor_perception_index reloads the pool at +0x25c and scores 165.
+// On the actor datum, bit_vector_test on the definition dword or a byte inside the guard
+// 55 each (test after the shift, no byte store). prop_ref_get with the typed owner clear
+// through data_iterator_next_inlined or data_datum_iterator_next_inlined 59 each.
+// Testing and calling stop through the handler with the guarded bit_vector_test result
+// and actor first, the typed invitation owner, either typed prop step, or the leader
+// and unit getters give 297 each (0x24 frame). actor_perception_index restores the
+// slot sequence but delays saving EBX and adds the pool lookup, 173. Body stays at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
