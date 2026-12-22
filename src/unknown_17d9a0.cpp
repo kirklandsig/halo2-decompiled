@@ -843,6 +843,18 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // side, out)` parameter order drops to **4** (`1799/1799 B, +0x256`: 428/432 insns byte-identical, leaving only the 4
 // `clip.d` add-order insns; same 4 with `i*x + j*y` or `y*j + x*i`; 25 stepwise `j` first; 75 `dot_product2d`, NOT
 // kept: regresses `0x16a8e0` `326 -> 516` and uses match-only forms). Body unchanged at 296.
+// M3 lane 16 r292 (296, unchanged; fast screens with the file's matched functions, 0x11cf50, 0x11e5e0, 0x14a300,
+// 0x22bbca and 0x23a6f0 MATCH each run). AC790's byte-matching body, measured under 23 of 0x120790's parameter
+// orders: it matches in all 18 that have the side ahead of the output (plane, point, axis, side, output is the
+// order the neighbouring 0x120810 already has), and stays at 8 in the five that do not. Retail loads the side after
+// the first step of the output's address, which is that order's argument setup. 0x16a8e0 goes 326 -> 516 in every
+// order but main's, also with the output second (side, output, plane, point, axis). NOT kept for that rise. Under
+// main's order the 8 rows stay with the three named arguments declared in any order, the side as a byte, the output
+// as a real pointer, the plane by its normal, or the polygon point named; axis named ahead of the texture writes
+// 21, side 75, both 77. 0x120790's own body reworded under three matching orders, as a way to hold 0x16a8e0: the
+// table index not named 609 to 624, the locals declared first 516, the zero test as an if 572, the table row
+// through a pointer 587 to 635 (0x120790 then differs). Without `inline` on 0x120790 the same body is 215 (1815 B).
+// Six spellings of 0x16a8e0's two calls 516 each.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

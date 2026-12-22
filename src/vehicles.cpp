@@ -4290,6 +4290,14 @@ real g_47ff30 = 2.5f;
 // 672. Both cleared positions copied from the zero point 730 (3250 B). Both slip magnitudes through fabs 746 (3207
 // B). The turn-rate product grouped 673. The bank clamp through MIN and MAX 672. The facing's k named 693 (3259 B).
 // Forward push with the mass first 672.
+// M3 lane 16 r292 (672, unchanged; fast screens with the thirteen peers MATCH each run). The three fractions
+// through a file-local clamp-and-scale helper 727 (3227 B), dividing in the helper 729 (3224 B); each clamp
+// followed by its own fraction with the reciprocal between the first two, as retail forms them, 715 (3244 B). The
+// bank limit set in both arms of the 0x218 test 676. The climb input read from the vehicle at both uses 738 (3223
+// B). The turn and lift inputs named once 713 (3244 B; registers masked 264 -> 230), the lift input through a
+// pointer 721. The tick length read in the approach call 775 (3209 B). The acceleration scale read beside the
+// masses 734 (3205 B, first difference +0x49, the frame then retail's, but retail reads the scale at the top). The
+// mass share named once 707 (3226 B; registers masked 234).
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8726,6 +8734,13 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // subset alone (no `3 > i`, no `bool negative`, no late `speed`/push, no `drift` reuse) scores 1101 (`5094 B,
 // fr=0xd8` with block-scoped `difference`), 1103 (`fr=0xfc` without block), and 1111 (`for (short)` without block).
 // Body unchanged at 948.
+// M3 lane 16 r292 (948, unchanged; fast screens with the eleven peers MATCH each run). The desired forward and up
+// read from the vehicle through one pointer 1061 (5064 B; aligned rows off 708 -> 663, slots masked 642 -> 568, but
+// the frame stays 0xf8). The up built with vector3f_scale and vector3f_add 1051 (5108 B). length_sq3f for the up's
+// length 1051 and for the axis's length 1052 (5075 B each). magnitude2d for the horizontal speed 948 (same code).
+// The vehicle's mass named once for its three uses 1029 (5107 B), the top speed field named 1119, the tick length
+// named 1085. The flip start writing through the vehicle already held 1186 (5075 B). The boost test with the flip
+// flag first 1086. The definition declared where it is read 948 (same code).
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
