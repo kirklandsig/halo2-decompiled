@@ -1505,6 +1505,18 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // its last dword cleared at the top 294; returned whole from a helper in either file 315 (1119 or 1120 B: it is
 // copied by rep movs); passed by value or copied to a second one 294; its last dword cleared through a loop index 282
 // (1099 B). Body unchanged.
+// M3 lane GB r199 (12 untried compiled fast trials: 10 in place on the 245 base, 2 screened with /arch:SSE on this
+// file and restored; all 17 matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690,
+// 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600, 0x2148b0 and 0x1358c0 MATCH every
+// run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2; body and flags unchanged): in place on 245 (10):
+// the push-buffer member calls, chained NONE stores on g_55ece8, chained zero stores on permanent_memory, a 4-use
+// 1.0f const local, an 8-use byte pointer to g_4e9188.material, pre-increment attempts, and 0x400000 + (large ?
+// 0x1000000 : 0) all tie 245 (1098 B, same code); (large ? 0x140 : 0x40) << 16 262 (1098 B); ((flags & 0x100) |
+// 0x40) << 16 keeping bool large 277 (1098 B); if-raised open_flags with the push-buffer member calls, chained NONE
+// stores and material pointer 240 (1098 B, -5 under bar, NOT kept). Screened with /arch:SSE on this file (2,
+// restored) on the function_80e14 + function_163870() + interleaved surround + per-arm open + positive final texture
+// base: with chained NONE stores and material pointer 296 (1085 B, +0x15, al=25), plus height-before-width and
+// chained zero stores 296 (1085 B, +0x15, al=28). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

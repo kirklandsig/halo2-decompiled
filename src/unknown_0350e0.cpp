@@ -3038,6 +3038,23 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
 // reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
 // operand order of the decay sum. Body unchanged.
+// M3 lane GB r199 (36 untried compiled fast trials + 2 repros checking 0x4b160, 0x33400 and 0x13cb40 MATCH unless
+// noted, 0 caveats on 0x4ac30 except on member-signature trials; control 245 at 1324/1324 B, +0x33; body unchanged):
+// on clean 245 (12): dropping `__stdcall` on `function_4ac30`, making `function_4ac30` a plain `__thiscall` member of
+// `s_cached_input_list` (both callers through the object), reordering `function_4b160` to `(entries, mode, first,
+// last)`, combining both, a member index-swap helper on `s_cached_input_list`, swapping the decay guard (`requested <
+// state->count && state->count > 0`), and pass 3 `&state->entries[state->count]` with `&state->entries[i] < end` all
+// tie 245 (`1324 B`, same code); pass 4 `i >= 1` + output `memcpy` 246 (`1324 B`); pass 1 testing flags before `last >
+// i` 269 (`1324 B`); `__thiscall` `function_4ac30` + retail-order `function_4b160` + `!function_13cb40()` 298 (`1324 B,
+// +0x15`); reference-returning `s_cached_input_list::operator[]` everywhere 405 (`1304 B, +0x4`); shared `0.0f - step`
+// local across pass 4 and decay 410 (`1310 B, +0x15`, `0x33400` 5). On the match-only hand-gate 2 (`+0x205`) and
+// `!function_13cb40()` 14 (`+0x15`) bases (repros 2 and 14 at `1324 B`; 24 untried trials, NOT kept: repeated pass-3
+// test): plain `__thiscall` `function_4ac30`, retail-order `function_4b160`, both `function_4ac30` and `function_4b160`
+// as `__thiscall` members of `s_cached_input_list` (`0x4b160` MATCH), dropping `__stdcall`, output `memcpy`, and
+// reference-returning `operator[]` in the output loop alone all tie 2 / 14 (`1324 B`, pass 4 reload pair unchanged);
+// reference-returning `operator[]` in passes 2-4 + output 2 / 100 (`1327 B`), in decay 196 (`1335 B`, on 14), in growth
+// 65 (`1324 B`, on 14), in pass 1 or passes 1-4 416 (`1324 B, +0x4`) / 421 (`1327 B, +0x4`), everywhere 428 / 429
+// (`1335 B, +0x4`); per-dword output copy 269 (`1336 B, +0xf`) / 268 (`1335 B, +0xf`). Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {

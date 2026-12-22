@@ -4922,6 +4922,18 @@ void function_48010(real const *color);
 // 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
 // many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
 // Body unchanged.
+// M3 lane GB r199 (14 valid untried compiled fast trials + 1 repro checking 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0,
+// 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0 caveats on 0x47930;
+// control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD (8): a file-local inline stipple helper and a 3x4
+// identity array tie 202 (`1392 B`); `switch (mode)` with file-local inline stipple and vertex-data helpers 201
+// (`1392 B`, C program setter) / 261 (`1325 B`, member program setter); `else if (mode > 0 && mode <= 8)` with C
+// program setter 214 (`1405 B`); `switch (format)` `case 0: case 2:` + unreachable default 240 (`1405 B, +0x13b`);
+// `memset`-cleared identity array 258 (`1343 B`); all four device calls as member calls 262 (`1324 B`). On the
+// match-only separate format-arms + `switch (mode)` + member program setter base (repro 184 at `1347 B, +0x21e`, 6
+// untried trials, NOT kept: identical arms): file-local inline stipple and vertex-data helpers, adding file-local
+// inline shader-slot and commit helpers, all four device calls as member calls, a `dword const` 1 in modes 1..8, and
+// explicit `case 2:` + unreachable default all tie 184 (`1347 B`, still 13 state expansions and tail-merged binds);
+// `else if (mode > 0 && mode <= 8)` 195 (`1361 B, +0x21c`). Body unchanged at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -7748,6 +7760,16 @@ void function_47ea0(short stage, byte flags);
 // always-true second term 20 (`setne` in the loop; one multiply's operands left), that with the depth bounds on the
 // field in place of the radius local 58. So retail's conversion still had two arms when the loop's constants were
 // moved out and became `setne` later; a plain form that does this is what is missing. Body unchanged.
+// M3 lane GB r199 (11 untried compiled fast trials + 1 diagnostic checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
+// 0x4f010, 0x508d0 and 0x47fd0 MATCH unless noted; control 317 at 1592/1592 B, +0x7f; body unchanged): on HEAD (9):
+// existing `basis_dot_xzy(&delta, &g_4b9dac)` and `basis_dot_xzy(&g_4b9dac, &delta)` both 315 (`1592 B, al=71`, -2
+// under bar, NOT kept); existing `function_1cd90()` 316 (`1592 B`, stays a call, -1 under bar, NOT kept); `width`
+// ternary with `<` (`al=102`) or `>=` (`al=90`) tie 317 (`1592 B`); 2-use `rotation` pointer and `total` ahead of
+// loop-scoped `i` both 319 (`1592 B`); `double angle = atan2(...)` 323 (`1592 B, +0x1`); existing `function_47fd0`
+// 454 (`1698 B, +0x18`, breaks `0x4f010` 32 and `0x508d0` 7). Combining `function_47fd0` with clean loop 2 (`442`,
+// `1688 B`) and a plain-inline ordered normalizer (`420`, `1671 B`) likewise breaks `0x4f010` and `0x508d0`; diagnostic
+// literal `perspective && true` emits retail's exact in-loop `test al, al; setne dl` (`422` on the `function_47fd0`
+// base, NOT kept). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

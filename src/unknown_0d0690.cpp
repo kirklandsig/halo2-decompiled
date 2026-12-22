@@ -2877,6 +2877,17 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // negated in place through vector3f_negate_ab 486 each (2169 B); the last scale with the falloff as the left factor,
 // the order retail computes it in, 375 (same code: the call is still made first); colour 1 and direction 2 copied
 // through copy_vector 586 (2159 B, 0x3db00 and 0x3dfe0 lost). Body unchanged.
+// M3 lane GB r199 (12 untried compiled fast trials with 0xd4080 226 unless noted and all 10 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x13bb40, 0x30bf0, 0x170d70, 0x224550 and 0x146320 MATCH every run, 0 caveats
+// on 0xd37f0; control 375 at 2172/2189 B, +0x19; body unchanged): on the 375 base (9): `if`/`else if` clamp on
+// `luminance` 374 (`2173 B`, -1 under bar, NOT kept); `const` `block`/`parameters`, `memcpy` on `color1`/`direction2`,
+// and `(lower) > (value)` in `lighting_pin` all tie 375 (`2172 B`, same code); inlining `scale0` into `vector3f_scale`
+// 378 (`2171 B`); calling existing `function_13bb40` inside `lighting_function` 382 (`2189 B`, all four inline,
+// `575/566` insns) or directly at all four sites 396 (`2193 B`, `570/566`); `short type` 538 (`2165 B`); `2.0f`
+// folded into the `reflected` initializer 538 (`2189 B`). Retail-order match-pursuit calling `function_13bb40` with
+// `if`/`else if` luminance clamp and `scale0` accumulation (3, NOT kept: order): with a `color1` pointer 398
+// (`2189 B, al=205, mk=143`), without it 424 (`2205 B, 0xd4080 402`), with a `color3f` product 516 (`2189 B, 0xd4080
+// 402`). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
