@@ -1893,6 +1893,15 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // shared-helper base, Block 3 direct `vector3f_add_scaled` 690 (`4247 B`) and with `transform4x3f const *` forward
 // helpers 698 (`4251 B`); a file-local value-returning point-difference helper in Block 1 and `function_1d24a7` 755
 // (`4358 B, +0x9`). Body unchanged at 381.
+// M3 lane GA r194 (9 untried compiled fast trials + 1 re-measure with all 8 matched peers 0xbadc0, 0x142eb0, 0x1cf9f0,
+// 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats on 0x1d24a0; control 381 at
+// 4262/4259 B, +0x14, fr=0x1d4; body unchanged): a file-local `double` `(i+k)+j` dot helper on Block 4 only scores 379
+// (`4262 B`, -2 under keep bar and one-caller helper, NOT kept); `(dword)local_26[3]` shift cast, dropping `projection`
+// in `function_1d24a7` (vector-first or scalar-first), `function_1d24a6` in Block 2 velocity, and `function_1d24a2` in
+// both `function_1d24a7` and Block 2 velocity (and Block 2 velocity alone, re-measured) all tie 381 (`4262 B`); inline
+// `(real)`-cast Block 4 `double` `(i+k)+j` dot 545 (`4262 B`); direct Block 2 velocity projection-subtract without
+// `vector3f_scale` 593 (`4247 B`); dropping both one-use `local_39` and `local_55` 611 (`4259/4259 B`). Body unchanged
+// at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
