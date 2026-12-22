@@ -281,13 +281,6 @@ void function_245400(s_source_245400 const *source, long index,
 		material->field_04, material->field_05, point, material->field_06);
 }
 
-PRIVATE inline real function_245540_triple_product(vector3f const *a, vector3f const *b, vector3f const *c)
-{
-	vector3f cross;
-	cross3f(a, b, &cross);
-	return dot3f(&cross, c);
-}
-
 // @retail 0x245540
 void function_245540(s_source_245400 const *arg_1, long arg_0,
 	transform4x3f const *arg_2, real arg_3, real arg_4,
@@ -319,8 +312,8 @@ void function_245540(s_source_245400 const *arg_1, long arg_0,
 		vector3d_from_points3d(&v0->field_00, local_5, &local_6);
 		if (idx0 != idx1)
 		{
-			if (!((local_10 == local_11 && function_245540_triple_product(&local_8->n, &local_9->n, &local_6) > -0.0001f) ||
-			      (local_10 != local_11 && function_245540_triple_product(&local_8->n, &local_9->n, &local_6) < 0.0001f)))
+			if (!((local_10 == local_11 && triple_product3f(&local_8->n, &local_9->n, &local_6) > -0.0001f) ||
+			      (local_10 != local_11 && triple_product3f(&local_8->n, &local_9->n, &local_6) < 0.0001f)))
 				return;
 		}
 		point3f local_14;
