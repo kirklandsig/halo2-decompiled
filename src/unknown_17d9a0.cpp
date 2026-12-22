@@ -1096,7 +1096,8 @@ plane3f *function_1428b0(transform4x3f const *matrix, plane3f const *plane, plan
 int __stdcall function_1429d0(transform4x3f const *matrix, long count,
     point3f const *source, point3f *destination);
 
-// score 363 (was 430): kept in M3 lane 13 r163 (h2m fast with both matched callers 0x17a8a0 and 0x23aad0, plain check
+// score 353 (was 363): one selected placement and the existing ray scaler. Frame 0x1178 against 0x1170.
+// Kept in M3 lane 13 r163 (h2m fast with both matched callers 0x17a8a0 and 0x23aad0, plain check
 // 363, callers MATCH): the deterministic restore and the neighbour search as one exit (search under `!deterministic &&
 // radius test && (world hit || excluded bound)`, then `if (deterministic)` restore), 430 -> 368 at retail's 1787 B;
 // `cluster` as a `long` (retail stores it as a sign-extended dword) 363 (428 on the old body). Left: frame 0x1178
@@ -1504,6 +1505,22 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // condition 390 (1787 B); the neighbour's direction transformed into its own local, as the primary hit's is, 392 (1792
 // B). Repeats: the excluded index set first and used to index the bounds 409, the published point and the center
 // assigned in one chain 363. Body unchanged.
+// AC801. The extra mode slot at +0x14 and spilled mesh at +0x40 account for the eight
+// bytes. The two callers push 0 and 1. Retail branches on query failure before choosing
+// the local hit, reads the cluster and position through one record and uses -8/-4/0
+// for both axis loads. One initially empty placement with vector3f_scale on the ray
+// gives 353 at 1787 bytes. Both index defaults now reach memory, still after the seed.
+// The second source test is absent and the frame is still 0x1178.
+// Center fields through real_point3d_set 404, with sections 419, Boolean mode 395,
+// both 410, typed matrices 410, scoped hit 396. Clear type 4 then query 414, positive
+// admission into an empty result 359, query through the destination 397. Empty search
+// exit 363, hit first 398 (callers 6/32), restore on suppression 400, radius rejection
+// with early or common exit 390 each. The empty placement alone 394, positive admission
+// with scaled ray 393. The same first 315 instructions as 353 apart from exit targets,
+// but both shorten the ray loop. Explicit success and failure on the incoming placement
+// 398, with ray scaling 357. Single selection with scoped hit, sections and Boolean mode
+// 415, with suppression arm 444. Radius first and separate restore with either ray 383
+// at 1770 bytes, correct frame and four input registers. NOT kept: order and input type.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
@@ -1529,15 +1546,16 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
     point_offset_along_vector(point, &direction, -0.01f, &start);
     s_decal_placement collision;
     collision.unknown24 = -1;
-    s_decal_placement *placement = (s_decal_placement *)source;
-    bool found = true;
-    if (!placement || placement->unknown00 == 4)
+    s_decal_placement *placement = NULL;
+    if (!source || ((s_decal_placement *)source)->unknown00 == 4)
     {
-        found = function_1697c0(0x20800007, &start, vector, -1, -1,
-            (s_collision_result_1697c0 *)&collision);
-        placement = &collision;
+        if (function_1697c0(0x20800007, &start, vector, -1, -1,
+            (s_collision_result_1697c0 *)&collision))
+            placement = &collision;
     }
-    if (found)
+    else
+        placement = (s_decal_placement *)source;
+    if (placement)
     {
         cluster = (short)placement->unknown20;
         if (placement->unknown00 == 1)
@@ -1613,9 +1631,7 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
                 origin.y = axes[j].j * 0.01f + center.y;
                 origin.z = axes[j].k * 0.01f + center.z;
                 vector3f ray;
-                ray.i = axes[j].i * length;
-                ray.j = axes[j].j * length;
-                ray.k = axes[j].k * length;
+                vector3f_scale(&axes[j], length, &ray);
                 s_decal_placement world;
                 world.unknown24 = -1;
                 if (function_1697c0(0x20800007, &origin, &ray, -1, -1,

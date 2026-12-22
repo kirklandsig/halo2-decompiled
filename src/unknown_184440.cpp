@@ -1479,6 +1479,17 @@ __forceinline bool function_184448(long arg_0)
 // insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
 // both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
 // Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
+// AC802. Both frames are 0x11cc. After the first power the distance returns last instead of first.
+// Using the returned plane of bsp3d_get_plane 975, also with copy_vector for the input normal,
+// the two tangents or all five vectors. On the original those copies 978/982/978, velocities 982.
+// Writing the rotated normal via copy_vector tests EBX, 981 or 984 with the returned plane.
+// Short scan while the opposite face is valid 1027. All locals named by role 973. Both squared
+// lengths via function_25eb45 with or without vector3f_scale 973. Projected end cursor alone or
+// with decal_project_point_17d9a0 1060/974. Using the world end through the bounds pass
+// 1090/1055, both ret 0xc and lose both callers.
+// Returned plane and shared projector 996, with output copy 993. With short_rectangle2d 1053/1043,
+// both restore the grid at +0x3c..42. The first gets EDI for the face, the second EAX for the
+// instance from +0x94. Neither restores both, or the single j spill at +0x12c.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {
