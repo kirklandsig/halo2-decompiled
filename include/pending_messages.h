@@ -28,6 +28,7 @@ struct s_pending_message_header
 	long pending_index;
 	void *data;
 	long size;
+	long capacity;
 };
 
 struct s_pending_message

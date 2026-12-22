@@ -2649,6 +2649,18 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `second`) still promotes `source` to a register at `576` (`2099 B, fr=0x30, ret=0x14, edi=1`, breaks `0x23690`);
 // splitting scan 2's two reads between `samples` and `source->entries` drops to `fr=0x20` (`661` at `2209 B` with
 // `samples` on `offset`, `633` at `2200 B` with `samples` on the 2nd diff). Body unchanged at 417.
+// M3 lane GB r195 (14 untried compiled fast trials checking all 6 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020, 0x23690 and 0x226d0 MATCH every run, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c; body
+// unchanged): on HEAD with `inline` on `function_022c30` (8 trials): 2nd-diff `particle_direction_squared_2b` on
+// `samples` (`al=111`) and `s_tag_array` at `g_4e0344 + 0x80` (`al=156`) tie `417` (`2094 B, fr=0x1c, edi=1,
+// m00=5`); Scan 1 inline `k,i,j` distance `437` (`2094 B, edi=1`); swapped `distance_sq3f(position, ...)` in both
+// scans `561` (`2128 B, fr=0x18, edi=0`); separate `order * order` count in `copy_light_sample` `579` (`2094 B`);
+// `if (g_5093f4)` first `590` (`2083 B`); 1-diff inline `k,j,i` (`m00=5`) or `length_sq3f` (`m00=0`) on `samples`
+// `646` each (`2039 B, edi=0`). On the `397`/`393` structural bases with `inline 0x22c30` (6 trials): `s_tag_array`
+// ties `397` (`2124 B, fr=0x2c, edi=0, ox24=5`); swapped update order in both scans `398` (`2124 B, fr=0x2c`);
+// swapped `distance_sq3f(position, ...)` `403` (`2124 B, fr=0x2c`); late `first` with 2 or 3 tail `nearest`
+// references drops to `fr=0x20`/`0x24` (`548` at `2112 B`, `720` at `2263 B`, `672` on `393` at `2219 B`, `edi=0`).
+// Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
