@@ -248,9 +248,12 @@ HANDLE WINAPI port_CreateThread(void *security, DWORD stack_size, port_thread_ro
 PORT_EXPORT(SetThreadPriority, "_SetThreadPriority@8");
 void WINAPI port_SetThreadPriority(HANDLE handle, int priority)
 {
-	struct port_thread *thread = (struct port_thread *)port_handle_object(handle, PORT_HANDLE_THREAD);
+	struct port_thread *thread = (struct port_thread *)port_handle_hold(handle, PORT_HANDLE_THREAD);
 	if (thread)
+	{
 		thread->priority = priority;
+		port_handle_drop(handle);
+	}
 }
 
 /* ---- mutexes ---- */
@@ -293,9 +296,12 @@ HANDLE WINAPI port_CreateMutexA(void *security, BOOL initial_owner, const char *
 PORT_EXPORT(ReleaseMutex, "_ReleaseMutex@4");
 void WINAPI port_ReleaseMutex(HANDLE handle)
 {
-	pthread_mutex_t *mutex = (pthread_mutex_t *)port_handle_object(handle, PORT_HANDLE_MUTEX);
+	pthread_mutex_t *mutex = (pthread_mutex_t *)port_handle_hold(handle, PORT_HANDLE_MUTEX);
 	if (mutex)
+	{
 		pthread_mutex_unlock(mutex);
+		port_handle_drop(handle);
+	}
 }
 
 /* ---- semaphores ---- */
@@ -349,7 +355,7 @@ HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG max
 PORT_EXPORT(ReleaseSemaphore, "_ReleaseSemaphore@12");
 void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previous_count)
 {
-	struct port_semaphore *semaphore = (struct port_semaphore *)port_handle_object(handle, PORT_HANDLE_SEMAPHORE);
+	struct port_semaphore *semaphore = (struct port_semaphore *)port_handle_hold(handle, PORT_HANDLE_SEMAPHORE);
 	if (!semaphore)
 		return;
 	pthread_mutex_lock(&semaphore->lock);
@@ -365,19 +371,22 @@ void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previ
 		pthread_cond_broadcast(&semaphore->count_changed);
 	}
 	pthread_mutex_unlock(&semaphore->lock);
+	port_handle_drop(handle);
 }
 
 /* ---- waits ---- */
 
 /* waits for a mutex (taking it), a semaphore (taking one count) or a
    thread (until it ends); the game always passes INFINITE and reads no
-   result, but a finite wait gives up at its deadline */
+   result, but a finite wait gives up at its deadline. The object is held
+   for the wait, so a close by another thread meanwhile leaves the wait as
+   it is (the console's kernel keeps a waited-on object too) */
 PORT_EXPORT(WaitForSingleObject, "_WaitForSingleObject@8");
 void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {
 	struct timespec deadline;
 	enum port_handle_kind kind;
-	void *object = port_handle_lookup(handle, &kind);
+	void *object = port_handle_hold_any(handle, &kind);
 	if (milliseconds != INFINITE)
 		port_deadline(&deadline, milliseconds);
 	if (kind == PORT_HANDLE_MUTEX)
@@ -422,4 +431,6 @@ void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 	{
 		port_set_error(PORT_ERROR_INVALID_HANDLE);
 	}
+	if (kind != PORT_HANDLE_FREE)
+		port_handle_drop(handle);
 }

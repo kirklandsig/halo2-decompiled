@@ -34,7 +34,10 @@ int port_voice_sound_left(unsigned int ear);
 struct port_voice_device;
 
 /* the host's default microphone (record 1) or its default output (0),
-   under a name for the host's own lists; NULL when the host has none.
+   under a name for the host's own lists; NULL when the host has none
+   (on Windows only when it has no library for them: a device that is
+   missing, or goes away, is looked for again while the headset is on, and
+   the read and the write then keep their pace without one).
    The setting PORT_ONLINE_HEADSET_LIBRARY names the library to reach
    them through, in place of the host's usual one (for tests) */
 struct port_voice_device *port_voice_device_open(int record, const char *what);

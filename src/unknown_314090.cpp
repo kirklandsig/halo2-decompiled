@@ -273,12 +273,7 @@ public:
 };
 // the identity transform, including the homogeneous position lane; the
 // result uses only the three spatial axes
-static __declspec(align(16)) float const g_461ea0[16] = {
-	1.0f, 0.0f, 0.0f, 0.0f,
-	0.0f, 1.0f, 0.0f, 0.0f,
-	0.0f, 0.0f, 1.0f, 0.0f,
-	0.0f, 0.0f, 0.0f, 1.0f
-};
+extern __declspec(align(16)) const float g_461ea0[16];
 
 // Store the squared half-diagonal of the shape's bounds, or -1 without a shape.
 // @retail 0x314650

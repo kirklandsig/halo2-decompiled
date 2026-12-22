@@ -8,7 +8,8 @@
 # table; port/play's round 401 for the hold and the place to avoid, its
 # round 403 for the ways to volumes 9, 10 and 0 and the door's sign, and
 # its round 404's runs for the ways past the door, to volumes 45, 16, 46
-# and 2), so each leg has been walked in this order. Round 344 moved the
+# and 2), so each leg has been walked in this order, but for the ways to
+# 39, 18, 24, 19 and 20, which are planned and marked so. Round 344 moved the
 # places where this harness's own walks had stopped, each to where its
 # walks that got past had stood.
 
@@ -156,26 +157,80 @@ way 2  29.50 -39.30 -6.5  28.00 -39.55 -6.5  26.40 -39.90 -6.5  24.90 -40.20 -6.
 # between 23.5 -41.0 and 21.0 -42.0, all at -6.5; round 344's own way went
 # down to the strip south of it, whose west end is a face 0.5 high)
 way 43  24.90 -40.20 -6.5  24.10 -41.00 -6.5  23.20 -41.45 -6.5  22.30 -41.75 -6.5
-way 43  21.50 -41.95 -6.5  20.90 -42.20 -6.5
+way 43  21.50 -41.90 -6.5  20.90 -41.80 -6.5
 
 # then on volume 42, the landing 1.0 above that floor: up the slope at its
-# north end (walked by both C libraries in round 345's batch B)
-way 42  20.90 -42.20 -6.5  20.00 -42.10 -6.2  19.00 -42.30 -5.7  17.80 -42.90 -5.5
+# north end (walked by both C libraries in round 345's batch B; its foot at
+# 20.6 is climbed at y -41.8, and stops a unit at -41.95: round 346)
+way 42  20.90 -41.80 -6.5  20.20 -41.75 -6.3  18.90 -42.10 -5.7  17.80 -42.90 -5.5
 
-# then on volume 17, on the grated walkway 1.5 above the landing. NOT WALKED
-# YET, but for its first place: a stair rises west along the landing's north
-# wall (and one like it along the south wall), seen in the kept frames of
-# round 345's batches A and B; its foot and top are worked out from the
-# view's turns there, 0.5 or more either way. The places on the walkway are
-# where the level's own units stood (over 100 reads, 14.8 -42.5 to 20 -46).
-way 17  17.80 -42.90 -5.5  17.30 -42.20 -5.5  16.60 -41.80 -5.2  15.60 -41.80 -4.6
-way 17  14.60 -41.90 -4.0  14.80 -42.50 -4.0  16.50 -43.10 -4.0  18.10 -44.00 -4.0
-way 17  19.30 -45.00 -4.0  20.20 -45.60 -4.0
+# then on volume 17, on the grated walkway 1.5 above the landing: up the stair
+# at the landing's SOUTH end, whose places a run of port/play's round 405
+# walked to the top; then along the upper floor, where the level's own units
+# stood (walked from end to end in round 346; the corner at 16.5 -47.5 is a
+# wall's, where 5 walks stood 5 to 12 s under fire while a place lay behind
+# it: the places go round it now). A straight line from the
+# stair's top falls off that floor's edge. The last place is inside the box:
+# a way that is run ends there, and a unit that stops 1.5 short of it to
+# fight was killed there
+way 17  17.80 -42.90 -5.5  18.30 -42.60 -5.5  18.35 -43.60 -5.5  18.40 -44.60 -5.5
+way 17  18.60 -45.90 -5.5  18.60 -47.30 -5.5  19.60 -48.00 -5.5  19.30 -48.80 -5.5
+way 17  17.20 -49.30 -4.5  15.90 -49.40 -4.0  16.00 -47.70 -4.0  16.70 -46.95 -4.0
+way 17  18.50 -46.25 -4.0  19.60 -45.50 -4.0  21.10 -44.65 -4.0
+
+# then on volume 41, along the same upper floor (planned over the level's
+# collision mesh by plan.py from volume 17's middle, round 346, and walked
+# to its end by two runs). When 17's wait has passed its script asks for
+# nothing for a while, and up to 12 enemies are within 9: a unit that stood
+# there to fight was killed 31 s later, so it walks on at once. A door that
+# is not in the mesh stands across this way at x 21.4: it was open to one
+# unit at once, let others through 6, 11 and 63 s after the wait, and held
+# one for 13 s, until it was dead. Two more ways end at such a stop, tried in
+# round 346: down the west walkway from 15.90 -49.40, held at 17.50 -52.85,
+# and from there east by 18.90 -51.30, held at 20.40 -50.70
+way 41  22.40 -45.80 -4.0  23.15 -47.65 -4.0  23.55 -49.60 -4.0  24.35 -51.30 -4.0
+way 41  24.60 -52.40 -4.0
+onward 17 41 0
+# likewise from volume 2 on to 43's box, whose room's squads cannot be killed
+# before the doors past 42 open, from there to 42's, and up the stair
+onward 2 43 0
+onward 43 42 0
+onward 42 17 0
+
+# on over the volumes after 41 (planned like 41's way, from each box's middle
+# into the next one's box, round 346; 40's was walked to its end by one run,
+# 39's to its 5th place, the others not yet)
+way 40  25.23 -52.57 -4.0  25.66 -54.50 -4.0  27.07 -55.64 -4.0  28.48 -56.77 -4.0
+way 40  30.16 -57.85 -4.0  30.22 -58.12 -4.0
+way 39  31.14 -59.66 -4.0  31.57 -61.59 -4.0  31.92 -62.53 -4.0  32.20 -62.46 -3.8
+way 39  32.11 -60.75 -3.0  31.94 -60.64 -3.0  31.67 -60.70 -3.0  31.40 -61.48 -2.6
+way 39  31.66 -63.31 -2.0  31.17 -63.71 -2.0  30.90 -63.77 -2.0
+way 18  29.13 -64.30 -2.0  27.20 -64.73 -2.0  25.27 -65.16 -2.0  23.33 -65.59 -2.0
+way 18  21.40 -66.02 -2.0  19.91 -66.49 -2.0
+way 24  18.42 -66.97 -2.0  18.39 -68.13 -2.0  18.79 -68.62 -2.0  19.34 -68.50 -2.0
+way 19  21.17 -68.24 -2.0  22.99 -67.98 -2.0  24.93 -67.55 -2.0  25.76 -67.37 -2.0
+way 20  27.58 -67.11 -2.0  29.51 -66.68 -2.0  31.45 -66.25 -2.0  32.17 -66.24 -2.0
+onward 41 40 0
+onward 40 39 0
+onward 39 18 0
 
 # the ways that are run (round 345): the unit was set back in the open on
 # the way to volume 16 (14 of round 344's 31 set backs) and just past
 # volume 2 (9), most while it stood for a fight or for its shield
 run 16
+run 2
 run 43
 run 42
 run 17
+run 41
+# (round 346: those from 32 on have no way here; the ways planned to them are run)
+run 40
+run 39
+run 18
+run 24
+run 19
+run 20
+run 32
+run 34
+run 35
+run 4

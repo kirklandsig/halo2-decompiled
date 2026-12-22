@@ -1521,7 +1521,7 @@ struct s_camera_shapes_16a8e0
 bool function_2469b0(s_shapes const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result);
 
-real *function_120790(real *out, real const *plane, real const *point, short axis, byte side);
+real *function_120790(real const *plane, real const *point, short axis, byte side, real *out);
 real magnitude3d(vector3f const *v);
 
 // score 343 (was 358): 2896 B against 2882 (frame 0xb964 as retail, 635/629 insns, first +0x2e): the three ray-miss
@@ -3472,6 +3472,8 @@ real magnitude3d(vector3f const *v);
 // `real_point3d_set` or direct) drops `326 -> 213` (`2864/2882 B, fr=0xb964, cur=ebx, 627/629 insns`, NOT kept: sum
 // operand order is match-only; + both-arm `separation` and `vector3f_scale` exits `582` at `2885 B`). Body unchanged
 // at 326.
+// Score 209 (was 326): 0x120790 takes its output last, which 0x17dd80 needs to match. The reorder alone is 516 here. With it: the middle point
+// as positive + negative, the prism normal through a pointer for the edge x normal cross, dot3f(&side, &normal); each is match-only by itself.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
@@ -3505,22 +3507,23 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				long next = (vertex + 1) % prism->point_count;
 				point3f first;
 				point3f second;
-				function_120790(first.n, prism->plane.n.n, (real const *)&prism->points[vertex], prism->axis, prism->side);
-				function_120790(second.n, prism->plane.n.n, (real const *)&prism->points[next], prism->axis, prism->side);
+				function_120790(prism->plane.n.n, (real const *)&prism->points[vertex], prism->axis, prism->side, first.n);
+				function_120790(prism->plane.n.n, (real const *)&prism->points[next], prism->axis, prism->side, second.n);
 				vector3f relative;
 				vector3d_from_points3d(&first, &projected, &relative);
 				vector3f edge;
 				vector3d_from_points3d(&first, &second, &edge);
 				vector3f side;
 				cross3f(&edge, &relative, &side);
-				if (dot3f(&prism->plane.n, &side) < 0.0f)
+				if (dot3f(&side, &prism->plane.n) < 0.0f)
 				{
 					inside = false;
 				}
 				else
 				{
 					vector3f perpendicular;
-					cross3f(&edge, &prism->plane.n, &perpendicular);
+					vector3f const *normal = &prism->plane.n;
+					cross3f(&edge, normal, &perpendicular);
 					real amount = 0.0f - basis_dot_xzy(&perpendicular, &relative);
 					point3f candidate;
 					point_offset_along_vector(&projected, &perpendicular, amount, &candidate);
@@ -3587,8 +3590,8 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 						vector3f_add((vector3f const *)point, &ray, (vector3f *)&negative);
 				}
 				point3f middle;
-				real_point3d_set(&middle, (negative.x + positive.x) * 0.5f, (negative.y + positive.y) * 0.5f,
-					(negative.z + positive.z) * 0.5f);
+				real_point3d_set(&middle, (positive.x + negative.x) * 0.5f, (positive.y + negative.y) * 0.5f,
+					(positive.z + negative.z) * 0.5f);
 				vector3f half;
 				vector3d_from_points3d(&positive, &middle, &half);
 				real available = magnitude3d(&half);

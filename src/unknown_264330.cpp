@@ -1904,6 +1904,15 @@ s_node_view *function_26be30(s_iterator *iterator);
 // (`1648 B, +0x31`, removes `push ebp` shrink-wrapping); case 0 `<= 0` first 355 (`1640 B`); single-exit `end_view`
 // tail keeping `long current` 361 (`1644 B`). Still blocked by the three inline boundaries (tail 0x25d700 x2, case 2
 // 0x25d740) and the `motion`/`context` stack-slot tie. Body unchanged at 338.
+// M3 lane 14 r270 (H2M_FAST with 0x1e34e0, 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820,
+// 0x25d700, 0x25d740, 0x25d970 and 0x25da00, MATCH each run; control 338 at 1624/1616 B, +0x11). The existing inline
+// helper prop_ref_view (src/unknown_25d690.cpp), whose NONE test, NULL test and +0x70 are retail's code at both view
+// sites: for case 2 alone 338 (1624 B: it stays a call there, as 0x25d740 does), for case 2 and the changed-state view
+// 345 (1628 B). On that second form: the tail reading the actor's +0x338 field at each test 359 (1652 B, +0x31), the
+// same as one condition per test 359, with retail's three exits 351 (1652 B, first difference +0x69); case 2's target
+// through a `point3f const *` 348 (1632 B), with the field tail 360 (1656 B), with the three exits 358 (1656 B, +0x69).
+// Marking the view lookup inline does not get it expanded in case 2, so that site is still the inliner's decision, as
+// are the two tail calls. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
