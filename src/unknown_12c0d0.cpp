@@ -2348,6 +2348,19 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // Compiler trace of the 76 form: the zero left after the load call is a candidate with 9 references and weighted cost
 // 1 that never gets a register, and none of 27 other colouring decisions tried for it brings the count down. Body
 // unchanged at 153.
+// M3 lane GA r196 (20 untried compiled fast trials across 2 batches checking all 28 matched peers in this file MATCH
+// unless noted, 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): on main, `bool &` out-parameters on
+// `0x12c990` and typing the cache entry's resource member as the full texture header tie `153` (`661 B`); swapping the
+// wait and request parameters of `0x12c990` with `0x12c960`'s result set ahead of its build call scores `177` (`661 B`,
+// `212` with uninitialised `result` set in `if (unscaled)`); testing the resource header's common field `> 0` first or
+// preassigning and clearing `result` in `0x12c960` scores `208`/`182` on main and `221`/`219` on the retail-shaped
+// base (breaking `0x12c960` `13`/`20`). On the retail-shaped base (`0x12c960` result ahead of build, byte wait clear,
+// `failed = true` switch, loop priority `2`, `220`): swapping `0x12c990`'s wait and request parameters, `bool &`
+// out-parameters on `0x12c990`, `if/else` for `g_4e6470 == 1`, shifted flag bit tests, and a shared-path bool local
+// all tie `220` (`669 B`); dropping `local_4`, dropping both `local_2` and `local_4` in `0x12c990`, or dropping
+// `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
+// throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
+// testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
