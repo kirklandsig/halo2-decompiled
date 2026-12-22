@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-21: 11247 functions match
+
+```
+matched 11247 of 11326 game functions (2604430 of 2786206 bytes, 93.48%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2242: `0x2922b0` matches: all four wheel rays go through the shared inline ray helper, which multiplies by the length read through its argument, and the closing cross products reuse the two basis pointers.
+
 ## 2026-12-21: 11246 functions match
 
 ```

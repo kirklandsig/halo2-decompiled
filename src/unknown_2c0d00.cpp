@@ -2335,6 +2335,78 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // sphere Z-guards all tie 702 (`3727 B`); scoped `vehicle_actor` with a `moving_toward` bool scores 704 (`3727 B`);
 // `vector3d_from_points3d` on object bounding sphere with direction-first velocity dots scores 860 (`3715 B`). Body
 // unchanged at 702.
+// Claude lane 1 r270 (395 screens on the fast screen; peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0,
+// 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 matched in every run; control 702 at
+// 3727/3731 B). First, on the match-only closest form (the slot-9 parameter order with `else straight = true;`, so
+// nothing here is kept without a byte match), both velocity tests in one `||` condition and the vehicle index read
+// after the team test. Vehicle dot as three statements 365 (velocity dots with swapped arguments 365, vehicle index
+// read first 365, sphere offset as a vector 365), through an offset vector 420, from three named components 241 (3735
+// B), y named first 365, through the existing k, i, j dot 294 (3751 B), x, z, y with a named product 470; the
+// direction through its own pointer 371, by index 420, the offset through a pointer 294, both 470, the x product named
+// 371. Velocity dots through the k, i, j helper 294 in either argument order, the x, z, y helper 294 in either, the
+// stepwise k, j, i dot 294 in either (241 in either with the vehicle components named), the plain dot 294; the
+// stepwise dot also in the sphere loop 296, with the vehicle dot in x, z, y order 299, in three statements 365, with
+// named components 372. With the stepwise dot, direction first, and `dot3f_kij(&delta, direction)` (294) the fewest
+// rows are unaligned, 27: the entry, both velocity dots, the marker loops and the transforms are retail's. Vehicle
+// offset per component x, y, z (n a named real, e the bare difference, d a vector member), dot in three statements /
+// as one expression: nnn 241/241, nne 372/372, nnd 243/243, nen 372/372, nee 365/365, ned 375/375, ndn 147/147 (3738
+// B, +0x202, the closest form without padding), nde 374/374, ndd 374/374, enn 372/374, ene 365/367, end 375/375, een
+// 365/367, eee 365/367, eed 367/367, edn 374/374, ede 271/269, edd 271/271, dnn 147/147, dne 374/374, dnd 374/374, den
+// 374/374, dee 271/271, ded 266/270, ddn 371/371, dde 426/426, ddd 420/423. In the 147 forms the dot has retail's
+// operand order and only loads z ahead of x. Offset stored by component in all six orders with either existing dot
+// 470, as three statements 470, the dot in the condition 296. Six declaration orders: component-stored 470 each, named
+// with the dot from z 241 each, from x in three statements 243 each, from x as one expression 241 in the orders xyz,
+// xzy, yxz and 243 in yzx, zxy, zyx. Parentheses at depth z, x, y: 001 420, 010 423, 011 423, 020 423, 021 423, 030
+// 423, 031 423, 100 420, 101 420, 110 420, 111 420, 120 423, 121 423, 130 423, 131 423, 200 420, 201 420, 210 420, 211
+// 420, 220 420, 221 420, 230 423, 231 423, 300 420, 301 420, 310 420, 311 420, 320 420, 321 420, 330 420, 331 420. One
+// local helper for offset and dot with the vector inside 296, with differences or named parts inside 241, an own k, i,
+// j helper 294 in every factor order, its products named 300 or as one sum 300. The offset subtracted in place 552
+// (3772 B), through a subtract helper 580, on the centre 505, through a helper 534, written over the centre 534,
+// returned by value 492, copied by assignment, copy_vector or as an argument 490 each, through vector3f_assign 420, as
+// an initialiser list 470, x read back into a local 371, the reverse difference negated 297, through the scaled
+// difference helper 367. Locals shared between the blocks: vehicle offset in the object block's vector 296, sphere
+// differences there 470, both 470, both marker offsets there 298, with the vehicle's 470, all 470; object offset
+// through the shared difference helper 420, with the vehicle's 420, with all 332; one centre for both blocks 385, with
+// the vehicle offset 412, with all 387; offset declared first 294, sum of radii in the object radius 296, distance in
+// the squared distance 296, radius declared first 294. Sphere loop on the 294 form: radius through an inline helper
+// 294, scale first 294, guards, tests or both as `continue` 294 each, grown in the two arms 294, inflation first 294,
+// sum of radii first 294, vector differences 294, radius first in the guard 294, the 1.0f grouped with the radius 285
+// (3746 B, one guard row worse), one sum 294, dot in the condition 296, direction first 294, grown radius named 470,
+// guard bounds named 470; sum of radii twice 296 in either order, as two statements 294, compared the other way round
+// 294, as a negated test 294, the squared limit named 294, path radius first 294, the square expanded 320, reach form
+// 294. On the three-statement dot: y difference by reference 374, all three by reference 470, x by reference 423,
+// centre height named 365, radius by reference 365, sum first 365, z first 365; x, z, y helper 297. Parts of the test
+// as inline helpers: height as one expression 322, as two ifs 294, distance 294, approach 417, height and approach
+// 541, with ifs 464, the whole test 610, the vector with a k, j, i dot 294, the whole test with it 508, height and
+// distance with it 462. Compiler trace of the 294 form: the colouring order puts the centre height (232) and its
+// difference (288) ahead of the sphere radius (228); retail needs the radius between 289 and 319, which one more read
+// of it in the distance block (+64) would give. The position pointer's last piece stops at both guards' direction
+// tests, and only the first of the two reloads is removed later. The x product stays reversed because the compiler
+// orders those operands by symbol number: the vehicle offset's x gets 878 where retail needs 1024 or more, with z
+// (1091) still under 1536. Diagnosis only, never kept: unused locals ahead of the loop shift those numbers. On the 294
+// form 60 of them 420, 120 132 (3738 B, everything outside the sphere loop is retail's), 150 374, 180 260, 240 294,
+// 330 136. So retail's source has about 150 more inline expansions or locals ahead of the vehicle test than ours: look
+// for lookups and tests written out here that retail had as nested inline helpers. On the 132 form, distance helper,
+// vector differences, guards or both tests as `continue`, guards as one helper, one-condition exits either way round,
+// the guard tests flipped, the summed radius named first or squared in place 132 each; sum of radii twice, a square
+// helper for the radii or for every square, the dot in the condition and the origin through a pointer 134 each; height
+// doubled ahead of the square 143, named 139; the dot with its own offset vector 312 (also with one-condition exits),
+// as one expression 549, through the dot helper 147; distance and dot as expressions 415, distance as an expression
+// with an own offset 554; the distance from a two-point helper with an own offset 146, with the dot helper 275, with
+// the dot as an expression 516, from a vector helper 146 and 275, a second one 144; reach test as a helper 445; a
+// second offset vector for the distance 371, through the length helper 276, with the dot helper 318, scaled by four
+// 312, with the dot helper 147; call arguments reordered 132, grown radius named or stepped 454 each, grown in place
+// 132, one call helper 145, with the guards inside 145, inflation first 132. None moves the guard or distance rows.
+// Existing helpers in every mix on the 294 form, u and o as below, s = sphere differences and dot by helper, S the
+// same with the k, j, i dot, v and w = the stepwise velocity dot in either order: v 296, sv 296, sw 296, S 294, Sv
+// 296, Sw 296, us 294, usv 470, usw 470, uS 294, uSv 470, uSw 470, u 294, uv 470, uw 470, and 420 for every mix with
+// o. Plain velocity dots with 0, 40, 80 ... 480 unused locals: k, i, j vehicle dot 296, 296, 296, 136, 374, 296, 296,
+// 136, 374, 374, 374, 377, 377; plain vehicle dot, the same in either order, 302, 302, 302, 147, 374, 296, 296, 147,
+// 374, 374, 374, 377, 377. On main's own body, k, d and e = the vehicle test through the existing offset helper with
+// the k, i, j dot, the plain dot and the plain dot with swapped arguments, t = the vehicle index read after the team
+// test, s, u and o = the existing offset helper in the sphere loop, the unit test and the object test, r = the sphere
+// dot's arguments swapped: r 702, ks 705, u 706, kus 707, dus 707, eus 707, dusr 707, kt 850, kust 851, dust 851, k
+// 860, d 860, e 860, s 860, o 860, ku 860, kuso 860, duso 860. Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

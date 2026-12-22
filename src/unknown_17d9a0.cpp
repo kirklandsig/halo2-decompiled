@@ -2036,6 +2036,18 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // retail's `lea esi, [esp+0x74]` axes base and `movss xmm1, [esi-8/-4]; mulss xmm1, xmm0` on `i`/`j` (leaving only
 // `mulss xmm0, [esi]` on `k`, the pre-seed `-1` stores, and the neighbour XMM products); pre-seed chained `excluded =
 // cluster = -1` with `c_type_47f957` still promotes `-1` to `ebp` at `412` (`1796 B, +0x11`). Body unchanged at 363.
+// F660. Separate query and decal views for the primary hit, both probes or all three records
+// 363 each. The native query record with a writable instance view 398. Default to the local
+// hit and accept a supplied one with the success flag 409, query by address 411. Both test
+// BL but still normalize the byte and use the 0x1178 frame.
+// On the scoped Boolean form the three query views give 245 at 1787 bytes with late indices,
+// still +0x4e, or 350 with both defaults before the seed. The latter shares -1 in EBP with
+// both query arguments. After positive admission, recheck the supplied hit 355, prefer the
+// local hit 416, choose by conditional expression 354. Accept a borrowed hit and success
+// together 349 or query by address 417. NOT kept: parameter type, scope, order and repeated
+// source test. At 349 the second test is missing. At 245 the copy still reuses ECX.
+// On the original entry, positive admission and a conditional choice 426, one decision for
+// the query and selection 364, also for the copy 395 (0x17a8a0 and 0x23aad0 lose at 6/32).
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
