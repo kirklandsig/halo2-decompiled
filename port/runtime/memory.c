@@ -53,6 +53,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -620,6 +621,31 @@ static int port_physical_protect(uintptr_t address, size_t length, int protectio
 	return port_pages_protect((void *)address, length, protection);
 }
 
+/* says, once, that the game's memory could not be had: the game takes no
+   answer from XPhysicalAlloc and writes to the addresses next, so the
+   crash that follows would say nothing of the cause */
+static void port_physical_refused(uintptr_t start, size_t length)
+{
+	static int said;
+	unsigned long low = (unsigned long)start, high = (unsigned long)(start + length);
+	if (__atomic_exchange_n(&said, 1, __ATOMIC_SEQ_CST))
+		return;
+#ifdef _WIN32
+	{
+		/* a 32-bit Windows gives a program addresses below 0x80000000 */
+		unsigned long highest = (unsigned long)port_host_highest_address();
+		if (highest < high - 1)
+		{
+			fprintf(stderr, "port runtime: the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
+				"this system gives the program (0x%08lx): the game needs a 64-bit Windows\n", low, high, highest);
+			return;
+		}
+	}
+#endif
+	fprintf(stderr, "port runtime: the game's memory (0x%08lx to 0x%08lx) could not be had: another mapping of the "
+		"program is there; the game cannot run\n", low, high);
+}
+
 PORT_EXPORT(XPhysicalAlloc, "_XPhysicalAlloc@16");
 void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD protection)
 {
@@ -643,6 +669,7 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	{
 		/* the game uses these addresses whatever happens here: the host
 		   could not give them (see the README) */
+		port_physical_refused((uintptr_t)wanted, length);
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return;
 	}

@@ -1537,6 +1537,18 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // for the conditional sample 737, with in-place step scales and the k,j,i square 750
 // (caller 11). Measuring the copy with square_root of particle_direction_squared_2b
 // 571, +0x2c/28/24 instead of +0x20/1c/18. Body stays at 567.
+// M3 lane GA r195 (14 untried compiled fast trials with all 5 matched peers 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and
+// 0x1ecf50 MATCH except T10/M01/M02 moving 0x1eb6f0 to 22/2/2, 0 caveats; control 567 at 2877/2881 B, +0x9, fr=0x24;
+// body unchanged): on clean 567 HEAD (12 trials), 3-use `ticks` `*=` in settle arm 1 alone scores 565 (`2877 B`, NOT
+// kept: -2 under bar); ternary `len3` ties 567 (`2877 B`), ternary `step` + `len3` 571 (`2877 B`); `len3 = len2` +
+// `if` 665 (`2881/2881 B`); existing `vector3f_add(&delta, &s->impulse, &delta)` alone 678 (`2876 B`) and on the `564`
+// paired base 650 (`2887 B`); `dot3f(q, &s->direction)` for `w` (alone or + `dot3f(d, &s->direction)` on `0.866`) 682
+// (`2872 B, +0x5`); `rem_ticks += 0.5f` in the early arm 688 (`2870 B, +0x5`; 685 combined with the `564` base, `j+(i+k)`
+// first `sqrt` and 3-site `ticks` `*=`, and 662 replacing `rem_ticks` with `len3 = len2` + `if`); `k` ahead of `MIN` at
+// all three clamps 726 (`2848 B, fr=0x20, q=EBX`, `0x1eb6f0` 22). Match-pursuit plain inline 3-site step helper +
+// `len3 = len2` + `if` + `rem_ticks += 0.5f` + 3-site `ticks` `*=` + `j+(i+k)` first `sqrt` (2 trials, NOT kept:
+// one-caller helper and match-only forms): 710 (`2883 B, +0x11, q=EBX`, `0x1eb6f0` 2) without `vector3f_add` and 714
+// (`2880 B`) with it. Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
