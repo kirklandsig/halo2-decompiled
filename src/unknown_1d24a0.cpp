@@ -59,9 +59,9 @@ struct s_1d24a1
  real field_5c;
  byte field_60[8];
 };
-PRIVATE __forceinline real function_1d24a1(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline double function_1d24a1(vector3f const *arg_0, vector3f const *arg_1)
 {
- return (real)((double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k);
+ return (double)arg_0->i * arg_1->i + (double)arg_0->j * arg_1->j + (double)arg_0->k * arg_1->k;
 }
 PRIVATE __forceinline real function_1d24a6(vector3f const *arg_0, vector3f const *arg_1)
 {
@@ -105,7 +105,11 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
  vector3d_from_points3d((point3f const *)&projection, (point3f const *)&local_0, arg_3);
  return function_30bf0(arg_3);
 }
-// score 381 (was 502): 4262/4259 B, frame 0x1d4, 982 instructions each. Exit displacement
+// score 159 (was 381): 4260/4259 B, frame 0x1d4, 982 instructions each. Left: the option word's register in the first
+// flag pair, the marker call's argument setup, the type byte's load, the k products of Block 2's two forward
+// projections and Block 3's scale (retail has forward.i and forward.j on the right and forward.k on the left in all
+// three), the second marker call's argument order and Block 4's angular dot order.
+// Earlier 381 (was 502): 4262/4259 B, frame 0x1d4, 982 instructions each. Exit displacement
 // at +0x14, then the option word in ECX vs EAX and early component reload at +0x197.
 // The high flags, marker setup, type byte, forward projections, second clamp and angular
 // dot still differ. Both linear wide dots now sum k,j,i as in retail.
@@ -1902,6 +1906,24 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // `(real)`-cast Block 4 `double` `(i+k)+j` dot 545 (`4262 B`); direct Block 2 velocity projection-subtract without
 // `vector3f_scale` 593 (`4247 B`); dropping both one-use `local_39` and `local_55` 611 (`4259/4259 B`). Body unchanged
 // at 381.
+// M3 lane 13 r258 (fast screens, the eight matched peers above MATCH at the kept form; control 381 at 4262/4259 B).
+// Kept, 159 at 4260 B: the double dot helper returning its double, the four mass reads through the shared
+// havok_component_rigid_body_mass_get, and Block 3's scale through the shared vector3f_assign. The three gain only
+// together: Block 3's form alone 549, with the double dot 493, with the mass getter 513, the last two without Block 3's
+// form 614 (4254 B). Reading of the operand ranks: a component that the body names directly is numbered early, one that
+// is only read through a helper's pointer is numbered late, and retail needs forward.i and forward.j early and
+// forward.k late. Naming all three (the kept form) fixes the first two; no real form found names only two.
+// On main's body with the pair above and Block 3 left as it was: with vector3f_add 614, through vector3f_scale and
+// vector3f_add 626, through vector3f_add_scaled 629, its dot as dot_product2d plus the height product 618.
+// On 159: the displacement dot through dot3f or function_1d24a6 159, Block 3's dot arguments swapped 159, the one-use
+// absolute-value locals dropped (either or both) 159, the type mask through object_header_get 159 (one long mask, a
+// header pointer with a mask, or the getter called for each test), one header pointer with a shift for each test 646,
+// one long type with a shift for each test 510 (4259 B; the slot pointer and the component trade ESI and EDI),
+// real_point3d_set for the position copy 161, vector3d_from_points3d for the displacement 164, vector3f_assign in
+// both forward projections with a named axis speed 555 (4245 B, fewer aligned rows). NOT kept (match-only): the bit-1
+// flag declared first 145; the slot's index read again at the velocity change 448, with the long type 324, with both 312.
+// Left on a diagnostic form that scores 10: the second marker call loads the object index ahead of its count in retail,
+// and Block 4's dot adds i, then k, then j.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
@@ -1964,7 +1986,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_32 == 0.0f) local_31 = *g_4687b0;
       real local_33 = function_1d24a1(&local_31, &local_30);
       real local_34;
-      real local_35 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
+      real local_35 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        local_32, arg_1 * local_12->field_20, local_33, local_12->field_24, local_12->field_1c,
        local_12->field_18, local_22, &local_34);
       real local_36 = component_time_step() * local_12->field_20;
@@ -2005,7 +2027,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
       if (local_46 != 0.0f)
       {
        real local_47 = function_1d24a1(&local_43, &local_30);
-       real local_49 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
+       real local_49 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
         local_46, local_12->field_28 * arg_1, local_47, local_12->field_2c, local_12->field_1c,
         local_12->field_18, local_22, &response_fraction);
        vector3f local_50;
@@ -2039,12 +2061,12 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
      if (local_12->field_30 != 0.0f && local_12->field_34 != 0.0f)
      {
       real local_56;
-      real local_57 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_15),
+      real local_57 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_15, local_14),
        10000.0f, local_12->field_30 * arg_1, function_1d24a6(&local_30, &local_24.matrix.forward),
        local_12->field_34, local_12->field_1c, local_12->field_18, local_22, &local_56);
       vector3f local_58;
-      planar_scale((vector2f const *)&local_24.matrix.forward, local_57, (vector2f *)&local_58);
-      local_58.k = local_24.matrix.forward.k * local_57;
+      vector3f_assign(&local_58, local_24.matrix.forward.i * local_57, local_24.matrix.forward.j * local_57,
+       local_24.matrix.forward.k * local_57);
       function_1d24a3(&local_25, &local_58);
       if (!(local_3 > local_56)) local_3 = local_56;
       local_2 = true;
@@ -2069,7 +2091,7 @@ void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
        real local_64;
        function_11d790(&local_62, &local_64, &local_63);
        real local_65 = function_1d24a1(&local_63, &local_29);
-       real local_67 = function_1d2280(true, local_18, local_14->rigid_body_mass_get(local_10->field_1),
+       real local_67 = function_1d2280(true, local_18, havok_component_rigid_body_mass_get(local_10->field_1, local_14),
         local_64, local_12->field_58 * arg_1, local_65, local_12->field_5c, 0.0f,
         local_12->field_54, local_23, &angular_fraction);
        function_1d24a2(&local_63, local_67, &local_59);

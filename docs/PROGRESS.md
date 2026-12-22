@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11248 functions match
+
+```
+matched 11248 of 11326 game functions (2603919 of 2786206 bytes, 93.46%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, only `0x24cf66` lost, which flips with the layout:
+- @andrewnakas's #2246, #2243: `0x1f5c0` matches. Four light coefficients that several files declared on their own are one storage record now, as retail has them, so `0x22850` no longer depends on the image's layout. `0x24cf66`, which flips with the layout, is lost again.
+
+## 2026-12-22: 11248 functions match
+
+```
+matched 11248 of 11326 game functions (2604675 of 2786206 bytes, 93.48%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 698 (#2248): `0xe0c70` match.
+
 ## 2026-12-21: 11247 functions match
 
 ```

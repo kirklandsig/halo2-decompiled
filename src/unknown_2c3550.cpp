@@ -1861,6 +1861,21 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // loop 712 (`2986 B`); existing `copy_vector` across `previous_direction`, `world_start` fallback and `previous_point`
 // 727 (`2986 B`); `long` loop counters in both transform loops 756 (`2945 B, +0x1, fr=0x1f8c`); separate post-actor
 // `maximum_height` test 764 (`2986 B`). Still BLOCKED-BY 0x2c0d60 (702). Body unchanged at 625.
+// M3 F661 found count in BP at entry and state in EDI, versus AX at the loop and EDX in retail. The reverse
+// copy increments memory at each step where retail publishes AX once. One flag for admission and truncation
+// 751 in either polarity, admission count for reverse copy only 807. Derive the limit from 64 staged nodes
+// 625, pending count for overflow 772 or 796 with a local output count. Common arrival or sector 680/685.
+// Retry on the ignored group or flag count 749, shared eligibility test 781, failed avoidance first 713.
+// Separate search and emission 625, using the result directly 812 or returning false on failure 750. Failure
+// before tracing with a step flag or the result 741/730, first call guarding both retries 730. Walk to the
+// root address 722, step through the current node's parent in the increment 708.
+// Using s_type_c3b527 for the goal 617 in the plain check, also 617 with a second point pointer or the frame
+// named before the walk or endpoint choice. Output point alone via real_point3d_set 625. On 617, frame read
+// guarded by a nonempty chain 713, parent before height 682 with the count before or after metadata, index
+// scoped to the walk 683, frame with height after an early parent step 713. First node selected in each
+// endpoint arm 612 with or without real_point3d_set, one early index 734. NOT kept at 617/612 (2961 bytes)
+// because both read [esi+0xc] per node where retail saves [eax+0x18] once. The 612 also splits the CX load
+// at the join into two AX loads. Split index alone 708, both frame reads through the step 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

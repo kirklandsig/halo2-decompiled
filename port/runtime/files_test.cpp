@@ -11,7 +11,11 @@
 /* the host's own calls, to look at where the console paths landed
    (setenv is test.h's) */
 extern "C" char *__cdecl getenv(const char *name);
-/* the host's C library, as the compiler layer's fopen reaches it */
+/* the host's C library, as the compiler layer's fopen reaches it: on
+   Windows through the runtime's own (host_windows.c) */
+#ifndef __ELF__
+#define fopen port_host_fopen
+#endif
 extern "C" void *__cdecl fopen(const char *name, const char *mode);
 extern "C" char *__cdecl fgets(char *text, int count, void *file);
 extern "C" int __cdecl fputs(const char *text, void *file);
@@ -363,6 +367,54 @@ int main()
 			(file = create("z:\\written.bin", GENERIC_READ, OPEN_EXISTING, 0)) != INVALID_HANDLE_VALUE &&
 			ReadFile(file, line, 3, &count, NULL) != 0 && count == 3 && line[0] == 'a' && line[2] == 'c');
 		CloseHandle(file);
+	}
+
+	/* an open that finds no room, for its handle or for the host's file,
+	   leaves the disk as it was (round 300) */
+	{
+		static HANDLE held[9000];
+		static const char *const fills[2] = {"a full table of handles", "no room for the host's file"};
+		WIN32_FIND_DATA found;
+		file = create("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
+		WriteFile(file, "kept", 4, &count, NULL);
+		CloseHandle(file);
+		for (long way = 0; way < 2; way++)
+		{
+			char what[128];
+			long made = 0;
+			if (way)
+				test_few_files(true);
+			while (made < 9000)
+			{
+				held[made] = way ? create("z:\\full.bin", GENERIC_READ, OPEN_EXISTING, 0) : CreateSemaphoreA(NULL, 0, 1, NULL);
+				if (!held[made] || held[made] == INVALID_HANDLE_VALUE)
+					break;
+				made++;
+			}
+			SetLastError(0);
+			bool refused = made < 9000 && create("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetLastError() != 0;
+			SetLastError(0);
+			refused = refused && create("z:\\never.bin", GENERIC_WRITE, OPEN_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetLastError() != 0 &&
+				create("z:\\never.bin", GENERIC_WRITE, CREATE_NEW, 0) == INVALID_HANDLE_VALUE;
+			if (!way)
+				refused = refused && FindFirstFileA("z:\\*", &found) == INVALID_HANDLE_VALUE;
+			for (long i = 0; i < made; i++)
+				CloseHandle(held[i]);
+			if (way)
+				test_few_files(false);
+			file = create("z:\\full.bin", GENERIC_READ, OPEN_EXISTING, 0);
+			bool kept = file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 4;
+			CloseHandle(file);
+			test_copy(what, fills[way]);
+			test_copy(what + test_length(what), ": an open fails, empties no file and makes none");
+			TEST_CHECK("CreateFileA", what, refused && kept && GetFileAttributesA("z:\\never.bin") == 0xFFFFFFFF);
+			printf("NOTE %ld held\n", made);
+		}
+		/* an open that fails with "delete at close" deletes nothing */
+		file = CreateFileA("z:\\full.bin", GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+		TEST_CHECK("CreateFileA", "a failed open that was to delete its file at the close leaves the file there",
+			file == INVALID_HANDLE_VALUE && GetFileAttributesA("z:\\full.bin") != 0xFFFFFFFF);
+		DeleteFileA("z:\\full.bin");
 	}
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
