@@ -203,6 +203,7 @@ extern "C" int __cdecl port_frame_writer_fault_stack(void);
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+extern "C" void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);   /* round 372 */
 /* round 367: the record's planes for the stages read alone
    (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
    handed to lane 2's call, with the check compared and different */
@@ -241,6 +242,19 @@ struct port_frames_counts
 };
 extern "C" void __cdecl port_frames_counts_of(port_frames_counts *out);
 extern "C" void __cdecl port_frames_choose(char const *value, int visibility_wait);
+/* round 372: how the reads of a visibility test's count went on the
+   backend (0 found finished, 1 its submission waited for, 2 everything
+   given waited for), and the waits for everything by what asked, the
+   visibility tests' the third (graphics.h, graphics_vulkan.c) */
+#define PORT_VULKAN_SETTLES 3
+#define PORT_VULKAN_DRAINS 11
+struct port_vulkan_waits
+{
+	unsigned long settles[PORT_VULKAN_SETTLES], lets[PORT_VULKAN_SETTLES + 1];
+	char const *names[PORT_VULKAN_DRAINS];
+	unsigned long drains[PORT_VULKAN_DRAINS], milliseconds[PORT_VULKAN_DRAINS];
+};
+extern "C" void __cdecl port_vulkan_waits_of(port_vulkan_waits *out);
 
 /* round 350: the window (port/window), which the device hands each
    presented frame (graphics_target.c, port_window_frame). A frame test

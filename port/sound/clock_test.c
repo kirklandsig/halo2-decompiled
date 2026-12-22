@@ -23,6 +23,11 @@
    the frames of the last 10 s that are not exactly zero, and the length
    of the exactly silent end in frames. A tail left to decay used to go on
    into the subnormal range and stay there, at many times the cost.
+   "clock_test jump" plays a buffer round and round on the test clock and
+   has that clock jump eight hours between two work calls, as when the
+   program was stopped or the machine slept: it prints JUMP, the frames the
+   device rendered in the call after the jump, in the next one 10 ms later,
+   and the buffer's status then.
    It builds for Linux and, with the port's Windows command, for Windows. */
 #define _GNU_SOURCE
 #include "checks.h"
@@ -41,6 +46,7 @@ ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSound_CreateSoundStream, 16);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
+ENTRY(IDirectSoundBuffer_GetStatus, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
@@ -244,6 +250,37 @@ static int play(const char *list)
 #ifdef __linux__
 enum { room_loud_s = 2, room_quiet_s = 30, room_last_s = 10 };
 
+static int jump(void)
+{
+    enum { hours_ms = 8 * 3600 * 1000 };
+    test_clock(1000);
+    LPDIRECTSOUND sound = NULL;
+    if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
+        printf("FAIL no device\n");
+        return 1;
+    }
+    fill(last_sound, last_frames, last_left, last_right);
+    LPDIRECTSOUNDBUFFER b = buffer(last_sound, last_frames);
+    if (!b)
+        return 1;
+    IDirectSoundBuffer_Play(b, 0, 0, 1);
+    test_advance(10);
+    DirectSoundDoWork();
+    uint64_t before = sound_device.frame;
+    test_advance(hours_ms);
+    DirectSoundDoWork();
+    uint64_t after = sound_device.frame;
+    test_advance(10);
+    DirectSoundDoWork();
+    DWORD status = 0;
+    IDirectSoundBuffer_GetStatus(b, &status);
+    printf("JUMP %llu %llu %lu\n", (unsigned long long)(after - before),
+           (unsigned long long)(sound_device.frame - after), (unsigned long)status);
+    IDirectSoundBuffer_Release(b);
+    IDirectSound_Release(sound);
+    return 0;
+}
+
 static uint64_t thread_ns(void)
 {
     struct timespec now;
@@ -325,9 +362,13 @@ int main(int argc, char **argv)
         int code = rooms();
         if (code)
             return code;
+    } else if (argc == 2 && !strcmp(argv[1], "jump")) {
+        int code = jump();
+        if (code)
+            return code;
 #endif
     } else {
-        printf("usage: clock_test play PAUSES | rooms\n");
+        printf("usage: clock_test play PAUSES | rooms | jump\n");
         return 2;
     }
     printf("DONE\n");
