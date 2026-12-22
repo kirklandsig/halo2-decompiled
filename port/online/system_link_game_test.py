@@ -341,7 +341,7 @@ WINE_NULL_DEVICE = {"WINEDLLOVERRIDES": "winepulse.drv,wineoss.drv,winecoreaudio
                     "PULSE_SERVER": "unix:/nonexistent/port-online-test"}
 NULL_DEVICE_CONFIG = "pcm.!default {\n    type null\n}\n"
 SYSTEM_WAVE_FAILURES = ("unavailable", "using silence", "nothing to play on", "nothing to record from",
-                        "output stopped", "cannot be written")
+                        "output stopped", "cannot be written", "looking for one")
 WINE_LOADED = re.compile(r"loaddll.*Loaded L?\"([^\"]+)\"", re.I)
 SYSTEM_WAVE_LIBRARIES = ("winmm.dll", "winealsa.drv")
 
