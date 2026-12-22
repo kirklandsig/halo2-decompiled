@@ -4772,6 +4772,11 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // fr=0xe4`, `537/538` insns, `ebp = edx+0x9c`), and with `local_23->up` ahead of `cross3f(&local_23->up,
 // &local_23->forward, &local_23->left)` 521 (`2225 B, fr=0xe0`). Still BLOCKED-BY `local_4` spill / loop-head NONE
 // split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane 13 r258 (fast screens; control 336 at 2297/2290 B, first +0x12). Forms: the first 0x155760 result as a
+// word 336; the mode mask test with its operands swapped and an explicit != 0 336; the three position blends with
+// the base term first 336; the opening guard as two returns 336 (the 336s the same code); the listener's velocity
+// through a named pointer 485 (2329 B); the parent index bound by reference 551 (2317 B). Body unchanged at 336;
+// retail keeps the first 0x155760 result in EBX, where this body keeps NONE.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

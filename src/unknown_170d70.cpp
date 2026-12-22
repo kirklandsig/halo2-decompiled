@@ -945,7 +945,10 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 	out->k = in->j * m->m21 + in->k * m->m22 + in->i * m->m20;
 }
 
-// score 199 (was 278): vector3f squares in shared rotation_from_axis_sine_cosine (vector_products.h; 0x22850 unchanged at 177) + point2f angles + sinf/cosf for both rotations (1468/1464 B, exact frame 0x50, +0x2a, al 135, mk 76, plain-confirmed; 170 of the first 174 insns match verbatim; remaining: second cross3f xmm0 forwarding/register choice, second rotation squares/sine_axis slot swap, and tail [eax+4]/[eax+8] + diff order). Earlier 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
+// score 172 (was 199): the shared rotation_from_axis_sine_cosine (vector_products.h, this function's two calls are its
+// only ones) stores each product of two components in the matrix and raises it there by the sine term, as the matched
+// 0x22850's helper does, and the closing dot product is the existing dot3f_kij (1468/1464 B, +0x2a; aligned rows off
+// 139 -> 105, registers masked 76 -> 64). Earlier 199 (was 278): vector3f squares in shared rotation_from_axis_sine_cosine (vector_products.h; 0x22850 unchanged at 177) + point2f angles + sinf/cosf for both rotations (1468/1464 B, exact frame 0x50, +0x2a, al 135, mk 76, plain-confirmed; 170 of the first 174 insns match verbatim; remaining: second cross3f xmm0 forwarding/register choice, second rotation squares/sine_axis slot swap, and tail [eax+4]/[eax+8] + diff order). Earlier 278 (was 287): second axis through existing cross3f (non-aliasing &axis; retail computes i, j, k; 1476/1464 B, 360/359 insns, frame 0x4c against 0x50, plain-confirmed). Earlier 287 (was 325; full build): both rotations through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x22850) in place of a local copy. Earlier 325 (was 334): GB r44 kept 334 -> 325 (1464/1464 B, frame 0x50, +0x5d first diff, al 311 vs 378): matrix3x3 + 0x1544e0-style squares-first builder + existing function_2477b1 + cross3f_staged + magnitude3d without projected_half. Unity now starts in XMM5 and opening matches through +0x5c; two first-axis squares still spill before fptan and second-axis rotation still differs.
 // Earlier (346, was 346): Logic walked block by block against retail: every call, constant and field offset agrees.
 // The sums' grouping differs: retail adds the rotation terms in a different order in each of the four
 // rotations (first-axis forward 0x171f17, first-axis up 0x171fb2, second-axis forward 0x17219e, second-axis up
@@ -2061,6 +2064,21 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // scaled forward vector named ahead of the difference 292 (1474 B). The forward copied by component 376 (1493 B;
 // 0x1726d0 loses its match and 0x170fd0 rises). The field of view named 375 (1484 B). The limit test as `limit >=
 // dot` 303 (1466 B).
+// M3 lane 16 r292 (fast screens with 0x1726d0 and 0x170fd0 MATCH each run unless named; 172 kept, above). On the
+// way to it: the in-place helper alone 181 (1473 B); its sine products through vector3f_scale 202, with dot3f_kij
+// 190; the complement of the cosine named 182 to 191, its product with k named too 308 to 367;
+// axis_rotation_from_sine_cosine (0x22850's helper) 276 (1465 B), with dot3f_kij 284, dot3f or basis_dot_xzy 335.
+// NOT kept, on the kept form: a file-local j, k, i dot product 171 (aligned 93/60), its best rows with the
+// complement named after forward.i 170 and the squares taken j, i, k 169 (a new one-caller helper each time);
+// cross_product_170c00 172 (same code); cross3f_staged 196 (1455 B, aligned 101/50); a cross product naming only
+// its i 196 (aligned 88/42, the closest rows); closing differences k, j, i 174; vector3f_scale and
+// vector3d_from_points3d for them 320; the angle taken inside the helper 284 to 287; its 24 parameter orders 191 to
+// 333; the squares, sine and complement products as three vectors 323 to 361; one more local in the helper 322 to
+// 329. In the body: the second turn's cosine named 305, its sine 306, both 328, a second matrix 321, the forward
+// through a pointer 334. Allocator reading: retail keeps forward.i in xmm4 and spills the complement of the cosine,
+// ours the reverse (490 against 396). The order of each transform's three terms follows the vector pointer's symbol
+// number modulo eight: the first two transforms agree here, the third needs one more symbol ahead of it and the
+// fourth two, none of them ahead of the second.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
@@ -2085,7 +2103,7 @@ void function_171d90(s_view_setup *view)
 	function_2477b1(&m, &view->forward, &view->forward);
 	function_2477b1(&m, &view->up, &view->up);
 
-	real dot = view->forward.j * original.j + view->forward.k * original.k + view->forward.i * original.i;
+	real dot = dot3f_kij(&view->forward, &original);
 	real limit = 0.0001f;
 	if (!(dot > limit))
 		dot = limit;
