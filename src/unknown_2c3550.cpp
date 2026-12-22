@@ -1888,6 +1888,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // ...)` retry arm first 713 (`2986 B`); `if (inserted_count > 0)` guarding `*out_count` copy-out 734 (`3010 B`); and
 // `if/else` on `*(long *)(actor + 0x26c) != NONE` in the actor-flags block 764 (`2986 B`). Still BLOCKED-BY 0x2c0d60
 // (702) and 0x2c0d00. Body unchanged at 625.
+// M3 lane GA r198 (12 untried compiled clean single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0,
+// 0x29a190, 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0
+// caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88, al=384, mk=246; body unchanged):
+// hoisting `step_frame = input->point.output_index` inside `if (node_index != 0)` (`al=345, mk=229`), `for` node walk
+// with early `node_index = node->parent` and late `++inserted_count` (`al=349, mk=233`), three separate block-scoped
+// cache locals, bitfield struct on blocking `entry->flags` in the trace type chain, reversed `count > step` / `4 <=
+// *out_count`, named `short alert` in actor flags, `i > 0`-first trace `cur`/`prev` pointers, and chained zero
+// assignments on both obstacle headers all tie 625 (`2986/2986 B`); passthrough writing `out[*out_count]` before
+// incrementing `*out_count` 707 (`2993 B`); retry via `goto` without `found` local 730 (`2986 B, al=312, mk=217`);
+// copy-out reading `short n = *out_count` and storing `*out_count = n + 1` 738 (`3013 B`); entry `radius =
+// state->source.radius` with `!(radius > 0.2f)` 746 (`2986 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged
+// at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
