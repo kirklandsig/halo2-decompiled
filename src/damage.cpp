@@ -4190,8 +4190,9 @@ void function_1e8fa0(long player_index, long object_index, byte kind);
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report);
 void function_a80f0(long object_index, s_damage_report const *report);
 
-bool g_4f55e4 = false;
-bool g_4f55e6 = false;
+#include "hud_messages.h"
+#define g_4f55e4 (g_4f55dc[8])
+#define g_4f55e6 (g_4f55dc[10])
 
 /* what follows damage: the recent damage the object took, the impulse the
    damage gives it, the game engine's and the players' notices, and the

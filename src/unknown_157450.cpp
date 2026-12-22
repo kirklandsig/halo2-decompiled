@@ -4502,7 +4502,7 @@ void function_15e970(long unit_index)
 #include "unknown_030290.h"
 #include "text_style_clear.h"
 extern long g_4ba04c;
-extern real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 extern point3f *g_468718;
 void function_13edb0(long font, long style, long justification, dword flags,
     color4f const *color, color4f const *shadow);

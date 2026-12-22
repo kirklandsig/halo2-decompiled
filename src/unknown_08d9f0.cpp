@@ -71,7 +71,6 @@ extern s_network_observer *g_510570;
 extern c_class_58d20 *g_510574;
 s_network_session_list *g_510578;
 extern s_network_session_list *g_510550;
-extern void *g_4d8eb0;
 extern s_online_search_globals g_4d8ecc;
 extern s_search_value_globals g_509450;
 #include "online_round_state.h"

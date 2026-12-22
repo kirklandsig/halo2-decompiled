@@ -448,6 +448,7 @@ struct s_bink_globals
 };
 
 extern s_bink_globals g_4e9188;
+#define g_4e9194 (g_4e9188.movie)
 
 /* g_509448 (decals) and g_557c6c: tables of callbacks at the start, then the
    allocator that built them */
@@ -837,6 +838,10 @@ typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) ==
 /* 0x217bc0 clears all 0x1bc bytes, records the four controller connection
    flags at 0x51ebcc and enables input at 0x51ebd0. */
 extern byte g_51ea18[0x1bc];
+#if GAME_BUILD
+/* the time of the last input; the checker's build keeps it apart, as the joined form costs 0x185be0 its match */
+#define g_51ebc8 (*(dword *)(g_51ea18 + 0x1b0))
+#endif
 #define g_51ebcc (g_51ea18 + 0x1b4)
 #define g_51ebd0 (g_51ea18[0x1b8])
 

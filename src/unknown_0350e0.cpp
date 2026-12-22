@@ -1126,7 +1126,7 @@ void function_4b3d0(s_vector_perturbation *state)
 	state->step = state->step_scale * g_509418;
 }
 
-real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 real g_4c19b0, g_4c19b4;
 
 // a scalar for a selector: constants, frame values and their products, the clamped luminance of the

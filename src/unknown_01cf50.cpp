@@ -59,7 +59,7 @@ void function_1cf50(void);
 void function_14f60(short stage, short index);
 bool function_143c0(long tag, short index, short stage, real priority);
 byte g_485a77, g_55e6bd;
-long g_4e6978, g_4e697c;
+#include "interface_draw_inputs.h"
 long g_485a78[2];
 extern byte g_485a76;
 #include "texture_stage_storage.h"
@@ -1961,7 +1961,7 @@ void __stdcall function_15720(real x, real y)
     D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
-byte g_4b6290;
+#define g_4b6290 (g_4b6280.unknown10)
 
 
 // @retail 0x13630
