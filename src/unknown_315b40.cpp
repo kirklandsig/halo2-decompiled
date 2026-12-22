@@ -5,6 +5,16 @@
 #include "descriptor_callbacks.h"
 #include <new>
 
+// The property array stores one key and one 32-bit value in each eight-byte element.
+static char const property_class_name[] = "Property";
+
+static s_2d95e0_entry const property_members[] = {
+	{ "key", 0, 8, 0, 0, 0 },
+	{ "value", 0, 8, 0, 0, 4 }
+};
+
+eight_values_2d96c0 g_480aa0((long)property_class_name, 0, 0, 8, 0, 0, (long)property_members, 2);
+
 // Install the descriptor's virtual table, reference count and callback table
 // through the same constructor as the retail startup registration.
 registered_descriptor::registered_descriptor(descriptor_callback const *operations)
@@ -12,24 +22,27 @@ registered_descriptor::registered_descriptor(descriptor_callback const *operatio
 {
 }
 
+extern eight_values_2d96c0 g_480120;
+
 struct s_class_descriptor_315b40
 {
-	unsigned long dispatch;
-	unsigned short memory_size;
-	unsigned short references;
-	char const *name;
-	void *parent;
-	long interface_count;
-	long object_size;
-	void *enums;
-	long enum_count;
-	void *members;
-	long member_count;
+	eight_values_2d96c0 fields;
 };
 typedef char assert_descriptor_315b40[sizeof(s_class_descriptor_315b40) == 40 ? 1 : -1];
-s_class_descriptor_315b40 g_480ac8;
-s_class_descriptor_315b40 g_480b18;
-s_class_descriptor_315b40 g_480b40;
+
+static s_2d95e0_entry const transform_members[] = {
+	{ "transform", 0, 16, 0, 0, 0x20 }
+};
+
+s_class_descriptor_315b40 g_480ac8 = {
+	eight_values_2d96c0(0, (long)&g_480120, 0, 0x18, 0, 0, 0, 0)
+};
+s_class_descriptor_315b40 g_480b18 = {
+	eight_values_2d96c0(0, 0, 0, 0x60, 0, 0, (long)transform_members, 1)
+};
+s_class_descriptor_315b40 g_480b40 = {
+	eight_values_2d96c0((long)"hkEntity", (long)&g_480ac8.fields, 0, 0x1c, 0, 0, 0, 0)
+};
 // These singleton types and definitions already belong to unknown_3109b0.cpp.
 struct object_480af0;
 extern object_480af0 g_480af0;

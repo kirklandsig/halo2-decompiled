@@ -11,12 +11,19 @@
 
 extern descriptor_callback const g_413394[6];
 
-struct object_480504
-{
-	registered_descriptor fields;
+// The creation description carries the tree code after the child reference.
+static s_2d95e0_entry const tree_members[] = {
+	{ "code", 0, 18, 0, 2, 8 }
 };
 
-object_480504 g_480504 = { g_413394 };
+struct object_480504
+{
+	eight_values_2d96c0 fields;
+};
+
+object_480504 g_480504 = {
+	eight_values_2d96c0(0, 0, g_413394, 12, 0, 0, (long)tree_members, 1)
+};
 
 // @retail 0x2fdfe0
 void *c_1ea9b0::v3()
