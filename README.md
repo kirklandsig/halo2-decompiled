@@ -79,13 +79,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11257 retail functions now match byte for
+Decompilation is under way, and 11276 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11257 of 11326 game functions (2621901 of 2786206 bytes, 94.10%)
+matched 11276 of 11326 game functions (2667387 of 2786206 bytes, 95.74%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12727 of 17654 functions in scope (2916742 of 3904218 bytes, 74.71%)
+matched 12746 of 17654 functions in scope (2962228 of 3904218 bytes, 75.87%)
 ```
 
 Matched code so far includes:
@@ -368,71 +368,116 @@ Questions are welcome as issues.
 
 ## The community
 
-Thank you to everyone who has contributed to this project so far:
+Thank you to everyone who has taken part in this project so far. The table
+counts merged pull requests on 2026-12-22; the list below it says what each
+person did. Issues, analysis, reports and unmerged work count too, and are
+listed after it.
 
-- [@Banshee64](https://github.com/Banshee64), the first contributor: input,
+| Contributor | Merged pull requests | Work |
+| --- | ---: | --- |
+| [@andrewnakas](https://github.com/andrewnakas) | 336 | the hardest functions of the game and Havok, the compiler's rules, tools |
+| [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
+| [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
+| [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
+| [@Banshee64](https://github.com/Banshee64) | 36 | the first recovered systems, from input to vehicles |
+| [@ccgman123](https://github.com/ccgman123) | 36 | matches, careful near-miss notes, permuter and search tools |
+| [@marioag0412](https://github.com/marioag0412) | 33 | matches and score cuts across the game, render-state analysis |
+| [@Roasted-Codes](https://github.com/Roasted-Codes) | 31 | Havok, sign-in and session code, the whole-game build |
+| [@alosec](https://github.com/alosec) | 16 | behaviour fixes checked against retail, a macOS port |
+| [@averycpawelek](https://github.com/averycpawelek) | 16 | Havok, unit code |
+| [@BrassMonkey71](https://github.com/BrassMonkey71) | 16 | unit, biped and AI code |
+| [@ultragi-st](https://github.com/ultragi-st) | 16 | matches and big score cuts across the game |
+| [Scarlet-Noble](https://github.com/Scarlet-Noble) | 15 | the whole-game build's classes and globals, tools |
+| [DigitalEpidemic](https://github.com/DigitalEpidemic) | 7 | matches, macOS support, faster checks |
+| [@RWayne93](https://github.com/RWayne93) | 3 | online messages, the creature death timer |
+| [@kierzo89](https://github.com/kierzo89) | 2 | differential tests |
+| [@mjshfrvstj-sys](https://github.com/mjshfrvstj-sys) | 2 | continuous integration, disc-image tests |
+| [@mrv777](https://github.com/mrv777) | 1 | game-object analysis |
+
+**The last hard functions.** In the middle of December 117 of the game's
+functions were still open, the ones that had resisted everybody. Of the 68
+matched since then, [@andrewnakas](https://github.com/andrewnakas) matched 38,
+more than everyone else and all the project's automated lanes together. Their
+entry is the first one below.
+
+- [@andrewnakas](https://github.com/andrewnakas): about 270 matches, more than
+  90 of them in Havok, among them many of the hardest functions in the game.
+  - **The last hard functions.** Most were written again from the retail
+    listing instead of patching the old near miss: 0x22cf0 (417 differences
+    before), 0x1fe620 (373), 0x262ba0 (338), 0x127400 (336), 0x1f5c0 (296),
+    0x17dd80 (296), 0x2922b0 (219), 0x294380 (164) and 0x19c7e0 (65); then
+    nineteen in one landing on 2026-12-22, among them 0x74aa0 (633), 0x1eb8a0
+    (567), 0xcd7b0 (476), 0x298370 (442), 0xda110 (420), 0xe01d0 (408),
+    0x71730 (317) and 0x18ae80 (302). Earlier ones include 0x10cf80, 0x2234e0,
+    0x10c880, 0x508d0, 0x195ed0, 0x1ea5b0, 0x4c690, 0xca0b0, 0x21a100 and
+    0x1e34e0.
+  - **Matches that stay.** 0x22850 and 0x2d140 used to come and go with
+    unrelated changes elsewhere in the program; both now match wherever they
+    are placed.
+  - **How the compiler decides.** Measured rules of its operand order,
+    register ties and stack frame slots (`docs/C2_ORDER_RULES.md`), and the
+    finding that retail was built with a lower inlining limit than ours
+    (#2255), which explains many workarounds in the source.
+  - **Tools and guides.** New permuter mutations and `permute.py --batch`,
+    `tools/retail_inlines.py`, `tools/steer_lint.py`, and a guide to matching
+    near misses with an agent and parallel lanes
+    (`docs/MATCHING_WITH_LANES.md`).
+  - **Everything around it.** The inventory fixes that took library data
+    tables and section tails out of the function list; dozens of fixes checked
+    against retail in the render state, sound, AI and camera code; disabled
+    drafts brought to compile and behave as retail (0x2b5d0, 0x1fbac0); big
+    score cuts such as 0x404b0 (103 to 2) and 0x1f6090; the first body of
+    0x195a40; and notes that save the next person the same trials.
+- [@Banshee64](https://github.com/Banshee64), the first contributor, whose
+  code is in more than 600 of the functions that match today: input,
   team allegiances, Bink playback, looping sounds, damage, projectiles, unit
   actions, vehicles, path search, cloth, recorded animations and devices, and
   then the match-tuning of all of it.
-- [@coldspear](https://github.com/coldspear): matches across the game, among
-  them object damage and its owner, online tasks and the upload connection,
-  and big score cuts in dozens of near misses; much of the tooling (the
-  permuter's mutations, `masked.py`, the near-miss report, claim-aware
-  `ready.py`, the ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
-  readers); analysis documents for the object core, weapons, surface
-  lighting, Havok, the Xbox Live logon and more; and, for the whole-game
-  build, the UI lists' and widgets' classes brought to retail's, the object
-  and item type definitions at retail's full size, the behaviour slot
-  handlers' start-up masks, the Havok service registrations and more.
-- [@BirchWoodGod](https://github.com/BirchWoodGod): matched ranges all over
-  the game, from units and bipeds to network voice, team balancing, map paths,
-  animation channels and lights, analysis of the network channel and session
-  search code, and the published analysis credited below.
-- [@BrassMonkey71](https://github.com/BrassMonkey71): matched functions in the
-  unit and biped code, AI and elsewhere.
+- [@coldspear](https://github.com/coldspear): about 120 matches across the
+  game, and code in more than 400 functions that match today, among them
+  object damage and its owner, online tasks and the upload connection, and big
+  score cuts in dozens of near misses; much of the tooling (the permuter's
+  mutations, `masked.py`, the near-miss report, claim-aware `ready.py`, the
+  ByteMatch report (then decomp.dev) and the hardening of the disc and XBE
+  readers); analysis documents for the object core, weapons, surface lighting,
+  Havok, the Xbox Live logon and more; and, for the whole-game build, the UI
+  lists' and widgets' classes brought to retail's, the object and item type
+  definitions at retail's full size, the behaviour slot handlers' start-up
+  masks, the Havok service registrations and more.
+- [@BirchWoodGod](https://github.com/BirchWoodGod): more than 80 matches all
+  over the game, from units and bipeds to network voice, team balancing, map
+  paths, animation channels and lights, analysis of the network channel and
+  session search code, and the published analysis credited below.
+- [@BrassMonkey71](https://github.com/BrassMonkey71): more than fifteen
+  matched functions in the unit and biped code, AI and elsewhere, among them
+  0xe5670, 0xe5240, 0xd4db0, 0x1dfb90, 0x1f7c70, 0x1c8700, 0x685f0, 0x4b220
+  and 0xf1320.
 - [@mjshfrvstj-sys](https://github.com/mjshfrvstj-sys): the CI that runs the
   Python tests on every pull request, and disc-image tests.
 - [@mrv777](https://github.com/mrv777): an analysis of the capture the flag and
   assault objects.
 - [@RWayne93](https://github.com/RWayne93): online messages, a documented
   near miss, and the match of 0x119280, the creature death timer.
-- [@andrewnakas](https://github.com/andrewnakas): more than 120 matches, most
-  of them in the late stages, when only the hardest functions were left: over
-  80 in Havok, many of them long-standing near misses taken from hundreds of
-  points to a match, then a run of long-standing game near misses; new permuter
-  mutations; a guide to matching near misses with an agent and parallel lanes
-  (`docs/MATCHING_WITH_LANES.md`); the inventory fixes that took WMADEC's data
-  tables and the DSOUND, XNET and D3D section tails out of the function list;
-  and dozens of fixes checked against retail in the render state, sound, AI
-  and camera code, including disabled drafts brought to compile and behave as
-  retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
-  (#2015), and the draft 0x1fbac0, which now builds in every configuration
-  with retail's signature (#2022), and of 0x10c880, the tag instances read
-  through one global at both lookups (#2028); and measured rules of the
-  compiler's operand order, register ties and stack frame slots, with the
-  open functions each one compiler decision from a match
-  (`docs/C2_ORDER_RULES.md`, #2075); and the matches of 0x508d0, the liquid
-  arc draw (#2124, after notes on its inline decisions in #2122), 0x195ed0,
-  which records through the results object (#2126), and 0x1ea5b0 (#2128);
-  and notes recording the trials on 0xe24f0 (#2135), 0x260670 and 0x21fa80
-  (#2140).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
   serialization, motion steps, and the library's file streams and string
-  helpers.
+  helpers. Then session, sign-in, sound, particle and decal functions in the
+  game, up to 0x252554 (#2209), and class tables of the whole-game build
+  brought to retail's (#1758, #1785, #1790, #1792, #1794, #1844, #1966).
 - [@ccgman123](https://github.com/ccgman123): matches in the game and Havok
-  (0x9d1c0, 0x1f3230, 0xd6790, 0xf0f90, 0x29f400, 0x26f060, 0x755d0,
-  0x1de6d0, 0x2de0a0, 0x61ef0, 0x869a0, 0x1733e0 and more); score cuts and
-  careful notes on what still differs in dozens of near misses; better, faster
-  and more reliable permuter searches; tools that sweep a file's build flags and probe
+  (0x9d1c0, 0x1f3230, 0xd6790, 0xf0f90, 0x29f400, 0x26f060, 0x755d0, 0x1de6d0,
+  0x2de0a0, 0x61ef0, 0x869a0, 0x1733e0 and more); score cuts and careful notes
+  on what still differs in dozens of near misses; better, faster and more
+  reliable permuter searches; tools that sweep a file's build flags and probe
   a function's frame; and the tools that keep disabled drafts out of the ready
   and open-work lists.
 - [@marioag0412](https://github.com/marioag0412): matches across the game,
   starting with 0x1e3480 (an object's actor index) and taking in the global
   preferences, network voice, online tasks and AI code, big score cuts in
-  render and tag-function code, and notes on what still differs in a dozen
-  near misses.
+  render and tag-function code, notes on what still differs in a dozen near
+  misses, and two reports the project acted on: the licence change of a
+  project referenced here (#821) and the render-state section tails (#683).
 - [@averycpawelek](https://github.com/averycpawelek): matches in the unit
   code and nearby (0xc7100, 0xe5840, 0xe2d80 and more) and near misses
   brought closer, then much of Havok (about 150 matches there): its
@@ -443,7 +488,9 @@ Thank you to everyone who has contributed to this project so far:
   collectors of swapped tree queries, projectile material effects, stuck
   projectiles, dead units' players, recent damage fading and attached light
   volumes; and retail names for the script enum tables, the Live error strings
-  and the current map global.
+  and the current map global. Also a native macOS port for Apple Silicon in
+  their own fork (#792), whose automatic playtests finished all thirteen
+  campaign levels in November and led back to fixes here.
 - [@NiceLikeTryce](https://github.com/NiceLikeTryce): much of the whole-game
   build: the complete 911-entry script function table, which alone made 894
   functions reachable; dozens of retail data, callback, handler and class
@@ -451,7 +498,7 @@ Thank you to everyone who has contributed to this project so far:
   bitmap rendering pass (0x2548f0), retail behaviour restored in the
   rendering, sound and session code, big score cuts in 0x508d0, and tests for
   the tools.
-- [@ultragi-st](https://github.com/ultragi-st): matches across the game
+- [@ultragi-st](https://github.com/ultragi-st): eleven matches across the game
   (0xa9f70, 0x274e70, 0x2e540, 0x1eb00, 0x40890, 0x2902b0, 0xd9110, 0x127010,
   0x8d9f0 and 0x289e0) and big score cuts in near misses such as 0x1fc7e0,
   0x1ec690 and 0x2284c0.
@@ -470,15 +517,33 @@ Thank you to everyone who has contributed to this project so far:
   0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
   globals they use sit where retail's do; and tools that list where a shared
   object's address fields disagree with retail, keeping same-named symbols
-  apart (`tools/address_fields.py`, #2114 and #2115).
+  apart (`tools/address_fields.py`, #2114 and #2115). More recently, the
+  order in which 0x1d5120 sets up a call, as retail has it (#2221), and notes
+  on the spellings tried in 0x22c0d0 (#2220).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
   0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
   (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
   as retail's out-of-line calls to it show), macOS
   support (through Wine) in both Xbox SDK build launchers (#1979), notes
   recording the trials on 0x8c5f0 (#1998), 0xb7430 built as retail with its
-  file's `/Ob1` flag and entry order (#2109), and `check.py --compare-reports`,
-  which compares two saved full-check reports by retail address (#2145).
+  file's `/Ob1` flag and entry order (#2109), `check.py --compare-reports`,
+  which compares two saved full-check reports by retail address (#2145), and
+  safe parallel compilation in `check.py`, which makes every full check faster
+  (#2199).
+
+People who took part without a merged pull request of their own:
+
+- [sudodan](https://github.com/sudodan): got the game to start and play on an
+  iPhone 16 Pro Max, and shared a video of it (#792).
+- [Urshak84](https://github.com/Urshak84): pointed out a mistake in this
+  README's wording (#1144), fixed in #1145.
+- [Fortune090](https://github.com/Fortune090): took on a range of Havok
+  functions (#1115).
+- [applesauceman](https://github.com/applesauceman): offered an early pull
+  request (#49).
+
+If you took part and are not named here, or your entry leaves something out,
+open an issue and it will be put right.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

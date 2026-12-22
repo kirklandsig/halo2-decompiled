@@ -16,8 +16,8 @@ struct s_fixed_memory_entry
 /* places an allocation at the offset (rounded up to 16 bytes for an
    alignment above 1) when it ends within the limit, and fills its entry */
 // @retail 0x22c330
-void *c_havok_fixed_memory::function_22c330(long alignment, long limit,
-	long size, long offset, s_fixed_memory_entry *entry)
+inline void *c_havok_fixed_memory::function_22c330(long alignment, long limit,
+	long size, s_fixed_memory_entry *entry, long offset)
 {
 	void *result = NULL;
 	if (limit >= offset)
@@ -160,154 +160,62 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 }
 
 
-// score 125 (was 133, fast build on r848): the entry table addressed through one slot pointer gains only 3 (130);
-// with used declared after offset and case 0 dropped it scores 118 but is 8 bytes short (retail
-// keeps case 0, so the dropped case is wrong). Retail keeps m_size in edi and the result in its
-// stack slot.
-// b15C (11-17) walk against retail, fast build on r848: statements, branch senses, offsets and the 0x22c330 call match
-// retail. Case 0 is dropped (the earlier 8-bytes-short variant was another form): retail's switch indexes its byte
-// table with alignment from base 0x22c267 (movzx at 0x22c206), 16 entries for cases 1..16, and ours was 425 bytes with
-// case 0, 424 without (133 -> 132); `offset` declared before `used` gives retail's xor esi/ebp order at 0x22c0db (->
-// 125). Left: retail's tail (0x22c1eb..0x22c24e) is function_22c330 inlined, with `entry` read back on the failing path
-// (0x22c228, 0x22c22c) while the loop keeps the call at 0x22c14e. Without the noinline both sites inline (488 bytes,
-// 235); the tail calling it gives 215 (355 bytes), a written-out copy filling `entry` 182 (388), the hybrid 128 (416).
-// Also differing: result is carried in eax here but retail stores it to [esp+0x10] right after the call (0x22c155);
-// m_size sits in edi from 0x22c101. Tried, no gain: `long *field` at m_buffer + m_size - (i * 8 + 4) (retail's -4 base,
-// 0x22c12c) with a `from[-1] = from[0]` shift (m_size - j * 8 then + m_buffer, 0x22c1a0) 122; do-while, guarded for,
-// `i` outside, local copies of m_size/m_count, a found-local, all 24 declaration orders (125 best).
-// F542: at +0x32 the table limit still goes in edi rather than ecx. A separate append result 138, same
-// with a fixed destination 122, completing the gap record for append 143 (table or byte offset). Looking
-// up the offset and size separately by byte displacement gives retail's cursor on size with offset at -4
-// (124), also using displacements for the move and insertion 122, adding the completed record 140.
-// Publishing the fields separately 150, with the byte scan 147, testing the return value directly 118
-// (416 B). Separate append record with field stores 141, whole store 124 (436 B, restores the edx/ebp
-// reloads on failure). Complete the record only after the result test 120, store offset and size directly
-// 119 at 424 B. NOT kept: gain under 8 or wrong length. A shared byte limit or slot address gives 120
-// with two lookups per move, 118 with the source only, 126 with separate records, 121 with direct stores.
-// On separate records: gap record in the call block 124, common result test 184, publishing the gap
-// result after insertion 180, breaking before insertion 167. Returning the accepted append pointer only on
-// success restores the immediate spill and single return, but swaps the result and index slots (+0x15)
-// and drops the failure loads (before insertion 134, after 138). Returning it after the append test 149,
-// direct result on both branches 125, rejecting a full table first 143.
-// A shared insertion helper 228-259 out of line, 175-212 inlined (the immediate result spill to [esp+10h]
-// returns but the move loop survives on append). Moving from the old count 204, field stores 210,
-// postincrement 204, shift before increment 218, only the gap insertion in the helper 124 or 125.
-// NOT kept: one-caller helper and length. The scan and append still need the same result slot.
-// Separate table byte count or last occupied end 125. Availability query 147 (edi for the size
-// but frame 0x10), indexed slots 146, whole records or memcpy 143. Both sites calling 0x22c330
-// 213 at 355 B. Table extent plus independent field lookups 118 at 424 B with either empty case.
-// NOT kept: one-caller helper and gain under 8. A separate final entry 133, shared 148, publishing
-// before the store 133, after with a boundary query 128. A local capacity flag 132, with the
-// append pointer committed before the store 135. This gets the immediate spill at +0x10 and
-// matches through +0x44 but adds setl and test. Comparing the named boundary without the flag
-// 136 by assignment or subtraction, refreshing it 118, named request end 137, early
-// rejection 151, separate tail 139, publishing last 130. Naming the allocation
-// before the slot index 133, direct comparison 122, renaming the index alone 133.
-// M3 lane 15 r227 (reduced-image screens with 0x22c330, 0x22c0a0 and 0x22c390, MATCH each run; control 125 at 424 B).
-// Lead: retail's tail is 0x22c330 expanded while the loop keeps the call, the link-time inliner's site-frequency
-// limit. The tail calling 0x22c330 with its noinline declaration kept 214 (355 B); with the declaration dropped both
-// sites expand 235 (488 B), main's written-out tail then 222 (476 B); dropping it, the tail calling 0x22c330 and a
-// folding `if (0 < m_count)` guard around the loop (`long i = 0;` ahead of it) keeps the loop call out of line and
-// expands the tail: 112 at 424 B (aligned rows 43). On that, the record declared in the loop call's block and in the
-// tail's block 124 at 424 B (aligned rows 36): the tail is then retail's instruction for instruction, the record's
-// fields in EBP/EDX on success and read back from its cells on failure (only the tail's own block-local needed, 124).
-// Left there: the loop's strength-reduced record pointer (retail's points at the size field, -4; ours at the offset
-// field, -8; a size-field pointer spelling, per-use indexing and `&entries[-1 - i]` all give ours, 124), the size
-// argument reloaded at the loop top in retail (ours loads it once above the guard's branch), and the insertion index
-// in EAX (ours EDI). A forced-ranking search on that form (40 decisions) found no match, best 99 (the result in ECX).
-// On the 112 form: the tail's copy field by field 136 (436 B); the loop record as `&items[-i - 1]` 172 (448 B); both
-// 196. On the 124 form: the found record stored through the loop's record address 126; the offset update as
-// `size + limit` 124; the guard as a braced `if (m_count > 0)` with the index declared in the `for` 133; the guard
-// around a do-while 137 (428 B); `long i;` with the `for` initialising it 124. The guard and the moved declaration are
-// match-only, so the body stays as it was; held as a lead.
-// Round of 12-20, guard/accessor spellings of the +0x32 table limit, fast build, control 125 at 424 B (none gained):
-// `used < m_size - m_count * 8 - 8` 125 (same code); limit hoisted to a named local before the guard 135;
-// `used + m_count * 8 + 8 < m_size` 154 (408 B); `m_size - used > m_count * 8 + 8` 147; `used + m_count * 8 < m_size - 8` 142;
-// limit as a pointer compare against `table - m_count - 1` 140; `used` read through `table[-m_count]` 139; the last
-// record found through a named `start = m_size - m_count * 8` 137; an added `&& m_size > 0` 142 (436 B).
-// F651: both placements through function_22c330 with ordinary inlining and byte-indexed records.
-// Check capacity and scan together on the populated path 169, reserve the boundary once 151,
-// one-based slots 188. Stop on a result 154, select before shifting by result or exhaustion
-// 209/233, populated path with selection or result stop 181/174. With the extra scan guard,
-// independent byte lookups give the size cursor and immediate spill but load size at +0x49
-// instead of +0x64. Byte moves 133, indexed moves 131, one-based slots 125, late shift 236.
-// Displaced last end, separate move slots or slot counts 157 each, retained boundary 167,
-// retained position 185, shared record 141. Original last end with separate move slots 133
-// or a shared output record 123 at 424 bytes. NOT kept: extra guard and gain under 8.
-// AC793: Both placements through function_22c330 with ordinary inlining. Reverse indexing at
-// every use or sized displacements 234 each, testing the proposal after the gap check 216,
-// early full exit 231, exhaustion by position 224. Tail as the last candidate 179 (loop call,
-// expanded tail). Stopped cursor 135, source-based while walk 159 (both expand the loop and
-// call in the tail). Common insertion 157, common publication 211, capacity bool 233.
-// Sharing occupancy across both tests 157 with either scan, separate room tests 175. With
-// the extra count guard and a single source per shift 126, typed table extent 125, previous
-// position 138, requested end 126, block index 135, return from gap 159. The 126 has the -4
-// cursor, immediate spill, EAX insertion index and failure reloads. Still ECX for the buffer
-// size and a request load before the empty branch. Count after shift 123 at 424 bytes.
-// NOT kept: extra guard, count order and gain under 8. All twelve peers stayed matched.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
-    void *result = NULL;
-    long offset = 0;
-    long used = 0;
-    s_fixed_memory_entry entry;
-    if (m_count > 0)
-    {
-        s_fixed_memory_entry *last = (s_fixed_memory_entry *)((byte *)m_buffer + m_size - m_count * 8);
-        used = last->offset + last->size;
-    }
-    if (used < m_size - (m_count * 8 + 8))
-    {
-        long i;
-        for (i = 0; i < m_count; ++i)
-        {
-            s_fixed_memory_entry *current = (s_fixed_memory_entry *)((byte *)m_buffer + m_size - (i * 8 + 8));
-            long limit = current->offset;
-            if (limit >= size + offset)
-            {
-                result = function_22c330(alignment, limit, size, offset, &entry);
-                if (result)
-                {
-                    m_count++;
-                    for (long j = m_count - 1; j > i; --j)
-                    {
-                        s_fixed_memory_entry *items = (s_fixed_memory_entry *)((byte *)m_buffer + m_size);
-                        items[-j - 1] = items[-j];
-                    }
-                    s_fixed_memory_entry *items = (s_fixed_memory_entry *)((byte *)m_buffer + m_size);
-                    items[-i - 1] = entry;
-                    break;
-                }
-            }
-            offset = limit + current->size;
-        }
-        if (!result)
-        {
-            long limit = m_size - (m_count * 8 + 8);
-            if (limit >= offset)
-            {
-                switch (alignment)
-                {
-                case 1: break;
-                case 2: offset = (offset + 15) & ~15; break;
-                case 4: offset = (offset + 15) & ~15; break;
-                case 8: offset = (offset + 15) & ~15; break;
-                case 16: offset = (offset + 15) & ~15; break;
-                default: __assume(0);
-                }
-                if (limit >= size + offset) result = (byte *)m_buffer + offset;
-            }
-            if (result)
-            {
-                m_count++;
-                s_fixed_memory_entry *items = (s_fixed_memory_entry *)((byte *)m_buffer + m_size);
-                items[-m_count].offset = offset;
-                items[-m_count].size = size;
-            }
-        }
-    }
-    return result;
+	void *result = NULL;
+	long offset = 0;
+	long used = 0;
+
+	if (m_count > 0)
+	{
+		s_fixed_memory_entry *last = &((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-m_count];
+
+		used = last->offset + last->size;
+	}
+
+	long limit = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
+
+	if (used < limit)
+	{
+		for (long i = 0; i < m_count; i++)
+		{
+			long gap_end = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].offset;
+
+			if (gap_end >= size + offset)
+			{
+				s_fixed_memory_entry entry;
+				s_fixed_memory_entry *placed = &entry;
+
+				result = function_22c330(alignment, gap_end, size, placed, offset);
+				if (result)
+				{
+					m_count++;
+					for (long j = m_count - 1; j > i; j--)
+					{
+						((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - j] = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-j];
+					}
+					((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i] = *placed;
+					break;
+				}
+			}
+			offset = gap_end + ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].size;
+		}
+
+		if (!result)
+		{
+			s_fixed_memory_entry entry;
+
+			result = function_22c330(alignment, m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry),
+				size, &entry, offset);
+			if (result)
+			{
+				m_count++;
+				((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-m_count] = entry;
+			}
+		}
+	}
+	return result;
 }
 
 
