@@ -8728,8 +8728,7 @@ bool function_1eff0()
 
 
 
-#include "font_render_cache.h"
-extern s_record_pool *g_54d574;
+#include "font_cache_characters.h"
 
 // @retail 0x1f2b0
 void function_1f2b0()
@@ -8740,46 +8739,22 @@ void function_1f2b0()
             if ((dword)g_4b62b0[i].character_index != 0xffffffffu)
             {
                 long index = i;
-                if (index != NONE)
-                {
-                    long character = g_4b62b0[index].character_index;
-                    if (character != NONE)
-                        *(long *)(g_54d574->data + (character & 0xffff) * 0x38 + 0x34) = NONE;
-                    g_4b62b0[index].character_index = NONE;
-                }
+                font_render_entry_clear(index);
             }
             if ((dword)g_4b62b0[i + 1].character_index != 0xffffffffu)
             {
                 long index = i + 1;
-                if (index != NONE)
-                {
-                    long character = g_4b62b0[index].character_index;
-                    if (character != NONE)
-                        *(long *)(g_54d574->data + (character & 0xffff) * 0x38 + 0x34) = NONE;
-                    g_4b62b0[index].character_index = NONE;
-                }
+                font_render_entry_clear(index);
             }
             if ((dword)g_4b62b0[i + 2].character_index != 0xffffffffu)
             {
                 long index = i + 2;
-                if (index != NONE)
-                {
-                    long character = g_4b62b0[index].character_index;
-                    if (character != NONE)
-                        *(long *)(g_54d574->data + (character & 0xffff) * 0x38 + 0x34) = NONE;
-                    g_4b62b0[index].character_index = NONE;
-                }
+                font_render_entry_clear(index);
             }
             if ((dword)g_4b62b0[i + 3].character_index != 0xffffffffu)
             {
                 long index = i + 3;
-                if (index != NONE)
-                {
-                    long character = g_4b62b0[index].character_index;
-                    if (character != NONE)
-                        *(long *)(g_54d574->data + (character & 0xffff) * 0x38 + 0x34) = NONE;
-                    g_4b62b0[index].character_index = NONE;
-                }
+                font_render_entry_clear(index);
             }
         }
 }
@@ -8844,288 +8819,25 @@ void function_40e90(long mode)
 
 
 
-struct s_glyph_header_1f5c0
-{
-    word value00, pixels_size;
-    short width, height;
-    byte unknown08[8];
-};
 // The two words share the full-width cursor read used before masking the ring index.
 
 
 bool font_cache_character_copy_pixels(long character, void *pixels);
 
-PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
-{
-    long first = g_4b62a2;
-    *removed = true;
-    if (first != NONE)
-    {
-        long character = g_4b62b0[first].character_index;
-        if (character != NONE)
-            *(long *)(g_54d574->data + (character & 0xffff) * 0x38 + 0x34) = NONE;
-        g_4b62b0[first].character_index = NONE;
-    }
-    g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
-}
-// score 296 (was 328): 1108/1133 bytes. The 0x2020 probe and pixels at +0x30 agree.
-// At +0xa we save EBX before loading the pool into EDI. Retail loads EAX first.
-// Index and sentinel use ESI/EBX for EBX/EBP. The third removal remains a call.
-// The right clamp branches, and the fill adds the buffer after the row offset.
-// MiniMax I (11-11): the scaled character offset used for the pointer and the later slot store added
-// the dword home (1092 -> 1108 bytes). Plain header 365. Rechecks found the two word slots missing
-// and the parameter and pool registers unchanged. Retail stores the flag at +0xf before pushing EDI,
-// then accesses it at +0x13. The probe labels __chkstk and __alloca_probe denote the same helper.
-// Lead (my stand-in image, not kept: match-only until the function matches): with glyph_remove_first_1f5c0
-// __forceinline (retail expands all three removal sites; the third was a call) and the glyph header not volatile,
-// 0x1f5c0 scores 270 (was 328; aligned rows 235 -> 117) at retail's 1133 bytes: with no call before the pixel copy
-// the font pool stays in eax as retail's does. Either change alone is worse (the plain header alone 365 in a full build,
-// the inline alone 348 in a reduced build). Left after both: the parameter in ebp with the -1 sentinel in edi (retail ebx/ebp), the clipped fill's
-// first x kept as a dword spill where retail stores a word at [esp+0x1e], and setne for the wait argument.
-// MiniMax A (11-04): the character pointer computed before the empty-slot test 374 (worse), reverted; no lower score.
-// Round 2 of #1066: a forced-inline removal helper (all three sites expanded, retail's 1133 bytes), the volatile
-// header as a plain local, one read of the pool and guarded do-while loops gave 279 on the fast image but 342 in the full
-// build, so none of it is kept.
-// b4F walk (11-06, against retail 0x1f5c0-0x1fa2a, block by block): no logic difference found. Every offset, test
-// direction, loop bound, field width and callee argument matches (pool +0x44, slot +0x34 / state +0x10 == 4 / header
-// +0x1c, the three removal sites, the 0x1ff ring, the clipped fill, the row copy, the prediction inline, the tail).
-// The header lookup is the body of font_cache_character_get_header (unknown_1406b0.cpp, static inline over
-// s_font_character): retail's null header is dereferenced when the state is not 4, as ours is. Using the helper needs
-// its type moved to a header, outside this edit. Retail keeps the pointer stack-homed, stored at 0x1f61c and reloaded from [esp+0x14] at
-// every use (0x1f797, 0x1f8bb, 0x1f8d2, 0x1f946, 0x1f98a, 0x1f9a0, 0x1f9fe); a plain local gives 379. Fast-check, nothing changed: 342. Tried and dropped: __forceinline removal
-// helper 348 (1172 bytes); `pool = g_54d574` local 342; the wait argument as `removed` or `(long)removed` 341;
-// `long wait = 0; if (removed) wait = 1;` 321 (retail has that xor/test/je/mov shape, but it is a value set before
-// its test, so not kept); the clamps as `short end = bitmap - 1; if (right <= end) end = right;` 328 (not kept:
-// retail dec's in 32 bits and cmov's in 16, ours still dec's in 16). Differences left are all register choice:
-// retail loads g_54d574 before the first test and keeps it in eax, spills ebx/ebp across the call, stores the first
-// fill x as a word at [esp+0x1e], and inlines the third removal site where ours calls the helper out of line.
-// For loops on either or both removal scans, breaks at retained rows, one row for both bounds or a
-// positive placement test 328. Both scans in either form, the row local or positive test with plain header 365.
-// The 0x1f070 clip ternaries 328, four signed edge tests 338, short_rectangle2d alone 327 (gain 1).
-// NOT kept: combined changes. __forceinline on the removals, plain header and conditional wait 289. With
-// short_rectangle2d 290 (retail's 0x2020 frame and first x at +0x1e), also a short next slot 290.
-// Header before offset and chained resets 288. Reset x before advancing y, dimensions first in the
-// overlap and far edges 20 at 1133 bytes. A named row start for both ends 19, bitmap limits directly in
-// the upper clamps 2. Only 0x1f910 and 0x1f913 differ: retail adds twice the first x to the buffer then
-// the row offset, ours to the row offset then the buffer. Held as a patch. A 75-try permuter run
-// reached 2, including with both upper sums written at use. Row pointer 281, byte counter 285,
-// column relative to the left edge 35.
-// From the 2-difference patch: first-pixel cursor 331, column cursor 309 (the desired column
-// sum goes to EAX then a second LEA), width countdown 293, relative subscript 304, pointer end 335.
-// Relative rows 133, both axes relative 308, column base before rows 313, first row offset 308.
-// Short row alone 328, short column alone 332. Running byte offset 283 with indexed words, typed
-// columns, byte subscripts or a pretested row walk, counting down rows 11. Stepping a row pointer
-// 24 hoists the buffer load. Promoting both X bounds before the rows 310, inside 2.
-// NOT kept: order and combined changes. Either while loop, shared counters, pitch or destination
-// declared earlier, typing the lock result after the test, int indices, separate column and row
-// offsets, and a typed row in the inner loop all leave 2. Pixel, row and fill helpers also 2.
-// Shift or double X, add the buffer last or index the byte column by pitch times Y 2.
-// From the 2-difference form, either or both indices before the lock, a shared stride or a
-// fill-only stride 2. Inclusive last column 295, last row 108, step y at the multiply 287,
-// index from the first column of the buffer 331. Both passes with typed columns 2, row
-// subscripts 304, row starts 310. Both coordinates at the copy store 336, copy cursor 341,
-// entry pointer across clipping and copy 294. A span helper with a byte displacement, pitch
-// product or clip pointer 2, typed row 310, column cursor 309, first column and width 35,
-// first pixel and count 293. NOT kept: one-caller helpers and combined changes.
-// From the same patch, a fixed first column with absolute X 334, row-local width 308,
-// pointer end at the top of each column 300, first pixel with indexed width 293,
-// promoted row limits with a relative column 282. A running column byte offset 2,
-// full displacement 331, column pointer 309. Scoped lock, untyped buffer, shared or
-// unsigned row offsets, byte columns in both passes 2. Advancing the copy base 328.
-// Named bitmap dimensions or promoted origin 2, bitmap through prediction 86, slot
-// value copy 313. Cursor initialized from X 309, from the row plus X 97 (address
-// before the test), fixed column base 332, opposite count 309. NOT kept: combined changes.
-// Signed column distance from the lock 322, from the clip origin 314, full width
-// with left added at the store 315, byte distance 353. Distance along the row in
-// words or bytes 172/313, first column plus distance 314, column then pitch 2.
-// D3DLOCKED_RECT with byte offsets, typed columns or row subscripts 26 (0x2024
-// frame and the same two address differences). NOT kept: combined changes.
-// From 2, top row plus relative pitch 304, split vertical offsets 165/308, test
-// distance to bottom 19, advance clip.top 328. Moving word or byte origin with
-// fixed left column 2, moving row 302, pitch offset cursor 2, reverse count 4.
-// Signed guard and unsigned span from first column 93 (sum in EAX, extra JE),
-// from first pixel 94. Guard then end by equality 2, with relative column 308
-// or relative row subscript 97. Left edge inside the store with word or byte
-// distance 2. NOT kept: combined changes. Still adds the buffer last at 0x1f913.
-// A signed distance test on X 315, with a cursor 337, typed row 312. Span
-// countdown from a fixed column 308, relative index plus left in the test
-// 334/357. Word lock at entry, on success or after clipping, pitched rows or
-// moving origin 2. Signed span then index to equality 45 (lock first, two LEAs,
-// width hoisted), last index 121, end pointer 312. Compare edges first then
-// index words or bytes to equality 93 (extra JE), absolute subscript 317.
-// Pitched index or signed count-up 94, advancing address 162. NOT kept: combined
-// changes and order. At 2, ECX is still added last instead of being the LEA base.
-// With both signed extents before the rows as at 0x13d80, relative indices
-// 328, absolute X 310, absolute Y 329, both signed distance tests 336,
-// typed row 307. Top plus relative Y in the test 130, both axes 313.
-// Advancing Y in the pitch product with a word lock 287, also advancing
-// X or the origin at the store 287, with a column cursor 332 or signed
-// span 290. Postincrement in the row test 304, both tests 334. NOT kept:
-// combined changes. The matched copy at 0x13d80 also adds the buffer last.
-// On the 2 form, checked glyph cells and bitmap fields with a byte offset
-// 2, a pool index 340 or one cell pointer 324. Typed 256-word scanlines
-// with columns first, rows first or a byte subscript 2. Consume clip.left
-// or both near edges 333/326, bottom or promoted bottom 303/283. Shared
-// point lookup with a point cursor, per pixel or per row 299/290/321.
-// NOT kept: combined changes. The row displacement still enters the LEA first.
-// F560 (328). On the checked cell the clear still adds the buffer last at 0x1f913.
-// Word lock and reverse count with a column or pitched cursor 309/302, X test with
-// the first pixel from the edge or the running X 331/97. Shared word column pointer
-// or pixel reference with byte offset or pitch and Y 2 each. Word span with bounds
-// or promoted edges 2/2, both passes together with or without clipping 2/2.
-// Rectangle returned or filled by output pointer 187/2, clip by axis 266. Expand
-// all edges before field-order or paired clamps 292/290. NOT kept: combined changes
-// and one-caller helpers.
-// F561 (328). The checked cell still adds the lock last at +0x352. Backward fill
-// 317, byte endpoints from zero or the row 313/346. Short relative X with short
-// or promoted span 332/311, short absolute X from the first word 165. Signed
-// coordinates from right by column or end pointer 118/118, bottom 133, both 286.
-// Relative to the glyph in X, Y or both 318/321/320. NOT kept: combined changes.
-// M3 lane 2 r231 (213 on this set, was 328; full build 1133/1133 bytes, first difference +0xf). Not kept: the removal helper
-// __forceinline (a steering form; with the plain inline helper the rest of this set measures 362), the header as a plain local, the four clip edges in a
-// short_rectangle2d (retail stores the left edge as a word at +0x1e inside one 8-byte block and reuses +0x1c for
-// the row counter) and the bitmap limits read through the typed bitmap inside the clamps. Measured on that set:
-// four shorts 262, named limits 222, a named row start for both ends 213 (same, left out), the ring compare as a
-// short 251 (worse here), that with a word buffer or the lead's fill text 251.
-// Lead at 2 (1133 bytes, also 2 in the full build; held as a patch): the kept set plus the header declared before
-// the offset, `x = 1` before `y += h` in the wrap block, the ring compare as a short and
-// `long wait = 0; if (removed) wait = 1;`. Without each piece: header order 4, wrap order 287 (1149 bytes: the
-// constant 1 is then made after the add and again on the skip path, where retail makes it once before the
-// branch), short compare 27 (a short local or a cast give the same code), wait by if 251, plain inline helper 358
-// (1071 bytes), volatile header 366 (1188 bytes), four shorts 54, named limits 19, no row start 3. Chained reset,
-// either sum order, word or byte buffer and three fill spellings change nothing (2 each). NOT kept: statement and
-// declaration order, and the wait value set by a test.
-// The last two bytes (+0x352: retail `lea edi,[ecx+ebx*2]; add edi,edx`, ours `lea edi,[edx+ebx*2]; add edi,ecx`)
-// are the operand sort of the fill address. Twice x, the row offset's induction temporary and the buffer sort in
-// falling rank, and the temporary (numbered late, after some 1700 other values) outranks the buffer (an early
-// local), so it becomes the LEA base. That rank wraps every 2048 numbers: with 160 or 310 unused
-// initialised locals at the top (diagnostic, not kept) the temporary wraps below the buffer and the function
-// MATCHES in the reduced build. So retail's body numbers some 300 or more further values before the fill (modulo
-// 2048) than ours does; nothing in the fill's own text can move it. A file-local inline entry accessor at all 14
-// table uses leaves both ranks as they are; unused locals in another function of this file or unused externs do
-// not move them either. A row offset kept in a named local that is first referenced before the buffer also puts
-// the buffer in the LEA base, but then the product is made before the row guard (283 declared late or early, 111
-// with its own guard).
-// Also on the lead: the buffer through a reference, through a pointer to the pointer, a fill helper taking it by
-// reference or by address, the buffer as an integer, 32 unused locals 2 each; y, or x and y, first referenced early
-// 5; the offset assigned inside the row loop, or the character offset reused for it, 2; a do-while with its own
-// guard 308 (1171 bytes); row pointer local 310 (1171 bytes); x and y declared at the top 2. Two ranking searches
-// over the lead (30 single decisions) found no match. On the kept set, the wait argument as the flag itself or
-// cast to long 307 (1119 bytes), as `removed != false` 213 (same code).
-// M3 lane 8 r320 (reduced-image diff; the second number is the number the compiler gives the row-offset value in the
-// fill address, which the lead's last two bytes need in 2048..2059). Earlier lead 2 / 1738; whole MAX expressions for
-// left and top 2 / 1738, whole MIN for right and bottom 2 / 1734, all four 2 / 1798. On that: character accessor in the
-// removal and first test 2 / 1798, also at the slot store 340 / 1790; set-slot helper in the removal 2 / 1798, also at
-// the slot store 340 / 1790; ring limits written at each test 333 / 1790; no row start 3 / 1794; copy without a row
-// pointer 336 / 1794; source index as a product 287 / 1794; entry pointer 2 / 1738; entry accessor 2 / 1798; pixel
-// address helper in the fill or both loops 2 / 1798; clip by set and intersect helpers 342 / 1758; clamps in the loop
-// bounds 329 / 1616. Header through a helper by character index 340 / 1930, by character pointer 4 / 1938, through the
-// accessor 340 / 1938; first test through a slot helper 2 / 1804; both helpers 6 or 4 / 1944; wait value by helper
-// 4 / 1938; next-slot and bitmap accessors 4 / 1938; max and min as inline functions 144 / 1870; fill by helper 338;
-// copy by helper 345 / 1788. Every character access through four small accessors (record, header, slot read, slot
-// write) 4 / 1936; with the slot write in the removal 4; entry pointer 4 / 1876; removal by index 4; removed flag set at
-// the three sites 4; operand order of the two size tests, partial clamps and entry pointer (16 cells) 4 each; 1 to 59
-// unused locals 4, 60 and more 2 (diagnostic: the fill address is then retail's). On the accessor form: a local for
-// the bitmap 2 / 1940; entry accessor 4 / 2000; both 2 / 2004; bitmap accessor, pixel address helpers, ring step
-// helper, source order, loop variables 4 / 1936; partial clamps 4 / 1860; only left and top 4 / 1936; wait by ?: 251;
-// source pointer 310; flag ahead of the header 340; view local 262; no row start 4 / 1930; ring ends written at the
-// test 335 and 354; header helper by ?: 293 / 1796; slot helper by ?: 4 / 1940; entry pointer in the removal 4 / 1948.
-// On both (bitmap local, accessors): row and copy pointers written another way, size accessors, typed character
-// records, row and reset helpers, ring full and empty helpers 2 / 2004; predict on the local 86; limits named 275;
-// position named 290; edges by a setter 327; entry filled by a helper 350; entry pointer for the stores 350; MIN as
-// `a > b ? b : a` 2 / 2004, every other comparison or operand order 4 or 6; right or bottom edge through its sum 4 /
-// 1934, both 2 / 1928; removal written out at the three sites through one removal helper 2 / 2004, with the entry
-// accessor at the slot uses 2 / 1880; the lock argument as a flag word 4 / 2010, four other flag spellings 251. Random
-// draws over these spellings (407 samples): none below 2, the number between 14 and 28 or 1880 and 2010, never in the
-// band. Not kept: the 2 forms rest on a one-use bitmap local and one-caller accessors; held as a patch. Body unchanged.
-// AC775. Nullable record at admission and eviction 344, both links 369, retain
-// or renew the pending record 355/382. Separate unlink 369, nullable scans 387,
-// one entry 357, indexed entries 536. Residency test, header member or whole
-// clip 310 each. Overlap, prior row or both as predicates 322/338/305. Shared
-// signed band with residency or slot result 317/314.
-// Slot query with separate wrap, growth, space check, extent tests, lock or
-// upload 4 each. Eviction result 6, dimensions 310. NOT kept: one-caller helpers,
-// order and conditional wait. Held as patches. At 4 the stores at +0x4f and
-// +0x53 trade places and the fill still adds the buffer last at +0x353.
-// Typed slot with displacement 328, indexed pool 342, ordinary header 379.
-// Typed upper limits written twice in either selection 296, all edges repeated
-// 320. Relative row against heights 327, ordinary header 347. Standard minimum,
-// both bounds or direct bounds 317/352/371. The existing minimum macro on both
-// typed bitmap limits gives 296 with each limit written once.
-// Shared far edge or padded size 4, signed end helper 21, cursor step 4,
-// height by value 333, clear bounds by slot 4. Direct header readiness with
-// shared far edge or padded size 2. Both still add the buffer last at +0x353.
-// NOT kept: order, clip grouping, conditional wait and one-caller helpers.
-// Held as patches.
-// M3 lane 15 r231. Why the third removal is a call: the caller's inline budget, not the site's frequency (without the
-// early return it is still a call, 409 at 1023 bytes). 0x1f2b0 writes the clear-by-index body out four times, so a
-// clear-by-index helper shared by both functions fits the budget: with the remove-first helper replaced by it at the
-// three sites (`removed = true;`, the clear of the first entry, the ring step) all three expand. Lead at 214 (1133
-// bytes, first difference +0xf; held as a patch, not kept: the remove-first helper's flag and ring step written at the
-// three sites are that helper's body written out). Measured: that with the volatile header 347 (1172 bytes); plain
-// header 262; with the clip edges in a short_rectangle2d 214; ternary clamps 213; the remove-first helper kept and
-// calling the shared one 365 (1066 bytes, third site a call again). With the order pieces of the lead at 2 (header
-// first, `x = 1` first, row start, short ring compare, wait by `if`) 4 (+0x310), with the ternary clamps too 2 (+0x352),
-// the same two bytes as the `__forceinline` lead. 0x1f2b0 through the shared helper: a plain 512-entry loop 228 (68
-// bytes, not unrolled); the argument written in the call 62 (the entry's two reads merge); its `long index` locals
-// kept, MATCH. Body unchanged.
-// M3 lane 1 r252 (296 on main's min-macro body). Re-measured: the removal helper __forceinline 347 (1172 bytes), with
-// the plain header 262 (1133 bytes, +0xf), the plain header alone 365. A clear-by-index helper shared with 0x1f2b0 (its
-// four written-out copies as calls, 0x1f2b0 still MATCH) with `removed = true;`, the clear and the ring step at the three
-// sites and the plain header 262 (all three sites expand, the same code as the __forceinline form); the remove-first
-// helper kept and calling that clear helper 365 (third site a call), 296 with the volatile header; the flag by reference
-// 296. The lane 2 r231 lead rebuilt on those clear-helper sites, with no __forceinline, 2 (+0x352, the same two bytes).
-// NOT kept: the site statements are the remove-first helper's body written out; held as a patch. Body unchanged.
-// M3 lane AO r19 (fast, on main's 296 body): a typed 0x38-byte character record for the render index, state and
-// header 330; the source index as a product (no running counter) 345 (1089 B); near clamps through max 296 and far
-// clamps with the limit first 296 (same code); the slot as a short 284 (1133 B, but the frame drops to 0x2018: NOT
-// kept, a width change that moves the frame away from retail's); a row pointer in the fill 314 (1133 B); the first
-// test as nested ifs 296; the copy row as a word pointer plus x 296; the next index read at each use 363 (1183 B);
-// the flag as a long passed straight to the lock 359 (1076 B). Body unchanged.
-// M3 lane 5 r342 (fast screen with 0x1f2b0, 0x226c0 and 0x141c0, all MATCH each run; control 296 at 1108 B): an empty
-// `do {} while (false);` (what a compiled-out check leaves) after the header lookup, after the slot read, ahead of the lock
-// and ahead of the tail 296 (the same code); the header lookup in a file-local inline on the character pointer, the header
-// local still volatile 342 (1092 B), plain 365 (1066 B); the removal helper without its flag parameter and `removed = true;`
-// after each of the three calls 296 (the same code, third site still a call); the helper returning the flag 296 (the same
-// code); the record index as `(word)character_index` at the first test and the offset 339 (1092 B); an entry pointer inside
-// the removal helper 296 (the same code). Body unchanged.
-// M3 lane 5 r344: MATCH at 1133 bytes, held as a patch (not kept). The body read every field through file-local
-// accessors (character record, header, slot read and write, ring entry, ring empty test, ring step, pixel address,
-// glyph and bitmap width and height), the remove-first helper __forceinline over a clear-by-index helper, `x = 1`
-// ahead of the row advance, the wait value set by a test, the clip edges in a short_rectangle2d (near edges through
-// max, far edges by a ternary on the named sum) and a typed bitmap local. Each piece was needed: the other wrap order
-// 287 (1149 B), the wait as a select 249, the ring step as a long 27, all four edges named 2, a plain inline remove
-// helper leaves the third site a call, and without the two bitmap size accessors 2 (the same two bytes at +0x352).
-// Not kept: the size accessors only move the compiler's value numbers ahead of the fill (the effect the unused locals
-// above had), and __forceinline on the remove-first helper is the steering form recorded above. Body unchanged.
-// M3 lane GA r177 (26 compiled untried fast trials across 4 batches with 0x1f2b0, 0x1f490, 0x1eff0, 0x141c0, 0x226c0,
-// 0x140960, 0x140cd0 and 0x1d5e0 all MATCH every run, 0 caveats; control 296 at 1108/1133 B, +0xa): MATCH (296 -> 0,
-// 1133/1133 B, exact) without forced-inline, fake size accessors, unused parameters or cast macros, held as a patch
-// (NOT kept: costs layout flipper 0x41640 at 0 -> 4 in the full check, though it also regains 0x185be0 2 -> 0; main's
-// body is back). The clean byte-matching form replaces the file-local remove-first helper with plain inline shared
-// multi-caller helpers (ring entry, ring clear, character record get, slot get/set and header get, shared with
-// 0x1f2b0 and 0x1f490) plus plain inline pixel-address, ring-not-empty and ring-step helpers, a multi-use typed
-// bitmap local and a short_rectangle2d clip (near edges via max, far edges via ternary on named sum). Also tried:
-// replacing the third site only with clear/step leaves 296-368; shared record/ring helpers with plain remove-first
-// still keeps site 3 a call (326-368); dropping the ring-clear helper gives 296; wait as ternary 251; ring step
-// returning long 27; removing either the slot-get or slot-set helper 2 (the +0x352 register swap). Body unchanged.
+// Draws a character into the ring of the font bitmap. The record, header and ring-entry reads go through the accessors of
+// font_cache_characters.h that 0x1f2b0, 0x1f490 and 0x140cd0 use too.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
     word pixels[4096];
-    if (character_index != NONE
-        && *(long *)(g_54d574->data + (character_index & 0xffff) * 0x38 + 0x34) != NONE)
+    if (font_cache_character_render_index_get(character_index) != NONE)
         return;
-    long character_offset = (character_index & 0xffff) * 0x38;
-    byte *character = g_54d574->data + character_offset;
-    s_glyph_header_1f5c0 *volatile header = 0;
-    if (*(long *)(character + 0x10) == 4)
-        header = (s_glyph_header_1f5c0 *)(character + 0x1c);
+    s_font_character_header *header = font_cache_character_get_header(character_index);
     bool removed = false;
     if (header->width + g_4b62a4.fields.x > 256)
     {
-        g_4b62a8 += g_4b62aa;
         g_4b62a4.fields.x = 1;
+        g_4b62a8 += g_4b62aa;
         g_4b62aa = 0;
     }
     if (header->height + g_4b62a8 > 256)
@@ -9133,54 +8845,69 @@ void __stdcall function_1f5c0(long character_index)
         g_4b62a8 = 1;
         g_4b62a4.fields.x = 1;
         g_4b62aa = 0;
-        while (g_4b62a2 != g_4b62a4.fields.next && g_4b62b0[g_4b62a2].position.y > 0)
-            glyph_remove_first_1f5c0(&removed);
+        while (g_4b62a2 != g_4b62a4.fields.next && font_render_entry_get(g_4b62a2)->position.y > 0)
+        {
+            removed = true;
+            font_render_entry_clear(g_4b62a2);
+            g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+        }
     }
     if (header->height + 1 > g_4b62aa)
     {
         long old_end = g_4b62a8 + g_4b62aa;
         long new_end = g_4b62a8 + header->height;
         while (g_4b62a2 != g_4b62a4.fields.next
-            && g_4b62b0[g_4b62a2].position.y >= old_end
-            && g_4b62b0[g_4b62a2].position.y < new_end)
-            glyph_remove_first_1f5c0(&removed);
+            && font_render_entry_get(g_4b62a2)->position.y >= old_end
+            && font_render_entry_get(g_4b62a2)->position.y < new_end)
+        {
+            removed = true;
+            font_render_entry_clear(g_4b62a2);
+            g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+        }
         g_4b62aa = header->height + 1;
     }
-    if (((g_4b62a4.pair + 1) & 0x1ff) == g_4b62a2)
-        glyph_remove_first_1f5c0(&removed);
+    if ((short)((g_4b62a4.fields.next + 1) & 0x1ff) == g_4b62a2)
+    {
+        removed = true;
+        font_render_entry_clear(g_4b62a2);
+        g_4b62a2 = (g_4b62a2 + 1) & 0x1ff;
+    }
     long slot = g_4b62a4.fields.next;
     if (character_index != NONE)
-        *(long *)(g_54d574->data + character_offset + 0x34) = slot;
-    g_4b62b0[slot].character_index = character_index;
-    g_4b62b0[slot].position.x = g_4b62a4.fields.x;
-    g_4b62b0[slot].position.y = g_4b62a8;
+        font_character_at_index(character_index)->render_index = slot;
+    font_render_entry_get(slot)->character_index = character_index;
+    font_render_entry_get(slot)->position.x = g_4b62a4.fields.x;
+    font_render_entry_get(slot)->position.y = g_4b62a8;
     font_cache_character_copy_pixels(character_index, pixels);
+    long wait = 0;
+    if (removed)
+        wait = 1;
     long pitch;
-    byte *destination = (byte *)function_1d5e0(g_4b62ac, removed ? 1 : 0, &pitch);
+    byte *destination = (byte *)function_1d5e0(g_4b62ac, wait, &pitch);
     if (destination)
     {
-        long left = (long)g_4b62b0[slot].position.x - 1;
-        short first_x = (short)(left > 0 ? left : 0);
-        long top = (long)g_4b62b0[slot].position.y - 1;
-        short first_y = (short)(top > 0 ? top : 0);
-        long right = (long)g_4b62b0[slot].position.x + header->width + 1;
-        short end_x = (short)min(right, ((s_type_7ba8e9 *)g_4b62ac)->width - 1);
-        long bottom = (long)g_4b62b0[slot].position.y + header->height + 1;
-        short end_y = (short)min(bottom, ((s_type_7ba8e9 *)g_4b62ac)->height - 1);
-        for (long y = first_y; y < end_y; y++)
-            for (long x = first_x; x < end_x; x++)
+        s_type_7ba8e9 *bitmap = (s_type_7ba8e9 *)g_4b62ac;
+        short_rectangle2d clip;
+        clip.left = (short)max(font_render_entry_get(slot)->position.x - 1, 0);
+        clip.top = (short)max(font_render_entry_get(slot)->position.y - 1, 0);
+        long right = (long)font_render_entry_get(slot)->position.x + header->width + 1;
+        clip.right = (short)(right > bitmap->width - 1 ? bitmap->width - 1 : right);
+        long bottom = (long)font_render_entry_get(slot)->position.y + header->height + 1;
+        clip.bottom = (short)(bottom > bitmap->height - 1 ? bitmap->height - 1 : bottom);
+        for (long y = clip.top; y < clip.bottom; y++)
+            for (long x = clip.left; x < clip.right; x++)
                 *(word *)(destination + y * pitch + x * 2) = 0x0fff;
         long source = 0;
         for (long y = 0; y < header->height; y++)
         {
-            word *row = (word *)(destination + (g_4b62b0[slot].position.y + y) * pitch + g_4b62b0[slot].position.x * 2);
+            word *row = (word *)(destination + (font_render_entry_get(slot)->position.y + y) * pitch + font_render_entry_get(slot)->position.x * 2);
             for (long x = 0; x < header->width; x++) row[x] = pixels[source + x];
             source += header->width;
         }
         bitmap_predict_inline((s_bitmap_predict_view *)g_4b62ac, 7);
     }
     g_4b62a4.fields.x += header->width + 1;
-    g_4b62a4.fields.next = (g_4b62a4.pair + 1) & 0x1ff;
+    g_4b62a4.fields.next = (g_4b62a4.fields.next + 1) & 0x1ff;
 }
 
 
@@ -9818,9 +9545,9 @@ void __stdcall function_1f490(long unused, long font, long character, long color
     }
     function_1f5c0(index);
     if (index == NONE) return;
-    long entry = *(long *)(g_54d574->data + (index & 0xffff) * 0x38 + 0x34);
+    long entry = font_cache_character_render_index_get(index);
     if (entry == NONE) return;
-    s_font_render_entry *rectangle = &g_4b62b0[entry];
+    s_font_render_entry *rectangle = font_render_entry_get(entry);
     bool draw_shadow = ((dword)shadow & 0xff000000) > 0;
     do
     {
