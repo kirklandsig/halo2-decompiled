@@ -187,6 +187,12 @@ call, and links it with port/link.py's generated stand-ins three times:
   portopt  --port-opt: the port's C command with its optimisation level
            replaced (one -O flag, the rest kept in order), and the software
            pixel stage's file compiles with its folder's command at -O3
+  splitdebug the run image's file (round 342): its debug information goes to
+           a file beside it that it names; it loads the same bytes, keeps
+           its symbols and its build ID and runs the same; an image without
+           any, one objcopy cannot split and one with no objcopy installed
+           stay as they were linked; the program asks for no executable
+           stack
   hostfp   --host-fp (round 328): the port's Linux C commands get
            -msse2 -mfpmath=sse at their end unless they name an -mfpmath of
            their own (port/graphics') or turn SSE off, and with 'folder'
@@ -5879,6 +5885,101 @@ double port_test_hostfp(const double *a, int n)
 """
 
 
+def loaded_bytes(image):
+    """What the loader takes from an ELF file: each loaded segment's
+    address, flags and bytes, from its program headers."""
+    data = image.read_bytes()
+    at, size, count = struct.unpack_from("<I", data, 28)[0], *struct.unpack_from("<HH", data, 42)
+    rows = []
+    for k in range(count):
+        kind, off, addr, _, length, whole, flags, _ = struct.unpack_from("<8I", data, at + k * size)
+        if kind == 1:
+            # the file's own header, whose section table moved, is not the program's
+            start = 52 if off == 0 else 0
+            rows.append((addr, flags, whole, data[off + start:off + length]))
+        elif kind == 0x6474e551:
+            rows.append(("stack", flags))
+    return rows
+
+
+SPLIT_SOURCE = """extern int puts(const char *);
+int port_test_split_value = 7;
+int port_test_split(int a) { return a * port_test_split_value; }
+int main(void) { puts("split"); return port_test_split(6); }
+"""
+
+
+def check_split_debug(link, out, asm):
+    """The run image's file (round 342): split_debug moves the debug
+    information of an image linked with the stand-ins to a file beside it.
+    The image loads the same bytes, keeps its symbols and its build ID,
+    names the file, and runs with the same end; the file holds the debug
+    information. An image built without -g stays as it is, and so does one
+    objcopy cannot split, or with no objcopy at all. And the program asks for no executable stack, which the
+    stand-ins' object did until then. The number of failures (0 or 1)."""
+    fails = []
+    d = out / "split"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    rel = lambda f: os.path.relpath(f, ROOT)
+    (d / "split.c").write_text(SPLIT_SOURCE)
+    (d / "stand-ins.s").write_text(link.standins_text([]))
+    for cmd in (asm + ["-c", "-o", rel(d / "stand-ins.o"), rel(d / "stand-ins.s")],
+                asm + ["-g", "-c", "-o", rel(d / "with.o"), rel(d / "split.c")],
+                asm + ["-c", "-o", rel(d / "without.o"), rel(d / "split.c")],
+                asm + ["-no-pie", "-Wl,--build-id", "-o", rel(d / "with.elf"), rel(d / "stand-ins.o"), rel(d / "with.o")],
+                asm + ["-no-pie", "-o", rel(d / "without.elf"), rel(d / "stand-ins.o"), rel(d / "without.o")]):
+        p = link.run(cmd)
+        if p.returncode != 0:
+            print("FAIL splitdebug: %s: %s" % (" ".join(cmd[-3:]), p.stderr[-300:]))
+            return 1
+    image, aside = d / "with.elf", d / ("with.elf" + link.DEBUG_FILE_SUFFIX)
+    symbols = lambda f: link.run(["nm", rel(f)]).stdout
+    notes = lambda f: link.run(["readelf", "-nW", rel(f)]).stdout.split("Build ID:")[-1].strip()
+    linked, names, build_id, size = loaded_bytes(image), symbols(image), notes(image), image.stat().st_size
+    shutil.copy(image, d / "whole.elf")
+    note = link.split_debug(image)
+    if not aside.exists() or not link.debug_bytes(aside):
+        fails.append("no debug information beside the image: %s" % note)
+    if link.debug_bytes(image) or image.stat().st_size >= size:
+        fails.append("the image still has %d bytes of it, %d bytes in all of %d" % (
+            link.debug_bytes(image), image.stat().st_size, size))
+    if loaded_bytes(image) != linked:
+        fails.append("the image does not load the same bytes")
+    if symbols(image) != names or notes(image) != build_id:
+        fails.append("the image's symbols or build ID changed")
+    if b".gnu_debuglink" not in image.read_bytes() or aside.name.encode() not in image.read_bytes():
+        fails.append("the image does not name %s" % aside.name)
+    if ("stack", 6) not in linked:
+        fails.append("the program's stack: %s, expected read and write alone" % [r for r in linked if r[0] == "stack"])
+    r = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+    if r.returncode != 42 or r.stdout != b"split\n":
+        fails.append("the image ended with status %s, output %r" % (r.returncode, r.stdout[:80]))
+    # with no objcopy, or one that fails, the image stays as it was linked
+    for how, tool in (("not installed", None), ("exit 1", "false")):
+        again = d / "again.elf"
+        shutil.copy(d / "whole.elf", again)
+        whole, find = again.read_bytes(), link.find_tool
+        link.find_tool = lambda n: tool if n == "objcopy" else find(n)
+        try:
+            note = link.split_debug(again)
+        finally:
+            link.find_tool = find
+        if again.read_bytes() != whole or how not in note or len(list(d.glob("again.elf*"))) != 1:
+            fails.append("with objcopy %s: %r, files %s" % (how, note, sorted(f.name for f in d.glob("again.elf*"))))
+    plain = d / "without.elf"
+    whole = plain.read_bytes()
+    if link.split_debug(plain) != "no debug information" or plain.read_bytes() != whole or \
+            (d / ("without.elf" + link.DEBUG_FILE_SUFFIX)).exists():
+        fails.append("an image without debug information was changed")
+    if fails:
+        print("FAIL splitdebug: " + "; ".join(fails))
+        return 1
+    print("ok   splitdebug: %d bytes of %d moved beside the image, which loads the same bytes, runs the same and "
+          "names the file; its stack is not executable" % (size - image.stat().st_size, size))
+    return 0
+
+
 def check_hostfp(link, out):
     """--host-fp (round 328): with_host_fp adds HOST_FP_FLAGS at the end of
     a port C command that names neither (the sound folder's), only the
@@ -7710,6 +7811,7 @@ def main():
     # portopt: the port's own C files at another optimisation level (--port-opt)
     failures += check_portopt(link, out)
     # hostfp: the port's own C files in SSE2 arithmetic unless their folder names its own (--host-fp)
+    failures += check_split_debug(link, out, asm)
     failures += check_hostfp(link, out)
     # windows: the Windows mode's own parts (--windows), with no Windows program run
     failures += check_windows(link, out)
