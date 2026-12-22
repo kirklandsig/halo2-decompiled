@@ -1458,6 +1458,27 @@ __forceinline bool function_184448(long arg_0)
 // selection's arms swapped under `arg_0 != NONE` 986 (first +0x10; 0x9cca0 drops to 15); both pointers as conditional
 // definitions 999 (4613 B); the two pointers declared in the other order 973 (same code); the NULL store first in the
 // NONE arm 973 (same code). Body unchanged.
+// m3 lane 5 r347 on the held 6 (4590 bytes, 994/994 instructions, the peers and 0x185be0 matching; body unchanged): the
+// projected box as two axis bounds, a start helper, all three box helpers, dot3f or normalize3d in the normalise, both
+// start helpers 6 each. World box as three axis bounds with a loop 553, straight line or as six reals 41, six named
+// reals 166, include-point helper 610, centre helper 41; four projected reals 192; chained assignments 16, low then
+// high 12. fabsf in the axis helper 538, in the normalise 52, in the grid 552. The two limits from their named
+// constants 20, the upper only 10. No inverse local 338, clamp with an early return 513, axis returned by value
+// 535-537. Jitter drawn with a file and line as elsewhere 10, with the particle object getter 81, the shared random
+// scale 334, the shared transform on the normal 553; 0x16ae0 called directly 594; 0.0f of the clamps from its named
+// constant 34, their 1.0f 234. The cause is unchanged: the six reloads after the first power call come back in ascending
+// split-piece number, and retail's order needs two fewer low numbers taken before the distance and the direction. Two
+// more named constants in the body do that in the reduced image, but only by the count of data symbols, so the order
+// stays a lead. Unused locals (diagnostic) never give it: 0 to 32 at the top, 1 to 24 before the force section and 1
+// to 12 in the last block give 6 at best (every eighth or sixteenth count), otherwise 41 to 886.
+// F666. At +0x1d the surface still goes to ESI. EDI carries the instance across the join
+// where retail leaves it at +0x98. The plane rotation copies i,j,k through +0x120..128.
+// matrix_transform_vector with the original distance 987, with bsp3d_get_plane 1003. Only j spills
+// at +0x124 but the frame shrinks to 0x11c4. Three vector3f_scale column products 1007, with
+// the lookup 995 (0x11d4). Accumulating via vector3f_add_scaled 1034. Search through the
+// insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
+// both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
+// Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

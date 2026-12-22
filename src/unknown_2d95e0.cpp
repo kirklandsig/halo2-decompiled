@@ -3,11 +3,6 @@
 // lists: indices below the parent's count go to the parent.
 #include "eight_values_2d96c0.h"
 
-struct s_2d95e0_entry
-{
-	float values[4];
-};
-
 // @retail 0x2d95e0
 long eight_values_2d96c0::item_at(int index)
 {

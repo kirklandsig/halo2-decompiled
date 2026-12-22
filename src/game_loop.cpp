@@ -219,14 +219,18 @@ bool function_138840()
 	return result;
 }
 
-/* whether the options' mode is 4 */
+/* whether the options' mode is 4 (the copy retail expands in 0x104150 compares the widened mode, which the switch
+   keeps) */
 // @retail 0x138880
 bool function_138880()
 {
 	bool result = false;
-	if (g_4e6948->mode == 4)
+	long mode = g_4e6948->mode;
+	switch (mode)
 	{
+	case 4:
 		result = true;
+		break;
 	}
 	return result;
 }
