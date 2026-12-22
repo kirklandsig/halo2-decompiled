@@ -53,7 +53,7 @@ static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
-	port_draw_passed = port_frame_left_out && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
+	port_draw_passed = port_frames_fewer && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
 }
 
 static void port_draw_end(void)
@@ -1094,7 +1094,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	   its vertices are read; with a program that writes constants they
 	   are run (a later draw may read those) and only the drawing is
 	   passed over */
-	passed = port_frame_left_out && port_target_passed(0);
+	passed = port_frames_fewer && port_target_passed(0);
 	if (passed && !port_program_writes_constants())
 		return;
 	if (!port_program_ready() || !port_inline_table)

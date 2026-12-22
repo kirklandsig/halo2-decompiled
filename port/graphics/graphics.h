@@ -615,6 +615,7 @@ int port_outside_choose(int mode);
    device passes over the draws and the clears before their vertices are
    read; the game runs as ever. */
 extern int port_frame_left_out;     /* the frame the game is in is not drawn */
+extern int port_frames_fewer;       /* the setting asks for fewer frames than every one (round 374) */
 /* D3DDevice_Swap, once a frame is counted: whether the next is drawn */
 void port_frames_next(void);
 /* whether a read of a visibility test's result waits for the count
@@ -636,7 +637,9 @@ void port_frames_counts_of(struct port_frames_counts *out);
 /* for the test: the setting as if it had been in the environment */
 void port_frames_choose(char const *value, int visibility_wait);
 /* in a frame left out: whether the draw (clear 0) or the clear (1) the
-   game asks for now is passed over (graphics_target.c); counted */
+   game asks for now is passed over (graphics_target.c); counted. Asked in
+   a drawn frame too while port_frames_fewer is set: the target is noted as
+   one drawn frames draw into, and the answer is 0 */
 int port_target_passed(int clear);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
@@ -796,6 +799,9 @@ struct port_pixel_state
 	   (PSInputTexture) */
 	DWORD dot_mappings[PORT_TEXTURE_STAGES];
 	DWORD input_textures[PORT_TEXTURE_STAGES];
+	/* a bit for each stage with its alpha kill on (D3DTSS_ALPHAKILL 4): a
+	   pixel whose texel there has an alpha of 0 is left out */
+	unsigned kill;
 	struct port_sampler samplers[PORT_TEXTURE_STAGES];
 	/* the triangle's level of detail on each stage (port_pixel_lods) */
 	float lods[PORT_TEXTURE_STAGES];
@@ -1366,10 +1372,13 @@ char const *port_vulkan_depth_format_name(void);
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
 void port_vulkan_memory_access(DWORD physical, int why);
-/* the same for a read alone (a render target the pixel stage reads as a
-   texture): the memory is brought up to the image, and the image stays as
-   new as the memory, so the next draw into it needs no copy back */
-void port_vulkan_memory_read(DWORD physical);
+/* round 374 (lane 1's review): the same for BYTES from the address on (a
+   texture with all its faces and levels, a container, a target): every
+   image over any of them, not the one over the first byte alone. written:
+   the memory counts as newer than each from here on; not written (a
+   texture read): an image stays as new as the memory, so the next draw
+   into it needs no copy back */
+void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written);
 /* brings the target's image up to date with the memory when the memory is
    newer and waits for the host device; 1 when there is an image. With the
    check, the image is then compared with the memory, byte for byte. */
@@ -1494,6 +1503,10 @@ void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
 /* round 372: the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
    the images made, their fillings */
 void port_vulkan_texture_four_counts(unsigned long long counts[2]);
+/* round 374: the textures kept (HALO2_PORT_VULKAN_TEXTURE_ROOM): how many
+   the backend has room for, the most kept at one time, the most bytes of
+   their images, those let go to make room for another */
+void port_vulkan_texture_room_counts(unsigned long long counts[4]);
 /* and the four kinds of divisors (red first) their channels may have */
 extern unsigned char const port_four_divisors[4][4];
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT):
@@ -1636,6 +1649,10 @@ struct port_shader_key
 	   stage that is not read, or with HALO2_PORT_VULKAN_FIXED_STATE=0: the
 	   uniform buffer's (graphics_vulkan.c sets it, port_vk_fixed_of) */
 	DWORD fixed[PORT_TEXTURE_STAGES];
+	/* round 374: a bit for each stage with its alpha kill on (struct
+	   port_pixel_state's kill, which lane 2's round 260 sets): the shader
+	   leaves out a pixel whose texel there has an alpha of 0 */
+	DWORD kill;
 };
 #define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
 #define PORT_FIXED_MAG_LINEAR 2u
@@ -1733,7 +1750,7 @@ int port_vulkan_pixel_shader(struct port_pixel_state const *state);
    its shader, its textures as host images, the blend, depth and stencil
    tests as the pipeline's state, its constants in a uniform buffer; on the
    target's image and the depth buffer's. 0 when the backend did not draw
-   it (the caller draws it in memory, after port_vulkan_memory_access on
+   it (the caller draws it in memory, after port_vulkan_memory_range on
    the target and the depth buffer), 1 when it did, 2 when it did and the
    check wants the same draw in memory too (then port_vulkan_software_drew
    after it) */

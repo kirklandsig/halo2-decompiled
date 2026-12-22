@@ -25,7 +25,10 @@
       frames after the test, as the game reads, and one frame after it the
       host is never made to finish everything, and every count is its own
       test's, with more tests than the backend's pool has places; and a
-      finished test's count is there while the host draws on */
+      finished test's count is there while the host draws on
+   8  (round 374) a target in rows, not one of the frame's own: made in a
+      frame left out while neither of the last two drawn frames drew into
+      it, passed over when one did */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -456,6 +459,51 @@ int main()
 			use_game_program();
 			present();
 		}
+		D3DResource_Release(level);
+		D3DResource_Release(texture);
+	}
+	/* 8: a target in rows that is not the frame's own */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
+		D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
+		/* one frame in three is drawn, the first of these among them; the
+		   frames that draw into the target, and whether that is made: in a
+		   frame left out it is while neither of the last two drawn frames
+		   drew into it */
+		static char const steps[] = "-mmm.--p--m--";
+		bool right = true;
+		DWORD shows = 0;
+		port_frames_choose("3", -1);
+		port_frames_counts before = counts();
+		for (DWORD i = 0; steps[i]; i++)
+		{
+			D3DLOCKED_RECT locked;
+			begin_frame();
+			if (steps[i] != '-')
+			{
+				DWORD const color = 0xff102030u + i * 0x030201u;
+				D3DDevice_SetRenderTarget(level, NULL);
+				D3DDevice_SetViewport(&small_view);
+				D3DDevice_Clear(0, NULL, 0xf0, color + 0x505050u, 1.0f, 0);
+				quad(0, 0, 32, 64, color);
+				if (steps[i] == 'm')
+					shows = color;
+			}
+			if (shows)
+			{
+				D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+				for (DWORD y = 0; y < 64; y++)
+					for (DWORD x = 0; x < 64; x++)
+						right = right && ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x] ==
+							(x < 32 ? shows : shows + 0x505050u);
+				D3DTexture_UnlockRect(texture, 0);
+			}
+			present();
+		}
+		port_frames_counts after = counts();
+		TEST_CHECK("frames", "a target drawn into in a frame left out has its pixels when neither of the last two drawn "
+			"frames drew into it, and is passed over when one did", right && after.kept - before.kept == 6);
 		D3DResource_Release(level);
 		D3DResource_Release(texture);
 	}

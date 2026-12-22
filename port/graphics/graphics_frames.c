@@ -23,6 +23,11 @@
    apart, that memory holds the last frame that was drawn; an even number
    apart it would be a buffer nothing was ever drawn into.
 
+   A picture the game makes in one frame and reads in a later one is made
+   in a frame left out too (graphics_target.c's port_target_passed: the
+   swizzled targets, and since round 374 any other but the frame's own that
+   the last two drawn frames did not draw into).
+
    The game's rules never see any of this. The one answer the game takes
    back from its drawing is a visibility test's pixel count, and that goes
    to the brightness of a lens flare and of one screen effect alone
@@ -38,6 +43,7 @@
 #include "graphics.h"
 
 int port_frame_left_out;
+int port_frames_fewer;
 
 static int port_frames_mode = -1;                 /* -1 not read yet, 0 every frame, 1 one in N, 2 by the clock */
 static unsigned long port_frames_every;           /* mode 1: N, odd */
@@ -54,6 +60,7 @@ static void port_frames_read(char const *value)
 	char *end;
 	double number;
 	port_frames_mode = 0;
+	port_frames_fewer = 0;
 	if (!value || !*value)
 		return;
 	number = strtod(value, &end);
@@ -74,6 +81,7 @@ static void port_frames_read(char const *value)
 	else
 		port_graphics_note("graphics: HALO2_PORT_DRAW_FRAMES is neither a whole number of frames nor a number of seconds "
 			"with an s after it: every frame is drawn");
+	port_frames_fewer = port_frames_mode != 0;
 }
 
 static void port_frames_ask(void)

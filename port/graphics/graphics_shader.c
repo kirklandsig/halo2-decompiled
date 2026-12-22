@@ -2003,6 +2003,16 @@ static void port_half_ids(struct port_fragment *f, uint32_t next[16][4], DWORD i
 		next[cd_out][3] = cd[2];
 }
 
+/* round 374: the most the final combiner's V1 + R0 comes to where the
+   program does not hold it at 1 (flag 0x80): 2, as in the software path
+   from lane 2's round 260 on (whose part in graphics.h says it is here),
+   and 1 before it, so both paths have the one rule */
+#ifdef port_depth_culled
+#define PORT_FINAL_SUM_MOST 2.0f
+#else
+#define PORT_FINAL_SUM_MOST 1.0f
+#endif
+
 /* the final combiner's input (port_final_input) */
 static void port_final_ids(struct port_fragment *f, unsigned byte, uint32_t const sum[3], uint32_t const ef[3],
 	int alpha_portion, uint32_t out[3])
@@ -2021,7 +2031,7 @@ static void port_final_ids(struct port_fragment *f, unsigned byte, uint32_t cons
 			value = f->regs[reg][use_alpha ? 3 : 2];
 		else
 			value = f->regs[reg][use_alpha ? 3 : i];
-		value = port_clampf(s, value, 0.0f, 1.0f);
+		value = port_clampf(s, value, 0.0f, reg == 14 && !alpha_portion && !invert ? PORT_FINAL_SUM_MOST : 1.0f);
 		out[i] = invert ? port_sub(s, port_f(s, 1.0f), value) : value;
 	}
 }
@@ -2661,6 +2671,11 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 				break;
 			}
 		}
+		/* round 374: the stages' alpha kill, once all four have read
+		   (port_pixel_shade's order) */
+		for (c = 0; c < PORT_TEXTURE_STAGES; c++)
+			if (key->kill & (1u << c))
+				port_kill_if(s, port_cmp(s, OP_FEQUAL, f->regs[8 + c][3], zero));
 		/* R0 starts with stage 0's alpha */
 		f->regs[12][3] = f->regs[8][3];
 		/* the general combiners (port_combine) */
@@ -2778,6 +2793,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 		key->alpha_function = 0;
 	if (!state->program)
 		return;
+	key->kill = state->kill;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
 		key->modes[i] = state->texture_modes[i];

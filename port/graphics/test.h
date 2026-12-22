@@ -206,6 +206,7 @@ extern "C" int __cdecl port_frame_writer_fault_stack(void);
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
 extern "C" void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);   /* round 372 */
+extern "C" void __cdecl port_vulkan_texture_room_counts(unsigned long long counts[4]);   /* round 374 */
 /* round 367: the record's planes for the stages read alone
    (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
    handed to lane 2's call, with the check compared and different */
