@@ -4880,12 +4880,12 @@ class UnitWatcher(LevelWatcher):
         return None
 
 
-def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, **world):
+def fire_world_run(retreat=True, limit=300.0, fight=False, watcher=None, kind=None, ways=None, boxes=None, **world):
     """The view, device, volume and level answers against a FireWorld
     whose waits are volumes 9 and 12, the unit of another team beside the
     middle of the way from one to the other: (world, level answer)."""
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-             12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                      12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     w = (kind or FireWorld)([0.0, 0.0, 1.6], boxes, (9, 12), scene_end=20.0, **world)
     w.yaw = 0.0
     d = run.DeviceAnswer(dict(DEVICE_COLS))
@@ -5120,6 +5120,60 @@ def level_climb():
     assert fast and lv.turn_fast is not None and lv.turn_fast > 1.5 * lv.turn_rate, (len(fast), lv.turn_fast, lv.turn_rate)
     return "the enemy gone at %.0f s, %d of %d reads of fire told; without the rule %s, %d of %d" % (
         w.foe_gone, w.told, w.fired, "never" if w2.foe_gone is None else "at %.0f s" % w2.foe_gone, w2.told, w2.fired)
+
+
+class SpunWorld(ClimbWorld):
+    """ClimbWorld (its weapon lifting nothing) whose look stick, right over,
+    turns the view 2.1 times as fast from its sixth read in a row on (round
+    350: the real level's)."""
+
+    def __init__(self, *args, **world):
+        ClimbWorld.__init__(self, *args, climb=0.0, **world)
+        self.over = 0
+
+    def look_part(self, v):
+        return ClimbWorld.look_part(self, v) * (2.1 if abs(v) >= 0.99 and self.over > 5 else 1.0)
+
+    def read(self):
+        self.over = self.over + 1 if abs(self.sticks["right"][0]) >= 0.99 else 0
+        ClimbWorld.read(self)
+
+
+@check
+def level_spin():
+    """Round 350: a turn with the look stick right over goes further than
+    its length says, past 180 degrees for a long one. The turn's end the
+    other way round is read as the long way, its later reads count more,
+    and an enemy behind the unit is fired at after a turn or two; by the
+    rule before, the unit swung past it again and again."""
+    w, lv = fire_world_run(watcher=FightWatcher, kind=SpunWorld, foe_until=1e9, fight=True, foe=(-1.4, 0.3, 1.0),
+                           turn=-10.0, shield=0.03, body=0.01, limit=120.0)
+    turns = [q for q in lv.rows if "the fight, a turn" in q["what"]]
+    assert w.foe_gone is not None and w.deaths == 0 and len(turns) <= 3 and lv.turn_fast is not None and \
+        6.0 <= lv.turn_fast <= 14.0, (w.foe_gone, len(turns), lv.turn_fast)
+
+    def swings(late, turned):
+        """The turns at an enemy that stands 138 degrees off until it is within 40, by run C's turns."""
+        keep, run.LEVEL_FAST_LATE = run.LEVEL_FAST_LATE, late
+        off_by, rate, n = 138.0, 7.5, 0
+        try:
+            while abs(off_by) >= run.LEVEL_TURN_FAST and n < 11:
+                reads = max(1, min(run.LEVEL_FIGHT_TURN, int(round(run.fast_reads(off_by, rate)))))
+                went = 10.7 * (min(reads, 5) + 2.1 * max(0, reads - 5)) * (1 if off_by > 0 else -1)
+                got = run.off(0.0, went)
+                rate = 0.5 * rate + 0.5 * turned(got, off_by, reads, rate) / run.fast_weight(reads)
+                off_by, n = run.off(0.0, off_by - went), n + 1
+        finally:
+            run.LEVEL_FAST_LATE = keep
+        return n
+    now_, before = swings(run.LEVEL_FAST_LATE, run.fast_turned), swings(1.0, lambda got, want, reads, rate: abs(got))
+    assert now_ <= 2 and before >= 11, (now_, before)
+    assert run.fast_turned(-125.0, 130.0, 14, 8.9) == 235.0 and run.fast_turned(-10.0, 130.0, 4, 8.9) == 10.0 and \
+        run.fast_turned(120.0, 130.0, 9, 10.0) == 120.0
+    assert abs(run.fast_weight(14) - 23.9) < 1e-6 and abs(run.fast_reads(239.0, 10.0) - 14.0) < 1e-6 and \
+        run.fast_reads(40.0, 10.0) == 4.0
+    return "the enemy behind gone at %.0f s after %d turns; one 138 degrees off in view after %d, by the rule before not " \
+        "after %d" % (w.foe_gone, len(turns), now_, before)
 
 
 @check
@@ -6147,6 +6201,184 @@ def level_run():
         "out of sight gone to at %.0f s, the way run on at %.0f s" % (
             w.passed[1][1], n["pushes"], n["chained"], "%.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
             n2["pushes"], r3[0]["run second"], r3[0]["to"])
+
+
+class RamWorld(FightWorld):
+    """FightWorld with a vehicle (round 350): from second FROM on, every
+    EVERY seconds, it starts 26 from the player's unit, the way it comes
+    from another each time, and drives at SPEED to where the unit stood
+    then and on for 14 more. Within 1.0 of the unit it takes 0.45 of its
+    body, once a pass."""
+
+    def __init__(self, start, boxes, waits, ram_from=24.0, every=17.0, speed=6.0, **world):
+        FightWorld.__init__(self, start, boxes, waits, **world)
+        self.ram_from, self.every, self.speed = ram_from, every, speed
+        self.ram, self.ram_v, self.runs, self.rams, self.struck = [40.0, 40.0, 1.0], (0.0, 0.0), 0, 0, False
+
+    def read(self):
+        FightWorld.read(self)
+        dt = DeviceWorld.FRAME
+        if self.t < self.ram_from:
+            return
+        n = int((self.t - self.ram_from) / self.every) + 1
+        u = self.unit()
+        if n != self.runs:
+            self.runs, self.struck = n, False
+            a = self.math.radians(77.0 * n)
+            c, s = self.math.cos(a), self.math.sin(a)
+            self.ram, self.ram_v = [u[0] - 26.0 * c, u[1] - 26.0 * s, u[2]], (self.speed * c, self.speed * s)
+        if self.t - self.ram_from - (n - 1) * self.every >= 40.0 / self.speed:
+            self.ram_v = (0.0, 0.0)
+        self.ram = [self.ram[0] + self.ram_v[0] * dt, self.ram[1] + self.ram_v[1] * dt, self.ram[2]]
+        if not self.struck and self.ram_v != (0.0, 0.0) and run.flat(self.ram, u) <= 1.0:
+            self.struck, self.rams = True, self.rams + 1
+            self.body = max(0.05, self.body - 0.45)
+
+
+class RamWatcher(FightWatcher):
+    """FightWatcher with a RamWorld's vehicle (index 4, a kind 1 object of
+    the other team); RIDES: the unit of the other team is held by it."""
+
+    rides = False
+
+    def objects(self, types=run.OBJECT_UNIT_TYPES, most=run.OBJECT_MOST):
+        return FightWatcher.objects(self, types, most) + [(4, 1, 0x50000)]
+
+    def read_at(self, address, size):
+        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        if at == run.OBJECT_PARENT:
+            return struct.pack("<i", 0x00070004 if idx == 2 and self.rides else -1)
+        if idx != 4:
+            return FightWatcher.read_at(self, address, size)
+        if at == run.UNIT_CENTRE:
+            return struct.pack("<3f", *w.ram)
+        if at == run.OBJECT_VITALITY:
+            return struct.pack("<4f", 1.0, 0.0, 1.0, 0.0)
+        if at == run.OBJECT_TEAM:
+            return struct.pack("<h", 2)
+        return None
+
+
+@check
+def level_aside():
+    """Round 350: a vehicle that comes at the unit is seen from its places
+    (its way and speed) and stepped aside from, by a push across its way;
+    the unit is struck less often than without, passes both volumes, and
+    the report counts the steps. A slow vehicle, and one that will pass
+    wide, are let go by."""
+    go = lambda **kw: fire_world_run(watcher=RamWatcher, kind=RamWorld, foe_until=0.0, limit=240.0, walk=0.15, **kw)
+    w, lv = go()
+    keep, run.MOVER_FAST = run.MOVER_FAST, 1e9
+    try:
+        w2, lv2 = go()
+    finally:
+        run.MOVER_FAST = keep
+    s = lv.summary()["vitality"]
+    assert s["dodged"] >= 3 and w.rams * 2 <= w2.rams and w2.rams >= 4 and not lv2.dodged, (
+        s["dodged"], w.rams, w2.rams, s["dodges"][:6])
+    assert [p[0] for p in w.passed] == [9, 12], w.passed
+    d = s["dodges"][0]
+    assert abs(d["speed"] - 6.0) < 1.0 and d["seconds"] <= run.MOVER_SOON and abs(d["aside"]) < run.MOVER_WIDE and \
+        d["after"], d
+    text = "\n".join(run.level_text(dict(lv.summary(), rows=lv.rows)))
+    assert "stepped aside from a vehicle that came: %d times" % s["dodged"] in text and "aside, " in text, text
+    slow, lvs = go(speed=2.0)
+    assert not lvs.dodged, lvs.dodges
+    # the way across, by hand: a vehicle 8 away along x at 6 a second passes 0.5 to the unit's right in 1.3 s
+    lv.movers = {4: {"second": 10.0, "at": [0.0, 0.0, 0.0], "v": [6.0, 0.0], "speed": 6.0, "away": 8.0, "peace": False}}
+    when, aside, _ = lv.coming([8.0, 0.5, 0.0], 10.0)
+    assert abs(when - 8.0 / 6.0) < 1e-6 and abs(aside - 0.5) < 1e-6, (when, aside)
+    assert lv.coming([8.0, -2.5, 0.0], 10.0) is None and lv.coming([-3.0, 0.0, 0.0], 10.0) is None and \
+        lv.coming([8.0, 0.5, 5.0], 10.0) is None and lv.coming([8.0, 0.5, 0.0], 12.0) is None
+    # on a run way with a vehicle near: short pushes with the stick kept over, a step aside between any two of them
+    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": {12}, "ways": {
+        12: [[2.4, 2.6, 0.0], [1.0, 4.0, 0.0], [-1.0, 5.2, 0.0], [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0],
+             [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]}}
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w3, lv3 = go(ways=way, boxes=boxes, every=8.0)
+    n3 = lv3.summary()["way file"]["walked"][0]
+    pushes = [int(re.search(r"\((\d+) reads", q["what"]).group(1)) for q in lv3.rows if "places" in q["what"] and
+              "in one push" in q["what"]]
+    assert n3.get("dashed", 0) >= 2 and [p[0] for p in w3.passed] == [9, 12] and min(pushes) <= run.WARY_READS, (
+        n3, w3.passed, pushes)
+    return "%d passes, struck %d times, %d steps aside; without: %d passes, struck %d times; on a run way %d of %d pushes " \
+        "with the stick kept over, struck %d times" % (
+            w.runs, w.rams, s["dodged"], w2.runs, w2.rams, n3["dashed"], n3["pushes"], w3.rams)
+
+
+@check
+def level_dash():
+    """Round 350, a way file's dash line: a run way whose move stick stays
+    over from one push to the next. Every place of it is reached, the unit
+    is there in less time than by the same way only run, the stick is let
+    go at the way's end, and no size of a step is learnt from it."""
+    places = [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
+              [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0], [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0],
+              [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    way = lambda dash: {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": {12},
+                        "dashes": {12} if dash else set(), "ways": {12: places}}
+    go = lambda dash: fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=0.0, fight=True, walk=0.15,
+                                     ways=way(dash))
+    (w, lv), (w2, lv2) = go(True), go(False)
+    s, n, n2 = lv.summary(), lv.summary()["way file"]["walked"][0], lv2.summary()["way file"]["walked"][0]
+    assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, n, n2)
+    spent = lambda q: q["to"] - q["run from"][0]
+    assert n.get("dashed", 0) >= 3 and not n2.get("dashed") and n["reached"] >= n["places"] - 1 and \
+        spent(n) < spent(n2) - 1.0, (n, n2)
+    assert not lv.left_on and w.sticks["left"] == (0.0, 0.0), w.sticks
+    assert s["way file"]["dashes"] == [12] and "dash to 12" in "\n".join(run.level_text(dict(s, rows=lv.rows)))
+    folder = os.path.join(HERE, "..", "..", "build", "winplay")
+    os.makedirs(folder, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=folder, suffix=".txt") as f:
+        f.write("way 12: 1 2 0, 2 3 0\ndash 12\nrest 12 2 3 0\nway 9: 0 0 0, 1 1 0\nrun 9\n")
+        f.flush()
+        got = run.read_ways(f.name)
+    assert got["dashes"] == {12} and got["runs"] == {9, 12} and got["rests"] == {12: [[2.0, 3.0, 0.0]]}, got
+    # a place to rest at (its rest line): hit on the way there, the unit stands at it with the stick let go until its
+    # shield is whole, and dashes on
+    w3, lv3 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
+                             walk=0.15, foe=(-3.0, 7.4, 1.0), reach=6.4, shield=0.4, body=0.02,
+                             ways=dict(way(True), rests={12: [[-10.4, 8.8, 0.0]]}))
+    n3 = lv3.summary()["way file"]["walked"][0]
+    assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(n3.get("rested") or []) == 1 and \
+        n3["rested"][0][1] - n3["rested"][0][0] > 1.0 and n3["rested"][0][2] == 12 and n3["dashed"] >= 3, (w3.passed, n3)
+    text = "\n".join(run.level_text(dict(lv3.summary(), rows=lv3.rows)))
+    assert "a rest at place 12 of the way" in text and "rests on the way to 12" in text, text
+    return "%d places in %.1f s with the stick kept over (%d pushes), %.1f s only run (%d pushes); a rest of %.1f s" % (
+        n["places"], spent(n), n["pushes"], spent(n2), n2["pushes"], n3["rested"][0][1] - n3["rested"][0][0])
+
+
+@check
+def level_no_round():
+    """Round 350: a unit on its way to a volume with no round left goes on
+    past the enemies, several places a push, and strikes at none; and a
+    rider further away than LEVEL_RIDER_NEAR is not fired at."""
+    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
+        12: [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
+             [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]}}
+    go = lambda: fire_world_run(watcher=ArmsWatcher, kind=ArmsWorld, foe_until=1e9, fight=True, walk=0.15, shield=0.03,
+                                body=0.01, rounds=((3, 0), (4, 0)), ways=way, foe=(-0.5, 6.4, 1.0), tells=False)
+    w, lv = go()
+    keep, run.LevelAnswer.hasty = run.LevelAnswer.hasty, lambda self: False
+    try:
+        w2, lv2 = go()
+    finally:
+        run.LevelAnswer.hasty = keep
+    n = lv.summary()["way file"]["walked"][0]
+    assert [p[0] for p in w.passed] == [9, 12] and not w.blown and n.get("chained", 0) >= 3, (w.passed, w.blown, n)
+    assert w2.blown >= 3 and (not w2.passed[1:] or w2.passed[1][1] > w.passed[1][1] + 5.0), (w2.passed, w2.blown)
+
+    class RiderWatcher(RamWatcher):
+        rides = True
+    ride = lambda watcher, foe: fire_world_run(watcher=watcher, kind=RamWorld, ram_from=1e9, foe_until=1e9, fight=True,
+                                               foe=foe, limit=100.0, walk=0.15, shield=0.02, body=0.01)
+    (far, fv), (foot, ov), (near, nv) = ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)),         ride(RiderWatcher, (0.5, 4.5, 1.0))
+    # (its fights begin only once it is LEVEL_RIDER_NEAR or less away)
+    first = lambda v: [f["nearest"] for f in v.summary()["vitality"]["fights"]]
+    assert foot.fired and max(first(ov)) > run.LEVEL_RIDER_NEAR and near.fired and         all(a <= run.LEVEL_RIDER_NEAR for a in first(fv)), (foot.fired, near.fired, first(fv), first(ov))
+    return "volume 12 at %.0f s and no blow; without the rule: %d blows, %s; a rider fought from %s away, one on foot from "         "%.1f" % (w.passed[1][1], w2.blown, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
+                  "%.1f" % max(first(fv)) if first(fv) else "-", max(first(ov)))
 
 
 @check

@@ -3780,7 +3780,9 @@ class DeviceAnswer:
             if p.get("fast"):
                 # (the stick right over has a rate of its own: LevelAnswer's fight, round 349)
                 if abs(got) >= 5.0:
-                    self.turn_fast = 0.5 * (self.turn_fast or abs(got) / p["reads"]) + 0.5 * abs(got) / p["reads"]
+                    rate = self.turn_fast or LEVEL_TURN_GAIN * max(self.turn_rate, 0.5)
+                    went = fast_turned(got, p["want"], p["reads"], rate) / fast_weight(p["reads"])
+                    self.turn_fast = 0.5 * (self.turn_fast or went) + 0.5 * went
             elif abs(got) >= 0.5:
                 if (got > 0) != (p["want"] > 0):
                     self.turn_sign = -self.turn_sign
@@ -4771,6 +4773,10 @@ STRUCTURE_INSIDE = 30.0
 #   stand V  X Y Z          once V's wait has passed and its script goes on,
 #                           the player stands at this place (a few pushes to it)
 #   avoid V  X Y R          for V's search, the cells within R of (X, Y) are shut
+#   dash V                  the way to volume V is run with the stick kept over
+#                           from push to push (round 350, DASH_READS)
+#   rest V X Y Z            on the run way to volume V the unit stands at this
+#                           place of it until its shield is whole (round 350)
 #   run V                   the way to V is run (round 345, WAY_RUN_READS below)
 #   cover V X0 X1 Y0 Y1 [Z0 Z1]  X Y Z  X Y Z ..
 #                           from inside that box a retreat goes by these places
@@ -5158,6 +5164,15 @@ LEVEL_FIGHT_TILT, LEVEL_CLIMB_TRACK, LEVEL_CLIMB_MOST = 14, 0.0, 16.0
 # turn on). At the usual one a unit turned four times 14 reads after an enemy
 # that walked round it, 5.6 s, and fired nothing (run L)
 LEVEL_TURN_FAST, LEVEL_TURN_GAIN = 40.0, 2.0
+# round 350: such a turn grows faster than its length: over the turns of three
+# runs its first five reads made some 10 degrees each and the later ones 21, so
+# 14 reads turned 240. The part past 180 was read as a turn the other way
+# round, the rate learnt from it was half the real one, and the next turn went
+# as far past the enemy again: run C's unit turned 11 times in 14 s at one that
+# stood 1.4 away, fired nothing and was dead. Now the reads after the first
+# LEVEL_FAST_FIRST count LEVEL_FAST_LATE times, and a turn whose end lies the
+# other way round is taken for the long way
+LEVEL_FAST_FIRST, LEVEL_FAST_LATE = 5, 2.1
 LEVEL_PULL_SNAP = 10.0          # and a weapon fired pull by pull fires after no turn longer than this
 # An enemy whose shield is down (LEVEL_FINISH_SHIELD) within LEVEL_FINISH_NEAR
 # is finished before the step back, for LEVEL_FINISH_MOST seconds while the
@@ -5204,6 +5219,41 @@ WAY_RUN_REST = 30.0
 LEVEL_RUN_NEAR = 2.0
 LEVEL_RUN_STUCK = 2             # pushes in a row that failed there (1 until round 348: the second is with a jump,
 #                                 over the small enemies that crowd round the unit past 40)
+# round 350: a way the unit dashes over (a way file's line "dash V"). A run
+# way's pushes end with the stick let go, and 0.6 to 0.8 s went by until the
+# next: in the fourth level's open ground a unit came 1.0 a second where a
+# player runs 2.2, under the fire of a group and of vehicles all the while. On
+# a dash way the move stick stays over from one push to the next (DASH_HOLD
+# seconds at the most, should no next push come), each push is DASH_READS
+# reads long at the most and judged LEVEL_FIGHT_SETTLE after its end; all else
+# is as on a way that is run.
+DASH_READS, DASH_HOLD = 14, 1.0
+# round 350: vehicles. 173 of the 214 hits round 349's runs took on the way
+# to volume 53 came with a vehicle of another team within 16 of the unit, and
+# five lives ended there from a whole body between two reads. The units' reads
+# (LEVEL_VITALS_EVERY) have the vehicles in them: each one's way and speed
+# come from its last two places, and while one within MOVER_FAR moves they are
+# read every MOVER_EVERY seconds. One faster than MOVER_FAST that will pass
+# within MOVER_WIDE of the unit in MOVER_SOON seconds or less is stepped aside
+# from: a push of the move stick across its way, to the side the unit is on
+# already (or, with the unit right before it, to the side its own way goes
+# on), DODGE_STEP far or as much as it is short of MOVER_WIDE.
+MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH = 0.25, 30.0, 3.0, 2.0
+MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
+DODGE_STEP, DODGE_READS, DODGES_KEPT = 1.2, 10, 60
+# with a fast one within MOVER_WARY a run way is dashed over too, by pushes of
+# WARY_READS: a step aside comes only between two pushes, and run X's unit was
+# run down in the middle of one of 2 s
+MOVER_WARY, WARY_READS = 16.0, 8
+# a rider (a biped whose object another one holds) further away than this is
+# let be: what is fired at it goes into the vehicle
+LEVEL_RIDER_NEAR = 5.0
+# round 350: a place of a run way where the unit stands until its shield is
+# whole again (a way file's line "rest V X Y Z", as at the run's begin:
+# WAY_RUN_REST seconds at the most, no longer than nobody of another team is
+# within LEVEL_FIGHT_RANGE), and loads its weapons; the way's place within
+# WAY_REST_NEAR of the line's is meant
+WAY_REST_NEAR = 1.0
 # round 346: planned ways (--plan-ways). Without a kept way near the unit, or
 # once one has failed, the answer walked straight at the box and then searched
 # a grid of cells by trying them; it never found the stairs of the level after
@@ -5391,13 +5441,15 @@ def read_ways(path):
     """A way file (above) as {"level", "start", "ways": {volume: [[x, y,
     z], ...]}, "holds": {volume: {"tests": [(global, "is" or "not",
     value)], "most": seconds}}, "afters": as holds, "avoid": {volume: [(x,
-    y, r)]}, "stands": {volume: [x, y, z]}, "runs": {volume}, "file"}.
+    y, r)]}, "stands": {volume: [x, y, z]}, "runs": {volume}, "dashes":
+    {volume} (each of them among the runs too), "file"}.
     "onwards": {volume: (volume, seconds)} too, "covers": [{"volume",
     "box", "places"}], "goals": [[volume, ...], ...], "stays" and
     "looks": {volume: [x, y, z]} (round 349). ValueError with the line's number for a line that is
     none of these."""
     got = {"level": None, "start": None, "ways": {}, "holds": {}, "afters": {}, "avoid": {}, "stands": {},
-           "onwards": {}, "runs": set(), "jumps": {}, "covers": [], "goals": [], "stays": {}, "looks": {},
+           "onwards": {}, "runs": set(), "dashes": set(), "jumps": {}, "covers": [], "goals": [], "stays": {}, "looks": {},
+           "rests": {},
            "file": os.path.basename(path),
            "path": os.path.abspath(path),
            "changed": os.stat(path).st_mtime_ns}
@@ -5427,8 +5479,10 @@ def read_ways(path):
                     # (a volume, any of several, or "sN": the level's structure N come to)
                     got["goals"].extend([w[1:] and "s%d" % int(w[1:])] if w[0] == "s" else [int(v) for v in w.split("/")]
                                         for w in words[1:])
-                elif key == "run" and len(words) == 2:
+                elif key in ("run", "dash") and len(words) == 2:
                     got["runs"].add(int(words[1].rstrip(":")))
+                    if key == "dash":
+                        got["dashes"].add(int(words[1].rstrip(":")))
                 elif key == "jump" and len(words) == 5:
                     got["jumps"].setdefault(int(words[1].rstrip(":")), []).append([float(w) for w in words[2:]])
                 elif key == "onward" and len(words) in (3, 4):
@@ -5436,6 +5490,8 @@ def read_ways(path):
                                                      float(words[3]) if len(words) > 3 else WAY_ONWARD)
                 elif key in ("stay", "look") and len(words) == 5:
                     got[key + "s"][int(words[1].rstrip(":"))] = [float(w) for w in words[2:]]
+                elif key == "rest" and len(words) == 5:
+                    got["rests"].setdefault(int(words[1].rstrip(":")), []).append([float(w) for w in words[2:]])
                 elif key == "stand" and len(words) == 5:
                     got["stands"][int(words[1].rstrip(":"))] = [float(w) for w in words[2:]]
                 elif key == "avoid" and len(words) == 5:
@@ -5468,6 +5524,28 @@ def across(point, a, b):
     n = dx * dx + dy * dy
     s = 0.0 if n < 1e-9 else max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / n))
     return flat(point, [a[0] + s * dx, a[1] + s * dy])
+
+
+def fast_weight(reads):
+    """What READS reads of a turn with the stick right over count for, in
+    reads at its first pace (LEVEL_FAST_FIRST)."""
+    return min(reads, LEVEL_FAST_FIRST) + LEVEL_FAST_LATE * max(0, reads - LEVEL_FAST_FIRST)
+
+
+def fast_reads(want, rate):
+    """The reads of a turn of WANT degrees with the stick right over, RATE
+    degrees a read at first."""
+    n = abs(want) / rate
+    return n if n <= LEVEL_FAST_FIRST else LEVEL_FAST_FIRST + (n - LEVEL_FAST_FIRST) / LEVEL_FAST_LATE
+
+
+def fast_turned(got, want, reads, rate):
+    """How far a turn of the stick right over went, by the angle GOT between
+    the views before and after it: the long way round when it ends on the
+    side WANT is not and that is no more than twice what RATE says."""
+    if (got > 0) == (want > 0) or 360.0 - abs(got) > 2.0 * rate * fast_weight(reads):
+        return abs(got)
+    return 360.0 - abs(got)
 
 
 def frame_to_world(frame, place):
@@ -5936,6 +6014,9 @@ class LevelAnswer(VolumeAnswer):
         self.fight_on = LEVEL_FIGHT
         self.fight, self.fights, self.fight_rest = None, [], None
         self.others = []            # the units near at the newest read (read_vitals), with their teams
+        self.movers = {}            # the vehicles read (round 350): by index their newest place, way and speed
+        self.dodges, self.dodged = [], 0        # each step aside from one
+        self.dash_at = None         # the run second a dash's newest push ended
         self.let_be = {}            # a unit's index: the run second until which it is not fought
         self.strikers = set()       # the units seen with a shield: kept away from (LEVEL_FIGHT_SHIELD, round 345)
         self.vain = set()           # the units bursts left as they were: no fight from LEVEL_FIGHT_FAR with those
@@ -6343,8 +6424,10 @@ class LevelAnswer(VolumeAnswer):
         w = self.watcher
         if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects"):
             return self.vital
-        if self.vital_at is not None and second - self.vital_at < (
-                LEVEL_VITALS_EVERY if self.fight is None else LEVEL_FIGHT_VITALS):
+        every = LEVEL_VITALS_EVERY if self.fight is None else LEVEL_FIGHT_VITALS
+        if any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_FAR for m in self.movers.values()):
+            every = MOVER_EVERY
+        if self.vital_at is not None and second - self.vital_at < every:
             return self.vital
         self.vital_at = second
         handle = self.watch_value(PLAYER_UNIT_HANDLE)
@@ -6377,12 +6460,15 @@ class LevelAnswer(VolumeAnswer):
             oc = list(struct.unpack("<3f", oc))
             ot = struct.unpack("<h", ot)[0] if ot else None
             same = ot is not None and ot == team
+            held = w.read_at(obj + OBJECT_PARENT, 4) if kind == 0 else None
             others.append({"distance": flat(centre, oc), "kind": kind, "same team": same, "index": idx, "team": ot,
+                           "rides": held is not None and struct.unpack("<i", held)[0] != -1,
                            "peace": same or ot is None or ot < 0 or (peace is not None and ot < TEAMS and
                                                                      bool(peace >> ot & 1)),
                            "height": oc[2] - centre[2], "at": oc, "body": ovs[2], "shield": ovs[3]})
         others.sort(key=lambda o: o["distance"])
         self.others = others
+        self.note_movers(second)
         foes = [o for o in others if not o["peace"]]
         v = {"second": round(second, 1), "game time": self.scripts.game_time() if hasattr(self.scripts, "game_time")
              else None, "body": round(body, 3), "shield": round(shield, 3), "max body": round(mb, 2),
@@ -6422,6 +6508,84 @@ class LevelAnswer(VolumeAnswer):
         elif shield >= LEVEL_SHIELD_FULL:
             self.track[-1]["full"] = True
         return v
+
+    def note_movers(self, second):
+        """The way and the speed of each vehicle read (round 350), from its
+        last two places; whoever is in it: an ally's runs a unit over too."""
+        got = {}
+        for o in self.others:
+            if o["kind"] != 1:
+                continue
+            m = self.movers.get(o["index"])
+            if m is not None and second - m["second"] < 0.5 * MOVER_EVERY:
+                got[o["index"]] = m
+                continue
+            v = [0.0, 0.0]
+            if m is not None and second - m["second"] <= MOVER_OLD + LEVEL_VITALS_EVERY and \
+                    flat(o["at"], m["at"]) <= MOVER_FAR:
+                v = [(o["at"][k] - m["at"][k]) / (second - m["second"]) for k in (0, 1)]
+            got[o["index"]] = {"second": second, "at": o["at"], "v": v, "speed": (v[0] ** 2 + v[1] ** 2) ** 0.5,
+                               "away": o["distance"], "peace": o["peace"]}
+        self.movers = got
+
+    def wary(self, second):
+        """Whether a fast vehicle is within MOVER_WARY of the unit."""
+        return any(m["speed"] >= MOVER_FAST and m["away"] <= MOVER_WARY and second - m["second"] <= MOVER_OLD
+                   for m in self.movers.values())
+
+    def coming(self, u, second):
+        """The vehicle that will pass within MOVER_WIDE of the unit at U in
+        MOVER_SOON seconds or less, the first: (seconds until then, how far
+        the unit is from its line, to its left if above 0, the vehicle);
+        None when there is none."""
+        first = None
+        for m in self.movers.values():
+            if m["speed"] < MOVER_FAST or second - m["second"] > MOVER_OLD or abs(m["at"][2] - u[2]) > MOVER_HIGH:
+                continue
+            late = second - m["second"]
+            dx, dy = (u[k] - m["at"][k] - m["v"][k] * late for k in (0, 1))
+            when = (dx * m["v"][0] + dy * m["v"][1]) / m["speed"] ** 2
+            aside = (m["v"][0] * dy - m["v"][1] * dx) / m["speed"]
+            if 0.0 < when <= MOVER_SOON and abs(aside) < MOVER_WIDE and (first is None or when < first[0]):
+                first = (when, aside, m)
+        return first
+
+    def dodge_step(self, view, pad, now, second, r):
+        """One push out of a coming vehicle's way (round 350, above): True
+        when it is made."""
+        import math
+        u, v = r.get("unit centre"), self.vital
+        if u is None or v is None or not self.movers or self.riding(u, second):
+            return False
+        got = self.coming(u, second)
+        if got is None:
+            return False
+        when, aside, m = got
+        line = math.degrees(math.atan2(m["v"][1], m["v"][0]))
+        left = aside > 0.0
+        k = self.kept
+        if abs(aside) < 0.3 and k is not None and k["at"] < len(k["places"]):
+            # (right before it: to the side the way goes on)
+            goal = k["places"][k["at"]]
+            left = m["v"][0] * (goal[1] - u[1]) - m["v"][1] * (goal[0] - u[0]) > 0.0
+        want = math.radians(off(angles(r["direction"])[1], line + (90.0 if left else -90.0)))
+        rate = max(self.rate_best, self.walk_rate, 0.01)
+        far = max(DODGE_STEP, MOVER_WIDE + 0.2 - (abs(aside) if left == (aside > 0.0) else -abs(aside)))
+        reads = max(3, min(DODGE_READS, int(round(far / rate))))
+        note = {"run second": round(second, 1), "place": v["place"], "speed": round(m["speed"], 1),
+                "away": round(flat(u, m["at"]), 1), "seconds": round(when, 1), "aside": round(aside, 2),
+                "peace": m["peace"], "after": None}
+        self.dodged += 1
+        if len(self.dodges) < DODGES_KEPT:
+            self.dodges.append(note)
+        self.walks += 1
+        self._push(view, pad, now, second, r, "walk",
+                   [("stick", ["left", "%.2f" % -math.sin(want), "%.2f" % math.cos(want)]),
+                    ("stick", ["left", "0", "0"], "+%dr" % reads)],
+                   "the level: aside, %d reads, from a vehicle %.1f away that comes at %.1f a second (%.1f s, %.1f to the "
+                   "side)" % (reads, note["away"], m["speed"], when, abs(aside)), reads=reads, retreat=note, quick=True,
+                   dodge=note)
+        return True
 
     def read_doors(self, second):
         """The level's doors, read every DOOR_EVERY seconds (round 347,
@@ -6685,7 +6849,7 @@ class LevelAnswer(VolumeAnswer):
         a, v = self.arms, self.vital
         # (on a way that is run too when neither weapon has a round loaded: round 349)
         if not self.fight_on or a is None or v is None or not a["held"] or self.fight is not None or \
-                (self.running() and any(x["loaded"] > 0 for x in a["held"])) or \
+                (self.running() and not (self.kept or {}).get("resting") and any(x["loaded"] > 0 for x in a["held"])) or \
                 not (self.hops or self.resumed or self.passed or self.stand_for is not None) or \
                 (self.retreat is not None and self.retreat["stand"] is None) or \
                 (self.hit_at is not None and second - self.hit_at < LEVEL_LOAD_QUIET) or \
@@ -6785,7 +6949,19 @@ class LevelAnswer(VolumeAnswer):
         not while it is off it for its shield (round 348: run V's unit stood
         in the place out of sight and fired at nobody until it was dead)."""
         k = self.kept
-        return k is not None and self.retreat is None and k["at"] < len(k["runs"]) and k["runs"][k["at"]]
+        return k is not None and self.retreat is None and k["at"] < len(k["runs"]) and \
+            bool(k["runs"][k["at"]] or self.hasty())
+
+    def hasty(self):
+        """Whether the unit on its way to a volume has no round left: it goes
+        on past the enemies then (round 350: run NN's gave 20 blows for one
+        enemy down with its shield gone, and was lost there)."""
+        k = self.kept
+        return k is not None and k["volume"] is not None and self.unarmed()
+
+    def dashing(self, second):
+        """Whether the move stick is held over between two pushes of a dash."""
+        return self.left_on and self.dash_at is not None and second - self.dash_at <= DASH_HOLD and self.running()
 
     def arm_step(self, view, pad, now, second, r):
         """One push toward a weapon with rounds that lies near, or the
@@ -6803,8 +6979,8 @@ class LevelAnswer(VolumeAnswer):
                 not (self.hops or self.resumed or self.passed) or \
                 self.retreat is not None or self.going_back(second) or (
                     # (on a way that is run only with nobody near: round 348)
-                    self.running() and any(o["distance"] <= LEVEL_FIGHT_RANGE and self.in_sight(o)
-                                           for o in self.enemies())) or \
+                    self.running() and self.kept["runs"][self.kept["at"]] and any(
+                        o["distance"] <= LEVEL_FIGHT_RANGE and self.in_sight(o) for o in self.enemies())) or \
                 any(x["index"] not in self.with_rounds and not self.empty(x) for x in self.arms["held"]) or (
                     sum(x["loaded"] + x["spare"] for x in self.arms["held"]) > LEVEL_ARMS_FEW and
                     min(x["loaded"] + x["spare"] for x in self.arms["held"]) > LEVEL_ARMS_LEAST):
@@ -6904,6 +7080,7 @@ class LevelAnswer(VolumeAnswer):
     def enemy(self, o):
         """Whether the fight may take on the unit O by all but its height."""
         return o["kind"] == 0 and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST and \
+            not (o.get("rides") and o["distance"] > LEVEL_RIDER_NEAR) and \
             not self.let_be.get(o["index"], 0.0) > self.last_second
 
     def plain(self, o):
@@ -7223,7 +7400,7 @@ class LevelAnswer(VolumeAnswer):
             fast = abs(want) >= LEVEL_TURN_FAST
             if fast:
                 rate = max(self.turn_fast or LEVEL_TURN_GAIN * rate, 0.5)
-            reads = max(1, min(LEVEL_FIGHT_TURN, int(round(abs(want) / rate))))
+            reads = max(1, min(LEVEL_FIGHT_TURN, int(round(fast_reads(want, rate) if fast else abs(want) / rate))))
             x = (-1 if want > 0 else 1) * self.turn_sign * (1.0 if fast else self.turn_deflect)
             note["looks"] += 1
             self.turns += 1
@@ -8204,12 +8381,22 @@ class LevelAnswer(VolumeAnswer):
                 abs(u[2] - world[k + 1][2]) <= WAY_HIGH:
             k += 1
         note["joined"] = k + 1
-        runs = [v in (ways.get("runs") or ()) for v in reversed(linked) for _ in ways["ways"][v]]
+        runs = ["dash" if v in (ways.get("dashes") or ()) else v in (ways.get("runs") or ())
+                for v in reversed(linked) for _ in ways["ways"][v]]
         jumps = ways.get("jumps") or {}
         hows = ["crouched" if q in jumps.get(v, ()) else "walk" for v in reversed(linked) for q in ways["ways"][v]]
         self.kept = {"volume": vol, "places": world, "runs": runs, "at": k, "fails": 0, "backs": 0, "note": note}
         if "crouched" in hows:
             self.kept["hows"] = hows
+        rests = set()
+        for v in linked:
+            for q in (ways.get("rests") or {}).get(v, ()):
+                q = frame_to_world(self.frame, q)
+                j = min(range(len(world)), key=lambda j: math.dist(world[j], q))
+                if j >= k and runs[j] and math.dist(world[j], q) <= WAY_REST_NEAR:
+                    rests.add(j)
+        if rests:
+            self.kept["rests"] = rests
         self._row(second, "the way file's way to volume %d%s: %d places, joined at place %d, %.2f away" % (
             vol, "" if len(linked) == 1 else " (after its ways to volume%s %s)" % (
                 "s" if len(linked) > 2 else "", ", ".join("%d" % v for v in linked[:0:-1])),
@@ -8390,6 +8577,16 @@ class LevelAnswer(VolumeAnswer):
                 self._row(second, "no nearer place %d of the way in %d pushes: back to place %d" % (
                     k["at"] + 2, WAY_FAILS, k["at"] + 1), r)
         v = self.vital
+        behind = [j for j in k.get("rests") or () if j < k["at"]]
+        if behind and self.running():
+            # (round 350: a place to rest at is reached: the run begins anew there)
+            k["rests"] = k["rests"] - set(behind)
+            if k["at"] - max(behind) == 1:
+                k["run begun"], k["resting"] = False, max(behind) + 1
+                k.pop("run rest", None)
+                self._row(second, "a rest at place %d of the way: standing until the shield is full (now %s)" % (
+                    max(behind) + 1, "-" if v is None else "%.2f" % v["shield"]), r)
+                return True             # (load_step has the next word)
         if self.running() and not k.get("run begun"):
             # a run begins with a full shield
             since = k.setdefault("run rest", second)
@@ -8398,7 +8595,9 @@ class LevelAnswer(VolumeAnswer):
                     not any(o["distance"] <= LEVEL_FIGHT_RANGE for o in self.enemies()):
                 return True
             k["run begun"] = True
-            note["run from"] = [round(second, 1), k["at"] + 1]
+            if k.pop("resting", None) is not None:
+                note.setdefault("rested", []).append([round(since, 1), round(second, 1), k["at"]])
+            note.setdefault("run from", [round(second, 1), k["at"] + 1])
             self._row(second, "the way is run from place %d (the shield %s)" % (
                 k["at"] + 1, "-" if v is None else "%.2f" % v["shield"]), r)
         if self.stay_step(view, pad, now, second, r):
@@ -8431,35 +8630,49 @@ class LevelAnswer(VolumeAnswer):
             note["jumps"] = note.get("jumps", 0) + 1
             reads = max(reads, WAY_CROUCH_REACH if crouched else 2 * WAY_JUMP + 1)
         legs, last = [], k["at"]
+        wary = self.wary(second) and bool(k["runs"][k["at"]])
+        dashed, most = wary or k["runs"][k["at"]] == "dash", WARY_READS if wary else DASH_READS
+        if wary and not jump:
+            reads = min(reads, most)
         # (round 347: no longer push over a leg a shut door lies across: held
         # at the door, its later turns swing the unit away and the door shuts
         # again; run J was 99 s at the two doors past volume 39's stair)
         if self.running() and not jump and not stuck and not k["fails"] and self.rate_walks >= LEVEL_RATE_WALKS and \
                 self.door_ahead(u, goal) is None:
-            total = reads
-            while last + 1 < len(places) and k["runs"][last + 1] and \
+            total, dash = reads, dashed
+            while last + 1 < len(places) and last not in (k.get("rests") or ()) and (k["runs"][last + 1] or self.hasty()) and \
                     hows[last + 1] != "crouched" and \
                     self.door_ahead(places[last], places[last + 1]) is None and \
                     abs(places[last + 1][2] - places[last][2]) <= WAY_RUN_LEVEL:
                 n = max(1, int(round(flat(places[last], places[last + 1]) / rate)))
-                if total + n > WAY_RUN_READS:
+                if dash and total < most - 2:
+                    n = min(n, most - total)            # (a part of the leg: the next push goes on from there)
+                if total + n > (most if dash else WAY_RUN_READS):
                     break
                 legs.append((math.radians(off(yaw, bearing(places[last], places[last + 1]))), n))
                 total, last = total + n, last + 1
-        if legs:
+        dash = dashed and not jump and not stuck and not k["fails"] and \
+            self.rate_walks >= LEVEL_RATE_WALKS and self.door_ahead(u, goal) is None and last + 1 < len(places) and \
+            last not in (k.get("rests") or ()) and self.running()
+        if legs or dash:
             steps, before = [("stick", ["left", "%.2f" % -math.sin(want), "%.2f" % math.cos(want)])], reads
             for turned, n in legs:
                 steps.append(("stick", ["left", "%.2f" % -math.sin(turned), "%.2f" % math.cos(turned)],
                               "+%dr" % before))
                 before = n
-            steps.append(("stick", ["left", "0", "0"], "+%dr" % before))
+            # (a dash keeps the stick over: the step that ends its push lets
+            # go only the look stick, which nothing holds)
+            steps.append(("stick", ["right" if dash else "left", "0", "0"], "+%dr" % before))
+            total = reads + sum(n for _, n in legs)
             k["chain"] = (k["at"], last)
             note["chained"] = note.get("chained", 0) + len(legs)
+            if dash:
+                note["dashed"] = note.get("dashed", 0) + 1
             self._push(view, pad, now, second, r, "walk", steps,
                        "the level: the way to %s, places %d to %d of %d in one push (%d reads, %.2f to the "
                        "last)" % (
                            way_name(k["volume"]), k["at"] + 1, last + 1, len(places), total, flat(u, places[last])),
-                       reads=total, kept=(k, last))
+                       reads=total, kept=(k, last), go=dash, quick=dash, dash=dash)
             return True
         self._push(view, pad, now, second, r, "walk",
                    [("stick", ["left", "%.2f" % (-push * math.sin(want)), "%.2f" % (push * math.cos(want))])] + (
@@ -8523,7 +8736,7 @@ class LevelAnswer(VolumeAnswer):
         self.last_second = second
         if self.done_at is None:
             self.done_at = second
-        if (self.trigger_on or self.left_on) and self.push is None and self.fight is None:
+        if (self.trigger_on or self.left_on) and self.push is None and self.fight is None and not self.dashing(second):
             self.let_go(view, pad, now, "the fight is over")
         if self.save_step(view, pad, now, second):
             return
@@ -8615,7 +8828,10 @@ class LevelAnswer(VolumeAnswer):
                 r = newest
             self.push = None
             self.judge(view, p, r, second)
-            return
+            self.dash_at = second if p.get("dash") else None
+            if self.dash_at is None:
+                return
+            newest = r                  # (a dash's next push at once)
         # the wait answered now: passed once no thread tests its volume for
         # a few reads in a row
         if self.target is not None and self.change is not None:
@@ -8667,6 +8883,9 @@ class LevelAnswer(VolumeAnswer):
         view_given = flat(newest["point"], newest["unit centre"]) <= LEVEL_VIEW_NEAR
         # round 344: the fight before anything else, then the stand after a
         # set back
+        if view_given and (self.hops or self.resumed or self.passed or self.stand_for is not None) and \
+                self.dodge_step(view, pad, now, second, newest):
+            return
         if view_given and self.fight_step(view, pad, now, second, newest):
             return
         if view_given and self.load_step(view, pad, now, second, newest):
@@ -9653,8 +9872,11 @@ class LevelAnswer(VolumeAnswer):
         if before.get("unit centre") is None or r.get("unit centre") is None:
             return
         moved = flat(before["unit centre"], r["unit centre"])
-        if not self.learn_rate(moved, p["reads"]):
+        # (a dash's push goes on while it is judged: no size of a walk is learnt from it)
+        if p.get("dash") or not self.learn_rate(moved, p["reads"]):
             self.walk_rate = pace
+        if p.get("dodge") is not None and self.vital is not None:
+            p["dodge"]["after"] = [self.vital["body"], self.vital["shield"]]
         if p.get("retreat") is not None:
             self.blocked = 0
             return
@@ -9734,6 +9956,7 @@ class LevelAnswer(VolumeAnswer):
                     "read again": [list(q) for q in self.rereads],
                     "onwards": dict((str(v), list(q)) for v, q in sorted((self.ways.get("onwards") or {}).items())),
                     "stands": sorted(self.ways.get("stands") or {}), "runs": sorted(self.ways.get("runs") or ()),
+                    "dashes": sorted(self.ways.get("dashes") or ()), "rests": sorted(self.ways.get("rests") or {}),
                     "stood": [dict(n) for n in self.stood_notes],
                     "first read": None if self.frame_read is None or self.frame is None else
                     [round(x, 2) for x in world_to_frame(self.frame, self.frame_read[0])] + [
@@ -9761,6 +9984,7 @@ class LevelAnswer(VolumeAnswer):
                              "weapons gone to": self.takes, "loaded": self.loaded, "grenades": self.grenades,
                              "told": [[k[0], k[1], n, rounds, round(took, 2)]
                                       for k, (n, rounds, took) in sorted(self.told.items(), key=str)]},
+                    "dodges": self.dodges, "dodged": self.dodged,
                     "stands after a set back": self.back_rests}}
 
 
@@ -9818,6 +10042,12 @@ def vitality_text(vt):
                          sum(f["looks"] for f in fights), sum(f["gone"] for f in fights),
                          sum(f["taken"] for f in fights), sum(f["let be"] for f in fights),
                          len(vt.get("stands after a set back") or [])))
+    if vt.get("dodged"):
+        lines.append("    stepped aside from a vehicle that came: %d times (run second, how far away, its speed, the "
+                     "seconds left, how far to its side; body and shield before and after are in the hits): %s" % (
+                         vt["dodged"], "; ".join("%.0f s, %.1f, %.1f, %.1f, %.1f" % (
+                             d["run second"], d["away"], d["speed"], d["seconds"], abs(d["aside"]))
+                             for d in (vt.get("dodges") or [])[:16])))
     arms = vt.get("arms") or {}
     if arms.get("reads"):
         lines.append("    the weapons held (a row as one changed, or the rounds went up or fell to none; loaded and "
@@ -9904,14 +10134,17 @@ def level_text(v):
     wf = v.get("way file")
     if wf:
         lines.append("The way file %s (for a level of %s trigger volumes): ways to volume%s %s; holds on %s; stand "
-                     "places after %s; avoided places for %s; run to %s; its places' frame from %s%s%s." % (
+                     "places after %s; avoided places for %s; run to %s%s; its places' frame from %s%s%s." % (
                          wf["file"], "-" if wf.get("level") is None else wf["level"],
                          "" if len(wf["ways"]) == 1 else "s",
                          ", ".join("%s (%d places)" % kv for kv in sorted(wf["ways"].items(), key=lambda kv: int(kv[0])))
                          or "-", ", ".join(str(x) for x in wf["holds"]) or "-",
                          ", ".join(str(x) for x in wf.get("stands") or []) or "-",
                          ", ".join(str(x) for x in wf["avoid"]) or "-",
-                         ", ".join(str(x) for x in wf.get("runs") or []) or "-", wf.get("frame from") or "no read yet",
+                         ", ".join(str(x) for x in wf.get("runs") or []) or "-",
+                         ("" if not wf.get("dashes") else ", dash to " + ", ".join(str(x) for x in wf["dashes"])) +
+                         ("" if not wf.get("rests") else ", rests on the way to " + ", ".join(str(x) for x in wf["rests"])),
+                         wf.get("frame from") or "no read yet",
                          "" if not wf.get("first read") else "; the run's first settled read of the player at %.2f "
                          "%.2f %.2f in it, its view %.1f degrees from the frame's" % tuple(wf["first read"]),
                          "" if not wf.get("not used") else "; NOT USED: %s" % wf["not used"]))

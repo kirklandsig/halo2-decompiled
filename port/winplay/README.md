@@ -1042,6 +1042,10 @@ a comment, and each line is one of:
   are no cells of the search for volume V;
 - `run V`: the way to volume V is run, not walked (round 345, below); a
   volume with no way in the file has a planned one (round 346) run;
+- `dash V`: the way to volume V is run with the stick kept over from push to
+  push (round 350, below);
+- `rest V  X Y Z`: on the run or dashed way to volume V the unit stands at this
+  place of it until its shield is whole (round 350, below);
 - `jump V  X Y Z`: the leg to this place of the way to volume V is a jump
   from the place before it, crouched in the air (round 347, below);
 - `cover V X0 X1 Y0 Y1 [Z0 Z1]  X Y Z ...`: a retreat from inside the box
@@ -1277,6 +1281,44 @@ shuts, and an enemy with a shield in it kills with one stroke (runs X and Y
 from full health, run M of round 347 with it 0.3 away), and past it the way
 steps off an edge onto a floor that ends just beyond.
 
+**A dash (`dash V`, round 350).** A run way's pushes end with the stick let
+go, and the next is made once the game has read the end and the answer has
+judged it: 0.6 to 0.8 s of standing after each. In the fourth level's open
+ground run VV's unit so came 1.0 a second where a held stick makes 2.2, under
+fire all the while. On a dash way the move stick stays over between the pushes
+(1.0 s at the most, should no next push come), a push is 14 reads long at the
+most, and the next is made as soon as the one before is judged, from the
+unit's newest place. All else is as on a run way. No size of a step is learnt
+from its pushes: the unit still moves while they are judged.
+
+**A rest on a run way (`rest V`, round 350).** A run way begins with a full
+shield and has no stand after that, though the worst may lie at its far end.
+At a `rest` line's place (a place of the way within 1.0 of it) the push ends,
+and the unit stands as at the way's first place: until its shield is whole, 30
+s at most, and no longer once an enemy is within 6.5. A weapon with rounds to
+spare is loaded meanwhile. Then the run, or the dash, goes on.
+
+**No round left (round 350).** Run NN's unit came to its last ground with
+every weapon empty, gave 20 blows for one enemy down and was lost at it. A
+unit on its way to a volume whose weapons were all seen with rounds and are
+all empty now goes on as on a run way, whatever the file says of that way: no
+fight and no retreat begins, several places go into one push. It still goes to
+a weapon that lies near.
+
+**Vehicles, and those who ride them (round 350).** 173 of the 214 hits that
+round 349's runs took on the way to volume 53 came with a vehicle of another
+team within 16 of the unit. The units' reads have the vehicles in them. Each
+one's way and speed now come from its last two places, and while a fast one
+(3.0 a second or more) is within 30 the units are read four times a second.
+One that will pass within 1.8 of the unit in 2.0 s or less is stepped aside
+from, by a push across its way to the side the unit is on already; with the
+unit right before it, to the side its own way goes on. An ally's vehicle too:
+it runs a unit over as well. The step waits for the push in hand to end, and run
+X's unit was run down in the middle of one of 2 s; so while a fast one is
+within 16, a run way is dashed over as well, by pushes of 8 reads. The report
+counts the steps. And a biped that another object holds, a rider, is
+fought only within 5.0: five bursts at one 10.9 away took nothing from it.
+
 **A wait it is too early for (`after V`, round 345).** From the structure
 change on script 344 waits for volume 16, while script 341 still has its
 squads to place on the way there; as it ends, script 341 takes away the
@@ -1502,6 +1544,18 @@ A turn of 40 degrees or more has the stick right over, 2.3 times the turn of
 the usual push by the same square, with a rate learnt apart: a unit had
 turned four times 14 reads after an enemy that walked round it, 5.6 s, and
 fired nothing.
+
+**A turn that goes past half a circle (round 350).** With the stick right over
+the first five reads of a turn make some 10 degrees each and the later ones 21
+(the turns of three runs), so 14 reads turn 240. The harness took every read
+for the same, and read the part past 180 as a turn the other way round: the
+rate it learnt was half the real one, and the next turn went as far past the
+enemy again. Run C's unit made 11 such turns in 14 s at an enemy that stood 1.4
+away, fired nothing, and was dead. Now the reads after the fifth count 2.1
+times, and a turn that ends on the other side than it was made for is taken for
+the long way round (unless that would be more than twice what the rate says).
+By run C's own numbers an enemy 138 degrees off is in view after two turns; by
+the rule before not after 11.
 
 **The weapons loaded between fights (round 348).** The first slot's weapon
 held no rounds loaded and 108 to spare in all of round 347's lives in the
@@ -2253,6 +2307,10 @@ scratch folder, write what a build and a run write:
   is let be and the walk goes on; nothing is fired past a unit at peace
   in the line; and no fight before the first wait is gone for; and a burst
   as long in seconds at a slow frame as at a fast one (round 346);
+- a turn with the stick right over (`level_spin`, round 350): a stand-in whose
+  turn quickens from its sixth read on, an enemy behind the unit fired at after
+  two turns; the long way round told from the short; run C's turns by the rule
+  before (never in view) and by this one;
 - the lift of the view by the fire (`level_climb`, round 349): a weapon that
   lifts it 1.2 degrees each read its trigger is held, a look stick whose turn
   grows with the square of its way: more than 0.7 of the fire tells and the
@@ -2312,6 +2370,18 @@ scratch folder, write what a build and a run write:
   is not at its end in 300 s; and with a place out of sight beside it
   (round 348) the unit goes there with its shield low, fights from there
   and runs on once the shield is whole;
+- a dash (`level_dash`, round 350): the stick kept over from push to push,
+  every place reached and in less time than by the same way only run, the
+  stick let go at its end; the way file's line read; and a rest on it: hit on
+  the way there, the unit stands at the place until its shield is whole;
+- a vehicle that comes (`level_aside`, round 350): 13 passes at the unit from
+  26 away, stepped aside from (struck once, 11 times without the rule); a slow
+  one, one that passes wide and one on another floor let go by; on a run way with
+  one near, short pushes with the stick kept over;
+- a unit with no round left (`level_no_round`, round 350) goes on past an
+  enemy with no blow, several places a push (without the rule it strikes at
+  it and does not get there); a rider far off is not fired at, a unit on foot
+  there is;
 - grenades (`level_throw`, round 346): thrown at an enemy with a shield in
   reach, not at a lone one without, none beside a unit at peace; the fight
   is over sooner by them;
@@ -2531,7 +2601,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 349, 2026-12-15 to 22)
+## How far a run gets (rounds 328 to 350, 2026-12-15 to 22)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -4566,6 +4636,71 @@ runs before.
 - **From start-up** no run came as far as the last fight: A was ended in the room
   of 29 at 4,392 s, K at the squad after 46, whose last enemy no planned way led to.
 
+**Round 350: the open ground crossed, the third structure run through, and one
+run from start-up to the last fight.** Main's own source of 560079b8a. B, C, D
+and E ran main's own images of that commit, A, F, G, H, J and L those of its source
+with port/ as port PR 30 brought it (since on main), X and K a scratch image with
+the drawing as lane 2's round 260 has it (not on main). The software backend on
+easy, one frame in 11 drawn in every run. The load was 35 to 112 on the 32
+processors. The harness changed between the runs, so they are not repeats; each
+number is the run second the unit was first in the box. The first save in the
+fourth level was made by a scratch image that starts there (S); every run in that
+level begins from it or from a save of a run before.
+
+| Run | Begun from | Volumes (run seconds) | Set back | Frames, end |
+| --- | --- | --- | --- | --- |
+| A, `msvcrt` | start-up | the third level: 27 (930), 12 (985), 13 (1,100), 7 (1,157), 0 (1,315), 45 passed (1,404), 16 (1,538), 46 passed (1,795), 2 (1,914), 17 (1,950), 41 (1,963), 39 (1,986), 24 (2,020), 4 (2,939), 29 (2,950), 21 passed (4,017), 31 (4,081), 26 (4,448), 22 (4,458), then the last fight, 12 lives lost in it | 31 | 162,350; 6,600 s |
+| B, `ucrtbase` | the fourth level's start | 79 (175), the yard's waves | 0 | 22,100; 1,118 s |
+| C, `msvcrt` | the same | 79 (172), the gate open (955), 16 (999), 18 (1,034), a save, 29 (1,385) | 2 | 26,984; 1,532 s |
+| X, `ucrtbase` | past the gate | 37 (399), 41 (461), then the way to 50 | 2 | 13,696; 684 s |
+| D, `msvcrt` | past the gate | 16 (210), 18 (246), 23 (267), 29 (298), 37 (332), 41 (369), 47 (414), 50 (670), 51 (835), **53 (1,458)**, then as far as (23 632), 34 short of 84 | 16 | 147,280; 5,399 s |
+| E, `ucrtbase` | before 50 | 50 (695), 51 (1,050), 51 again (3,037), **53 (3,538), 84 (4,342)** | 9 | 151,757; 5,400 s |
+| F, `ucrtbase` | past 84, E's save | 63 (160), **69 (415)**, 69 again after its own save (725), then along the bank past it | 0 | 35,190; 1,275 s |
+| G, `msvcrt` | past 53, E's save, no round in any weapon | **84 (605)**, 63 (623) | 0 | 18,371; 710 s |
+| H, `msvcrt` | past 53, D's save, with rounds | 84 (1,189) in its fifth life there, 63 (1,307), then 15 of the 51 places toward 69 | 4 | 42,252; 1,499 s |
+| J, `ucrtbase` | the same save as G, the way bent round (9.9 532) | 84 (703) | 1 | 21,924; 741 s |
+| K, `ucrtbase` | F's save, lane 2's drawing | 63 (167), 69 (419) | 0 | 14,224; 480 s |
+| L, `msvcrt` | G's save before 69 | 63 (167), **69 (356)** | 0 | 10,957; 366 s |
+
+- **The open ground from 51 to 53** is crossed with both C libraries, D in its
+  fourth life there and E after three lost on it. The planner was asked for the
+  way again with each step dearer the more of the group's places see it: 131 long
+  instead of 105, but in the mean place's sight for 15.8 of it instead of 42.1.
+  It is dashed over, with two rests. 55 of the 56 hits D took there came with a
+  vehicle among the units nearest to it; it stepped aside 46 times in its run,
+  E 85 times.
+- **From 53 to 84 it is better to walk on than to fight.** No script the way goes
+  by waits for a squad. The units without a round lost next to nothing on it: G's
+  was in 84 after 460 s, E's (none for the first half) in one life too, J's lost
+  one at (-27 407), with its shield at 0.77 at the last read. D's stopped to
+  fight and lost seven between (-23 406) and (-27 495). H's had rounds and
+  walked by the same rule; four of its lives went between (27 622) and (19 637),
+  where four and more enemies stand by the way and things held it in two of
+  them, before the fifth came through on the way as it is now.
+- **Things the level's mesh does not have** stand on the straight way: loose ones
+  at (9.9 532), (32.8 590) and (23 631), and a vehicle at (20.4 637.7). One that
+  holds the unit makes the harness plan a way of its own to the volume, which
+  leads it into the next; H lost its first life so. The file's way goes round
+  all four now: J walked the first bend, H the last, by the line G's unit had
+  found (a line laid out offline had held both beside the vehicle).
+- **Past 69 there is no way on yet.** The road comes out on a bank that runs from
+  (-190 841) to (-41 827). The next two places the level's script waits for, 62 and
+  64, are on another bank 4 lower, and between y 843 and 868 none of the four
+  structures of the level has a face of any kind; no placed machine is near. F
+  walked along the first bank from (-50 831) to (-152 845) and back and found
+  nothing that carries it over.
+- **A long turn.** C's unit made 11 turns of more than half a circle in 14 s at an
+  enemy 1.4 away and was lost without a shot; mended since (above).
+- **From start-up to the last fight** in one run: A, 4,461 s. The squad after 46,
+  at which round 349's K stood to its end, was passed at the first try. Six of
+  its set backs, before 31, came 36.5 s apart, each about a second after the
+  first step with the unit whole at the last read: what ended those lives is not
+  known. Twelve lives went in the last fight.
+- **The black surfaces.** Main's software path as before: 17 to 71% of the lower
+  half in most frames, 50 to 70% past 84, and at 69 and by the bank up to 82 to
+  84% of the whole picture. With lane 2's round 260 (X, and K from F's save) 0.0
+  to 0.4%, at 69 too: floor, walls and beams are drawn.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -4713,13 +4848,16 @@ runs before.
   round 348's X crossed it twice of twice). Round 349: of ten lives in the
   room none came through at first (A 2, R 2, J 3, M 3), three of them carried off
   by the lift there; the first that stood on the ramp with the aim and the
-  height rule as they are now did (run O), and crossed the arm too.
+  height rule as they are now did (run O), and crossed the arm too. Round 350's
+  run A, from start-up, came through both: in 29's box at 2,950 s, 21 passed at
+  4,017 s.
 - *The level after it, the campaign's fourth* (the harness): no ways until
   round 349. With `ways/level-way-2.txt` its gate is opened and its volumes to
-  51 are passed with both C libraries; the open ground from there to 53 is what
-  costs lives. Left there: 53; a vehicle that comes at the unit seen and stepped
-  aside from; the third structure's part (its places are port/play's, not yet
-  laid out by the planner); and what comes after 84.
+  51 are passed with both C libraries. Since round 350 the open ground from
+  there to 53 is crossed, a vehicle that comes is seen and stepped aside from,
+  and the third structure's part is laid out by the planner and walked, 84, 63
+  and 69, with both. Left there: what carries the player over the hole past 69
+  to 62 and 64 (above); the lives still lost on the way.
 - *The level's last fight* (the harness): won in round 348 (above), by the
   first slot's weapon loaded, the trigger held, an enemy whose shield is
   down finished first, the place out of sight by the lift's lower end, and
@@ -4847,10 +4985,11 @@ after it to 29, with both, and from there 21, 31, 26 and 22 to the level's
 last fight. With the fight's rules of round 348 both C libraries win it,
 the level ends, and the next one loads. With that level's own way file
 (round 349) its gate is opened and its volumes to 51 are passed, with both.
-Left there: the open ground on to 53, where enemies drive vehicles, and the
-structure after it. Left before it: the player's unit kept alive past volume
-2; one run from start-up as far as the last fight (29 is still the
-furthest); the
+Since round 350 they cross its open ground to 53 and walk the structure after
+it to volume 69, with both, and one run has gone from start-up to the third
+level's last fight. Left there: what carries the player over the hole past 69.
+Left before it: the player's unit kept alive past volume 2; that fight won in
+a run from start-up; the
 search itself, which still does not find the stair from the platform;
 `--answer-revert` in a real revert; and the look tests' other branch
 should it come.
