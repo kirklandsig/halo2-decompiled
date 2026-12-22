@@ -675,6 +675,21 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // path arm 229, rotation or correction there 480, explicit terminal and intermediate types 115.
 // Rotating on leaving path mode restores the second rotation 110. NOT kept: five gained and
 // the mode is tested just after the candidate can clear it. Both final setters still use EBX.
+// F660. Active arm first with the left stores first, early +0x44 read, both planar dots,
+// earlier mode reset, named path offset and in-place rate limit 2 at 2825 bytes. NOT kept:
+// arm and statement order, one-use names and scope. Only the two reloads after obstacle_list_group
+// differ. Retail reloads the short mode into EDI from +0x5c before the list in ESI from +0x60.
+// On that form a read-only list, the candidate input type or testing the pointer after clearing
+// it 2 each. Fill through the pointer 8, separate consumer views 8 each, build first 61, publish
+// after grouping 429, guard with the selected list 329 or select it at the join 397.
+// Initial path or local mode 430/426, enum 41, turn eligibility before the list 395. Separate
+// requested and resulting modes at the join 249 or before setup 403, after the turn or correction
+// 8. Typed location fields with a separate or conditional refresh 135. Exit before the last setter
+// 2, tilt arm first 205. Inactive arm first or a flat four-way branch 95 restores EDI first but
+// swaps +0x78 and +0x84 and keeps EBX for both setters. Positive settings gate 518, shared idle
+// reset 523, steering eligibility first 544/554.
+// Read the disable flag just before taking the address 8 or with the heading inputs 433.
+// Conditional location refresh on the Boolean flag 2, still ESI before EDI.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
