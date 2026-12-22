@@ -142,6 +142,13 @@ call, and links it with port/link.py's generated stand-ins three times:
            the object is older than its inputs, its text changed or the
            record is gone; and the Windows run's wait (windows_wait) at
            Ctrl+C: the program's own status, never stopped from here
+  sources  what a relink reads of the source text (round 344): the source
+           index made from the record an earlier link left is the one made
+           from the text, name for name and in the same order, for a
+           made-up tree; a changed, a new and a deleted file, a record
+           another link.py wrote and one that cannot be read; the headers
+           each file includes; the order and the threads kept_or_built
+           uses; and COFF objects' names read many at a time
   source   --source PORTFILE=FILE (round 324): on a made-up tree the pairs
            link.py takes (a port file of the Linux link and an existing
            file with the same ending) and each one it refuses with its
@@ -3715,6 +3722,18 @@ def check_symbols(link, out):
         if p.returncode != 0 or link.elf_symbols(obj.read_bytes()) is not None or \
                 link.read_symbols(obj) != link.tool_symbols(obj) or not link.read_symbols(obj):
             fails.append("%s: not left to the tools" % what)
+    # many objects at once (round 344): each one's own symbols in their order, one written again since read again
+    many = [d / "kinds0.o", d / "left.o", d / "kinds2.o"]
+    want = [link.tool_symbols(o) for o in many]
+    got = link.symbols_of(many, 2)
+    got[0].clear()                                       # a caller's list is its own
+    if link.symbols_of(many, 2) != want or link.symbols_of(many[::-1], 1) != want[::-1]:
+        fails.append("symbols_of: not each object's own symbols in their order")
+    shutil.copyfile(d / "kinds1.o", d / "again.o")
+    before = link.symbols_of([d / "again.o"], 1)[0]
+    shutil.copyfile(d / "kinds0.o", d / "again.o")
+    if link.symbols_of([d / "again.o"], 1)[0] != want[0] or before == want[0]:
+        fails.append("symbols_of: an object written again was not read again")
     whole = (d / "kinds0.o").read_bytes()
     if any(link.elf_symbols(whole[:n]) not in (None,) for n in (0, 20, 60, len(whole) // 2, len(whole) - 30)):
         fails.append("a cut-off object was read")
@@ -3743,8 +3762,147 @@ def check_symbols(link, out):
         print("FAIL symbols: " + "; ".join(fails)[:900])
         return 1
     print("ok   symbols: %d symbols of %d test objects (types %s) read as nm and readelf read them; a COFF object left "
-          "to the tools; a renamed copy kept while its object and names are the same"
+          "to the tools; many read at once, one written again read again; a renamed copy kept while its object and "
+          "names are the same"
           % (count, len(builds), "".join(sorted(letters))))
+    return 0
+
+
+INDEX_TREE = {
+    "src/one.cpp": '#include "../include/shared.h"\n#include "two.h"\n// @retail 0x00012345\n'
+                   'int function_12345(int a)\n{\n    return a + g_1000;\n}\n'
+                   '#if GAME_BUILD\nint g_1000 = 3;\n#else\nint g_1000;\n#endif\nstatic char *names[4];\n',
+    "src/two.cpp": '#include "shared.h"\nshort g_2000[8];\n// @retail 0x20\nvoid s_shape::clear() { size = 0; }\n'
+                   'static int unmarked(void) { return 1; }\n__declspec(noinline)\n/* @retail 0x40 */\n'
+                   'int marked(void) { return 2; }\n',
+    "src/two.h": "#define PORT_TEST_EMPTY\nextern short g_2000[];\ntypedef struct s_pair { int a, b; } pair_t;\n",
+    "include/shared.h": '#include "deeper.h"\nstruct s_shape { int size; void clear(); };\nextern int g_1000;\n',
+    "include/deeper.h": "typedef int (*handler_t)(int, char *);\ninline int twice(int a) { return a * 2; }\n",
+    "port/platform/layer.h": "typedef unsigned long port_word;\nint port_call(port_word a);\n",
+}
+INDEX_FIELDS = ("defs", "decls", "var_decls", "declared_game", "declared_port", "retail", "typedefs", "cond_ranges",
+                "empty_macros")
+
+
+def check_sources(link, out):
+    """What a relink reads of the source text (round 344): SourceIndex.scan
+    from its record, kept_or_built and coff_symbols_of, on files made here.
+    The number of failures (0 or 1)."""
+    if not hasattr(link, "kept_or_built"):
+        print("FAIL sources: port/link.py has no kept_or_built")
+        return 1
+    d = out / "sources"
+    shutil.rmtree(d, ignore_errors=True)
+    for name, text in INDEX_TREE.items():
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text)
+    fails, record, root = [], d / "record.json", link.ROOT
+
+    def fields(index):
+        # the names' order too: the lists are written in it
+        return [repr(list(v.items()) if isinstance(v, dict) else sorted(v))
+                for v in (getattr(index, f) for f in INDEX_FIELDS)]
+
+    def compare(what, kept):
+        """An index from the record against one from the text alone."""
+        plain, again = link.SourceIndex().scan(), link.SourceIndex().scan(record, True)
+        wrong = [f for f, a, b in zip(INDEX_FIELDS, fields(plain), fields(again)) if a != b]
+        srcs = [n for n in INDEX_TREE if (d / n).exists()]
+        if wrong or [sorted(plain.includes_of(s)) for s in srcs] != [sorted(again.includes_of(s)) for s in srcs]:
+            fails.append("%s: the index differs in %s" % (what, ", ".join(wrong) or "the included files"))
+        if again.kept_files != kept:
+            fails.append("%s: %d files taken from the record, expected %d" % (what, again.kept_files, kept))
+        return again
+    link.ROOT = d
+    try:
+        first = link.SourceIndex().scan(record)
+        if first.kept_files or not record.exists():
+            fails.append("a first scan: %d files from a record, record written: %s" % (first.kept_files,
+                                                                                   record.exists()))
+        index = compare("nothing changed", len(INDEX_TREE))
+        want = {"src/one.cpp": ["include/deeper.h", "include/shared.h", "src/two.h"],
+                "src/two.cpp": ["include/deeper.h", "include/shared.h"], "include/deeper.h": []}
+        got = dict((s, sorted(index.includes_of(s))) for s in want)
+        if got != want:
+            fails.append("the included files: %s" % got)
+        # each mark is the next definition's alone
+        marks = {"function_12345": "00012345", "s_shape::clear": "20", "marked": "40"}
+        if index.retail != marks or index.branch_at("src/one.cpp", 9) != 1 or \
+                "PORT_TEST_EMPTY" not in index.empty_macros or not index.defs.get("s_shape::clear") or \
+                index.declared_port.get("port_call") != "port/platform/layer.h:2" or \
+                "port_call" in index.declared_game or "g_1000" not in index.declared_game or \
+                "handler_t" not in index.typedefs or "port_word" in index.typedefs:
+            fails.append("the made-up tree's own facts are not in the index (addresses %s)" % dict(index.retail))
+        if link.SourceIndex().scan(record, False).kept_files:
+            fails.append("a link without --reuse took files from the record")
+        # a file changed though its time says otherwise: the text decides
+        st = (d / "src/two.cpp").stat()
+        (d / "src/two.cpp").write_text(INDEX_TREE["src/two.cpp"].replace("g_2000", "g_3000"))
+        os.utime(d / "src/two.cpp", ns=(st.st_atime_ns, st.st_mtime_ns))
+        index = compare("a changed file", len(INDEX_TREE) - 1)
+        if not index.defs.get("g_3000") or index.defs.get("g_2000"):
+            fails.append("a changed file: its old names stayed")
+        (d / "src/new.cpp").write_text("int g_4000;\n")
+        (d / "src/one.cpp").unlink()
+        index = compare("a new file and a deleted one", len(INDEX_TREE) - 1)
+        if index.defs.get("function_12345") or not index.defs.get("g_4000"):
+            fails.append("a deleted file's names stayed, or a new one's are missing")
+        whole = record.read_text()
+        for what, text in (("another link.py's record", whole.replace('"link.py": "', '"link.py": "0', 1)),
+                           ("a cut-off record", whole[:len(whole) // 2]), ("a record of another shape", "[]")):
+            record.write_text(text)
+            compare(what, 0)
+            if record.read_text() != whole:
+                fails.append("%s was not written again" % what)
+    finally:
+        link.ROOT = root
+    # the order, and who does what: the questions here, one after another
+    here, asked, made = threading.get_ident(), [], []
+
+    def keep(n):
+        asked.append((n, threading.get_ident()))
+        return "kept %d" % n if n % 3 else None
+
+    def build(n):
+        made.append((n, threading.get_ident()))
+        time.sleep(0.02 if n == 0 else 0)            # the first one done last
+        return "built %d" % n
+    got = list(link.kept_or_built(iter(range(10)), keep, build, 4))
+    if got != ["kept %d" % n if n % 3 else "built %d" % n for n in range(10)] or \
+            asked != [(n, here) for n in range(10)] or sorted(n for n, t in made) != [0, 3, 6, 9] or \
+            any(t == here for n, t in made):
+        fails.append("kept_or_built: %s; asked %s; built %s" % (got, asked, made))
+    # COFF objects' names, many at a time and one at a time
+    nm, said = link.find_tool("llvm-nm"), "no llvm-nm: the COFF objects' names not checked"
+    folder = d / "coff: objects"
+    folder.mkdir()
+    objs = [folder / ("o%d.obj" % i) for i in range(3)]
+    for i, obj in enumerate(objs):
+        (d / "coff.c").write_text("extern int port_test_far%d(int);\nint port_test_near%d = 1;\n"
+                                  "int port_test_call%d(void) { return port_test_far%d(port_test_near%d); }\n"
+                                  % ((i,) * 5))
+        p = link.run(["clang", "--target=i686-pc-windows-msvc", "-c", "-o", str(obj), str(d / "coff.c")]) \
+            if nm else None
+        if p is None or p.returncode != 0:
+            objs = []
+            break
+    if objs:
+        many = link.coff_symbols_of(nm, objs)
+        want = dict((o, (set(["_port_test_near%d" % i, "_port_test_call%d" % i]), set(["_port_test_far%d" % i])))
+                    for i, o in enumerate(objs))
+        near = dict((o, (set(n for n in a if "port_test" in n), b)) for o, (a, b) in many.items())
+        if near != want or any(link.coff_symbols(nm, o) != many[o] for o in objs) or \
+                sorted(link.coff_undefined(nm, objs)) != sorted((o, n) for o, (a, b) in many.items() for n in b):
+            fails.append("COFF objects' names: %s" % many)
+        said = "%d COFF objects' names read by one nm as by one each" % len(objs)
+    shutil.rmtree(d)
+    if fails:
+        print("FAIL sources: " + "; ".join(fails)[:900])
+        return 1
+    print("ok   sources: the index from the record is the text's, name for name in the same order (%d files; one "
+          "changed under its old time, one new, one deleted), each address mark is the next definition's, a record of "
+          "another link.py's or cut off is read past and written again, and none is used without --reuse; "
+          "kept_or_built asks on one thread, builds on others and keeps the order; %s" % (len(INDEX_TREE), said))
     return 0
 
 
@@ -6222,10 +6380,25 @@ def check_sample_chains(link, out, cc):
                 fails.append("all: the waiting threads' chains have %s links" % [len(r[5]) for r in others])
             if fails:
                 break
-        # a waiting thread's stack never changes: one chain each, then kept
-        # (the main thread's is its own at each sample, at most)
-        if chains == "all" and len(worked) > 7 * 2 + len(sampler.samples):
+        # a waiting thread's stack stays the same, so most samples work out the
+        # main thread's chain alone. Not every one: a thread is now and then
+        # caught as it goes back to its wait after the last stop, more often
+        # on a loaded machine (27 chains in 11 samples, round 344)
+        if chains == "all" and len(worked) > 7 * len(sampler.samples) / 2:
             fails.append("all: %d chains worked out in %d samples of 7 threads" % (len(worked), len(sampler.samples)))
+        # the rule itself, on a made-up sample: a chain is kept while the
+        # thread's place and stack are the same, and only then
+        if chains == "all":
+            rows = [(n, n == 1, 0, 4096 * n, 64, bytes(16)) for n in (1, 2, 3)]
+            asked = []
+            sampler.code.call_chain = lambda sp, pc, data, read_mem: asked.append(sp) or [(sp, "test")]
+            first, second = sampler.chain_rows(rows, "all"), sampler.chain_rows(rows, "all")
+            moved = [rows[0], rows[1][:5] + (b"\1" * 16,), rows[2][:4] + (65, rows[2][5])]
+            sampler.chain_rows(moved, "all")
+            sampler.chain_rows(moved[:1], "all")
+            sampler.chain_rows(moved, "all")
+            if asked != [4096, 8192, 12288, 8192, 12288, 8192, 12288] or first != second:
+                fails.append("a made-up sample's chains worked out at the stacks %s" % asked)
         (d / chains).mkdir(exist_ok=True)
         note, lines = link.write_samples(d / chains, sampler, lambda a: "0x%08x" % a, lambda fn: True)
         want = {"all": None, "main": "--sample-chains main", "none": "--sample-chains none"}[chains]
@@ -8137,6 +8310,8 @@ def main():
     failures += check_reuse(link, out)
     # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
     failures += check_symbols(link, out)
+    # sources: the source index from the record an earlier link left, and the questions --reuse asks
+    failures += check_sources(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself
     failures += check_leftout(link, out)
     # source: a port file built from a scratch form (--source)

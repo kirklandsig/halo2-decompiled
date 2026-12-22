@@ -8,6 +8,8 @@ unresolved symbols allowed, and write under build/port/<tag>/:
 
   obj/<file>.o, obj/<file>.log  one object and one log per source file
   results.json                  every file's status and first error
+  source-index.json             what was read in each source file's text, for
+                                the next link with --reuse
   codegen-fail.txt              files the probe accepts that do not compile
                                 to an object, with the first error
   undefined.tsv                 every symbol the image still lacks, the
@@ -400,9 +402,11 @@ import bisect
 import collections
 import concurrent.futures
 import csv
+import functools
 import glob
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -880,22 +884,18 @@ def is_port_test(rel):
 PORT_C_FLAGS = ["-std=c99", "-O1", "-w", "-mstackrealign", "-Iport/platform"]
 
 
-def folder_c_command(folder):
-    """The C command a port folder gives its own host code, read (not run)
-    from a RUNTIME_CC list in one of the folder's Python files (lane 4's
-    port/runtime test names the compiler and flags its runtime is built
-    with): its compiler (gcc or clang) and target, its flags without
-    warnings; None when the folder names none. The folder's own compiler is
-    kept whatever --compiler says, since its code may use what only that
-    compiler reads (clang reads __stdcall in C on any x86 target, GCC only
-    on Windows targets)."""
+@functools.lru_cache(maxsize=None)
+def folder_c_words(folder):
+    """folder_c_command's words, read once a folder (a tuple, or None)."""
     import ast
     for py in sorted(glob.glob(str(ROOT / folder / "*.py"))):
         try:
-            tree = ast.parse(Path(py).read_text(errors="replace"))
+            text = Path(py).read_text(errors="replace")
+            # most of these files are long and name no such list
+            tree = ast.parse(text) if "RUNTIME_CC" in text else None
         except (OSError, SyntaxError, ValueError):
             continue
-        for node in tree.body:
+        for node in tree.body if tree is not None else ():
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "RUNTIME_CC"
                                                     for t in node.targets):
                 try:
@@ -909,8 +909,21 @@ def folder_c_command(folder):
                 head = [flags[0]] + [f for f in flags[1:] if f.startswith(("--target", "-m32"))]
                 if len(head) == 1:
                     head.append("-m32")
-                return head + [f for f in flags[1:] if not f.startswith(("--target", "-m32", "-W"))] + ["-w"]
+                return tuple(head + [f for f in flags[1:] if not f.startswith(("--target", "-m32", "-W"))] + ["-w"])
     return None
+
+
+def folder_c_command(folder):
+    """The C command a port folder gives its own host code, read (not run)
+    from a RUNTIME_CC list in one of the folder's Python files (lane 4's
+    port/runtime test names the compiler and flags its runtime is built
+    with): its compiler (gcc or clang) and target, its flags without
+    warnings; None when the folder names none. The folder's own compiler is
+    kept whatever --compiler says, since its code may use what only that
+    compiler reads (clang reads __stdcall in C on any x86 target, GCC only
+    on Windows targets)."""
+    words = folder_c_words(folder)
+    return None if words is None else list(words)
 
 
 def with_port_opt(cmd, level):
@@ -1330,16 +1343,25 @@ def build_port_sources(args, compile_cmd, objdir):
     reuse = bool(getattr(args, "reuse", False))
     newest = newest_header_time() if reuse and plan else 0.0
 
-    def one(job):
+    def result(job):
         src, obj, cmd, built_file = job
-        record, log = obj.with_suffix(".cmd"), pdir / (obj.stem + ".log")
         # the command as a list too: an argument may hold spaces (a
         # --define's value), which the log's line cannot keep apart
         res = {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT), "command": cmd[:-4]}
         if built_file != src:
             res["built_from"] = built_file
+        return res
+
+    def keep(job):
+        src, obj, cmd, built_file = job
         if reuse and reusable(obj, [(cmd, "")], max(newest, source_time(built_file)), objdir) is not None:
-            return dict(res, reused=True)
+            return dict(result(job), reused=True)
+        return None
+
+    def build(job):
+        src, obj, cmd, built_file = job
+        record, log = obj.with_suffix(".cmd"), pdir / (obj.stem + ".log")
+        res = result(job)
         # an object of an earlier build never outlives a compile that fails
         for old in (record, obj):
             if old.exists():
@@ -1354,8 +1376,7 @@ def build_port_sources(args, compile_cmd, objdir):
         return dict(res, status="failed", error=msg, where="%s:%d" % (f, ln) if f else "",
                     log=os.path.relpath(log, ROOT))
 
-    with concurrent.futures.ThreadPoolExecutor(max(1, getattr(args, "jobs", 0) or 1)) as ex:
-        return list(ex.map(one, plan))
+    return list(kept_or_built(plan, keep, build, getattr(args, "jobs", 0) or 1))
 
 
 def scratch_lines(port_results):
@@ -1483,6 +1504,22 @@ INCLUDE_NAMED_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 REUSE_TAG_WORD = "<tag>"            # the tag's folder in a command as --reuse compares it
 
 
+def kept_or_built(items, keep, build, jobs):
+    """The results of items, in their order: keep(item), what an earlier
+    build left for it, or, where that is None, build(item). The keep
+    questions are asked first and on the calling thread alone; only what
+    has to be built goes to the pool of jobs threads. (Asked in the pool
+    they take many times as long: each is a few reads and a comparison, and
+    the interpreter runs one thread at a time, so after every read a thread
+    waits for its turn again.)"""
+    items = list(items)
+    got = [keep(x) for x in items]
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
+        built = ex.map(build, [x for x, g in zip(items, got) if g is None])
+        for g in got:
+            yield next(built) if g is None else g
+
+
 def newest_header_time(root=None):
     """--reuse: the newest change time of the headers any compile may read
     (REUSE_HEADER_GLOBS, and port/compat's headers without a suffix), and
@@ -1490,6 +1527,9 @@ def newest_header_time(root=None):
     headers include a game file, "../src/x.cpp"), followed as source_time
     follows them. root: the tree (default the repository's)."""
     root = Path(root) if root is not None else ROOT
+    key = (str(root), "headers")
+    if key in _SOURCE_TIMES:
+        return _SOURCE_TIMES[key]
     paths = [p for pat in REUSE_HEADER_GLOBS for p in root.glob(pat)]
     compat = root / "port" / "compat"
     if compat.is_dir():
@@ -1506,9 +1546,13 @@ def newest_header_time(root=None):
             q = p.parent / m.group(1)
             if suffix and suffix != ".h" and q.is_file():
                 newest = max(newest, source_time(q))
+    _SOURCE_TIMES[key] = newest
     return newest
 
 
+# what newest_header_time and source_time found, for the rest of this link
+# (a file changed while a link runs is newer than the objects either way,
+# so the next link builds them again)
 _SOURCE_TIMES = {}
 
 
@@ -1796,9 +1840,10 @@ def port_c_compilers(args):
             rel = os.path.relpath(h, ROOT)
             if rel.endswith(".c") and not is_port_test(rel):
                 folder = os.path.dirname(rel)
+                if any(folder in folders for folders in seen.values()):
+                    continue
                 cc = (folder_c_command(folder) or ["gcc" if args.compiler == "gcc" else "clang"])[0]
-                if folder not in seen.setdefault(cc, []):
-                    seen[cc].append(folder)
+                seen.setdefault(cc, []).append(folder)
     return seen
 
 
@@ -2071,6 +2116,8 @@ def collapse_braces(s):
 
 
 Def = collections.namedtuple("Def", "file line kind linkage type")
+INCLUDE_ANY_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+SOURCE_RECORD = "source-index.json"      # in the tag's folder: what SourceIndex.scan read in each file
 
 
 class SourceIndex:
@@ -2085,12 +2132,20 @@ class SourceIndex:
         self.declared_game = set()                      # names src/ or include/ declare
         self.declared_port = {}                         # name -> "file:line" under port/
         self.retail = {}                                # function name -> retail address
-        self.retail_file = {}                           # retail address -> file
         self.typedefs = {}                              # typedef name -> its type's text
         self.cond_ranges = {}                           # file -> [(first, last line, branch)]
         self.empty_macros = set()                       # macros defined as nothing
+        self.includes = {}                              # file -> the names its #include "..." lines give
+        self.kept_files = 0                             # how many files scan took from the record
+        self._found = {}                                # file -> the files those names find (included_by)
+        self._there = {}                                # a file's path -> whether there is one
 
-    def scan(self):
+    def scan(self, record=None, reuse=False):
+        """Reads every file of the game's source and of the port's headers.
+        What each file gave is written to the file record; with reuse
+        (--reuse) a file whose text is the one an earlier link read takes
+        it from there. The record is another link.py's as soon as a byte of
+        this file differs, and is then not used."""
         files = []
         for pat in ("src/*.cpp", "src/**/*.cpp", "include/**/*.h", "include/*.h",
                     "src/*.h", "port/compat/**/*.h", "port/compat/*.h",
@@ -2099,13 +2154,70 @@ class SourceIndex:
                 rel = os.path.relpath(p, ROOT)
                 if rel not in files:
                     files.append(rel)
+        by = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
+        old = self.read_record(record, by) if record is not None and reuse else {}
+        now = {}
         for rel in files:
             try:
-                text = (ROOT / rel).read_text(errors="replace")
+                data = (ROOT / rel).read_bytes()
             except OSError:
                 continue
-            self.scan_file(rel, text)
+            digest = hashlib.sha1(data).hexdigest()
+            if old.get(rel, ("",))[0] == digest:
+                now[rel] = old[rel]
+                self.kept_files += 1
+            else:
+                one = SourceIndex()
+                # (as read_text gives it: undecodable bytes replaced, one form of line end)
+                one.scan_file(rel, io.TextIOWrapper(io.BytesIO(data), errors="replace").read())
+                now[rel] = [digest, one.facts(rel)]
+            self.add_facts(rel, now[rel][1])
+        if record is not None and now != old:
+            # in one step, so that a link stopped here leaves no half of it
+            part = record.with_name(record.name + ".part")
+            part.write_text(json.dumps({"link.py": by, "files": now}))
+            os.replace(part, record)
         return self
+
+    @staticmethod
+    def read_record(record, by):
+        """The record's files, {file: [the text's hash, its facts]}: {} when
+        there is none, it cannot be read, or another link.py wrote it."""
+        try:
+            got = json.loads(record.read_text())
+            return got["files"] if got["link.py"] == by else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+
+    def facts(self, rel):
+        """What this index has, the index of the one file rel, in lists that
+        JSON keeps; add_facts puts them into another index."""
+        return {"defs": [[k, [list(d[1:]) for d in v]] for k, v in self.defs.items()],
+                "decls": [[k, [x[1:] for x in v]] for k, v in self.decls.items()],
+                "var_decls": [[k, [x[1:] for x in v]] for k, v in self.var_decls.items()],
+                "retail": list(self.retail.items()),
+                "typedefs": list(self.typedefs.items()), "cond_ranges": self.cond_ranges.get(rel, []),
+                "empty_macros": sorted(self.empty_macros), "includes": self.includes.get(rel, [])}
+
+    def add_facts(self, rel, facts):
+        """Adds one file's facts, as scan_file would on this index."""
+        for k, v in facts["defs"]:
+            self.defs[k] += [Def(rel, *d) for d in v]
+        for k, v in facts["decls"]:
+            self.decls[k] += [(rel, line, what) for line, what in v]
+            if rel.startswith("port/"):
+                self.declared_port.setdefault(k, "%s:%d" % (rel, v[0][0]))
+            else:
+                self.declared_game.add(k)
+        for k, v in facts["var_decls"]:
+            self.var_decls[k] += [(rel, line, what) for line, what in v]
+        for own, kept in ((self.retail, facts["retail"]), (self.typedefs, facts["typedefs"])):
+            for k, v in kept:
+                own.setdefault(k, v)
+        if facts["cond_ranges"]:
+            self.cond_ranges[rel] = [tuple(x) for x in facts["cond_ranges"]]
+        self.empty_macros.update(facts["empty_macros"])
+        self.includes[rel] = facts["includes"]
 
     def conditions(self, rel, raw):
         """Lines inside '#if GAME_BUILD' (branch 1), '#if !GAME_BUILD'
@@ -2153,19 +2265,31 @@ class SourceIndex:
         """The game headers a file includes, directly or through others."""
         if seen is None:
             seen = set()
-        try:
-            text = (ROOT / rel).read_text(errors="replace")
-        except OSError:
-            return seen
-        for h in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
-            for cand in (os.path.join(os.path.dirname(rel), h), os.path.join("include", h)):
-                cand = os.path.normpath(cand)
-                if (ROOT / cand).exists():
-                    if cand not in seen:
-                        seen.add(cand)
-                        self.includes_of(cand, seen)
-                    break
+        for cand in self.included_by(rel):
+            if cand not in seen:
+                seen.add(cand)
+                self.includes_of(cand, seen)
         return seen
+
+    def included_by(self, rel):
+        """The files a file's own #include "..." lines find, beside it or in
+        include/, looked for once."""
+        if rel not in self._found:
+            if rel not in self.includes:         # a file scan does not read
+                try:
+                    self.includes[rel] = INCLUDE_ANY_RE.findall((ROOT / rel).read_text(errors="replace"))
+                except OSError:
+                    self.includes[rel] = []
+            found = self._found[rel] = []
+            for h in self.includes[rel]:
+                for cand in (os.path.join(os.path.dirname(rel), h), os.path.join("include", h)):
+                    cand = os.path.normpath(cand)
+                    if cand not in self._there:
+                        self._there[cand] = os.path.exists(os.path.join(ROOT, cand))
+                    if self._there[cand]:
+                        found.append(cand)
+                        break
+        return self._found[rel]
 
     def visible_decl(self, name, src, is_def):
         """(file, line) of the declaration of a global that a source file
@@ -2209,6 +2333,7 @@ class SourceIndex:
             self.declared_game.add(name)
 
     def scan_file(self, rel, raw):
+        self.includes[rel] = INCLUDE_ANY_RE.findall(raw)
         nl = [i for i, c in enumerate(raw) if c == "\n"]
 
         def line_of(pos):
@@ -2256,7 +2381,7 @@ class SourceIndex:
                     head, is_func, hstart = pending
                     if is_func:
                         self.function_def(rel, line_of(hstart + len(head) - len(head.lstrip())),
-                                          head, is_header, retail_marks, hstart)
+                                          head, is_header, retail_marks, hstart + len(head))
                         start = pos + 1
                         pending = None
             elif c == ";" and depth == 0:
@@ -2281,7 +2406,7 @@ class SourceIndex:
             return False
         return bool(FUNC_NAME_RE.search(before))
 
-    def function_def(self, rel, line, head, is_header, retail_marks, hstart):
+    def function_def(self, rel, line, head, is_header, retail_marks, end):
         h = ATTR_RE.sub(" ", head).strip()
         i = top_paren(h)
         before = h[:i]
@@ -2306,14 +2431,12 @@ class SourceIndex:
         if ident != qual:
             self.defs[ident].append(d)
         self.note_decl(rel, line, ident, "function")
-        # the nearest @retail mark before this definition
-        k = bisect.bisect_right([p for p, _ in retail_marks], hstart) - 1
-        if k >= 0 and not rel.endswith(".h"):
-            addr = retail_marks[k][1]
-            prev_end = retail_marks[k][0]
-            if hstart - prev_end < 4000:
-                self.retail.setdefault(qual, addr)
-                self.retail_file.setdefault(addr.zfill(8), rel)
+        # the nearest @retail mark before this definition's opening brace (at
+        # end), unless a definition before this one has it
+        k = bisect.bisect_right([p for p, _ in retail_marks], end) - 1
+        if k >= 0 and not is_header:
+            self.retail.setdefault(qual, retail_marks[k][1])
+            del retail_marks[:k + 1]
 
     def statement(self, rel, line, st, is_header):
         s = collapse_braces(ATTR_RE.sub(" ", st))
@@ -2588,6 +2711,7 @@ MS_DATA_RE = re.compile(r"^\?[A-Za-z_]\w*@(?:[A-Za-z_]\w*@)*@[0-3]")
 MS_DATA_QUAL_RE = re.compile(r"^\?([A-Za-z_]\w*(?:@[A-Za-z_]\w*)*)@@[0-3]")
 
 
+@functools.lru_cache(maxsize=None)
 def ms_name_parts(d):
     """name_parts for llvm-undname's form of a Microsoft name."""
     m = re.search(r"([\w:<>]+)::`(?:vftable|vbtable|RTTI[^']*)'", d)
@@ -2613,6 +2737,7 @@ def ms_name_parts(d):
 CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
 
 
+@functools.lru_cache(maxsize=None)
 def linux_key(d):
     """What an Itanium (Linux) name keeps of a function's llvm-undname form:
     the qualified name, the parameters and a method's const, without the
@@ -2654,6 +2779,7 @@ def c_convention(name):
     return "__cdecl" if not name.startswith("?") else ""
 
 
+@functools.lru_cache(maxsize=None)
 def name_parts(demangled, mangled=None):
     """(qualified name, plain identifier, class for vtables and typeinfo)."""
     if mangled is not None and mangled.startswith("?"):
@@ -2806,11 +2932,44 @@ def read_symbols(obj):
     times, and nm and readelf for each are thousands of processes), and by
     nm and readelf where elf_symbols leaves it to them (a COFF object, a
     symbol of a rare kind, as GCC's name for a constructor's group)."""
-    try:
-        got = elf_symbols(Path(obj).read_bytes())
-    except OSError:
-        got = None
+    got = own_symbols(obj)
     return got if got is not None else tool_symbols(obj)
+
+
+def own_symbols(obj):
+    """read_symbols by elf_symbols alone: None where it is the tools' to read."""
+    try:
+        return elf_symbols(Path(obj).read_bytes())
+    except OSError:
+        return None
+
+
+_OBJECT_SYMBOLS = {}         # {(an object's path, its change time, its size): its symbols}, for this link
+
+
+def symbols_of(objs, jobs):
+    """[read_symbols(object)] for objs: each object's own symbols read here
+    on the calling thread (kept_or_built says why), those left to the tools
+    jobs at once. An object read before in this link and not written since
+    is not read again."""
+    def key(obj):
+        try:
+            st = os.stat(obj)
+        except OSError:
+            return None
+        return str(obj), st.st_mtime_ns, st.st_size
+
+    def keep(job):
+        obj, k = job
+        got = _OBJECT_SYMBOLS.get(k)
+        return got if got is not None else own_symbols(obj)
+    objs = [(o, key(o)) for o in objs]
+    rows = []
+    for (obj, k), syms in zip(objs, kept_or_built(objs, keep, lambda job: tool_symbols(job[0]), jobs)):
+        if k is not None:
+            _OBJECT_SYMBOLS[k] = syms
+        rows.append(list(syms))
+    return rows
 
 
 def tool_symbols(obj):
@@ -3084,7 +3243,7 @@ def object_alignments(path):
     return got
 
 
-def alignment_check(image, objs, unlink, jobs=8):
+def alignment_check(image, objs, unlink):
     """[(name, object, section, alignment in the object, image address or
     None, kept)] for every global of objs ([(object path, source)]) whose
     object gives it 16 bytes or more, or whose image address does not keep
@@ -3100,11 +3259,10 @@ def alignment_check(image, objs, unlink, jobs=8):
             except ValueError:
                 pass
     want = {}
-    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-        for (path, src), table in zip(objs, ex.map(object_alignments, [o for o, _ in objs])):
-            for name, (align, sec) in table.items():
-                if name not in want or align < want[name][0]:
-                    want[name] = (align, src, sec)
+    for path, src in objs:
+        for name, (align, sec) in object_alignments(path).items():
+            if name not in want or align < want[name][0]:
+                want[name] = (align, src, sec)
     rows = []
     for name, (align, src, sec) in sorted(want.items()):
         a = addrs.get(name)
@@ -7475,7 +7633,9 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     outdir.mkdir(parents=True, exist_ok=True)
     kept = []
 
-    def one(k):
+    def plan(k):
+        # (the copy's path or None, its map's text, the names made weak and
+        # local, its record's text)
         src, key = objs[k], keys[k]
         names = set(n for n, t, s in tables.get(key, ()))
         each = dict((n, mapping[n]) for n in names if n in mapping)
@@ -7484,21 +7644,33 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
         weak = sorted(weaken.get(key, ()))
         local = sorted(set(n for m in aside.get(key, ()) for n in (m, each.get(m, m))))
         if not own and not weak and not local:
-            return src, True
-        dst = outdir / ("%05d_%s" % (k, Path(src).name))
+            return None, "", weak, local, ""
         renames = "".join("%s %s\n" % (n, each[n]) for n in own)
-        record = outdir / ("%05d.cmd" % k)
-        made_by = json.dumps([str(src), Path(src).stat().st_mtime_ns, renames, weak, local])
+        return (outdir / ("%05d_%s" % (k, Path(src).name)), renames, weak, local,
+                json.dumps([str(src), Path(src).stat().st_mtime_ns, renames, weak, local]))
+
+    plans = [plan(k) for k in range(len(objs))]
+
+    def keep(k):
+        dst, renames, weak, local, made_by = plans[k]
+        if dst is None:
+            return objs[k], True
         try:
-            if reuse and dst.exists() and record.read_text() == made_by:
+            if reuse and dst.exists() and (outdir / ("%05d.cmd" % k)).read_text() == made_by:
                 kept.append(k)
                 return dst, True
         except OSError:
             pass
+        return None
+
+    def copy(k):
+        src = objs[k]
+        dst, renames, weak, local, made_by = plans[k]
+        record = outdir / ("%05d.cmd" % k)
         for old in (record, dst):
             old.unlink(missing_ok=True)
         cmd = [tool]
-        if own:
+        if renames:
             mp = outdir / ("%05d.map" % k)
             mp.write_text(renames)
             cmd.append("--redefine-syms=" + os.path.relpath(mp, ROOT))
@@ -7510,8 +7682,7 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
             return dst, True
         return src, False
 
-    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-        got = list(ex.map(one, range(len(objs))))
+    got = list(kept_or_built(range(len(objs)), keep, copy, jobs))
     if reuse:
         # what an earlier link of other objects left
         ours = set("%05d" % k for k, (g, ok) in enumerate(got) if ok and g != objs[k])
@@ -7694,10 +7865,7 @@ def keep_inline(args, compile_cmd, out, built, index, jobs):
     rule (reusable): the same command and unit text, and no older than the
     file's sources and every header. Returns the rows of keep.tsv, (file,
     symbol, mangled, status), and the symbol tables."""
-    tables = {}
-    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-        for r, syms in zip(built, ex.map(read_symbols, [ROOT / r["object"] for r in built])):
-            tables[r["file"]] = syms
+    tables = dict(zip([r["file"] for r in built], symbols_of([ROOT / r["object"] for r in built], jobs)))
     defined, refs = set(), collections.defaultdict(set)
     for f, syms in tables.items():
         for name, t, size in syms:
@@ -8279,28 +8447,48 @@ def windows_port_c_commands(args, probe, rt, layer_obj):
             "port": with_host_fp(list(probe.WINDOWS_PORT_CC), mode)}
 
 
-def coff_symbols(nm, obj):
-    """A COFF object's external names: (defined, undefined)."""
-    defined, undefined = set(), set()
-    for line in run([nm, str(obj)]).stdout.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and parts[1].isupper() and parts[1] != "U":
-            defined.add(parts[2])
-        elif len(parts) == 2 and parts[0] == "U":
-            undefined.add(parts[1])
-    return defined, undefined
-
-
-def coff_undefined(nm, objects, step=200):
-    """[(object, name)] for each name a COFF object of objects refers to and
-    does not define (nm -u -A, step objects a call)."""
-    got, by_path = [], dict((str(o), o) for o in objects)
+def coff_lines(nm, objects, flags=(), step=200):
+    """(object, nm's line) for the names of COFF objects: one nm (-A, the
+    object's path in front of each line) reads step objects, as starting one
+    for each takes far longer than the reading."""
+    by_path = dict((str(o), o) for o in objects)
     paths = list(by_path)
     for i in range(0, len(paths), step):
-        for line in run([nm, "-u", "-A"] + paths[i:i + step]).stdout.splitlines():
-            m = re.match(r"^(.*?):\s+U\s+(\S+)$", line)
-            if m and m.group(1) in by_path:
-                got.append((by_path[m.group(1)], m.group(2)))
+        for line in run([nm, "-A"] + list(flags) + paths[i:i + step]).stdout.splitlines():
+            path, colon, rest = line.partition(": ")
+            while colon and path not in by_path:         # a folder's name with a colon in it
+                more, colon, rest = rest.partition(": ")
+                path += ": " + more
+            if colon:
+                yield by_path[path], rest
+
+
+def coff_symbols_of(nm, objects):
+    """{object: (the external names it defines, those it refers to)} for
+    COFF objects."""
+    got = dict((o, (set(), set())) for o in objects)
+    for obj, line in coff_lines(nm, objects):
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1].isupper() and parts[1] != "U":
+            got[obj][0].add(parts[2])
+        elif len(parts) == 2 and parts[0] == "U":
+            got[obj][1].add(parts[1])
+    return got
+
+
+def coff_symbols(nm, obj):
+    """One COFF object's external names: (defined, undefined)."""
+    return coff_symbols_of(nm, [obj])[obj]
+
+
+def coff_undefined(nm, objects):
+    """[(object, name)] for each name a COFF object of objects refers to and
+    does not define."""
+    got = []
+    for obj, line in coff_lines(nm, objects, ["-u"]):
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "U":
+            got.append((obj, parts[1]))
     return got
 
 
@@ -8513,13 +8701,20 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     wsyntax, wsource = game_command(wargs, probe)
     wcompile = [c for c in wsyntax if c != "-fsyntax-only"]
 
-    def game_one(r):
+    def game_places(r):
         obj = win / "obj" / (stem_of(r["file"]) + ".obj")
-        cmd = wcompile + ["-c", "-o", str(obj), r["file"]]
-        failed_log = win / "obj" / (obj.stem + ".log")
+        return obj, wcompile + ["-c", "-o", str(obj), r["file"]]
+
+    def game_keep(r):
+        obj, cmd = game_places(r)
         if reuse and reusable(obj, [(cmd, "")], max(newest, source_time(r["file"])), out) is not None:
             reused.append(obj)
             return r["file"], obj, ""
+        return None
+
+    def game_one(r):
+        obj, cmd = game_places(r)
+        failed_log = win / "obj" / (obj.stem + ".log")
         p = run(cmd)
         if p.returncode != 0:
             forget(obj)
@@ -8530,8 +8725,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         record(obj, cmd)
         return r["file"], obj, ""
 
-    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        compiled = list(ex.map(game_one, built))
+    compiled = list(kept_or_built(built, game_keep, game_one, args.jobs))
     game_failed = [(f, why) for f, obj, why in compiled if obj is None]
     (win / "codegen-fail.txt").write_text("".join("%s\t%s\n" % x for x in game_failed))
     game_objects = [obj for f, obj, why in compiled if obj is not None]
@@ -8540,28 +8734,36 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     units = sorted((out / "keep").glob("*.cpp")) if (out / "keep").is_dir() else []
     kcmd = wcompile + ["-fmacro-prefix-map=%s/=" % ROOT, "-fno-file-reproducible"]
 
-    def keep_one(unit):
+    def unit_places(unit):
         obj = win / "keep" / (unit.stem + ".obj")
-        cmd = kcmd + ["-c", "-o", str(obj), str(unit)]
         # a keep unit is written again by every link: it is held to its text
-        digest = hashlib.sha1(unit.read_bytes()).hexdigest()
+        return obj, kcmd + ["-c", "-o", str(obj), str(unit)], hashlib.sha1(unit.read_bytes()).hexdigest()
+
+    def unit_keep(unit):
+        obj, cmd, digest = unit_places(unit)
         if reuse and reusable(obj, [(cmd, digest)], max(newest, source_time(unit, own=False)), out) is not None:
             reused.append(obj)
-            failed = 0
-        else:
-            failed = run(cmd).returncode
-            if failed:
-                forget(obj)
-            else:
-                record(obj, cmd, digest=digest)
-        own = by_stem.get(unit.stem)
-        if failed or own is None:
-            return unit, None, "does not compile" if failed else "no such game object"
-        lost = coff_symbols(tools["nm"], own)[0] - coff_symbols(tools["nm"], obj)[0]
-        return unit, (obj if not lost else None), "lacks %d of its file's names" % len(lost) if lost else ""
+            return obj, True
+        return None
 
-    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        kept = list(ex.map(keep_one, units))
+    def unit_one(unit):
+        obj, cmd, digest = unit_places(unit)
+        if run(cmd).returncode:
+            forget(obj)
+            return obj, False
+        record(obj, cmd, digest=digest)
+        return obj, True
+
+    unit_objects = list(zip(units, kept_or_built(units, unit_keep, unit_one, args.jobs)))
+    names = coff_symbols_of(tools["nm"], [o for unit, (obj, ok) in unit_objects if ok and unit.stem in by_stem
+                                          for o in (obj, by_stem[unit.stem])])
+    kept = []                                    # (the unit, its object or None, why not)
+    for unit, (obj, ok) in unit_objects:
+        if not ok or unit.stem not in by_stem:
+            kept.append((unit, None, "no such game object" if ok else "does not compile"))
+            continue
+        lost = names[by_stem[unit.stem]][0] - names[obj][0]
+        kept.append((unit, None if lost else obj, "lacks %d of its file's names" % len(lost) if lost else ""))
     for unit, obj, why in kept:
         if obj is not None:
             game_objects[game_objects.index(by_stem[unit.stem])] = obj
@@ -8617,20 +8819,28 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                              ["-o", str(obj)], "C, the compiler's own headers"))
     host_headers = probe.WINDOWS_HOST_HEADERS
 
-    def port_one(job):
+    def port_retry(job):
         src, obj, cmd, kind = job
-        retry = None
         if kind.startswith("C, ") and (ROOT / host_headers).is_dir():
             # a C or POSIX header: once more over the runtime's stand-in headers
-            retry = port_c(wcc["port"], src) + ["-I" + host_headers] + source_args(src) + \
-                ["-o", str(obj)]
+            return port_c(wcc["port"], src) + ["-I" + host_headers] + source_args(src) + ["-o", str(obj)]
+        return None
+
+    def port_keep(job):
+        src, obj, cmd, kind = job
         if reuse:
+            retry = port_retry(job)
             kept = reusable(obj, [(cmd, "")] + ([(retry, "")] if retry else []),
                             max(newest, source_time(scratch.get(src, src))), out)
             if kept is not None:
                 log.append("# kept from an earlier build (--reuse): %s" % obj)
                 reused.append(obj)
                 return src, obj, kept.get("kind") or kind, None
+        return None
+
+    def port_one(job):
+        src, obj, cmd, kind = job
+        retry = port_retry(job)
         p = wrun(cmd)
         if p.returncode != 0 and retry and re.search(r"'[\w./]+' file not found", p.stderr):
             cmd = retry
@@ -8642,8 +8852,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             forget(obj)
         return src, obj, kind, p
 
-    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        port_done = list(ex.map(port_one, jobs))
+    port_done = list(kept_or_built(jobs, port_keep, port_one, args.jobs))
     port_kind, port_objects = {}, []
     failed = {}                                  # {source: (where, the compiler's first error)}
     for src, obj, kind, p in port_done:
@@ -8959,9 +9168,7 @@ def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
             callers[n].add(obj)
     if not callers:
         return {}, [], "not counted (no game object calls %s)" % work
-    defined = set()
-    for obj in port_objects:
-        defined |= coff_symbols(nm, obj)[0]
+    defined = set(n for d, u in coff_symbols_of(nm, port_objects).values() for n in d)
     names = sorted(n for n in callers if n in defined)
     if len(names) != 1:
         return {}, [], "not counted (%s defined by a port object)" % (
@@ -10905,7 +11112,8 @@ def main():
                          "out, and that is newer than its source, the source files it includes by name and "
                          "every header (quick re-runs; a new tag can start from a copy of another tag's "
                          "obj/); the port's own objects too, and with --windows the Windows objects (each has a "
-                         "record of its command beside it, <object>.cmd)")
+                         "record of its command beside it, <object>.cmd), and what an earlier link of the tag "
+                         "read in each source file whose text is the same (source-index.json)")
     ap.add_argument("--no-keep-inline", action="store_true",
                     help="do not compile the files that define inline functions other files "
                          "call through generated units that keep out-of-line copies "
@@ -11280,26 +11488,30 @@ def main():
 
     newest_header = newest_header_time() if args.reuse else 0.0
 
-    def build_one(src):
-        stem = stem_of(src)
-        obj = objdir / (stem + ".o")
-        log = objdir / (stem + ".log")
-        cmd = compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
-        line0 = " ".join(cmd)
+    def places(src):
+        obj = objdir / (stem_of(src) + ".o")
+        return obj, objdir / (obj.stem + ".log"), compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
+
+    def keep_one(src):
+        obj, log, cmd = places(src)
         if args.reuse and obj.exists() and log.exists():
             # the log's first line is the command that built the object; the
             # object's own path is left out of the comparison (command_key),
             # so a copy of another tag's obj/ counts
             try:
                 first = log.read_text(errors="replace").split("\n", 1)[0]
-                same = command_key(first.split(" ")) == command_key(line0.split(" "))
+                same = command_key(first.split(" ")) == command_key(" ".join(cmd).split(" "))
                 fresh = obj.stat().st_mtime >= max(source_time(src), newest_header)
             except OSError:
                 same = fresh = False
             if same and fresh:
                 return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT), "reused": True}
+        return None
+
+    def build_one(src):
+        obj, log, cmd = places(src)
         p = run(cmd)
-        text = line0 + "\n" + p.stderr
+        text = " ".join(cmd) + "\n" + p.stderr
         res = {"file": src}
         if p.returncode == 0:
             res.update(status="built", object=os.path.relpath(obj, ROOT))
@@ -11317,18 +11529,20 @@ def main():
         return res
 
     results = []
-    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        for i, r in enumerate(ex.map(build_one, files), 1):
-            results.append(r)
-            if i % 200 == 0:
-                say("  %d/%d compiled" % (i, len(files)))
+    for i, r in enumerate(kept_or_built(files, keep_one, build_one, args.jobs), 1):
+        results.append(r)
+        if i % 200 == 0:
+            say("  %d/%d compiled" % (i, len(files)))
     t_compile = time.time() - t0
     built = [r for r in results if r["status"] == "built"]
     codegen = [r for r in results if r["status"] == "codegen"]
     probe_fail = [r for r in results if r["status"] == "probe"]
 
     # where the game's names are defined, read from the source text
-    index = SourceIndex().scan()
+    index = SourceIndex().scan(out / SOURCE_RECORD, args.reuse)
+    if index.kept_files:
+        say("source text: %d of %d files as an earlier build read them (--reuse)" % (
+            index.kept_files, len(index.includes)))
     host = Host()
     classifier = Classifier(probe, index, host)
     kinds = collections.Counter()
@@ -11415,9 +11629,7 @@ def main():
     ms_names = microsoft_names(args)
     # the objects' symbols (read before the link: the link's names come
     # from them)
-    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        tables = dict(zip([r["object"] for r in built + port_built],
-                          ex.map(read_symbols, objects + port_objects)))
+    tables = dict(zip([r["object"] for r in built + port_built], symbols_of(objects + port_objects, args.jobs)))
     # a Linux-named link: a jump from each plain name the game calls to the
     # port's definition of it under its Microsoft name (linux_names)
     linux_rows, linux_note, data_renames, linux_aside = [], "", {}, {}
@@ -12771,7 +12983,7 @@ def main():
     aimage = next((i for i in (out / "image-run.elf", out / "image-host.elf", image) if i.exists()), None)
     if aimage is not None and elf_objects:
         arows, achecked, aobjs = alignment_check(aimage, [(ROOT / r["object"], r["file"])
-                                                          for r in built + port_built], unlink, args.jobs)
+                                                          for r in built + port_built], unlink)
         adem = demangle_all(sorted(set(r[0] for r in arows)))
         with open(out / "alignment.tsv", "w") as f:
             f.write("symbol\tmangled\tdefined in\tsection\talignment in its object\timage address\t"
