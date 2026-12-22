@@ -637,13 +637,19 @@ def windows_build(probe, log):
     return objs, problems
 
 
+def demo_module():
+    """demo.py's own functions and names"""
+    spec = importlib.util.spec_from_file_location("port_window_demo", WINDOW / "demo.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    return demo
+
+
 def demo_checks(log):
     """demo.py without a build or a run: its controls table against the
     default map in window.c, and what its dry run says it would set"""
     checks = []
-    spec = importlib.util.spec_from_file_location("port_window_demo", WINDOW / "demo.py")
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
+    demo = demo_module()
     m = re.search(r'port_window_default_map\[\] =((?:\s*"[^"]*")+);', (WINDOW / "window.c").read_text())
     default = [pair for pair in "".join(re.findall(r'"([^"]*)"', m.group(1))).split(",")[2:] if pair] if m else []
     table = [pair for _, pairs, _ in demo.CONTROLS for pair in pairs]
@@ -773,6 +779,8 @@ def demo_checks(log):
     checks += demo_end(log, demo, env, data, fake)
     checks += demo_window_opens(log, demo, env, data, fake)
     checks += demo_kept_drives(log, demo, env, data, fake)
+    checks += demo_windows_run(log, demo, env, data, fake)
+    checks += demo_windows_folder(log, demo, env, fake)
     checks += demo_cards(log, demo, env, data)
     shutil.rmtree(fake)
     shutil.rmtree(data)
@@ -1092,8 +1100,7 @@ def demo_window_opens(log, demo, env, data, fake):
                    "is not there or lacks a call, a desktop session's terminal for no display, the library's own "
                    "words for a refused window, nothing for other words"))
     # the dry run, in this tree: the file found (here, or none: either way
-    # the same as demo.py's search gives), the state file, and the Windows
-    # image's run, which is not watched
+    # the same as demo.py's search gives), and the state file
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
     host = dict(env)
     host.pop(WINDOW_LIBRARY_SETTING, None)
@@ -1111,16 +1118,11 @@ def demo_window_opens(log, demo, env, data, fake):
                    "demo.py's dry run names the window library it found on this host (%s) and the window's state "
                    "file it would read while the run goes" % (found or "none: " + why)))
     p = run(dry, log, env=dict(env, **{WINDOW_LIBRARY_SETTING: str(d64 / name)}))
-    pw = run(dry + ["--", "--windows", "--windows-run", "30"], log, env=env)
     checks.append(("PASS" if p.returncode == 0 and any(
         line.startswith("  the window library: none found (the file %s names, %s, is a 64-bit x86 library" %
                         (WINDOW_LIBRARY_SETTING, d64 / name)) and line.endswith("a run stops here, before the build")
-        for line in p.stdout.splitlines()) and pw.returncode == 0 and
-                   not any(STATE_SETTING in line for line in pw.stdout.splitlines()) and
-                   "  the window's state: not watched in a run of the Windows image (--windows-run after --)" in
-                   pw.stdout.splitlines() else "FAIL", "demo",
-                   "demo.py's dry run without the library's 32-bit form says a run would stop there (exit 0); with "
-                   "the link's --windows-run after -- it names no state file and says it is not watched"))
+        for line in p.stdout.splitlines()) else "FAIL", "demo",
+                   "demo.py's dry run without the library's 32-bit form says a run would stop there (exit 0)"))
     # a run without it: refused before anything is built or started
     fresh = "no-library-%d" % os.getpid()
     p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds",
@@ -1175,6 +1177,281 @@ def demo_window_opens(log, demo, env, data, fake):
                    report.startswith("the run ended with exit 0") else "FAIL", "demo",
                    "a state file whose line has no end yet is not taken: the run goes on (status %s)" % status))
     shutil.rmtree(base, ignore_errors=True)
+    return checks
+
+
+# round 348: the Windows program's run (the link's --windows-run after --).
+# A stand-in for the link in a made-up tree goes through the programs its
+# options name in the link's order, the Windows one first: for each it
+# writes the window's state (a program named by PORT_WINDOW_TEST_SILENT
+# writes none), and after the Windows one its report. With
+# PORT_WINDOW_TEST_HOLD the Windows program goes on until the interrupt
+# comes: a child of the link's that maps a file of the image's name in the
+# link's windows/ folder, as a Wine process maps the program it runs
+DEMO_WINDOWS_LINK = '''import os, pathlib, signal, subprocess, sys, time
+args = sys.argv[1:]
+out = pathlib.Path("build") / "port" / args[args.index("--tag") + 1]
+(out / "windows").mkdir(parents=True, exist_ok=True)
+state = pathlib.Path(os.environ["HALO2_PORT_WINDOW_STATE_FILE"])
+silent = os.environ.get("PORT_WINDOW_TEST_SILENT", "")
+image = out / "windows" / "image-run-msvcrt.exe"
+image.write_bytes(bytes(4096))
+root = args[args.index("--port-root") + 1] if "--port-root" in args else str(out / "windows" / "run" / "root")
+for name in ("windows", "linux"):
+    if ("--windows-run" if name == "windows" else "--run") not in args:
+        continue
+    if name == "windows" and os.environ.get("PORT_WINDOW_TEST_HOLD"):
+        game = subprocess.Popen([sys.executable, "-c", os.environ["PORT_WINDOW_TEST_GAME"], str(image)],
+                                stdout=subprocess.PIPE)
+        game.stdout.readline()
+    if name != silent:
+        state.write_text("%s: %s's words\\n" % (os.environ.get("PORT_WINDOW_TEST_STATE", "open"), name))
+    began = time.time()
+    while state.exists() and "--run" in args and time.time() - began < 3:
+        time.sleep(0.05)
+    if name == "windows":
+        if os.environ.get("PORT_WINDOW_TEST_HOLD"):
+            try:
+                game.wait(30)
+                got = "no interrupt"
+            except KeyboardInterrupt:
+                got = "the interrupt; the program ended with %d" % game.wait(30)
+            (out / "windows" / "run.txt").write_text("status\\t0\\t%s\\n" % got)
+            break
+        (out / "windows" / "run.txt").write_text("status\\t124\\tstill going after 1 s\\n")
+        time.sleep(0.5)
+sys.exit(0)
+'''
+# the program that maps the image's file: it says when it does, and ends
+# with 7 at the interrupt
+DEMO_WINDOWS_GAME = '''import mmap, signal, sys, time
+signal.signal(signal.SIGINT, lambda number, frame: sys.exit(7))
+with open(sys.argv[1], "rb") as f:
+    held = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+print("mapped", flush=True)
+time.sleep(30)
+'''
+
+
+def demo_windows_run(log, demo, env, data, fake):
+    """demo.py in a run of the Windows program (round 348, README.md "The
+    Windows program under Wine"): what the dry run says runs and hands the
+    link; each window's state read in its turn; an interrupt handed to the
+    link and the program; and the console's drives refused while a game
+    still runs on them with no demo.py holding them. fake: the made-up
+    tree, whose graphics device calls the window"""
+    checks = []
+    kept = ROOT / "build" / "port" / "window-drives"
+    state_path = ROOT / "build" / "port" / demo.TAG / demo.WINDOW_STATE_FILE
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    without = dict(env, **{WINDOW_LIBRARY_SETTING: str(OUT / "demo-no-such-library.so")})
+    alone = run(dry + ["--", "--windows", "--windows-run", "45"], log, env=without)
+    both = run(dry + ["--seconds", "5", "--", "--windows", "--windows-run=45"], log, env=env)
+    plain = run(dry, log, env=env)
+    lines, command = alone.stdout.splitlines(), {}
+    for label, p in (("alone", alone), ("both", both), ("plain", plain)):
+        command[label] = next((line for line in p.stdout.splitlines() if line.startswith("  command: ")), "")
+    checks.append(("PASS" if alone.returncode == 0 and " --run " not in command["alone"] and
+                   command["alone"].endswith(" --windows --windows-run 45") and
+                   "--port-root %s --keep-run-files" % kept in command["alone"] and
+                   "  %s=%s" % (STATE_SETTING, state_path) in lines and
+                   "  what runs: the Windows program under Wine, for 45 s; the Linux program is built and not run "
+                   "(--seconds N runs it after)" in lines and
+                   any(line.startswith("  the window library: the Windows program's own") for line in lines) and
+                   any(line.startswith("  what draws the game: the Windows program asks its own system's Vulkan "
+                                       "loader") for line in lines) and
+                   not any("run folder" in line or "stops here" in line for line in lines) else "FAIL", "demo",
+                   "demo.py's dry run with the link's --windows-run after --: the Windows program alone runs (the "
+                   "link given no --run), on the kept drives, its window's state watched, with no word on the "
+                   "Linux program's window library or graphics device (a host without the library too)"))
+    checks.append(("PASS" if both.returncode == 0 and " --run 5 --windows --windows-run=45" in command["both"] and
+                   "  what runs: the Windows program under Wine, for 45 s; then the Linux program, for 5 s (--seconds)"
+                   in both.stdout.splitlines() and
+                   "  note: the two programs use the same drives, one after the other" in both.stdout.splitlines() and
+                   plain.returncode == 0 and " --run 3600" in command["plain"] and "what runs:" not in plain.stdout
+                   else "FAIL", "demo",
+                   "with --seconds the Linux program runs after it on the same drives, and the dry run says so; a run "
+                   "with no --windows-run is as before (the Linux program, 3600 s)"))
+    seconds = [demo.windows_run_asked(words) for words in (
+        [], ["--windows"], ["--windows-run"], ["--windows-run", "90"], ["--windows-run=12.5"],
+        ["--windows-run", "--sample", "5"], ["--windows-run-other", "3"])]
+    checks.append(("PASS" if seconds == [None, None, 30.0, 90.0, 12.5, 30.0, None] else "FAIL", "demo",
+                   "demo.py reads the seconds --windows-run asks for as the link does, its 30 with no number (%s)" %
+                   seconds))
+    # runs with the stand-in link
+    (fake / "port" / "link.py").write_text(DEMO_WINDOWS_LINK)
+    fake_kept = fake / "build" / "port" / "window-drives"
+    shutil.rmtree(fake_kept, ignore_errors=True)
+    base = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy"]
+    more = dict(env, PORT_WINDOW_TEST_GAME=DEMO_WINDOWS_GAME)
+    said = {}
+    for label, words, settings in (
+            ("both", ["--seconds", "1", "--", "--windows", "--windows-run", "1"], {}),
+            ("silent", ["--seconds", "1", "--", "--windows", "--windows-run", "1"],
+             {"PORT_WINDOW_TEST_SILENT": "windows"}),
+            ("alone", ["--", "--windows", "--windows-run", "1"], {})):
+        words = base + ["--tag", "windows-" + label] + words
+        p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
+                           env=dict(more, **settings), preexec_fn=default_signals)
+        log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, label, " ".join(words), p.stdout, p.stderr))
+        said[label] = (p.returncode, [line for line in p.stdout.splitlines() if line.startswith("demo.py: the ") and
+                                      "window" in line and "drives" not in line])
+    first = "demo.py: the Windows program's window is open: windows's words"
+    second = "demo.py: the window is open: linux's words"
+    checks.append(("PASS" if said == {"both": (0, [first, second]), "silent": (0, [second]), "alone": (0, [first])}
+                   else "FAIL", "demo",
+                   "while the link runs the Windows program and then the Linux one demo.py prints each window's "
+                   "opening line in its turn, tells the Linux one's apart when the Windows program's window never "
+                   "said (its report is written by then), and prints the Windows one's alone (%s)" % said))
+    # Ctrl+C while the Windows program runs
+    words = base + ["--tag", "windows-stopped", "--", "--windows", "--windows-run", "30"]
+    hold = dict(more, PORT_WINDOW_TEST_HOLD="1")
+    child = subprocess.Popen(words, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             errors="replace", env=hold, preexec_fn=default_signals)
+    began = time.time()
+    told = []
+    while time.time() - began < 60:
+        line = child.stdout.readline()
+        told.append(line)
+        if not line or line.startswith("demo.py: the Windows program's window is open"):
+            break
+    child.send_signal(signal.SIGINT)
+    out, err = child.communicate(timeout=120)
+    log.append("$ (in %s, the stand-in link, interrupted) %s\n%s%s%s" % (fake, " ".join(words), "".join(told), out, err))
+    report = fake / "build" / "port" / "windows-stopped" / "windows" / "run.txt"
+    checks.append(("PASS" if child.returncode == 0 and "the interrupt goes to the link and the Windows program" in out
+                   and "stopping the link" not in out and time.time() - began < 25 and report.exists() and
+                   report.read_text() == "status\t0\tthe interrupt; the program ended with 7\n" else "FAIL", "demo",
+                   "Ctrl+C while the Windows program runs: the link and the program both get the interrupt, the "
+                   "program ends by its own way out and the link writes its report (%.1f s)" % (time.time() - began)))
+    words = base + ["--tag", "windows-no-window", "--seconds", "1", "--", "--windows", "--windows-run", "30"]
+    p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
+                       env=dict(hold, PORT_WINDOW_TEST_STATE="none"), preexec_fn=default_signals)
+    log.append("$ (in %s, the stand-in link, no window) %s\n%s%s" % (fake, " ".join(words), p.stdout, p.stderr))
+    lines = p.stdout.splitlines()
+    checks.append(("PASS" if p.returncode == demo.NO_WINDOW_STATUS and
+                   "demo.py: the Windows program's window could not open (windows's words); ending the run, which would "
+                   "go on with nothing to see" in lines and "linux's words" not in p.stdout and
+                   lines[-1:] == demo.no_window_advice("windows's words", "windows") and
+                   "--windows-desktop" in lines[-1] else "FAIL", "demo",
+                   "a Windows program whose window could not open: the run ended as at Ctrl+C with the Linux program "
+                   "not run, and last of all what its window needs under Wine; status %d" % p.returncode))
+    # a game that outlived its demo.py: its settings name the drives and it
+    # maps the image's file; found, and a run on its drives refused
+    fake_kept.mkdir(parents=True, exist_ok=True)
+    image = OUT / "demo-image" / "image-run-msvcrt.exe"
+    image.parent.mkdir(parents=True, exist_ok=True)
+    image.write_bytes(bytes(4096))
+    other = image.with_name("notes.exe")
+    other.write_bytes(bytes(4096))
+    forms = [("Linux's", image, str(fake_kept)), ("Wine's", image, "Z:" + str(fake_kept).replace("/", "\\")),
+             ("another folder's", image, str(fake_kept) + "-other"), ("not a game", other, str(fake_kept))]
+    found = []
+    refused = held = None
+    for label, file, root in forms:
+        game = subprocess.Popen([sys.executable, "-c", DEMO_WINDOWS_GAME, str(file)], stdout=subprocess.PIPE,
+                                env=dict(env, HALO2_PORT_ROOT=root), preexec_fn=default_signals)
+        game.stdout.readline()
+        found.append(demo.games_on(fake_kept) == [game.pid])
+        if label == "Wine's":
+            refused = subprocess.run(base + ["--tag", "windows-refused", "--", "--windows", "--windows-run", "1"],
+                                     cwd=fake, capture_output=True, text=True, errors="replace", env=more, timeout=60)
+            held = subprocess.run(base + ["--dry-run"], cwd=fake, capture_output=True, text=True, errors="replace",
+                                  env=more, timeout=60)
+            log.append("$ (in %s, a game on the drives) demo.py ...\n%s%s%s" % (fake, refused.stdout, refused.stderr,
+                                                                               held.stdout))
+            told = "a game of an earlier run still runs on the console's drives in %s (process %d)" % (fake_kept,
+                                                                                                     game.pid)
+        game.send_signal(signal.SIGINT)
+        game.communicate(timeout=30)
+    checks.append(("PASS" if found == [True, True, False, False] and demo.games_on(fake_kept) == [] and
+                   refused.returncode == 2 and not refused.stdout and told in refused.stderr and
+                   not (fake / "build" / "port" / "windows-refused").exists() and held.returncode == 0 and
+                   "in use by another run now, so a run would stop here" in held.stdout else "FAIL", "demo",
+                   "a game still running on the kept drives with no demo.py holding them (found by its settings, on "
+                   "Linux or as a Wine path, and the image it runs; not one on another folder, nor another program) "
+                   "has a new run refused before the link starts (exit 2), and the dry run says so (%s)" % found))
+    shutil.rmtree(image.parent, ignore_errors=True)
+    shutil.rmtree(fake_kept, ignore_errors=True)
+    return checks
+
+
+# a stand-in for the link that makes the Windows program (or none, where
+# PORT_WINDOW_TEST_SILENT says so) and keeps the words it was given
+DEMO_FOLDER_LINK = '''import os, pathlib, sys
+args = sys.argv[1:]
+out = pathlib.Path("build") / "port" / args[args.index("--tag") + 1] / "windows"
+out.mkdir(parents=True, exist_ok=True)
+(out / "words.txt").write_text(" ".join(args))
+if not os.environ.get("PORT_WINDOW_TEST_SILENT"):
+    (out / "image-msvcrt.exe").write_bytes(b"made up")
+sys.exit(int(os.environ.get("PORT_WINDOW_TEST_STATUS", "0")))
+'''
+
+
+def demo_windows_folder(log, demo, env, fake):
+    """demo.py --windows-folder (round 348, README.md "On a Windows PC"):
+    the Windows program the link makes put in the folder with a start file
+    and a guide in Windows's line ends, demo.py's options in the start file,
+    the folder's other files left alone; nothing put there when the link
+    fails or makes no program; options that mean nothing there refused.
+    What the start file does is tested under Wine (--wine, play)"""
+    checks = []
+    (fake / "port" / "link.py").write_text(DEMO_FOLDER_LINK)
+    folder = OUT / "demo-windows-pc"
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "drives").mkdir(parents=True)
+    (folder / "drives" / "kept.txt").write_text("a saved game")
+
+    def make(tag, words, settings=()):
+        words = [sys.executable, "port/window/demo.py", "--tag", tag] + words
+        p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace",
+                           env=dict(env, **dict(settings)), timeout=60)
+        log.append("$ (in %s, the stand-in link) %s\n%s%s" % (fake, " ".join(words), p.stdout, p.stderr))
+        return p
+
+    dry = make("folder-dry", ["--windows-folder", str(folder / "dry"), "--dry-run"])
+    p = make("folder-made", ["--windows-folder", str(folder), "--sound", "--walk", "0.4", "--fullscreen", "--card",
+                             "50% Card", "--no-title-rate"])
+    start = (folder / demo.WINDOWS_START).read_bytes() if (folder / demo.WINDOWS_START).exists() else b""
+    guide = (folder / demo.WINDOWS_GUIDE).read_bytes() if (folder / demo.WINDOWS_GUIDE).exists() else b""
+    made = fake / "build" / "port" / "folder-made" / "windows" / "words.txt"
+    words = made.read_text() if made.exists() else ""
+    wanted = [b'if not defined %s set "%s=%s"\r\n' % (name, name, value) for name, value in (
+        (b"HALO2_PORT_GRAPHICS", b"vulkan"), (b"HALO2_PORT_SOUND_OUTPUT", b"auto"),
+        (b"HALO2_PORT_VULKAN_DEVICE", b"50%% Card"), (b"HALO2_PORT_WINDOW_FULLSCREEN", b"1"),
+        (b"HALO2_PORT_WINDOW_SCALE", b"auto"), (b"HALO2_PORT_WINDOW_TITLE_RATE", b"0"),
+        (b"HALO2_PORT_WINDOW_WALK", b"0.4"))]
+    image = folder / demo.WINDOWS_IMAGE
+    checks.append(("PASS" if p.returncode == 0 and image.exists() and image.read_bytes() == b"made up" and
+                   all(line in start for line in wanted) and b"@" not in start.replace(b"@echo off", b"") and
+                   b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
+                   and all(line.encode() in guide for line, _, _ in demo.CONTROLS) and
+                   words.endswith("--windows --windows-library msvcrt") and "--run" not in words and
+                   (folder / "drives" / "kept.txt").read_text() == "a saved game" and
+                   "%s is ready" % folder in p.stdout and dry.returncode == 0 and
+                   not (folder / "dry").exists() and not (fake / "build" / "port" / "folder-dry").exists()
+                   else "FAIL", "demo",
+                   "demo.py --windows-folder: the Windows program with a start file holding the options given and a "
+                   "guide with the controls, in Windows's line ends, the drives kept there left alone; the dry run "
+                   "makes nothing (exit %d)" % p.returncode))
+    failed = make("folder-failed", ["--windows-folder", str(folder / "failed")], {"PORT_WINDOW_TEST_STATUS": "3"})
+    none = make("folder-none", ["--windows-folder", str(folder / "none")], {"PORT_WINDOW_TEST_SILENT": "1"})
+    refused = [make("folder-refused", words) for words in (
+        ["--windows-folder", str(folder / "no"), "--driver", "dummy"], ["--windows-folder", ""],
+        ["--windows-folder", str(folder / "no"), "--sound", "pulse"],
+        ["--windows-folder", str(folder / "no"), "--card", 'a "card"'],
+        ["--windows-folder", str(image)],
+        ["--windows-folder", str(folder / "no"), "--", "--windows", "--windows-run", "5"])]
+    checks.append(("PASS" if failed.returncode == 3 and "nothing was put in" in failed.stderr and
+                   none.returncode == 1 and "made no Windows program" in none.stderr and
+                   [p.returncode for p in refused] == [2] * 6 and
+                   not any((folder / name).exists() for name in ("failed", "none", "no")) and
+                   not (fake / "build" / "port" / "folder-refused").exists() else "FAIL", "demo",
+                   "demo.py --windows-folder puts nothing there when the link fails (its status) or makes no Windows "
+                   "program (1), and refuses what means nothing there before the build (%s)" % [
+                       p.returncode for p in refused]))
+    shutil.rmtree(folder, ignore_errors=True)
     return checks
 
 
@@ -1479,12 +1756,6 @@ def demo_kept_drives(log, demo, env, data, fake):
                    not other.exists() else "FAIL", "demo",
                    "demo.py --root DIR keeps the drives there, --fresh gives the link no folder (its own fresh one, "
                    "emptied), the two together are refused; a dry run makes no folder"))
-    pw = run(dry + ["--", "--windows", "--windows-run", "30"], log, env=env)
-    checks.append(("PASS" if pw.returncode == 0 and any(line.startswith("  note: the Windows image's run keeps its "
-                                                                         "drives in the link's own run folder")
-                                                         for line in pw.stdout.splitlines()) else "FAIL", "demo",
-                   "demo.py's dry run with the link's --windows-run after --: a note that the Windows image's run "
-                   "keeps its drives in the link's own folder"))
     # runs with the stand-in link in the made-up tree
     (fake / "port" / "link.py").write_text(DEMO_DRIVES_LINK)
     fake_kept = fake / "build" / "port" / "window-drives"
@@ -2388,6 +2659,102 @@ def coff_exports(tools, dll):
     return re.findall(r"^\s*Name: (\S+)$", p.stdout, re.M)
 
 
+# the start file of a Windows PC's folder (demo.py --windows-folder) under
+# Wine's own command interpreter: (name, the data folder given: "data" as
+# its argument, "beside" for the maps folder beside the start file, None or
+# "empty" for a folder with no maps, the program's PORT_WINDOW_TEST_PLAY,
+# more settings, the status, words its output must have, words it must not)
+PLAY_CASES = [
+    ("argument", "data", "own on", {"HALO2_PORT_WINDOW_SCALE": "3"}, 0,
+     ["open: a stand-in's window", "graphics: Vulkan backend on (a stand-in)", "The game ended by itself."],
+     ["the processor did", "stopped at a fault", "nothing: the game", "no Vulkan loader"]),
+    ("beside", "beside", "closed off", {}, WINDOWS_CLOSE_STATUS,
+     ["graphics: Vulkan backend off (a stand-in)", "So no graphics card drew it: the processor did",
+      "ended by its window's close or by Ctrl+C"], ["The game ended by itself.", "stopped at a fault"]),
+    ("fault", "data", "fault on", {}, 3,
+     ["The game stopped at a fault: the end of", "start-up values were not found, which the first level needs",
+      "named default.xbe, beside the maps folder"], ["The game ended by itself.", "the processor did"]),
+    ("other", "data", "limit on", {}, 5, ["The game ended with status 5: the end of"],
+     ["The game ended by itself.", "stopped at a fault", "ended by its window's close"]),
+    ("again", "data", "again on", {}, 0,
+     ["cannot be written: a game started from this folder still runs", "the second start's status 2",
+      "open: a stand-in's window", "The game ended by itself."], ["nothing: the game", "ended with status"]),
+    ("no-data", None, "own on", {}, 2, ["Drag the folder that holds the game's own maps folder"],
+     ["The game starts", "ended by itself"]),
+    ("no-maps", "empty", "own on", {}, 2, ["There is no maps folder in"], ["The game starts", "ended by itself"]),
+]
+
+
+def play_checks(wine, exe, out, windows_path, env, log):
+    """the start file demo.py --windows-folder writes, run by Wine's command
+    interpreter from a folder whose name has a space and parentheses, with
+    the Windows test program in the game's place (its play_stand_in): what
+    it sets for the game, and what it tells the player"""
+    checks = []
+    demo = demo_module()
+    start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
+                                   "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
+    folders = {}
+    for kind in ("apart", "beside"):
+        folders[kind] = out / ("play (%s) x86" % kind)
+        folders[kind].mkdir()
+        shutil.copyfile(str(exe), str(folders[kind] / demo.WINDOWS_IMAGE))
+        (folders[kind] / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
+    (folders["beside"] / "maps").mkdir()
+    data, empty = out / "play data (1)", out / "play empty"
+    (data / "maps").mkdir(parents=True)
+    empty.mkdir()
+    # one command for all the cases, each with settings of its own
+    lines = ["@echo off"]
+    for name, given, how, settings, *_ in PLAY_CASES:
+        folder = folders["beside" if given == "beside" else "apart"]
+        lines += ["setlocal", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
+        lines += ['set "%s=%s"' % pair for pair in settings.items()]
+        lines += ['if exist "%s" del "%s"' % ((windows_path(folder / "output.txt"),) * 2),
+                  'call "%s"%s > "%s" 2>&1 < nul' % (
+                      windows_path(folder / demo.WINDOWS_START),
+                      ' "%s"' % windows_path(data if given == "data" else empty) if given in ("data", "empty") else "",
+                      windows_path(out / ("play-%s.txt" % name))),
+                  'echo status %%errorlevel%% > "%s"' % windows_path(out / ("play-%s.status" % name)),
+                  'if exist "%s" copy "%s" "%s" > nul' % (
+                      windows_path(folder / "output.txt"), windows_path(folder / "output.txt"),
+                      windows_path(out / ("play-%s.settings" % name))), "endlocal"]
+    batch = out / "play.bat"
+    batch.write_text("\r\n".join(lines) + "\r\n")
+    base = dict((name, value) for name, value in env.items() if not name.startswith("HALO2_PORT_"))
+    subprocess.run([wine, "cmd", "/c", windows_path(batch)], cwd=ROOT, env=base, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for name, given, how, settings, want, has, has_not in PLAY_CASES:
+        texts = {}
+        for kind in ("txt", "status", "settings"):
+            file = out / ("play-%s.%s" % (name, kind))
+            texts[kind] = file.read_text(errors="replace").replace("\r", "") if file.exists() else ""
+        log.append("$ (under Wine) play.cmd, %s\n%s%s%s" % (name, texts["txt"], texts["settings"], texts["status"]))
+        m = re.search(r"status (-?\d+)", texts["status"])
+        status = int(m.group(1)) & 0xffffffff if m else None
+        folder = folders["beside" if given == "beside" else "apart"]
+        ran = {} if want == 2 else {
+            "HALO2_PORT_DRIVE_D": windows_path(data if given == "data" else folder),
+            "HALO2_PORT_ROOT": windows_path(folder / "drives"), "HALO2_PORT_GRAPHICS": "vulkan",
+            "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": settings.get("HALO2_PORT_WINDOW_SCALE", "auto"),
+            "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
+        got = dict(line[len("PLAY "):].split("=", 1) for line in texts["settings"].splitlines()
+                   if line.startswith("PLAY "))
+        # (what a second start said is among the first one's output)
+        said = texts["txt"] + texts["settings"]
+        lacking = [words for words in has if words not in said] + \
+            ["not: " + words for words in has_not if words in said] + \
+            ["%s=%s" % (key, got.get(key)) for key in sorted(set(ran) | set(got)) if ran.get(key) != got.get(key)]
+        checks.append(("PASS" if status == want and not lacking else "FAIL", "windows",
+                       "play %s: the start file of a Windows PC's folder, by Wine's command interpreter: %s, status "
+                       "%s%s" % (name, "the game given its settings (the data's folder, the drives beside it, a "
+                                 "setting made before kept) and the player told how it ended" if ran else
+                                 "the game not started and the player told what to give",
+                                 "0x%X" % status if status is not None else "none",
+                                 " (wrong: %s)" % "; ".join(lacking) if lacking else "")))
+    return checks
+
+
 def wine_checks(probe, win_objs, log, library_dll=None):
     """--wine: the Windows backend on the system's own calls, under Wine
     with no display: (checks, notes, why skipped or None). library_dll
@@ -2701,6 +3068,8 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
                                                    "left to the script"))
         return text
+
+    checks += play_checks(wine, exe, out, windows_path, env, log)
 
     modes = WINE_MODES
     if library_dll and os.path.isfile(library_dll):
