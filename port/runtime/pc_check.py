@@ -58,6 +58,15 @@ README, README_HEADING = "port/README.md", "### What a person looks at"
 ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 
 # the test's graphics loader: pc_check.c built again with a define
+# (round 307: and with two others as the test's gamepad library and as the
+# program that stands in for the game's)
+PAD_LIBRARY = "port_test_gamepad.dll"
+PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
+               "XInputGetBatteryInformation": "_stand_in_battery@12"}
+GAME_PROGRAM, GAME_STAND_IN = "image-msvcrt.exe", "port_test_game.exe"
+# (round 309: the check with a part that maps a file into the graphics
+# memory's second place before its first instruction, and that file's name)
+SITS_PROGRAM, SITS_FILE = "port_test_check.exe", "port_test_overlay.dll"
 CARD_LIBRARY = "port_test_graphics.dll"
 CARD_EXPORTS = {"vkCreateInstance": "_stand_in_create@12", "vkEnumeratePhysicalDevices": "_stand_in_list@12",
                 "vkGetPhysicalDeviceProperties": "_stand_in_properties@8"}
@@ -159,7 +168,12 @@ class Builder:
             objects.append(obj)
         self.host_layer = self.out / "host_windows.obj"
         self.libraries = self.import_libraries(objects)
-        image = self.out / PROGRAM
+        self.objects = objects
+        self.runtime_objects = [obj for obj in objects if obj.stem not in (pathlib.Path(SOURCE).stem, pathlib.Path(NETWORK).stem)]
+        return self.link(PROGRAM, objects)
+
+    def link(self, name, objects):
+        image = self.out / name
         self.quiet([self.tools["lld"]] + self.probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + self.probe.WINDOWS_ENTRY,
                    "/OUT:" + str(image)] + objects + self.libraries)
         return image
@@ -203,6 +217,11 @@ GOOD = {
     "letters": "Folders with letters of any language in their names can be used.",
     "memory": "10 of 10 starts got the game's memory and the graphics memory where they must be.",
     "program": "The game's program is here and can be opened.",
+    "start": "The game's program starts here: 3 of 3 times",
+    "left": "Earlier games left no half-written files.",
+    "break": "Ctrl+C in the text window ends a program of the port, after it has put its things away",
+    "pad": "Gamepads found: 1.",
+    "keys": "The keyboard layouts have no key that means two things to the game.",
     "data": "The game's folder and its maps folder are there, and every file can be opened.",
     "executable": "Your copy of the game's executable is beside the maps folder",
     "drives": "one with a space and letters of other languages in its name works.",
@@ -218,19 +237,109 @@ GOOD = {
 }
 # lines that come only in the case that asks for them
 ONLY_WHEN_ASKED = ("This folder is in a synced one", "This program runs from Windows's temporary folder",
-                   "Windows has marked the game's program as downloaded")
+                   "Windows has marked the game's program as downloaded", "The last game ", "The processor drew the last game",
+                   "Windows's firewall ", "Windows's privacy settings", "The microphone is switched off",
+                   "The battery saver is on", "The battery is low", "A keyboard layout of this PC", "This is a remote desktop",
+                   "The way out of this PC is a tunnel", "Windows keeps programs from writing here", "In 10 of the 10 ")
 # what depends on the host the test runs on, not on the check: how evenly it
 # waits under load, and the kind of network it is on
 HOST_LINES = ("Short waits are short", "200 waits of a millisecond took", "This PC is on ", "200 small files were written, but")
 
+# Windows's settings for the test ("settings": lines of the file the check
+# then reads in their place): the microphone's switches, the protected
+# folders' and the firewall's rules, with the game's program as @IMAGE@
+MICROPHONE = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
+PROTECTED = "HKLM|SOFTWARE\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\Controlled Folder Access|" \
+            "EnableControlledFolderAccess|%d"
+FIREWALL = "HKLM|SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules|{%d}|v2.31|" \
+           "Action=%s|Active=%s|Dir=%s|Protocol=17|Profile=Private|App=%s|Name=a rule|"
+OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\image-msvcrt.exe"),
+               FIREWALL % (2, "Block", "FALSE", "In", "@IMAGE@"), FIREWALL % (3, "Block", "TRUE", "Out", "@IMAGE@")]
+IN_ORDER = ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
+            "HKCU|%s\\NonPackaged|Value|Allow" % MICROPHONE, PROTECTED % 0] + OTHER_RULES + [
+            FIREWALL % (4, "Allow", "TRUE", "In", "@IMAGE@")]
+# the last game's log.txt and window.txt ("log", "window")
+LOG_START = "port windows: start-up done; calling main\n"
+LOG_CARD = "graphics: Vulkan backend on (a card of @USER@), depth buffer: 24-bit depth and 8-bit stencil\n"
+LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
+
 # the cases: name, what is put in (settings, "folder": what is done to the
 # made folders, "data": the folder given), the lines that must come with
 # "DID NOT PASS" (or another label before a colon), and GOOD's lines that
-# must not come
+# must not come. What does not meet is put into one run together: each has
+# a line of its own that must come
 CASES = [
-    ("as it is", {}, [], []),
-    ("a missing folder of the game's files", {"data": "gone"},
-     ["The folder given for the game's files is not there"], ["data", "executable"]),
+    ("as it is", {}, ["not checked:No game was played from this folder yet."], []),
+    ("a PC in order, after a good game", {"settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
+                                          "PORT_PC_CHECK_NETWORK": "one"},
+     ["passed:The last game opened its window.", "passed:The last game was drawn through the graphics driver.",
+      "passed:Windows's privacy settings let the game use a microphone.",
+      "passed:Windows's firewall lets the game's program take part in network games.", "spared:16, 21, 22"], []),
+    ("a notebook on two networks, a no to the firewall", {
+        "settings": IN_ORDER[:2] + ["HKCU|%s\\NonPackaged|Value|Deny" % MICROPHONE] + IN_ORDER[3:] + [
+            FIREWALL % (5, "Block", "TRUE", "In", "@IMAGE@")],
+        "PORT_PC_CHECK_NETWORK": "two", "PORT_PC_CHECK_PC": "saver german pad-low remote abrupt"},
+     ["The microphone is switched off for programs", "Windows's firewall keeps other PCs and consoles from the game",
+      "to know:The battery saver is on", "to know:A keyboard layout of this PC has signs behind the right alt key",
+      "to know:The battery is low in 1 of them.", "to know:This is a remote desktop", "to know:This PC is on 2 networks at once",
+      "Ctrl+C did not end a program of the port as it should (status c000013a, its things not put away)", "spared:"],
+     ["keys", "break"]),
+    ("a tunnel, a Japanese keyboard, a deaf text window", {
+        "settings": ["HKLM|%s|Value|Deny" % MICROPHONE] + OTHER_RULES, "PORT_PC_CHECK_NETWORK": "tunnel",
+        "PORT_PC_CHECK_PC": "japanese pad-still deaf"},
+     ["The way out of this PC is a tunnel (a VPN)", "The microphone is switched off for programs",
+      "to know:Windows's firewall has no rule for the game's program yet.",
+      "to know:A keyboard layout of this PC writes in a window of its own", "1 of them did not take a speed for the motors",
+      "Ctrl+C did not end a program of the port as it should (status 4c)", "spared:21"], ["keys", "break"]),
+    ("a last game that stopped at a fault", {"log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},
+     ["The last game ended before its window opened", "The last game stopped at a fault.",
+      "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver."], ["left"]),
+    ("a last game on a full disk, in a folder it may not write in, with its stick pulled out", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "".join("port runtime: drives: " + line + "\n" for line in (
+            "the disk of D:\\@USER@\\n is full: the game could not write its copy of a map",
+            "the game may not write in D:\\@USER@\\u, so it can keep no profile",
+            "the folder of your copy of the game, E:\\@USER@, is no longer there: its drive was unplugged, or its network is down."))},
+     ["The disk ran full in the last game.", "The last game could not write in the folder it keeps its saves",
+      "In the last game a disk went away or failed"], []),
+    ("a last game with no window, card or sound", {
+        "window": "none: no display\n", "log": LOG_START + "graphics: Vulkan backend off, the headless device goes on: none\n" +
+        "sound: windows output: no sound device now, silence until one opens\nsound: windows output: a sound device opened, playing "
+        "on it\nsound: windows output: no sound device now, silence until one opens\n" +
+        "port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): taken\n" * 3},
+     ["The last game could open no window", "The processor drew the last game",
+      "to know:The last game was without a sound device 2 times and found one again 1 times.",
+      "to know:3 of the last game's network ports were taken"], []),
+    ("something in the graphics memory's place as each program starts", {
+        "sits": SITS_FILE, "window": "open: 640 x 480\n",
+        "log": "port runtime: a fixed place of the program was taken as it started (the library @USER@.dll sits there), so it "
+               "started again by itself and has it now (1 more start)\n" + LOG_START},
+     ["to know:In 10 of the 10 something was in one of these places first (a file, %s), and the program started again by "
+      "itself until it had them, 1 time at most." % SITS_FILE,
+      "to know:The last game found one of its places in memory taken as it began", "passed:The last game opened its window."], []),
+    ("something there that no new start gets rid of", {
+        "sits": SITS_FILE + "*", "log": LOG_START + "port runtime: the graphics memory's fixed place (0xf3140000 to 0xf4000000) "
+        "is taken: the library @USER@.dll sits there, after 20 more starts. The game cannot run without it.\n"},
+     ["The graphics memory's fixed place could not be had in 21 starts, one after another: something sits there (a file, %s)." % SITS_FILE,
+      "Only 0 of 10 starts got", "The last game could not have a place in memory it needs",
+      "The last game ended before its window opened"], ["memory"]),
+    ("something there from a library named after the user", {"sits": "@USER@ overlay.dll+"},
+     ["to know:In 10 of the 10 something was in one of these places first (a library, (its name is left out))"], []),
+    ("a window nobody sees, short waits taken away", {"PORT_PC_CHECK_PC": "covered", "desktop": True},
+     ["They get long in a program whose window nobody sees"], []),
+    ("a window nobody sees", {"desktop": True}, ["passed:They stay short in a program whose window nobody sees"], []),
+    ("the game's program ends at a fault", {"PORT_PC_CHECK_PC": "game-fault"},
+     ["The game's program ended at its start (status 3, start 1 of 3)"], ["start"]),
+    ("the game's program ends at a fault the second time", {"PORT_PC_CHECK_PC": "game-second"},
+     ["The game's program ended at its start (status 3, start 2 of 3)"], ["start"]),
+    ("the game's program does not come back", {"PORT_PC_CHECK_PC": "game-stuck"},
+     ["The game's program started and did not come back from its look at the game's files in 20 s."], ["start"]),
+    ("the game's program is no whole program", {"folder": "half image"}, ["The game's program is not whole"], ["start"]),
+    ("a folder Windows protects", {"folder": "read only", "temp": "own", "settings": [PROTECTED % 1]},
+     ["Windows keeps programs from writing here", "not checked:Two copies on one folder were not tried"],
+     ["drives", "replaced", "files", "room", "lock", "left"]),
+    ("a missing folder of the game's files", {"data": "gone", "log": "port link: game data: there is no folder\n"},
+     ["The folder given for the game's files is not there", "not checked:No game was played from this folder yet."],
+     ["data", "executable"]),
     ("a folder without a maps folder", {"data": "maps itself"},
      ["The folder given for the game's files holds no maps folder."], ["data", "executable"]),
     ("a file given for the folder", {"data": "a file"},
@@ -246,14 +355,16 @@ CASES = [
      ["data", "executable"]),
     ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},
      ["Windows does not let a program write here (as under Program Files)", "not checked:Two copies on one folder were not tried"],
-     ["drives", "replaced", "files", "room", "lock"]),
+     ["drives", "replaced", "files", "room", "lock", "left"]),
     ("opened inside a ZIP file", {"folder": "alone", "temp": "around", "data": None},
      ["This program runs from Windows's temporary folder", "not checked:No folder with the game's files was given."],
-     ["program", "data", "executable"]),
+     ["program", "data", "executable", "start", "left"]),
     ("in a synced folder", {"synced": "OneDrive"}, ["to know:This folder is in a synced one (OneDrive)."], []),
     ("a synced folder elsewhere", {"synced elsewhere": "OneDrive"}, [], []),
-    ("the game's program taken away", {"folder": "no image"}, ["play.cmd is here and the game's program is not"], ["program"]),
-    ("the game's program cut short", {"folder": "empty image"}, ["The game's program cannot be opened"], ["program"]),
+    ("the game's program taken away", {"folder": "no image"}, ["play.cmd is here and the game's program is not"],
+     ["program", "start"]),
+    ("the game's program cut short", {"folder": "empty image"}, ["The game's program cannot be opened"],
+     ["program", "start"]),
     ("no sound device", {"SOUND_STAND_IN_LOSE": SOUND_AWAY}, ["This PC has no sound device now."], ["sound"]),
     ("a sound device another program has", {"SOUND_STAND_IN_LOSE": "0:600000:taken"},
      ["Another program has the sound device to itself."], ["sound"]),
@@ -280,13 +391,14 @@ CASES = [
     ("a card with a folder in its name", {"PORT_PC_CHECK_CARD": "Card C:\\Players\\somebody"},
      ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
-     ["Windows's gamepad library is not here"], []),
+     ["Windows's gamepad library is not here"], ["pad"]),
 ]
 LABELS = {"passed": "passed", "DID NOT PASS": "failed", "to know": "to know", "not checked": "not checked"}
 
 
 def results(text):
-    """the report's results in order: (label, words), its lines joined"""
+    """the report's results in order: (label, words), its lines joined; the
+    items of the list for a person that it leaves out, with "spared" """
     found = []
     for line in text.splitlines():
         m = re.match(r"^  (passed|DID NOT PASS|to know|not checked) +(\S.*)$", line)
@@ -296,7 +408,8 @@ def results(text):
             found.append([m.group(1), m.group(2)])
         elif found and re.match(r"^ {17}\S", line):
             found[-1][1] += " " + line.strip()
-    return [tuple(r) for r in found]
+    m = re.search(r"^Of the list for you, by-hand\.txt, these have nothing to show on this PC now: ([\d, ]+)\.$", text, re.M)
+    return [tuple(r) for r in found] + [("spared", m.group(1) if m else "")]
 
 
 def windows_path(path):
@@ -308,14 +421,20 @@ def make_case(folder, images, changes):
     stand-in for the game's program, and a stand-in for the player's files"""
     # (the case started by a batch file has plain names: Wine's batch files
     # read no other letters)
-    own = folder / (FOLDER_WORD if changes.get("temp") else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
-    data = folder / (FOLDER_WORD + "data" if changes.get("temp") else FOLDER_WORD + " data")
+    plain = changes.get("temp") or changes.get("desktop")
+    own = folder / (FOLDER_WORD if plain else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
+    data = folder / (FOLDER_WORD + "data" if plain else FOLDER_WORD + " data")
     (own / "drives" / "u").mkdir(parents=True)
     (own / "drives" / "u" / "kept.bin").write_bytes(BYTES_WORD)
     (own / "play.cmd").write_text("@rem %s\r\n" % FILE_WORD)
-    (own / "image-msvcrt.exe").write_bytes(b"MZ" + BYTES_WORD)
-    for image in images:
-        shutil.copyfile(image, own / image.name)
+    names = {GAME_STAND_IN: GAME_PROGRAM, SITS_PROGRAM: PROGRAM if "sits" in changes else None}
+    for image in images: # (the check itself comes first)
+        if names.get(image.name, image.name):
+            shutil.copyfile(image, own / names.get(image.name, image.name))
+    if "sits" in changes:
+        (folder / changes["sits"].replace("@USER@", getpass.getuser()).rstrip("*+")).write_bytes(BYTES_WORD * 100)
+    with open(own / GAME_PROGRAM, "ab") as f:
+        f.write(BYTES_WORD)
     (data / "maps" / "fonts").mkdir(parents=True)
     for name in ("a.map", "b.map", "c.map"):
         (data / "maps" / (FILE_WORD + name)).write_bytes(BYTES_WORD * 100)
@@ -323,7 +442,7 @@ def make_case(folder, images, changes):
     change = changes.get("folder")
     if change == "alone":
         shutil.rmtree(own / "drives")
-        for name in ("play.cmd", "image-msvcrt.exe"):
+        for name in ("play.cmd", GAME_PROGRAM):
             (own / name).unlink()
     elif change == "other files":
         for path in (data / "maps").glob("*.map"):
@@ -335,12 +454,20 @@ def make_case(folder, images, changes):
     elif change == "shut file":
         (data / "maps" / (FILE_WORD + "b.map")).chmod(0)
     elif change == "no image":
-        (own / "image-msvcrt.exe").unlink()
+        (own / GAME_PROGRAM).unlink()
     elif change == "empty image":
-        (own / "image-msvcrt.exe").write_bytes(b"")
+        (own / GAME_PROGRAM).write_bytes(b"")
+    elif change == "half image":
+        (own / GAME_PROGRAM).write_bytes((own / GAME_PROGRAM).read_bytes()[:600])
+    elif change == "names left":
+        for name in ("port~00000001.old", "u/port~00000002"):
+            (own / "drives" / name).write_bytes(BYTES_WORD)
     elif change == "read only":
         shutil.rmtree(own / "drives")
         own.chmod(0o555)
+    for key, name in (("log", "log.txt"), ("window", "window.txt")):
+        if key in changes:
+            (own / name).write_bytes(changes[key].replace("@USER@", getpass.getuser()).replace("\n", "\r\n").encode())
     given = changes.get("data", "whole")
     given = {"whole": data, "gone": folder / (FOLDER_WORD + " gone"), "maps itself": data / "maps",
              "a file": data / "default.xbe", "one further out": folder, None: None}[given]
@@ -382,7 +509,13 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     user, computer = getpass.getuser(), socket.gethostname()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "PORT_", "SOUND_STAND_IN_"))
            and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,"
+    if "settings" in changes:
+        rows = "\n".join(changes["settings"]).replace("@IMAGE@", windows_path(own / GAME_PROGRAM).upper()
+                                                      if own.name.isascii() else windows_path(own / GAME_PROGRAM))
+        (folder / "settings.txt").write_text(rows + "\n", encoding="utf-8")
+        env["PORT_PC_CHECK_REGISTRY"] = windows_path(folder / "settings.txt")
+    env.update(WINEDEBUG="-all", LC_ALL=LETTERS_LOCALE, HALO2_PORT_GAMEPAD_LIBRARY=PAD_LIBRARY,
+               PORT_PC_CHECK_MARK=windows_path(folder / "mark"), WINEDLLOVERRIDES="winepulse.drv,winealsa.drv,wineoss.drv,"
                "winecoreaudio.drv=d", PULSE_SERVER="unix:/nonexistent/port-pc-check",
                HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_sound_wave.dll", PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY,
                PORT_PC_CHECK_CARD="Test Card (one) 3060", SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"))
@@ -391,6 +524,8 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     for key, value in changes.items():
         if key.isupper() or key.startswith("HALO2"):
             env[key] = value.replace("@USER@", user).replace("@COMPUTER@", computer)
+    if "sits" in changes:
+        env["PORT_PC_CHECK_SITS"] = windows_path(folder / changes["sits"].replace("@USER@", user))
     if "synced" in changes:
         # (a small drive letter and a slash at the end: the same folder)
         env[changes["synced"]] = windows_path(folder).replace("Z:", "z:") + "\\"
@@ -408,18 +543,33 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
             windows_path(temporary), windows_path(own / PROGRAM),
             ' "%s"' % windows_path(data) if data else "")).encode())
         command = [wine, "cmd", "/c", windows_path(start)]
+    if changes.get("desktop"):
+        # a window needs a desktop: one of Wine's own that no display shows.
+        # A program started so has no output its starter can read
+        start = folder / "start.cmd"
+        start.write_bytes(('@cd /d "%s"\r\n@"%s"%s > screen.txt 2> errors.txt < nul\r\n@echo status %%errorlevel%% > status.txt\r\n' % (
+            windows_path(folder), windows_path(own / PROGRAM), ' "%s"' % windows_path(data) if data else "")).encode())
+        command = [wine, "explorer", "/desktop=port-pc-check-%d-%s,1280x1024,null" % (os.getpid(), out.name), "cmd", "/c",
+                   windows_path(start)]
     held = None
     if "hold port" in changes:
         held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         held.bind(("127.0.0.1", changes["hold port"]))
     began = time.time()
     paths = [folder / "screen.txt", folder / "errors.txt"]
-    with open(paths[0], "wb") as o, open(paths[1], "wb") as e:
+    outside = [folder / "outside.txt"] * 2 if changes.get("desktop") else paths
+    with open(outside[0], "wb") as o, open(outside[1], "wb") as e:
         try:
             status = subprocess.run(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=o, stderr=e,
                                     timeout=CASE_SECONDS, preexec_fn=before_start).returncode
         except subprocess.TimeoutExpired:
             status = "none in %d s" % CASE_SECONDS
+        if changes.get("desktop") and status == 0:
+            end = folder / "status.txt"
+            while not (end.is_file() and end.read_text().endswith("\n")) and time.time() - began < CASE_SECONDS:
+                time.sleep(0.1)
+            said = re.match(r"status (\d+)", end.read_text() if end.is_file() else "")
+            status = int(said.group(1)) if said else "none"
     seconds = time.time() - began
     if held:
         held.close()
@@ -431,7 +581,7 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     text = raw.decode("latin-1").replace("\r\n", "\n")
     screen = paths[0].read_bytes().decode("latin-1").replace("\r\n", "\n")
     # the text: plain, short, the screen's own words, and nothing of the PC
-    if re.search(rb"[^\r\n\x20-\x7e]", raw) or b"\n" in raw.replace(b"\r\n", b""):
+    if re.search(rb"[^\x20-\x7e]", raw.replace(b"\r\n", b"")):
         problems.append("the text file is not plain letters with Windows's line ends")
     if len(raw) > 8000 or any(len(line) > 96 for line in text.splitlines()):
         problems.append("the text file is long: %d bytes, longest line %d" % (
@@ -454,10 +604,10 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     failed = [w for label, w in found if label == "DID NOT PASS"]
     expected_failures = 0
     for want in wanted:
-        m = re.match(r"^(to know|not checked):(.*)$", want)
+        m = re.match(r"^(to know|not checked|passed|spared):(.*)$", want)
         label, words = (m.group(1), m.group(2)) if m else ("DID NOT PASS", want)
         expected_failures += label == "DID NOT PASS"
-        if not any(l == label and words in w for l, w in found):
+        if not any(l == label and (words == w if label == "spared" else words in w) for l, w in found):
             problems.append("no line \"%s: %s\"" % (label, words))
     for key, words in GOOD.items():
         if key == "free":
@@ -481,7 +631,8 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     after = [f for f in listing(own) if f[0] != REPORT]
     if after != before:
         problems.append("the folder is not as it was: %s" % sorted(set(after) ^ set(before)))
-    left = still_running(str(folder)) or still_running(windows_path(folder))
+    # (with what ends a folder's name, since one case's may begin as another's)
+    left = still_running(str(folder) + "/") or still_running(windows_path(folder) + "\\")
     if left:
         problems.append("still running: %s" % ", ".join(left))
     return problems, seconds, text
@@ -508,7 +659,13 @@ def test(args):
                                ["-DSTAND_IN_WAVE", "-Iport/runtime/windows", "-fms-extensions"], "stand_in_wave")
         extra = [out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else []
         card = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
-        images = [image, builder.stand_in(sound.WINDOWS_STAND_IN, sound.WINDOWS_STAND_IN_EXPORTS,
+        pad = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_PAD"], "stand_in_pad")
+        game = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_GAME"], "stand_in_game")
+        sits = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_SITS"], "stand_in_sits")
+        # (the programs first: a library's import lists take the programs' place)
+        images = [image, builder.link(SITS_PROGRAM, builder.objects + [sits]),
+                  builder.link(GAME_STAND_IN, [game] + builder.runtime_objects),
+                  builder.stand_in(PAD_LIBRARY, PAD_EXPORTS, [pad, builder.host_layer] + extra), builder.stand_in(sound.WINDOWS_STAND_IN, sound.WINDOWS_STAND_IN_EXPORTS,
                                           [wave, builder.host_layer] + extra),
                   builder.stand_in(CARD_LIBRARY, CARD_EXPORTS, [card])]
         (out / "build.log").write_text("\n".join(builder.log))

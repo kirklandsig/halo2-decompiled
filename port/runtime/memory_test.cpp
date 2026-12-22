@@ -16,11 +16,15 @@
    written function reads address 0x10, and test.py reads the start-up's
    report of that crash, which names the block; and once more with "low", in
    a build of the program that gets no address above 2 GB, as a 32-bit
-   Windows gives none (windows/strict_system.c): the game's memory cannot be had there, and
-   the runtime says why, once. */
+   Windows gives none (windows/strict_system.c): the game's memory cannot be
+   had there, and the runtime says why and ends the program (status 2). How
+   the program gets its places where something sits in them is
+   places_test.cpp's. */
 
 #include "test.h"
 #include "host_memory.h"
+
+extern "C" int __cdecl fflush(void *stream);
 
 /* the calls the runtime made to the test's call (below), the first eight
    of them kept */
@@ -272,16 +276,14 @@ extern "C" unsigned int __cdecl port_host_highest_address(void);
 static int below_two_gigabytes()
 {
 	TEST_CHECK("XPhysicalAlloc", "the program has no address above 2 GB in this run", port_host_highest_address() < 0x80000000);
-	SetLastError(0);
-	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
-	bool refused = GetLastError() != 0;
-	SetLastError(0);
-	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
-	TEST_CHECK("XPhysicalAlloc", "fails, each time, where the system has no such address", refused && GetLastError() != 0);
+	TEST_CHECK("port_host_places_again", "makes no new start, which would not help", port_host_places_again(NULL) == 0);
 	BYTE *block = (BYTE *)VirtualAlloc(NULL, 0x4000000, MEM_COMMIT, PAGE_READWRITE);
 	TEST_CHECK("VirtualAlloc", "still gives memory there", block != NULL && VirtualFree(block, 0, MEM_RELEASE));
 	printf("done %s\n", test_failures ? "with failures" : "ok");
-	return test_failures != 0;
+	fflush(NULL);
+	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+	printf("FAIL XPhysicalAlloc ends the program where the system has no such address\n");
+	return 1;
 }
 #endif
 
@@ -422,6 +424,8 @@ int main()
 	{
 		BYTE *first = (BYTE *)0x83145000, *second = (BYTE *)0xf3145000, *base = (BYTE *)0x80061000;
 		const DWORD length = 0x4000000 - 0x3145000, game_last = 0x3145000 - 0x61000 - 1;
+		TEST_CHECK("port_host_places", "both views' places are held before the call",
+			!host_can_map(0xf3150000) && !host_can_map(0xf3ff0000) && !host_can_map(0x83150000) && !host_can_map(0x83ff0000));
 		int mapped = port_host_map_twin(first, second, length);
 		TEST_CHECK("port_host_map_twin", "maps a block at 0x83145000 and 0xf3145000, with the physical memory's range held",
 			mapped == 0);
@@ -479,8 +483,8 @@ int main()
 					GetLastError() == 0 && base[0] == 0 && base[game_last] == 0 && base[game_last - 0x4fff] == 0 && first[0] == 0x11);
 				MmFreeContiguousMemory(base);
 			}
-			TEST_CHECK("port_host_unmap_twin", "takes both views away", port_host_unmap_twin(first, second, length) == 0 &&
-				host_can_map(0xf3150000) && host_can_map(0x83150000));
+			TEST_CHECK("port_host_unmap_twin", "takes both views away, and their places are held again",
+				port_host_unmap_twin(first, second, length) == 0 && !host_can_map(0xf3150000) && !host_can_map(0x83150000));
 			TEST_CHECK("port_host_unmap_twin", "the physical memory's range is held again to its last page",
 				!host_can_map(0x80061000) && !host_can_map(0x83144000));
 		}
@@ -489,7 +493,7 @@ int main()
 		if (mapped == 0)
 		{
 			first[length - 1] = 5;
-			one_view = one_view && first[length - 1] == 5 && host_can_map(0xf3150000);
+			one_view = one_view && first[length - 1] == 5 && !host_can_map(0xf3150000);
 		}
 		TEST_CHECK("port_host_map_twin", "maps again after the unmap, zero-filled; one view alone",
 			one_view && port_host_unmap_twin(first, NULL, length) == 0);

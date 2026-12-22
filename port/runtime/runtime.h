@@ -104,6 +104,63 @@ BOOL port_handle_close_kind(HANDLE handle, enum port_handle_kind kind);
    layer's fopen. */
 /* whether a host path's directory exists (for the not-found split) */
 int port_parent_exists(const char *host_path);
+/* the drive a console path is on, as a small letter (d for a path without
+   one, and for none at all) */
+char port_path_drive(const char *console_path);
+/* the host folder of a drive (a small letter), with no slash at its end;
+   -1 when it does not fit */
+int port_drive_folder(char drive, char *folder, size_t size);
+/* makes a folder and those above it, where they are missing */
+void port_make_folders(const char *folder);
+/* makes a drive's folder and those above it, once for each place it is given: one
+   that was there and has gone (a drive unplugged) is not made again, where
+   the game would write to an empty folder in its place. 0 when it is there,
+   else errno's number (drives.c) */
+int port_drive_make(char drive, const char *folder);
+
+/* ---- what is wrong with the drives, for the player (drives.c) ---- */
+
+enum port_drive_use { PORT_DRIVE_READ, PORT_DRIVE_WRITE };
+
+/* a call on a drive's file failed with errno's number e: the reason in plain
+   words on the standard error, once for each, when it is the disk's or the
+   folder's (a missing file is none). errno and the last error stay */
+void port_drive_fault(char drive, int e, enum port_drive_use use);
+/* the look at the drives' folders as the game starts; ends the program when
+   another copy of the game has them */
+void port_drives_start(void);
+#ifndef _WIN32
+/* a folder locked for this program alone until the unlock or the program's
+   end: 1 with its lock, 0 when another program has it, -1 when it cannot be
+   locked (on Windows: host_windows.c) */
+int port_host_folder_lock(const char *folder, intptr_t *lock);
+void port_host_folder_unlock(intptr_t lock);
+#endif
+
+/* ---- the fixed places (memory.c, places_windows.c; host_memory.h) ---- */
+
+/* room for the words on what sits in a place */
+#define PORT_PLACE_HOLDER 96
+/* what a start of the program leaves the next one it makes: how many there
+   were and what sat in the way of the first, "1 the library NAME sits
+   there" */
+#define PORT_AGAIN_SETTING "HALO2_PORT_START_AGAIN"
+/* reads that setting and takes it out of the environment; whether it was
+   there */
+int port_places_before(void);
+/* holds each place not held yet, or (given, on Windows) held for this
+   process by the one that started it; how many are lacking */
+int port_places_hold(int given);
+/* new starts were made and none had every place: their count, and what sat
+   in the way of the first */
+void port_places_tried(int count, const char *holder);
+#ifdef _WIN32
+/* whether a range is a reservation of its own, whole */
+int port_host_pages_given(const void *start, size_t length);
+/* the start-up's step (windows/start.c): the places held, by a new start
+   of the program where that is what it takes */
+void __cdecl port_windows_places(void);
+#endif
 
 /* ---- searches (files.c), shared with the saved-game search
    (console.c) ---- */

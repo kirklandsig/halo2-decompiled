@@ -1,0 +1,267 @@
+/* port/runtime/places_test.cpp: tests of the fixed places (host_memory.h):
+   that the program has all of them whatever the host put into one before
+   the program's first instruction.
+
+   The host's part is played by the test itself: a function that runs
+   before everything else in the program (the loader's own list of such
+   functions on Linux, a thread-local callback on Windows, where the
+   libraries put into a program get theirs) takes 64 KB at the address
+   PORT_TEST_SITS names, in the first so many starts it says. So on Linux
+   the program starts again until the address is free. On Windows the new
+   process has its places before that function runs, and the function finds
+   them held. PORT_TEST_STOPPED (Windows, over the strict system,
+   windows/strict_system.c) is the number of new processes that have
+   something in the place from their making.
+
+   HALO2_PORT_TEST_MODE says what the run must show, in words port/runtime/
+   test.py has with the settings of each run (PLACES_RUNS); test.py also
+   reads the lines on the standard error and the exit status, which has to
+   come through from the process the program went on in. */
+
+#include "test.h"
+#include "host_memory.h"
+
+extern "C" int __cdecl fflush(void *stream);
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" long __cdecl strtol(const char *text, char **end, int base);
+
+/* ---- what the host put there ---- */
+
+/* 1 when the test took the address in this start, 0 when it could not, -1
+   when it did not try */
+static int g_sits = -1;
+
+/* where to sit and in how many of the first starts, "f3800000 1"; this is
+   start number so many (0: the first) */
+static DWORD sits_at(const char *setting, const char *again)
+{
+	char *rest;
+	if (!setting)
+		return 0;
+	DWORD address = 0;
+	for (; *setting && *setting != ' '; setting++)
+		address = address * 16 + (*setting <= '9' ? *setting - '0' : *setting - 'a' + 10);
+	return (again ? strtol(again, &rest, 10) : 0) < strtol(setting, &rest, 10) ? address : 0;
+}
+
+#ifdef __ELF__
+extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
+
+/* a file's mapping, so that it has a name (the program's own file):
+   readable, private, never over something else */
+extern "C" int __cdecl open(const char *path, int flags, ...);
+
+/* the value of a setting in the list the loader gives: the C library has
+   not read its environment yet */
+static const char *given(char **list, const char *name)
+{
+	for (; *list; list++)
+	{
+		const char *there = *list, *of = name;
+		while (*of && *there == *of)
+		{
+			there++;
+			of++;
+		}
+		if (!*of && *there == '=')
+			return there + 1;
+	}
+	return NULL;
+}
+static void __cdecl sit(int, char **, char **list)
+{
+	DWORD address = sits_at(given(list, "PORT_TEST_SITS"), given(list, "HALO2_PORT_START_AGAIN"));
+	if (address)
+		g_sits = mmap((void *)address, 0x10000, 1, 0x02 | 0x100000, open("/proc/self/exe", 0), 0) == (void *)address;
+}
+__attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_first)(int, char **, char **) = sit;
+
+/* a host that does not let the program choose its layout, as in some
+   containers (the link gives the runtime this function; test.py) */
+extern "C" int __cdecl __real_personality(unsigned long persona);
+extern "C" int __cdecl __wrap_personality(unsigned long persona)
+{
+	return persona != 0xffffffff && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
+}
+static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000); }
+#else
+extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
+extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
+	unsigned long type, unsigned long protection);
+extern "C" int __cdecl _write(int file, const void *data, unsigned int size);
+extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
+extern "C" void *__cdecl port_host_dlopen(const char *name, int flags);
+extern "C" void *__cdecl port_host_dlsym(void *library, const char *name);
+
+/* ends the process that started this one (the last of the six words of
+   PROCESS_BASIC_INFORMATION is its id), as a list of tasks does */
+static bool end_the_starter(unsigned int status)
+{
+	unsigned long words[6] = {0};
+	void *(__stdcall *open)(unsigned long rights, int inherit, unsigned long id);
+	long (__stdcall *look)(void *process, int kind, void *information, unsigned long size, unsigned long *got);
+	*(void **)&open = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "OpenProcess");
+	*(void **)&look = port_host_dlsym(port_host_dlopen("ntdll.dll", 2), "NtQueryInformationProcess");
+	if (!open || !look || look(GetCurrentProcess(), 0, words, sizeof(words), NULL) < 0)
+		return false;
+	void *starter = open(1, 0, words[5]);
+	return starter && TerminateProcess(starter, status);
+}
+
+/* the strict system's (windows/strict_system.c): a weak name, null in a
+   program without it */
+extern "C" int port_strict_stopped __attribute__((weak));
+
+static void __stdcall sit(void *, unsigned long reason, void *)
+{
+	if (reason != 1) /* the process's beginning */
+		return;
+	DWORD address = sits_at(getenv("PORT_TEST_SITS"), getenv("HALO2_PORT_START_AGAIN"));
+	if (address)
+		g_sits = VirtualAllocEx(GetCurrentProcess(), (void *)address, 0x10000, 0x2000, 1 /* no access */) == (void *)address;
+	char *rest;
+	if (getenv("PORT_TEST_STOPPED") && &port_strict_stopped)
+		port_strict_stopped = strtol(getenv("PORT_TEST_STOPPED"), &rest, 10);
+}
+#pragma section(".CRT$XLC", read)
+extern "C" __declspec(allocate(".CRT$XLC")) __attribute__((used))
+void (__stdcall *const port_test_sits_first)(void *, unsigned long, void *) = sit;
+#endif
+
+/* ---- the checks ---- */
+
+/* "WHO sits there", as port_host_place_holder says it, with a WHO */
+static bool says_who(const char *text)
+{
+	static const char end[] = " sits there";
+	int length = 0, i = 0;
+	while (text[length])
+		length++;
+	length -= sizeof(end) - 1;
+	if (length <= 0)
+		return false;
+	while (end[i] && text[length + i] == end[i])
+		i++;
+	return !end[i];
+}
+
+int main(int count, char **words)
+{
+	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *wanted = getenv("PORT_TEST_AGAIN"), *there = NULL;
+	char *rest;
+	int places_count, held = 0;
+	const port_host_place *places = port_host_places(&places_count);
+	const int again = port_host_places_again(&there);
+	BYTE *first = (BYTE *)0x83145000, *second = (BYTE *)0xf3145000;
+	const DWORD length = 0x4000000 - 0x3145000;
+	const bool lacking = mode && test_same(mode, "lacking");
+	mode = mode ? mode : "";
+#ifdef __ELF__
+	printf("on Linux, %d more starts\n", again);
+#else
+	printf("on Windows, %d more starts\n", again);
+#endif
+
+	bool whole = places_count == 3 && places[0].start <= (void *)0x80061000 && places[2].start <= second;
+	for (int i = 0; i < places_count; i++)
+	{
+		held += places[i].held;
+		whole = whole && places[i].what && places[i].length >= 0xeb0000;
+	}
+	/* the game's memory and the first view, with no room between them */
+	whole = whole && (BYTE *)places[0].start + places[0].length == (BYTE *)places[1].start &&
+		(BYTE *)places[1].start + places[1].length == (BYTE *)0x84000000 &&
+		(BYTE *)places[2].start + places[2].length == (BYTE *)0xf4000000;
+	TEST_CHECK("port_host_places", "lists the game's memory and the graphics memory's two places", whole);
+	TEST_CHECK("port_host_places", lacking ? "says which one is lacking" : "the program has every one",
+		lacking ? held == 2 && !places[2].held : held == places_count);
+	if (wanted)
+	{
+		/* "3", or "3+" where the host's own libraries may be in the way once
+		   more */
+		const long least = strtol(wanted, &rest, 10);
+		TEST_CHECK("port_host_places_again", "the program started again as often as it took",
+			again == least || (*rest == '+' && again > least));
+	}
+	if (again)
+		TEST_CHECK("port_host_places_again", "and says what sat there", there && says_who(there));
+	TEST_CHECK("port_host_places_again", "leaves no word of it for a program this one starts",
+		!getenv("HALO2_PORT_START_AGAIN") || !*getenv("HALO2_PORT_START_AGAIN"));
+	/* test.py's words (TEST_WORDS) */
+	TEST_CHECK("port_host_places_again", "the program has its words whole", count == 4 && test_same(words[1], "a word") &&
+		test_same(words[2], "a \"quoted\\ one\\") && test_same(words[3], ""));
+#ifdef __ELF__
+	if (test_same(mode, "stack"))
+		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind", !randomised());
+	else if (lacking)
+		TEST_CHECK("port_host_places_again", "after the last start no other part of the program makes one", !randomised());
+	else if (again == 1 && !getenv("PORT_TEST_NO_PERSONALITY"))
+		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomised());
+	else if (again > 1)
+		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help", randomised());
+	if (getenv("PORT_TEST_NO_PERSONALITY"))
+		TEST_CHECK("port_host_places_again", "without leave to choose the layout, by starts laid out anew", randomised());
+#else
+	if (again && !lacking)
+		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", g_sits != 1);
+#endif
+
+	int mapped = port_host_map_twin(first, second, length);
+	if (lacking)
+	{
+		char words_there[96];
+		/* asked twice, and said once (test.py) */
+		TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
+			port_host_map_twin(first, second, length) == PORT_HOST_TWIN_TAKEN && port_host_map_twin(first, NULL, length) == 0);
+		port_host_place_holder((void *)sits_at(getenv("PORT_TEST_SITS"), NULL), 0x10000, words_there, sizeof(words_there));
+#ifdef __ELF__
+		TEST_CHECK("port_host_place_holder", "says what sits in a place", test_same(words_there, "places_test sits there"));
+#else
+		TEST_CHECK("port_host_place_holder", "says what sits in a place",
+			test_same(words_there, "other memory of the program sits there"));
+#endif
+	}
+	else
+	{
+		TEST_CHECK("port_host_map_twin", "maps the block at both places", mapped == 0);
+		if (mapped == 0)
+		{
+			first[0x700000] = 7;
+			TEST_CHECK("port_host_map_twin", "and both show it", second[0x700000] == 7);
+		}
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+#ifndef __ELF__
+	if (test_same(mode, "ended"))
+	{
+		if (!end_the_starter(41))
+			printf("FAIL port_host_places_again the first process could not be ended\n");
+		fflush(NULL);
+		Sleep(2000);
+		/* (whoever started the test may have read its output by now; the
+		   standard error is read later, test.py) */
+		_write(2, "the second process still runs\n", 30);
+	}
+#endif
+	if (test_same(mode, "crash"))
+		*(volatile int *)16 = 1;
+	if (test_same(mode, "interrupt"))
+	{
+		printf("waiting for Ctrl+C\n");
+		fflush(NULL);
+		for (;;)
+			Sleep(1000);
+	}
+
+	/* the game's first call for its memory: the program ends here where the
+	   graphics memory has no place */
+	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+	if (lacking)
+	{
+		printf("FAIL XPhysicalAlloc ends a program that lacks the graphics memory's place\n");
+		return 1;
+	}
+	((BYTE *)0x80061000)[0] = ((BYTE *)0x83144fff)[0] = 1;
+	return test_same(mode, "status") ? 37 : test_failures != 0;
+}

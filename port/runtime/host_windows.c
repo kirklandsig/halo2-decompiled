@@ -114,6 +114,10 @@ PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access,
 	unsigned long offset_low, size_t size, void *address);
 PORT_IMPORT int __stdcall UnmapViewOfFile(const void *address);
 PORT_IMPORT long __stdcall NtClose(void *handle);
+PORT_IMPORT unsigned long __stdcall GetCurrentProcessId(void);
+PORT_IMPORT int __stdcall GetConsoleMode(void *console, unsigned long *mode);
+PORT_IMPORT int __stdcall WriteConsoleW(void *console, const unsigned short *text, unsigned long length,
+	unsigned long *written, void *reserved);
 /* a wait on a thread's handle (WaitForSingleObject is one of the runtime's
    own names) */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const int64_t *timeout);
@@ -401,7 +405,9 @@ static int port_errno_from(unsigned long error)
 	case 17: return EXDEV;
 	case 19: return EROFS;
 	case 39:
-	case 112: return ENOSPC;
+	case 112:
+	case 1295: /* the user's share of the disk */
+		return ENOSPC;
 	case 80:
 	case 183: return EEXIST;
 	case 87: return EINVAL;
@@ -421,6 +427,17 @@ static int port_fails_with(unsigned long error)
 static int port_file_fails(void)
 {
 	return port_fails_with(RtlGetLastWin32Error());
+}
+
+int port_host_io_failed(void)
+{
+	/* the error the library got from the system, 0 where the failure is a
+	   find of its own (a handle that is none, nothing written). It says bad
+	   handle itself for a file opened for the other way, the system's 5 */
+	unsigned long error = *__doserrno();
+	if (error != 0 && !(errno == EBADF && (error == 5 || error == 6)))
+		errno = port_errno_from(error);
+	return -1;
 }
 
 /* the last call's failure, with the one case of access denied that means
@@ -871,6 +888,34 @@ void port_host_folder_unlock(intptr_t lock)
 	NtClose((void *)lock);
 }
 
+unsigned long port_host_process_id(void)
+{
+	return GetCurrentProcessId();
+}
+
+/* a line for the player in the program's text window, when it has one and
+   the standard error does not go there already (a start file sends that to
+   a log). The window takes 16-bit characters, whatever page it reads bytes
+   in */
+void port_host_console_say(const char *line)
+{
+	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};
+	void *errors = (void *)_get_osfhandle(2), *window;
+	unsigned long mode, written;
+	unsigned short wide[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
+	int length;
+	if (errors != PORT_INVALID_HANDLE && GetConsoleMode(errors, &mode))
+		return;
+	length = MultiByteToWideChar(0 /* the process's code page */, 0, line, -1, wide, 2 * PORT_HOST_WIDE_SIZE);
+	if (length <= 1)
+		return;
+	window = CreateFileW(name, PORT_ACCESS_READ | PORT_ACCESS_WRITE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, 0, NULL);
+	if (window == PORT_INVALID_HANDLE)
+		return;
+	WriteConsoleW(window, wide, (unsigned long)length - 1, &written, NULL);
+	NtClose(window);
+}
+
 int port_host_unlink(const char *path)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -922,7 +967,7 @@ ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset
 	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
 	{
 		int e;
-		written = _write(handle, data, (unsigned int)size);
+		written = (int)write(handle, data, size);
 		e = errno;
 		_lseeki64(handle, position, SEEK_SET);
 		errno = e;
@@ -940,7 +985,7 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 	if (position >= 0 && _lseeki64(handle, offset, SEEK_SET) >= 0)
 	{
 		int e;
-		got = _read(handle, data, (unsigned int)size);
+		got = (int)read(handle, data, size);
 		e = errno;
 		_lseeki64(handle, position, SEEK_SET);
 		errno = e;
@@ -1446,15 +1491,15 @@ int port_host_thread_id_source(void)
 	return __atomic_load_n(&port_thread_id_system, __ATOMIC_ACQUIRE) != NULL;
 }
 
-/* milliseconds to a deadline on the real-time clock (0 when it passed);
-   PORT_INFINITE without one */
-static unsigned long port_wait_milliseconds(const struct timespec *deadline)
+/* milliseconds to a deadline on a clock (0 when it passed); PORT_INFINITE
+   without one */
+static unsigned long port_wait_milliseconds(int clock, const struct timespec *deadline)
 {
 	struct timespec now;
 	int64_t left;
 	if (!deadline)
 		return PORT_INFINITE;
-	port_host_clock_gettime(CLOCK_REALTIME, &now);
+	port_host_clock_gettime(clock, &now);
 	left = (deadline->tv_sec - now.tv_sec) * 1000 + (deadline->tv_nsec - now.tv_nsec + 999999) / 1000000;
 	return left <= 0 ? 0 : left >= PORT_INFINITE ? PORT_INFINITE - 1 : (unsigned long)left;
 }
@@ -1472,14 +1517,14 @@ int pthread_mutex_destroy(pthread_mutex_t *mutex)
 	return 0;
 }
 
-static int port_mutex_take(pthread_mutex_t *mutex, const struct timespec *deadline)
+static int port_mutex_take(pthread_mutex_t *mutex, int clock, const struct timespec *deadline)
 {
 	unsigned long self = port_host_thread_id();
 	int result = 0;
 	AcquireSRWLockExclusive(&mutex->lock);
 	while (mutex->owner && mutex->owner != self)
 	{
-		unsigned long wait = port_wait_milliseconds(deadline);
+		unsigned long wait = port_wait_milliseconds(clock, deadline);
 		if (wait == 0)
 		{
 			result = ETIMEDOUT;
@@ -1498,12 +1543,17 @@ static int port_mutex_take(pthread_mutex_t *mutex, const struct timespec *deadli
 
 int pthread_mutex_lock(pthread_mutex_t *mutex)
 {
-	return port_mutex_take(mutex, NULL);
+	return port_mutex_take(mutex, CLOCK_REALTIME, NULL);
 }
 
 int pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *deadline)
 {
-	return port_mutex_take(mutex, deadline);
+	return port_mutex_take(mutex, CLOCK_REALTIME, deadline);
+}
+
+int pthread_mutex_clocklock(pthread_mutex_t *mutex, int clock, const struct timespec *deadline)
+{
+	return port_mutex_take(mutex, clock, deadline);
 }
 
 int pthread_mutex_trylock(pthread_mutex_t *mutex)
@@ -1574,7 +1624,8 @@ int pthread_cond_destroy(pthread_cond_t *condition)
    lock is held from the give-up until the sleep releases it, so a signal
    sent once the mutex is free cannot be missed), then takes the mutex
    back with its count */
-static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex, const struct timespec *deadline)
+static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex, int clock,
+	const struct timespec *deadline)
 {
 	unsigned long self = port_host_thread_id();
 	int count, result = 0;
@@ -1587,8 +1638,8 @@ static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex
 	   early. The deadline has then not come, and the wait is told to its
 	   caller as a wake without a signal, which every caller must allow for
 	   (POSIX's rule), not as the time being up */
-	if (!SleepConditionVariableSRW(&condition->variable, &mutex->lock, port_wait_milliseconds(deadline), 0) &&
-		deadline && port_wait_milliseconds(deadline) == 0)
+	if (!SleepConditionVariableSRW(&condition->variable, &mutex->lock, port_wait_milliseconds(clock, deadline), 0) &&
+		deadline && port_wait_milliseconds(clock, deadline) == 0)
 		result = ETIMEDOUT;
 	while (mutex->owner && mutex->owner != self)
 		SleepConditionVariableSRW(&mutex->released, &mutex->lock, PORT_INFINITE, 0);
@@ -1600,12 +1651,17 @@ static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex
 
 int pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex)
 {
-	return port_condition_wait(condition, mutex, NULL);
+	return port_condition_wait(condition, mutex, CLOCK_REALTIME, NULL);
 }
 
 int pthread_cond_timedwait(pthread_cond_t *condition, pthread_mutex_t *mutex, const struct timespec *deadline)
 {
-	return port_condition_wait(condition, mutex, deadline);
+	return port_condition_wait(condition, mutex, CLOCK_REALTIME, deadline);
+}
+
+int pthread_cond_clockwait(pthread_cond_t *condition, pthread_mutex_t *mutex, int clock, const struct timespec *deadline)
+{
+	return port_condition_wait(condition, mutex, clock, deadline);
 }
 
 int pthread_cond_broadcast(pthread_cond_t *condition)

@@ -666,6 +666,51 @@ off by default or what drew the game. `play.cmd`:
 - refuses to start a second game on the same folder while one runs there
   (that game's log, which it holds open, cannot be opened again); the
   running game and its files are left alone.
+- has the game's program look at the data's folder before the game starts
+  (lane 7's round 349), prints what is wrong with it and waits for a key,
+  so a player can close the window and put it right, or go on without what
+  is missing; it says the same again after the game. The maps folder
+  itself, given instead of the folder it is in, is refused with the reason.
+- takes a folder with any name (round 307, in the start file with lane 7's
+  round 351; see below).
+
+**Names the command interpreter reads.** A folder dropped on `play.cmd`
+arrives in quotation marks only when its name has a space. Without them the
+interpreter reads `&`, `^`, `,`, `;` and `=` in the name itself: a folder
+`Halo&2` arrived as `Halo`, and Windows was asked to start a program `2`.
+`play.cmd` therefore takes the name out of the line it was started with,
+which has it whole, and ends its text window's interpreter at its end, so
+nothing behind the sign is started. `test.py --wine` drops 15 names on it:
+with `&`, `%`, `^`, `!`, `(`, `)`, `,`, `;`, `=`, `'`, a space at the
+front and in the middle, two signs together, other letters and more than 240
+letters. Typed at a prompt such a name needs quotation marks, and the
+refusal says so. A name longer than about 250 letters goes to the program
+as it is, since the interpreter's own calls end there and the program's do
+not (331 letters were read right). A drive's root (`Z:\`) is read right
+too. Not reached: a share of another PC (no such share here; its name
+arrives whole), and one fault that is the interpreter's own: when
+`play.cmd` itself lies in a folder whose name has a variable's name between
+two percent signs, Windows cannot start it.
+
+**How long a start takes** (round 307; the whole game under Wine, no
+display, the processor drawing with four threads, machine load 104 to 119,
+each run alone; seconds from the drop on `play.cmd`):
+
+| C library | Drives | "The game starts" | The window opens | The first picture |
+| --- | --- | --- | --- | --- |
+| `msvcrt` | none yet | 5.1 | 6.7 | 7.7 |
+| `msvcrt` | kept from a start | 4.5 | 6.2 | 7.1 |
+| `ucrtbase` | none yet | 4.3 | 5.5 | 6.4 |
+| `ucrtbase` | kept from a start | 2.8 | 3.6 | 4.5 |
+
+Most of it is the look at the data's folder. The program itself takes 0.8
+to 1.7 s to its window, with or without a cache from an earlier start. The
+player sees a line that says the files are being looked at, the lines of
+`play.cmd`, a black window for about a second, the game's loading picture,
+the title after about 20 to 26 s and its "press start" line after about 37
+s (a graphics card should be faster at the last two). These were one run
+each, with the game's files probably in the machine's memory already; from
+a slow disk the look at the files can take longer.
 
 `--windows-folder` makes the folder and stops; it starts nothing. Its dry
 run prints the settings and the link's command. It refuses what means
@@ -2663,9 +2708,10 @@ nothing); the lock is the system's advisory lock, so another tool given
 such a game before it starts one of its own, not the other way round).
 On a Windows PC (round 348): the start file and the program were run under
 Wine only. Not reached here: Windows's own command interpreter, a folder
-dragged onto the file, a PC with no 32-bit Vulkan loader (Wine always has
-one), a path with letters outside the PC's code page, and what Windows
-says of a program copied from another computer.
+dragged onto the file with a mouse (the line the desktop starts it with is
+made by the test, round 307), a PC with no 32-bit Vulkan loader (Wine
+always has one), a path with letters outside the PC's code page, and what
+Windows says of a program copied from another computer.
 Which graphics card draws (round 347): tested with a stand-in loader and
 made-up lists of cards and drivers, and in the whole game with the same
 stand-in ("Which graphics card draws"); no host here has a graphics card,
@@ -2968,7 +3014,8 @@ the folder `demo.py --windows-folder` makes ("On a Windows PC"; item 13
 needs `default.xbe` beside the `maps` folder there too). First the folder
 itself: the data's folder dragged onto `play.cmd`, and once with the three
 files beside `maps` and a double click; from a folder whose name has a
-space and parentheses; `play.cmd`'s last lines name the graphics card and
+space and parentheses; with the data in a folder named `Halo&2`, and on a
+share of another PC; `play.cmd`'s last lines name the graphics card and
 how the game ended (once by the close, once by Ctrl+C in the text window);
 a second start finds the profile and the settings; a second `play.cmd`
 while the first runs is refused. Then with and without the window

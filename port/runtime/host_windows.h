@@ -66,6 +66,9 @@ void *__cdecl calloc(size_t count, size_t size);
 void *__cdecl realloc(void *block, size_t size);
 void __cdecl free(void *block);
 char *__cdecl getenv(const char *name);
+/* a variable set for this program and those it starts: "NAME=value", or
+   "NAME=" to take it away */
+int __cdecl _putenv(const char *setting);
 void *__cdecl memcpy(void *to, const void *from, size_t size);
 void *__cdecl memset(void *to, int value, size_t size);
 int __cdecl memcmp(const void *a, const void *b, size_t size);
@@ -225,6 +228,7 @@ int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
+unsigned long *__cdecl __doserrno(void); /* the system's error behind the last errno */
 int port_host_ftruncate(int handle, long long size);
 /* a folder for this program alone, among programs that ask the same, until
    it is let go: 1 with its lock, 0 when another has it now, -1 when it
@@ -232,6 +236,10 @@ int port_host_ftruncate(int handle, long long size);
    file, port~saves.lock, which goes with it, however the program ends */
 int port_host_folder_lock(const char *folder, intptr_t *lock);
 void port_host_folder_unlock(intptr_t lock);
+unsigned long port_host_process_id(void);
+/* a line in the program's text window too, when the standard error goes
+   elsewhere (drives.c) */
+void port_host_console_say(const char *line);
 int port_host_unlink(const char *path);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
@@ -245,8 +253,20 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset);
    read) is left alone */
 static inline int open(const char *path, int flags, ...) { return port_host_open(path, flags, 0); }
 static inline int close(int handle) { return _close(handle); }
-static inline ssize_t read(int handle, void *data, size_t size) { return _read(handle, data, (unsigned int)size); }
-static inline ssize_t write(int handle, const void *data, size_t size) { return _write(handle, data, (unsigned int)size); }
+/* -1, with errno as the system's own error has it: the C library calls a
+   disk that fails "access denied" or "invalid argument", and any failure of
+   _commit a bad handle */
+int port_host_io_failed(void);
+static inline ssize_t read(int handle, void *data, size_t size)
+{
+	int got = _read(handle, data, (unsigned int)size);
+	return got < 0 ? port_host_io_failed() : got;
+}
+static inline ssize_t write(int handle, const void *data, size_t size)
+{
+	int written = _write(handle, data, (unsigned int)size);
+	return written < 0 ? port_host_io_failed() : written;
+}
 static inline ssize_t pwrite(int handle, const void *data, size_t size, off_t offset)
 {
 	return port_host_pwrite(handle, data, size, offset);
@@ -256,7 +276,7 @@ static inline ssize_t pread(int handle, void *data, size_t size, off_t offset)
 	return port_host_pread(handle, data, size, offset);
 }
 static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki64(handle, offset, origin); }
-static inline int fsync(int handle) { return _commit(handle); }
+static inline int fsync(int handle) { return _commit(handle) ? port_host_io_failed() : 0; }
 static inline int ftruncate(int handle, off_t size) { return port_host_ftruncate(handle, size); }
 static inline int unlink(const char *path) { return port_host_unlink(path); }
 static inline int mkdir(const char *path, int mode) { (void)mode; return port_host_mkdir(path); }
@@ -394,6 +414,9 @@ int pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attrib
 int pthread_mutex_destroy(pthread_mutex_t *mutex);
 int pthread_mutex_lock(pthread_mutex_t *mutex);
 int pthread_mutex_timedlock(pthread_mutex_t *mutex, const struct timespec *deadline);
+/* a deadline on a clock of the caller's choice: CLOCK_MONOTONIC for a wait
+   that must not grow when the calendar's clock is set back */
+int pthread_mutex_clocklock(pthread_mutex_t *mutex, int clock, const struct timespec *deadline);
 /* takes the mutex if it is free or the caller's already; EBUSY otherwise */
 int pthread_mutex_trylock(pthread_mutex_t *mutex);
 int pthread_mutex_unlock(pthread_mutex_t *mutex);
@@ -404,6 +427,7 @@ int pthread_cond_init(pthread_cond_t *condition, const void *attributes);
 int pthread_cond_destroy(pthread_cond_t *condition);
 int pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex);
 int pthread_cond_timedwait(pthread_cond_t *condition, pthread_mutex_t *mutex, const struct timespec *deadline);
+int pthread_cond_clockwait(pthread_cond_t *condition, pthread_mutex_t *mutex, int clock, const struct timespec *deadline);
 int pthread_cond_broadcast(pthread_cond_t *condition);
 int pthread_cond_signal(pthread_cond_t *condition);
 int pthread_once(pthread_once_t *once, void (*routine)(void));

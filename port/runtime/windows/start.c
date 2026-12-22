@@ -32,6 +32,10 @@
       (the DLL's own file, port_windows_c_library_start);
    4. sets a handler for the console's events (Ctrl+C and the others,
       below), so the program ends through exit when one comes;
+      Then it has the runtime hold the program's fixed places in memory
+      (port/runtime/places_windows.c). Where something sits in one, the
+      program goes on from here in a new process, whose places were held
+      before it ran, and this one waits and ends with its status;
    5. runs the C++ initializers, the static constructors, that clang lists
       in the .CRT$XC sections (constructors with a priority in .CRT$XCA
       and a number, the rest in .CRT$XCU), between the two markers below:
@@ -374,6 +378,12 @@ static void port_motors_off(void)
    image without the runtime ---- */
 
 const char *__cdecl port_host_code_memory_name(const void *address, unsigned int *offset) __attribute__((weak));
+
+/* ---- the program's fixed places held, by a new start of the program
+   where that is what it takes (port/runtime/places_windows.c): a weak name
+   too, null in an image without the runtime ---- */
+
+void __cdecl port_windows_places(void) __attribute__((weak));
 
 /* the image's own first byte, its PE header behind it (the linker's) */
 extern char __ImageBase[];
@@ -1590,6 +1600,11 @@ void __cdecl port_windows_start(void)
 	SetConsoleCtrlHandler(port_console_event, 1);
 	if (argc > 0 && argv && argv[0])
 		port_started_by_itself(argv[0]);
+	/* the places in memory the program cannot do without, before anything
+	   of its own runs or takes memory; it may go on in a new process,
+	   whose status this one then ends with */
+	if (port_windows_places)
+		port_windows_places();
 	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
 	   start-up's own threads begin */
 	port_seen_threads_start();

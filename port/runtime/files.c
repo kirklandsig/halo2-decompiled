@@ -55,6 +55,7 @@
 struct port_file
 {
 	int descriptor; /* -1 until CreateFileA has the host's file */
+	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 };
 
@@ -63,7 +64,9 @@ static void port_file_close(void *object)
 	struct port_file *file = (struct port_file *)object;
 	if (file->descriptor >= 0)
 	{
-		close(file->descriptor);
+		/* a disk on a network may say only now that a write failed */
+		if (close(file->descriptor) != 0)
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		if (file->delete_path)
 			unlink(file->delete_path);
 	}
@@ -100,7 +103,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	(void)security;
 	(void)template_file;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	{
+		port_drive_fault(port_path_drive(path), errno, PORT_DRIVE_READ); /* a folder that cannot be listed */
 		return INVALID_HANDLE_VALUE;
+	}
 	if ((access & GENERIC_READ) && (access & GENERIC_WRITE))
 		open_flags = O_RDWR;
 	else if (access & GENERIC_WRITE)
@@ -122,7 +128,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	   finds no room for them must not have made a file, or emptied one */
 	file = (struct port_file *)calloc(1, sizeof(*file));
 	if (file)
+	{
 		file->descriptor = -1;
+		file->drive = port_path_drive(path);
+	}
 	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
 		free(file);
@@ -145,6 +154,8 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	}
 	if (descriptor < 0)
 	{
+		if (errno != EISDIR)
+			port_drive_fault(file->drive, errno, open_flags & (O_WRONLY | O_RDWR) ? PORT_DRIVE_WRITE : PORT_DRIVE_READ);
 		error = errno == EEXIST ? PORT_ERROR_ALREADY_EXISTS : port_error_from_errno(errno, port_parent_exists(host_path));
 		port_handle_close(handle);
 		port_set_error(error);
@@ -173,6 +184,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 		{
 			if (errno == EINTR)
 				continue;
+			port_drive_fault(file->drive, errno, PORT_DRIVE_READ);
 			port_set_error(port_error_from_errno(errno, 1));
 			result = FALSE;
 			break;
@@ -205,6 +217,7 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		{
 			if (errno == EINTR)
 				continue;
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 			port_set_error(port_error_from_errno(errno, 1));
 			result = FALSE;
 			break;
@@ -270,6 +283,7 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	position = lseek(file->descriptor, 0, SEEK_CUR);
 	if (position < 0 || ftruncate(file->descriptor, position) != 0)
 	{
+		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_set_error(port_error_from_errno(errno, 1));
 		result = FALSE;
 	}
@@ -304,7 +318,9 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 	struct port_file *file = port_file_hold(handle);
 	if (file)
 	{
-		fsync(file->descriptor);
+		/* a full disk may say so only here; the game asks for no result */
+		if (fsync(file->descriptor) != 0)
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_handle_drop(handle);
 	}
 }
@@ -409,7 +425,10 @@ BOOL WINAPI port_CreateDirectoryA(const char *path, void *security)
 		if (errno == EEXIST)
 			port_set_error(PORT_ERROR_ALREADY_EXISTS);
 		else
+		{
+			port_drive_fault(port_path_drive(path), errno, PORT_DRIVE_WRITE);
 			port_path_error(host_path, errno);
+		}
 		return FALSE;
 	}
 	return TRUE;
@@ -460,10 +479,12 @@ DWORD WINAPI port_XGetDiskClusterSize(const char *root)
 }
 
 /* drives are host folders, made when first used (paths.c): nothing to
-   mount (unknown_01cf50.cpp calls it once at startup) */
+   mount. The game calls it once, before its first file (unknown_01cf50.cpp),
+   so the folders are looked at here (drives.c) */
 PORT_EXPORT(XMountSecondaryUtilityDrive, "_XMountSecondaryUtilityDrive@0");
 void WINAPI port_XMountSecondaryUtilityDrive(void)
 {
+	port_drives_start();
 }
 
 /* ---- searches ---- */

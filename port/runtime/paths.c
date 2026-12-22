@@ -43,8 +43,15 @@
 
 #include "runtime.h"
 
+char port_path_drive(const char *path)
+{
+	if (path && ((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z')) && path[1] == ':')
+		return (char)(path[0] | 0x20);
+	return 'd';
+}
+
 /* the host folder for a drive letter (lower case), without a trailing slash */
-static int port_drive_folder(char letter, char *folder, size_t size)
+int port_drive_folder(char letter, char *folder, size_t size)
 {
 	char name[32];
 	const char *value;
@@ -86,7 +93,7 @@ static int port_drive_folder(char letter, char *folder, size_t size)
 }
 
 /* makes a folder and the folders above it */
-static void port_make_folders(const char *folder)
+void port_make_folders(const char *folder)
 {
 	char path[1024];
 	size_t i;
@@ -138,21 +145,19 @@ static int port_path_fails(DWORD error, int host_error)
 
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
-	char letter = 'd';
+	char letter;
 	const char *rest = console_path;
 	size_t length, drive_length;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (!*console_path)
 		return port_path_fails(ERROR_PATH_NOT_FOUND, ENOENT);
-	if (((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z')) && rest[1] == ':')
-	{
-		letter = (char)(rest[0] | 0x20);
+	letter = port_path_drive(rest);
+	if ((rest[0] | 0x20) == letter && rest[1] == ':')
 		rest += 2;
-	}
 	if (port_drive_folder(letter, host_path, size) != 0)
 		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-	port_make_folders(host_path);
+	port_drive_make(letter, host_path); /* the first time only (drives.c) */
 	drive_length = length = strlen(host_path);
 	while (*rest)
 	{

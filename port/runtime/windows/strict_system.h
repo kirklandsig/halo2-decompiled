@@ -1,6 +1,8 @@
 /* port/runtime/windows/strict_system.h: put in front of host_windows.c
+   (and places_windows.c, for places_test.cpp)
    (clang's -include) for one more build of the host layer's test, it sends
-   the layer's calls on files, its calls that ask for memory at an address,
+   the layer's calls on files, its calls that ask for memory at an address
+   or let a new process go,
    its sleeps and its timed waits through strict_system.c, which adds what
    Windows does by its documents and Wine does not. The program itself
    never uses it: port/runtime/test.py --windows does. */
@@ -16,6 +18,7 @@
 #define GetDiskFreeSpaceExW port_strict_GetDiskFreeSpaceExW
 #define SetFileInformationByHandle port_strict_SetFileInformationByHandle
 #define VirtualAllocEx port_strict_VirtualAllocEx
+#define ResumeThread port_strict_ResumeThread
 #define MapViewOfFileEx port_strict_MapViewOfFileEx
 #define SleepConditionVariableSRW port_strict_SleepConditionVariableSRW
 #define SleepEx port_strict_SleepEx

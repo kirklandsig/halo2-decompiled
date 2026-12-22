@@ -21,7 +21,8 @@
      allocator, a graphics driver's mappings), so the runtime reserves the
      range when the program starts (no access, no memory behind it), maps
      the block over the reservation, and reserves the range again when the
-     block is freed.
+     block is freed. The graphics memory's two places are held the same
+     way ("the fixed places", below).
    - XPhysicalProtect changes the protection of part of that memory:
      PAGE_READONLY, PAGE_READWRITE, and PAGE_READWRITE | PAGE_WRITECOMBINE
      for memory the graphics device reads (game_state_lifecycle.cpp,
@@ -43,6 +44,12 @@
    here because on Windows its first 64 KB unit is shared with the end of
    the physical memory's reservation (below).
 
+   The host may have put something of its own in one of these places before
+   the program's first instruction ran, a library as a rule: hosts lay a
+   program's libraries out anew at each start. The program then starts
+   again by itself, on Linux from here (port_start_again), on Windows as a
+   new process whose places are held before it runs (places_windows.c).
+
    And memory the port's host code writes instructions into and runs
    (host_memory.h, port_host_code_memory): readable, writable and runnable
    pages from mmap on Linux and from VirtualAllocEx on Windows. */
@@ -57,7 +64,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/personality.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/sysinfo.h>
 #include <unistd.h>
 #endif
@@ -251,10 +260,12 @@ static void port_heap_free(void *block)
 
 /* the twin block: page-file memory with a view at each address (each a
    64 KB boundary); 0, PORT_HOST_TWIN_TAKEN or -1 */
-static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size)
+static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
 {
 	void *block = port_host_shared_new(size);
 	int result = 0;
+	(void)first_held; /* Windows maps nothing over a reservation: the caller has let the places go */
+	(void)second_held;
 	if (!block)
 		return -1;
 	if (!port_host_shared_map(block, (void *)first, size))
@@ -268,13 +279,11 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size)
 	return result;
 }
 
-static int port_twin_unmap_views(uintptr_t first, uintptr_t second, size_t size)
+static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
 {
-	int result = port_host_shared_unmap((void *)first);
 	(void)size; /* a view goes whole */
-	if (second && port_host_shared_unmap((void *)second) != 0)
-		result = -1;
-	return result;
+	(void)held; /* the caller holds the place again */
+	return port_host_shared_unmap((void *)address);
 }
 
 /* pages the program may read, write and run (PAGE_EXECUTE_READWRITE), an
@@ -382,11 +391,13 @@ static void port_heap_free(void *block)
 #define PORT_HOST_NO_ACCESS PROT_NONE
 
 /* one view of the twin block's file at an address: 0,
-   PORT_HOST_TWIN_TAKEN when something sits in the range, or -1 */
-static int port_twin_view(int fd, uintptr_t address, size_t size)
+   PORT_HOST_TWIN_TAKEN when something sits in the range, or -1. In a held
+   place it takes the reservation's room in one step, so nothing can come
+   between */
+static int port_twin_view(int fd, uintptr_t address, size_t size, int held)
 {
 	void *wanted = (void *)address;
-	void *result = mmap(wanted, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED_NOREPLACE, fd, 0);
+	void *result = mmap(wanted, size, PROT_READ | PROT_WRITE, MAP_SHARED | (held ? MAP_FIXED : MAP_FIXED_NOREPLACE), fd, 0);
 	if (result == MAP_FAILED)
 		return errno == EEXIST ? PORT_HOST_TWIN_TAKEN : -1;
 	if (result != wanted)
@@ -399,9 +410,16 @@ static int port_twin_view(int fd, uintptr_t address, size_t size)
 	return 0;
 }
 
+/* a view taken away; in a held place the reservation replaces it in one
+   step (port_twin_place_close) */
+static int port_twin_unmap_view(uintptr_t address, size_t size, int held)
+{
+	return held ? 0 : munmap((void *)address, size);
+}
+
 /* the twin block: an in-memory file mapped at each address; 0,
    PORT_HOST_TWIN_TAKEN or -1 */
-static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size)
+static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size, int first_held, int second_held)
 {
 	int fd = memfd_create("halo2-port-twin", MFD_CLOEXEC), result;
 	if (fd < 0)
@@ -410,23 +428,15 @@ static int port_twin_map_views(uintptr_t first, uintptr_t second, size_t size)
 		result = -1;
 	else
 	{
-		result = port_twin_view(fd, first, size);
+		result = port_twin_view(fd, first, size, first_held);
 		if (result == 0 && second)
 		{
-			result = port_twin_view(fd, second, size);
+			result = port_twin_view(fd, second, size, second_held);
 			if (result != 0)
-				munmap((void *)first, size);
+				port_twin_unmap_view(first, size, first_held);
 		}
 	}
 	close(fd); /* the views keep the memory */
-	return result;
-}
-
-static int port_twin_unmap_views(uintptr_t first, uintptr_t second, size_t size)
-{
-	int result = munmap((void *)first, size);
-	if (second && munmap((void *)second, size) != 0)
-		result = -1;
 	return result;
 }
 
@@ -506,44 +516,259 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
 
 /* ---- physical memory ---- */
 
-/* the reservation of the game's physical memory, made at start-up (before
-   the game's own static constructors and main): its range, or 0 when the
+/* ---- the fixed places (host_memory.h) ----
+
+   Every range the port needs at an address of its own, held from the
+   program's start until its user asks for it: a reservation, with no
+   access and nothing behind it. A place starts and ends on a unit
+   boundary (64 KB on Windows, a page on Linux). The game's memory ends
+   inside a 64 KB unit (0x83145000), whose rest the graphics memory's
+   first view takes, and Windows gives a unit to one allocation only: so
+   there the first place ends at the last boundary (0x83140000) and the
+   second holds the game's last 0x5000 bytes with the graphics memory. */
+
+#define PORT_VIEW_START 0x3145000u /* the graphics memory (port/graphics/graphics_memory.c) */
+#define PORT_VIEW_END 0x4000000u
+#define PORT_SECOND_BASE 0xf0000000u
+#define PORT_VIEW_UNIT (PORT_VIEW_START & ~(PORT_HOST_UNIT - 1))
+#define PORT_PLACE(from, to, what) {(void *)(uintptr_t)(from), (size_t)((to) - (from)), what, 0}
+
+enum { PORT_PLACE_GAME, PORT_PLACE_FIRST_VIEW, PORT_PLACE_SECOND_VIEW, PORT_PLACES };
+static struct port_host_place port_places[PORT_PLACES] = {
+	PORT_PLACE((PORT_PHYSICAL_BASE | PORT_PHYSICAL_START) & ~(PORT_HOST_UNIT - 1), PORT_PHYSICAL_BASE | PORT_VIEW_UNIT,
+		"the game's memory"),
+	PORT_PLACE(PORT_PHYSICAL_BASE | PORT_VIEW_UNIT, PORT_PHYSICAL_BASE | PORT_VIEW_END, "the graphics memory's place"),
+	PORT_PLACE(PORT_SECOND_BASE | PORT_VIEW_UNIT, PORT_SECOND_BASE | PORT_VIEW_END, "the graphics memory's fixed place")
+};
+/* whether a view of the twin block stands in the place, under
+   port_twin_lock */
+static int port_place_in_use[PORT_PLACES];
+
+/* the times the program started again before this start, and what sat in
+   the way the first time */
+#define PORT_PLACE_LINE 700
+static int port_again_count;
+static char port_again_holder[PORT_PLACE_HOLDER];
+
+/* The program's end where the game cannot run for want of its places: the
+   status a start file may look for, as drives.c's. */
+#define PORT_PLACES_STATUS 2
+
+const struct port_host_place *PORT_HOST_CALL port_host_places(int *count)
+{
+	*count = PORT_PLACES;
+	return port_places;
+}
+
+int PORT_HOST_CALL port_host_places_again(const char **holder)
+{
+	if (holder)
+		*holder = port_again_holder;
+	return port_again_count;
+}
+
+static void port_place_say(const char *line)
+{
+	fputs(line, stderr);
+	fflush(stderr);
+#ifdef _WIN32
+	port_host_console_say(line);
+#endif
+}
+
+static __attribute__((noreturn)) void port_places_end(void)
+{
+	fflush(NULL);
+	exit(PORT_PLACES_STATUS);
+}
+
+#ifndef _WIN32
+/* what sits in a range, in words: the first mapping's file without its
+   folder, or its kind (Windows's: places_windows.c) */
+void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size)
+{
+	const unsigned long first = (unsigned long)start, end = first + (unsigned long)length;
+	char line[512];
+	FILE *map = fopen("/proc/self/maps", "r");
+	snprintf(words, size, "nothing sits there now");
+	while (map && fgets(line, sizeof(line), map))
+	{
+		unsigned long from = 0, to = 0;
+		char *name = strrchr(line, '/');
+		if (sscanf(line, "%lx-%lx", &from, &to) != 2 || from >= end || to <= first)
+			continue;
+		line[strcspn(line, "\n")] = 0;
+		if (name)
+			snprintf(words, size, "%.80s sits there", name + 1);
+		else
+			snprintf(words, size, "other memory of the program sits there");
+		break;
+	}
+	if (map)
+		fclose(map);
+}
+#endif
+
+/* holds each place not held yet; given: a start before this one may have
+   held them for this process already (places_windows.c). How many are
+   lacking. */
+int port_places_hold(int given)
+{
+	int i, lacking = 0;
+	for (i = 0; i < PORT_PLACES; i++)
+	{
+		struct port_host_place *place = &port_places[i];
+#ifdef _WIN32
+		if (!place->held && given)
+			place->held = port_host_pages_given(place->start, place->length);
+#endif
+		if (!place->held)
+			place->held = port_pages_reserve(place->start, place->length);
+		lacking += !place->held;
+	}
+	(void)given; /* Linux: an exec keeps no mapping */
+	return lacking;
+}
+
+#ifndef _WIN32
+
+extern char **environ;
+
+/* the most starts the program makes by itself; one is the rule */
+#define PORT_AGAIN_MOST 20
+/* the stack's usual room. Linux lays a program's libraries out below the
+   room its stack may take, so a limit of about 200 MB puts them into the
+   second view's place at every start */
+#define PORT_STACK_USUAL ((rlim_t)8 << 20)
+
+/* Starts the program again, with its arguments: the libraries then lie
+   elsewhere. First with the host's address randomisation off, where they
+   sit above 0xf4000000; should that not be allowed (a container may forbid
+   it) or not help, with it on, as often as it takes. Returns when the
+   program cannot be started again. Before main, and before anything is
+   written to the console. */
+static void port_start_again(char **argv)
+{
+	int persona = personality(0xffffffff);
+	struct rlimit stack;
+	char left[PORT_PLACE_HOLDER + 16];
+	int i, lower;
+	if (persona != -1 && port_again_count >= PORT_AGAIN_MOST)
+		/* no start helped. The graphics folder starts the program again
+		   too when its views have no place, unless the randomisation is
+		   off (graphics_memory.c): off, so that the two do not start it
+		   for ever */
+		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
+	if (!argv || !argv[0] || port_again_count >= PORT_AGAIN_MOST)
+		return;
+	lower = getrlimit(RLIMIT_STACK, &stack) == 0 && stack.rlim_cur != RLIM_INFINITY && stack.rlim_cur > PORT_STACK_USUAL;
+	if (lower)
+	{
+		stack.rlim_cur = PORT_STACK_USUAL;
+		lower = setrlimit(RLIMIT_STACK, &stack) == 0;
+	}
+	if (persona != -1 && !port_again_count && !(persona & ADDR_NO_RANDOMIZE))
+		personality((unsigned long)persona | ADDR_NO_RANDOMIZE);
+	else if (persona != -1 && (persona & ADDR_NO_RANDOMIZE) && !lower)
+		personality((unsigned long)persona & ~(unsigned long)ADDR_NO_RANDOMIZE); /* it did not help */
+	for (i = 0; !port_again_holder[0] && i < PORT_PLACES; i++)
+		if (!port_places[i].held)
+			port_host_place_holder(port_places[i].start, port_places[i].length, port_again_holder,
+				sizeof(port_again_holder));
+	snprintf(left, sizeof(left), "%d %s", port_again_count + 1, port_again_holder);
+	if (setenv(PORT_AGAIN_SETTING, left, 1) != 0)
+		return;
+	fflush(NULL);
+	execve("/proc/self/exe", argv, environ);
+	if (persona != -1)
+		personality((unsigned long)persona); /* the run goes on as it is */
+}
+
+#endif
+
+/* new starts were made, and none had every place (places_windows.c) */
+void port_places_tried(int count, const char *holder)
+{
+	port_again_count = count;
+	snprintf(port_again_holder, sizeof(port_again_holder), "%s", holder);
+}
+
+/* the start before this one's words, taken out of the environment: a
+   program this one starts has a start of its own. Whether there was one */
+int port_places_before(void)
+{
+	const char *before = getenv(PORT_AGAIN_SETTING);
+	char *words;
+	if (!before || !*before)
+		return 0;
+	port_again_count = (int)strtol(before, &words, 10);
+	if (port_again_count < 0)
+		port_again_count = 0;
+	snprintf(port_again_holder, sizeof(port_again_holder), "%s", *words == ' ' ? words + 1 : words);
+#ifdef _WIN32
+	_putenv(PORT_AGAIN_SETTING "=");
+#else
+	unsetenv(PORT_AGAIN_SETTING);
+#endif
+	return 1;
+}
+
+/* the reservation of the game's physical memory: its range, or 0 when the
    host had something there already */
 static uintptr_t port_reserved_start;
 static size_t port_reserved_length;
 
-/* The reservation's tail. A new allocation starts on a unit boundary (64 KB
-   on Windows, a page on Linux), and the game's range ends inside a 64 KB
-   unit (0x83145000), whose rest the graphics memory's first view takes
-   (host_memory.h). Windows gives a unit to one allocation only, so there
-   the reservation is made in two parts, split at the last boundary
-   (0x83140000): port_tail is that boundary (0 when the range ends on a
-   boundary, as on Linux), and the part above it is either a reservation
-   of its own or, once port_host_map_twin has taken it over, the first
-   bytes of the twin block (port_tail_in_twin). Under port_twin_lock. */
+/* The reservation's tail, on Windows: port_tail is the boundary at which
+   the game's range is split (0x83140000), 0 where it is whole, as on
+   Linux. The part above it is the second place's beginning, or, once
+   port_host_map_twin has taken that place, the first bytes of the twin
+   block (port_tail_in_twin). Under port_twin_lock. */
 static uintptr_t port_tail;
 static int port_tail_in_twin;
 static pthread_mutex_t port_twin_lock = PTHREAD_MUTEX_INITIALIZER;
+/* a second view was asked for and its place could not be had */
+static int port_twin_lacking;
 
-__attribute__((constructor(101))) static void port_physical_reserve(void)
+/* before the game's own static constructors and main. On Windows the
+   start-up has been here before (places_windows.c), and what it could not
+   hold is tried once more */
+static void port_places_start(void)
 {
 	uintptr_t start = PORT_PHYSICAL_BASE | PORT_PHYSICAL_START;
 	uintptr_t end = PORT_PHYSICAL_BASE | PORT_PHYSICAL_END;
-	uintptr_t tail = end & ~(uintptr_t)(PORT_HOST_UNIT - 1);
-	if (tail <= start || tail == end)
-		tail = 0;
-	if (!port_pages_reserve((void *)start, (tail ? tail : end) - start))
+	uintptr_t split = (uintptr_t)port_places[PORT_PLACE_FIRST_VIEW].start;
+	if (!port_places[PORT_PLACE_GAME].held)
 		return;
-	if (tail && !port_pages_reserve((void *)tail, end - tail))
+	if (split < end && !port_places[PORT_PLACE_FIRST_VIEW].held)
 	{
 		/* all or nothing: XPhysicalAlloc then maps the block where it can */
-		port_pages_free((void *)start, tail - start);
+		port_pages_free(port_places[PORT_PLACE_GAME].start, port_places[PORT_PLACE_GAME].length);
+		port_places[PORT_PLACE_GAME].held = 0;
 		return;
 	}
 	port_reserved_start = start;
 	port_reserved_length = end - start;
-	port_tail = tail;
+	port_tail = split < end ? split : 0;
 }
+
+#ifdef _WIN32
+__attribute__((constructor(101))) static void port_physical_reserve(void)
+{
+	port_places_hold(0);
+	port_places_start();
+}
+#else
+/* the Linux C library passes a start-up function the program's arguments */
+__attribute__((constructor(101))) static void port_physical_reserve(int argc, char **argv, char **envp)
+{
+	(void)argc;
+	(void)envp;
+	port_places_before();
+	if (port_places_hold(0))
+		port_start_again(argv);
+	port_places_start();
+}
+#endif
 
 /* whether a range lies inside the start-up reservation */
 static int port_in_reservation(uintptr_t address, size_t length)
@@ -621,29 +846,31 @@ static int port_physical_protect(uintptr_t address, size_t length, int protectio
 	return port_pages_protect((void *)address, length, protection);
 }
 
-/* says, once, that the game's memory could not be had: the game takes no
-   answer from XPhysicalAlloc and writes to the addresses next, so the
-   crash that follows would say nothing of the cause */
-static void port_physical_refused(uintptr_t start, size_t length)
+/* says that the game's memory could not be had, and ends the program: the
+   game takes no answer from XPhysicalAlloc and writes to the addresses
+   next, so it would only end at a fault that says nothing of the cause */
+static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, size_t length)
 {
-	static int said;
 	unsigned long low = (unsigned long)start, high = (unsigned long)(start + length);
-	if (__atomic_exchange_n(&said, 1, __ATOMIC_SEQ_CST))
-		return;
+	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER];
 #ifdef _WIN32
 	{
 		/* a 32-bit Windows gives a program addresses below 0x80000000 */
 		unsigned long highest = (unsigned long)port_host_highest_address();
 		if (highest < high - 1)
 		{
-			fprintf(stderr, "port runtime: the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
+			snprintf(line, sizeof(line), "port runtime: the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
 				"this system gives the program (0x%08lx): the game needs a 64-bit Windows\n", low, high, highest);
-			return;
+			port_place_say(line);
+			port_places_end();
 		}
 	}
 #endif
-	fprintf(stderr, "port runtime: the game's memory (0x%08lx to 0x%08lx) could not be had: another mapping of the "
-		"program is there; the game cannot run\n", low, high);
+	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
+	snprintf(line, sizeof(line), "port runtime: the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
+		"cannot run\n", low, high, holder);
+	port_place_say(line);
+	port_places_end();
 }
 
 PORT_EXPORT(XPhysicalAlloc, "_XPhysicalAlloc@16");
@@ -666,13 +893,11 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	else
 		result = port_pages_new(wanted, length, host_protection);
 	if (result != wanted)
-	{
-		/* the game uses these addresses whatever happens here: the host
-		   could not give them (see the README) */
-		port_physical_refused((uintptr_t)wanted, length);
-		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
-		return;
-	}
+		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
+	/* the graphics memory's fixed place was asked for and could not be had,
+	   which has been said: the game writes there soon (host_memory.h) */
+	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
+		port_places_end();
 	port_region_add(result, length);
 }
 
@@ -721,12 +946,77 @@ void WINAPI port_MmFreeContiguousMemory(PVOID address)
 
 /* ---- one block seen at two addresses (host_memory.h) ---- */
 
-/* whether the twin block, starting at base (a unit boundary), would cover
-   the reservation's tail: it takes the tail over when it starts at the
-   tail's boundary and its view begins at or above the reservation's end */
-static int port_twin_on_tail(uintptr_t base, uintptr_t first)
+/* the held place a view takes: its number, or -1 for a view elsewhere. On
+   Windows a reservation goes whole, so the view starts where it does */
+static int port_twin_place(uintptr_t base, size_t size)
 {
-	return port_tail && base == port_tail && first >= port_reserved_start + port_reserved_length;
+	int i;
+	for (i = PORT_PLACE_FIRST_VIEW; i < PORT_PLACES; i++)
+	{
+		uintptr_t start = (uintptr_t)port_places[i].start;
+		if (port_places[i].held && !port_place_in_use[i] && base >= start && base + size <= start + port_places[i].length &&
+			(PORT_HOST_UNIT == 0x1000u || base == start))
+			return i;
+	}
+	return -1;
+}
+
+/* a place's reservation let go for a view (Windows; on Linux the view
+   replaces it in one step), and taken back when the view is gone or did
+   not come */
+static void port_twin_place_open(int place)
+{
+#ifdef _WIN32
+	if (place >= 0)
+		port_pages_free(port_places[place].start, port_places[place].length);
+#else
+	(void)place;
+#endif
+}
+
+static void port_twin_place_close(int place)
+{
+	if (place < 0)
+		return;
+	port_place_in_use[place] = 0;
+#ifndef _WIN32
+	/* over the view, or what is left of the reservation, in one step */
+	port_places[place].held = port_pages_to_reservation(port_places[place].start, port_places[place].length);
+#else
+	port_places[place].held = port_pages_reserve(port_places[place].start, port_places[place].length);
+	if (!port_places[place].held && place == PORT_PLACE_FIRST_VIEW && port_tail)
+	{
+		/* something took the addresses in the moment between (another
+		   thread's mapping): the reservation ends at the boundary, and the
+		   game's whole block then fails as with any host mapping in its
+		   way (the README) */
+		port_reserved_length = port_tail - port_reserved_start;
+		port_tail = 0;
+	}
+#endif
+}
+
+/* A second view that has no place, once every start has been tried, is said
+   once, with what sits there: the game writes there and cannot run
+   (XPhysicalAlloc, the game's first call for its memory, ends it) */
+static void port_twin_say_taken(uintptr_t from, uintptr_t to)
+{
+	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER], starts[60] = "";
+	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
+		return;
+	port_host_place_holder((const void *)from, to - from, holder, sizeof(holder));
+	if (port_again_count)
+		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");
+	snprintf(line, sizeof(line), "port runtime: the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s. The game "
+		"cannot run without it. "
+#ifdef _WIN32
+		"A program that puts itself into others may have put it there (an overlay, a screen recorder, a virus "
+		"scanner): end that program and start the game again; check-pc.exe looks at the same place.\n",
+#else
+		"Start it again without what was added to it (LD_PRELOAD, an overlay).\n",
+#endif
+		(unsigned long)from, (unsigned long)to, holder, starts);
+	port_place_say(line);
 }
 
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
@@ -734,7 +1024,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	uintptr_t a = (uintptr_t)first, b = (uintptr_t)second;
 	uintptr_t lead = a & (PORT_HOST_UNIT - 1); /* below the first address, in its unit */
 	size_t size = (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
-	int result, on_tail;
+	int result, first_place, second_place, ours = 0, i;
 	if (!first || length == 0 || (a & 0xfffu) || (b & 0xfffu) || size < length ||
 		(second && ((b & (PORT_HOST_UNIT - 1)) != lead || (a < b + length && b < a + length))))
 	{
@@ -742,40 +1032,62 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 		return -1;
 	}
 	pthread_mutex_lock(&port_twin_lock);
-	on_tail = !port_tail_in_twin && port_twin_on_tail(a - lead, a);
-	if (on_tail)
+	first_place = port_twin_place(a - lead, size);
+	second_place = second ? port_twin_place(b - lead, size) : -1;
+	for (i = 0; second && i < PORT_PLACES; i++)
+		ours |= port_place_in_use[i] && b - lead < (uintptr_t)port_places[i].start + port_places[i].length &&
+			(uintptr_t)port_places[i].start < b + length;
+	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail &&
+		(a < port_reserved_start + port_reserved_length ||
+		port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail)))
 	{
-		/* the game's memory there is in use: it cannot move */
-		if (port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail))
-		{
-			pthread_mutex_unlock(&port_twin_lock);
-			return PORT_HOST_TWIN_TAKEN;
-		}
-		port_pages_free((void *)port_tail, port_reserved_start + port_reserved_length - port_tail);
+		/* the game's memory is in use there and cannot move, or the view
+		   itself would begin inside it */
+		pthread_mutex_unlock(&port_twin_lock);
+		return PORT_HOST_TWIN_TAKEN;
 	}
-	result = port_twin_map_views(a - lead, second ? b - lead : 0, size);
-	if (on_tail)
+	port_twin_place_open(first_place);
+	port_twin_place_open(second_place);
+	result = port_twin_map_views(a - lead, second ? b - lead : 0, size, first_place >= 0, second_place >= 0);
+	if (result != 0)
 	{
-		size_t tail_length = port_reserved_start + port_reserved_length - port_tail;
-		if (result == 0)
+		int error = errno;
+		port_twin_place_close(first_place);
+		port_twin_place_close(second_place);
+		errno = error;
+	}
+	else
+	{
+		if (first_place >= 0)
+			port_place_in_use[first_place] = 1;
+		if (second_place >= 0)
+			port_place_in_use[second_place] = 1;
+		if (second)
+			__atomic_store_n(&port_twin_lacking, 0, __ATOMIC_RELEASE);
+		if (first_place == PORT_PLACE_FIRST_VIEW && port_tail)
 		{
 			/* the game's part of the block waits without access for its
 			   XPhysicalAlloc, as the reservation did */
 			port_tail_in_twin = 1;
-			port_pages_protect((void *)port_tail, tail_length, PORT_HOST_NO_ACCESS);
-		}
-		else if (!port_pages_reserve((void *)port_tail, tail_length))
-		{
-			/* something took the tail's addresses in the moment between
-			   (another thread's mapping): the reservation ends at the
-			   boundary, and the game's whole block then fails as with any
-			   host mapping in its way (the README) */
-			port_reserved_length = port_tail - port_reserved_start;
-			port_tail = 0;
+			port_pages_protect((void *)port_tail, port_reserved_start + port_reserved_length - port_tail, PORT_HOST_NO_ACCESS);
 		}
 	}
 	pthread_mutex_unlock(&port_twin_lock);
+	/* a place the block itself has already is no fault */
+	if (result == PORT_HOST_TWIN_TAKEN && second && !ours && second_place < 0)
+		port_twin_say_taken(b - lead, b + length);
 	return result;
+}
+
+/* the place a view stands in, or -1 */
+static int port_twin_place_of_view(uintptr_t base)
+{
+	int i;
+	for (i = PORT_PLACE_FIRST_VIEW; i < PORT_PLACES; i++)
+		if (port_place_in_use[i] && base >= (uintptr_t)port_places[i].start &&
+			base < (uintptr_t)port_places[i].start + port_places[i].length)
+			return i;
+	return -1;
 }
 
 int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length)
@@ -783,31 +1095,30 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 	uintptr_t a = (uintptr_t)first, b = (uintptr_t)second;
 	uintptr_t lead = a & (PORT_HOST_UNIT - 1);
 	size_t size = (size_t)((lead + length + 0xfffu) & ~(uintptr_t)0xfffu);
-	int result, on_tail;
+	int result, first_place, second_place;
 	if (!first || length == 0 || (second && (b & (PORT_HOST_UNIT - 1)) != lead))
 	{
 		errno = EINVAL;
 		return -1;
 	}
 	pthread_mutex_lock(&port_twin_lock);
-	on_tail = port_tail_in_twin && port_twin_on_tail(a - lead, a);
-	if (on_tail && port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail))
+	first_place = port_twin_place_of_view(a - lead);
+	second_place = second ? port_twin_place_of_view(b - lead) : -1;
+	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail_in_twin &&
+		port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail))
 	{
 		pthread_mutex_unlock(&port_twin_lock);
 		errno = EBUSY;
 		return -1;
 	}
-	result = port_twin_unmap_views(a - lead, second ? b - lead : 0, size);
-	if (on_tail)
-	{
-		/* the tail is a reservation of its own again */
+	result = port_twin_unmap_view(a - lead, size, first_place >= 0);
+	if (second && port_twin_unmap_view(b - lead, size, second_place >= 0) != 0)
+		result = -1;
+	if (first_place == PORT_PLACE_FIRST_VIEW)
 		port_tail_in_twin = 0;
-		if (!port_pages_reserve((void *)port_tail, port_reserved_start + port_reserved_length - port_tail))
-		{
-			port_reserved_length = port_tail - port_reserved_start;
-			port_tail = 0;
-		}
-	}
+	/* the places are held again */
+	port_twin_place_close(first_place);
+	port_twin_place_close(second_place);
 	pthread_mutex_unlock(&port_twin_lock);
 	return result;
 }

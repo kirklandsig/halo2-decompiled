@@ -1132,6 +1132,56 @@ static void test_timed_wait(void)
 #endif
 }
 
+/* 60 ms from now on the steady clock, whose time is far from the real-time
+   clock's: a wait that took one for the other ends at once, or never */
+static struct timespec steady_deadline(void)
+{
+	struct timespec deadline;
+	clock_gettime(CLOCK_MONOTONIC, &deadline);
+	deadline.tv_nsec += 60 * 1000000L;
+	if (deadline.tv_nsec >= 1000000000L)
+	{
+		deadline.tv_sec++;
+		deadline.tv_nsec -= 1000000000L;
+	}
+	return deadline;
+}
+
+static int is_past(const struct timespec *deadline)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec > deadline->tv_sec || (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
+}
+
+static void *lock_held(void *argument)
+{
+	struct timespec deadline = steady_deadline();
+	int result = pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline);
+	*(int *)argument = result == ETIMEDOUT && is_past(&deadline);
+	if (result == 0)
+		pthread_mutex_unlock(&g_guard);
+	return NULL;
+}
+
+static void test_steady_waits(void)
+{
+	struct timespec deadline = steady_deadline();
+	pthread_t thread;
+	int result, wakes = 0, late = 0;
+	pthread_mutex_lock(&g_guard);
+	while ((result = pthread_cond_clockwait(&g_ready, &g_guard, CLOCK_MONOTONIC, &deadline)) == 0 && wakes < 1000)
+		wakes++;
+	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(&deadline));
+	pthread_create(&thread, NULL, lock_held, &late);
+	pthread_join(thread, NULL);
+	pthread_mutex_unlock(&g_guard);
+	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", late);
+	deadline = steady_deadline();
+	TEST_CHECK("pthread_mutex_clocklock", "takes a free one",
+		pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline) == 0 && pthread_mutex_unlock(&g_guard) == 0);
+}
+
 #ifdef _WIN32
 /* the form a path is given to the system in: narrow text of the result, or
    "" for a refusal */
@@ -1153,7 +1203,8 @@ static void test_wide_names(void)
 	static const struct { const char *path, *form; } forms[] = {
 		/* nothing special: as it is */
 		{"C:/games/drives/d/maps", "C:/games/drives/d/maps"}, {"C:\\a b\\..\\c.txt", "C:\\a b\\..\\c.txt"},
-		{"//server/share/a", "//server/share/a"}, {"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
+		{"//server/share/a", "//server/share/a"}, {"\\\\server\\share\\a&b (1) 5%\\maps", "\\\\server\\share\\a&b (1) 5%\\maps"},
+		{"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
 		{"C:/console/com10/com/auxiliary/nul_", "C:/console/com10/com/auxiliary/nul_"}, {"C:/a/./../b", "C:/a/./../b"},
 		/* a name alone may be the device itself */
 		{"NUL", "NUL"}, {"nul", "nul"},
@@ -1174,8 +1225,8 @@ static void test_wide_names(void)
 		else
 			printf("NOTE port_host_wide_name(%s) gave %s, not %s\n", forms[i].path, wide_form(forms[i].path), forms[i].form);
 	}
-	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (20 paths)",
-		right == sizeof(forms) / sizeof(forms[0]) && right == 20);
+	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (21 paths)",
+		right == sizeof(forms) / sizeof(forms[0]) && right == 21);
 	/* the length: 239 characters go plain, 240 do not */
 	memset(path, 'p', sizeof(path));
 	memcpy(path, "C:/", 3);
@@ -1185,6 +1236,16 @@ static void test_wide_names(void)
 	path[240] = 0;
 	snprintf(want, sizeof(want), "\\\\?\\C:\\%s", path + 3);
 	TEST_CHECK("port_host_wide_name", "a path of 239 characters goes plain, one of 240 in the longer form",
+		right && strcmp(wide_form(path), want) == 0);
+	/* the same on another PC's share, as a folder dropped from it is named */
+	memset(path, 'p', sizeof(path));
+	memcpy(path, "\\\\server\\share\\a&b\\", 19);
+	path[239] = 0;
+	right = strcmp(wide_form(path), path) == 0;
+	path[239] = 'p';
+	path[240] = 0;
+	snprintf(want, sizeof(want), "\\\\?\\UNC\\%s", path + 2);
+	TEST_CHECK("port_host_wide_name", "a path of 239 characters on a share goes plain, one of 240 in the longer form",
 		right && strcmp(wide_form(path), want) == 0);
 	/* a relative path with a folder in it is made whole from the current
 	   one; one too long for the buffer is refused */
@@ -1724,6 +1785,7 @@ int main(void)
 	port_strict_early = 1;
 #endif
 	test_timed_wait();
+	test_steady_waits();
 	test_sleeps();
 #ifdef PORT_STRICT_SYSTEM
 	port_strict_early = 0;

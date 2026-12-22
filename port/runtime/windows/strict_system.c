@@ -38,6 +38,12 @@
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
      Windows refuses everything from 0x80000000 up. Wine maps it.
+   - Memory asked for in another process that has not begun is refused
+     (error 487) while port_strict_stopped is above 0, and counts it down,
+     as where that process has something at the address from its making.
+   - A process let go (ResumeThread) that was not made stopped is ended with
+     status 90 instead: under Wine a new process is slow enough to begin
+     that a start without the stop would mostly pass.
    - port_strict_early set: a timed wait or a sleep ends before its time, by
      half, as a Windows one may by up to one tick of its timer.
 
@@ -65,6 +71,8 @@ PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64
 PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size);
 PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
+PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
+PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
 	unsigned long offset_low, size_t size, void *address);
 PORT_IMPORT void __stdcall GetSystemInfo(void *information);
@@ -85,6 +93,7 @@ int *__cdecl _errno(void);
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
+int port_strict_stopped;
 
 /* held alone by a rename by POSIX's rule, shared by the calls on names, so
    that the rename is one step to them */
@@ -288,7 +297,21 @@ static int strict_address(const void *address, size_t size)
 void *__stdcall port_strict_VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection)
 {
+	if (process != (void *)(intptr_t)-1 /* this process */ && port_strict_stopped > 0)
+	{
+		port_strict_stopped--;
+		strict_refuse(487);
+		return NULL;
+	}
 	return strict_address(address, size) ? VirtualAllocEx(process, address, size, type, protection) : NULL;
+}
+
+unsigned long __stdcall port_strict_ResumeThread(void *thread)
+{
+	unsigned long before = ResumeThread(thread); /* the stops it had */
+	if (before != 1)
+		ExitProcess(90);
+	return before;
 }
 
 void *__stdcall port_strict_MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,

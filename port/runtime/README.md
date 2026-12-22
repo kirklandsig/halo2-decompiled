@@ -76,15 +76,11 @@ test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
 so the gamepad backend never picks up a gamepad of the machine's own, and
 without the variables the backend reads gamepad maps and device lists
 from ("Maps for pads with another layout"), so the user's own settings
-change no test. It
-runs `memory_test.cpp` on Linux with the host's address randomisation off
-(`personality`, as `setarch -R` does): the test maps the twin views at
-0xf3145000 (below), and with randomisation on the loader puts a library
-inside that range in about 1 run in 11 (28 of 300 on 2026-12-13; 0 of 200
-with it off), which the game's own start answers by starting again with
-it off (`graphics/graphics_memory.c`). Its Windows build runs under Wine
-with randomisation off too: Wine's host side shares the program's 32-bit
-space (below).
+change no test. Since round 309 every test runs with the host's address
+randomisation on, on both hosts, as a player's PC has it: the runtime gets
+its fixed places at every start ("The fixed places", below). Only
+`places_test.cpp` runs under Wine with it off, so that what sits in a place
+there is what the test put into it.
 
 `namesakes_test.cpp` checks the 46 calls whose names a Windows system
 library also exports (below, "On Windows"); it links the online lane's
@@ -175,7 +171,10 @@ and counts its tests ("C calls for the port's host code").
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
 | `host_input.h` | `port_gamepad_script_port()` | (round 281, lane 8's round 329 request for the window) the port the scripted gamepad takes: 0 while `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened for reading (the test the script's own read makes), -1 when the name is unset or empty or the file cannot be opened (the script then plugs nothing in). Until `XInitDevices` starts the script the file is tested at each call; from then on the answer is what the start gave. `port_gamepad_claim` asks it too, so the window can ask instead of copying the rule. `gamepad_script_test.cpp` checks all four answers and a claim's port with a file that cannot be opened, on both hosts |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
-| `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
+| `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away, and the runtime holds their places again; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
+| `host_memory.h` | `port_host_places(count)` | (round 309) the list of the program's fixed places, each with whether the program has it ("The fixed places", below) |
+| `host_memory.h` | `port_host_places_again(holder)` | (round 309) how many times the program started itself again to get them, 0 as a rule, and what sat in the way the first time, in words |
+| `host_memory.h` | `port_host_place_holder(start, length, words, size)` | (round 309) what sits in a range now: "the library NAME sits there", "the file NAME sits there", "other memory of the program sits there" |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
 | `host_faults.h` | `port_host_fault_stack()` | (2026-12-16, round 290) on Linux, an alternate signal stack of the runtime's for the calling thread (64 KB at least, a page below it that faults, taken back when the thread ends), and the thread's stack's ends kept, so a stack overflow on it runs the fault handler and is reported in one line before it goes on as before ("A stack overflow on Linux", below); a thread with an alternate stack keeps it; 1 when the thread has one, 0 with `HALO2_PORT_FAULT_STACK=0`. The runtime calls it for the main thread, each thread the game starts (`CreateThread`) and the gamepad backends' threads; **host code calls it first in each thread it starts with `pthread_create`**. On Windows it does nothing (the start-up keeps its own room on every thread the host layer starts) and returns 1 when the program has the start-up |
@@ -204,6 +203,102 @@ The game's code keeps the stack 4-byte aligned, as Microsoft's ABI does, and
 the host's code may assume 16 bytes, so the runtime is built with
 `-mstackrealign`: each runtime function realigns the stack on entry.
 
+## The fixed places
+
+The port needs three ranges at addresses it cannot choose, since the
+game's own code has them (round 309; `host_memory.h`). A search of the
+whole port found no other: everything else goes where the host puts it.
+
+| What | Linux | Windows (64 KB units) |
+| --- | --- | --- |
+| The game's physical memory | 0x80061000 to 0x83145000 | 0x80060000 to 0x83140000 |
+| The graphics memory | 0x83145000 to 0x84000000 | 0x83140000 to 0x84000000, with the game's last 0x5000 bytes |
+| The graphics memory's second view | 0xf3145000 to 0xf4000000 | 0xf3140000 to 0xf4000000 |
+
+**How often one is taken.** Counted with a small program that has the
+runtime and nothing else, each start a layout of its own, on 2026-12-22 at
+a load of 80 to 110:
+
+| Host | Before round 309 | Now |
+| --- | --- | --- |
+| Linux, randomisation on | 71 of 1,000 starts (the C library, the loader and the kernel's own pages, in the second view); the graphics folder started the game again, no other program had help | 5,000 of 5,000 have all three |
+| Wine, randomisation on | 39 of 440 starts (Wine's own Linux side, in the second view) | 1,200 of 1,200, of which 151 started again (once in 142, twice in 8, four times in 1) |
+| Either, randomisation off | none (100 starts each) | none, and none started again (100, 20) |
+
+**What the runtime does.** It holds the places, as reservations with
+nothing behind them, before anything of the program runs. Where one is
+taken already, nothing can move what sits there, so the program starts
+again by itself, 20 times at most:
+
+- **Linux** (`memory.c`, a constructor of priority 101): the same process
+  runs the program's file anew, with its words and settings. First with
+  the randomisation off, which puts the libraries above 0xf4000000; where
+  that is refused (some containers) or does not help, with it on, a new
+  layout each time. The stack's allowed size is set to 8 MB for the new
+  start when it was more: at about 200 MB Linux lays the libraries out in
+  the second view's place every time. Nothing is said, since it is the
+  usual way of one start in 14.
+- **Windows** (`places_windows.c`, called by the start-up before the
+  program's first constructor): a new process of the same program, made
+  stopped. Its places are reserved from outside while nothing has run in
+  it, and only then it goes on. What another program puts into it later
+  has to go elsewhere. A new process that lacks one all the same is ended
+  while still stopped, and another is made. The first process waits and
+  ends with the second one's status; the two are one program to whoever
+  started it, to Ctrl+C and to the text window's closing, and when the
+  first is ended from outside the second goes with it. After Ctrl+C the
+  first ends only once its own thread for the key runs, and that thread
+  stays: Wine otherwise lost the status now and then (8 of 500 runs in
+  which the second process ended at the key at once, none of 900 since).
+  One line on the standard error says what sat there.
+
+**When no start helps,** the program goes on without the place, since a
+tool or a test may not need it. `port_host_map_twin` then says once what
+sits in the graphics memory's place, and the game's first call for its
+memory ends the program with status 2. Before, the game wrote there and
+ended at a fault.
+On Linux the layout is a fixed one from there on: the graphics folder has a
+new start of its own from before round 309, which it makes only with the
+randomisation on, and the two together began again for ever (4,344 starts
+in six seconds, with something in the place each time; now 21, and the
+line).
+
+**What of this holds on Windows by its documents, and what was only
+seen under Wine.** No real Windows PC has run this yet. By Microsoft's
+documents:
+
+- a 32-bit program marked for large addresses has 4 GB on a 64-bit
+  Windows, so all three ranges are its own (Memory Limits for Windows and
+  Windows Server Releases);
+- a process made with `CREATE_SUSPENDED` does not run its first thread
+  until `ResumeThread` (Process Creation Flags);
+- `VirtualAllocEx` reserves a range in another process; no other
+  allocation gets a reserved range until it is released, and a range that
+  is in use is refused (VirtualAllocEx);
+- a job made with the rule to end its processes when its last handle is
+  closed does so (Job Objects), which is how the second process goes with
+  the first;
+- a view goes to an address asked for only where nothing is, and no
+  document promises an address (MapViewOfFileEx). So each reservation is
+  let go right before its view is mapped, in the program's start, while the
+  port has no other thread. Another program's thread in the process could
+  come between; the map is then refused, and said.
+
+Seen under Wine alone: that the new process has all three places free
+while it is stopped, how often a start is needed, and the names of what sits
+there. What a real PC's own parts and its scanners, overlays and
+recorders put there is the first thing `check-pc.exe` looks at, with the
+runtime's own code (`port/README.md`, "What only a Windows PC can show").
+A scanner may also dislike a program that makes a stopped process and
+reserves memory in it. That happens only where the plain start found a
+place taken.
+
+`places_test.cpp` puts something into a place before the program's first
+instruction and checks the starts on both hosts: each of the three places,
+three starts in a row, no leave to choose the layout, a stack of 200 MB, the
+program's words and status, a crash, Ctrl+C, the first process ended from
+outside, and a place taken in every start.
+
 ## One block at two addresses (the graphics memory)
 
 The game reads a graphics resource's memory at its physical address |
@@ -212,15 +307,14 @@ above the game's own (physical 0x3145000 to 0x4000000) must be one block
 that both 0x83145000 and 0xf3145000 show. `port_host_map_twin` and
 `port_host_unmap_twin` (`host_memory.h`, defined in `memory.c`) give it
 to the graphics folder, which calls them from a start-up function, after
-the runtime's reservation of the game's own range (priority 101) and
+the runtime has taken hold of the fixed places (priority 101) and
 before the game's constructors (102).
 
 - **Linux:** an in-memory file (`memfd_create`) the length of the block,
   mapped shared at each address with `MAP_FIXED_NOREPLACE`. An address in
   use (`EEXIST`, or an old kernel that took the address as a hint) is
-  `PORT_HOST_TWIN_TAKEN`; the caller may then start the program again with
-  the host's address randomisation off, as the graphics folder does,
-  since only the loader's libraries can be there that early.
+  `PORT_HOST_TWIN_TAKEN`. For the graphics memory itself the views replace
+  the reservations the runtime holds there, in one step (`MAP_FIXED`).
 - **Windows:** a section of the page file's memory
   (`CreateFileMappingA`) and a view of it at each address
   (`MapViewOfFileEx`); the section's handle is closed through
@@ -1899,7 +1993,7 @@ on Linux: eight folders with such names and a file in each (made, read,
 listed, renamed, deleted), a path past 260 characters, a file deleted and
 made again while it is open, a read-only file deleted, a file's length set
 both ways, the size of a file being written, and the time of a wait; and
-as a Windows program the form 20 paths go to the system in. The files test
+as a Windows program the form 21 paths go to the system in. The files test
 runs a second time under a folder with a space and Cyrillic letters. For
 what Wine does not do, `windows/strict_system.c` stands between the host
 layer and the system: it refuses a plain path that is too long and a
@@ -2005,9 +2099,25 @@ in the game, and the network's host part.
   it.
 - No microphone is opened, the sockets are for the PC alone, and of the
   game's files not one byte is read.
+- The game's own program is started three times for its look at the folder
+  of the game's files (`HALO2_PORT_DATA_CHECK=1`, round 307), which ends
+  before the game begins. The status Windows gives tells a scanner, a rule
+  for unknown programs, a copy cut short, a missing library and a fault
+  apart.
+- Three of Windows's settings are read and none is changed: whether
+  programs may use a microphone, whether folders are protected against
+  ransomware, and the firewall's rules for the game's program (round 307).
+- Of the last game's `log.txt` and `window.txt` lines are counted. No word
+  of them reaches the text, since a log may name folders.
+- The waits of a hidden window are measured up to three times and the best
+  counts: Windows's rule for covered programs lengthens every one, other
+  work on the PC seldom all three.
+- A part that sees that an item of `by-hand.txt` has nothing to show on
+  this PC (no gamepad, one display, one network, plain keyboards, no remote
+  desktop) names it, and the text's last line has their numbers.
 
 `pc_check.py --test` runs it under Wine with no display, with both C
-libraries, as it is and with 29 faults put in: a folder of the game's files
+libraries, as it is and with 39 faults put in: a folder of the game's files
 that is missing, has no maps folder, has it one folder further in, is a
 file, has a file that may not be opened, or was not given; a maps folder
 with no map file, with an empty one or with no fonts; a place that cannot
@@ -2016,15 +2126,24 @@ the game's program gone or cut short; no sound device, one another program has, 
 that plays nothing; no network, no socket, a port held by another program;
 no graphics loader, a software driver alone, a driver that crashes or does
 not come back; a card whose name holds the user's or the computer's name,
-an address or a folder; no gamepad library. Each run is checked for the
-words that must come, the lines of every other part, the exit status, the
-form of the text file, that no made name and no byte of the made files is
-in it or on the screen, that the folder is as it was, and that no process
-of it still runs. One case more has a synced folder elsewhere on the PC,
-which must change nothing. Runs side by side have seven ports of their own
-each; the two cases about the game's own ports go one after another beside
-them (with the same ports for all, two runs at once could each find the
-other's). 62 of 62 runs pass. No real Windows has run it yet.
+an address or a folder; no gamepad library; and since round 307 a game's
+program that ends at a fault at its first or its second start, does not
+come back or is only half there; a last game that stopped at a fault, or
+had no window, card or sound; files half written in `drives`; a protected
+folder; the microphone switched off; a firewall that says no; two networks
+and a tunnel; the battery and its saver; a remote desktop; a German and a
+Japanese keyboard; a gamepad whose motors do not answer or whose battery is
+low; a text window whose Ctrl+C is not heard, or ends the program before it
+has put its things away; and long waits in a hidden window. Each run is
+checked for the words that must come, the lines of every other part, the
+exit status, the form of the text file, that no made name and no byte of
+the made files is in it or on the screen, that the folder is as it was, and
+that no process of it still runs. Three cases more have nothing wrong: a PC
+in order after a good game, a synced folder elsewhere on the PC, and a
+hidden window whose waits stay short. Runs side by side have seven ports of
+their own each; the two cases about the game's own ports go one after
+another beside them (with the same ports for all, two runs at once could each find the
+other's). 86 of 86 runs pass. No real Windows has run it yet.
 
 ## Handles
 
@@ -2086,6 +2205,62 @@ A drive's folder is made the first time a path on it is mapped. So the game's
 disc can stay where it is (`HALO2_PORT_DRIVE_D=/path/to/disc`), and its
 writable drives land under the user's data folder. The same mapping serves
 the C library's file calls through `port_host_path` (above).
+
+Two folders are not made (round 308). One that `HALO2_PORT_DRIVE_D` names is
+the player's own copy of the game: a wrong name is a wrong name, not a new
+empty folder. And a folder that was there while the program ran and has gone
+is not made again: its disk was pulled out, and what the game writes would
+land in the folder under it.
+
+## When a drive fails
+
+The console's drives are always there and the game's alone, so the game has
+few words for one that fails, and on a PC they are the wrong ones. Round 308
+tried what can go wrong with each of them, on Linux and under Wine. What the
+game does was right each time, and no broken file stayed behind; what was
+missing was the reason. `drives.c` writes it: one line on the standard error,
+beginning `port runtime: drives: `, on Windows in the text window behind the
+game too when the standard error goes to a file, as `play.cmd` has it.
+
+| What happens | What the game shows | What it leaves | The line says |
+| --- | --- | --- | --- |
+| The disk is full, or fills while a map is copied | a disc that is dirty or damaged; after a press the program ends with status 0 | a copy whose first block is still empty, and font files marked as not copied: both are made again at the next start (tried: 1 MB of room, then 3 GB) | at the start, how much room there is and how much the copies may still take; when it is full, that it is, and that the player's copy is not to blame |
+| The drives' folder may not be written to | the same | nothing | the folder, and to give the right or move the game |
+| The profiles' folder may not be written to | too many profiles | nothing | the folder, and that the reason the game gives is not the true one |
+| The disk fills in the middle of a profile's file | no blocks left | nothing: the game deletes the half profile | that the disk of that folder is full |
+| The folder of the game's files goes away (a stick pulled out, a network down) | a map already copied plays on; at the next one, problems reading the disc, and its menu again (at the start: the dirty disc, and the program ends) | nothing; but the game remembers that map as one it cannot read and does not open it again, with the folder back too, until it is started again (traced) | that the folder is no longer there, or that it cannot be read |
+| A second copy is started on the same drives | both played, wrote over each other's maps and preferences, and the second found its profile's name taken | | that another copy runs; the second one ends with status 2 before it opens a file |
+| The PC's clock is set back, between two starts or while the game runs | nothing: maps are known by their contents, fonts by equal times, and waits count on the steady clock | nothing | nothing |
+
+Each reason is said once for the game's files (`d:`), once for the copies and
+settings (`z:`, `n:`) and once for the saves (the other drives), so a disk
+that fails at every write gives one line. A file that is not there, or a name
+that exists, is no fault and gives none. No line changes what a call returns.
+
+- **At the start** (the game's call for the utility drive, before its first
+  file) `port_drives_start` tries to write a small file in `z:`, `n:` and
+  `u:` (`port~trial-NUMBER.tmp`, removed at once), and adds up what the six
+  copies of the maps may still take, 1.5 GB in all, against the room on the
+  disk. With `HALO2_PORT_DATA_CHECK` set the same look is made before the
+  one at the game's files (`port/link/data_folder.c`), which then ends the
+  program; that look makes no folder, and where a drive's is not there yet
+  it tries the one it would be made in.
+- **One program for each set of drives.** The game holds a lock on `z:`'s
+  folder until it ends, however it ends: on Linux on the folder itself, on
+  Windows the hidden file `port~saves.lock`. A second copy waits three
+  seconds, since the first may still be ending, and then ends with status 2.
+  Two copies on one PC each need a folder: `HALO2_PORT_ROOT`. Where the
+  folder cannot be locked (some network disks) nothing is refused.
+- **A fixed place that is taken.** The program starts again by itself until
+  it has it; where no start helps it says what sits there and ends with
+  status 2 ("The fixed places").
+
+`drives_test.cpp` makes each fault through the game's own calls, on both
+hosts. On Windows the C library calls a disk that fails "access denied" or
+"invalid argument"; the host layer's `read`, `write` and `fsync` give the
+system's own error instead. A disk with
+little room is the host's own small one (`/run/lock`); where there is none
+that run is left out and said.
 
 ## Settings
 
@@ -2746,6 +2921,10 @@ by position need the swap.
 
 - **Tick count:** milliseconds since the runtime first read the clock (it
   wraps after 49.7 days, as a console's does after its start).
+- **Waits with a limit** count on the steady clock (round 308), so setting
+  the PC's clock cannot make one longer. Host code of the other folders has
+  the same calls on Windows, `pthread_cond_clockwait` and
+  `pthread_mutex_clocklock`.
 - **Performance counter:** the host's monotonic clock in nanoseconds
   (frequency 1,000,000,000); function_2da0f0 needs only the rate.
 - **Debug output:** the host's standard error.
@@ -2854,8 +3033,10 @@ by position need the swap.
   ended. A lock held longer than 2 s (its program was stopped in the
   middle of a call) is waited for that long, and then the call goes on
   without it, as it does on a drive that cannot be locked. The game's own
-  files inside a save have no lock: two copies playing one profile still
-  write over each other's. A display name whose read fails (a bad disk)
+  files inside a save have no lock; since round 308 a second copy on the
+  same drives does not start ("When a drive fails"), so this matters only
+  where one save folder is given to two sets of drives
+  (`HALO2_PORT_DRIVE_U`). A display name whose read fails (a bad disk)
   now also stops a new save, as one that cannot be opened does; before, it
   counted as no name.
 - **Downloaded content:** each folder in the drive's `content` folder
@@ -2878,9 +3059,9 @@ by position need the swap.
 - **The physical memory block at 0x80061000.** The game uses physical address
   a at a | 0x80000000 (physical_memory_malloc_low), so XPhysicalAlloc maps its
   49 MB block at that fixed address. The runtime reserves the range at
-  start-up, so nothing the program maps later takes it. Only something
-  already mapped there before the program starts (which a 32-bit host
-  process does not have) would stop the game. On Windows the reservation
+  start-up, so nothing the program maps later takes it, and starts the
+  program again where something is there already ("The fixed places"). On
+  Windows the reservation
   is in two parts, so the graphics memory's twin block can take its last
   64 KB unit ("One block at two addresses"). A 32-bit Windows has no such
   address at all: the runtime then says that the game needs a 64-bit one
@@ -2891,17 +3072,11 @@ by position need the swap.
   that has given up the right to make such memory; the graphics folder's
   written code then stays off and its loops run ("Memory for instructions
   written at run time"). Not seen on the hosts the port has run on.
-- **The twin block on Linux, with address randomisation on:** a library
-  can sit in 0xf3145000 to 0xf4000000 before any start-up function runs;
-  the twin call then reports the address taken, and only a new start with
-  randomisation off helps (the graphics folder's own restart). Under Wine
-  the same: Wine's own host side (its Linux libraries and mappings) lives
-  in the program's 32-bit space, and in the whole game's Windows run a
-  mapping of it sat in 0xf3140000 to 0xf4000000 when the views were
-  mapped in 16 of 312 runs with randomisation on, none of 40 with it
-  off (Wine's trace: the second view refused as an address in use, the
-  range free again two seconds later). A Windows program cannot turn the
-  host's randomisation off, so the probe starts Wine so.
+- **An address nobody else may have.** Neither host promises one: a library
+  or a mapping can sit in a fixed place before the program's first
+  instruction. The runtime answers with a new start, which has always
+  helped so far ("The fixed places"). Something that sits there in every
+  start stops the game, with a line that names it.
 - **Gamepads:** the backend reads the kernel's gamepad layout, and pads
   whose driver reports another layout through a line in SDL's mapping
   format (since 2026-12-14, "Maps for pads with another layout"; no line

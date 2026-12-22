@@ -41,7 +41,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -309,7 +308,7 @@ static size_t port_wide_length(const WCHAR *text)
    name at once would each find none and make one. The same goes for two
    copies of the game on one drive folder, so the folder is locked against
    other programs too for as long as one call takes: on Linux the folder
-   itself, on Windows by a file in it that goes with the lock
+   itself (drives.c), on Windows by a file in it that goes with the lock
    (host_windows.c). The system lets the lock of a program that ended go. A
    lock that another program keeps longer than a save call takes (it was
    stopped in the middle) is waited for this long, and then the call goes on
@@ -318,30 +317,6 @@ static size_t port_wide_length(const WCHAR *text)
 
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
 static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
-
-#ifndef _WIN32
-/* a folder for this program alone: 1 with its lock, 0 when another program
-   has it now, -1 when it cannot be locked */
-static int port_host_folder_lock(const char *folder, intptr_t *lock)
-{
-	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
-	if (file < 0)
-		return -1;
-	if (flock(file, LOCK_EX | LOCK_NB) == 0)
-	{
-		*lock = file;
-		return 1;
-	}
-	held = errno == EWOULDBLOCK || errno == EINTR;
-	close(file);
-	return held ? 0 : -1;
-}
-
-static void port_host_folder_unlock(intptr_t lock)
-{
-	close((int)lock);
-}
-#endif
 
 static int port_save_root(const char *root, char *host_root, size_t size);
 
@@ -558,6 +533,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 			/* a save without its name is none: nothing of it stays */
 			unlink(name_path);
 			rmdir(folder);
+			errno = e;
 			return port_error_from_errno(e, 1);
 		}
 	}
@@ -573,7 +549,10 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 	DWORD result;
 	(void)flags; /* the game passes 0 */
 	port_save_begin(root);
+	errno = 0;
 	result = port_save_create(root, name, creation_disposition, path, path_size);
+	if (result != ERROR_SUCCESS && result != PORT_ERROR_ALREADY_EXISTS && result != ERROR_FILE_NOT_FOUND && errno)
+		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_WRITE); /* the game gives no reason, or a wrong one */
 	port_save_end();
 	return result;
 }
