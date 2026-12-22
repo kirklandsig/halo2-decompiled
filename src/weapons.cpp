@@ -887,6 +887,18 @@ void function_105be0(long weapon_index)
 	weapon->value258 = 0.0f;
 	weapon->value250 = NONE;
 }
+/* the unit holding a weapon in its inventory, and whether that unit holds
+   two weapons (0x101f20 and 0xcd660, inlined) */
+static inline long weapon_inventory_unit_get(long weapon_index)
+{
+	s_weapon *weapon = weapon_get_102e10(weapon_index);
+	long result = NONE;
+
+	if (TEST_FIELD_BIT(weapon->in_inventory) && weapon->unit_index != NONE)
+		result = weapon->unit_index;
+	return result;
+}
+
 // @retail 0x106030
 bool function_106030(long weapon_index)
 {
@@ -894,19 +906,15 @@ bool function_106030(long weapon_index)
 
 	if (g_4e6948->state == 2)
 	{
-		s_weapon *weapon = WEAPON_GET(weapon_index);
+		long unit_index = weapon_inventory_unit_get(weapon_index);
 
-		if (weapon->item_flags & 1)
+		if (unit_index != NONE)
 		{
-			long unit_index = weapon->unit_index;
+			s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);
+			long player_index = unit->player_index;
 
-			if (unit_index != NONE)
-			{
-				s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);
-
-				if (unit->player_index != NONE && function_159dd0(unit->player_index))
-					result = true;
-			}
+			if (unit->player_index != NONE && function_159dd0(player_index))
+				result = true;
 		}
 	}
 	return result;
@@ -916,9 +924,8 @@ static __forceinline void weapon_magazine_rounds_unloaded(s_weapon *weapon, long
 {
 	if (infinite)
 	{
-		s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-		if (definition->magazine_count > magazine_index)
-			rounds += definition->magazines[magazine_index].rounds_total_maximum;
+		if (WEAPON_DEFINITION(weapon)->magazine_count > magazine_index)
+			rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_total_maximum;
 	}
 	else
 	{
@@ -930,15 +937,14 @@ static __forceinline void weapon_magazine_rounds_unloaded(s_weapon *weapon, long
 long function_1008f0(long magazine_index, long weapon_index, bool weapon_only)
 {
 	long rounds = 0;
-	s_weapon *weapon = WEAPON_GET(weapon_index);
+	s_weapon *weapon = weapon_get_102e10(weapon_index);
 	long magazine_offset = magazine_index * sizeof(s_weapon_magazine);
 	bool infinite = function_106030(weapon_index);
 	{
 		if (infinite)
 		{
-			s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
-			if (definition->magazine_count > magazine_index)
-				rounds += definition->magazines[magazine_index].rounds_total_maximum;
+			if (WEAPON_DEFINITION(weapon)->magazine_count > magazine_index)
+				rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_total_maximum;
 		}
 		else
 		{
@@ -957,7 +963,7 @@ long function_1008f0(long magazine_index, long weapon_index, bool weapon_only)
 
 			if (other_index != NONE && other_index != weapon_index)
 			{
-				s_weapon *other = WEAPON_GET(other_index);
+				s_weapon *other = weapon_get_102e10(other_index);
 				if (other->definition_index == weapon->definition_index)
 				{
 					weapon_magazine_rounds_unloaded(other, magazine_index, infinite, rounds);
@@ -1885,18 +1891,6 @@ bool __stdcall function_105c20(long weapon_index, long animation_name)
 	}
 	return result;
 }
-/* the unit holding a weapon in its inventory, and whether that unit holds
-   two weapons (0x101f20 and 0xcd660, inlined) */
-static inline long weapon_inventory_unit_get(long weapon_index)
-{
-	s_weapon *weapon = WEAPON_GET(weapon_index);
-	long result = NONE;
-
-	if (TEST_FIELD_BIT(weapon->in_inventory) && weapon->unit_index != NONE)
-		result = weapon->unit_index;
-	return result;
-}
-
 static inline bool unit_dual_wielding(long unit_index)
 {
 	s_weapon_unit *unit = WEAPON_UNIT_GET(unit_index);

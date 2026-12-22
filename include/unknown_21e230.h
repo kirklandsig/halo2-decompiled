@@ -48,6 +48,12 @@ struct s_decibels : s_decibel_constant
 	{
 		return value > other.value;
 	}
+
+	/* against silence too: 0x2195f0 and 0x2197f0 compare with g_44a0b4 itself */
+	bool operator<(s_decibel_constant const &other) const
+	{
+		return value < other.value;
+	}
 };
 
 extern s_decibels const g_44f70c;
