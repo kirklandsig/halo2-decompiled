@@ -25,11 +25,11 @@ enum { wave_blocks = 10, wave_patience_ms = 2000, wave_look_ms = 50 };
    starts: a headset pulled out, a wireless one switched off, a driver
    replaced, another program that has the device to itself, a PC that
    slept. The system then refuses the next block, or never gives one back.
-   The output lets such a device go, plays nothing, and asks for the
-   default device again every second until one opens; the frames that come
-   meanwhile are dropped. (With another device still there the system moves
-   a stream of its default device over itself, and nothing is seen here.) */
-enum { wave_again_ms = 1000, wave_said_most = 8 };
+   The output lets such a device go and its write fails: the queue then
+   asks for the default device again every second until one opens, and
+   keeps the newest frames meanwhile (host_output.c). (With another device
+   still there the system moves a stream of its default device over itself,
+   and nothing is seen here.) */
 
 /* The loader keeps the library loaded for the rest of the process (a
    library's own thread may still be in its code after its close has
@@ -55,8 +55,6 @@ static int paused;
 /* The channels the device was opened with: the output's, or two when it
    refused six (fold_down). */
 static unsigned device_channels;
-static uint64_t looked_ms; /* when a device was last asked for */
-static unsigned said;      /* the lines about devices that came and went */
 
 static uint64_t wave_now_ms(void)
 {
@@ -113,24 +111,11 @@ static void let_device_go(void)
     paused = 0;
 }
 
-static void say(const char *text)
-{
-    if (said < wave_said_most)
-        fprintf(stderr, "sound: windows output: %s%s\n", text,
-                said + 1 == wave_said_most ? " (more of this is not said)" : "");
-    ++said;
-}
-
-static int open_device(void);
-
-/* The device failed: the output goes on without one (always 1, the
-   frames are taken; wave_play looks for a device again). */
+/* The device failed: a write that fails (0) has the queue open another. */
 static int device_lost(void)
 {
     let_device_go();
-    looked_ms = wave_now_ms();
-    say("the sound device stopped, looking for one every second");
-    return 1;
+    return 0;
 }
 
 /* Six speakers on a device that takes only two: the front pair, with the
@@ -148,15 +133,8 @@ static void fold_down(int16_t *pair, const int16_t *six, unsigned frames)
 
 static int wave_play(const int16_t *frames_in, unsigned frames)
 {
-    if (!device) {
-        uint64_t now = wave_now_ms();
-        if (now - looked_ms < wave_again_ms)
-            return 1;
-        looked_ms = now;
-        if (!open_device())
-            return 1;
-        say("a sound device is there, playing on it");
-    }
+    if (!device) /* none opened at the start */
+        return 0;
     struct port_wave_block *block = &set->blocks[next];
     if (!take_back(next))
         return device_lost();
@@ -216,13 +194,10 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
 }
 
 /* The frames handed over and not played yet, a block at a time (the
-   queue follows the device's clock with it); with no device there is no
-   clock to follow. */
+   queue follows the device's clock with it). */
 static unsigned wave_holding(void)
 {
     unsigned frames = 0;
-    if (!device)
-        return sound_host_unknown;
     for (unsigned i = 0; i < wave_blocks; ++i)
         if (set->handed[i] && !finished(&set->blocks[i]))
             frames += set->blocks[i].length / (2 * device_channels);
@@ -231,7 +206,7 @@ static unsigned wave_holding(void)
 
 /* After a run that played, the blocks still out are waited for in their
    order; then the device gives back whatever it holds and is closed. The
-   library stays loaded. */
+   library stays loaded. A device that failed is gone already. */
 static void wave_finish(int played)
 {
     if (!device)
@@ -427,7 +402,8 @@ static int open_device(void)
 /* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
    calls to load in its place (the sound test's stand-in). NULL only when
    the library or one of its calls is missing: with no device to play on
-   the output starts all the same and looks for one (above). */
+   the output starts all the same, and its first write has the queue look
+   for one. */
 const struct sound_sink *sound_windows_open(void)
 {
     static const struct sound_host host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
@@ -438,10 +414,8 @@ const struct sound_sink *sound_windows_open(void)
        device still */
     if (!wave || !wave->output || !wave->out_pause || !wave->out_restart)
         return NULL;
-    looked_ms = wave_now_ms();
-    if (!open_device())
-        say("no sound device to play on now, looking for one every second");
-    return sound_host_start(&host);
+    open_device();
+    return sound_host_start_reopening(&host, open_device);
 }
 
 #endif

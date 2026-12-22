@@ -25,10 +25,14 @@
    spell shows whether the output had its reserve with the device and was
    then held up longer than that, or kept too little). SOUND_STAND_IN_REFUSE=alsa,
    pulse or wave refuses the device; SOUND_STAND_IN_FAIL_AFTER=N fails
-   every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
+   every write after the first N ("all": every write); SOUND_STAND_IN_HOLD=N:MS holds the
    write after the first N up for MS milliseconds before the device looks
    at it (the output's thread held up, as a busy machine does now and then,
-   at a known moment). A device that waits for room sleeps once until its
+   at a known moment); SOUND_STAND_IN_STALL=WHAT:MS has one of the
+   libraries' calls take that much longer, as when a server does not answer:
+   the device's opening (open), and from the Linux libraries the question
+   about the speakers (ask) or the last sound's wait (drain); more than one
+   with commas between. A device that waits for room sleeps once until its
    buffer has it, as a real device's write sleeps in the kernel, rather than
    looking every millisecond (a minute of steady stream then costs the output's
    thread about 100 wakes a second, not 750). The wave device's own thread,
@@ -52,7 +56,10 @@
    know "write" (the next write fails for good, as on a card pulled out or a
    server that ended, and nothing opens for MS milliseconds), and the kernel
    library's "shape", whose device opens again at once but refuses its format
-   until MS has gone by. SOUND_STAND_IN_REFUSE=six refuses only a format of
+   until MS has gone by. These two outputs let their library go with the
+   device, and this file's memory with it, so the time until which there is
+   none is kept in SOUND_STAND_IN_LOST, a setting of 20 digits that is
+   written in its place. SOUND_STAND_IN_REFUSE=six refuses only a format of
    more than two channels, as a device that has no more does.
 
    Each stand-in also answers the outputs' question about the host's
@@ -103,6 +110,7 @@ static double carry_us;
 static unsigned long paced_frames;
 static double paced_us;
 static unsigned long fail_after, writes, taken;
+static int fail_all;
 static uint64_t play_end; /* when everything taken will have played, in microseconds */
 static int started;
 /* A paused device (the wave calls') plays nothing and keeps its place:
@@ -170,6 +178,7 @@ static void setup(void)
     paced_frames = 0;
     paced_us = 0;
     fail_after = fail ? strtoul(fail, NULL, 10) : 0;
+    fail_all = fail && !strcmp(fail, "all");
     writes = taken = 0;
     play_end = 0;
     started = 0;
@@ -194,6 +203,20 @@ static void held_up(void)
         /* one sleep: under Wine a millisecond's sleep lasts up to a few */
         const struct timespec pause = {(time_t)(hold_ms / 1000), (long)(hold_ms % 1000) * 1000000};
         nanosleep(&pause, NULL);
+    }
+}
+
+/* SOUND_STAND_IN_STALL: each call named there takes its time. */
+static void stall(const char *what)
+{
+    size_t length = strlen(what);
+    for (const char *at = getenv("SOUND_STAND_IN_STALL"); at; at = strchr(at, ',')) {
+        at += *at == ',';
+        if (!strncmp(at, what, length) && at[length] == ':') {
+            unsigned long ms = strtoul(at + length + 1, NULL, 10);
+            const struct timespec pause = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+            nanosleep(&pause, NULL);
+        }
     }
 }
 
@@ -243,7 +266,7 @@ static unsigned numbers(const char *text, unsigned *out)
 
 static int failing(void)
 {
-    return fail_after && ++writes > fail_after;
+    return fail_all || (fail_after && ++writes > fail_after);
 }
 
 static void finish(const char *what)
@@ -269,6 +292,23 @@ static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuc
 static unsigned long lose_after, lose_ms, lose_writes;
 static uint64_t gone_until;
 
+static char *lost_place(void)
+{
+    char *place = getenv("SOUND_STAND_IN_LOST");
+    return place && strlen(place) == 20 ? place : NULL;
+}
+
+/* until when the device is lost, as an earlier load of this library kept it;
+   0 for none (the Windows build's headers have no call for 64 bits) */
+static uint64_t lost_before(void)
+{
+    const char *place = lost_place();
+    uint64_t time = 0;
+    while (place && *place >= '0' && *place <= '9')
+        time = time * 10 + (uint64_t)(*place++ - '0');
+    return time;
+}
+
 static void lose_setting(void)
 {
     const char *setting = getenv("SOUND_STAND_IN_LOSE");
@@ -289,6 +329,9 @@ static void lose_setting(void)
     if (lose_how == lose_absent) {
         gone = 1;
         gone_until = now_us() + (uint64_t)lose_ms * 1000;
+    } else if (lost_before()) {
+        gone = 1; /* lost before this library was loaded again */
+        gone_until = lost_before();
     }
 }
 
@@ -300,6 +343,8 @@ static int lost_now(void)
         gone = 1;
         stuck = lose_how == lose_stuck;
         gone_until = now_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place())
+            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
         snprintf(line, sizeof(line), "gone %lu", taken);
         note(line);
     }
@@ -429,6 +474,7 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         const char *setting = speakers_setting();
         snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
         asked(line);
+        stall("ask");
         if (refused("alsa") || (setting && !strcmp(setting, "fail")))
             return -EBUSY;
         *out = &asking;
@@ -437,6 +483,7 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
     setup();
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
+    stall("open");
     if (refused("alsa") || (still_gone() && !lose_shape)) {
         finish("refused");
         return gone ? -ENODEV : -EBUSY;
@@ -595,6 +642,7 @@ int snd_pcm_recover(struct stand_in_stream *s, int error, int silent)
 int snd_pcm_drain(struct stand_in_stream *s)
 {
     (void)s;
+    stall("drain");
     drained();
     note("drain");
     return 0;
@@ -646,6 +694,7 @@ struct stand_in_connection *pa_simple_new(const char *server, const char *name, 
     frame_bytes = 2 * (spec->channels ? spec->channels : 2);
     if (error)
         *error = 0;
+    stall("open");
     if (refused("pulse") || still_gone()) {
         finish("refused");
         return NULL;
@@ -682,6 +731,7 @@ int pa_simple_drain(struct stand_in_connection *c, int *error)
 {
     (void)c;
     (void)error;
+    stall("drain");
     drained();
     note("drain");
     return 0;
@@ -714,6 +764,7 @@ static struct { int state; stand_in_described answer; void *data; } context;
 void *pa_mainloop_new(void)
 {
     asked("loop new");
+    stall("ask");
     memset(&context, 0, sizeof(context));
     return &loop_token;
 }
@@ -933,6 +984,7 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
                  more[13], more[14], more[15], more[16], more[17], more[18], more[19], more[20], more[21]);
         note(line);
     }
+    stall("open");
     if (refused("wave")) {
         finish("refused");
         return 1;

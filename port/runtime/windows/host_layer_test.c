@@ -111,7 +111,7 @@ int __cdecl _dup(int handle);
 #endif
 #ifdef PORT_STRICT_SYSTEM
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
-extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full;
+extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 #endif
 
 static int test_failures;
@@ -441,6 +441,24 @@ static int count_names(const char *folder)
 	return count;
 }
 
+#ifdef PORT_STRICT_SYSTEM
+/* what a failed check left in a folder, taken away */
+static void empty_folder(const char *folder)
+{
+	static char path[1400];
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	while (directory && (entry = readdir(directory)) != NULL)
+	{
+		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+		if (entry->d_name[0] != '.')
+			unlink(path);
+	}
+	if (directory)
+		closedir(directory);
+}
+#endif
+
 /* the calls that must fail with no room left (EMFILE), and what the disk
    holds after them: a file of theirs keeps its bytes, and no new one is
    there */
@@ -556,6 +574,87 @@ static void test_streams(const char *folder)
 	TEST_CHECK("fopen", "a file a stream reads can be deleted, and its name is free at once", good && count_names(folder) == 0);
 }
 
+/* two files of one folder, both open, replaced one after the other by one
+   thread; each keeps its bytes for whoever has it open, and once they are
+   closed the folder has the two names and no other */
+static int replace_two_open_files(const char *folder)
+{
+	static char names[2][1100], fresh[1100];
+	char bytes[16];
+	int fds[2], i, good = 1;
+	snprintf(fresh, sizeof(fresh), "%s/fresh.bin", folder);
+	for (i = 0; i < 2; i++)
+	{
+		snprintf(names[i], sizeof(names[i]), "%s/open_%d.bin", folder, i);
+		good = make_file(names[i], "old") && good;
+		fds[i] = open(names[i], O_RDONLY | O_CLOEXEC);
+	}
+	for (i = 0; i < 2; i++)
+		good = make_file(fresh, "new") && rename(fresh, names[i]) == 0 && holds(names[i], "new") && good;
+	for (i = 0; i < 2; i++)
+	{
+		good = fds[i] >= 0 && read(fds[i], bytes, 16) == 3 && memcmp(bytes, "old", 3) == 0 && good;
+		close(fds[i]);
+	}
+	good = count_names(folder) == 2 && good;
+	unlink(fresh);
+	for (i = 0; i < 2; i++)
+		unlink(names[i]);
+	return good;
+}
+
+#ifdef PORT_STRICT_SYSTEM
+/* the first 20 old files kept open through more renames of their name than
+   there are names to put old files aside under: more in a row than a rename
+   is tried again for */
+static int replace_with_old_ones_open(const char *folder, int times)
+{
+	static char name[1100], fresh[1100];
+	char bytes[16];
+	int kept[20], count = 0, fd, i, good;
+	snprintf(name, sizeof(name), "%s/kept.bin", folder);
+	snprintf(fresh, sizeof(fresh), "%s/fresh.bin", folder);
+	good = make_file(name, "old");
+	for (i = 0; i < times && good; i++)
+	{
+		fd = open(name, O_RDONLY | O_CLOEXEC);
+		good = fd >= 0 && make_file(fresh, "new") && rename(fresh, name) == 0;
+		if (fd >= 0 && count < 20)
+			kept[count++] = fd;
+		else if (fd >= 0)
+			close(fd);
+	}
+	if (!good)
+		printf("NOTE rename %d of %d failed (error %d)\n", i, times, errno);
+	good = good && holds(name, "new") && read(kept[0], bytes, 16) == 3 && memcmp(bytes, "old", 3) == 0;
+	while (count)
+		close(kept[--count]);
+	unlink(fresh);
+	unlink(name);
+	return good;
+}
+
+/* a folder kept from the other programs that ask for it (the locks are the
+   system's own, so a second lock of this program is refused too) */
+static void test_folder_lock(const char *folder)
+{
+	static char missing[1100];
+	intptr_t lock = -1, other = -1;
+	int good, held;
+	good = count_names(folder) == 0 && port_host_folder_lock(folder, &lock) == 1;
+	held = port_host_folder_lock(folder, &other) == 0;
+	TEST_CHECK("port_host_folder_lock", "gives a folder to one at a time", good && held && other == -1);
+	port_host_folder_unlock(lock);
+	good = count_names(folder) == 0 && port_host_folder_lock(folder, &other) == 1;
+	port_host_folder_unlock(other);
+	TEST_CHECK("port_host_folder_unlock", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
+	snprintf(missing, sizeof(missing), "%s/no_such_folder", folder);
+	TEST_CHECK("port_host_folder_lock", "says that a folder that is not there cannot be locked",
+		port_host_folder_lock(missing, &lock) == -1);
+}
+
+#endif
+
 static void test_renames(const char *folder)
 {
 	static char name[1100], other[1100], inner[1100];
@@ -599,7 +698,14 @@ static void test_renames(const char *folder)
 	TEST_CHECK("unlink", "leaves a folder alone (EISDIR), and rename moves one", good && rename(inner, other) == 0 &&
 		count_names(other) == 0 && rmdir(other) == 0);
 	printf("NOTE the refusal of a folder took %.1f ms\n", (double)(to.tv_sec - from.tv_sec) * 1e3 + (double)(to.tv_nsec - from.tv_nsec) / 1e6);
+	mkdir(inner, 0777);
+	errno = 0;
+	good = rename(inner, name) != 0 && errno == ENOTDIR && holds(name, "newest") && count_names(inner) == 0;
+	TEST_CHECK("rename", "of a folder to a file's name fails (ENOTDIR) and leaves both", good);
+	rmdir(inner);
 	unlink(name);
+	rmdir(name);
+	TEST_CHECK("rename", "replaces two open files of a folder one after the other", replace_two_open_files(folder));
 }
 
 /* what the threads below work on, and what each found wrong */
@@ -1150,6 +1256,8 @@ static void test_strict_system(const char *root)
 	snprintf(other, sizeof(other), "%s/no_such_file.bin", root);
 	TEST_CHECK("stat", "a link to a folder is a folder, and one to nothing fails (ENOENT)",
 		good && stat(other, &status) != 0 && errno == ENOENT);
+	good = lstat(root, &status) == 0 && !S_ISDIR(status.st_mode) && !S_ISREG(status.st_mode);
+	TEST_CHECK("stat", "lstat gives the link's own entry, which is no folder", good);
 	port_strict_link = 0;
 	/* the same of a stream, and of a rename where the system knows no
 	   POSIX rename; a failed delete's marks put back */
@@ -1181,7 +1289,49 @@ static void test_strict_system(const char *root)
 		close(fd);
 	TEST_CHECK("rename", "that fails half way there leaves both files as they were", good && holds(path, "new") &&
 		holds(other, "newer"));
+	/* the same when another program holds the old file as it is put back:
+	   the rename's first four calls go through */
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	port_strict_full = port_strict_hold = 1;
+	port_strict_let = 4;
+	errno = 0;
+	good = rename(other, path) != 0 && errno == ENOSPC && port_strict_full == 0 && port_strict_hold == 0;
+	port_strict_full = port_strict_hold = port_strict_let = 0;
+	if (fd >= 0)
+		close(fd);
+	TEST_CHECK("rename", "that fails half way tries again to put the old file back", good && holds(path, "new") &&
+		holds(other, "newer"));
+	/* and as it is deleted, once the new one has its name (two calls) */
 	unlink(other);
+	unlink(path);
+	{
+		static char folder[1100];
+		snprintf(folder, sizeof(folder), "%s/asides", root);
+		snprintf(path, sizeof(path), "%s/asides/held.bin", root);
+		snprintf(other, sizeof(other), "%s/asides/held_other.bin", root);
+		mkdir(folder, 0777);
+		good = make_file(path, "old") && make_file(other, "new") && (fd = open(path, O_RDONLY | O_CLOEXEC)) >= 0;
+		port_strict_hold = 2;
+		port_strict_let = 4;
+		good = good && rename(other, path) == 0 && port_strict_hold == 0 && holds(path, "new");
+		port_strict_hold = port_strict_let = 0;
+		if (fd >= 0)
+			close(fd);
+		TEST_CHECK("rename", "leaves no old file behind when another program holds it for a moment",
+			good && count_names(folder) == 1);
+		unlink(path);
+		TEST_CHECK("rename", "replaces two open files of a folder there too", replace_two_open_files(folder));
+		TEST_CHECK("rename", "replaces an open file 300 times with the first 20 old ones still open",
+			replace_with_old_ones_open(folder, 300) && count_names(folder) == 0);
+		port_strict_old = 0;
+		test_folder_lock(folder);
+		port_strict_old = 1;
+		empty_folder(folder);
+		rmdir(folder);
+	}
+	snprintf(path, sizeof(path), "%s/held.bin", root);
+	snprintf(other, sizeof(other), "%s/held_other.bin", root);
+	make_file(path, "new");
 	chmod(path, 0400);
 	port_strict_hold = 1000;
 	good = unlink(path) != 0 && errno == EACCES;
@@ -1215,6 +1365,9 @@ static void test_strict_system(const char *root)
 	port_strict_pending = 2;
 	good = good && mkdir(path, 0777) == 0 && port_strict_pending == 0 && rmdir(path) == 0;
 	TEST_CHECK("open", "waits for a name on its way out to be free for a new file, and mkdir for a new folder", good);
+	port_strict_pending = 1000;
+	errno = 0;
+	TEST_CHECK("mkdir", "says that a name that stays on its way out is taken (EEXIST)", mkdir(path, 0777) != 0 && errno == EEXIST);
 	port_strict_pending = 0;
 	port_strict_empty = 1;
 	good = count_names(root) == 0;

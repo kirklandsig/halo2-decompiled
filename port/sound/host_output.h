@@ -9,9 +9,8 @@
    with at most sound_host_period frames (each of sound_output_channels()
    samples, in output.h's order) and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
-   output, and sound_host_lost when the host's device is gone and the
-   frames with it (below). finish is called once at the end: with played set it first lets
-   the host play what it holds, then it releases the host. reserve is the
+   output. finish is called once for each open: with played set it first
+   lets the host play what it holds, then it releases the host. reserve is the
    most frames the host keeps ahead of what it plays: a queue that had
    nothing to give for longer than that has let the host run dry. A nonzero
    held (the same number) has the queue count that as an underrun itself;
@@ -19,7 +18,7 @@
    when the output has it, tells on the queue's thread how many frames the
    host has taken and not played yet (sound_host_unknown when it cannot
    say); the queue then follows the device's own clock with it (in
-   host_output.c). */
+   host_output.c). All are called on the queue's thread. */
 struct sound_host {
     const char *name;
     int (*play)(const int16_t *samples, unsigned frames);
@@ -36,30 +35,34 @@ struct sound_host {
    blocks of ten. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
 
-/* A device that goes away while the game runs (a card pulled out, a sound
-   server that ends or starts again): the output lets it go, drops the
-   frames that come and asks for a device again every second until one
-   opens. play returns sound_host_lost for each write until then, and the
-   queue holds its lead back again meanwhile, so the device that comes has
-   as much ahead of it as the first had. lost notes the time and says so,
-   due says whether a second has passed since the last asking (and counts
-   it as asked), back says that a device plays again. All on the queue's
-   thread. */
-enum { sound_host_lost = 2 };
-void sound_host_device_lost(const char *output);
-int sound_host_device_due(void);
-void sound_host_device_back(const char *output);
+/* Makes a call into a host's library on the queue's thread, with NAME, and
+   waits for it, five seconds at most: 1 when it came back. A library can
+   wait for ever for a server that does not answer; the game then goes on
+   (0) with LATER, a queue for frames of so many CHANNELS: silence until the
+   call comes back and has started an output, which then plays from it (once
+   it has been opened again, with those channels), or has started none,
+   which ends the queue at the mixer's next write. LATER is NULL when no
+   call was made: the thread is still in one a device before was closed
+   under, and until that comes back no output starts. */
+int sound_host_call(void (*function)(const char *name), const char *name, unsigned channels,
+                    const struct sound_sink **later);
 
-/* Starts the queue and its thread for an output whose host is open; NULL
-   when the thread cannot start (finish has then been called). */
+/* Starts the queue for an output whose host is open; NULL when it cannot
+   (finish has then been called). */
 const struct sound_sink *sound_host_start(const struct sound_host *host);
+
+/* The same for an output that can be opened again after its host failed:
+   again does it, with the same channels, on the queue's thread, and
+   returns 1 when the host is open. Without it a failure ends the output. */
+const struct sound_sink *sound_host_start_reopening(const struct sound_host *host, int (*again)(void));
 
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
-/* The outputs (the output table in output.c names them). Each loads its
-   library at run time, opens the host's default device and starts the
-   queue, or returns NULL without a message. */
+/* The outputs (the output table in output.c names them, and opens them
+   through sound_host_call). Each loads its library at run time, opens the
+   host's default device and starts the queue, or returns NULL without a
+   message. */
 const struct sound_sink *sound_pulse_open(void);
 const struct sound_sink *sound_alsa_open(void);
 const struct sound_sink *sound_windows_open(void);

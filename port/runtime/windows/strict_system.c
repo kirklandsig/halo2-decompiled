@@ -12,7 +12,8 @@
    - Another program may hold a file for a moment: while port_strict_hold
      is above 0, each open, delete, rename or removal of a folder counts it
      down and fails (error 32, a sharing violation; 145, a folder not
-     empty, for a folder).
+     empty, for a folder). The first port_strict_let of them go through, so
+     that a test can reach a call's later steps.
    - A disk may fill up between two steps: while port_strict_full is above
      0, each move to a name it is not to take from another file counts it
      down and fails (error 112).
@@ -22,8 +23,9 @@
      words of the request are checked against their documents (an unknown
      flag, a folder's handle, a length that is not the name's: error 87) and
      the rename is made with Wine's plain calls, over an open file too, with
-     no moment at which another call here finds no file at the name. Wine
-     has no such rename. port_strict_renames counts them.
+     no moment at which another call here finds no file at the name. A
+     folder takes no file's name (error 5). Wine has no such rename.
+     port_strict_renames counts them.
    - A deleted file that is still open keeps its name, and every call on it
      fails (error 5, with the status 0xc0000056): each call on a file's name
      fails so while port_strict_pending is above 0, and counts it down. Wine
@@ -82,7 +84,7 @@ int *__cdecl _errno(void);
 
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
-int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full;
+int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 
 /* held alone by a rename by POSIX's rule, shared by the calls on names, so
    that the rename is one step to them */
@@ -126,7 +128,7 @@ static int strict_name(const unsigned short *path, int limit)
 /* 1 when another program holds the file for this call */
 static int strict_held(unsigned long error)
 {
-	if (port_strict_hold <= 0)
+	if (port_strict_hold <= 0 || (port_strict_let > 0 && port_strict_let--))
 		return 0;
 	port_strict_hold--;
 	return !strict_refuse(error);
@@ -243,7 +245,9 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 		aside[i] = words->name[i];
 	for (i = 0; i < sizeof(after); i++)
 		aside[length + i] = after[i];
-	if (GetFinalPathNameByHandleW(file, from, 1200, 0) - 1 < 1199)
+	if (GetFinalPathNameByHandleW(file, from, 1200, 0) - 1 < 1199 &&
+		!(GetFileAttributesExW(from, 0, there_words) && (there_words[0] & 0x10) &&
+		GetFileAttributesExW(words->name, 0, there_words)))
 	{
 		there = MoveFileExW(words->name, aside, 1);
 		good = MoveFileExW(from, words->name, 0);

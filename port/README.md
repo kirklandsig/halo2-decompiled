@@ -1268,6 +1268,16 @@ socket's own test under Wine makes 61 checks, 51 before). `probe.py` reads
 the names of the game's objects 200 at a time (0.13 s for the Windows
 link's 457, 9.2 s before; the same names). The runtime is as round 300
 left it.
+Round 304 (2026-12-22): lane 8's second readings of the runtime and of the
+sound device (its rounds 350 and 351), taken in with this lane's own work
+on the same files. A sound host that goes is looked for in one way, the
+sound queue's, whatever the output. Two copies of the game on one drives
+folder no longer make one save twice (`runtime/README.md`, "Saved games").
+A sound host that takes longer to open than the five seconds the game
+waits is heard once it has opened, in place of silence to the end, and the
+waits for a host leave out the time the machine slept (`sound/README.md`,
+"A host that fails or does not answer"). The 19 Windows programs make
+1,199 checks in 157 runs, every one passing with each DLL.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1468,7 +1478,7 @@ reads it.
 | `HALO2_PORT_RASTER_STREAM` | `graphics/` (lane 2, round 252) | unset or `1`: a queued draw's triangles copied into the queue with streaming stores; `0`: a plain copy (no pixel changes) |
 | `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
 | `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
-| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
+| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output (not in one run with `HALO2_PORT_PIXEL_WIDE=check`: this check sends every band the old way, and that one then has no band to compare and does not say so) |
 | `HALO2_PORT_RASTER_ROWS` | `graphics/` (lane 2, round 253) | unset or `1`: two draws writing the same memory in rows from the same start with the same pitch go on without waiting for each other whatever their sizes and formats; `0`: only when all are the same (no pixel changes) |
 | `HALO2_PORT_RASTER_TESTED` | `graphics/` (lane 2, round 253) | unset or `1`: a depth buffer a draw only tests (depth writes and the stencil off) counts as read for the queue's order; `0`: as written (no pixel changes) |
 | `HALO2_PORT_PIXEL_BYTES` | `graphics/` (lane 2, round 253) | unset or `1`: an 8888 texture's texels converted four parts at once; `0`: a part at a time (no pixel changes) |
@@ -1483,7 +1493,7 @@ reads it.
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
 | `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
-| `HALO2_PORT_PIXEL_WIDE` | `graphics/` (lane 2, round 256) | unset or `1`: a span's pixels go side by side from the row's columns to the stored words, eight at once on a processor with AVX2 and FMA, else four; `4`: four on any processor; `0`: the steps before it; `check`: every band drawn both ways and compared; `check4`: the same with four (no pixel changes) |
+| `HALO2_PORT_PIXEL_WIDE` | `graphics/` (lane 2, round 256) | unset or `1`: a span's pixels go side by side from the row's columns to the stored words, eight at once on a processor with AVX2 and FMA, else four; `4`: four on any processor; `0`: the steps before it; `check`: every band drawn both ways and compared, and each kept program of the combiners written again and compared; `check4`: the same with four (no pixel changes). Run it and `HALO2_PORT_RASTER_BAND=check` one at a time (the row above that has why) |
 | `HALO2_PORT_RASTER_DELAY` | `graphics/` (lane 2, round 256) | for tests: every band of a queued draw waits this many microseconds before it is drawn, so a reader that does not wait for its draws is seen; unset or `0`: none (no pixel changes) |
 | `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
@@ -2327,7 +2337,7 @@ console build stays the judge of what the game's source may contain.
 ## What only a Windows PC can show
 
 The Windows build has run only under Wine. These need a real PC (rounds
-299 to 303); each says what to do and what should happen.
+299 to 304); each says what to do and what should happen.
 
 1. **The game's fixed memory.** Start the game ten times. It needs a
    64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
@@ -2364,7 +2374,9 @@ The Windows build has run only under Wine. These need a real PC (rounds
     wireless one switched off and on, and the default device changed in the
     sound settings. The sound must come back within about two seconds, on
     the new device, with no restart. The same with no device at all when
-    the game starts.
+    the game starts. A device that is slow to open (a television, a
+    wireless headset just switched on) may be silent at first, and must
+    then be heard.
 12. **A device another program has to itself** (some music programs take
     it so): the game stays silent and sounds once that program lets go.
 13. **The microphone switched off for programs** in the system's privacy
@@ -2404,6 +2416,11 @@ The Windows build has run only under Wine. These need a real PC (rounds
 22. **Other keyboards**: the right alt key of a German or French layout
     must not press the left stick, and with a Japanese or Chinese one no
     window for entering text may open over the game.
+23. **Two copies on one drives folder.** Start two copies with the same
+    folder, make a profile of one name in both at the same moment, and look
+    at the list: the name is there once. End one copy from the task list
+    while it saves: the other must go on within two seconds, and no
+    `port~saves.lock` stays in the folder.
 
 ## The sort
 

@@ -161,6 +161,321 @@ static void saves_half_way()
 	DeleteFileA("z:\\held.bin");
 }
 
+/* another program's hold on a file of a save in v: (a virus scanner, a
+   backup): against its deletion, or against its reading too. Windows has
+   such a hold, taken here with the C library's own open; on Linux, which
+   has none, the test's own unlink refuses that name, and the file loses its
+   permissions. The host path of the drive is the runtime's */
+extern "C" char *__cdecl getenv(const char *name);
+static char held_path[1200];
+#ifdef __ELF__
+static bool held_from_delete;
+static long flushes;
+static int flush_error; /* what the next one fails with */
+extern "C" int __cdecl unlinkat(int folder, const char *path, int flags);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+extern "C" int *__cdecl __errno_location(void);
+extern "C" int __cdecl fdatasync(int file);
+/* the runtime's calls of these two come here: a program's own come before
+   the C library's */
+extern "C" int __cdecl unlink(const char *path)
+{
+	if (held_from_delete && test_same(path, held_path))
+	{
+		*__errno_location() = 13; /* EACCES */
+		return -1;
+	}
+	return unlinkat(-100 /* the current folder */, path, 0);
+}
+extern "C" int __cdecl fsync(int file)
+{
+	flushes++;
+	if (flush_error)
+	{
+		*__errno_location() = flush_error;
+		flush_error = 0;
+		return -1;
+	}
+	return fdatasync(file);
+}
+#else
+static int held_file = -1;
+extern "C" int __cdecl _sopen(const char *path, int flags, int sharing, ...);
+extern "C" int __cdecl _close(int file);
+#endif
+
+/* a disk that cannot give a file's bytes: the test's own read fails, on
+   Linux (on Windows another program's lock on a file's bytes does it, but
+   Wine's reads pass over such a lock; the runtime's lines are the same) */
+#ifdef __ELF__
+static int read_error;
+struct read_piece
+{
+	void *data;
+	unsigned long size;
+};
+extern "C" long __cdecl readv(int file, const read_piece *pieces, int count);
+extern "C" long __cdecl read(int file, void *data, unsigned long size)
+{
+	read_piece piece = {data, size};
+	if (read_error)
+	{
+		*__errno_location() = read_error;
+		return -1;
+	}
+	return readv(file, &piece, 1);
+}
+#endif
+
+static bool hold_file(const char *folder, const char *name, bool from_reading)
+{
+	test_copy(held_path, getenv("HALO2_PORT_ROOT"));
+	test_copy(held_path + test_length(held_path), "/v/");
+	test_copy(held_path + test_length(held_path), folder);
+	test_copy(held_path + test_length(held_path), "/");
+	test_copy(held_path + test_length(held_path), name);
+#ifdef __ELF__
+	held_from_delete = !from_reading;
+	return !from_reading || chmod(held_path, 0) == 0;
+#else
+	held_file = _sopen(held_path, 0x8000 /* bytes */, from_reading ? 0x10 /* no one else */ : 0x40 /* all but deletes */);
+	return held_file >= 0;
+#endif
+}
+
+static void let_go()
+{
+#ifdef __ELF__
+	if (!held_from_delete)
+		chmod(held_path, 0600);
+	held_from_delete = false;
+#else
+	if (held_file >= 0)
+		_close(held_file);
+	held_file = -1;
+#endif
+}
+
+static void make_empty(const char *path)
+{
+	CloseHandle(CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+}
+
+static bool is_there(const char *path)
+{
+	return GetFileAttributesA(path) != 0xFFFFFFFF;
+}
+
+static long count_saves(XGAME_FIND_DATA *data)
+{
+	long count = 0;
+	HANDLE find = XFindFirstSaveGame("v:\\", data);
+	if (find == INVALID_HANDLE_VALUE)
+		return 0;
+	do
+		count++;
+	while (XFindNextSaveGame(find, data));
+	XFindClose(find);
+	return count;
+}
+
+/* another copy of the game in the middle of a save call on v:, for so many
+   milliseconds: the folder's lock, taken as the runtime takes it (Linux: a
+   lock on the folder itself; Windows: a file in it that nobody else may
+   open) */
+#ifdef __ELF__
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl flock(int file, int how);
+extern "C" int __cdecl close(int file);
+#endif
+static int other_lock;
+
+static bool other_copy_begins()
+{
+	char path[1100];
+	test_copy(path, getenv("HALO2_PORT_ROOT"));
+	test_copy(path + test_length(path), "/v");
+#ifdef __ELF__
+	other_lock = open(path, 0x10000 /* a folder */);
+	return other_lock >= 0 && flock(other_lock, 2 | 4 /* alone, no wait */) == 0;
+#else
+	test_copy(path + test_length(path), "/port~saves.lock");
+	other_lock = _sopen(path, 0x8000 | 0x100 | 2 /* bytes, made, both ways */, 0x10 /* no one else */, 0600);
+	return other_lock >= 0;
+#endif
+}
+
+static void other_copy_ends()
+{
+#ifdef __ELF__
+	close(other_lock);
+#else
+	_close(other_lock);
+#endif
+}
+
+static unsigned long __stdcall other_copy_thread(void *parameter)
+{
+	Sleep((DWORD)parameter);
+	other_copy_ends();
+	return 0;
+}
+
+/* a call made while another copy is at its own, which ends after 300 ms:
+   how long it took */
+template <class call_type> static long beside_other_copy(const call_type &call)
+{
+	if (!other_copy_begins())
+		return -1;
+	HANDLE thread = CreateThread(NULL, 0, other_copy_thread, (void *)300, 0, NULL);
+	DWORD start = GetTickCount();
+	call();
+	long took = (long)(GetTickCount() - start);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	return took;
+}
+
+struct make_second { void operator()() const; };
+struct count_all { void operator()() const; };
+struct delete_second { void operator()() const; };
+static const WCHAR second_name[] = {'S', 'e', 'c', 'o', 'n', 'd', 0};
+static XGAME_FIND_DATA beside_data;
+static DWORD beside_result;
+static long beside_count;
+static char beside_path[64];
+void make_second::operator()() const { beside_result = XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, beside_path, sizeof(beside_path)); }
+void count_all::operator()() const { beside_count = count_saves(&beside_data); }
+void delete_second::operator()() const { XDeleteSaveGame("v:\\", second_name); }
+
+static bool waited(long took)
+{
+	return took >= 250 && took < 1900;
+}
+
+/* two copies of the game on one drive folder, and a disk that fails
+   (round 303) */
+static void saves_of_two_copies()
+{
+	char again[64];
+	DWORD start;
+	long before = count_names("v:\\*"), saves = count_saves(&beside_data), took;
+	bool held;
+	took = beside_other_copy(make_second());
+	TEST_CHECK("XCreateSaveGame", "waits while another copy of the game is at a save", waited(took) &&
+		beside_result == ERROR_SUCCESS && is_there(beside_path));
+	took = beside_other_copy(count_all());
+	TEST_CHECK("XFindFirstSaveGame", "waits too", waited(took) && beside_count == saves + 1);
+	took = beside_other_copy(delete_second());
+	TEST_CHECK("XDeleteSaveGame", "waits too", waited(took) && count_saves(&beside_data) == saves);
+	/* one that was stopped in the middle, and keeps its lock */
+	held = other_copy_begins();
+	start = GetTickCount();
+	make_second()();
+	took = (long)(GetTickCount() - start);
+	other_copy_ends();
+	TEST_CHECK("XCreateSaveGame", "goes on after two seconds beside a copy that has stopped", held && took >= 1900 && took < 10000 &&
+		beside_result == ERROR_SUCCESS && is_there(beside_path));
+	TEST_CHECK("XCreateSaveGame", "finds it again", XCreateSaveGame("v:\\", second_name, OPEN_EXISTING, 0, again, sizeof(again)) ==
+		ERROR_SUCCESS && test_same(again, beside_path));
+#ifdef __ELF__
+	saves = count_names("v:\\*");
+	read_error = 5; /* EIO */
+	TEST_CHECK("XCreateSaveGame", "makes no second save of a name when the disk does not give the first's",
+		XCreateSaveGame("v:\\", second_name, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS &&
+		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS &&
+		count_names("v:\\*") == saves);
+	read_error = 0;
+#endif
+	XDeleteSaveGame("v:\\", second_name);
+	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
+}
+
+/* what a program that ended half way left, and files another program holds
+   (round 350) */
+static void saves_met_half_way()
+{
+	static const WCHAR first[] = {'F', 'i', 'r', 's', 't', 0}, second[] = {'S', 'e', 'c', 'o', 'n', 'd', 0};
+	static WCHAR longest[132];
+	static XGAME_FIND_DATA data;
+	char path[64], again[64];
+	long i;
+	bool held;
+	CreateDirectoryA("v:\\", NULL);
+	/* a run that ended before the save's name was written, and one that
+	   ended as it was */
+	CreateDirectoryA("v:\\00000001", NULL);
+	CreateDirectoryA("v:\\00000002", NULL);
+	make_empty("v:\\00000002\\savename.port");
+	TEST_CHECK("XFindFirstSaveGame", "takes a half-made save, with no name or an empty one, for none", count_saves(&data) == 0);
+#ifdef __ELF__
+	flushes = 0;
+#endif
+	TEST_CHECK("XCreateSaveGame", "makes a save beside half-made ones",
+		XCreateSaveGame("v:\\", first, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
+		test_same(path, "v:\\00000003\\") && count_saves(&data) == 1 && same_wide(data.szSaveGameName, first));
+#ifdef __ELF__
+	TEST_CHECK("XCreateSaveGame", "has the save's name on the disk when it returns", flushes == 1);
+	/* a full disk that shows only as the name is flushed; and a file system
+	   that has no flush */
+	flush_error = 28; /* ENOSPC */
+	TEST_CHECK("XCreateSaveGame", "fails, and leaves nothing, when the name does not reach the disk",
+		XCreateSaveGame("v:\\", second, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS && !is_there("v:\\00000004"));
+	flush_error = 22; /* EINVAL */
+	TEST_CHECK("XCreateSaveGame", "makes a save where a file cannot be flushed",
+		XCreateSaveGame("v:\\", second, CREATE_NEW, 0, again, sizeof(again)) == ERROR_SUCCESS && test_same(again, "v:\\00000004\\"));
+	XDeleteSaveGame("v:\\", second);
+#endif
+	/* a delete is seen whole or not at all */
+	make_empty("v:\\00000003\\savegame.bin");
+	held = hold_file("00000003", "savename.port", false);
+	XDeleteSaveGame("v:\\", first);
+	let_go();
+	TEST_CHECK("XDeleteSaveGame", "that cannot take the save's name away leaves the whole save", held &&
+		is_there("v:\\00000003\\savegame.bin") &&
+		XCreateSaveGame("v:\\", first, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS);
+	make_empty("v:\\00000003\\savegame.bin");
+	held = hold_file("00000003", "savegame.bin", false);
+	XDeleteSaveGame("v:\\", first);
+	TEST_CHECK("XDeleteSaveGame", "of a save whose other file is held: the save is gone and its name free", held &&
+		count_saves(&data) == 0 && XCreateSaveGame("v:\\", first, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
+		test_same(path, "v:\\00000004\\"));
+	let_go();
+	/* a name that cannot be read just now may be the one asked for */
+	held = XCreateSaveGame("v:\\", second, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
+		hold_file("00000005", "savename.port", true);
+	TEST_CHECK("XCreateSaveGame", "makes no second save of a name while the first's cannot be read", held &&
+		XCreateSaveGame("v:\\", second, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS &&
+		XCreateSaveGame("v:\\", second, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS && !is_there("v:\\00000006"));
+	TEST_CHECK("XCreateSaveGame", "and still opens the others",
+		XCreateSaveGame("v:\\", first, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS);
+	let_go();
+	XDeleteSaveGame("v:\\", second);
+	/* a folder the runtime did not name (a disk's own, which nobody may
+	   read) stops no save */
+	CreateDirectoryA("v:\\of the disk", NULL);
+	make_empty("v:\\of the disk\\savename.port");
+	held = hold_file("of the disk", "savename.port", true);
+	TEST_CHECK("XCreateSaveGame", "a folder of another name that cannot be read is none of its saves", held &&
+		XCreateSaveGame("v:\\", second, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
+	let_go();
+	XDeleteSaveGame("v:\\", second);
+	/* the longest name that a search's record has room for, 129 letters,
+	   none of them ASCII */
+	for (i = 0; i < 130; i++)
+		longest[i] = (WCHAR)(0x3042 + i % 64);
+	TEST_CHECK("XCreateSaveGame", "refuses a name of 130 letters",
+		XCreateSaveGame("v:\\", longest, CREATE_NEW, 0, path, sizeof(path)) != ERROR_SUCCESS);
+	longest[129] = 0;
+	TEST_CHECK("XCreateSaveGame", "takes one of 129, and finds it again",
+		XCreateSaveGame("v:\\", longest, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
+		XCreateSaveGame("v:\\", longest, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS && test_same(path, again));
+	count_saves(&data);
+	TEST_CHECK("XFindNextSaveGame", "gives it whole", same_wide(data.szSaveGameName, longest));
+	XDeleteSaveGame("v:\\", longest);
+	XDeleteSaveGame("v:\\", first);
+}
+
 int main()
 {
 	/* settings */
@@ -427,6 +742,8 @@ int main()
 	}
 
 	saves_half_way();
+	saves_met_half_way();
+	saves_of_two_copies();
 
 	/* launching: a console program cannot run on the port, so the call
 	   returns; then the dashboard ends the program */

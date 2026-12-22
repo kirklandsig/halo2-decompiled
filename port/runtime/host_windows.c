@@ -642,7 +642,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
    finds nothing) */
 static void *port_names_lock; /* SRWLOCK */
 
-static int port_delete_once(const unsigned short *wide, unsigned long *unmarked);
+static int port_delete(const unsigned short *wide);
 
 /* the C library's words for a handle it is given */
 #define PORT_O_APPEND 0x0008
@@ -684,7 +684,7 @@ static int port_open_place(const unsigned short *wide, int flags, int words, int
 		{
 			NtClose(file);
 			if (*made)
-				port_delete_once(wide, NULL);
+				port_delete(wide);
 			errno = EMFILE;
 		}
 		return place;
@@ -697,7 +697,7 @@ static void port_opened_undo(const unsigned short *wide, int place, int made)
 	int e = errno;
 	_close(place);
 	if (made)
-		port_delete_once(wide, NULL);
+		port_delete(wide);
 	errno = e;
 }
 
@@ -751,16 +751,17 @@ FILE *port_host_fopen(const char *path, const char *mode)
 		return NULL;
 	stream = _fdopen(place, plain);
 	if (!stream)
+	{
 		errno = EMFILE;
+		port_opened_undo(wide, place, made);
+	}
 	else if ((flags & O_TRUNC) && !made && port_host_ftruncate(place, 0) != 0)
 	{
 		int e = errno;
 		fclose(stream); /* its place too */
 		errno = e;
-		return NULL;
+		stream = NULL;
 	}
-	if (!stream)
-		port_opened_undo(wide, place, made);
 	return stream;
 }
 
@@ -775,9 +776,9 @@ int port_host_ftruncate(int handle, long long size)
 /* one try at a delete: by POSIX's rule (the name is free at once, whoever
    has the file open), else by the older call, which every file system has
    and which refuses a read-only file, so that mark is taken off first; the
-   attributes as they were are then in *unmarked (unless NULL), for a
-   caller that gives up. 1 when the file is deleted, 0 (the last error set)
-   when not, -1 for a folder */
+   attributes as they were are then in *unmarked, for a caller that gives
+   up. 1 when the file is deleted, 0 (the last error set) when not, -1 for a
+   folder */
 static int port_delete_once(const unsigned short *wide, unsigned long *unmarked)
 {
 	unsigned long words = PORT_DELETE_WORDS;
@@ -796,19 +797,18 @@ static int port_delete_once(const unsigned short *wide, unsigned long *unmarked)
 		if ((data.attributes & (PORT_FILE_IS_FOLDER | PORT_FILE_IS_LINK)) == PORT_FILE_IS_FOLDER)
 			return -1;
 		if ((data.attributes & (PORT_FILE_READ_ONLY | PORT_FILE_IS_FOLDER)) == PORT_FILE_READ_ONLY &&
-			SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY) && unmarked)
+			SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY))
 			*unmarked = data.attributes;
 	}
 	return DeleteFileW(wide) != 0;
 }
 
-int port_host_unlink(const char *path)
+/* a file deleted, tried again while another program holds it: 0, or -1
+   with errno set. Not called with the names' lock held */
+static int port_delete(const unsigned short *wide)
 {
-	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	unsigned long unmarked = 0;
 	int tries = 0;
-	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
-		return -1;
 	for (;;)
 	{
 		unsigned long error;
@@ -833,10 +833,48 @@ int port_host_unlink(const char *path)
 	}
 }
 
-/* a file's name taken away (the port's host code removes no folder so) */
-int port_host_remove(const char *path)
+/* a file that nobody else may open while it is open, made new or not, and
+   that the system deletes as its one handle closes: 32 is another
+   program's, and 5 one on its way out */
+#define PORT_FILE_HIDDEN 0x2ul
+#define PORT_FILE_GOES_WITH_HANDLE 0x04000000ul /* FILE_FLAG_DELETE_ON_CLOSE */
+
+int port_host_folder_lock(const char *folder, intptr_t *lock)
 {
-	return port_host_unlink(path);
+	static const char name[] = "/port~saves.lock";
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	char path[PORT_HOST_WIDE_SIZE];
+	struct port_file_data data;
+	size_t length = strlen(folder);
+	unsigned long error;
+	void *file;
+	if (length + sizeof(name) > sizeof(path))
+		return -1;
+	memcpy(path, folder, length);
+	memcpy(path + length, name, sizeof(name));
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	file = CreateFileW(wide, PORT_ACCESS_WRITE | PORT_ACCESS_DELETE, 0, NULL, PORT_OPEN_ALWAYS,
+		PORT_FILE_HIDDEN | PORT_FILE_GOES_WITH_HANDLE, NULL);
+	if (file != PORT_INVALID_HANDLE)
+	{
+		*lock = (intptr_t)file;
+		return 1;
+	}
+	error = port_name_error();
+	/* 5 is also a folder this program may not write to: no lock file there */
+	return error == 32 || error == PORT_NAME_GOING || (error == 5 && GetFileAttributesExW(wide, 0, &data)) ? 0 : -1;
+}
+
+void port_host_folder_unlock(intptr_t lock)
+{
+	NtClose((void *)lock);
+}
+
+int port_host_unlink(const char *path)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	return port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0 ? -1 : port_delete(wide);
 }
 
 int port_host_mkdir(const char *path)
@@ -848,8 +886,10 @@ int port_host_mkdir(const char *path)
 	while (!CreateDirectoryW(wide, NULL))
 	{
 		unsigned long error = port_name_error();
+		/* a name still on its way out is taken (EEXIST): a caller that can
+		   use another one goes on to it (a new save's folder) */
 		if (!port_try_again(error, &tries, PORT_NAME_MADE))
-			return port_fails_with(error == PORT_NAME_GOING ? 5 : error);
+			return port_fails_with(error == PORT_NAME_GOING ? 183 : error);
 	}
 	return 0;
 }
@@ -962,10 +1002,10 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 	return 1;
 }
 
-/* a name's status, asked of the file itself (above, "Status"). A separator
-   at a folder's end is taken off first: the system refuses one after a
-   file's name, which Linux's stat does as well */
-int port_host_stat(const char *path, struct stat *status)
+/* a name's status, asked of the file itself (above, "Status"), or of the
+   link's own entry. A separator at a folder's end is taken off first: the
+   system refuses one after a file's name, which Linux's stat does as well */
+static int port_name_status(const char *path, struct stat *status, int of_the_link)
 {
 	char trimmed[1024];
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -985,7 +1025,7 @@ int port_host_stat(const char *path, struct stat *status)
 		return -1;
 	AcquireSRWLockShared(&port_names_lock);
 	if (!GetFileAttributesExW(wide, 0 /* the standard block */, &data) ||
-		((data.attributes & PORT_FILE_IS_LINK) && !port_link_status(wide, &data)))
+		((data.attributes & PORT_FILE_IS_LINK) && !of_the_link && !port_link_status(wide, &data)))
 		error = port_name_error();
 	ReleaseSRWLockShared(&port_names_lock);
 	if (error)
@@ -994,8 +1034,22 @@ int port_host_stat(const char *path, struct stat *status)
 		S_IFREG | ((data.attributes & PORT_FILE_READ_ONLY) ? 0444 : 0666);
 	status->st_size = (data.attributes & PORT_FILE_IS_FOLDER) ? 0 :
 		(int64_t)(((uint64_t)data.size_high << 32) | data.size_low);
+	if (of_the_link && (data.attributes & PORT_FILE_IS_LINK))
+		status->st_mode = S_IFLNK | 0777;
 	port_status_time(status, ((uint64_t)data.write[1] << 32) | data.write[0]);
 	return 0;
+}
+
+int port_host_stat(const char *path, struct stat *status)
+{
+	return port_name_status(path, status, 0);
+}
+
+/* what tells a link to a folder from the folder: a tree is removed without
+   what its links lead to (console.c) */
+int port_host_lstat(const char *path, struct stat *status)
+{
+	return port_name_status(path, status, 1);
 }
 
 int port_host_fstat(int handle, struct stat *status)
@@ -1023,7 +1077,6 @@ struct port_new_name
 };
 #define PORT_RENAME_FLAGS 0x43ul
 #define PORT_MOVEFILE_REPLACE_EXISTING 0x1
-#define PORT_MOVEFILE_COPY_ALLOWED 0x2
 
 /* a rename over an open file where the system has no POSIX rename (an
    older Windows, a memory stick's file system, Wine): the file there is
@@ -1032,14 +1085,19 @@ struct port_new_name
    the old file is put back. The names' lock is held alone meanwhile, so no
    thread of the program sees the name with no file; another program may,
    and a program that is stopped between the two steps leaves the old file
-   under its other name ("port~", the thread's id, ".old"). 0, or the
-   system's error */
+   under its other name ("port~", 8 hex digits, ".old"). The digits are the
+   thread's id and a count, so each rename has a name of its own: the last
+   one's old file keeps its name for as long as someone has it open. The
+   count comes round after 256 renames, so a name whose file is still open
+   by then is passed over for the next. 0, or the system's error */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
+	static unsigned long count;
 	unsigned short aside[PORT_HOST_WIDE_SIZE + 24];
-	unsigned long id = port_host_thread_id(), error = 0;
-	int i, folder = 0, length;
+	struct port_file_data data;
+	unsigned long number, error = 0;
+	int i, folder = 0, length, place, tries = 0, passed = 0;
 	for (i = 0; to[i]; i++)
 	{
 		aside[i] = to[i];
@@ -1049,35 +1107,50 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 	length = folder;
 	for (i = 0; before[i]; i++)
 		aside[length++] = (unsigned char)before[i];
-	for (i = 28; i >= 0; i -= 4)
-		aside[length++] = (unsigned char)digits[(id >> i) & 15];
+	place = length;
+	length += 8;
 	for (i = 0; after[i]; i++)
 		aside[length++] = (unsigned char)after[i];
 	aside[length] = 0;
-	AcquireSRWLockExclusive(&port_names_lock);
-	if (!MoveFileExW(to, aside, PORT_MOVEFILE_REPLACE_EXISTING))
+	for (;;)
+	{
+		number = port_host_thread_id() << 8 | (__atomic_add_fetch(&count, 1, __ATOMIC_RELAXED) & 0xff);
+		for (i = 0; i < 8; i++)
+			aside[place + i] = (unsigned char)digits[(number >> (28 - 4 * i)) & 15];
+		AcquireSRWLockExclusive(&port_names_lock);
+		if (MoveFileExW(to, aside, PORT_MOVEFILE_REPLACE_EXISTING))
+			break;
 		error = RtlGetLastWin32Error();
-	else if (!MoveFileExW(from, to, PORT_MOVEFILE_COPY_ALLOWED))
+		ReleaseSRWLockExclusive(&port_names_lock);
+		/* the name is taken, or (2, no file there) it is the move itself
+		   that fails */
+		if (++passed == 256 || (!GetFileAttributesExW(aside, 0, &data) && RtlGetLastWin32Error() == 2))
+			return error;
+	}
+	error = 0;
+	if (!MoveFileExW(from, to, 0))
 	{
 		error = RtlGetLastWin32Error();
-		MoveFileExW(aside, to, 0);
-		aside[0] = 0;
+		/* tried again while another program holds it: without this the
+		   file would be lost from its name */
+		while (!MoveFileExW(aside, to, 0) && port_try_again(RtlGetLastWin32Error(), &tries, PORT_NAME_TAKEN))
+			;
 	}
 	ReleaseSRWLockExclusive(&port_names_lock);
 	if (!error)
-		port_delete_once(aside, NULL);
+		port_delete(aside);
 	return error;
 }
 
 /* one try at a rename: by POSIX's rule through the file's own handle; else
-   by the system's plain call, which every file system has and which takes a
-   file to another drive (a copy and a delete); else, when a file at the new
-   name is open, by way of a name aside. 0, or the system's error */
+   by the system's plain call, which every file system has; else, when a
+   file at the new name is open, by way of a name aside. To another drive
+   it fails, as on Linux (EXDEV). 0, or the system's error */
 static unsigned long port_rename_once(const unsigned short *from, const struct port_new_name *to)
 {
-	struct port_file_data data;
+	struct port_file_data data, source;
 	unsigned long error;
-	int done;
+	int done, there;
 	void *file = CreateFileW(from, PORT_ACCESS_DELETE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING,
 		PORT_OPEN_LINK_ITSELF | PORT_OPEN_FOLDER_TOO, NULL);
 	if (file == PORT_INVALID_HANDLE)
@@ -1088,14 +1161,20 @@ static unsigned long port_rename_once(const unsigned short *from, const struct p
 	done = SetFileInformationByHandle(file, PORT_CHANGE_NAME_EX, to,
 		(unsigned long)offsetof(struct port_new_name, name) + to->bytes + sizeof(to->name[0]));
 	NtClose(file);
-	if (done || MoveFileExW(from, to->name, PORT_MOVEFILE_REPLACE_EXISTING | PORT_MOVEFILE_COPY_ALLOWED))
+	if (done)
+		return 0;
+	/* a folder does not take a file's name (ENOTDIR): it would go in by the
+	   way aside, and the file be deleted */
+	there = GetFileAttributesExW(to->name, 0, &data);
+	if (there && !(data.attributes & PORT_FILE_IS_FOLDER) && GetFileAttributesExW(from, 0, &source) &&
+		(source.attributes & PORT_FILE_IS_FOLDER))
+		return 267;
+	if (MoveFileExW(from, to->name, PORT_MOVEFILE_REPLACE_EXISTING))
 		return 0;
 	error = port_name_error();
-	if (error != 5 || !GetFileAttributesExW(to->name, 0, &data))
+	if (error != 5 || !there)
 		return error;
-	if (data.attributes & PORT_FILE_IS_FOLDER)
-		return PORT_NAME_IS_FOLDER;
-	return port_rename_aside(from, to->name);
+	return (data.attributes & PORT_FILE_IS_FOLDER) ? PORT_NAME_IS_FOLDER : port_rename_aside(from, to->name);
 }
 
 /* the second name in a function of its own: a frame with both would pass

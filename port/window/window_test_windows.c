@@ -3890,10 +3890,10 @@ static void mode_events(void)
 
 /* the moments the display reads no size: every 5 ms the desktop window's
    rectangle and the screen's metrics are read, and a line is written when
-   one of them stops giving a size, or gives its first after none (a
-   program that began in such a moment). A display that never gives one
-   (Wine's ordinary desktop without a display, the no-display mode) has no
-   moments. At most 50 lines */
+   one of them stops giving a size, gives none at the first reading (a
+   program that began in such a moment, and may end in it; Wine's ordinary
+   desktop without a display, the no-display mode, says so too), or gives
+   its first after that. At most 50 lines */
 static void *test_moments(void *unused)
 {
 	uint32_t began = system_ticks();
@@ -3904,10 +3904,10 @@ static void *test_moments(void *unused)
 		char text[100];
 		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
 			system_metric(0) > 0 && system_metric(1) > 0;
-		if ((had && reads && !now) || (!had && now && !first))
+		if ((had && reads && !now) || (!had && now && !first) || (first && !now))
 		{
 			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
-				now ? " until then" : "");
+				now ? " until then" : first ? " from the start" : "");
 			test_line("MOMENT", "display", text);
 			lines++;
 		}

@@ -125,17 +125,29 @@ static unsigned channel_setting(void)
     return 2;
 }
 
+/* No host answered in time. One that answers later must not change the
+   channels of the device that is running by then: the game has asked for
+   them and brings its frames in them, and the queue has the host opened
+   again with them before it plays (host_output.c). (The outputs' thread may
+   still be in that call while the next device is made, so what both use is
+   read and written whole.) */
+static int unanswered;
+
 unsigned sound_output_channels(void)
 {
-    return channels;
+    if (__atomic_load_n(&unanswered, __ATOMIC_RELAXED) && !__atomic_load_n(&setting, __ATOMIC_RELAXED))
+        return 2;
+    return __atomic_load_n(&channels, __ATOMIC_RELAXED);
 }
 
 void sound_output_open(void)
 {
     const char *path = getenv("HALO2_PORT_SOUND_WAV");
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
-    setting = channel_setting();
-    channels = setting ? setting : 2;
+    unsigned asked = channel_setting();
+    __atomic_store_n(&setting, asked, __ATOMIC_RELAXED);
+    __atomic_store_n(&channels, asked ? asked : 2, __ATOMIC_RELAXED);
+    __atomic_store_n(&unanswered, 0, __ATOMIC_RELAXED);
     if (path && *path) {
         int again = !strcmp(path, wave_path) && wave_channels == channels;
         wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
@@ -218,36 +230,48 @@ static void tell_choice(const char *choice)
 /* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
    table that opens, else silence. When the channel setting asks, each
    output tried asks its host first and opens with what it answers; with
-   no output open the device has the pair. */
+   no output open the device has the pair. Made on the outputs' thread. */
+static const struct output_entry *tried; /* the last output tried: the one that opened, if any did */
+static const struct sound_sink *opened;
+
+static void open_wanted(const char *wanted)
+{
+    int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&setting, __ATOMIC_RELAXED);
+    tried = NULL;
+    opened = NULL;
+    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]) && !opened; ++i) {
+        if (!automatic && strcmp(wanted, outputs[i].name))
+            continue;
+        tried = &outputs[i];
+        if (!tried->open)
+            continue;
+        if (ask)
+            __atomic_store_n(&channels, host_channels(tried), __ATOMIC_RELAXED);
+        opened = tried->open();
+        if (!opened && ask)
+            __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
+    }
+}
+
 const struct sound_sink *sound_host_open(const char *name)
 {
-    int automatic = !strcmp(name, "auto");
-    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
-        if (!automatic && strcmp(name, outputs[i].name))
-            continue;
-        const struct sound_sink *opened = NULL;
-        if (outputs[i].open) {
-            if (!setting)
-                channels = host_channels(&outputs[i]);
-            opened = outputs[i].open();
-        }
-        if (opened && automatic)
-            tell_choice(outputs[i].name);
-        if (opened && !setting)
-            tell_speakers(outputs[i].name);
-        if (!opened && !setting)
-            channels = 2;
-        if (opened || !automatic) {
-            if (!opened)
-                fputs(outputs[i].unavailable, stderr);
-            return opened;
-        }
+    const struct sound_sink *later;
+    if (!sound_host_call(open_wanted, name, setting ? setting : 2, &later)) {
+        __atomic_store_n(&unanswered, 1, __ATOMIC_RELAXED);
+        fputs(later ? "sound: no answer from the sound host yet, silence until it opens\n"
+                    : "sound: no answer from the sound host, using silence\n", stderr);
+        return later;
     }
+    int automatic = !strcmp(name, "auto");
     if (automatic)
-        tell_choice("silence");
-    else
+        tell_choice(opened ? tried->name : "silence");
+    else if (!tried)
         fprintf(stderr, "sound: no output named %s, using silence\n", name);
-    return NULL;
+    else if (!opened)
+        fputs(tried->unavailable, stderr);
+    if (opened && !setting)
+        tell_speakers(tried->name);
+    return opened;
 }
 
 int sound_output_active(void)

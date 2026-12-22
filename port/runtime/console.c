@@ -36,11 +36,14 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -303,31 +306,96 @@ static size_t port_wide_length(const WCHAR *text)
 }
 
 /* one save made or deleted at a time: two threads that make a save of one
-   name at once would each find none and make one */
-static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
+   name at once would each find none and make one. The same goes for two
+   copies of the game on one drive folder, so the folder is locked against
+   other programs too for as long as one call takes: on Linux the folder
+   itself, on Windows by a file in it that goes with the lock
+   (host_windows.c). The system lets the lock of a program that ended go. A
+   lock that another program keeps longer than a save call takes (it was
+   stopped in the middle) is waited for this long, and then the call goes on
+   without it, as it does on a drive that cannot be locked */
+#define PORT_SAVE_PATIENCE_MS 2000
 
-/* whether a host call failed because the process has no room for another
-   open file, which says nothing of the file */
-static int port_no_room(int e)
+static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
+static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
+
+#ifndef _WIN32
+/* a folder for this program alone: 1 with its lock, 0 when another program
+   has it now, -1 when it cannot be locked */
+static int port_host_folder_lock(const char *folder, intptr_t *lock)
 {
-	return e == EMFILE || e == ENFILE || e == ENOMEM;
+	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
+	if (file < 0)
+		return -1;
+	if (flock(file, LOCK_EX | LOCK_NB) == 0)
+	{
+		*lock = file;
+		return 1;
+	}
+	held = errno == EWOULDBLOCK || errno == EINTR;
+	close(file);
+	return held ? 0 : -1;
 }
 
-/* the display name stored in a save's folder; 0 when it has none, -1 (errno
-   set) when there is no room to open it */
+static void port_host_folder_unlock(intptr_t lock)
+{
+	close((int)lock);
+}
+#endif
+
+static int port_save_root(const char *root, char *host_root, size_t size);
+
+/* around each save call of a root; one whose folder is not there needs no
+   lock (the call itself says so) */
+static void port_save_begin(const char *root)
+{
+	char host_root[PORT_PATH_SIZE];
+	const struct timespec pause = {0, 1000000};
+	struct timespec start, now;
+	pthread_mutex_lock(&port_save_lock);
+	port_save_folder = -1;
+	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
+		return;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	while (port_host_folder_lock(host_root, &port_save_folder) == 0)
+	{
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= PORT_SAVE_PATIENCE_MS)
+			return;
+		nanosleep(&pause, NULL);
+	}
+}
+
+static void port_save_end(void)
+{
+	if (port_save_folder != -1)
+		port_host_folder_unlock(port_save_folder);
+	pthread_mutex_unlock(&port_save_lock);
+}
+
+/* the display name stored in a save's folder: 1; 0 when it has none, as a
+   save that was being made when the program ended; -1 (errno set) when it
+   could not be read just now (another program holds it, the disk failed, or
+   there is no room for another open file) */
 static int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];
-	FILE *file;
-	size_t n;
+	int file, e;
+	ssize_t got;
 	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-	file = fopen(path, "rb");
-	if (!file)
-		return port_no_room(errno) ? -1 : 0;
-	n = fread(name, sizeof(WCHAR), count - 1, file);
-	fclose(file);
-	name[n] = 0;
-	return 1;
+	file = open(path, O_RDONLY | O_CLOEXEC);
+	if (file < 0)
+		return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
+	got = read(file, name, (count - 1) * sizeof(WCHAR));
+	e = errno;
+	close(file);
+	name[got > 0 ? (size_t)got / sizeof(WCHAR) : 0] = 0;
+	if (got < 0 && e != EISDIR)
+	{
+		errno = e;
+		return -1;
+	}
+	return *name != 0;
 }
 
 static int port_same_name(const WCHAR *a, const WCHAR *b)
@@ -359,43 +427,51 @@ static int port_save_root(const char *root, char *host_root, size_t size)
 	return 0;
 }
 
+/* whether a folder has a name the runtime gives a save's: 8 hex digits */
+static int port_save_folder_named(const char *name)
+{
+	int i;
+	for (i = 0; (name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F'); i++)
+		;
+	return i == 8 && !name[i];
+}
+
 /* the folder name of the save with that display name; 0 when none, -1
-   (errno set) when the root or a save in it could not be read for want of
-   room: "none" would then let a second save of the name be made. Should
-   two folders hold the same name (the runtime never makes two, but a
-   user's copy might), the first in the save search's order (by folder
-   name) is the one, whatever the host's order. */
+   (errno set) when it may be one that could not be read: "none" would then
+   let a second save of the name be made. Should two folders hold the same
+   name (the runtime never makes two, but a user's copy might), the first in
+   the save search's order (by folder name) is the one, whatever the host's
+   order. */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
 {
 	DIR *directory = opendir(host_root);
 	struct dirent *entry;
-	int found = 0, named;
+	int found = 0, unread = 0;
 	if (!directory)
-		return port_no_room(errno) ? -1 : 0;
+		return -1;
 	while ((entry = readdir(directory)) != NULL)
 	{
 		char folder[PORT_PATH_SIZE + 256];
 		WCHAR stored[PORT_SAVE_NAME_LENGTH];
+		int named;
 		if (entry->d_name[0] == '.' || strlen(entry->d_name) >= size ||
 			(found && strcmp(entry->d_name, folder_name) >= 0))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
 		named = port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH);
-		if (named < 0)
-		{
-			int e = errno;
-			closedir(directory);
-			errno = e;
-			return -1;
-		}
-		if (named && port_same_name(stored, name))
+		if (named > 0 && port_same_name(stored, name))
 		{
 			strcpy(folder_name, entry->d_name);
 			found = 1;
 		}
+		else if (named < 0 && port_save_folder_named(entry->d_name))
+			unread = errno;
 	}
 	closedir(directory);
-	return found;
+	if (found || !unread)
+		return found;
+	errno = unread;
+	return -1;
 }
 
 /* the console directory of a save: the root, the folder and a backslash */
@@ -438,9 +514,9 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 	if (!exists)
 	{
 		unsigned int number;
-		FILE *file;
 		char name_path[PORT_PATH_SIZE + 96];
-		int written, e;
+		ssize_t bytes = (ssize_t)(port_wide_length(name) * sizeof(WCHAR));
+		int file, written, e;
 		/* what can be refused is refused before anything is made */
 		if (path && port_save_directory(root, "00000000", path, path_size) != 0)
 			return PORT_ERROR_INVALID_PARAMETER;
@@ -455,14 +531,27 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 				return port_error_from_errno(errno, 1);
 		}
 		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-		file = fopen(name_path, "wb");
-		written = file && fwrite(name, sizeof(WCHAR), port_wide_length(name), file) == port_wide_length(name);
+		file = open(name_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+		written = file >= 0 && write(file, name, (size_t)bytes) == bytes;
 		e = errno;
-		/* a full disk may show only as the stream is closed */
-		if (file && fclose(file) != 0 && written)
+		if (file >= 0)
 		{
-			written = 0;
-			e = errno;
+			/* on the disk now, as the game has its own files: else a power
+			   cut could leave the save's data without its name. A full disk
+			   may show only here, and then not again at the close. EINVAL is
+			   a file system that has no such call; EBADF is all that the
+			   Windows C library says of any failure of it */
+			if (written && fsync(file) != 0 && errno != EINVAL && errno != EBADF)
+			{
+				written = 0;
+				e = errno;
+			}
+			/* or only as the file is closed */
+			if (close(file) != 0 && written)
+			{
+				written = 0;
+				e = errno;
+			}
 		}
 		if (!written)
 		{
@@ -483,9 +572,9 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
-	pthread_mutex_lock(&port_save_lock);
+	port_save_begin(root);
 	result = port_save_create(root, name, creation_disposition, path, path_size);
-	pthread_mutex_unlock(&port_save_lock);
+	port_save_end();
 	return result;
 }
 
@@ -519,19 +608,27 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	char host_root[PORT_PATH_SIZE];
 	char folder_name[64];
 	char folder[PORT_PATH_SIZE + 64];
+	char name_path[PORT_PATH_SIZE + 96];
 	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
-	pthread_mutex_lock(&port_save_lock);
+	port_save_begin(root);
 	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
 	if (found > 0)
 	{
+		/* the name first: without it the rest is no save, so a delete that
+		   ends half way has still freed the name; and while another program
+		   holds it, the save stays whole */
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
-		port_remove_tree(folder);
+		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+		if (unlink(name_path) == 0 || errno == ENOENT)
+			port_remove_tree(folder);
+		else
+			port_set_error(port_error_from_errno(errno, 1));
 	}
 	else
 		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
-	pthread_mutex_unlock(&port_save_lock);
+	port_save_end();
 }
 
 /* a saved-game search: the root's folders that hold a display name, each
@@ -637,7 +734,9 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	}
 	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
+	port_save_begin(root);
 	listed = port_save_list(search, root, pattern);
+	port_save_end();
 	if (listed <= 0)
 	{
 		port_save_search_close(search);

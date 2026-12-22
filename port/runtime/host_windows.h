@@ -98,10 +98,8 @@ int __cdecl atexit(void(__cdecl *routine)(void));
    it over the last one), open or not; the C library's refuses then */
 int port_host_rename(const char *from, const char *to);
 #define rename(from, to) port_host_rename(from, to)
-/* remove takes a file's name as every call here does (host_windows.c,
-   "names") */
-int port_host_remove(const char *path);
-#define remove(path) port_host_remove(path)
+/* remove is unlink (below): the port's host code removes no folder so */
+#define remove(path) port_host_unlink(path)
 /* strtok_r: the C library has no reentrant form under this name */
 char *port_host_strtok_r(char *text, const char *separators, char **next);
 #define strtok_r port_host_strtok_r
@@ -228,6 +226,12 @@ int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
 int port_host_ftruncate(int handle, long long size);
+/* a folder for this program alone, among programs that ask the same, until
+   it is let go: 1 with its lock, 0 when another has it now, -1 when it
+   cannot be locked. For as long as the lock is held the folder has one more
+   file, port~saves.lock, which goes with it, however the program ends */
+int port_host_folder_lock(const char *folder, intptr_t *lock);
+void port_host_folder_unlock(intptr_t lock);
 int port_host_unlink(const char *path);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
@@ -275,13 +279,15 @@ struct stat
 #define S_IFMT 0xF000
 #define S_IFDIR 0x4000
 #define S_IFREG 0x8000
+#define S_IFLNK 0xA000 /* a link's own entry (lstat) */
 #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
 /* the same form as port/library/startup.c's own Windows line */
 #define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
 int port_host_stat(const char *path, struct stat *status);
 int port_host_fstat(int handle, struct stat *status);
 #define stat(path, status) port_host_stat(path, status)
-#define lstat(path, status) port_host_stat(path, status)
+int port_host_lstat(const char *path, struct stat *status);
+#define lstat(path, status) port_host_lstat(path, status)
 #define fstat port_host_fstat
 
 /* free space (statvfs's fields the runtime reads, in bytes: f_frsize 1) */
