@@ -4290,6 +4290,16 @@ real g_47ff30 = 2.5f;
 // 672. Both cleared positions copied from the zero point 730 (3250 B). Both slip magnitudes through fabs 746 (3207
 // B). The turn-rate product grouped 673. The bank clamp through MIN and MAX 672. The facing's k named 693 (3259 B).
 // Forward push with the mass first 672.
+// M3 lane F r664. Both spill dt at +10. Retail spills acceleration at +34, ours at +20.
+// The extra word in our 0x100 frame is the mass at +70 across the transform calls. Retail reuses +14 for
+// angular velocity, weights and force. Three scaled contributions through vector3f_add 719, passing the
+// scale results to both adds 690, accumulating from forward with two returned scales 704, returned forward
+// scale with vector3f_add_scaled 719. Both 690 and 704 get 0xfc and 756 instructions with acceleration
+// at +14 and mass still spilled. Returned drag vectors 682, target axis then scaled_difference3f 683.
+// Final scales as call arguments with saved mass 674, with the field 712 (five reads). Forward planar dot
+// plus k 721, sharing planar copies with slip 732, separate slip copies 732, full dots on both other axes
+// 720. Axis copies via copy_vector 853, bank via vehicle_turn_toward 672. Mass-weighted errors scaled
+// together 706, scaling only by the state gain 710. Both recover rates in EDX and state in EBX.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
