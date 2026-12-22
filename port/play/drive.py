@@ -2,8 +2,11 @@
 # by pushes of the move stick, appended to a run's followed gamepad script
 # (port/runtime's HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW), from what each of
 # port/link.py's samples reads of the running game (its --watch places and
-# its script threads). run.py --drive puts it beside a run through
-# drive_link.py; test.py walks it through a made-up world with no game.
+# its script threads). run.py --drive names this file to link.py's
+# --sample-module, which loads it once and calls its sample(view) after each
+# sample; the driver itself (class Driver) is loaded again whenever this
+# file changes, keeping what it knows, so a driver put right reaches a run
+# that is going. test.py walks it through a made-up world with no game.
 #
 # It knows two levels by their trigger volume counts (port/play/README.md,
 # rounds 393 to 402): the second campaign level (7 volumes), where it may
@@ -18,9 +21,12 @@
 # of the game's data.
 
 import heapq
+import importlib.util
 import math
+import os
 import re
 import struct
+import traceback
 
 # The reads, as port/link.py --watch places (link.py's own form: NAME=
 # names a value later places use, ->OFF follows a pointer, :floatN and :N
@@ -30,7 +36,7 @@ DEVICE = "g_4e0300->0x44->8+[d467&0xffff]*12->"    # the next level's device 467
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
 VOLUMES = "g_4e0350->0x108"                         # the scenario's trigger volume count
 DEVICE_VALUE = DEVICE + "0x140:float2"
-VOLUME_COUNT_WATCHED = 48
+VOLUME_COUNT_WATCHED = 52
 BOX_FIELDS = (0xc, 0x18, 0x24, 0x30)                # forward, up, corner, extent (0x44 bytes a volume)
 # script globals (the pool's 8-byte entries from 0x20ec: 0x20ec + 8 N), by number
 GLOBALS = {21: 0x2194, 24: 0x21ac, 19: 0x2184, 37: 0x2214, 33: 0x21f4, 35: 0x2204, 36: 0x220c}
@@ -71,6 +77,16 @@ def box_spec(n, field):
     return "g_4e0350->0x10c->0x%x:float3" % (0x44 * n + field)
 
 
+# the volumes that kill (function_1ec500 in src/unknown_1eb8a0.cpp, include/kill_volumes.h): a trigger volume
+# with a number at +0x40 other than -1 kills a unit inside it while that number's bit is clear (all are clear
+# as a level starts; the level's scripts set and clear them); the game tests one of them a tick, in turn
+KILL_BITS = ("g_51e9c8->0x0", "g_51e9c8->0x4")
+
+
+def kill_spec(n):
+    return "g_4e0350->0x10c->0x%x:2" % (0x44 * n + 0x40)
+
+
 def global_spec(n):
     return "g_4f9380->0x44->0x%x:2" % GLOBALS[n]
 
@@ -82,6 +98,7 @@ def switch_spec(i):
 WATCHES = (["unit=g_4e8c24->0x44->0x2c", PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
             "d467=g_4de2d0->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3", "g_4e0328->0x44->0x718", "g_54e880"]
            + [box_spec(n, f) for n in range(VOLUME_COUNT_WATCHED) for f in BOX_FIELDS]
+           + [kill_spec(n) for n in range(VOLUME_COUNT_WATCHED)] + list(KILL_BITS)
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + ["g_4e0350->0x1e0", SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY]
@@ -119,21 +136,30 @@ DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15:
 HINTS = {
     12: [(12.9, 9.0), (15.8, 9.0), (15.8, 9.85), (19.2, 9.85)],
     13: [(22.4, 4.6), (23.35, 1.5), (23.2, 0.05), (23.86, 0.15), (24.97, 2.33), (26.2, 0.7), (27.25, 0.2)],
-    # (the last four places are on the stair, which climbs south along x 18.3 from the floor 4.0 below the
+    # (the last four places are on the stair, which climbs south along x 18.5 from the floor 4.0 below the
     # start and turns back north to the landing 2.0 below it: their heights, since round 404, send a unit
     # that walked them on the floor beside the stair back to the way's nearest floor place; round 404's
     # runs c, d and e walked the whole way at the floor's height and then searched under the box. The
     # place at (17.35, -0.82) is the west side of the stair's half-way landing: from the landing's east
-    # side, 18.6 or more, a straight push at the next place went back down the first flight)
+    # side, 18.6 or more, a straight push at the next place went back down the first flight. The first
+    # flight's west edge is at x 18.0: with these places at x 18.3 round 405's run b came to 18.05 and
+    # fell off it twice)
     7: [(26.9, -2.6), (24.0, -2.9), (21.5, -3.4), (19.9, -2.9), (18.4, -2.6), (18.4, 0.1), (17.3, 0.5),
-        (17.3, 2.2), (18.3, 3.4), (18.3, 1.4, -3.57), (18.3, -0.85, -3.0), (17.35, -0.82, -3.0),
+        (17.3, 2.2), (18.5, 3.4), (18.5, 1.4, -3.57), (18.5, -0.85, -3.0), (17.35, -0.82, -3.0),
         (17.2, 0.9, -2.4), (17.0, 2.1, -2.0)],
     # from volume 8 down to the low room (lane 6's round 342 way 0, which runs into volume 9's box from
-    # (16.9, -4.36): a straight walk at volume 9's middle meets a wall)
-    9: [(9.20, 0.04), (11.62, -1.28), (12.60, -1.85), (14.30, -2.70), (16.90, -4.36), (17.40, -6.20)],
+    # (16.9, -4.36): a straight walk at volume 9's middle meets a wall. Its place at (14.30, -2.70) stood at
+    # a corner: runs that came to (14.33, -2.70) pushed at it for 300 to 500 ticks in rounds 403 to 405, those
+    # 0.05 to 0.2 farther south walked by; the two places since are on their line. The walk up there is 2.5
+    # below the start, the room beside it 3.8: run n fell off, so the places above it have their height)
+    9: [(9.20, 0.04), (11.62, -1.28, -2.54), (12.60, -1.85, -2.54), (13.90, -2.72, -2.54),
+        (14.80, -3.20, -2.50), (16.90, -4.36), (17.40, -6.20)],
     # from the low room's north end (where a straight walk from volume 8 stops, (17.38, -6.20)) south along
-    # its floor into volume 10 (round 402's run m and lane 6's round 342 way 0)
-    10: [(17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50), (16.80, -12.06), (16.40, -13.30)],
+    # its floor into volume 10 (round 402's run m and lane 6's round 342 way 0). It begins at the ramp's foot
+    # since round 405: a wall at y -5.58 stops a straight walk south from there at x 16.0 to 16.8, where
+    # rounds 404's and 405's runs stood 200 to 700 ticks; the gap is at x 17.2)
+    10: [(16.90, -4.36), (17.40, -6.20), (17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50),
+         (16.80, -12.06), (16.40, -13.30)],
     # from volume 10 round the south end and east into the room that holds volume 0 (round 402's run m's
     # search), then east along its south side and north along x 25 into the box (round 403's run d, the
     # first in: north of (23.1, -16.2) a push moves nothing)
@@ -157,6 +183,12 @@ HINTS = {
     16: [(38.4, -17.0), (38.0, -20.8), (35.2, -21.1), (34.5, -22.0), (34.3, -23.4), (33.2, -23.67),
          (31.7, -24.0), (30.0, -23.6), (28.4, -23.55), (28.5, -25.4), (29.3, -25.6), (29.2, -28.4),
          (30.6, -28.3), (32.1, -28.5), (33.6, -28.5), (34.6, -28.4)],
+    # from volume 16 east round a wall (a straight walk ends at (36.09, -29.41)) and south into volume 46's
+    # room, where script 344's waves come: the line four of round 404's searches found, each in 1,000 to
+    # 2,000 ticks (since round 405)
+    46: [(33.6, -28.5), (34.6, -28.4), (35.45, -27.75), (37.25, -27.4), (38.1, -28.35), (38.9, -29.0),
+         (39.85, -29.3), (40.3, -30.75), (40.8, -32.0), (41.15, -33.5), (41.25, -35.0), (41.65, -36.4),
+         (43.0, -37.6), (43.85, -37.8), (44.15, -39.55), (44.5, -39.9), (44.8, -41.15), (45.05, -42.45)],
     # from volume 46's room west, down to a floor 6.5 below the start, through device 416, the door at
     # (32.62, -39.02) that script 344 unlocks after its last wave and spoken lines, and west along y -39 into
     # volume 2 (round 403's run e's search, the first in: the structure's index 2 to 0). The ramp down
@@ -168,7 +200,43 @@ HINTS = {
         (43.9, -39.5), (43.8, -37.7), (38.52, -37.73, -4.3), (33.06, -38.65, -6.3), (32.45, -38.88, -6.5),
         (30.51, -38.96, -6.5), (29.13, -39.27, -6.5), (27.81, -39.56, -6.5), (26.36, -39.88, -6.5),
         (24.97, -40.19, -6.5)],
+    # from volume 2's switch west along y -41.9, the line the first enemy placed there comes along (round
+    # 404's run f's reads of it), into volume 43's east side
+    43: [(22.9, -41.8, -6.5), (21.3, -41.9, -6.5)],
+    # on west up the landing's east edge (that enemy is placed on it, at (20.0, -41.9), 6.2 below the start,
+    # and stood at 6.0 at x 19.6; the second goes up the same edge at y -47.6, to 5.5 at x 19.8)
+    42: [(20.7, -41.9, -6.5), (19.6, -42.0, -6.0), (18.3, -42.6, -5.5)],
+    # along the landing's east side (a wall under volume 17's floor: round 405's run g pushed at it, at (18.45,
+    # -43.35), for 400 ticks) to its south end, round the foot of the stair there and up it to the west (run g
+    # walked it to its top, at (15.61, -49.56), and then off the floor's edge on the straight line to the volume);
+    # from there by the places the other units stood at on that floor, 4.0 below the start, not walked yet
+    17: [(18.3, -42.6), (18.35, -43.6), (18.4, -44.6), (18.6, -45.9), (18.6, -47.3), (19.6, -48.0), (19.3, -48.8),
+         (17.2, -49.3, -4.5), (15.6, -49.5, -4.0), (15.5, -47.9, -4.0), (16.9, -47.6, -4.0), (18.0, -47.4, -4.0),
+         (18.9, -46.2, -4.0), (19.8, -45.3, -4.0)],
 }
+# Other ways onto a known way: for a goal, (places, the index of the known way's place they lead to). The
+# walk takes up whichever line has the place nearest the unit. Volume 2's (round 405): from the save script
+# 344 makes north of the room, where round 404's runs b and c were put back nine times: from (42.4, -28.4)
+# the straight line at the way's place (43.8, -37.7) meets a wall at (41.4, -28.9), one step west passes it
+# and the room's own south end, where the last wave often ends (round 405's run a, at (42.7, -45.9)): north by
+# the line two of round 404's runs left it on
+LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.6, -35.8)], 7),
+             ([(45.4, -47.2), (43.4, -44.7), (43.3, -42.3)], 4)]}
+# two boxes' middles in the start's frame, far apart: a run that begins from a kept save (the resume option)
+# never sees the play's start, and takes the frame from where these two are read
+FRAME_BY = ((12, (24.060, 4.309, -2.100)), (4, (20.704, -80.274, -3.525)))
+# how near an enemy begins a fight with no hit, for the goals where one is placed in sight (fight_near for
+# the others): past volume 2's switch the first is placed 4.6 from the unit, and comes on slowly
+# (45 and 46 are waits for a script's waves of enemies to be beaten: in round 404 the three runs that fought
+# were through the first in 525 to 908 seconds, the three that did not in 744 to 2,170)
+WAVES = (45, 46)
+NEAR = {43: 5.5, 42: 5.5, 17: 5.5, 45: 6.0, 46: 6.0}
+# goals gone to past enemies that stand more than the first number above the unit: they are not fought on the
+# way, and the unit turns back under the second number's shield (not shield_low). The two that script 346 places
+# at volume 43 stand 2.4 above the landing's edge, over volume 42: runs e and f of round 405 shot it out with
+# them from below and lost a full shield in 20 to 280 ticks, four times, 2.3 (about 60 ticks) short of the
+# volume. From inside it, 1.5 below them, their frames show the bursts going into the wall under that floor
+DASH = {42: (1.5, 0.12), 17: (1.0, 0.45)}
 # The second level's way from the console to the lift (trigger volume 0), as places of its start frame:
 # round 401's run t, which rode the lift: back off the console, left round its end, forward to the wall right
 # of the doorway, left along it and through the doorway into volume 0.
@@ -178,6 +246,14 @@ HINTS2 = {0: [(0.32, -5.29), (0.26, -4.92), (0.63, -4.76), (0.68, -4.55), (0.90,
           # from the lift's top back onto the level above into volume 3 (x 0 to 1.74, y -1.03 to -4.48), along
           # the line the second character takes (y -2.6 to -2.9, round 398)
           3: [(4.4, -2.75), (2.5, -2.75), (0.9, -2.75)]}
+# the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); and from
+# the main menu to the campaign's saved game (its first entry when there is one, src/unknown_2b116a.cpp)
+QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2 tap dpad-down",
+              "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
+AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
+SAVE_GOALS = "2"            # run.py --keep-saves asks for save_at at these goals (not 17: the game writes no state
+                            # between volume 2's room and there, and two of round 405's runs went back 1,643 and
+                            # 2,505 ticks by it)
 DEFAULTS = {
     "cell": 1.0,            # the search's cell
     "reach": 40,            # cells each way from the search's first
@@ -193,7 +269,9 @@ DEFAULTS = {
     "level2": 1,            # step into the second level's device box at the script's hand-over
     "ways": "",             # a way file in port/winplay's form (its ways/level-way.txt): its ways replace HINTS
     "hold2_max": 1500,      # ticks after goal 46 the walk at volume 2 waits at most for script 344's last lines
-    "hold17_max": 400,      # ticks after goal 42 the walk at volume 17 waits at most for devices 445 and 446
+    "hold17_max": 120,      # ticks after goal 42 the walk at volume 17 waits at most for devices 445 and 446
+                            # (unlocked about 60 ticks in; in round 405's runs one or the other began to open 75
+                            # to 370 ticks in, and the way up to the volume goes through no door)
     "restore_full": 600,    # ticks a restored state stands at most until its shield is full
     "restore_stand": 300,   # ticks it stands more for each earlier set back to the same save (at most five)
     "fight": 1,             # turn the view at the nearest enemy actor and hold the trigger (where actors are read)
@@ -201,8 +279,28 @@ DEFAULTS = {
                             # team 2 with the player's team 1: its script function 309)
     "fight_range": 9.0,     # an enemy this near is fought once the shield has been hit,
     "fight_near": 4.0,      # an enemy this near begins a fight with no hit (2.5 until run f's end inside volume 2)
+    "fight_close": 3.0,     # and one this near even in the rest after a fight
     "fight_max": 450,       # ticks a fight lasts at most; then fight_rest ticks of the walk before the next
+    "fight_well": 150,      # and this many with the shield at 0.8 or more and no enemy within step_away: a
+                            # fight that does no harm is not worth its time (0: no such end)
     "fight_rest": 200,
+    "turn_most": 30,        # ticks a look push for a wide turn lasts at most (each sample may end it early)
+    "step_away": 2.2,       # in a fight, a step back from an enemy nearer than this (0: none)
+    "melee": 1.3,           # and a blow at one this near in front (0: none)
+    "throws": 3,            # grenades thrown in one fight at two enemies or more together (0: none)
+    "charge": 4,            # full bursts at one target after which the unit goes up to it for a blow (0: never)
+    "swap_bursts": 12,      # full bursts (15 ticks each) at one target before the other weapon (0: never)
+    "face": 46,             # from this goal on the view is turned the way the walk goes (-1: never)
+    "face_off": 50.0,       # when it is this many degrees or more off it
+    "resume": -1,           # a run that begins from a kept save: the goal the save stands before (-1: none)
+    "save_at": "",          # once each of these goals' ways is open: pause, quit (which writes the state to the
+                            # profile) and go on from the save, once a goal ("": never)
+    "save_by": 0.0,         # and at this many seconds of the run wherever it is (0: never)
+    "jump": 43,             # from this goal on a search's blocked step is made again with a jump (0: never)
+    "rest_down": -60.0,     # in a long stand the view goes down to this pitch: the floor alone draws in a
+                            # fraction of the time (0: left as it is)
+    "quiet": 9.0,           # and so it does on the walk, before the face goal, with no enemy read this near
+                            # and no hit for 300 ticks (0: never)
     "pace_low": 2.5,        # under this many ticks a second over 20 seconds the view is turned away
 }
 
@@ -243,7 +341,7 @@ def parse_opts(words):
         if not eq or name not in DEFAULTS:
             raise ValueError("not a driver option: %r (options: %s)" % (w, ", ".join(sorted(DEFAULTS))))
         old = DEFAULTS[name]
-        if name == "friends":
+        if name in ("friends", "save_at"):
             opts[name] = ",".join(str(int(x)) for x in value.split(",") if x.strip())
         elif isinstance(old, str):
             opts[name] = value
@@ -309,6 +407,22 @@ def dxy(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+def start_frame(reads):
+    """The start's frame (its place in the world, its facing) from the two boxes of FRAME_BY, or None while
+    they are unread."""
+    got = []
+    for n, mid in FRAME_BY:
+        b = box(reads, n)
+        if b is None:
+            return None
+        got.append((centre(b), mid))
+    (w1, m1), (w2, m2) = got
+    fa = math.atan2(w2[1] - w1[1], w2[0] - w1[0]) - math.atan2(m2[1] - m1[1], m2[0] - m1[0])
+    ca, sa = math.cos(fa), math.sin(fa)
+    return (w1[0] - m1[0] * ca + m1[1] * sa, w1[1] - m1[0] * sa - m1[1] * ca, w1[2] - m1[2]), \
+        math.atan2(sa, ca)
+
+
 def step_ticks(text):
     """The script lines' ticks after the last line timed in seconds from the input's start (an absolute
     time with no unit), as (that line's seconds, ticks after it, whether every later line is in ticks)."""
@@ -350,7 +464,9 @@ class Driver:
     def __init__(self, send, script, log, held=None, opts=None):
         self.send_lines, self.script, self.write = send, script, log
         self.held = list(held or [])
-        self.made_line = None     # the followed script's last line the runtime has made (drive_link.py)
+        self.made_line = None     # the followed script's last line the runtime has made (Beside)
+        self.folder = None        # the run's folder (Beside), where a file named save-now asks for a save
+        self.sampler = None       # link.py's sampler (Beside), whose interval sample_rate sets
         self.o = dict(DEFAULTS)
         self.o.update(opts or {})
         self.s = {}
@@ -388,8 +504,9 @@ class Driver:
     def where(self, p):
         return "(%+.2f %+.2f z%+.2f)" % self.frame(p) if "origin" in self.s else "(world %.2f %.2f %.2f)" % p
 
-    def push(self, pos, fw, target, ticks, tick, why):
-        """One push of the move stick from pos toward target (world), ticks long."""
+    def push(self, pos, fw, target, ticks, tick, why, jump=False):
+        """One push of the move stick from pos toward target (world), ticks long; with jump, the jump button
+        three ticks into it."""
         dx, dy = target[0] - pos[0], target[1] - pos[1]
         n = math.hypot(dx, dy)
         if n < 1e-6:
@@ -399,7 +516,10 @@ class Driver:
         fx, fy = fw[0] / fn, fw[1] / fn
         sy = dx * fx + dy * fy                 # forward part
         sx = -(dx * -fy + dy * fx)             # right part (left is the forward turned a quarter)
-        self.send(["+0 stick left %.3f %.3f" % (sx, sy), "+%dt stick left 0 0" % ticks])
+        ticks = max(ticks, 12) if jump else ticks
+        self.send(["+0 stick left %.3f %.3f" % (sx, sy)] + (
+            ["+3t press a-button 4t", "+%dt stick left 0 0" % (ticks - 3)] if jump else
+            ["+%dt stick left 0 0" % ticks]))
         self.s["pending"] = {"t0": tick, "n": ticks, "from": pos, "target": target, "why": why}
         return True
 
@@ -428,6 +548,15 @@ class Driver:
                     for iy in range(-r, r + 1):
                         if dxy(self.cell_mid(search, (ix, iy)), w) <= rad:
                             search["avoid"].add((ix, iy))
+        for n, b in self.s.get("kill") or ():
+            # (a box that kills, and 0.4 round it, on the search's own floor)
+            c, r = self.cell_of(search, centre(b)), int((b[4][0] + b[4][1]) / self.o["cell"]) + 2
+            for ix in range(c[0] - r, c[0] + r + 1):
+                for iy in range(c[1] - r, c[1] + r + 1):
+                    m = self.cell_mid(search, (ix, iy))
+                    loc = local((m[0], m[1], pos[2]), b)
+                    if all(-0.4 <= loc[k] <= b[4][k] + 0.4 for k in range(3)):
+                        search["avoid"].add((ix, iy))
         return search
 
     def goal_cells(self, search, b, z):
@@ -548,6 +677,13 @@ class Driver:
         elif now == fromc and moved >= max(0.1, 0.3 * want) and search["tries"].get(key, 0) < 3:
             search["tries"][key] = search["tries"].get(key, 0) + 1
             verdict = "short (try %d)" % search["tries"][key]
+        elif self.o["jump"] and now == fromc and nfl == fl and not pend.get("jump") and \
+                self.past(self.o["jump"]) and key not in search.setdefault("jumped", set()):
+            # (past the goal the jump option names, a step that does not arrive is made once more with a jump
+            # before its edge is shut: a rail, a crate or a ledge)
+            search["jumped"].add(key)
+            search["jump_next"] = (fromc, tgt, fl)
+            verdict = "blocked: again with a jump"
         else:
             search["shut"].setdefault(fl, set()).add(frozenset((fromc, tgt)))
             search["fails"][(tgt, fl)] = search["fails"].get((tgt, fl), 0) + 1
@@ -557,6 +693,10 @@ class Driver:
         self.log("t%d step %d from cell %d,%d to %d,%d floor %d %s: now %s cell %d,%d floor %d" % (
             tick, search["steps"], fromc[0], fromc[1], tgt[0], tgt[1], fl, verdict, self.where(pos), now[0],
             now[1], nfl))
+
+    def past(self, goal):
+        """Whether the walk's goal now is the one named or one after it."""
+        return goal in GOALS and self.s.get("goal", -1) >= GOALS.index(goal)
 
     def approach(self, goal, b, pos, fw, tick, seconds, hints=None):
         """One sample's work toward standing inside the box b (trigger volume goal): True when the unit is
@@ -591,6 +731,13 @@ class Driver:
             if self.push(pos, fw, (pos[0] + cx * 1.3, pos[1] + cy * 1.3), int(1.3 / SPEED) + 2, tick, "climb"):
                 return False
         wps = (hints if hints is not None else self.hints).get(goal)
+        if wps and hints is None and wps is HINTS.get(goal) and goal in LEADS:
+            # the way itself, or another way onto it: the line with the place nearest the unit
+            lines = [wps] + [list(lead) + list(wps[j:]) for lead, j in LEADS[goal]]
+            if "hint_i" not in s or s.get("hint_line", 0) >= len(lines):
+                far = [dxy(pos, self.unframe(l[self.nearest_point(l, pos)])) for l in lines]
+                s["hint_line"] = far.index(min(far))
+            wps = lines[s["hint_line"]]
         if wps and self.o["hints"] and not s.get("hint_off") and "search" not in s:
             if "hint_i" not in s:
                 s["hint_i"] = self.nearest_point(wps, pos)
@@ -658,19 +805,25 @@ class Driver:
             else:
                 w = self.unframe(wps[s["hint_i"]])
                 d = dxy(pos, w)
+                if self.face(w, pos, fw, tick):
+                    return False
                 self.log("t%d known way to volume %s: point %d of %d, %.2f away, from %s" % (
                     tick, goal, s["hint_i"] + 1, len(wps), d, self.where(pos)))
                 # (toward a place with a height, a stair or a walk over a floor, pushes of 14 ticks at most,
                 # each aimed again: round 404's runs c and e drifted 0.4 to the side in a push of 30 ticks
                 # down the stair's first flight and fell off it)
                 most = 14 if len(wps[s["hint_i"]]) > 2 else 60
-                if self.push(pos, fw, w, max(6, min(most, int(d / SPEED) + 2)), tick, "hint"):
+                # (a push after one that moved nothing is made with a jump: the walk before volume 9 has a low
+                # lip at (14.35, -2.7), and round 405's run n came over it only after 500 ticks of pushing)
+                if self.push(pos, fw, w, max(6, min(most, int(d / SPEED) + 2)), tick, "hint", s["hint_fail"] > 0):
                     return False
         if "search" not in s:
             d = dxy(pos, c)
             if d < 0.5:
                 s["straight_fail"] = 2      # at the box's middle and not inside: above or below it
             if s.get("straight_fail", 0) < 2:
+                if self.face(c, pos, fw, tick):
+                    return False
                 ticks = max(6, min(90, int(min(d, 6.0) / SPEED) + 2))
                 self.log("t%d straight walk from %s at volume %s's middle %s, %.2f away, %d ticks" % (
                     tick, self.where(pos), goal, self.where(c), d, ticks))
@@ -685,6 +838,12 @@ class Driver:
         fl = self.floor_of(search, pos)
         here = self.cell_of(search, pos)
         search["visited"].setdefault((here, fl), 0)
+        again = search.pop("jump_next", None)
+        if again and again[0] == here and again[2] == fl:
+            m = self.cell_mid(search, again[1])
+            if self.push(pos, fw, m, max(12, min(60, int(dxy(pos, m) / SPEED) + 2)), tick, "jump", True):
+                s["pending"].update({"cell": here, "to": again[1], "floor": fl, "jump": True})
+                return False
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, fl) not in search["notgoal"])
         if here in goals:
             # in the footprint by the cell's middle, not inside by the game's test: a nudge at the middle, once
@@ -718,11 +877,24 @@ class Driver:
             return False
         m = self.cell_mid(search, step)
         d = dxy(pos, m)
+        if self.face(m, pos, fw, tick):
+            return False
         if self.push(pos, fw, m, max(6, min(60, int(d / SPEED) + 2)), tick, how):
             s["pending"].update({"cell": here, "to": step, "floor": fl})
         return False
 
     # ---- the second level: the device test's box
+
+    def sample_rate(self, tick):
+        """The run's --sample interval in a fight and for 150 ticks after a hit, a second (or the interval, when
+        that is longer) otherwise: a sample stops the game, and a walk needs no more."""
+        every = getattr(self.sampler, "every", None)
+        if not every:
+            return
+        s = self.s
+        own = s.setdefault("every", every)
+        busy = (s.get("fight") or {}).get("on") or (tick or 0) - s.get("hit_at", -10000) in range(0, 151)
+        self.sampler.every = own if busy else max(own, 1.0)
 
     def level2(self, seconds, tick, reads, pos, fw):
         """The kept script's steps run up to its hand-over (run.py's cut); once they are made (their ticks
@@ -804,7 +976,8 @@ class Driver:
 
     def level2_lift(self, seconds, tick, reads, pos, fw):
         """After the lines given back at volume 5 are made (the runtime's own count of the lines it has made;
-        without it, the unit still for five samples once the level's start-up thread is in script 72): the
+        without it, the unit still for five samples once the level's start-up thread is in script 72), or
+        20 ticks into script 72 with some left (those are dropped: the device test they are for is over): the
         way into volume 0 (HINTS2, then the walk and search), a stand of 30 ticks inside, then the next held
         lines (the wait for the lift and the level above)."""
         s = self.s
@@ -813,7 +986,16 @@ class Driver:
             last = l2.get("last0")
             l2["last0"] = pos
             l2["still"] = l2["still"] + 1 if last is not None and dxy(pos, last) <= 0.05 else 0
-            if self.made_line is not None:
+            if s.get("l2_script") == 72 and not l2.get("dropped"):
+                # the device test is passed: the presses still to come are for nothing (round 404's runs stood
+                # 3,000 to 3,500 ticks at the console for them)
+                l2["at72"] = l2.get("at72") or tick
+                if tick - l2["at72"] >= 20 and (self.made_line is None or self.made_line < l2["until_line"]):
+                    l2["dropped"] = tick
+                    self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+            if l2.get("dropped"):
+                why = "script 72: the rest of them dropped"
+            elif self.made_line is not None:
                 if self.made_line < l2["until_line"]:
                     return
                 why = "the runtime made line %d of %d" % (self.made_line, l2["until_line"])
@@ -972,6 +1154,7 @@ class Driver:
         """One sample: seconds of the run, the game's tick (or None), {watch place: value} and link.py's
         script threads ((game time, threads) or None)."""
         s = self.s
+        self.sample_rate(game_time)
         pos, fw = f3(reads.get(PLACE)), f3(reads.get(FACING))
         count = reads.get(VOLUMES)
         if seconds - s.get("last_log", -1e9) >= 30:
@@ -996,6 +1179,8 @@ class Driver:
         # goes back (the opening scene's end)
         prev_tick = s.get("prev_tick")
         s["prev_tick"] = game_time
+        if s.get("saving") and self.saving(seconds, game_time, prev_tick, count, pos):
+            return
         if not isinstance(count, int) or count <= 40:
             s["gone"] = s.get("gone", 0) + 1
             if s.get("lvl") is not None and s["gone"] >= 3 and isinstance(count, int):
@@ -1009,6 +1194,24 @@ class Driver:
             self.log("%.1f s: the next level is loaded (tick %s)" % (seconds, game_time))
             return
         if game_time is None:
+            return
+        if "play" not in s and self.o["resume"] != -1:
+            # a run from a kept save: the play goes on where it was once the ticks run on from the save's and
+            # the unit is there, with the goals before the option's counted as passed
+            if pos is None or prev_tick is None or not 200 < prev_tick < game_time < prev_tick + 300:
+                return
+            got = start_frame(reads)
+            if got is None or self.o["resume"] not in GOALS:
+                return
+            s["play"], s["max_tick"], s["goal"] = seconds, game_time, GOALS.index(self.o["resume"])
+            s["passed"] = [(g, 0) for g in GOALS[:s["goal"]]]
+            s["fixed"], s["fa_settled"], s["goals15"] = None, True, True
+            s["origin"], s["fa"] = got
+            for k in ("pending", "search", "inside_since", "straight_fail", "stood", "trail", "trail_full"):
+                s.pop(k, None)
+            s["moved_once"] = True
+            self.log("%.1f s: the play begins (tick %d) from a kept save, at goal %s; the start's frame from two "
+                     "boxes; the unit at %s" % (seconds, game_time, GOALS[s["goal"]], self.where(pos)))
             return
         if "play" not in s:
             if prev_tick is not None and game_time < prev_tick - 50 and seconds > s["lvl"] + 1:
@@ -1047,6 +1250,7 @@ class Driver:
                 s["fa"] = a
         self.threads(tick, scripts, pos)
         self.extras(seconds, tick, reads, pos)
+        self.kills(tick, reads, pos)
         self.pace(seconds, tick)
         # a level set back: the game time 50 ticks or more below the highest seen
         if tick < s["max_tick"] - 50:
@@ -1135,9 +1339,25 @@ class Driver:
             # wait for one volume again (volume 39's), volume 40 is no longer the way
             self.passed(seconds, tick, pos, "script 349 waits for one volume: volume 40's wait is over")
             return
+        ask = os.path.join(self.folder, "save-now") if self.folder and not passive else None
+        if ask and os.path.exists(ask):
+            os.remove(ask)
+            self.save(seconds, tick, pos)
+            return
+        if self.o["save_by"] and seconds >= max(self.o["save_by"], s.get("save_wait", 0)) and not passive and \
+                not s.get("saved_by") and s.get("save_fails", 0) < 3:
+            s["saved_by"] = True
+            self.save(seconds, tick, pos)
+            return
         # within 2.5 of the box's middle the unit goes on in whatever its shield (round 402's g and l were
         # shot at volume 13's door, one 0.35 from the box, turning back or held there; k went on in, hit)
         near = gb is not None and dxy(pos, centre(gb)) < 2.5
+        # (a retreat with an enemy at the unit's side strikes at it first: round 405's run g went back with one
+        # 0.4 away, hit all the way)
+        if not passive and s.get("retreat") is not None and tick - s.get("hit_at", -10000) <= 100 and \
+                any(self.enemy(a[2]) and math.dist(a[3], pos) <= 1.5 for a in s.get("actors") or ()) and \
+                self.fight(seconds, tick, pos, fw, True):
+            return
         if not passive and not near and self.shield(seconds, tick, pos, fw):
             # standing at the retreat's end and still hit there, an enemy in range: the fight from there
             # (round 404's run f, the door shut behind it inside volume 2, went back one place and stood
@@ -1152,6 +1372,7 @@ class Driver:
         if not passive and self.returning(tick, pos, fw):
             return
         if not passive and self.restored(seconds, tick, pos):
+            self.rest(fw, tick)
             return
         if goal == "end":
             return
@@ -1166,8 +1387,12 @@ class Driver:
                 self.passed(seconds, tick, pos, "stood %d ticks, device value %s" % (
                     since, "%.2f" % value if value is not None else "unread"))
             return
-        if not passive:
-            why = self.hold(goal, tick)
+        why = None if passive else self.hold(goal, tick)
+        if why and self.hold_walk(goal, pos):
+            if s.get("hold_walks") != goal:
+                s["hold_walks"] = goal
+                self.log("t%d %s: the walk to before the door meanwhile, from %s" % (tick, why, self.where(pos)))
+        elif not passive:
             if why != s.get("hold_said"):
                 s["hold_said"] = why
                 self.log("%.1f s t%d: %s at %s" % (seconds, tick, "standing before volume %s: %s" % (goal, why)
@@ -1177,6 +1402,7 @@ class Driver:
                     self.send(["+0 stick left 0 0"])
                     s.pop("pending", None)
             if why:
+                self.rest(fw, tick)
                 return
         if not passive and "search" in s and s["search"].get("goal") != goal:
             # (a search made for another goal, as when GOALS changes in a running game: walk afresh)
@@ -1192,6 +1418,17 @@ class Driver:
             s["walk_way"] = way
         if goal == 13 and not passive and self.stand13(seconds, tick, pos, fw):
             return
+        if not passive and self.quiet(pos, fw, tick):
+            return
+        if str(goal) in self.o["save_at"].split(",") and not passive and not why and \
+                goal not in s.setdefault("saved_for", []):
+            # 60 ticks after the way is open (the script saves the state as its last lines end)
+            if s.get("save_from", (None,))[0] != goal or tick < s["save_from"][1]:
+                s["save_from"] = (goal, tick)
+            if tick - s["save_from"][1] >= 60:
+                s["saved_for"].append(goal)
+                self.save(seconds, tick, pos)
+                return
         b = box(reads, goal)
         if b is None:
             return
@@ -1226,10 +1463,59 @@ class Driver:
             if ok:
                 self.passed(seconds, tick, pos, "inside %d ticks" % (tick - s["inside_since"]))
 
+    def save(self, seconds, tick, pos):
+        """The state to the profile: the pause screen (its last item of five is quit, src/pause_game.cpp) and
+        the dialog's yes; the game then writes its last saved state (src/unknown_12bd40.cpp's quit, which
+        takes the state back to that save first). The presses are timed in seconds: a paused game makes no
+        ticks."""
+        s = self.s
+        s["saved"] = tick
+        s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}
+        self.reset_walk()
+        self.log("%.1f s t%d: saving and quitting before goal %s at %s" % (
+            seconds, tick, GOALS[s["goal"]], self.where(pos)))
+        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"] + list(QUIT_LINES))
+
+    def saving(self, seconds, tick, prev, count, pos):
+        """The quit, the menus back to the save, and its load. True while the walk must wait."""
+        s = self.s
+        v = s["saving"]
+        there = isinstance(count, int) and count > 40
+        if v["phase"] == "quit":
+            v["out"] = 0 if there else v["out"] + 1
+            if v["out"] >= 3:
+                v.update(phase="menu", at=seconds)
+                self.log("%.1f s: the level is left; the menus back to its save" % seconds)
+                self.send(list(AGAIN_LINES))
+            elif seconds - v["at"] > 90:
+                # (a scene, say, in which the pause does not open: save_by's save is tried twice more)
+                s.pop("saving")
+                s.pop("saved_by", None)
+                s["save_wait"], s["save_fails"] = seconds + 60, s.get("save_fails", 0) + 1
+                self.log("%.1f s: the level was not left in 90 s: the pause closed and the walk goes on" % seconds)
+                self.send(["+0 tap b-button", "+2 tap b-button", "+2 tap b-button"])
+                return False
+            return True
+        if v["phase"] == "menu" and not there:
+            if seconds - v["at"] > 240 and v["tries"] < 3:
+                v.update(at=seconds, tries=v["tries"] + 1)
+                self.log("%.1f s: no level after 240 s: the menus' presses again" % seconds)
+                self.send(["+0 tap a-button", "+25 tap a-button"])
+            return True
+        if v["phase"] == "menu":
+            v.update(phase="load", at=seconds)
+            self.log("%.1f s: the level is loaded again (tick %s)" % (seconds, tick))
+        if pos is None or tick is None or prev is None or not 200 < prev < tick < prev + 300:
+            return True
+        s.pop("saving")
+        self.log("%.1f s: the save goes on (tick %d, left at %d) at %s" % (
+            seconds, tick, s["saved"], self.where(pos)))
+        return False
+
     def reset_walk(self):
         for k in ("pending", "search", "inside_since", "straight_fail", "stood", "climb", "hint_i", "hint_fail",
                   "hint_off", "fired", "fire_until", "fire_walks", "stand_walks", "stand_said", "detours",
-                  "walk_way", "hint_restarts", "hold_said", "hold_open"):
+                  "walk_way", "hint_restarts", "hold_said", "hold_open", "hint_line", "faced"):
             self.s.pop(k, None)
 
     def passed(self, seconds, tick, pos, note):
@@ -1274,6 +1560,17 @@ class Driver:
                 return None
             return "devices 445 and 446 shut (%d of at most %d ticks)" % (since, self.o["hold17_max"])
         return None
+
+    def hold_walk(self, goal, pos):
+        """Whether the walk goes on during the wait before volume 2: along the known way as far as the foot of
+        the ramp before the door (1.6 below the walk the ramp leaves), not by a search. Round 404's runs stood
+        900 to 1,300 ticks where the last wave had ended, with 25 to walk still before them."""
+        s = self.s
+        if goal != 2 or not self.hints.get(goal) or not self.o["hints"] or s.get("hint_off"):
+            return False
+        if s.get("search", {}).get("goal") == goal:
+            return False
+        return self.frame(pos)[2] > -5.7
 
     def restored(self, seconds, tick, pos):
         """After a saved state is restored (a set back): the unit stands until its shield is full (at most
@@ -1363,12 +1660,225 @@ class Driver:
         if len(h) < 5 or seconds - h[0][0] < 15.0 or (s.get("fight") or {}).get("on"):
             return False
         rate = (tick - h[0][1]) / (seconds - h[0][0])
-        if not 0.0 <= rate < self.o["pace_low"] or seconds - s.get("pace_turned", -1e9) < 30.0:
+        # (with the view on the floor, or kept the way the walk goes, only a crawl under one tick a second: on a
+        # loaded machine round 405's run a turned away and back again all the way down the ramp)
+        low = min(1.0, self.o["pace_low"]) if s.get("rested") or self.past(self.o["face"]) else self.o["pace_low"]
+        if not 0.0 <= rate < low or seconds - s.get("pace_turned", -1e9) < 30.0:
             return False
         s["pace_turned"] = seconds
         self.send(["+0 stick right 0.75 0", "+12t stick right 0 0"])
         self.log("%.1f s t%d: the game's pace is %.1f ticks a second: the view turned away to the right" % (
             seconds, tick, rate))
+        return True
+
+    def kills(self, tick, reads, pos):
+        """The volumes that kill, kept in s["kill"] as (volume, box) while their bits are clear (a search keeps
+        out of them); to the log, those the level has and those on, when either changes."""
+        s = self.s
+        have, on = [], []
+        for n in range(VOLUME_COUNT_WATCHED):
+            k = reads.get(kill_spec(n))
+            if not isinstance(k, int) or not 0 <= k < 32 * len(KILL_BITS):
+                continue
+            word = reads.get(KILL_BITS[k >> 5])
+            b = box(reads, n)
+            if b is None:
+                continue
+            have.append(n)
+            if isinstance(word, int) and not word >> (k & 31) & 1:
+                on.append((n, b))
+        now = (tuple(have), tuple(n for n, _ in on))
+        if have and s.get("kill_said") != now:
+            s["kill_said"] = now
+            self.log("t%d volumes that kill: %s; on now: %s" % (
+                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(box(reads, n)))) +
+                                                                       tuple(box(reads, n)[4])) for n in have),
+                ", ".join(str(n) for n, _ in on) or "none"))
+        s["kill"] = on
+
+    # ---- the look stick
+
+    @staticmethod
+    def view(fw):
+        """The unit's facing as (degrees round, degrees up)."""
+        return (math.degrees(math.atan2(fw[1], fw[0])),
+                math.degrees(math.atan2(fw[2], math.hypot(fw[0], fw[1]) or 1.0)))
+
+    def look_state(self):
+        """What the look pushes have taught (kept in the fight's state): the degrees a tick for each
+        deflection, a push of more than 8 ticks ("long") apart, and the stick's signs. (Round 404's first
+        fights: half deflection turned the view 1.2 to 2.3 degrees a tick, full deflection 10 to 21 after its
+        first ticks, too fast for a push a sample: three quarters at most.)"""
+        f = self.s.setdefault("fight", {})
+        rate = f.setdefault("rate", {})
+        for k, v in (("x0.75", 3.5), ("x0.5", 1.5), ("y0.5", 0.6), ("xlong", 5.0)):
+            rate.setdefault(k, v)
+        f.setdefault("sign", {"x": -1.0, "y": 1.0})
+        return f
+
+    def look_push(self, axis, err, tick, yaw, pitch):
+        """A push of the look stick that turns the view err degrees on that axis, as (its line, its ticks):
+        to the side half deflection up to 50 degrees and three quarters over it. A push over 50 degrees lasts
+        up to turn_most ticks, for four fifths of the turn wanted, and look_judge ends it early when a sample
+        reads the view near its end (round 404's pushes of 8 ticks at most took 235 ticks over a turn of 173
+        degrees, one push every 11 to 18 ticks)."""
+        f = self.look_state()
+        defl = 0.75 if axis == "x" and abs(err) > 50.0 else 0.5
+        key = axis + str(defl)
+        ticks = max(1, min(8, int(abs(err) / f["rate"][key] + 0.5)))
+        if defl == 0.75:
+            long = min(int(self.o["turn_most"]), int(0.8 * abs(err) / f["rate"]["xlong"] + 0.5))
+            if long > 8:
+                key, ticks = "xlong", long
+        sent = f["sign"][axis] * defl * (1.0 if err > 0 else -1.0)
+        f["push"] = {"t0": tick, "n": ticks, "axis": axis, "defl": defl, "sent": sent, "want": err, "yaw": yaw,
+                     "pitch": pitch, "key": key}
+        f["pushes"] = f.get("pushes", 0) + 1
+        return ("+0 stick right %.2f 0" % sent if axis == "x" else "+0 stick right 0 %.2f" % sent), ticks
+
+    def look_judge(self, tick, yaw, pitch):
+        """The look push made last: True while it goes on. Once it has ended, what it turned the view, for
+        the rate of its deflection and the stick's sign. A long push is watched while it goes on: once the
+        view is within 15 degrees of what was wanted, or past it, the stick is let go at once."""
+        f = self.look_state()
+        lp = f.get("push")
+        if not lp:
+            return False
+        if lp["t0"] > tick:                 # (a push of a later game time, the level set back since)
+            f.pop("push")
+            return False
+        over = tick >= lp["t0"] + lp["n"] + 2
+        turned = ((yaw - lp["yaw"] + 180.0) % 360.0 - 180.0) if lp["axis"] == "x" else pitch - lp["pitch"]
+        way = 1.0 if lp["want"] > 0 else -1.0
+        key, ticks = lp.get("key", lp["axis"] + str(lp["defl"])), lp["n"]
+        if key == "xlong":
+            # a wide turn may go past the back: what reads as 40 degrees or more the other way is that
+            if turned * way < -40.0:
+                turned += 360.0 * way
+            if not over:
+                if tick <= lp["t0"] + 1 or abs(lp["want"]) - turned * way > 15.0:
+                    return True
+                # (the drop takes the release of a step back with it: that stick is let go too)
+                self.send(["+0 drop", "+0 stick right 0 0", "+0 stick left 0 0"])
+                f.pop("step", None)
+                ticks = tick - lp["t0"]
+        elif not over:
+            return True
+        if abs(turned) >= 0.5 and abs(turned) <= (330.0 if key == "xlong" else 150.0) and key in f["rate"]:
+            if (turned > 0) != (lp["want"] > 0) and lp["axis"] == "y" and abs(turned) < 5.0:
+                pass                        # (the weapon's kick and the ground's slope turn it this much)
+            elif (turned > 0) != (lp["want"] > 0):
+                # (judged at half deflection only: a faster push that turns past the back reads as a
+                # turn the other way)
+                f["wrong"] = f.get("wrong", 0) + (1 if lp["defl"] <= 0.5 else 0)
+                if f["wrong"] >= 2:
+                    f["sign"][lp["axis"]] = -f["sign"][lp["axis"]]
+                    f["wrong"] = 0
+                    self.log("t%d two look pushes went the other way: the %s sign is now %+.0f" % (
+                        tick, "side" if lp["axis"] == "x" else "up", f["sign"][lp["axis"]]))
+            else:
+                f["wrong"] = 0
+                f["rate"][key] = min(15.0, max(0.2, 0.5 * f["rate"][key] + 0.5 * abs(turned) / ticks))
+        self.log("t%d look push %s %+.2f for %d ticks turned %+.1f degrees (wanted %+.1f)%s" % (
+            tick, lp["axis"], lp["sent"], ticks, turned, lp["want"], "" if over else ", ended early"))
+        f.pop("push")
+        return False
+
+    def tilt(self, want, fw, tick):
+        """The view up or down to about the pitch want, by timed pushes of the look stick at three quarters
+        whose turn a tick is learned from each (at most five). True while it turns. (At full deflection the
+        view went from one stop to the other, 170 degrees, in 12 ticks: round 405.)"""
+        s = self.s
+        pitch = self.view(fw)[1]
+        t = s.get("tilt")
+        if t and t["t0"] > tick:
+            t = s.pop("tilt") and None
+        if t and tick < t["t0"] + t["n"] + 2:
+            return True
+        rate = self.look_state()["rate"].setdefault("ytilt", 4.0)
+        if t:
+            turned = (pitch - t["at"]) * t.get("way", 1.0 if want > t["at"] else -1.0)
+            if turned <= -10.0 or (turned < 1.0 and abs(pitch) >= 80.0 and (want - pitch) * pitch < 0.0):
+                # (the other way, or still at the stop it is to leave: the stick's sign is wrong. Round 405's run
+                # c took two pushes that read 1.7 and 0.4 the other way for that, and its view stayed on its
+                # lower stop for 600 ticks)
+                self.look_state()["sign"]["y"] = -self.look_state()["sign"]["y"]
+                self.log("t%d the view went the other way or stayed at its stop: the up sign is now %+.0f" % (
+                    tick, self.look_state()["sign"]["y"]))
+            elif turned >= 3.0 and abs(pitch) < 80.0:
+                rate = self.look_state()["rate"]["ytilt"] = min(15.0, max(0.5, 0.5 * rate + 0.5 * turned / t["n"]))
+        if abs(pitch - want) <= 15.0 or (t and t["k"] >= 5):
+            if t:
+                s.pop("tilt")
+                self.log("t%d the view tilted from %.0f to %.0f degrees (wanted %.0f) in %d ticks and %d pushes" % (
+                    tick, t["from"], pitch, want, tick - t["since"], t["k"]))
+            return False
+        # (a turn of 40 degrees or more goes four fifths of the way: what a push turns a tick differs by half
+        # from one to the next, and a view brought up from the floor went on to 40 to 60 degrees above level)
+        turn = abs(want - pitch) * (0.8 if abs(want - pitch) >= 40.0 else 1.0)
+        n = max(1, min(40, int(turn / rate + 0.5)))
+        way = (0.75 if want > pitch else -0.75) * self.look_state()["sign"]["y"]
+        s["tilt"] = {"t0": tick, "n": n, "at": pitch, "way": 1.0 if want > pitch else -1.0,
+                     "from": t["from"] if t else pitch,
+                     "since": t["since"] if t else tick, "k": t["k"] + 1 if t else 1}
+        self.send(["+0 stick right 0 %.2f" % way, "+%dt stick right 0 0" % n])
+        return True
+
+    def rest(self, fw, tick):
+        """In a long stand: the view down at the floor (rest_down), once, 300 ticks after the last hit. (Round
+        405: the four runs on the ramp before volume 13 made 4.4 game ticks a second with the view level and
+        7.8 with it down.)"""
+        s = self.s
+        if self.o["rest_down"] and tick - s.get("hit_at", -10000) > 300 and (not s.get("rested") or s.get("tilt")):
+            s["rested"] = True
+            return self.tilt(self.o["rest_down"], fw, tick)
+        return False
+
+    def quiet(self, pos, fw, tick):
+        """The walk with the view on the floor while no enemy read is within the quiet option's distance (a
+        third more to go down) and none has hit for 300 ticks; level again otherwise. True while the view
+        turns: the walk waits for it."""
+        s = self.s
+        if s.get("team") is None or not self.o["quiet"] or not self.o["rest_down"] or self.past(self.o["face"]):
+            return not self.risen(fw, tick)
+        near = min([math.dist(a[3], pos) for a in s.get("actors") or () if self.enemy(a[2])] or [1e9])
+        calm = near > self.o["quiet"] * (1.0 if s.get("rested") else 1.33) and tick - s.get("hit_at", -10000) > 300
+        if calm:
+            return tick - s.get("rose", -1000) > 100 and self.rest(fw, tick)
+        if s.get("rested"):
+            s["rose"] = tick
+        return not self.risen(fw, tick)
+
+    def risen(self, fw, tick):
+        """The view level again after a stand, or when something else left it 45 degrees or more up or down:
+        True once it is (or never was)."""
+        if self.s.get("rested") or self.s.get("tilt") or abs(self.view(fw)[1]) >= 45.0:
+            if self.tilt(0.0, fw, tick):
+                return False
+            self.s.pop("rested", None)
+        return True
+
+    def face(self, target, pos, fw, tick):
+        """Before a push of the walk toward target: from the goal the face option names on, the view is
+        turned the way the walk goes when it is face_off degrees or more off it (and level when it is 20 or
+        more up or down), three look pushes at most for one push of the walk. True while it turns. (Round
+        404's thirteen entries into volume 2 walked in with the view still on the ramp they had come down,
+        and the first enemy placed ahead of them came up behind the view.)"""
+        s = self.s
+        if not self.past(self.o["face"]):
+            return False
+        yaw, pitch = self.view(fw)
+        if self.look_judge(tick, yaw, pitch):
+            return True
+        want = math.degrees(math.atan2(target[1] - pos[1], target[0] - pos[0]))
+        err = (want - yaw + 180.0) % 360.0 - 180.0
+        axis, e = ("x", err) if abs(err) >= self.o["face_off"] else ("y", -pitch) if abs(pitch) >= 20.0 else (None, 0)
+        if axis is None or dxy(target, pos) < 0.5 or s.get("faced", 0) >= 3:
+            s["faced"] = 0
+            return False
+        s["faced"] = s.get("faced", 0) + 1
+        line, ticks = self.look_push(axis, e, tick, yaw, pitch)
+        self.send([line, "+%dt stick right 0 0" % ticks])
         return True
 
     # ---- the fight: the view turned at the nearest enemy, the trigger held
@@ -1383,82 +1893,78 @@ class Driver:
             f["on"] = False
             f["rest_until"], f["ended"] = tick + self.o["fight_rest"], tick
             f.pop("push", None)
-            self.send(["+0 stick right 0 0"])
+            step = f.pop("step", None)
+            # (a retreat's first push has been sent when the shield ends the fight: that stick is left to it)
+            self.send(["+0 stick right 0 0"] + (["+0 stick left 0 0"] if step and why != "the shield is low" else []))
             now = [a for a in self.s.get("actors") or () if self.enemy(a[2])]
-            self.log("t%d the fight ends (%s): %d ticks, %d bursts, %d look pushes; enemies read %d at its start, "
+            self.log("t%d the fight ends (%s): %d ticks, %d bursts, %d blows, %d steps away, %d look pushes; "
+                     "enemies read %d at its start, "
                      "%d now, its last target's record %s; a look push turns (degrees a tick) %s" % (
-                         tick, why, tick - f["since"], f["bursts"], f["pushes"], f.get("foes0", 0), len(now),
+                         tick, why, tick - f["since"], f["bursts"], f.get("blows", 0), f.get("steps", 0),
+                         f["pushes"], f.get("foes0", 0), len(now),
                          "in use" if any(a[0] == f.get("target") for a in now) else "gone",
                          ", ".join("%s %.1f" % (k, v) for k, v in sorted(f["rate"].items()))))
 
     def fight(self, seconds, tick, pos, fw, stand=False):
         """With actors read and an enemy within fight_range (and the shield hit in the last 150 ticks) or
         within fight_near: the walk stops (the steps not made yet dropped), and each sample makes one push
-        of the look stick at the nearest enemy, sideways first, then up or down, its ticks from what the
-        pushes before turned the view (the rate kept for each deflection: three quarters for more than 50
-        degrees, half otherwise; the stick's sign turned over if two pushes at half deflection went the other
-        way); with the view within 6 degrees of it (more for a near one) and no friend nearer in that line,
-        the trigger is held 15 ticks. It ends with no enemy in range for three samples, with the shield not
-        hit for 250 ticks (an enemy behind a wall), or after fight_max ticks; then fight_rest ticks of the
-        walk, cut short by a hit with an enemy within fight_near (and not kept at all with stand set: the
-        fight from a retreat's end, where the unit is still hit). True while it fights."""
+        of the look stick at the nearest enemy (look_push), sideways first, then up or down; with the view
+        within 6 degrees of it (more for a near one) and no friend nearer in that line, the trigger is held
+        15 ticks, or a blow struck at one within the melee option's reach; from one nearer than step_away the
+        unit steps back while it turns. After swap_bursts bursts at one target it takes the other weapon. It
+        ends with no enemy in range for three samples, with the shield not hit for 250 ticks (an enemy behind
+        a wall), or after fight_max ticks; then fight_rest ticks of the walk, cut short by a hit with an enemy
+        within fight_near, or the goal's own NEAR (and not kept at all with stand set: the fight from a
+        retreat's end, where the unit is still hit). True while it fights."""
         s = self.s
         if not self.o["fight"] or s.get("team") is None:
             return False
         f = s.setdefault("fight", {})
-        if f.get("since", 0) > tick or (f.get("push") or {}).get("t0", 0) > tick:
+        if f.get("since", 0) > tick or (f.get("push") or {}).get("t0", 0) > tick or \
+                (f.get("step") or {}).get("t0", 0) > tick:
             # (ticks of a later game time, the level set back since: only what the pushes taught is kept)
             f = s["fight"] = dict((k, f[k]) for k in ("rate", "sign") if k in f)
-            for k in ("hit_at", "actors_at"):
+            for k in ("hit_at", "actors_at", "threw"):
                 if s.get(k, 0) > tick:
                     s.pop(k)
+            s.pop("spent", None)
             self.send(["+0 stick right 0 0"])
-        # (round 404's first fights: half deflection turned the view 1.2 to 2.3 degrees a tick, full
-        # deflection 10 to 21 after its first ticks, too fast for a push a sample: three quarters at most)
-        rate = f.setdefault("rate", {})
-        for k, v in (("x0.75", 3.5), ("x0.5", 1.5), ("y0.5", 0.6)):
-            rate.setdefault(k, v)
-        f.setdefault("sign", {"x": -1.0, "y": 1.0})
-        n = math.hypot(fw[0], fw[1]) or 1.0
-        yaw, pitch = math.degrees(math.atan2(fw[1], fw[0])), math.degrees(math.atan2(fw[2], n))
-        lp = f.get("push")
-        if lp:
-            if tick < lp["t0"] + lp["n"] + 2:
-                return bool(f.get("on"))
-            # what the push that has ended turned the view: the rate for its deflection, and the stick's sign
-            turned = ((yaw - lp["yaw"] + 180.0) % 360.0 - 180.0) if lp["axis"] == "x" else pitch - lp["pitch"]
-            key = lp["axis"] + str(lp["defl"])
-            if abs(turned) >= 0.5 and abs(turned) <= 150.0 and key in f["rate"]:
-                if (turned > 0) != (lp["want"] > 0):
-                    # (judged at half deflection only: a faster push that turns past the back reads as a
-                    # turn the other way)
-                    f["wrong"] = f.get("wrong", 0) + (1 if lp["defl"] <= 0.5 else 0)
-                    if f["wrong"] >= 2:
-                        f["sign"][lp["axis"]] = -f["sign"][lp["axis"]]
-                        f["wrong"] = 0
-                        self.log("t%d two look pushes went the other way: the %s sign is now %+.0f" % (
-                            tick, "side" if lp["axis"] == "x" else "up", f["sign"][lp["axis"]]))
-                else:
-                    f["wrong"] = 0
-                    f["rate"][key] = min(15.0, max(0.2, 0.5 * f["rate"][key] + 0.5 * abs(turned) / lp["n"]))
-            self.log("t%d look push %s %+.2f for %d ticks turned %+.1f degrees (wanted %+.1f)" % (
-                tick, lp["axis"], lp["sent"], lp["n"], turned, lp["want"]))
-            f.pop("push")
+        self.look_state()
+        # (a stand with the view on the floor is over with the first hit: the view level first; not in a fight
+        # that is on, whose own pushes lift it: round 405's run f stood 200 ticks under fire in volume 2's room
+        # while the fight turned its view up at two enemies 2.3 above it and this turned it level again)
+        if not f.get("on") and s.get("hit_at", -10000) >= tick - 100 and not self.risen(fw, tick):
+            return True
+        yaw, pitch = self.view(fw)
+        if self.look_judge(tick, yaw, pitch):
+            return bool(f.get("on"))
         foes = sorted((math.dist(a[3], pos), a) for a in s.get("actors") or () if self.enemy(a[2]))
-        foes = [(d, a) for d, a in foes if d <= self.o["fight_range"] and abs(a[3][2] - pos[2]) <= 3.0]
+        foes = [(d, a) for d, a in foes if d <= self.o["fight_range"] and abs(a[3][2] - pos[2]) <= 3.0 and
+                math.dist(a[3], s.get("spent", {}).get(a[0], (1e9, 0.0, 0.0))) > 0.5]
+        near = max(self.o["fight_near"], NEAR.get(GOALS[s["goal"]], 0.0) if "goal" in s else 0.0)
+        if "goal" in s and GOALS[s["goal"]] in DASH:
+            foes = [(d, a) for d, a in foes if a[3][2] - pos[2] <= DASH[GOALS[s["goal"]]][0]]
         if not f.get("on"):
             hit = tick - s.get("hit_at", -10000) <= 150
             # (the rest after a fight is cut short by a hit since its end with an enemy within fight_near:
             # round 404's run f walked on through its rest with three of them 0.7 to 1.3 away)
+            # (nor with one within fight_close, hit or not: round 405's run n walked on through its rest with
+            # one 1.6 behind it and was dead within a second, its shield full in the last sample. A blow from
+            # behind seems to kill at once; that is read from the runs, not from the game's source)
             rest = tick < f.get("rest_until", 0) and not stand and not (
-                foes and foes[0][0] <= self.o["fight_near"] and s.get("hit_at", -10000) > f.get("ended", 0))
-            if not foes or rest or not (hit or foes[0][0] <= self.o["fight_near"]):
+                foes and (foes[0][0] <= self.o["fight_close"] or
+                          foes[0][0] <= near and s.get("hit_at", -10000) > f.get("ended", 0)))
+            if not foes or rest or not (hit or foes[0][0] <= near):
                 return False
-            f.update({"on": True, "since": tick, "bursts": 0, "pushes": 0, "none": 0,
+            for k in ("push", "step", "blow", "blocked", "held", "said", "throws", "charges"):
+                f.pop(k, None)
+            f.update({"on": True, "since": tick, "bursts": 0, "pushes": 0, "none": 0, "at_it": 0, "blows": 0,
+                      "steps": 0,
                       "foes0": len([a for a in s.get("actors") or () if self.enemy(a[2])])})
             self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
             s.pop("pending", None)
             s.pop("climb", None)
+            s.pop("rested", None)
             self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the nearest %.1f away%s" % (
                 seconds, tick, self.where(pos), len(foes), self.o["fight_range"], foes[0][0],
                 ", the shield hit" if hit else ""))
@@ -1466,8 +1972,15 @@ class Driver:
             self.fight_end(tick, "its most ticks")
             return False
         if tick - f["since"] >= 100 and tick - s.get("hit_at", -10000) > 250 and \
-                (not foes or foes[0][0] > self.o["fight_near"]):
+                (not foes or foes[0][0] > near):
             self.fight_end(tick, "the shield not hit for 250 ticks")
+            return False
+        waves = "goal" in s and GOALS[s["goal"]] in WAVES
+        if self.o["fight_well"] and not waves and tick - f["since"] >= self.o["fight_well"] and foes and \
+                foes[0][0] > self.o["step_away"] and (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.8:
+            # (round 405's run b fired 98 bursts in 400 ticks at one 3.5 away, its shield whole, at 2.2
+            # ticks a second)
+            self.fight_end(tick, "the shield holds")
             return False
         if not foes:
             f["none"] += 1
@@ -1481,16 +1994,31 @@ class Driver:
         # kept its target of the fight before, 7.2 away, with one coming up behind it 2.4 away, and the game
         # put it back to its save a few ticks later with its shield at 0.94)
         for dd, aa in foes:
-            if aa[0] == f.get("target") and dd <= max(1.5 * foes[0][0], self.o["fight_near"]):
+            if aa[0] == f.get("target") and dd <= max(1.5 * foes[0][0], min(near, 2.0 * foes[0][0])):
                 d, a = dd, aa
-        f["target"] = a[0]
+        if f.get("target") != a[0]:
+            f["target"], f["at_it"], f["target_at"], f["worked"] = a[0], 0, None, 0
+        if not f.get("target_at") or math.dist(a[3], f["target_at"]) > 0.5:
+            f["target_at"], f["on_it"] = a[3], 0
+        if f["on_it"] >= 8 and tick - s.get("hit_at", -10000) > 250:
+            # (round 405's run b fired at one that stood 3.0 away for 450 ticks and then again, never hit by
+            # it: a body whose record is still in use, or one behind something)
+            s.setdefault("spent", {})[a[0]] = a[3]
+            self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays "
+                     "there" % (tick, a[0], int(f["on_it"])))
+            return True
         flat = dxy(a[3], pos)
         want_yaw = math.degrees(math.atan2(a[3][1] - pos[1], a[3][0] - pos[0]))
         ey = (want_yaw - yaw + 180.0) % 360.0 - 180.0
         ep = math.degrees(math.atan2(a[3][2] - pos[2] - 0.25, max(flat, 0.3))) - pitch
-        lines = []
+        # far off up or down (the floor's view just left): the faster push first, not 8 ticks at half deflection
+        # at a time (round 405's runs a, b and c took 40 to 110 ticks to come down 40 to 57 degrees)
+        if (s.get("tilt") or abs(ep) > 25.0) and self.tilt(pitch + ep, fw, tick):
+            return True
+        lines, held = [], False             # (ticks from now, the line's action)
         # (a near enemy is wide: within 6 degrees, or the angle 0.45 to its side is at its distance)
-        if abs(ey) <= max(6.0, math.degrees(math.atan2(0.45, max(flat, 0.1)))) and abs(ep) <= 8.0:
+        if abs(ey) <= max(6.0, math.degrees(math.atan2(0.45, max(flat, 0.1)))) and \
+                abs(ep) <= max(8.0, math.degrees(math.atan2(0.3, max(flat, 0.1)))):
             # no friend nearer in the line of fire
             clear = True
             for b in s.get("actors") or ():
@@ -1499,22 +2027,82 @@ class Driver:
                 by = math.degrees(math.atan2(b[3][1] - pos[1], b[3][0] - pos[0]))
                 if abs((by - yaw + 180.0) % 360.0 - 180.0) <= 10.0:
                     clear = False
-            if clear:
-                lines.append("+0 press right-trigger 15t")
+            if clear and d <= self.o["melee"] and tick - f.get("blow", -1000) >= 25:
+                lines.append((0, "press b-button 4t"))
+                f["blow"], f["blows"] = tick, f.get("blows", 0) + 1
+            elif clear:
+                lines.append((0, "press right-trigger 15t"))
                 f["bursts"] += 1
+                # (a burst holds the trigger 15 ticks; samples come closer than that, so each counts for
+                # the ticks since the last one: round 405's first fights changed weapons every 25 ticks)
+                full = min(15, max(0, tick - f.get("burst", -1000))) / 15.0
+                f["at_it"], f["on_it"] = f.get("at_it", 0) + full, f.get("on_it", 0) + full
+                f["worked"] = f.get("worked", 0) + full
+                f["burst"] = tick
+                if self.o["swap_bursts"] and f["at_it"] >= self.o["swap_bursts"]:
+                    # (the weapon may have run dry: the other one, by the button that changes them)
+                    f["at_it"] = 0
+                    lines = [(0, "press y-button 4t")]
+                    self.log("t%d %d bursts at one target: the other weapon" % (tick, self.o["swap_bursts"]))
+            crowd = sum(1 for b in s.get("actors") or () if self.enemy(b[2]) and math.dist(b[3], a[3]) <= 2.0)
+            mates = [b for b in s.get("actors") or () if not self.enemy(b[2]) and 0.5 < math.dist(b[3], pos) and
+                     math.dist(b[3], a[3]) <= 2.5]
+            if clear and self.o["throws"] and 2.5 <= d <= 7.0 and crowd >= 2 and not mates and \
+                    f.get("throws", 0) < self.o["throws"] and tick - s.get("threw", -1000) >= 90:
+                # a grenade at two or more together
+                s["threw"], f["throws"] = tick, f.get("throws", 0) + 1
+                lines = [(0, "press left-trigger 4t")]
+                self.log("t%d a grenade at %d together, %.1f away" % (tick, crowd, d))
+            if clear:
+                f.pop("held", None)
+            else:
+                f.setdefault("held", tick)
+            held = not clear and tick - f["held"] >= 30
         axis, err = ("x", ey) if abs(ey) > 3.0 else ("y", ep) if abs(ep) > 3.0 else (None, 0.0)
         if axis:
-            defl = 0.75 if axis == "x" and abs(err) > 50.0 else 0.5
-            key = axis + str(defl)
-            ticks = max(1, min(8, int(abs(err) / f["rate"][key] + 0.5)))
-            sent = f["sign"][axis] * defl * (1.0 if err > 0 else -1.0)
-            lines += ["+0 stick right %.2f 0" % sent if axis == "x" else "+0 stick right 0 %.2f" % sent,
-                      "+%dt stick right 0 0" % ticks]
-            f["push"] = {"t0": tick, "n": ticks, "axis": axis, "defl": defl, "sent": sent, "want": err,
-                         "yaw": yaw, "pitch": pitch}
-            f["pushes"] += 1
+            line, ticks = self.look_push(axis, err, tick, yaw, pitch)
+            lines += [(0, line[3:]), (ticks, "stick right 0 0")]
+        # a step back from one this near: straight away from it, or to one side and then the other when the
+        # last step moved nothing (a wall)
+        st = f.get("step")
+        if st and tick >= st["t0"] + 10:
+            stuck = dxy(pos, st["from"]) < 0.2
+            if st.get("aside"):
+                f["aside"] = -st["aside"] if stuck else st["aside"]
+            else:
+                f["blocked"] = (f.get("blocked", 0) + 1) % 4 if stuck else 0
+            f.pop("step")
+            st = None
+        # one that stands after charge full bursts (the weapons have run dry, or do it no harm): up to it for a blow
+        charge = self.o["charge"] and f.get("worked", 0) >= self.o["charge"] and d <= 5.0 and \
+            abs(a[3][2] - pos[2]) <= 1.0 and \
+            (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.5
+        if st is None and charge and d > self.o["melee"] * 0.8 and flat > 0.05:
+            off = math.radians(want_yaw - yaw)
+            lines += [(0, "stick left %.3f %.3f" % (-math.sin(off), math.cos(off))), (10, "stick left 0 0")]
+            f["step"], f["charges"] = {"t0": tick, "from": pos, "aside": f.get("aside", 1)}, f.get("charges", 0) + 1
+            if f["charges"] == 1:
+                self.log("t%d actor %d stands after %d full bursts: up to it for a blow" % (
+                    tick, a[0], int(f["worked"])))
+        elif st is None and not charge and d <= self.o["step_away"] and flat > 0.05:
+            turn = (0.0, 90.0, -90.0, 0.0)[f.get("blocked", 0)]
+            off = math.radians(math.degrees(math.atan2(pos[1] - a[3][1], pos[0] - a[3][0])) + turn - yaw)
+            lines += [(0, "stick left %.3f %.3f" % (-math.sin(off), math.cos(off))), (10, "stick left 0 0")]
+            f["step"] = {"t0": tick, "from": pos}
+            f["steps"] = f.get("steps", 0) + 1
+        elif st is None and held:
+            # a friend in the line of fire for 30 ticks: a step to one side, to the other once one moved nothing
+            # (round 405's run a stood 200 ticks behind two of them with its trigger up while it was shot at)
+            side = f.get("aside", 1)
+            lines += [(0, "stick left %d 0" % side), (10, "stick left 0 0")]
+            f["step"], f["held"] = {"t0": tick, "from": pos, "aside": side}, tick - 15
+            f["steps"] = f.get("steps", 0) + 1
         if lines:
-            self.send(lines)
+            at, out = 0, []
+            for k, line in sorted(lines, key=lambda x: x[0]):
+                out.append("+0 " + line if k == at else "+%dt %s" % (k - at, line))
+                at = k
+            self.send(out)
         if tick - f.get("said", -1000) >= 50:
             f["said"] = tick
             self.log("t%d fighting actor %d (squad %s team %d) %.1f away: the view %+.0f degrees off to the side, "
@@ -1551,6 +2139,8 @@ class Driver:
         if d > 0.4 and s.get("stand_walks", 0) < 8:
             s["stand_walks"] = s.get("stand_walks", 0) + 1
             self.push(pos, fw, spot, max(4, min(60, int(d / SPEED) + 2)), tick, "stand")
+        else:
+            self.rest(fw, tick)
         return True
 
     def shield(self, seconds, tick, pos, fw):
@@ -1578,7 +2168,8 @@ class Driver:
             s["safe"] = pos
             if full:
                 full[-1] = True
-        if vit[3] < self.o["shield_low"] and not s.get("retreat") and trail:
+        low = DASH[GOALS[s["goal"]]][1] if "goal" in s and GOALS[s["goal"]] in DASH else self.o["shield_low"]
+        if vit[3] < low and not s.get("retreat") and trail:
             far = [i for i, p in enumerate(trail) if dxy(pos, p) >= self.o["retreat_min"]]
             safe = [i for i in far if full[i]]
             ti = safe[-1] if safe else far[-1] if far else 0
@@ -1658,7 +2249,7 @@ class Driver:
         if path and s["return_stuck"] >= 2:
             path.pop(0)
             s["return_stuck"] = 0
-        while path and dxy(pos, path[0]) < 0.45:
+        while path and (dxy(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0):
             path.pop(0)
         if not path or tick - s.get("return_from", tick) > 900:
             for k in ("return", "return_last", "return_stuck", "return_from", "hint_i"):
@@ -1682,7 +2273,9 @@ class Driver:
                 tick, self.where(path[0]), self.where(pos)))
             path.pop(0)
             s["retreat_stuck"] = 0
-        while path and dxy(pos, path[0]) < 0.45:
+        # (nor is one more than 1.0 above the unit, which fell off a ledge since: round 405's run n pushed at
+        # five such places for 600 ticks with its shield full again)
+        while path and (dxy(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0):
             path.pop(0)
         if not path:
             s.pop("retreat_last", None)
@@ -1771,3 +2364,141 @@ class Driver:
             s["g21_at"] = tick
         elif not s["g21"]:
             s.pop("g21_at", None)
+
+
+# ---- beside a run: port/link.py's --sample-module (its round 339) loads this file once and calls
+# sample(view) after each sample; its words are the followed script, the log, the held lines and options
+
+WORDS = ("--script", "--log", "--held", "--opt")
+# the runtime's line for a gamepad step it has made (port/runtime/gamepad_script.c): its script line
+MADE_RE = re.compile(r"gamepad script: [0-9.]+ s \(line (\d+)")
+
+
+def split_words(words):
+    """The words link.py hands on, as {"--script": path, "--log": path, "--held": path or None, "--opt":
+    [NAME=VALUE...]}: each takes the next word; --opt may come again."""
+    own, i = {"--held": None, "--opt": []}, 0
+    while i < len(words):
+        if words[i] not in WORDS or i + 1 >= len(words):
+            raise ValueError("drive.py: not a word of its own with a value: %r" % words[i])
+        if words[i] == "--opt":
+            own["--opt"].append(words[i + 1])
+        else:
+            own[words[i]] = words[i + 1]
+        i += 2
+    for name in ("--script", "--log"):
+        if name not in own:
+            raise ValueError("drive.py: %s is needed" % name)
+    return own
+
+
+def quick_chains(sampler):
+    """link.py's sampler works out every thread's call chain while the run stands still for a sample; with the
+    graphics driver's 65 idle threads that is 0.06 s of work, 0.2 to 0.4 s on a busy machine, twice a second
+    (round 405: runs stood 40 per cent of their time). Only the first thread's (the game's own) is worked out
+    from here on. True when the sampler was one to change."""
+    code = getattr(sampler, "code", None)
+    whole = getattr(code, "call_chain", None)
+    if whole is None or getattr(whole, "first_only", False):
+        return False
+    last = [None]
+
+    def call_chain(sp, pc, data, read_mem):
+        # (each sample reads memory through a function of its own, so a new one is a new sample)
+        if last[0] is read_mem:
+            return []
+        last[0] = read_mem
+        return whole(sp, pc, data, read_mem)
+    call_chain.first_only = True
+    code.call_chain = call_chain
+    return True
+
+
+class Beside:
+    """The driver beside a run: made at the first sample, made again (with the old one's state) when this
+    file changes."""
+
+    def __init__(self, own, path):
+        self.own, self.path = own, path
+        self.log = open(own["--log"], "a", buffering=1)
+        self.mtime, self.driver, self.made, self.failures = None, None, None, 0
+        self.held = []
+        if own["--held"] and os.path.exists(own["--held"]):
+            with open(own["--held"]) as f:
+                self.held = f.read().split("\n")[:-1]
+
+    def send(self, lines):
+        with open(self.own["--script"], "a") as f:
+            f.write("".join(l + "\n" for l in lines))
+
+    def script(self):
+        try:
+            with open(self.own["--script"]) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def get(self):
+        try:
+            mtime = os.stat(self.path).st_mtime
+        except OSError:
+            return self.driver
+        if mtime != self.mtime:
+            self.mtime = mtime
+            try:
+                spec = importlib.util.spec_from_file_location("play_drive", self.path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                new = mod.Driver(self.send, self.script, self.log.write,
+                                 self.driver.held if self.driver else self.held, mod.parse_opts(self.own["--opt"]))
+                if self.driver is not None:
+                    new.s, new.sent = self.driver.s, self.driver.sent
+                self.log.write("beside: drive.py %s\n" % ("loaded again" if self.driver else "loaded"))
+                self.driver = new
+            except Exception:
+                self.log.write("beside: drive.py did not load:\n" + traceback.format_exc())
+        return self.driver
+
+    def sample(self, view):
+        # the runtime's line for each gamepad step it makes names the script's line, so the driver knows how
+        # far the followed script has been made
+        for line in view.errors:
+            m = MADE_RE.search(line)
+            if m:
+                self.made = max(self.made or 0, int(m.group(1)))
+        try:
+            driver = self.get()
+            if driver is None or not view.reads:
+                return
+            driver.made_line = self.made
+            driver.folder = os.path.dirname(self.own["--log"])
+            driver.sampler = getattr(view, "sampler", None)
+            driver.sample(view.seconds, view.scripts[0] if view.scripts else None, view.reads, view.scripts)
+        except Exception:
+            # the first five failures whole, then one in a hundred (a run goes on whatever the driver does)
+            self.failures += 1
+            if self.failures <= 5 or self.failures % 100 == 0:
+                self.log.write("beside: the driver failed at %.1f s (%d so far):\n%s" % (
+                    view.seconds, self.failures, traceback.format_exc()))
+
+
+BESIDE = []
+
+
+def begin(view):
+    """link.py's call as the run starts: the words read, the log opened."""
+    del BESIDE[:]
+    BESIDE.append(Beside(split_words(view.words), os.path.abspath(__file__)))
+    if quick_chains(getattr(view, "sampler", None)):
+        BESIDE[0].log.write("beside: only the game's own thread's call chain is worked out at each sample\n")
+
+
+def sample(view):
+    """link.py's call after each sample."""
+    BESIDE[0].sample(view)
+
+
+def end(view):
+    """link.py's call once the run has ended."""
+    if BESIDE:
+        BESIDE[0].log.close()
