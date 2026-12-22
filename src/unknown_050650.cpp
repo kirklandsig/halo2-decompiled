@@ -3339,6 +3339,19 @@ struct s_actor_looking_turn_request
 // 532/605. Merge the inherited vector before testing success 557/599. The 462 has the call,
 // 0xc8 frame and displacement at +0x30 but AX for the state. The 496 has ESI and DI but
 // spills at +0x2c. Both keep separate looking calls where retail shares one.
+// M3 lane 14 r270 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x297560,
+// 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run unless noted; control 442 at 2016/2020 B, +0x2): the
+// marker record declared with the direction 442; the override's admission test named once for both choices 463 (1996 B);
+// the reference vector reset on `!(length > 0.f)` 513 (2012 B); the two pose names as one array 442; the three published
+// vectors stored through the re-got output record 461; the turn's yaw test ahead of its side test re-measured 449. The
+// two idle cosines as one lo/hi pair together with the looking modes as if / else-if 438 (each alone 440; under the
+// bar), with the pose array 439, with the marker declared early 438, with the output record 460 (2012 B). In 0x1fdd90:
+// an early return of its state test 442 (0x1fdd90 10 at 51 B), a switch on its state 516 (2020 B, 0x1fdd90 17 at 52
+// B). On the 438 form: the opening forward copies chained, the combat flag set under its length test, the output mode by
+// if / else or the looking mode in a named short 438 each; the turn permission assigned as the rejection's result 440;
+// the target point through the re-got output record 441; the turn side set inside `first == A || first == B` 483; the
+// looking modes as a range test 528 (2012 B); the aiming modes as if / else-if 529 (2026 B); the looking output by if /
+// else 576 (2076 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
