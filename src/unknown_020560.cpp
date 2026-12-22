@@ -2634,6 +2634,21 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // swapped `dot3f(&offset, &delta)` all tie `397` (`2124 B, fr=0x2c, al=75, edi=0`); `if (count != 1) ... else` `551`
 // (`2126 B, fr=0x2c`); flat `if/else if` entry chain `586` (`2106 B, fr=0x2c`); inline `(j, k, i)` dot + 1-diff
 // `particle_direction_squared_2b` `635` (`2051 B, fr=0x20`). Body unchanged at 417.
+// M3 lane GB r193 (12 genuinely untried compiled fast trials checking all 6 matched peers/caller 0x22750, 0x22c30,
+// 0x24550, 0x146020, 0x23690 and 0x226d0 MATCH unless noted, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c;
+// body unchanged): on clean HEAD with `inline` on `function_022c30` (3 trials): single-diff
+// `particle_direction_squared_2b(&offset)` with `dot3f(&delta, &offset)` `646` (`2039 B, fr=0x1c`) on `samples` and
+// `635` (`2051 B, fr=0x20`) on `source->entries` with early `first`; `if (count > 1) ... else` + `real_point3d_set`
+// fallback `591` (`2100 B, fr=0x1c`). On the `397` structural base (`point_offset_along_vector(-1.0f)` from early
+// `first` + `source->entries` + 2nd-diff `particle_direction_squared_2b` + `inline 0x22c30`; 9 trials):
+// `real_point3d_set` fallback, outer `long i` shared by both scans, scan-2 `if (i == nearest) continue;` with `samples`
+// for `first` + `second`, and a scan-1 `sample` pointer local all tie `397` (`2124/2122 B, +0x9, fr=0x2c, ret=0x18,
+// edi=0, ox24=5, m00=5`); expanding `copy_light_sample` inline at all three sites (removing `__forceinline`) `408`
+// (`2122/2122 B, +0x9, fr=0x2c, edi=0, ox24=5, m00=5`); `if (count > 1) ... else` `551` (`2126 B, +0x9, fr=0x2c`);
+// binding `samples = source->entries` before scan 1 (keeping `source->entries` in `first`, `delta`, scan 2 and
+// `second`) still promotes `source` to a register at `576` (`2099 B, fr=0x30, ret=0x14, edi=1`, breaks `0x23690`);
+// splitting scan 2's two reads between `samples` and `source->entries` drops to `fr=0x20` (`661` at `2209 B` with
+// `samples` on `offset`, `633` at `2200 B` with `samples` on the 2nd diff). Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

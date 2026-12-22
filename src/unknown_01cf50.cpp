@@ -6212,6 +6212,20 @@ dword g_4b8430;
 // `alpha` after `function_4ca00` 16 each (`2406 B`); a shared decode buffer 56 (`2406 B, +0x2, al=2, mk=0`);
 // `fabs >= 0.0001f` 513 (`2408 B`). Every trial leaves the second grow's reload pair as `forward.j` (`[esp+0x54]`)
 // ahead of `up.i * size` (`[esp+0xd8]`). Body unchanged at 127.
+// M3 lane GB r193 (16 valid untried compiled fast trials across 2 batches with all 11 matched peers 0x4ebd0, 0x4ede0,
+// 0x4efa0, 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127
+// at 2406/2406 B, +0xc2; body unchanged): on plain HEAD without the geometry local (6 trials): direct scenario table
+// lookup without `references`, a member tag-index getter, an inline const-reference tag getter, `<< 3` indexing,
+// byte-stride block plus group-tag inline getters, and a `long const *` pair pointer all score 125 (`2406 B, +0xc2`,
+// model load still fused). On the clean-bounds `2` base (`0x4ebd0` entry reference + no geometry local, 10 trials, NOT
+// kept: match-only reference): the single-vector fast constant setter, C-interface graphics wrappers on the vertex
+// rows alone or across all four graphics calls, device-pointer member calls across all four graphics calls, a
+// parameterised inline stipple helper, `table`/`node`/`record`/`references` order with `part++`, a file-local inline
+// clamp helper, and inline block/element helpers all tie 2 (`2406 B, +0x736`, `forward.j` ahead of `up.i * size`);
+// replacing both cross-TU `function_0222d0` calls with direct two-sided lighting state writes (alone or with the
+// single-vector fast constant setter and member stipple/draw calls) scores 8 (`2406 B, +0x611`), moving `up.i * size`
+// ahead of both `forward.k` and `forward.j` (`d8, k, j, size`) while pushing `left.i` behind `forward.j`, showing that
+// cross-TU LTCG inlining sets the split-piece free-list phase. Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
