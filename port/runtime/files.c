@@ -540,6 +540,12 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 			data->dwFileAttributes = port_attributes_of(&status);
 			port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
 		}
+		else if (errno == ENOENT)
+		{
+			/* deleted since the folder was read, or a link whose file is
+			   gone: every other call says there is no such file */
+			continue;
+		}
 		else
 		{
 			data->dwFileAttributes = FILE_ATTRIBUTE_NORMAL;

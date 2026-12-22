@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11257 functions match
+
+```
+matched 11257 of 11326 game functions (2621901 of 2786206 bytes, 94.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @andrewnakas's #2258, #2259: `0x22cf0` (417 to 0) and `0x294380` (164 to 0) match. The first takes the light from the structure's samples as the listing does; the second steers the flock through the helpers its sibling functions already use.
+
+## 2026-12-22: 11255 functions match
+
+```
+matched 11255 of 11326 game functions (2616063 of 2786206 bytes, 93.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, only `0x185be0` lost, which flips with the layout:
+- @andrewnakas's #2244, #2252, #2253: `0x19c7e0`, `0x127400` and `0x24cf66` match. A shared inline walk over a data array's used slots (`include/data_slot_walk.h`) takes the place of eight hand-written copies, and `0x2d140` reads two of its values once, so it stays matched beside them. `0x185be0`, which flips with the layout, is lost again.
+
+## 2026-12-22: 11253 functions match
+
+```
+matched 11253 of 11326 game functions (2615268 of 2786206 bytes, 93.86%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 700 (#2256): `0x104150` and `0x1ba090` match.
+
 ## 2026-12-22: 11251 functions match
 
 ```

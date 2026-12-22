@@ -20,7 +20,12 @@
    5  a setting that is neither: every frame
    6  a visibility test's result read at once: with the wait its own
       count; without it the last one known, and its own a little later,
-      also where its index has gone to a later test */
+      also where its index has gone to a later test
+   7  (round 372) a read that waits waits for no more than it needs: two
+      frames after the test, as the game reads, and one frame after it the
+      host is never made to finish everything, and every count is its own
+      test's, with more tests than the backend's pool has places; and a
+      finished test's count is there while the host draws on */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -233,6 +238,11 @@ static UINT answer(DWORD index)
 	UINT pixels = 0xffffffffu;
 	ULONGLONG timestamp = 0;
 	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
+}
+
+static DWORD index_of(DWORD set)
+{
+	return (SLOT + 20) * 3 + set;
 }
 
 /* two pixels of a frame buffer (0 the back one, -1 the front one), the
@@ -575,6 +585,100 @@ int main()
 		port_visibility_counts(after);
 		TEST_CHECK("frames", "no count is lost", after[6] == before[6]);
 		printf("frames: %lu tests of frames left out, %lu reads answered with the last count known\n", after[8], after[9]);
+	}
+	/* 7: the waits of the reads */
+	{
+		enum { TESTS = 12, FRAMES = 40, ASKED = 2 /* the visibility tests' own waits for everything */ };
+		port_vulkan_waits before, after;
+		bool const vulkan = port_backend_name()[0] == 'v';
+		bool own = true;
+		port_frames_choose("1", 1);
+		port_vulkan_waits_of(&before);
+		for (int i = 0; i < FRAMES; i++)
+		{
+			begin_frame();
+			for (int q = 0; q < 10; q++)
+				quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+			for (int t = 0; t < TESTS; t++)
+				visibility((SLOT + 1 + t) * 3 + i % 3, (UINT)((i * 7 + t * 13) % 50 + 1) * 10);
+			/* function_020770's read: the tests of two frames before */
+			for (int t = 0; t < TESTS && i >= 2; t++)
+				own = own && answer((SLOT + 1 + t) * 3 + (i + 1) % 3) == (UINT)(((i - 2) * 7 + t * 13) % 50 + 1) * 10;
+			present();
+		}
+		port_vulkan_waits_of(&after);
+		TEST_CHECK("frames", "480 tests read two frames after, as the game reads them, give each its own count, and none "
+			"has the host finish everything", own && after.drains[ASKED] == before.drains[ASKED] &&
+			after.settles[2] == before.settles[2]);
+		own = true;
+		for (int i = 0; i < 6; i++)
+		{
+			begin_frame();
+			for (int q = 0; q < 60; q++)
+				quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+			visibility(index_of(1), 500 + 10 * (UINT)i);
+			present();
+			begin_frame();
+			own = own && answer(index_of(1)) == 500 + 10 * (UINT)i;
+			present();
+		}
+		port_vulkan_waits_of(&after);
+		TEST_CHECK("frames", "read a frame after, a test's own commands are waited for alone", own &&
+			after.drains[ASKED] == before.drains[ASKED] && after.settles[2] == before.settles[2]);
+		begin_frame();
+		visibility(index_of(2), 390);
+		own = answer(index_of(2)) == 390;
+		present();
+		port_vulkan_waits_of(&after);
+		TEST_CHECK("frames", "and in the test's own frame everything given is, once", own &&
+			after.settles[2] - before.settles[2] == (vulkan ? 1u : 0u) &&
+			after.drains[ASKED] - before.drains[ASKED] == (vulkan ? 1u : 0u));
+		/* one frame with more tests than the pool has places */
+		{
+			enum { MANY = 300, FROM = 100 };
+			own = true;
+			begin_frame();
+			for (int t = 0; t < MANY; t++)
+				visibility((FROM + t) * 3, (UINT)(t % 61 + 1) * 10);
+			present();
+			for (int i = 0; i < 2; i++)
+			{
+				begin_frame();
+				present();
+			}
+			for (int t = 0; t < MANY; t++)
+				own = own && answer((FROM + t) * 3) == (UINT)(t % 61 + 1) * 10;
+			TEST_CHECK("frames", "300 tests in one frame, more than the backend's pool has places, give each its own count", own);
+		}
+		/* the count of a finished test, read while the host still draws the
+		   heavy frame after it: against the time that frame then takes */
+		{
+			double read = 0, rest = 0;
+			own = true;
+			for (int i = 0; i < 5; i++)
+			{
+				begin_frame();
+				visibility(index_of(0), 610 + 10 * (UINT)i);
+				present();
+				begin_frame();
+				for (int q = 0; q < 600; q++)
+					quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+				present();
+				begin_frame();
+				double const start = now_ms();
+				own = own && answer(index_of(0)) == 610 + 10 * (UINT)i;
+				double const answered = now_ms();
+				shown(-1);   /* every draw finished */
+				rest += now_ms() - answered;
+				read += answered - start;
+				present();
+			}
+			printf("a finished count read in %.2f ms while the frame after it takes %.2f ms more\n", read / 5, rest / 5);
+			TEST_CHECK("frames", "a finished test's count does not wait for the frame after it", own &&
+				(!vulkan || read < 5.0 || read * 4 < rest));
+		}
+		printf("visibility reads: %lu found finished, %lu waited for alone, %lu with everything given\n",
+			after.settles[0] - before.settles[0], after.settles[1] - before.settles[1], after.settles[2] - before.settles[2]);
 	}
 	{
 		unsigned long checked[8];
