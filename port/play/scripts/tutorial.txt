@@ -53,11 +53,11 @@
 230   press a-button 8        # spare: as above
 255   press a-button 8        # spare: as above
 670     stick right 0 1            # the tutorial, look test 1 (script 61, up): the look stick up, full
-+4r     stick right 0 0            # centred after 4 of the game's reads (the next test begins 6 or more reads after a pass)
++8t     stick right 0 0            # centred after 8 ticks (4 of the game's reads at the usual pace; the next test begins later)
 690     stick right 0 -1           # look test 2 (script 62, down): down, full
-+6r     stick right 0 0            # centred after 6 reads (round 398's mb passed with 4)
++12t    stick right 0 0            # centred after 12 ticks (6 reads, which last half as long with few frames drawn)
 710     stick right 0 1            # look test 3 (script 61, up): up, full
-+6r     stick right 0 0            # centred after 6 reads
++12t    stick right 0 0            # centred after 12 ticks
 730     stick right 0 -1           # look test 4 (script 62, down): down, full (the last: nothing after it)
 733.5   stick right 0 0            # centred
 825     stick left 0 1             # walk test: a short step forward (once the test lets the player move)

@@ -1,5 +1,6 @@
 /* Route filtered voices through live input buffers, room sends and stereo speakers. */
 #include "state.h"
+#include <float.h>
 #include <math.h>
 
 double sound_level(double volume)
@@ -18,7 +19,11 @@ static double headroom(DWORD bits)
    power split of its direction's projection on the listener's forward
    axis (+Z when the listener has none), clamped to [-1, 1] like the
    lateral one; a coincident source has both at the same level. WHOLE
-   takes the source's level before any share of it: its distance gain. */
+   takes the source's level before any share of it: its distance gain.
+   A place or a distance at infinity counts as a very large one, here and
+   for a room's distance loss: infinity times zero, or over itself, is not
+   a number, and one such gain stays in a room's lines and in a return's
+   filter and silences every sound from then on. */
 static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near,
                                        struct sound_pair *ahead, double *whole)
 {
@@ -45,8 +50,8 @@ static struct sound_pair spatial_gains(const struct source_settings *source, dou
     }
 
     double near = fmax(0.001, source->minimum);
-    *beyond_near = fmax(0, distance / near - 1);
-    double far = source->maximum;
+    *beyond_near = fmin(fmax(0, distance / near - 1), 1e30);
+    double far = fmin(source->maximum, FLT_MAX);
     double rolloff = source->own_rolloff ? source->rolloff : ear->rolloff;
     double gain = 1;
     if (distance > near && rolloff > 0) {

@@ -985,6 +985,28 @@ WINDOWS_START_PRESSES = {
     "interrupt-main": ("exit-time function waits for Ctrl+C", 1),
 }
 WINDOWS_START_ARGUMENTS = ["first", "two words"]
+# the game's program started by itself (start.c, "Started by itself"): one
+# more run of each program for each of these, by a copy of it with the name
+# given in a folder of its own: (what it is, the copy's name, whether
+# play.cmd is beside it, one of play.cmd's settings, whether its text
+# window is its alone and Enter closes it, the words it must say on its
+# standard error, or None where it must start as ever). "return" is the
+# mode, so a program that started ends with 9, one that did not with 2
+WINDOWS_ALONE_MODE, WINDOWS_ALONE_STARTED, WINDOWS_ALONE_NOT = "return", 9, 2
+WINDOWS_ALONE_BESIDE = "and play.cmd starts it: drag the folder that holds the"
+WINDOWS_ALONE_ZIP = "If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder"
+WINDOWS_ALONE_WAIT = "Press Enter to close this window."
+WINDOWS_ALONE_RUNS = [
+    ("beside play.cmd", "image-test.exe", True, None, False, WINDOWS_ALONE_BESIDE),
+    ("in capitals", "IMAGE-TEST.EXE", True, None, False, WINDOWS_ALONE_BESIDE),
+    ("by a double click", "image-test.exe", True, None, True, WINDOWS_ALONE_BESIDE),
+    ("from inside a ZIP file", "image-test.exe", False, None, True, WINDOWS_ALONE_ZIP),
+    ("by play.cmd", "image-test.exe", True, "HALO2_PORT_DRIVE_D", False, None),
+    ("with a drives folder set", "image-test.exe", True, "HALO2_PORT_ROOT", False, None),
+    ("with the window set", "image-test.exe", True, "HALO2_PORT_WINDOW", True, None),
+    ("by another program, no play.cmd", "image-test.exe", False, None, False, None),
+    ("another program by a double click", "check-test.exe", True, None, True, None),
+]
 # what the start-up test's own checks (no mode) print about the C library
 # DLL it is linked against, which each run names in HALO2_PORT_TEST_LIBRARY:
 # ucrtbase.dll holds the start-up's abort setting (no fault reported to
@@ -1321,16 +1343,19 @@ def run_under_wine(cmd, log, out_path, **kw):
     return output, code
 
 
-def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None, **kw):
+def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120, delay=0.3, before_start=None,
+                            key=b"\x03", **kw):
     """As run_under_wine, for a run in which Ctrl+C is typed. The program's
     standard input is a terminal of its own (a pseudo-terminal, in a session
     of its own), which makes Wine give the program a console; its output
     still goes to the two files. When wait_line shows in the output (either
     file), the byte 03 is written to the terminal, as a keyboard's Ctrl+C:
     presses times, delay seconds after the line and then 1 s apart. Only
-    that terminal's own program gets the key. before_start, if given, runs
-    in the program's process before it starts. Returns the output, the
-    exit status and the number of presses typed."""
+    that terminal's own program gets the key (key: another one than Ctrl+C,
+    typed once Wine's console has the terminal, which it takes from line
+    mode as it begins to read: a key typed before that is thrown away).
+    before_start, if given, runs in the program's process before it starts.
+    Returns the output, the exit status and the number of presses typed."""
     import fcntl
     import pty
     import termios
@@ -1354,10 +1379,11 @@ def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120,
             if code is not None:
                 break
             if seen is None and (wait_line.encode() in out_path.read_bytes() or
-                                 wait_line.encode() in err_path.read_bytes()):
+                                 wait_line.encode() in err_path.read_bytes()) and \
+                    (key == b"\x03" or not termios.tcgetattr(master)[3] & termios.ICANON):
                 seen = time.time()
             if seen is not None and typed < presses and time.time() - seen >= delay + typed:
-                os.write(master, b"\x03")
+                os.write(master, key)
                 typed += 1
             time.sleep(0.02)
         if code is None:
@@ -1366,7 +1392,8 @@ def run_under_wine_terminal(cmd, log, out_path, wait_line, presses, timeout=120,
             code = "timeout"
     os.close(master)
     output = out_path.read_text(errors="replace").replace("\r", "")
-    log.append("$ " + " ".join(str(c) for c in cmd) + " (a terminal of its own; Ctrl+C typed %d times)\n" % typed +
+    log.append("$ " + " ".join(str(c) for c in cmd) + " (a terminal of its own; %s typed %d times)\n" % (
+        "Ctrl+C" if key == b"\x03" else "a key", typed) +
                output + err_path.read_text(errors="replace"))
     out_path.write_text(output)
     return output, code, typed
@@ -2021,6 +2048,44 @@ def run_windows(args):
             pathlib.Path(str(out_path) + ".err").write_text(
                 "(Wine's trace of calls: %d lines; the image's calls are in %s.trace.calls)\n"
                 % (trace.count("\n"), exe.stem))
+        # the program started by itself (WINDOWS_ALONE_RUNS)
+        def alone_run(at, what, name, start_file, setting, alone, said):
+            log, folder = [], out / ("%s.alone-%d" % (exe.stem, at))
+            folder.mkdir()
+            shutil.copyfile(exe, folder / name)
+            if start_file:
+                (folder / "play.cmd").write_text("@rem a stand-in\r\n")
+            run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+            run_env["HALO2_PORT_TEST_MODE"] = WINDOWS_ALONE_MODE
+            if setting:
+                run_env[setting] = "Z:" + str(folder)
+            command, out_path = [wine, str(folder / name)], folder / "run.out"
+            typed = 0
+            if alone:
+                output, code, typed = run_under_wine_terminal(command, log, out_path, WINDOWS_ALONE_WAIT, 1, env=run_env,
+                                                              key=b"\r")
+            else:
+                output, code = run_under_wine(command, log, out_path, env=run_env, timeout=600)
+            errors = pathlib.Path(str(out_path) + ".err").read_text(errors="replace").replace("\r", "")
+            want = WINDOWS_ALONE_NOT if said else WINDOWS_ALONE_STARTED
+            problems = [] if code == want else ["exit %s, not %d" % (code, want)]
+            for words in (WINDOWS_ALONE_BESIDE, WINDOWS_ALONE_ZIP, WINDOWS_ALONE_WAIT):
+                if (words in errors) != (words == said or (words == WINDOWS_ALONE_WAIT and bool(said) and alone)):
+                    problems.append("'%s' %s the standard error" % (words, "on" if words in errors else "not on"))
+            if (typed != 0) != (bool(said) and alone):
+                problems.append("Enter typed %d times" % typed)
+            if bool(output.strip()) == bool(said):
+                problems.append("main %s" % ("ran" if said else "did not run"))
+            return what, problems, log
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            for what, problems, texts in pool.map(lambda one: alone_run(one[0], *one[1]), enumerate(WINDOWS_ALONE_RUNS)):
+                log += texts
+                runs += 1
+                if problems:
+                    report.append("  FAIL the start-up, %s, started by itself, %s: %s" % (exe.stem, what, "; ".join(problems)))
+                else:
+                    good += 1
         # the "shell" run: the status as the system's command shell
         # reads it, through a batch file beside the program
         batch = out / ("%s.status.bat" % exe.stem)
@@ -2092,7 +2157,8 @@ def run_windows(args):
     report.append("the start-up (%s, with msvcrt.dll and ucrtbase.dll, main as _main and as \"main\") under Wine: "
                   "%d programs, %d of %d runs as they must be (%s)"
                   % (WINDOWS_START, start_built, start_good, start_runs,
-                     ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] + ["trace", "shell"])))
+                     ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] +
+                               ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS])))
     if start_built < 4:
         status = 1
 

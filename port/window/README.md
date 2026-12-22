@@ -6,7 +6,8 @@
      under Wine, the picture in a resized or full-screen window, full
      screen and the display's size, the two ways to draw, the picture's
      filter (sharp or smooth pixels), the wait for the display's refresh,
-     the window answered within a long frame, the close,
+     the window answered within a long frame, the window held by its
+     title bar on Windows (its own thread), the close,
      the keyboard and mouse map with its walk key, playing with the
      keyboard and mouse, the scripted keyboard and mouse, its
      calls, how it is tested, the checklist for a person at a real
@@ -29,6 +30,8 @@ as before (frames only to the frame file, `port/graphics/README.md`).
 | `window_test.cpp`, `window_test_windows.c`, `test.py` | the test (below): the Linux test program, the Windows one, the script that builds and runs both |
 | `window_test_calls.c` | for the Linux test program only: counts the host's clock reads and lock takings on the calling thread (the linker wraps the two calls in that program), so a check can tell a call did neither without timing it (round 346) |
 | `window_test_lost.c` | for `test.py` only, on Linux: the window library with a renderer that can be told to fail for a while (round 301 of the runtime's lane) |
+| `window_test_library.c` | for `test.py` only, on Linux: the common part and the library's backend with the window library and the clock made up by the test, so that any call can be missing or fail when a check needs it (lane 1's round 273) |
+| `window_test_system.c` | for `test.py` only, on Linux: `window_system.c` on a made-up window system with a message queue, for what no test under Wine can show (the same round, and the window's own thread since round 306 of the runtime's lane) |
 | `window_test_vulkan.c` | for `test.py` only: a stand-in for the host's Vulkan loader, whose devices the environment makes up, for the checks of `demo.py`'s word on what draws the game (round 347) |
 | `host/vulkan_devices.c` | a small 32-bit program of `demo.py`'s that lists the graphics devices the host's Vulkan loader gives a 32-bit program ("Which graphics card draws"); not part of the game (the link takes no file of a folder within a folder) |
 | `demo.py` | one command that builds the whole game and runs it in the window (below), or puts its Windows program in a folder for a Windows PC ("On a Windows PC") |
@@ -41,7 +44,9 @@ from the worktree root, in a terminal of a desktop session, with your own
 copy of the game's data files (`--data` names the folder that holds the
 game's `maps` folder; `HALO2_PORT_DRIVE_D` works too). It builds the whole
 game with lane 7's link (the first start compiles for some minutes, later
-ones reuse the objects) and runs it for up to an hour (`--seconds N`) in
+ones reuse the objects; the game's files and the port's own optimised,
+since lane 7's round 347: `--unoptimised` builds them as the link does by
+itself) and runs it for up to an hour (`--seconds N`) in
 a window at the largest whole scale that fits the display (`--scale N`
 for another), with the keyboard and mouse plugged in as a gamepad and
 the sound off unless `--sound` asks for it (below). For a Windows PC,
@@ -50,7 +55,11 @@ file ("On a Windows PC"). Before it builds it
 checks that the host has the window library's 32-bit form, and refuses
 with what to install when it does not; once the game is up it prints the
 window's opening line, or why there is no window, at once, and ends a
-run whose window could not open ("Whether the window opened"). The window can be resized by its
+run whose window could not open ("Whether the window opened"). What the
+game finds wrong with the copy of its data as it starts (a map file
+missing or cut short, no fonts: a black picture otherwise) is printed in
+the terminal at once, and again after the run (`port/link/README.md`,
+"What the program says of the game's data"). The window can be resized by its
 edges, and F11 or Alt+Enter switch it to full screen and back
 (`--fullscreen` starts it so); the picture keeps its shape, with black
 bars where the window's shape differs ("The picture"). The window draws
@@ -363,6 +372,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_RENDERER` | how the window library's window draws ("Two ways to draw"): `auto` (default) the library's accelerated 2-D renderer, scaling on the graphics card, when the library makes one, else the window's surface; `accelerated` or `software` that renderer (else the surface, with one line); `surface` the window's surface, each pixel by the window's code (the only way before round 334). Windows's own calls ignore it |
 | `HALO2_PORT_WINDOW_FILTER` | the picture's filter where it is not a whole multiple of the frame ("Sharp or smooth pixels"): `nearest` (default) each picture pixel the frame's nearest, so the frame's pixels come out in two sizes; `linear` blended from the four frame pixels round each picture pixel's centre (soft); `sharp` the frame first made larger by the largest whole factor that fits, then blended to the picture's size (sharp pixels of one size, blended only at their seams). Every way to draw takes it; another word gets one line and the nearest pixel |
 | `HALO2_PORT_WINDOW_VSYNC=1` | each drawn frame waits for the display's refresh as it is handed over ("Waiting for the display's refresh"): only the library's 2-D renderer has the wait (the window's surface and Windows's own calls say so once and show the frames as they come); default `0`, no wait. Another word gets one line and no wait |
+| `HALO2_PORT_WINDOW_THREAD` | Windows's own window calls only: `1` or unset, the window has a thread of its own, so the game goes on while the window is held by its title bar ("Held by its title bar"); `0`, the game's thread opens the window and takes its events, as before round 302 of the runtime's lane. Another word gets one line and the thread. (`wait` is for the window's own test: each taking of the events waits until that thread has taken what there is) |
 | `HALO2_PORT_WINDOW_TITLE_RATE=1` | the game's frame rate in the window's title, once a second ("The frame rate in the title"): `Halo 2 (native port), 2.4 frames a second`; the opening line says so. Default `0`, the title alone (`demo.py` sets `1`; `--no-title-rate` sets `0`). Another word gets one line and no rate |
 | `HALO2_PORT_WINDOW_STATE_FILE=FILE` | at the game's first frame the window writes its state to FILE, one line: `open: ` and the opening line's words, or `none: ` and why there is no window ("Whether the window opened"; `demo.py` sets it and reads it while the run goes). A file that cannot be written gets one line. Default none |
 
@@ -429,6 +439,13 @@ run had ended.
    cannot see: a 32-bit library that still does not load (a library it
    needs in turn is missing), a desktop session the library cannot reach,
    a display that refuses the window.
+
+The line says what is wrong with a library that does not load (lane 1's
+round 273): one that is there but needs another library that is not is
+told with the loader's own words, which name that other one. (Before, the
+line said that the window library itself was not there.) On Linux
+`HALO2_PORT_WINDOW_LIBRARY=system`, Windows's own window calls, opens no
+window, and the line says that the setting is for Windows alone.
 
 In a run of the Windows program (the link's `--windows-run` after `--`)
 the same file is read the same way since round 348: the link hands the
@@ -601,8 +618,9 @@ table above: this host still held the data in memory.
 
     python3 port/window/demo.py --windows-folder DIR
 
-builds the port's Windows program on Linux (lane 7's link, about a minute
-and a half here from nothing, with the tools `port/link/README.md` lists
+builds the port's Windows program on Linux (lane 7's link, optimised
+unless `--unoptimised` is given, a few minutes from nothing, with the
+tools `port/link/README.md` lists
 under "On Windows") and puts it in DIR with two more files:
 
 | File | What it is |
@@ -637,7 +655,9 @@ off by default or what drew the game. `play.cmd`:
 - says before the game when the PC has no Vulkan loader for 32-bit
   programs, so no graphics card can draw the game, and what brings it (the
   card's current driver). After the game it prints what the window said
-  when it opened, the graphics device's own line on what drew the game
+  when it opened, what the game found wrong with the copy of its data
+  (nothing when that is whole; since lane 7's round 347), the graphics
+  device's own line on what drew the game
   (and, when the Vulkan drawing turned itself off, what that means), and
   how the game ended: by itself, by the window's close or Ctrl+C, at a
   fault, with the missing start-up values named when that is why, or with
@@ -728,7 +748,11 @@ refuses a new run on them until it has ended.
   captured (hidden, held in the window, its motion relative); when the
   focus goes it is let go, and every key and button reads as up (a key
   let go in another window never comes back up here). A click in the
-  focused window asks for the capture again.
+  focused window asks for the capture again. The mouse counts only while
+  the window has the focus (lane 1's round 273): the pointer merely
+  crossing the window while the player is in another program no longer
+  turns the view, and its wheel and buttons there press nothing. What a
+  key script does counts always ("A scripted keyboard and mouse").
 - **Closing the window** ends the run the way Ctrl+C does, through the
   runtime's own call for it (`port_host_interrupt`,
   `port/runtime/host_faults.h`): on Linux the interrupt signal with its
@@ -765,8 +789,8 @@ refuses a new run on them until it has ended.
   user's input (a gamepad's does not count as the user's there): the
   library keeps the screen saver off while its video is started (its
   own default; `SDL_VIDEO_ALLOW_SCREENSAVER=1` turns it round), and on
-  Windows the system's own backend sets the presenting thread's
-  execution state (from now on, the display required). On Windows the
+  Windows the system's own backend sets the execution state of the
+  thread that opened the window (from now on, the display required). On Windows the
   process is marked aware of the display's density when the window opens
   (the system's own backend by the system's call, the library by its
   density setting), so on a display scaled to 125 % or more the window's
@@ -794,7 +818,13 @@ refuses a new run on them until it has ended.
     outside the window is not lost.
   - *The pointer.* When another program takes the pointer's hold off, it
     is put back within about a second. A window made active by its title
-    bar leaves the pointer to the player until the button is up.
+    bar leaves the pointer to the player until the button is up. A window
+    with no inside (minimised, or made so small that only its frame is
+    left) leaves the pointer free, so that the player can reach the frame
+    and make it larger again; it was held in no room at all (lane 1's
+    round 273).
+  - *The title bar, a border or the system menu held* no longer stops the
+    game ("Held by its title bar").
   - *Answering.* The system's queue is asked at least once a second even
     when it says it is empty, and the system is asked to put no "not
     responding" picture over the window while a level loads. The screen
@@ -808,7 +838,9 @@ refuses a new run on them until it has ended.
   screen is locked or after the PC slept. The frames the renderer fails
   are left out (counted as not drawn) and the next one is tried. Only one
   that fails for three seconds while the window has the focus is given up
-  for the window's surface, as every failure was before.
+  for the window's surface, as every failure was before. A renderer that
+  can no longer tell its size fails like any other (lane 1's round 273; it
+  left the window without a picture for good, with nothing said).
 - **A window library of the wrong kind.** When `SDL2.dll` is there but is
   no library a 32-bit program can load (the 64-bit file of the same
   name), one line says so, and Windows's own window calls open the window.
@@ -819,6 +851,8 @@ runtime; its text input (on by default on a desktop) is turned off, as
 the map reads keys by position. The window answers its events at each
 frame the device presents, so a stretch with no frame (none is known
 yet: the loading screens present frames too) would leave it unanswered.
+With Windows's own window calls a thread of the window's own answers them
+as they come ("Held by its title bar").
 
 ## A gamepad script beside the window
 
@@ -1029,7 +1063,10 @@ or Alt+Enter; `HALO2_PORT_WINDOW_FULLSCREEN=1` starts in full screen.
 Full screen is the whole display the window is on in the desktop's own
 mode (the display's mode is never changed), kept over the display's own
 size ("Full screen and the display's size"); leaving it gives the window
-its size and place back. The full-screen keys are the window's own: they
+its size and place back. With Windows's own calls a window that was
+maximised is maximised again, and its restore button still gives the size
+and place from before (lane 1's round 273; on Linux the window library and
+the desktop see to it). The full-screen keys are the window's own: they
 never reach the game, nor does Enter while an Alt key is held.
 
 In a window of any size the frame keeps its shape. The rule (the tests
@@ -1282,7 +1319,9 @@ has the focus, or before it ever drew, one line says so and the surface
 draws from then on. The renderer's own events are followed: its
 device lost (a graphics card's reset) makes the frame's texture again
 and shows the frame again at once, and its drawing targets lost shows
-the frame again. The opening line names the renderer after the video
+the frame again. A surface that takes no frame for a second gets one line
+too, with the library's reason; the frames are tried on, and the window
+shows them again when it can (lane 1's round 273). The opening line names the renderer after the video
 driver (`video driver x11, renderer opengl`), and none while the
 surface draws. Windows's own calls (no library DLL beside the program)
 draw as before: the system scales the frame into the window
@@ -1574,7 +1613,11 @@ mouse on the same axis; both halves held is the middle.
 
 **Where lines come from:** `HALO2_PORT_WINDOW_MAP_FILE` (a file), then
 `HALO2_PORT_WINDOW_MAP` (lines); `#` starts a comment line. The last
-`keyboard` line for this host is the whole map; with none, the default:
+`keyboard` line for this host is the whole map. The mark that some editors
+put at the start of a file (UTF-8's) is skipped, and a file or a setting
+that has no keyboard line for this host gets one line saying so (both
+since lane 1's round 273; a word mistyped at a line's start went by in
+silence). With none, the default:
 
     keyboard,default,a:space,a:enter,b:q,b:backspace,x:e,x:r,y:1,y:wheelup,y:wheeldown,
     rightshoulder:g,leftshoulder:f,lefttrigger:mouseright,righttrigger:mouseleft,
@@ -1640,7 +1683,10 @@ frames, the showing and the events in milliseconds a frame and the reads
 in microseconds a read since the last line, the longest single frame,
 and the sum of it all in seconds. The first two parts are inside
 `port_window_present`, so they are inside the frame; the reads' part is
-inside the game's own read of the port.
+inside the game's own read of the port. The status's sums are 32 bits
+wide, so a sum of microseconds goes round after 71 minutes of its part:
+the difference of two readings less than that apart is right either way
+(until lane 1's round 273 a sum stood still from there on).
 
 Since round 341 the showing is also split into its parts, in the status
 (`copy_microseconds`, `draw_microseconds`, `handover_microseconds`) and
@@ -2018,6 +2064,90 @@ one, the longest stretch then at least that long), and by the fallback
 modes (no window: nothing). `events` checks the line of the unanswered
 stretches after each line of counts.
 
+## Held by its title bar
+
+On Windows, while a player holds a window by its title bar or a border, or
+has its system menu open, the system keeps the messages of the window's
+thread in a loop of its own until the button is up. Until round 302 of the
+runtime's lane that thread was the game's, so the whole game stood still
+that long. Measured with the whole game under Wine, whose own loops do the
+same (a second program held the window; the machine's load 40 to 110):
+
+| Held | The game's thread takes the events (before) | A thread of the window's own (now) |
+| --- | --- | --- |
+| the title bar, 8 s, in the menus | no frame for 8.1 s | the longest wait for a frame 0.4 s, as in the rest of the run |
+| the system menu, 8 s | no frame for 8.2 s | the same |
+| the sound meanwhile, in a map | runs dry after about 2 s, then silence until the button is up | goes on |
+| the host of a system link game, 8 s | its world 7 to 8 s behind for good; the client plays on alone and is put back | goes on |
+| the host, 30 s | the game splits: the client stands still for about 25 s, then each copy goes on alone, and they do not meet again | goes on, both copies in one game to its end |
+| a client, 30 s | dropped after about 20 s, and it does not come back | goes on, both copies in one game to its end |
+| both, 22 s, from before the countdown until after the level's load | not measured | the load ends in time on both, and they play one game to its end |
+
+So the window has a thread of its own there (`window_system.c`). It opens
+the window, takes its messages and does nothing else. The game's thread
+draws each frame straight into the window, as before, so a frame is shown
+no later than it was: nothing is handed over. The keys and the mouse reach
+the window's common part as they come and not at the game's next read, so
+they are never later than before, and the game's thread no longer spends
+time asking the system's queue. What the game's side asks of the window (a
+new size, full screen, the mouse taken or let go) goes to the window's
+thread as a message, which the system's loops hand on too; the title is
+left with it and not waited for. The window's thread never waits for the
+game's.
+
+- **The last frame** is kept, and the window's thread draws it again when
+  the window is uncovered or changes its size and no frame has come for a
+  tenth of a second, as while a level loads. The copy is made after the
+  frame is in the window. It costs a copy of 1.2 MB a frame at 640 x 480:
+  0.55 ms a frame in the whole game (three runs of 20 s each way in turn,
+  under Wine, load 86 to 94).
+- **The keys and buttons.** The loop takes the release of the button that
+  began it, and on a PC of any key let go meanwhile, so the game would see
+  them held afterwards. Everything is let go as the loop begins, and what
+  is pressed or moved within it is the loop's, not the game's. That holds
+  with `HALO2_PORT_WINDOW_THREAD=0` too. A key still down at the end counts
+  from its next press.
+- **The pointer** is the player's while the loop runs, and held again by
+  the game after it.
+- **The full-screen key** and the close are answered at once, whatever the
+  game does.
+- **A press on the title bar with the mouse still** makes the system wait
+  half a second before its loop begins. Only the window's thread waits.
+- **Not answering.** The system calls a program not responding when a
+  window's thread takes no message for about five seconds. That can no
+  longer come from a long frame or a load, so the unanswered stretches
+  ("Answered within a long frame") are not counted with this thread.
+
+`HALO2_PORT_WINDOW_COUNTS` adds a line after the others when there is such
+a thread, or once the window was held:
+
+    port window: the window's own thread: 14 messages since the last line, 0.628 ms in them; held by its title bar, a border or its menu 1 times so far, 3.003 s, 297 frames shown meanwhile
+
+`port_window_read_status` gives the same (`own_thread`, `thread_messages`,
+`thread_microseconds`, `looping`, `loops`, `loop_microseconds`,
+`loop_frames`). With `HALO2_PORT_WINDOW_THREAD=0`, or where no thread can
+be started (one line says so), the game's thread does it all as before.
+
+**The other two ways.** The smaller one was tried in a scratch copy: a
+timer in the system's loop that shows the last frame again and makes the
+calls the game makes for its network while a level loads. The network game
+then holds together for 30 s, but the host's world and sound still stand
+still, its clock stays 38 s behind the client's for the rest of the game,
+and the game's network code runs from within whatever call was showing the
+frame. Moving the window without the system's loop would lose what the
+system does at the display's edges, and leaves the menu as it was.
+
+**Where it does not apply.** The window library, on Linux and with its DLL
+on Windows, wants its window and its drawing on one thread, so nothing
+changes there: on Linux the desktop moves a window by itself and the
+program goes on, and on Windows with `SDL2.dll` beside the game a hold
+still stops it (delete the DLL, or `HALO2_PORT_WINDOW_LIBRARY=system`).
+
+Tested under Wine by `held`, `held-pc`, `held-old`, `close-held` and
+`close-held-old`, and by every other Windows mode with the events taken by
+that thread ("Tests"). Not seen on a PC yet: "What only a Windows PC can
+show" in `../README.md` says what to look at.
+
 ## Where the events' time goes
 
 Round 341's first-level run of the Windows image under Wine counted the
@@ -2224,6 +2354,7 @@ can both include the header.
 | `port_window_answer()` | the window answered within a long frame ("Answered within a long frame"): on the presenting thread, while the window is open and at least 50 ms since its events were last taken (by a frame, a read or an answer), takes the waiting events as a frame's are and gives the title's rate again once a second; draws nothing. 0 at once otherwise (another thread, no window, closed, too soon); 1 when it took them. The graphics device calls it at each of the game's draws (lane 4's round 363) | `answer` (both drivers), `answer` (`--wine`), `off`, `no-library`, `no-display` |
 | `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room, or its call that sets the window's text (round 342), or one of the calls through which a real PC does what Wine does not (round 301 of the runtime's lane), handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back, `PORT_WINDOW_SYSTEM_LACKS` says the system has no such call; 1 when the name is one of the table's | `display-fail`, `display-none`, `cut`, `events`, `pc`, `pc-old`, `pc-refused`, `session-end` (`--wine`) |
 | `port_window_on_event_part(part, seconds)`, `port_window_on_message(kind)` | (`window_backend.h`, round 342) a backend's pump times each ask of its queue (`PORT_WINDOW_EVENT_ASK` when it gave a message, `PORT_WINDOW_EVENT_EMPTY` when not), each message's handling (`PORT_WINDOW_EVENT_HANDLE`) and its own checks after the queue (`PORT_WINDOW_EVENT_KEEP`), and counts each message by kind (`PORT_WINDOW_MESSAGE_...`), added where the events are being taken; and the backend's `waiting` call, 0 when its queue holds nothing now (the system's own calls; the library has none and is always pumped: "Where the events' time goes") | `events` (both drivers, and `--wine`) |
+| `port_window_on_thread()`, `port_window_on_thread_message(kind, seconds)`, `port_window_on_switch()`, `port_window_on_loop(begins)` | (`window_backend.h`, round 302 of the runtime's lane) a backend whose window has a thread of its own says so once it is open, then counts each message that thread took and its handling's time, and has the full-screen key answered by the calling thread; and, with or without that thread, the system's own loop begins or ends: every key and button is let go ("Held by its title bar") | `held`, `held-pc`, `held-old` (`--wine`) |
 | `port_window_system_asked_again()` | (`window_backend.h`, Windows only, for tests) how many times the system backend asked again for a size the system cut while the display read no size | `cut` (`--wine`) |
 | `port_window_library_renderer()` | (`window_backend.h`) the name of the library's 2-D renderer while it draws the frames, `NULL` while the window's surface does ("Two ways to draw") | `renderer` |
 | `port_window_library_keep_drawn(on)`, `port_window_library_drawn(width, height)` | (`window_backend.h`, for tests) from now on each frame the renderer draws is read back before its hand-over to the display; the last one's pixels and size, `NULL` when none was read | `renderer` |
@@ -2275,6 +2406,8 @@ its state).
 | `fullscreen` | (both drivers, and `fullscreen-start`, `fullscreen-key` on the dummy driver) F11: full screen at the display's size, the picture fitted with bars, every pixel; F11 and its release never reach the game; a frame of another size there fitted again; F11 again: the window's own size back; Alt+Enter both ways with Enter not reaching the game, the right Alt with the keypad's Enter, Enter alone A again; two presses between frames leave it as it was; the focus lost with the key down. `HALO2_PORT_WINDOW_FULLSCREEN=1`: full screen from the first frame (and the opening line says so; with `HALO2_PORT_WINDOW_COUNTS=1` the picture lines give the place, full screen and the switches after each frame); `HALO2_PORT_WINDOW_FULLSCREEN_KEY=f10` and `none` |
 | `renderer` | the two ways to draw ("Two ways to draw"), at scale 4, each picture read back as the window draws it (the renderer's before its hand-over, the surface's from the surface) and checked pixel for pixel against the rule of "The picture", a renderer's ties on the edges between frame pixels allowed (counted, none at a whole scale): first, apart from the window's code, whether the library's off-screen driver makes an accelerated renderer on this host (it does here: OpenGL on Mesa's llvmpipe); then `auto` unset and by name, `accelerated`, `software`, `surface` and an unknown word on the drivers where each means something: the way to draw is the one expected (the off-screen driver's accelerated renderer for `auto` and `accelerated` where the host has one; the surface on the dummy driver, which has none, with one line for `accelerated` and none for `auto`; the library's software renderer for `software` on both drivers; one line for the unknown word, then `auto`), the window's line names the renderer while one draws and none while the surface does; the frame with room after its rows and its fourth byte set, the other format, a frame of half the size (the window follows it, the texture made again) and back, the player's sizes (1000 x 500, bars where the frame before had its picture black again, 400 x 700, 200 x 150, 1001 x 777), a change of size in the events and the renderer's lost device and lost targets (each shows the frame again at once, right), full screen by F11 and a frame of another size there, the way back, 200 frames more and the drawing still right with the renderer still drawing; hidden, a frame not drawn; shown again, the next drawn right |
 | `lost` | (round 301 of the runtime's lane) the library's software renderer behind `window_test_lost.c`, which makes it fail: five frames it fails are left out, counted as not drawn, and the next is drawn by it, right; it fails for four seconds without the focus, as behind a locked screen, and draws again; it fails for three seconds with the focus and is given up, with one line, and the surface draws the picture right |
+| `made-up` | nothing outside the window's own files is real (lane 1's round 273), so these run on a host with no window library too. `window_test_library.c`: the mouse with and without the focus and scripted, a map file with an editor's mark or without a keyboard line, 40 different lines each said once, hours of play, every call of the library missing or failing in turn, a renderer that tells no size, a surface that takes no frame, a library that cannot be loaded and why. `window_test_system.c`: full screen from a maximised window and back, from a display that has gone, the pointer's room when the window has no inside, and the window held by its title bar or its menu meanwhile; with the placement calls there, missing and refused, each with the window on a thread of its own, on the presenting thread, and with the test's marks (`HALO2_PORT_WINDOW_THREAD` = `1`, `0`, `wait`) |
+| `made-up-threads` | the same two programs built as 64-bit ones with the compiler's race detector: three threads that draw, read and ask while the window opens and after; and frames, titles and full-screen switches on one thread while the window's own takes the player's messages. A note instead when the compiler has no detector on this host |
 | `filter` | the picture's filter ("Sharp or smooth pixels"), each run at scale 4 with frames of noise (each colour byte of each pixel from a hash of its place, so a blend of the wrong pixels or at a place half a pixel out is tens of steps from the rule): `linear` and `sharp` drawn by the window's surface (the dummy and the off-screen driver), the off-screen driver's accelerated renderer and the library's software renderer; `sharp` with `HALO2_PORT_WINDOW_ASPECT=16:9` on the surface and the accelerated renderer; `nearest` by the accelerated renderer (the `renderer` mode's rule); an unknown word (one line, then the nearest pixel). Each: the way to draw the one expected; the frame at scale 4, the player's 1000 x 500, 720 x 540, 960 x 720, 400 x 700, 200 x 150, 1001 x 777, 1280 x 400 and 641 x 960 (whole and other factors, `sharp`'s factor 1 to 3, smaller than the frame, a pixel over twice the frame), frames of 640 x 480 and 160 x 120 in the player's 1000 x 750, the renderer's lost device and lost targets, full screen by F11 and back: every pixel read back as the window draws it against the blend worked out again by the test from "Sharp or smooth pixels" (the window's own drawing within half a step of the rule at its place rounded to a 256th; an accelerated renderer within 4 of the exact blend, 1.6 on llvmpipe here; the library's software renderer within 10, 8 here in about one pixel of a hundred, from its coarser weights), the bars black; the renderer drew to the end; the opening line names the filter (`, filter sharp`) and names none for `nearest` |
 | `vsync` | the wait for the display's refresh ("Waiting for the display's refresh"), at scale 2 with a line of counts every 10 frames, 31 frames of 320 x 240 one after another: `HALO2_PORT_WINDOW_VSYNC=1` with the library's software renderer on the dummy and the off-screen driver (the wait taken, the rate the library tells said, and timed: the 30 frames after the first come no faster than the display's refresh by the test's clock, and nine tenths of that in the window's hand-overs), with the off-screen driver's accelerated renderer (the wait taken; its buffer is never shown, so the time is not checked) and with the window's surface (no wait, one line says the surface cannot wait); `0` and an unknown word with the software renderer (no wait; the word said once). Each: the way to draw the one expected, the rate told the one the library gives for the window's display (asked apart from the window's code), the hand-overs' time counted apart within the showing's and none without the wait, the opening line names the wait and the rate only while the drawing waits, the three lines of counts end with the hand-overs' time a frame since the line before (within the line's showing) only while the wait is asked for; hidden, five frames not drawn and no wait; shown again, drawn right and the wait as before |
 | `title` | the game's frame rate in the title ("The frame rate in the title"), 260 frames of 640 x 480 a pause of 10 ms apart, the last 110 with the window hidden: `HALO2_PORT_WINDOW_TITLE_RATE=1` on the dummy and the off-screen driver (each time the status says the title had a new rate: the title reads `Halo 2 (native port), R frames a second` with R the window's frames over its seconds to one decimal, the library's own reading of the window's title is the same, the rate counts exactly the frames the test handed over since the one before (the first: since the window opened, its first frame too), the hidden window's frames as well; at least two rates in the 2.6 s, the first not before about a second, none within 0.9 s of another, none more than 2 s apart by the test's clock; no rate after the first above one frame a pause, each within a quarter of the test's own count over its clock), unset, `0` and an unknown word (the title the window's own all along, as the library reads it; the word said once). Each: every frame handed over, the hidden ones not drawn; the opening line names the rate in the title only when it is on; no line says the library lacks the call |
@@ -2318,7 +2451,15 @@ game's own, a close with the Vulkan drawing off, a fault without the
 start-up values and an end with another status, each with the status
 passed on; a second start while the game runs refused, and the first
 one's words after it whole; and with no folder, or one without `maps`,
-the game not started and what to give said. Then
+the game not started and what to give said. One case more (round 306) has
+a window's line and a log that name a folder with letters of three
+languages, on a console with another code page (850): every letter must
+read right there, and the console's page be 850 again after. What a
+console shows depends on its page and a file does not, so that case alone
+runs on a terminal, which Wine takes for the program's console, and the
+test reads the terminal. It and the case with lines on the data's folder
+are left out, with a note, where the start file has no such lines yet
+(lane 7's round 347). Then
 twenty-five modes: `no-display` on the ordinary desktop (the system refuses the
 window: one line, the run goes on, no gamepad plugged in; the line names
 both backends, the library's DLL first), and on the desktop without a
@@ -2330,7 +2471,7 @@ frames, the frame lines of frames 50 and 100 give the frame's size and
 the count of pixels not black and the checksum that `test.py` works out
 itself for the frame the program made; the process marked aware of the
 display's density when the window opens and not before, the display
-kept on by the presenting thread's execution state; when the window's
+kept on by the opening thread's execution state; when the window's
 first frame or its size, or the resize, fails a check, a note gives what
 the system says of the window then: its inside, its outer rectangle,
 whether it is minimised, and the desktop's size), `input` (keys by their scan codes,
@@ -2378,9 +2519,10 @@ then the program's status is the one the system's Ctrl+C gives,
 0xC000013A; the start-up's exit, which the close starts on a thread of
 its own, runs the test's own exit-time function, which finds the window
 hidden (its style; `hidden_at_close`), the mouse let go (the pointer's
-hold ended, where the hold took effect on that desktop: the pointer's
-room no longer the window's, and larger) and nothing held at the game's
-read), and `answer` (`port_window_answer` on the system's own calls:
+hold ended, where the hold took effect on that desktop: the window's last
+call for the pointer a release that worked, and the pointer's room no
+longer the window's, and larger; "The pointer's room under Wine") and
+nothing held at the game's read), and `answer` (`port_window_answer` on the system's own calls:
 the waiting messages taken with no frame and no read, nothing taken
 back to back, on another thread or at once after a frame or a read, a 2.5 s wait answered at most every
 50 ms with the title, as the system reads it, at `0.0 frames a
@@ -2417,7 +2559,29 @@ without the newer calls and with others missing, and on one whose newer
 calls refuse), `session-end` (the end of the session: the program ends
 within the system's message, its exit-time functions run),
 `wrong-library` (a 64-bit file in the window library's place, in a folder
-with a long path, which the line must not cut short); `answer` also
+with a long path, which the line must not cut short). All of these run
+with `HALO2_PORT_WINDOW_THREAD=0`, and all but `no-display`,
+`wrong-library` and `answer` once more, named with `+own`, with the events
+taken by the window's own thread (round 302 of the runtime's lane): each
+mode's own checks, unchanged. "Held by its title bar" has five modes more.
+`held` (the thread as a player has it) opens the system's real loops under
+Wine while a second thread of the test plays the player and the first goes
+on with a frame and a read each turn: the title bar held 3 s with W and
+the left button down, W let go, D and F pressed and the mouse moved
+meanwhile; the system menu 2 s; the title bar while the game's frame
+changes its size; while the game loads for 2.5 s with no frame and no
+read, the window made smaller, uncovered and made larger; and while it is
+dragged to a display of another scale whose settings change. Less than a
+second between any two frames each time, nothing held in the loop or after
+it, the pointer the player's and then the window's again, the last frame
+drawn again pixel for pixel, and the full-screen key answered both ways
+with no frame coming. `held-pc` does the same with a stand-in for the
+system's loop as a PC has it (half a second first in which the thread
+takes nothing, and every key's and button's message kept by the loop), and
+with a word that is neither 0 nor 1 as the setting. `held-old` (with `0`)
+shows the old stop, and that nothing stays held there either.
+`close-held` and `close-held-old` close the window in the middle of a
+hold: the program ends as at any close. `answer` also
 checks the window's count of its unanswered stretches (0.7 s with
 nothing taken is one stretch of half a second or more); `no-display` also checks that an
 answer does nothing there. The checks that expect full
@@ -2508,6 +2672,27 @@ stand-in ("Which graphics card draws"); no host here has a graphics card,
 so a real card's driver, and what the install lines bring, are for a
 person on such a host. The line on a second card's missing driver knows
 NVIDIA's own driver alone.
+
+**The pointer's room under Wine** (round 305 of the runtime's lane). The
+check that the mouse is let go at the close failed once: held in
+192,157-832,637 before the close, in 0,0-0,0 at the exit. In 100 runs with
+every hold call, its result and the desktop's size written down (loads of
+about 80 to 110), 7 failed: none of 30 quiet ones, 6 of 40 while other
+programs of the same Wine prefix started, 1 of 30 under processor load. No
+read failed, and in every run the window had made its release and the
+system had answered that it worked. What came between is Wine's: while
+another program starts, its display reads no size for a few milliseconds,
+and at that moment it cuts the pointer's room to nothing and does not give
+it back when the size returns. So the window leaves nothing undone and is
+as it was; the check changed. It now asks for the window's own last call
+(counted through a stand-in that passes each call on): a release, and one
+that worked. A failed read of the room is said to be one and fails; a room
+that reads empty after a release that worked is written as a `MOMENT`, and
+`test.py` runs the mode again, as for the window's size. A copy of the
+window that never lets go fails it 6 times of 6, where the old check would
+have passed it (Wine frees the pointer itself when the window is hidden);
+a read made to fail is told as one; 55 runs with other programs starting
+passed.
 
 ## Checklist for the supervised run (a person at a real display)
 
@@ -2795,7 +2980,9 @@ not reachable under Wine here); what the system's own shortcuts on Shift
 do to the walk key (Shift pressed five times in a row, or held for eight
 seconds, brings up the system's accessibility prompts unless they are
 turned off in its settings; if they get in the way, a map line moves the
-walk key, `walk:capslock` for one: "The map"); with two displays of
+walk key, `walk:capslock` for one: "The map"); the window held by its title
+bar for half a minute, and its system menu left open (the picture and the
+sound go on, and nothing stays held afterwards); with two displays of
 different density scales, the window dragged from one to the other (it
 keeps its size to the eye and its sharpness) and full screen on each; and
 the rest of "What a real Windows PC does", above.

@@ -157,8 +157,12 @@ neither, with nothing timed. The modes:
                that cannot be loaded; and three threads under the race
                detector), window_test_system.c on a window system made up
                there (full screen from a maximised window and back, the
-               pointer's room), also without its placement calls and with
-               them refused
+               pointer's room, the window held by its title bar), also
+               without its placement calls and with them refused, each with
+               the window on a thread of its own, on the presenting one and
+               with the test's marks (HALO2_PORT_WINDOW_THREAD); and frames
+               and the player's messages on the two threads at once under
+               the race detector
   title        the game's frame rate in the title
                (HALO2_PORT_WINDOW_TITLE_RATE, README.md "The frame rate in
                the title"): 260 frames 10 ms apart, the last 110 hidden, on
@@ -311,16 +315,23 @@ program, each mode's output, summary.txt).
 
 import argparse
 import ast
+import concurrent.futures
 import contextlib
+import fcntl
 import importlib.util
 import io
 import os
 import pathlib
+import pty
 import re
+import select
 import shutil
 import signal
+import struct
 import subprocess
 import sys
+import termios
+import threading
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -387,6 +398,23 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscre
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "wrong-library")
+# round 302 of the runtime's lane, the window's own thread (README.md, "Held
+# by its title bar"). The modes above post a message and look at the next
+# frame's or read's answer, so they run with the events taken there: once by
+# the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
+# once by the window's own thread at a mark each taking waits for
+# (HALO2_PORT_WINDOW_THREAD=wait). The held modes run that thread as a player
+# has it, and once more without it, where the old stop must show
+OWN = "+own"
+WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "wrong-library", "answer"))
+# what a held mode is started with (None: nothing set, the thread is there)
+HELD_MODES = {"held": None, "held-old": "0", "held-pc": "yes", "close-held": None, "close-held-old": "0"}
+WINE_MODES += tuple(HELD_MODES)
+# the line of the window's own thread and the system's loops, under each
+# line of counts
+THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
+                       r"last line, ([\d.]+) ms in them; held by its title bar, a border or its menu (\d+) times so far, "
+                       r"([\d.]+) s, (\d+) frames shown meanwhile( \(held now\))?$")
 # round 301 of the runtime's lane, the pc modes: a map whose bindings show
 # the keys two of which share a code, one only European keyboards have,
 # the walk key and the wheel
@@ -672,7 +700,7 @@ def demo_module():
     return demo
 
 
-def demo_checks(log):
+def demo_checks(log, notes):
     """demo.py without a build or a run: its controls table against the
     default map in window.c, and what its dry run says it would set"""
     checks = []
@@ -718,6 +746,28 @@ def demo_checks(log):
     command = next((line for line in lines if line.startswith("  command: ")), "")
     checks.append(("PASS" if "port/link.py" in command and "--run 3600" in command else "FAIL", "demo",
                    "demo.py's dry run names the one link command it would start (an hour's run)"))
+    # how the program is built (lane 7's round 347): the game's files and
+    # the port's own optimised, by the link's two options, and neither of
+    # them with --unoptimised. A demo.py from before that round has no such
+    # choice, and a note says that it was not checked
+    if hasattr(demo, "build_options"):
+        plain = run(dry + ["--driver", "dummy", "--unoptimised"], log, env=env)
+        plain_command = next((line for line in plain.stdout.splitlines() if line.startswith("  command: ")), "")
+        folders = [run([sys.executable, "port/window/demo.py", "--dry-run", "--windows-folder",
+                        str(OUT / "demo-no-such-folder")] + words, log, env=env) for words in ([], ["--unoptimised"])]
+        folder_commands = [next((line for line in made.stdout.splitlines() if line.startswith("  command: ")), "")
+                           for made in folders]
+        checks.append(("PASS" if " --game-opt 2 --port-opt 3 " in command and plain.returncode == 0 and
+                       "port/link.py" in plain_command and "-opt" not in plain_command and
+                       [made.returncode for made in folders] == [0, 0] and
+                       " --game-opt 2 --port-opt 3 " in folder_commands[0] and
+                       "port/link.py" in folder_commands[1] and "-opt" not in folder_commands[1] and
+                       not (OUT / "demo-no-such-folder").exists() else "FAIL", "demo",
+                       "demo.py's dry run asks the link for the optimised build (--game-opt 2 --port-opt 3), and for "
+                       "neither with --unoptimised; --windows-folder's dry run the same"))
+    else:
+        notes.append("demo: this tree's demo.py has no optimised build to ask for (lane 7's round 347): its options for "
+                     "the link were not checked")
     checks.append(("PASS" if command and "--flag" not in command else "FAIL", "demo",
                    "demo.py's link command adds no compile flag of its own (port/compat gives the game's min and max)"))
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_FULLSCREEN=1" not in lines and
@@ -1176,7 +1226,7 @@ def demo_window_opens(log, demo, env, data, fake):
         began = time.time()
         p = subprocess.run(command, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
                            env=dict(env, PORT_WINDOW_TEST_SLEEP=sleeper, PORT_WINDOW_TEST_STATE=mode,
-                                    PORT_WINDOW_TEST_WORDS=words), preexec_fn=default_signals)
+                                    PORT_WINDOW_TEST_WORDS=words))
         log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, mode, " ".join(command), p.stdout, p.stderr))
         report = fake / "build" / "port" / tag / "run.txt"
         said[mode] = (p.returncode, p.stdout.splitlines(), time.time() - began,
@@ -1319,7 +1369,7 @@ def demo_windows_run(log, demo, env, data, fake):
             ("alone", ["--", "--windows", "--windows-run", "1"], {})):
         words = base + ["--tag", "windows-" + label] + words
         p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
-                           env=dict(more, **settings), preexec_fn=default_signals)
+                           env=dict(more, **settings))
         log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, label, " ".join(words), p.stdout, p.stderr))
         said[label] = (p.returncode, [line for line in p.stdout.splitlines() if line.startswith("demo.py: the ") and
                                       "window" in line and "drives" not in line])
@@ -1334,7 +1384,7 @@ def demo_windows_run(log, demo, env, data, fake):
     words = base + ["--tag", "windows-stopped", "--", "--windows", "--windows-run", "30"]
     hold = dict(more, PORT_WINDOW_TEST_HOLD="1")
     child = subprocess.Popen(words, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                             errors="replace", env=hold, preexec_fn=default_signals)
+                             errors="replace", env=hold)
     began = time.time()
     told = []
     while time.time() - began < 60:
@@ -1353,7 +1403,7 @@ def demo_windows_run(log, demo, env, data, fake):
                    "program ends by its own way out and the link writes its report (%.1f s)" % (time.time() - began)))
     words = base + ["--tag", "windows-no-window", "--seconds", "1", "--", "--windows", "--windows-run", "30"]
     p = subprocess.run(words, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
-                       env=dict(hold, PORT_WINDOW_TEST_STATE="none"), preexec_fn=default_signals)
+                       env=dict(hold, PORT_WINDOW_TEST_STATE="none"))
     log.append("$ (in %s, the stand-in link, no window) %s\n%s%s" % (fake, " ".join(words), p.stdout, p.stderr))
     lines = p.stdout.splitlines()
     checks.append(("PASS" if p.returncode == demo.NO_WINDOW_STATUS and
@@ -1377,7 +1427,7 @@ def demo_windows_run(log, demo, env, data, fake):
     refused = held = None
     for label, file, root in forms:
         game = subprocess.Popen([sys.executable, "-c", DEMO_WINDOWS_GAME, str(file)], stdout=subprocess.PIPE,
-                                env=dict(env, HALO2_PORT_ROOT=root), preexec_fn=default_signals)
+                                env=dict(env, HALO2_PORT_ROOT=root))
         game.stdout.readline()
         found.append(demo.games_on(fake_kept) == [game.pid])
         if label == "Wine's":
@@ -1792,8 +1842,7 @@ def demo_kept_drives(log, demo, env, data, fake):
         command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "5",
                    "--tag", tag] + list(more)
         child = subprocess.Popen(command, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                 errors="replace", env=dict(env, PORT_WINDOW_TEST_HOLD=str(hold)),
-                                 preexec_fn=default_signals)
+                                 errors="replace", env=dict(env, PORT_WINDOW_TEST_HOLD=str(hold)))
         if not wait:
             return child
         out, err = child.communicate(timeout=120)
@@ -2645,7 +2694,7 @@ def demo_ways_out(log):
         result = work / (label + ".txt")
         cmd = [sys.executable, str(work / "drive.py"), str(WINDOW), str(work / "link.py"), str(out), game, str(result)]
         driver = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                                  stdin=subprocess.DEVNULL, start_new_session=True, preexec_fn=default_signals)
+                                  stdin=subprocess.DEVNULL, start_new_session=True)
         limit = time.time() + 20
         while not pathlib.Path(str(result) + ".started").exists() and time.time() < limit and driver.poll() is None:
             time.sleep(0.05)
@@ -2691,6 +2740,8 @@ def coff_exports(tools, dll):
 # its argument, "beside" for the maps folder beside the start file, None or
 # "empty" for a folder with no maps, the program's PORT_WINDOW_TEST_PLAY,
 # more settings, the status, words its output must have, words it must not)
+PLAY_LETTERS = "\u00dcbung \u043a\u0430\u0440\u0442\u044b \u65e5\u672c"
+PLAY_PAGE = "850"
 PLAY_CASES = [
     ("argument", "data", "own on", {"HALO2_PORT_WINDOW_SCALE": "3"}, 0,
      ["open: a stand-in's window", "graphics: Vulkan backend on (a stand-in)", "The game ended by itself."],
@@ -2706,19 +2757,67 @@ PLAY_CASES = [
     ("again", "data", "again on", {}, 0,
      ["cannot be written: a game started from this folder still runs", "the second start's status 2",
       "open: a stand-in's window", "The game ended by itself."], ["nothing: the game", "ended with status"]),
+    ("data-lines", "data", "data on", {}, 0,
+     ["What is wrong with the folder of the game's files:", "port link: game data: a stand-in's file is cut short",
+      "port link: game data: a stand-in's folder is missing", "The game ended by itself."],
+     ["the processor did", "stopped at a fault", "nothing: the game"]),
+    # a log and a window's line that name a folder with letters outside
+    # ASCII, on a console with another code page (round 306 of the runtime's
+    # lane)
+    ("data-page", "data", "data page on", {}, 0,
+     ["What is wrong with the folder of the game's files:", "open: a stand-in's window in " + PLAY_LETTERS + "\n",
+      'port link: game data: there is no maps folder in "%s", a stand-in\'s\n' % PLAY_LETTERS,
+      "port link: game data: a stand-in's folder is missing", "graphics: Vulkan backend on (a stand-in)",
+      "The game ended by itself."], ["\ufffd", "nothing: the game"]),
     ("no-data", None, "own on", {}, 2, ["Drag the folder that holds the game's own maps folder"],
      ["The game starts", "ended by itself"]),
     ("no-maps", "empty", "own on", {}, 2, ["There is no maps folder in"], ["The game starts", "ended by itself"]),
 ]
+# what the start file says of the data's folder, and only when the game's
+# log has a line on it (lane 7's round 347; the data-lines case)
+PLAY_DATA_WORDS = "What is wrong with the folder of the game's files"
 
 
-def play_checks(wine, exe, out, windows_path, env, log):
+def on_terminal(command, env, seconds=120):
+    """what a command shows on a terminal 240 columns wide, which Wine gives
+    the program as its console; without the terminal's own codes (Wine
+    writes the letters of the locale, so that must be a UTF-8 one)"""
+    ours, theirs = pty.openpty()
+    fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 240, 0, 0))
+    p = subprocess.Popen(command, cwd=ROOT, env=env, stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
+    os.close(theirs)
+    shown, end = b"", time.monotonic() + seconds
+    while time.monotonic() < end:
+        if select.select([ours], [], [], 0.5)[0]:
+            try:
+                more = os.read(ours, 65536)
+            except OSError:
+                break  # the terminal's last user has gone
+            if not more:
+                break
+            shown += more
+        elif p.poll() is not None:
+            break
+    os.close(ours)
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        pass  # nothing here stops a Wine process; its checks fail
+    return re.sub(r"\x1b\[[?0-9;]*[A-Za-z]|\r", "", shown.decode("utf-8", "replace"))
+
+
+def play_checks(wine, exe, out, windows_path, env, log, notes):
     """the start file demo.py --windows-folder writes, run by Wine's command
     interpreter from a folder whose name has a space and parentheses, with
     the Windows test program in the game's place (its play_stand_in): what
     it sets for the game, and what it tells the player"""
     checks = []
     demo = demo_module()
+    cases = PLAY_CASES
+    if not hasattr(demo, "DATA_LINE"):
+        cases = [case for case in cases if case[0] not in ("data-lines", "data-page")]
+        notes.append("play data-lines, data-page: this tree's start file says nothing of the data's folder (lane 7's "
+                     "round 347): not checked")
     start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
                                    "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
     folders = {}
@@ -2731,31 +2830,49 @@ def play_checks(wine, exe, out, windows_path, env, log):
     data, empty = out / "play data (1)", out / "play empty"
     (data / "maps").mkdir(parents=True)
     empty.mkdir()
-    # one command for all the cases, each with settings of its own
-    lines = ["@echo off"]
-    for name, given, how, settings, *_ in PLAY_CASES:
+    # one command for all the cases, each with settings of its own; the case
+    # on another code page is a command of its own on a console, since what a
+    # player reads there depends on the console's page (a file would hold
+    # the same bytes with any)
+    lines = {False: ["@echo off"], True: ["@echo off"]}
+    for name, given, how, settings, *_ in cases:
+        on_console = name == "data-page"
         folder = folders["beside" if given == "beside" else "apart"]
-        lines += ["setlocal", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
-        lines += ['set "%s=%s"' % pair for pair in settings.items()]
-        lines += ['if exist "%s" del "%s"' % ((windows_path(folder / "output.txt"),) * 2),
-                  'call "%s"%s > "%s" 2>&1 < nul' % (
-                      windows_path(folder / demo.WINDOWS_START),
-                      ' "%s"' % windows_path(data if given == "data" else empty) if given in ("data", "empty") else "",
-                      windows_path(out / ("play-%s.txt" % name))),
-                  'echo status %%errorlevel%% > "%s"' % windows_path(out / ("play-%s.status" % name)),
-                  'if exist "%s" copy "%s" "%s" > nul' % (
-                      windows_path(folder / "output.txt"), windows_path(folder / "output.txt"),
-                      windows_path(out / ("play-%s.settings" % name))), "endlocal"]
-    batch = out / "play.bat"
-    batch.write_text("\r\n".join(lines) + "\r\n")
+        more = ["setlocal", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
+        more += ['set "%s=%s"' % pair for pair in settings.items()]
+        page = [windows_path(out / ("play-%s.page-%s" % (name, when))) for when in ("before", "after")]
+        if on_console:
+            more += ["chcp %s > nul" % PLAY_PAGE, 'chcp > "%s"' % page[0]]
+        more += ['if exist "%s" del "%s"' % ((windows_path(folder / "output.txt"),) * 2),
+                 'call "%s"%s%s < nul' % (
+                     windows_path(folder / demo.WINDOWS_START),
+                     ' "%s"' % windows_path(data if given == "data" else empty) if given in ("data", "empty") else "",
+                     "" if on_console else ' > "%s" 2>&1' % windows_path(out / ("play-%s.txt" % name))),
+                 'echo status %%errorlevel%% > "%s"' % windows_path(out / ("play-%s.status" % name))]
+        if on_console:
+            more += ['chcp > "%s"' % page[1]]
+        more += ['if exist "%s" copy "%s" "%s" > nul' % (
+            windows_path(folder / "output.txt"), windows_path(folder / "output.txt"),
+            windows_path(out / ("play-%s.settings" % name))), "endlocal"]
+        lines[on_console] += more
     base = dict((name, value) for name, value in env.items() if not name.startswith("HALO2_PORT_"))
-    subprocess.run([wine, "cmd", "/c", windows_path(batch)], cwd=ROOT, env=base, stdin=subprocess.DEVNULL,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for name, given, how, settings, want, has, has_not in PLAY_CASES:
+    for on_console, batch in ((False, out / "play.bat"), (True, out / "play-page.bat")):
+        if len(lines[on_console]) == 1:
+            continue
+        batch.write_text("\r\n".join(lines[on_console]) + "\r\n")
+        command = [wine, "cmd", "/c", windows_path(batch)]
+        if on_console:
+            (out / "play-data-page.txt").write_text(on_terminal(command, dict(base, TERM="xterm", LC_ALL="C.UTF-8")), encoding="utf-8")
+        else:
+            subprocess.run(command, cwd=ROOT, env=base, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+    for name, given, how, settings, want, has, has_not in cases:
+        if name not in ("data-lines", "data-page"):
+            has_not = has_not + [PLAY_DATA_WORDS]
         texts = {}
         for kind in ("txt", "status", "settings"):
             file = out / ("play-%s.%s" % (name, kind))
-            texts[kind] = file.read_text(errors="replace").replace("\r", "") if file.exists() else ""
+            texts[kind] = file.read_text(encoding="utf-8", errors="replace").replace("\r", "") if file.exists() else ""
         log.append("$ (under Wine) play.cmd, %s\n%s%s%s" % (name, texts["txt"], texts["settings"], texts["status"]))
         m = re.search(r"status (-?\d+)", texts["status"])
         status = int(m.group(1)) & 0xffffffff if m else None
@@ -2779,10 +2896,19 @@ def play_checks(wine, exe, out, windows_path, env, log):
                                  "the game not started and the player told what to give",
                                  "0x%X" % status if status is not None else "none",
                                  " (wrong: %s)" % "; ".join(lacking) if lacking else "")))
+        if name == "data-page":
+            pages = []
+            for when in ("before", "after"):
+                file = out / ("play-%s.page-%s" % (name, when))
+                m = re.search(r"\d+", file.read_text(errors="replace") if file.exists() else "")
+                pages.append(m.group(0) if m else "none")
+            checks.append(("PASS" if pages == [PLAY_PAGE] * 2 else "FAIL", "windows",
+                           "play data-page: the console's code page is %s before the start file and the same after it "
+                           "(%s, %s)" % (PLAY_PAGE, pages[0], pages[1])))
     return checks
 
 
-def wine_checks(probe, win_objs, log, library_dll=None):
+def wine_checks(probe, win_objs, log, library_dll, linux_done):
     """--wine: the Windows backend on the system's own calls, under Wine
     with no display: (checks, notes, why skipped or None). library_dll
     (--windows-library): the window library's own DLL for Windows, with
@@ -2859,8 +2985,10 @@ def wine_checks(probe, win_objs, log, library_dll=None):
     def start(mode, where):
         """starts one mode of the Windows test under Wine; the program ends
         itself (its watchdog at the latest), it is waited for, never stopped"""
-        result, errors, status_file = out / (mode + ".out"), out / (mode + ".err"), out / (mode + ".status")
-        batch = out / (mode + ".bat")
+        given, own = mode, mode.endswith(OWN)
+        mode = mode[:-len(OWN)] if own else mode
+        result, errors, status_file = out / (given + ".out"), out / (given + ".err"), out / (given + ".status")
+        batch = out / (given + ".bat")
         # filter-linear and filter-sharp: the program's filter mode with
         # that word; vsync: its frames mode with the wait asked for
         # wrong-library: a 64-bit file in the window library's place
@@ -2874,6 +3002,9 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
         elif mode == "keys-library":
             program_mode = "keys"
+        elif mode in HELD_MODES:
+            program_mode = "close" if mode.startswith("close") else "held"
+            more = " pc" if mode == "held-pc" else " held" if program_mode == "close" else ""
         batch.write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(exe), program_mode, windows_path(result), more, windows_path(errors),
             windows_path(status_file)))
@@ -2936,12 +3067,31 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             if state.exists():
                 state.unlink()
             mode_env = dict(mode_env, **{STATE_SETTING: windows_path(state)})
-        with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
+        if mode in HELD_MODES:
+            mode_env = dict(env, HALO2_PORT_WINDOW_COUNTS="50")
+            if HELD_MODES[mode]:
+                mode_env["HALO2_PORT_WINDOW_THREAD"] = HELD_MODES[mode]
+        else:
+            mode_env = dict(mode_env, HALO2_PORT_WINDOW_THREAD="wait" if own else "0")
+        with open(out / (given + ".wine.out"), "wb") as o, open(out / (given + ".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
-        return mode, cmd, process, result, errors, status_file
+        return given, cmd, process, result, errors, status_file
 
     def finish(started):
+        """one mode's checks, under the name it was started with"""
+        given, checks_before, notes_before = started[0], len(checks), len(notes)
+        if not given.endswith(OWN):
+            return finish_mode(started)
+        mode = given[:-len(OWN)]
+        text = finish_mode((mode,) + started[1:])
+        checks[checks_before:] = [(state, part, what.replace(mode + ": ", given + ": ", 1))
+                                  for state, part, what in checks[checks_before:]]
+        notes[notes_before:] = [what.replace(", %s: " % mode, ", %s: " % given, 1) for what in notes[notes_before:]]
+        return text
+
+    def finish_mode(started):
         mode, cmd, process, result, errors, status_file = started
+        closes = mode in ("close", "close-held", "close-held-old")
         waited = 0.0
         while not status_file.exists() and waited < 150:
             time.sleep(0.5)
@@ -2961,7 +3111,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             m = re.match(r"^(PASS|FAIL|NOTE) (\S+) (.*)$", line)
             if m and m.group(1) == "NOTE":
                 notes.append("windows under Wine, %s: %s" % (mode, m.group(3)))
-            elif m and not (mode == "close" and "the program ended at the close" in line) and \
+            elif m and not (closes and "the program ended at the close" in line) and \
                     not (mode == "session-end" and "the program ended before the answer" in line):
                 checks.append((m.group(1), "windows", "%s: %s" % (mode, m.group(3))))
         if mode == "session-end":
@@ -2972,20 +3122,21 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             checks.append(("PASS" if ended else "FAIL", "windows",
                            "session-end: the program ends within the message, its exit-time functions run, with the "
                            "close's status (status %s)" % ("0x%X" % status if status is not None else "none")))
-        elif mode == "close":
+        elif closes:
             closed = status == WINDOWS_CLOSE_STATUS and "the program ended at the close" not in text
             checks.append(("PASS" if closed else "FAIL", "windows",
-                           "close: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
-                           % (WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
+                           "%s: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
+                           % (mode, WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
             said = sum("the window was closed" in line for line in error_text.splitlines())
-            checks.append(("PASS" if said == 1 else "FAIL", "windows", "close: one line says the window was closed"))
+            checks.append(("PASS" if said == 1 else "FAIL", "windows",
+                           "%s: one line says the window was closed" % mode))
             # the test's exit-time checks (the window hidden, the mouse let
             # go, nothing held): made at the exit the close started, so they
             # must all be there
             at_exit = sum(bool(re.match(r"^(PASS|FAIL) close at the exit after the close: ", line))
                           for line in text.splitlines())
             checks.append(("PASS" if at_exit == 3 else "FAIL", "windows",
-                           "close: the test's three checks at the exit the close started were made (%d)" % at_exit))
+                           "%s: the test's three checks at the exit the close started were made (%d)" % (mode, at_exit)))
         else:
             checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
                            "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
@@ -3009,6 +3160,25 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                            "the test's frame (%s)" % (", ".join(
                                "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
                                for line in frames) or "no line")))
+        if mode in HELD_MODES and not closes:
+            # the line of the window's thread and the system's loops under
+            # each line of counts; a word that is neither 0 nor 1 said so
+            told = [m for m in map(THREAD_RE.match, error_text.splitlines()) if m]
+            counts = sum(" frames shown (" in line for line in error_text.splitlines())
+            who = "no thread of the window's own" if mode == "held-old" else "the window's own thread"
+            loops = 4 if mode == "held-old" else 5
+            checks.append(("PASS" if told and (mode == "held-old" or len(told) == counts) and
+                           all(m.group(1) == who for m in told) and
+                           int(told[-1].group(4)) in (loops - 1, loops) and
+                           (sum(int(m.group(2)) for m in told) > 0) == (mode != "held-old") else "FAIL", "windows",
+                           "%s: with HALO2_PORT_WINDOW_COUNTS=50 a line under the counts names %s, its messages and the "
+                           "times the window was held (%d lines; the last: %s)" % (
+                               mode, who, len(told), told[-1].group(0)[len("port window: "):] if told else "none")))
+            said = sum("HALO2_PORT_WINDOW_THREAD is not 0 or 1; the window has a thread of its own" in line
+                       for line in error_text.splitlines())
+            checks.append(("PASS" if said == (mode == "held-pc") else "FAIL", "windows",
+                           "%s: %s" % (mode, "HALO2_PORT_WINDOW_THREAD=yes is told in one line" if mode == "held-pc"
+                                       else "no line about HALO2_PORT_WINDOW_THREAD")))
         if mode == "no-display":
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
@@ -3107,6 +3277,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                            "windows", "%s: the window's lines give the script's %d steps, the %d lines left out "
                            "and the last step made" % (mode, steps, len(KEYS_REFUSED))))
             theirs, after = key_states(text)
+            linux_done.wait()  # that run is made beside these
             native = OUT / "keys-dummy.out"
             ours = key_states(native.read_text(errors="replace"))[0] if native.exists() else []
             if not ours:
@@ -3131,7 +3302,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                                                    "left to the script"))
         return text
 
-    checks += play_checks(wine, exe, out, windows_path, env, log)
+    checks += play_checks(wine, exe, out, windows_path, env, log, notes)
 
     modes = WINE_MODES
     if library_dll and os.path.isfile(library_dll):
@@ -3146,7 +3317,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
         # driver; no-display: Wine's ordinary desktop, which has no display here
         where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
         started = start(mode, where)
-        if mode == "fullscreen-display":
+        if mode.startswith("fullscreen-display"):
             # during its hold, another program of Wine's on another desktop
             # of another size: the moment a program starts in the same
             # prefix is when the display can read as another's (README.md,
@@ -3217,11 +3388,14 @@ def environment(mode, extra):
 
 
 def default_signals():
-    """in the test program before it starts: the interrupt and termination
-    signals with their default actions. A test.py started in the background
-    of a script inherits the interrupt signal as ignored, and the modes
-    that send it would then measure the shell, not the window."""
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    """once, before the first test program starts: the interrupt and
+    termination signals taken by this script, so that each program it starts
+    has their default actions (a handler does not outlive the start of
+    another program; a signal that is ignored stays so). A test.py started
+    in the background of a script inherits the interrupt signal as ignored,
+    and the modes that send it would then measure the shell, not the
+    window."""
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
 
 
@@ -3322,7 +3496,7 @@ def run_mode(exe, label, args, extra, log, expect_signal=None):
     env = environment(label, extra)
     try:
         p = subprocess.run([str(exe)] + args, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace",
-                           timeout=300, preexec_fn=default_signals)
+                           timeout=300)
         out, err, status = p.stdout, p.stderr, p.returncode
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -3549,39 +3723,60 @@ def lost_run(exe, driver, log):
 
 def made_up_runs(window_objs, log):
     """the checks on a made-up window library and on a made-up window
-    system, and the first program's three threads under the compiler's race
-    detector (a 64-bit program; a note when this host has no detector)"""
-    names = {"library": TEST_LIBRARY, "system": TEST_SYSTEM, "threads": TEST_LIBRARY}
-    exes = {name: OUT / ("made_up_" + name) for name in names}
+    system (round 306 of the runtime's lane: the system with each way of
+    taking the window's messages), and each one's threads under the
+    compiler's race detector (64-bit programs; a note when this host has no
+    detector)"""
+    # the calls renamed by the compiler for the detector: the linker would
+    # hand over the detector's own calls too
+    detector = ["clang", "-std=gnu99", "-O1", "-g", "-w", "-fsanitize=thread", "-Iport/platform"]
     builds = {
         "library": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_LIBRARY] + window_objs +
         ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "system": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_SYSTEM],
-        # the calls renamed by the compiler here: the linker would hand
-        # over the detector's own calls too
-        "threads": ["clang", "-std=gnu99", "-O1", "-g", "-w", "-fsanitize=thread", "-Iport/platform",
-                    "port/window/" + TEST_LIBRARY, "port/window/window.c", "port/window/window_library.c"] +
-        ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED]}
+        "library_threads": detector + ["port/window/" + TEST_LIBRARY, "port/window/window.c",
+                                       "port/window/window_library.c"] +
+        ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
+        "system_threads": detector + ["port/window/" + TEST_SYSTEM]}
+    runs = [("made-up-library", "library", [])]
+    for thread in ("1", "0", "wait"):
+        runs += [("made-up-system-%s-thread-%s" % (mode, thread), "system", [mode, thread])
+                 for mode in ("all", "no-placement", "refused")]
+    runs += [("made-up-threads", "library_threads", ["threads"]),
+             ("made-up-system-threads", "system_threads", ["busy", "1"]),
+             ("made-up-system-threads-wait", "system_threads", ["busy", "wait"])]
     checks, notes = [], []
-    for name, command in builds.items():
-        exes[name].unlink(missing_ok=True)
-        p = run(command + ["-lpthread", "-ldl", "-o", str(exes[name])], log)
-        if p.returncode != 0 and name == "threads" and "tsan" in p.stderr:
-            notes.append("made-up library, threads: not run (the compiler has no race detector on this host)")
-        elif p.returncode != 0:
-            checks.append(("FAIL", "made-up", "%s did not build: %s" % (names[name], p.stderr.strip()[-600:])))
-    for label, name, args in (("made-up-library", "library", []), ("made-up-system", "system", []),
-                              ("made-up-system-no-placement", "system", ["no-placement"]),
-                              ("made-up-system-refused", "system", ["refused"]),
-                              ("made-up-threads", "threads", ["threads"])):
-        if exes[name].exists():
-            c, out, err = run_mode(exes[name], label, args, {}, log)
-            checks += [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
-                       for state, part, what in c]
-            if name == "threads":
-                races = err.count("WARNING: ThreadSanitizer: data race")
-                checks.append(("PASS" if not races else "FAIL", "threads", "%s: the race detector finds no two threads "
-                               "at one place of the window's memory (%d)" % (label, races)))
+
+    def build(name):
+        exe, said = OUT / ("made_up_" + name), []
+        exe.unlink(missing_ok=True)
+        return name, exe, run(builds[name] + ["-lpthread", "-ldl", "-o", str(exe)], said), said
+
+    def one(label, name, args):
+        said = []
+        c, out, err = run_mode(exes[name], label, args, {}, said)
+        c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
+             for state, part, what in c]
+        if name.endswith("_threads"):
+            races = err.count("WARNING: ThreadSanitizer: data race")
+            c.append(("PASS" if not races else "FAIL", "threads", "%s: the race detector finds no two threads "
+                      "at one place of the window's memory (%d)" % (label, races)))
+        return c, said
+
+    exes = {}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for name, exe, p, said in pool.map(build, builds):
+            log += said
+            if p.returncode == 0:
+                exes[name] = exe
+            elif name.endswith("_threads") and "tsan" in p.stderr:
+                notes.append("made-up %s: not run (the compiler has no race detector on this host)" %
+                             name.replace("_", ", "))
+            else:
+                checks.append(("FAIL", "made-up", "the made-up %s did not build: %s" % (name, p.stderr.strip()[-600:])))
+        for c, said in pool.map(lambda r: one(*r), [r for r in runs if r[1] in exes]):
+            checks += c
+            log += said
     return checks, notes
 
 
@@ -3615,6 +3810,7 @@ def main():
                     "Windows (your copy; none is in the tree or on this host). The keys mode then runs once more "
                     "with the window opened through it in place of the system's calls")
     args = ap.parse_args()
+    default_signals()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []
     checks = []
@@ -3634,9 +3830,17 @@ def main():
                       if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
                    "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
-    checks += demo_checks(log)
-    skipped = []
     notes = []
+    checks += demo_checks(log, notes)
+    skipped = []
+    # round 306 of the runtime's lane: the programs under Wine run beside
+    # the Linux ones (which share neither their folder nor their display),
+    # still one after another
+    linux_done, wine, wine_log = threading.Event(), None, []
+    if args.wine and not win_problems:
+        wine = concurrent.futures.ThreadPoolExecutor(1).submit(
+            wine_checks, probe, win_objs, wine_log,
+            os.path.abspath(args.windows_library) if args.windows_library else None, linux_done)
     if not problems:
         c, n = made_up_runs(window_objs, log)
         checks += c
@@ -4063,9 +4267,10 @@ def main():
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
-    if args.wine and not win_problems:
-        c, wine_notes, why_not = wine_checks(probe, win_objs, log,
-                                             os.path.abspath(args.windows_library) if args.windows_library else None)
+    linux_done.set()
+    if wine:
+        c, wine_notes, why_not = wine.result()
+        log += wine_log
         checks += c
         notes += wine_notes
         if why_not:

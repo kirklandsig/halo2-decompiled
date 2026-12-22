@@ -197,8 +197,13 @@ static int my_set(const char *name, const char *value)
 {
 	return 1;
 }
+/* set: the library takes a while to open its window, so that the other
+   threads are sure to ask something meanwhile */
+static int slow_window;
 static void *my_window(const char *title, int x, int y, int width, int height, uint32_t flags)
 {
+	if (slow_window)
+		usleep(30000);
 	library.width = width;
 	library.height = height;
 	library.flags = FLAG_SHOWN | (library.no_focus ? 0 : FLAG_FOCUS);
@@ -959,6 +964,7 @@ static int threads(void)
 	int i, k;
 	setenv("HALO2_PORT_WINDOW", "1", 1);
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	slow_window = 1;
 	pthread_create(&first, NULL, reader, NULL);
 	pthread_create(&second, NULL, asker, NULL);
 	usleep(20000);

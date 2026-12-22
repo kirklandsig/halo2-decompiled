@@ -549,6 +549,35 @@ def test_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_reads():
+    """Round 258: a stage's eight reads of one level at once
+    (graphics_pixel.c's port_wide8_flat) against the reads that take any
+    lanes, on random textures some of whose bytes change between draws:
+    the C test host/reads_test.c, which takes the pixel stage in whole."""
+    base = os.path.join(OUT, "reads")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    exe = os.path.join(base, "reads_test")
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2",
+                        "-mfpmath=sse", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
+                        "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform"), "-no-pie",
+                        "-Wl,--gc-sections", os.path.join(HERE, "host", "reads_test.c"), "-lpthread", "-lm",
+                        "-o", exe], capture_output=True, text=True)
+    if not os.path.exists(exe):
+        check("the eight reads at once (round 258): the test builds", False, p.stderr[-300:])
+        return
+    p = subprocess.run([exe, "20000"], capture_output=True, text=True)
+    line = p.stdout.strip()
+    words = line.replace(",", "").split()
+    here = line != "reads: no eight lanes here"
+    check("the eight reads at once (round 258): the same bits and counts as the reads that take any lanes",
+          p.returncode == 0 and (not here or (line.startswith("reads: 20000 draws, ") and line.endswith(", 0 wrong"))),
+          line)
+    check("the eight reads at once: blocks, swizzled texels, rows and cube maps each taken often",
+          not here or (len(words) > 14 and min(int(words[n]) for n in (5, 8, 10, 13)) > 5000), line)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_queue_counts():
     """Round 247: the draw queue's counts read from a made-up run log in
     the stage's own wording (the last line printed), none for a run
@@ -1120,6 +1149,7 @@ def main():
         test_sampler()
         test_places()
         test_levels()
+        test_reads()
     test_analysis()
     test_by_time()
     test_command()

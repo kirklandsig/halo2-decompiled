@@ -3,6 +3,7 @@
    between two bounds, plus an offset and a random variation */
 
 #include "unknown_11c920.h"
+#include "interpolate_linear.h"
 
 /* (16 bytes) */
 struct s_sound_random_parameter
@@ -17,11 +18,6 @@ static inline real sound_random_range(dword *seed, real lower, real upper)
 {
 	*seed = *seed * 0x19660d + 0x3c6ef35f;
 	return lower + (upper - lower) * ((real)(*seed >> 16) * (1.0f / 65535.0f));
-}
-
-static inline real interpolate_linear(real lower, real upper, real interpolation)
-{
-	return lower + (upper - lower) * interpolation;
 }
 
 // @retail 0x219880

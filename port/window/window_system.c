@@ -59,6 +59,23 @@
    outside the window, the pointer's hold taken off by another program, a
    window made active by its title bar, a display unplugged during full
    screen, the screen saver, and the end of the session.
+   A thread of the window's own (round 302 of the runtime's lane;
+   HALO2_PORT_WINDOW_THREAD, README.md "Held by its title bar"). While a
+   player holds the window by its title bar or a border, or has its system
+   menu open, the system keeps the window's messages in a loop of its own
+   until the button is up, and the thread that took them stands still that
+   long. So the window has a thread that does nothing but open it and take
+   its messages, and the game's thread goes on: it draws each frame
+   straight into the window (port_system_show; nothing is handed over),
+   and what else it asks of the window (a size, full screen, the title)
+   goes to the window's thread as a message, which the system's own loops
+   hand on as well (port_system_call). The keys and the mouse reach
+   window.c as they come, under its lock. With 0 the presenting thread
+   opens the window and takes its messages at the frames and the reads, as
+   before that round.
+   While such a loop runs, with either way, the game's keys and buttons are
+   let go and the mouse is the player's (port_system_loop), so that nothing
+   stays held whose release the loop took.
    A size the window asks for itself (at its opening, at its own resize,
    on its way back from full screen) that the system cuts while the
    display reads no size (under Wine, for a moment while another program
@@ -69,6 +86,7 @@
 #ifdef _WIN32
 
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +94,7 @@
 #include <time.h>
 
 #include "window_backend.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 #define PORT_SYSTEM_CALL __attribute__((stdcall))
 
@@ -197,6 +216,9 @@ struct port_system_raw_input
 #define PORT_SYSTEM_ASK_MS 1000u                /* the queue is asked at least this often */
 #define PORT_SYSTEM_HOLD_MS 250u                /* the pointer's hold is looked at this often */
 #define PORT_SYSTEM_END_MS 4000u                /* the end of the session waits this long for the program's own */
+#define PORT_SYSTEM_TURN_MS 50u                 /* the window's own thread looks after the window this often */
+#define PORT_SYSTEM_CALL_MS 2000u               /* the game's thread waits this long at most for the window's */
+#define PORT_SYSTEM_STILL_MS 100u               /* no frame for this long: the last one is drawn again when needed */
 /* virtual keys (by number: the key messages' first word) */
 enum
 {
@@ -216,7 +238,14 @@ enum
 	PORT_SYSTEM_MIDDLE_DOWN = 0x207, PORT_SYSTEM_MIDDLE_UP = 0x208, PORT_SYSTEM_WHEEL = 0x20a,
 	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c, PORT_SYSTEM_DISPLAY_CHANGE = 0x7e,
 	PORT_SYSTEM_SESSION_END = 0x16, PORT_SYSTEM_MOUSE_ACTIVATE = 0x21, PORT_SYSTEM_DENSITY_CHANGE = 0x2e0,
-	PORT_SYSTEM_KEYS_FIRST = 0x100, PORT_SYSTEM_KEYS_LAST = 0x109
+	PORT_SYSTEM_KEYS_FIRST = 0x100, PORT_SYSTEM_KEYS_LAST = 0x109, PORT_SYSTEM_TIMER = 0x113,
+	/* the system's own loops: a move or a sizing, a menu */
+	PORT_SYSTEM_MENU_BEGINS = 0x211, PORT_SYSTEM_MENU_ENDS = 0x212, PORT_SYSTEM_MOVE_BEGINS = 0x231,
+	PORT_SYSTEM_MOVE_ENDS = 0x232,
+	/* the program's own messages to the window's thread (from 0x8000 on
+	   they are the program's to give a meaning) */
+	PORT_SYSTEM_DO_GO = 0x8001, PORT_SYSTEM_DO_RESIZE, PORT_SYSTEM_DO_CAPTURE, PORT_SYSTEM_DO_FULL,
+	PORT_SYSTEM_DO_FOCUS, PORT_SYSTEM_DO_TITLE, PORT_SYSTEM_DO_WAITING, PORT_SYSTEM_DO_MARK
 };
 
 /* ---- the calls ---- */
@@ -264,6 +293,32 @@ static int64_t port_system_place_x, port_system_place_y;
 static int port_system_place_known, port_system_place_desktop;
 static int port_system_frame_press, port_system_hold_waits;
 static int port_system_capture(int on);
+/* round 302 of the runtime's lane: the system's own loop under way (a
+   move, a sizing, a menu); the window's own thread: 0 none, 1 it has one,
+   2 it has one and each taking of the events waits until every message
+   the queue holds is handled (for tests); that thread's number; and what
+   the two threads share, under the lock: whether the opening is done and
+   how it went, the marks asked for and met, the title to set */
+static int port_system_looping, port_system_threaded, port_system_going;
+static unsigned long port_system_thread;
+static pthread_mutex_t port_system_thread_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_system_thread_told = PTHREAD_COND_INITIALIZER;
+static int port_system_opened, port_system_open_done;
+static unsigned long port_system_marks_asked, port_system_marks_met;
+static char port_system_title_text[128];
+static char *port_system_why;
+static size_t port_system_why_room;
+/* the last frame shown, kept for the window's own thread, which draws it
+   again when a part of the window is uncovered or its size changes while
+   no frame comes (a level's loading); drawing is one thread's at a time */
+static pthread_mutex_t port_system_draw_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct
+{
+	unsigned char *pixels;
+	size_t room;
+	unsigned width, height;
+	uint32_t shown_at;
+} port_system_last;
 
 static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
 static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
@@ -308,6 +363,16 @@ static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
 static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
+/* round 302 of the runtime's lane, for the window's own thread (without
+   one of them the window has none): the wait for a message, a message to
+   the window that is waited for or not, and a timer */
+static int (PORT_SYSTEM_CALL *port_system_wait_message)(struct port_system_message *message, void *window,
+	uint32_t first, uint32_t last);
+static intptr_t (PORT_SYSTEM_CALL *port_system_send)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam,
+	uint32_t how, uint32_t milliseconds, uintptr_t *result);
+static int (PORT_SYSTEM_CALL *port_system_post)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+static uintptr_t (PORT_SYSTEM_CALL *port_system_set_timer)(void *window, uintptr_t number, uint32_t milliseconds,
+	void *routine);
 /* optional (round 342): the kinds of message the thread's queue holds now */
 static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
 /* optional: a window's placement (without them a maximised window comes
@@ -487,6 +552,8 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 	int extended = (lparam & (1 << 24)) != 0;
 	if (down && (lparam & (1 << 30)))
 		return; /* held: a repeat */
+	if (down && port_system_looping)
+		return; /* the loop's: its release may be the loop's too */
 	if (virtual_key == PORT_SYSTEM_TEXT_KEY)
 		return; /* a sign another program types: its code is the sign's */
 	if (!code && virtual_key && port_system_map_key)
@@ -547,6 +614,8 @@ static void port_system_button(unsigned button, int down)
 {
 	unsigned before = port_system_buttons;
 	port_window_on_event();
+	if (down && port_system_looping)
+		return;
 	if (down)
 		port_system_buttons |= 1u << button;
 	else
@@ -568,6 +637,30 @@ static void port_system_let_input_go(void)
 	port_system_wheel_part = 0;
 	port_system_place_known = 0;
 	port_system_frame_press = 0;
+}
+
+/* The system's own loop begins or ends: the window held by its title bar
+   or a border, or its system menu open. The loop takes the keys and the
+   mouse for itself, and a release it took is never told, so the game's
+   keys and buttons are let go as it begins and again as it ends (a key
+   still down then counts from its next press); and the pointer is the
+   player's until it ends. The mouse's messages are not given back here:
+   the loop has them by now, and would end. */
+static void port_system_loop(int on)
+{
+	if (on == port_system_looping)
+		return;
+	if (on && port_system_hidden)
+	{
+		port_system_capture(0);
+		port_system_hold_waits = 1;
+	}
+	port_system_looping = on;
+	port_system_buttons = 0;
+	port_system_shifts[0] = port_system_shifts[1] = 0;
+	port_system_wheel_part = 0;
+	port_system_place_known = 0;
+	port_window_on_loop(on);
 }
 
 /* The window's inside, on the desktop; 0 when it has none (minimised, or
@@ -613,12 +706,13 @@ static void port_system_keep_hold(uint32_t now)
 		port_system_clip(&wanted);
 }
 
-/* The end of a press on the window's frame that made it active: the
-   pointer held now, if it was asked for meanwhile. */
+/* The end of a press on the window's frame that made it active, or of the
+   system's own loop: the pointer held now, if it was asked for
+   meanwhile. */
 static void port_system_end_frame_press(void)
 {
-	if (!port_system_frame_press || port_system_is_down(PORT_SYSTEM_MOUSE_LEFT) ||
-		port_system_is_down(PORT_SYSTEM_MOUSE_RIGHT))
+	if ((!port_system_frame_press && !port_system_hold_waits) || port_system_looping ||
+		port_system_is_down(PORT_SYSTEM_MOUSE_LEFT) || port_system_is_down(PORT_SYSTEM_MOUSE_RIGHT))
 		return;
 	port_system_frame_press = 0;
 	if (port_system_hold_waits)
@@ -637,11 +731,27 @@ static void port_system_outer(struct port_system_rect *rect)
 		port_system_adjust(rect, PORT_SYSTEM_STYLE, 0, 0);
 }
 
+static void port_system_turn(void);
+static void port_system_draw_last(void);
+static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lparam);
+
 static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t message, uintptr_t wparam,
 	intptr_t lparam)
 {
+	if (message >= PORT_SYSTEM_DO_GO && message <= PORT_SYSTEM_DO_MARK)
+		return port_system_do(message, wparam, lparam);
 	switch (message)
 	{
+	case PORT_SYSTEM_MOVE_BEGINS:
+	case PORT_SYSTEM_MENU_BEGINS:
+	case PORT_SYSTEM_MOVE_ENDS:
+	case PORT_SYSTEM_MENU_ENDS:
+		port_system_loop(message == PORT_SYSTEM_MOVE_BEGINS || message == PORT_SYSTEM_MENU_BEGINS);
+		break;
+	case PORT_SYSTEM_TIMER:
+		if (port_system_threaded && !port_system_looping)
+			port_system_turn();
+		return 0;
 	case PORT_SYSTEM_CLOSE:
 		port_window_on_event();
 		port_window_on_close();
@@ -696,6 +806,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_on_size(wparam);
 		if (port_system_hidden)
 			port_system_clip_to_window();
+		port_system_draw_last();
 		break;
 	case PORT_SYSTEM_DISPLAY_CHANGE:
 		/* the display's settings changed: full screen is put over it again
@@ -706,6 +817,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		/* a part uncovered: the frame again at the next present (the
 		   default procedure marks it painted) */
 		port_window_on_resize();
+		port_system_draw_last();
 		break;
 	case PORT_SYSTEM_COMMAND:
 		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU)
@@ -730,7 +842,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		struct port_system_raw_input input;
 		uint32_t size = sizeof(input);
 		if (port_system_raw_data((void *)lparam, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) != (uint32_t)-1 &&
-			input.type == PORT_SYSTEM_RAW_MOUSE)
+			input.type == PORT_SYSTEM_RAW_MOUSE && !port_system_looping)
 		{
 			if (input.flags & PORT_SYSTEM_ABSOLUTE)
 				port_system_absolute(&input);
@@ -920,9 +1032,11 @@ static int port_system_same(const struct port_system_rect *a, const struct port_
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
 
-static void port_system_resize(unsigned width, unsigned height);
+static void port_system_resize_here(unsigned width, unsigned height);
 
-static int port_system_open(char *why, size_t room)
+/* the window opened on the thread that calls: its own (port_system_open),
+   or the presenting one */
+static int port_system_open_here(char *why, size_t room)
 {
 	struct port_system_class window_class;
 	struct port_system_rect rect, work;
@@ -983,6 +1097,10 @@ static int port_system_open(char *why, size_t room)
 	   frame's events are taken) */
 	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
 	*(void **)&port_system_queue_status = dlsym(port_system_user, "GetQueueStatus");
+	*(void **)&port_system_wait_message = dlsym(port_system_user, "GetMessageA");
+	*(void **)&port_system_send = dlsym(port_system_user, "SendMessageTimeoutA");
+	*(void **)&port_system_post = dlsym(port_system_user, "PostMessageA");
+	*(void **)&port_system_set_timer = dlsym(port_system_user, "SetTimer");
 	*(void **)&port_system_get_placement = dlsym(port_system_user, "GetWindowPlacement");
 	*(void **)&port_system_set_placement = dlsym(port_system_user, "SetWindowPlacement");
 	/* two calls the window does without when the system lacks them: the
@@ -1082,7 +1200,7 @@ static int port_system_open(char *why, size_t room)
 	   for (it was changed since the player logged on): the size again */
 	if (port_system_window_density && port_system_first_density &&
 		port_system_window_density(port_system_window) != port_system_first_density())
-		port_system_resize(width, height);
+		port_system_resize_here(width, height);
 	port_system_asking = 1;
 	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
 	port_system_asking = 0;
@@ -1109,7 +1227,7 @@ static int port_system_open(char *why, size_t room)
 	return 1;
 }
 
-static void port_system_resize(unsigned width, unsigned height)
+static void port_system_resize_here(unsigned width, unsigned height)
 {
 	struct port_system_rect rect;
 	rect.left = rect.top = 0;
@@ -1140,8 +1258,8 @@ static void port_system_size(unsigned *width, unsigned *height)
 static unsigned char *port_system_smooth;
 static size_t port_system_smooth_size;
 
-static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
-	struct port_window_picture *picture)
+static int port_system_draw(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture, int counted)
 {
 	struct port_system_bitmap header;
 	struct port_system_rect inside;
@@ -1197,7 +1315,8 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	   the copy, the bars the drawing, the device context let go the
 	   hand-over */
 	copied = port_window_clock();
-	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
+	if (counted)
+		port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
 	/* the bars: above and below, then left and right of the picture */
 	if (picture->y)
 		port_system_fill(dc, 0, 0, (int)picture->area_width, (int)picture->y, PORT_SYSTEM_BLACKNESS);
@@ -1210,10 +1329,63 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 		port_system_fill(dc, (int)(picture->x + picture->width), (int)picture->y,
 			(int)(picture->area_width - picture->x - picture->width), (int)picture->height, PORT_SYSTEM_BLACKNESS);
 	filled = port_window_clock();
-	port_window_on_part(PORT_WINDOW_PART_DRAW, filled - copied);
+	if (counted)
+		port_window_on_part(PORT_WINDOW_PART_DRAW, filled - copied);
 	port_system_release_dc(port_system_window, dc);
-	port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - filled);
+	if (counted)
+		port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - filled);
 	return drawn;
+}
+
+/* a frame, on the presenting thread. With a thread of the window's own the
+   frame is kept too, for port_system_draw_last (a copy of its rows, made
+   once the frame is in the window, so it is shown no later for it) */
+static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture)
+{
+	int drawn;
+	if (!port_system_threaded)
+		return port_system_draw(pixels, width, height, pitch, picture, 1);
+	pthread_mutex_lock(&port_system_draw_lock);
+	drawn = port_system_draw(pixels, width, height, pitch, picture, 1);
+	if (drawn)
+	{
+		size_t row = (size_t)width * 4, bytes = row * height;
+		if (bytes > port_system_last.room)
+		{
+			unsigned char *more = realloc(port_system_last.pixels, bytes);
+			if (more)
+				port_system_last.pixels = more, port_system_last.room = bytes;
+		}
+		port_system_last.width = 0;
+		if (bytes <= port_system_last.room)
+		{
+			unsigned y;
+			if (pitch == row)
+				memcpy(port_system_last.pixels, pixels, bytes);
+			else
+				for (y = 0; y < height; y++)
+					memcpy(port_system_last.pixels + y * row, pixels + (size_t)y * pitch, row);
+			port_system_last.width = width;
+			port_system_last.height = height;
+		}
+	}
+	port_system_last.shown_at = port_system_ticks();
+	pthread_mutex_unlock(&port_system_draw_lock);
+	return drawn;
+}
+
+/* the last frame again, on the window's own thread, while no new one
+   comes: a level's loading can go seconds without one */
+static void port_system_draw_last(void)
+{
+	struct port_window_picture picture;
+	if (!port_system_threaded || pthread_mutex_trylock(&port_system_draw_lock) != 0)
+		return; /* a frame is being drawn this moment */
+	if (port_system_last.width && port_system_ticks() - port_system_last.shown_at >= PORT_SYSTEM_STILL_MS)
+		port_system_draw(port_system_last.pixels, port_system_last.width, port_system_last.height,
+			port_system_last.width * 4, &picture, 0);
+	pthread_mutex_unlock(&port_system_draw_lock);
 }
 
 /* full screen kept over its display (after each frame's events, while
@@ -1286,10 +1458,46 @@ static int port_system_kind(uint32_t message)
 	}
 }
 
+/* HALO2_PORT_WINDOW_THREAD=wait, for tests: a mark posted for the window's
+   thread, which takes everything the queue holds at it and nothing between
+   two of them, and waited for: the events then come at the same frames and
+   reads as without that thread. 10 s at most */
+static void port_system_wait_for_mark(void)
+{
+	struct timespec until;
+	unsigned long mine;
+	int late = 0;
+	clock_gettime(CLOCK_REALTIME, &until);
+	until.tv_sec += 10;
+	pthread_mutex_lock(&port_system_thread_lock);
+	mine = ++port_system_marks_asked;
+	pthread_mutex_unlock(&port_system_thread_lock);
+	if (!port_system_post(port_system_window, PORT_SYSTEM_DO_MARK, mine, 0))
+		return;
+	pthread_mutex_lock(&port_system_thread_lock);
+	while (port_system_marks_met < mine && !late)
+		late = pthread_cond_timedwait(&port_system_thread_told, &port_system_thread_lock, &until) != 0;
+	pthread_mutex_unlock(&port_system_thread_lock);
+}
+
+/* what the window needs after its messages: full screen kept over its
+   display or the cut size asked again, the shift keys, the pointer's
+   hold */
+static void port_system_turn(void)
+{
+	if (port_system_full)
+		port_system_keep_full();
+	else
+		port_system_ask_again();
+	port_system_check_shifts();
+	port_system_end_frame_press();
+	port_system_keep_hold(port_system_ticks());
+}
+
 /* the queue's messages, each asked for, then dispatched to the window's
    procedure (each part timed: README.md "Where the events' time goes");
-   then full screen kept over its display, or the cut size asked again */
-static void port_system_pump(void)
+   then what the window needs after them */
+static void port_system_take_all(void)
 {
 	struct port_system_message message;
 	int taken;
@@ -1310,14 +1518,42 @@ static void port_system_pump(void)
 		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
 	}
 	asked = port_window_clock();
-	if (port_system_full)
-		port_system_keep_full();
-	else
-		port_system_ask_again();
-	port_system_check_shifts();
-	port_system_end_frame_press();
-	port_system_keep_hold(port_system_asked_at);
+	port_system_turn();
 	port_window_on_event_part(PORT_WINDOW_EVENT_KEEP, port_window_clock() - asked);
+}
+
+/* With a thread of the window's own there is nothing to take here: the
+   first call lets that thread begin (window.c has all it needs by then),
+   and for a test's sake each may wait until that thread has taken what
+   the queue holds */
+static void port_system_pump(void)
+{
+	if (!port_system_threaded)
+	{
+		port_system_take_all();
+		return;
+	}
+	if (!port_system_going)
+	{
+		port_system_going = 1;
+		port_system_post(port_system_window, PORT_SYSTEM_DO_GO, 0, 0);
+	}
+	if (port_system_threaded == 2)
+		port_system_wait_for_mark();
+}
+
+/* something asked of the window's own thread by another: its answer, or 0
+   when that thread does not answer in time (it is ending the program) */
+static int port_system_call(uint32_t what, uintptr_t a, intptr_t b)
+{
+	uintptr_t result = 0;
+	return port_system_send(port_system_window, what, a, b, 0, PORT_SYSTEM_CALL_MS, &result) ? (int)result : 0;
+}
+
+/* whether the thread that calls is not the window's own */
+static int port_system_elsewhere(void)
+{
+	return port_system_threaded && port_host_thread_id() != port_system_thread;
 }
 
 /* round 342: whether the queue holds a message of any kind now (README.md
@@ -1332,7 +1568,11 @@ static void port_system_pump(void)
 #define PORT_SYSTEM_ALL_KINDS 0x04ffu
 static int port_system_has_messages(void)
 {
-	if (!port_system_queue_status || port_system_frame_press ||
+	/* (with a thread of the window's own none waits here; for a test the
+	   thread is asked, once it takes messages) */
+	if (port_system_elsewhere())
+		return port_system_threaded == 2 && (!port_system_going || port_system_call(PORT_SYSTEM_DO_WAITING, 0, 0));
+	if (!port_system_queue_status || port_system_frame_press || port_system_hold_waits ||
 		port_system_ticks() - port_system_asked_at >= PORT_SYSTEM_ASK_MS)
 		return 1;
 	return (port_system_queue_status(PORT_SYSTEM_ALL_KINDS) >> 16) != 0;
@@ -1340,9 +1580,11 @@ static int port_system_has_messages(void)
 
 static int port_system_capture(int on)
 {
+	if (port_system_elsewhere())
+		return port_system_call(PORT_SYSTEM_DO_CAPTURE, (uintptr_t)on, 0);
 	/* the player has the window by its title bar or frame: the pointer
 	   held inside now would pull the window along with it */
-	port_system_hold_waits = on && port_system_frame_press;
+	port_system_hold_waits = on && (port_system_frame_press || port_system_looping);
 	if (port_system_hold_waits)
 		return 1;
 	if (on)
@@ -1391,6 +1633,8 @@ static void port_system_find_place(void)
    is on; off: the frame, size and place it had, maximised if it was */
 static int port_system_fullscreen(int on)
 {
+	if (port_system_elsewhere())
+		return port_system_call(PORT_SYSTEM_DO_FULL, (uintptr_t)on, 0);
 	if (on && !port_system_full)
 	{
 		struct port_system_rect whole;
@@ -1425,10 +1669,11 @@ static int port_system_fullscreen(int on)
 			port_system_before_full.bottom - port_system_before_full.top,
 			PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
 		/* a maximised one is maximised again, and keeps the size and place
-		   it had before that for its restore button */
-		if (!port_system_was_maximised ||
-			!port_system_set_placement(port_system_window, &port_system_placement_before))
-			port_system_find_place();
+		   it had before that for its restore button; either way it must
+		   be on a display that is still there */
+		if (port_system_was_maximised)
+			port_system_set_placement(port_system_window, &port_system_placement_before);
+		port_system_find_place();
 		port_system_asking = 0;
 		port_system_check_asked();
 	}
@@ -1439,6 +1684,8 @@ static int port_system_fullscreen(int on)
 
 static int port_system_has_focus(void)
 {
+	if (port_system_elsewhere())
+		return port_system_call(PORT_SYSTEM_DO_FOCUS, 0, 0);
 	return port_system_focus() == port_system_window;
 }
 
@@ -1461,6 +1708,16 @@ static int port_system_title(const char *text)
 		port_window_note("the system has no call to set the window's title; the title shows no frame rate");
 		return 0;
 	}
+	if (port_system_elsewhere())
+	{
+		/* left with the window's thread, not waited for */
+		pthread_mutex_lock(&port_system_thread_lock);
+		snprintf(port_system_title_text, sizeof(port_system_title_text), "%s", text);
+		pthread_mutex_unlock(&port_system_thread_lock);
+		if (port_system_threaded == 2)
+			return port_system_call(PORT_SYSTEM_DO_TITLE, 0, 0); /* for a test, which reads it next */
+		return port_system_post(port_system_window, PORT_SYSTEM_DO_TITLE, 0, 0) != 0;
+	}
 	return port_system_set_text(port_system_window, text) != 0;
 }
 
@@ -1473,6 +1730,141 @@ static int port_system_hide(void)
 		return 0;
 	port_system_show_window(port_system_window, PORT_SYSTEM_HIDE);
 	return 1;
+}
+
+static void port_system_resize(unsigned width, unsigned height)
+{
+	if (port_system_elsewhere())
+		port_system_call(PORT_SYSTEM_DO_RESIZE, width, (intptr_t)height);
+	else
+		port_system_resize_here(width, height);
+}
+
+/* the program's own messages, on the window's thread; inside one of the
+   system's loops too, which hand them on like any other */
+static intptr_t port_system_do(uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	char text[sizeof(port_system_title_text)];
+	if (!port_system_threaded)
+		return 0;
+	switch (message)
+	{
+	case PORT_SYSTEM_DO_RESIZE:
+		port_system_resize_here((unsigned)wparam, (unsigned)lparam);
+		return 1;
+	case PORT_SYSTEM_DO_CAPTURE:
+		return port_system_capture(wparam != 0);
+	case PORT_SYSTEM_DO_FULL:
+		return port_system_fullscreen(wparam != 0);
+	case PORT_SYSTEM_DO_FOCUS:
+		return port_system_has_focus();
+	case PORT_SYSTEM_DO_WAITING:
+		return port_system_has_messages();
+	case PORT_SYSTEM_DO_TITLE:
+		pthread_mutex_lock(&port_system_thread_lock);
+		memcpy(text, port_system_title_text, sizeof(text));
+		pthread_mutex_unlock(&port_system_thread_lock);
+		return port_system_title(text);
+	case PORT_SYSTEM_DO_MARK:
+		if (!port_system_looping)
+			port_system_take_all();
+		pthread_mutex_lock(&port_system_thread_lock);
+		port_system_marks_met = (unsigned long)wparam;
+		pthread_cond_broadcast(&port_system_thread_told);
+		pthread_mutex_unlock(&port_system_thread_lock);
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* The window's own thread: opens the window, tells the presenting thread
+   how that went, and takes the window's messages for as long as the
+   program lives (the program's end ends it, as it does the game's). Until
+   the first frame's events it takes only what others ask of it: window.c
+   reads its map and plugs the gamepad in meanwhile. */
+static void *port_system_run(void *unused)
+{
+	struct port_system_message message;
+	int opened;
+	(void)unused;
+	port_host_fault_stack();
+	port_system_thread = port_host_thread_id();
+	opened = port_system_open_here(port_system_why, port_system_why_room);
+	if (opened && !(port_system_wait_message && port_system_send && port_system_post && port_system_set_timer))
+		opened = -1;
+	pthread_mutex_lock(&port_system_thread_lock);
+	port_system_opened = opened;
+	port_system_open_done = 1;
+	pthread_cond_broadcast(&port_system_thread_told);
+	pthread_mutex_unlock(&port_system_thread_lock);
+	if (opened <= 0)
+		return NULL;
+	while (port_system_wait_message(&message, NULL, PORT_SYSTEM_DO_GO, PORT_SYSTEM_DO_GO) > 0 &&
+		message.message != PORT_SYSTEM_DO_GO)
+		;
+	if (port_system_threaded == 1)
+		port_system_set_timer(port_system_window, 1, PORT_SYSTEM_TURN_MS, NULL);
+	for (;;)
+	{
+		double got;
+		/* (for tests only the marks: the rest is taken at each) */
+		uint32_t only = port_system_threaded == 2 ? PORT_SYSTEM_DO_MARK : 0;
+		if (port_system_wait_message(&message, NULL, only, only) <= 0)
+			continue; /* no one asks this thread to end */
+		got = port_window_clock();
+		port_system_message_time = message.time;
+		port_system_dispatch(&message);
+		port_window_on_thread_message(port_system_kind(message.message), port_window_clock() - got);
+		/* the full-screen key is answered here, whatever the game does
+		   (with a mark waited for, at the frame's events) */
+		if (port_system_threaded == 1)
+			port_window_on_switch();
+	}
+	return NULL;
+}
+
+/* the window with a thread of its own, or, with HALO2_PORT_WINDOW_THREAD=0
+   or where no thread can be had, on the presenting thread */
+static int port_system_open(char *why, size_t room)
+{
+	const char *asked = port_window_setting("HALO2_PORT_WINDOW_THREAD");
+	pthread_attr_t attributes;
+	pthread_t thread;
+	int started, opened;
+	port_system_threaded = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "wait") == 0 ? 2 : 1;
+	if (asked && strcmp(asked, "0") != 0 && strcmp(asked, "1") != 0 && strcmp(asked, "wait") != 0)
+		port_window_note("HALO2_PORT_WINDOW_THREAD is not 0 or 1; the window has a thread of its own");
+	if (port_system_threaded)
+	{
+		port_system_why = why;
+		port_system_why_room = room;
+		port_system_open_done = port_system_going = 0;
+		pthread_attr_init(&attributes);
+		pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+		started = pthread_create(&thread, &attributes, port_system_run, NULL) == 0;
+		pthread_attr_destroy(&attributes);
+		if (started)
+		{
+			pthread_mutex_lock(&port_system_thread_lock);
+			while (!port_system_open_done)
+				pthread_cond_wait(&port_system_thread_told, &port_system_thread_lock);
+			opened = port_system_opened;
+			pthread_mutex_unlock(&port_system_thread_lock);
+			if (opened >= 0)
+			{
+				if (opened)
+					port_window_on_thread();
+				return opened;
+			}
+			snprintf(why, room, "the system's window library lacks a call the window's own thread needs");
+			return 0;
+		}
+		port_window_note("no thread for the window could be started; the game's thread takes its events, and stops "
+			"while the window is held by its title bar");
+		port_system_threaded = 0;
+	}
+	return port_system_open_here(why, room);
 }
 
 const struct port_window_backend port_window_system_backend = {
