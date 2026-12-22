@@ -75,7 +75,7 @@ void sound_room_set(struct sound_image *image, DWORD effect)
         return;
     r->level = sound_level(p->lRoom);
     r->high = sound_level(p->lRoomHF);
-    r->rolloff = fmax(0, p->flRoomRolloffFactor);
+    r->rolloff = fmin(fmax(0, p->flRoomRolloffFactor), FLT_MAX);
     r->early = return_gain(p->lReflections, 1000);
     r->late = return_gain(p->lReverb, 2000);
     r->early_delay = (unsigned)lrint(sound_output_rate * bound(p->flReflectionsDelay, 0, 1));
