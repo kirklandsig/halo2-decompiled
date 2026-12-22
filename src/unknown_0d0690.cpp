@@ -2857,6 +2857,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // on `luminance` and single-return `lighting_function` (4, NOT kept: match-only): shared pin `base * lightmap` 222
 // (`2189 B`, same 222 with the 2-caller luminance helper), shared pin `lightmap * base` 379 (`2190 B`), separate
 // `limited_lightmap` `lightmap * base` 253 (`2197 B`). Body unchanged at 375.
+// M3 lane 16 r294 (fast screens with 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x224550
+// MATCH and 0xd4080 unchanged unless named; control 375 at 2172 B, +0x19): `length * length` written at each use in
+// place of the named square 429 (2173 B); the second luminance in its own local 377; direction 1 or direction 2
+// negated in place through vector3f_negate_ab 486 each (2169 B); the last scale with the falloff as the left factor,
+// the order retail computes it in, 375 (same code: the call is still made first); colour 1 and direction 2 copied
+// through copy_vector 586 (2159 B, 0x3db00 and 0x3dfe0 lost). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
