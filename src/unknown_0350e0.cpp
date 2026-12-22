@@ -3018,6 +3018,18 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // direct pass-1 flags, reference-taking clamp_cached_input with `i >= 1`, while/guarded/memcpy output copies, two-bool
 // gate helpers, and bool pass-1 flags score 121..478 (1245..1338 B) and leave pass 4's post-swap reload pair reversed
 // (`first` before `state`). Body unchanged at 245.
+// F658: With the ordinary 0x13cb40 call and integer creation bound, input payloads 369/374,
+// shared nonempty guard or empty return 320/303, rejected count 458, end difference 348,
+// retained count across sorts 381, two sort modes in a loop 347/397. Sharing both weight
+// inputs 296/371, decay test and sum sharing the field address with growth sum and clamp
+// on the entry 369, scalar inputs with decay PIN 417. With the repeated pass 3 test,
+// testing through the decay weight pointer 100, plus growth sum through the entry 10,
+// growth clamp or whole increasing arm on the entry 178/83. NOT kept: repeated test
+// and mixed reads. At 10 the step loads before elapsed, shortening the add by one byte,
+// and the prefix still reloads before the list. Record/field step 220/223, explicit
+// step or compound sum 10/10. No repeat 372, capacity filter or break 357/357, prefix
+// check from zero 298. Populated count with shrinking upper bound 348/346 restores
+// EDX and EBP but leaves a compare. Relative creation ordinal 439/457.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5116,6 +5128,20 @@ bool __stdcall function_391f0(void *state);
 // (same code); the structure pointer read after the two array fills 242 (same code); the visible-list global read at
 // both uses 268; the portal count read ahead of the portal list 242 (same code). Still BLOCKED-BY 0x38450 and
 // 0x37260. Body unchanged at 242.
+// F658: 242 unchanged. A signed camera index with the list read in the scan gives
+// both camera sign extensions, but in EDI then EAX, frame 0x6c. ESI holds the map
+// at +0x70 then takes the material table at +0x171. With camera fields live or
+// saved 259/259, widening the count too 271. Direct portal side and plane fields
+// 292, signed camera 291, typed map 291, both cluster reads on the map 294.
+// Signed camera and live list with portal step at the latch 296, distance inside
+// the side search 295, bounded side span 275, portal ordinal 268. Direct clock
+// on list/map/wide count 288/309/291 leaves the frames alone, short list ordinal
+// with wide count 273. Wide count with fog widened after NONE or read from the
+// row throughout 271/271. Widening after NONE on the portal ordinal 268 swaps
+// only the fog and ordinal reloads. Portal table indexed inside the counted walk
+// 276. Per-material step 258. 0x37260 still takes three stack arguments but the
+// step reloads at each call. 0x38450 takes the state on the stack instead of
+// in EBX and ends with ret 8 versus ret 4.
 // @retail 0x36b50
 void function_36b50()
 {
