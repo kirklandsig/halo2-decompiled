@@ -1175,6 +1175,22 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (`7144 B, fr=0x1b0`); reading both `0x346` unit-action sites through a file-local action-block view still folds the
 // offset addition at `1577` (`7152 B, fr=0x1b0`); combining `short` request local, two-bool pending animation, 16-byte
 // tail copy and `0x4000089` `unknown7fc` `1657` (`7148 B, +0x6, fr=0x1b0`). Body unchanged at 1320.
+// Claude lane 1 r270 (53 untried trials on the fast screen, the ten matched peers above checked every run; control
+// 1320 at 7148/7132 B, +0x13). T = the jump copied as two points, H = `handled` reused for the approach result, S =
+// the case-6 result written straight into its vector, C = the movement block fetched before the actor pointer, L = the
+// last request type in one local before a single call. T 1322, H 1581, S 1566, L 1344, TH 1375, TS 1327 (7132 B), TC
+// 1358, TL 1310 (7148 B), HS 1380, HC 1311, HL 1373, SC 1521, SL 1319, THS 1383, THC 1325, TSC 1357, TCL 1551, HSC
+// 1335, HCL 1297 (7152 B, +0x36, the best of the round), SCL 1554, THCL 1563, TSCL 1345, HSCL 1554, THSCL 1555; THSC
+// 1304 (7148 B). NOT kept: every form with C at or under 1311 looks the actor up a second time (retail's opening does
+// compute the actor's address twice, so C may well be right once the rest matches), and L loads 0x27 ahead of the
+// tests where retail has two arms joining at one call. The last request as a ternary argument on the bases T 1320, TS
+// 1578, TH 1369, THS 1584, the 0x27 arm first 1322, 1327, 1375, 1383, the ternary with the actor's own unit index
+// 1320, 1578, 1369, 1584. With the pending-play flags: C alone 1545, L 1342, with T 1525, without C 1555, also without
+// the `current` and `lined_up` locals 1533. The two traces without a result pointer through one seven-argument helper
+// 1336 (7136 B), with C, L, T and the flags 1542; an unreachable default on the facing switch 1669 (7016 B), both
+// 1643, with the jump assigned directly 1601 (7204 B), all 1570. The facing switch on all of those: the vertical part
+// set in every case 1644, the first case copying the vector 1630, every case through vector3f_assign 1657, copy,
+// assign and direct jump 1560, staged weave 1643. Body unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
