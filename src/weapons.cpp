@@ -4077,9 +4077,9 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
         byte const *owner = (byte const *)WEAPON_GET(owner_index);
         if (WEAPON_LONG_AT(owner, 0x13c) != NONE)
         {
-            byte const *projectile_definition = g_4e3b44[projectile_tag & 0xffff].bytes;
+            byte const *projectile_bytes = g_4e3b44[projectile_tag & 0xffff].bytes;
             u_weapon_mark_code code;
-            code.type = WEAPON_BYTE_AT(projectile_definition, 0x128);
+            code.type = WEAPON_BYTE_AT(projectile_bytes, 0x128);
             projectile_code = function_15cca0(WEAPON_LONG_AT(owner, 0x13c), code.raw & 0x3f);
         }
     }
@@ -4282,10 +4282,10 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
                 if (actor_speed > 0.0f)
                 {
-                    byte const *projectile_definition = g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes;
-                    if (WEAPON_REAL_AT(projectile_definition, 0x17c) > actor_speed)
+                    byte const *projectile_bytes = g_4e3b44[WEAPON_LONG_AT(barrel_definition, 0x90) & 0xffff].bytes;
+                    if (WEAPON_REAL_AT(projectile_bytes, 0x17c) > actor_speed)
                         vector3f_add_scaled(&creation.linear_velocity, &creation.forward,
-                            actor_speed - WEAPON_REAL_AT(projectile_definition, 0x17c), &creation.linear_velocity);
+                            actor_speed - WEAPON_REAL_AT(projectile_bytes, 0x17c), &creation.linear_velocity);
                 }
                 if (create_projectile)
                 {
@@ -4306,8 +4306,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                             WEAPON_BIT_AT(projectile_tag_bytes, 0xbc, 5) && WEAPON_BIT_AT(projectile, 0x12c, 13))
                         {
                             long parent_index = WEAPON_LONG_AT(projectile, 0x150);
-                            byte const *parent_object = (byte const *)WEAPON_GET(parent_index);
-                            if (WEAPON_LONG_AT(parent_object, 0xd4) != NONE)
+                            byte const *parent_weapon = (byte const *)WEAPON_GET(parent_index);
+                            if (WEAPON_LONG_AT(parent_weapon, 0xd4) != NONE)
                             {
                                 long node_count = 0;
                                 transform4x3f *matrices = function_b8c00(parent_index, &node_count);
@@ -4328,8 +4328,8 @@ void __stdcall function_104150(long weapon_index, short barrel_index)
                 }
             }
         }
-        long game_mode = g_4e6948->mode;
-        if (game_mode != 4)
+        long loop_mode = g_4e6948->mode;
+        if (loop_mode != 4)
         {
             long damage_tag = WEAPON_LONG_AT(barrel_definition, 0x98);
             if (damage_tag != NONE)
