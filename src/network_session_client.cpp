@@ -73,7 +73,7 @@ void __stdcall function_06d380(c_session_client *client, const s_session_id *id)
 		}
 	}
 	network_session_cancel_reservations(client->session, id);
-	s_session_summary *source = (s_session_summary *)client->session->get_data_4a00();
+	s_session_summary *source = (s_session_summary *)session_get_data_4a00(client->session);
 	if (source)
 	{
 		s_session_summary summary = *source;
@@ -595,7 +595,7 @@ bool function_06e720(c_class_58d20 *session)
 		if (!stored_machines || !stored_players)
 		{
 			const byte *variant = session->data4db0;
-			s_session_summary *summary = (s_session_summary *)session->get_data_4a00();
+			s_session_summary *summary = (s_session_summary *)session_get_data_4a00(session);
 			s_unknown_108 machines;
 			s_session_player players[16];
 			memset(&machines, 0, sizeof(machines));
