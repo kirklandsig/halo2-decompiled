@@ -2859,6 +2859,18 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // On 197 original remap / function_13bb40 / map-first blend 287/282/330. The latter two together 232
 // (2193 B, map at +0x30/34 and both scale1 stores on the right paths, base red and green swapped registers),
 // restoring normal copy and normalization 519. NOT kept (order). Body unchanged at 375.
+// M3 lane GB r195 (16 untried compiled fast trials with 0xd4080 226 and all 9 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x224550 and 0x146320 MATCH every run, 0 caveats on 0xd37f0;
+// control 375 at 2172/2189 B, +0x19; body unchanged): on the 375 base (12): `i*i + (k*k + j*j)` normal square,
+// `s_effect_color_query` normal union, component-wise `reflected` assignment, a 2-caller inline luminance helper
+// shared with `0xd4080`, and `scale_particle_vector_2b` on `color0` alone all tie 375 (`2172 B`, same code);
+// `k*k + (j*j + i*i)` (`i,j,k` x87 sum) and `(i*i + k*k) + j*j` (`k,i,j` x87 sum) tie 375 (`2172 B`); `scale0`
+// attenuation accumulation 395 (`2165 B`); `scale_particle_vector_2b` on `color1`/`color2` only 403 (`2162 B`);
+// `if/else if` clamp on `direction0.k` 475 (`2172 B`); split `if/else if` scan 526 (`2169 B`); `s_tag_array` block
+// view 528 (`2168 B`). On retail-order match-pursuit with `color1` pointer, `length_sq3f` on `direction0`, `pin_real`
+// on `luminance` and single-return `lighting_function` (4, NOT kept: match-only): shared pin `base * lightmap` 222
+// (`2189 B`, same 222 with the 2-caller luminance helper), shared pin `lightmap * base` 379 (`2190 B`), separate
+// `limited_lightmap` `lightmap * base` 253 (`2197 B`). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
