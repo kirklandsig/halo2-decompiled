@@ -111,6 +111,8 @@ extern "C" void __cdecl port_program_code_counts(unsigned long counts[6]);
    the check found one step apart in a few blended pixels, push words read
    and passed over) */
 extern "C" char const *__cdecl port_backend_name(void);
+/* round 373: 1 with the backend's check on (graphics.h) */
+extern "C" int __cdecl port_vulkan_checking(void);
 /* round 344: whether the device takes a surface's header as a depth target (1) and as a colour target (2) */
 extern "C" int __cdecl port_surface_taken(void const *surface);
 extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
@@ -212,6 +214,10 @@ extern "C" void __cdecl port_vulkan_record_plane_counts(unsigned long long count
    (HALO2_PORT_VULKAN_RECORD_WIDE): written so, one number at a time, with
    the check compared and different */
 extern "C" void __cdecl port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* round 373: the draws made from their triangles' places (graphics.h) */
+extern "C" void __cdecl port_target_places_counts(unsigned long counts[5]);
+/* round 373: the shapes kept from run to run (graphics_vulkan.c) */
+extern "C" void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
    through it, searched, with the check compared and different */
 extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);

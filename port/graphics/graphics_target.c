@@ -845,6 +845,247 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 	return made;
 }
 
+/* a draw the backend did not take, by the software path in the memory
+   (pixel: NULL for none) */
+static void port_target_software(struct port_target const *target, struct port_triangle const *triangles, unsigned made,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
+{
+	/* the software path reads the textures in memory: a render target's
+	   image brings its pixels there first (a read) */
+	if (pixel)
+	{
+		DWORD stage;
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (pixel->samplers[stage].on && pixel->samplers[stage].bits)
+				port_vulkan_memory_read(pixel->samplers[stage].physical);
+	}
+	port_vulkan_memory_access(target->physical, PORT_DOWNLOAD_SOFTWARE);
+	port_pixel_counts.software_for_backend++;
+	if (pixel && (pixel->depth || pixel->stencil))
+		port_vulkan_memory_access(pixel->depth_physical, PORT_DOWNLOAD_SOFTWARE);
+	port_target_drawn(port_target_raster(target, triangles, made, x0, y0, x1, y1, mask, pixel), 1);
+	port_target_counts.software_draws++;
+}
+
+/* ---- round 373: a draw by its triangles' places ----
+
+   Every draw wrote its triangles out, 348 bytes each, and the backend's
+   record read them back from there: the assembly's writes and the
+   record's reads of them were most of what the two cost. Where no cut
+   touches a draw, its triangles are only its vertices in another order,
+   so lane 2's port_assemble_places (its round 257) gives them as their
+   three vertices' numbers, after the same cull, and the record reads the
+   vertices themselves. The draw is the same: the same triangles in the
+   same order, the same ones left out beside the rectangle, the same
+   counts.
+
+   The draws the backend draws take it, with its check off (the check's
+   twin in the memory needs the triangles). A draw the call hands back (a
+   cut may touch it, or it is of lines or points) goes the old way, and
+   one the backend hands back has its triangles written out for the
+   software path then.
+
+   HALO2_PORT_PLACES: unset or 1, so; 0, every draw's triangles written
+   out, as before; check, both, every triangle of the places' list compared
+   with the one written out, byte for byte, and the written out list drawn.
+   -1 not read yet */
+static int port_places_mode = -1;
+static unsigned long port_places_counts[5];
+
+static int port_places_on(void)
+{
+	if (port_places_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_PLACES");
+		port_places_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	return port_places_mode;
+}
+
+void port_target_places_counts(unsigned long counts[5])
+{
+	int i;
+	for (i = 0; i < 5; i++)
+		counts[i] = port_places_counts[i];
+}
+
+/* the triangle at a place, written out (graphics_raster.c's
+   port_triangle_of) */
+static void port_place_triangle(struct port_vertex_out const *vertices, unsigned const place[3], struct port_triangle *out)
+{
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		struct port_vertex_out const *corner = &vertices[place[i]];
+		out->x[i] = corner->x;
+		out->y[i] = corner->y;
+		out->z[i] = corner->z;
+		out->w[i] = corner->w;
+		memcpy(out->color[i], corner->color, sizeof(out->color[i]));
+		memcpy(out->specular[i], corner->specular, sizeof(out->specular[i]));
+		memcpy(out->texture[i], corner->texture, sizeof(out->texture[i]));
+		out->fog[i] = corner->fog;
+	}
+}
+
+/* port_target_inside of a list of places: a vertex's sides of the
+   rectangle it lies past, a bit each, once; a triangle is left out where
+   its three share one */
+static unsigned port_places_inside(struct port_vertex_out const *vertices, unsigned vertex_count, unsigned (*places)[3],
+	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
+{
+	static unsigned char *sides;
+	static unsigned room;
+	float const left = (float)x0 - 1.0f, top = (float)y0 - 1.0f, right = (float)x1 + 1.0f, bottom = (float)y1 + 1.0f;
+	unsigned t, first = count, out = 0, made;
+	unsigned any = 0;
+	if (!port_outside_on())
+		return count;
+	if (room < vertex_count)
+	{
+		unsigned char *more = realloc(sides, vertex_count);
+		if (!more)
+			return count;
+		sides = more;
+		room = vertex_count;
+	}
+	for (t = 0; t < vertex_count; t++)
+	{
+		float const x = vertices[t].x, y = vertices[t].y;
+		any |= sides[t] = (unsigned char)((x < left) | (x > right) << 1 | (y < top) << 2 | (y > bottom) << 3);
+	}
+	if (!any)
+		return count;
+	for (t = 0; t < count; t++)
+		if (sides[places[t][0]] & sides[places[t][1]] & sides[places[t][2]])
+		{
+			if (!out++)
+				first = t;
+		}
+	if (!out || out < count / 8 || (out == count && port_visibility_serial()))
+		return count;
+	port_outside_counts[0] += out;
+	if (out == count)
+	{
+		port_outside_counts[1]++;
+		return 0;
+	}
+	for (made = first, t = first + 1; t < count; t++)
+		if (!(sides[places[t][0]] & sides[places[t][1]] & sides[places[t][2]]))
+		{
+			places[made][0] = places[t][0];
+			places[made][1] = places[t][1];
+			places[made++][2] = places[t][2];
+		}
+	return made;
+}
+
+/* the list of places a draw is made from; the check keeps it for
+   port_places_compare */
+static unsigned (*port_places)[3];
+static unsigned port_places_room, port_places_made;
+static struct port_vertex_out const *port_places_vertices;   /* the check's draw, NULL for none */
+
+/* 1 when the draw was made from its places (or none of its triangles was
+   left to make) */
+static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
+	struct port_target const *target, DWORD mask)
+{
+	struct port_pixel_state pixel;
+	DWORD x0, y0, x1, y1;
+	unsigned made, i;
+	int pixel_on, done;
+	port_places_vertices = NULL;
+	if (!port_places_on() || !port_vulkan_weighs() || port_vulkan_checking())
+		return 0;
+	if (port_places_room < count)
+	{
+		void *more = realloc(port_places, (size_t)count * sizeof(*port_places));
+		if (!more)
+			return 0;
+		port_places = more;
+		port_places_room = count;
+	}
+	if (port_places_mode == 2)
+	{
+		/* (the call counts what it culls: the draw goes on to count it
+		   again) */
+		unsigned long const culled = port_pixel_counts.culled;
+		if (port_assemble_places(primitive, vertices, count, port_places, port_places_room, &port_places_made))
+			port_places_vertices = vertices;
+		port_pixel_counts.culled = culled;
+		return 0;
+	}
+	if (!port_assemble_places(primitive, vertices, count, port_places, port_places_room, &made))
+		return 0;
+	pixel_on = port_pixel_begin(&pixel);
+	port_visibility_draw(1, made);
+	if (!made)
+		return 1;
+	port_target_counts.triangles += made;
+	port_viewport_rectangle(target, &x0, &y0, &x1, &y1);
+	made = port_places_inside(vertices, count, port_places, made, x0, y0, x1, y1);
+	if (!made)
+		return 1;
+	port_places_counts[0]++;
+	port_places_counts[1] += made;
+	done = port_vulkan_pixel_draw_places(target, vertices, (unsigned const (*)[3])port_places, made, x0, y0, x1, y1, mask,
+		&pixel);
+	if (done)
+	{
+		port_target_counts.backend_draws++;
+		port_visibility_draw(2, 0);
+		return 1;
+	}
+	/* the software path's: its triangles written out */
+	port_places_counts[2]++;
+	{
+		static struct port_triangle *triangles;
+		static unsigned room;
+		if (room < made)
+		{
+			struct port_triangle *more = realloc(triangles, (size_t)made * sizeof(*more));
+			if (!more)
+			{
+				port_target_counts.undrawn++;
+				return 1;
+			}
+			triangles = more;
+			room = made;
+		}
+		for (i = 0; i < made; i++)
+			port_place_triangle(vertices, (unsigned const *)port_places[i], &triangles[i]);
+		port_target_software(target, triangles, made, x0, y0, x1, y1, mask, pixel_on ? &pixel : NULL);
+	}
+	return 1;
+}
+
+/* the check: the list written out, as it goes to the backend, against the
+   places' */
+static void port_places_compare(struct port_triangle const *triangles, unsigned count, unsigned vertex_count, DWORD x0,
+	DWORD y0, DWORD x1, DWORD y1)
+{
+	unsigned long before[2] = { port_outside_counts[0], port_outside_counts[1] };
+	struct port_triangle one;
+	unsigned made, i;
+	int same;
+	if (!port_places_vertices)
+		return;
+	made = port_places_inside(port_places_vertices, vertex_count, port_places, port_places_made, x0, y0, x1, y1);
+	port_outside_counts[0] = before[0];
+	port_outside_counts[1] = before[1];
+	same = made == count;
+	for (i = 0; i < made && same; i++)
+	{
+		port_place_triangle(port_places_vertices, (unsigned const *)port_places[i], &one);
+		same = !memcmp(&one, &triangles[i], sizeof(one));
+	}
+	port_places_counts[3]++;
+	if (!same && port_places_counts[4]++ < 8)
+		fprintf(stderr, "graphics: a draw's %u places are not its %u triangles written out (at %u)\n", made, count, i);
+	port_places_vertices = NULL;
+}
+
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target target)
 {
@@ -860,6 +1101,9 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	   within 50 ms of the last time); round 365: only while the window is
 	   wanted (port_target_window_answer) */
 	port_target_window_answer();
+	/* round 373: by its triangles' places, where no cut touches it */
+	if (port_target_draw_places(primitive, vertices, count, &target, mask))
+		return;
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
 	if (room < 2 * count)
@@ -1024,6 +1268,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	/* round 370: only the triangles that can touch it */
 	made = port_target_inside(triangles, made, x0, y0, x1, y1);
+	port_places_compare(triangles, made, count, x0, y0, x1, y1);
 	if (!made)
 	{
 		/* (the check's twin draws them in the memory, where no pixel may
@@ -1076,19 +1321,8 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 					port_vulkan_software_drew(&target, x0, y0, x1, y1, &pixel);
 					return;
 				}
-				/* the software path reads the textures in memory: a render
-				   target's image brings its pixels there first (a read) */
-				if (pixel_on)
-				{
-					DWORD stage;
-					for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-						if (pixel.samplers[stage].on && pixel.samplers[stage].bits)
-							port_vulkan_memory_read(pixel.samplers[stage].physical);
-				}
-				port_vulkan_memory_access(target.physical, PORT_DOWNLOAD_SOFTWARE);
-				port_pixel_counts.software_for_backend++;
-				if (pixel.depth || pixel.stencil)
-					port_vulkan_memory_access(pixel.depth_physical, PORT_DOWNLOAD_SOFTWARE);
+				port_target_software(&target, triangles, made, x0, y0, x1, y1, mask, pixel_on ? &pixel : NULL);
+				return;
 			}
 			port_target_drawn(port_target_raster(&target, triangles, made, x0, y0, x1, y1, mask,
 				pixel_on ? &pixel : NULL), 1);
@@ -1778,7 +2012,19 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 	PORT_NOTE(file, "draws of lines, of points (each line or point two triangles)\t%lu, %lu\n",
 		port_target_counts.line_draws, port_target_counts.point_draws);
 	PORT_NOTE(file, "triangles\t%lu\n", port_target_counts.triangles);
-	PORT_NOTE(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels);
+	/* round 373: with those of the queue's drawn draws the count does not
+	   have yet, asked for without a wait (lane 2's round 257): before, a
+	   note left them out until the next wait for every draw */
+	PORT_NOTE(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels + port_raster_queued_pixels());
+	{
+		unsigned long places[5];
+		port_target_places_counts(places);
+		PORT_NOTE(file, "draws by their triangles' places (HALO2_PORT_PLACES), their triangles, handed back by the "
+			"backend; with its check draws compared with the triangles written out, different\t%lu, %lu, %lu, %lu, %lu\n",
+			places[0], places[1], places[2], places[3], places[4]);
+	}
+	PORT_NOTE(file, "draws through a stipple pattern with a hole, by the drawing backend\t%lu\n",
+		port_vulkan_stipple_draws());
 	{
 		unsigned long read, passed;
 		port_push_counts(&read, &passed);
@@ -1876,6 +2122,13 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			"other\t%lu, %lu, %lu, %lu, %lu\n", c[1], c[2], c[3], c[4], c[5]);
 		PORT_NOTE(file, "the backend's texture images made, texture uploads, samplers\t%lu, %lu, %lu\n", c[6], c[7], c[8]);
 		PORT_NOTE(file, "the backend's pixel stage pipelines made (refused)\t%lu (%lu)\n", c[9], c[10]);
+		{
+			/* round 373 */
+			unsigned long shapes[5];
+			port_vulkan_shapes_counts(shapes);
+			PORT_NOTE(file, "shapes kept from earlier runs, made ahead, taken by a draw, waited for; made at a draw"
+				"\t%lu, %lu, %lu, %lu; %lu\n", shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]);
+		}
 		PORT_NOTE(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 			c[11], c[12], c[13]);
 		PORT_NOTE(file, "of the checked pixels one step apart and two to four, where the software path blended the "

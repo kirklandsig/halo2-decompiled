@@ -502,9 +502,12 @@ enum
 	PORT_U_DIVISOR = 50,     /* 4 (round 360): each stage's divisors of an image of bytes' four channels (255
 	                            for a render target's own; a texture's image of bytes its own: graphics_vulkan.c's
 	                            port_vk_texture_divisors) */
-	PORT_U_VECTORS = 54      /* the block's size in vectors */
+	PORT_U_VECTORS = 54,     /* the block's vectors of floats */
+	PORT_U_STIPPLE = 54      /* 8 more (round 373), of whole numbers: the stipple pattern's 32 rows, a bit a
+	                            column, the lowest the first column's (graphics_vulkan.c's port_vk_stipple_of);
+	                            in the block of a shape with key->stipple alone */
 };
-typedef char port_check_uniform_room[PORT_U_VECTORS <= PORT_U_VECTORS_ROOM ? 1 : -1];
+typedef char port_check_uniform_room[PORT_U_STIPPLE + 8 <= PORT_U_VECTORS_ROOM ? 1 : -1];
 
 struct port_fragment
 {
@@ -517,6 +520,7 @@ struct port_fragment
 	uint32_t image_types[2];     /* the images in them, which the texel reads fetch from */
 	uint32_t four_sampled_types[2], four_image_types[2];   /* the same of images of fours (round 372): whole numbers */
 	uint32_t t_ivec4;
+	uint32_t p_uniform_int;      /* a pointer to a whole number of the uniform buffer (with key->stipple, round 373) */
 	uint32_t t_ivec2, t_ivec3, t_bvec4, half4;   /* three types and a constant of the texel reads */
 	uint32_t one4, zero4;        /* a texel that passes the shadow compare, and one that fails it (round 344) */
 	/* the read being made through the shadow compare (round 344): its
@@ -2181,6 +2185,30 @@ static uint32_t port_depth_whole_ids(struct port_fragment *f, uint32_t loaded[PO
 	return whole;
 }
 
+/* round 373: the stipple pattern (key->stipple; the rule is lane 2's, in
+   README.md: a pixel of the target at a column and a row has the word row
+   modulo 32 of the pattern and in it the bit of column modulo 32, the
+   highest bit the first column's; a pixel whose bit is 0 is not drawn).
+   It is out before the depth and the stencil tests, so it writes nothing
+   and counts for nothing: the shader leaves it out before its first other
+   step, and as it can leave pixels out, the host device writes no depth
+   and counts no sample before it. The rows come with each word's bits
+   turned round, so a column's bit is its number. Returns the label of the
+   block the code goes on in */
+static uint32_t port_stipple_ids(struct port_fragment *f, uint32_t frag_coord)
+{
+	struct port_spirv *s = &f->s;
+	uint32_t place = port_load(s, s->t_vec4, frag_coord), half = port_f(s, 0.5f), low = port_i(s, 31);
+	uint32_t column = port_ibin(s, OP_BITWISE_AND, port_small(s, port_xsub(s, port_extract(s, place, 0), half)), low);
+	uint32_t row = port_ibin(s, OP_BITWISE_AND, port_small(s, port_xsub(s, port_extract(s, place, 1), half)), low);
+	uint32_t pointer = port_id(s), word;
+	PORT_OP(s, &s->code, OP_ACCESS, f->p_uniform_int, pointer, f->uniform, port_i(s, 1),
+		port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, row, port_i(s, 2)), port_ibin(s, OP_BITWISE_AND, row, port_i(s, 3)));
+	word = port_load(s, s->t_int, pointer);
+	return port_kill_if(s, port_bin(s, OP_IEQUAL, s->t_bool, port_ibin(s, OP_BITWISE_AND,
+		port_ibin(s, OP_SHIFT_RIGHT_LOGICAL, word, column), port_i(s, 1)), port_i(s, 0)));
+}
+
 /* the early depth test (key->depth_read; lane 2's request 1 of its round
    240). The depth buffer's stored word at the pixel, read in the order
    the pixels are drawn (the input attachment of the depth part, binding
@@ -2273,7 +2301,21 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	t_array = port_id(s);
 	PORT_OP(s, &s->globals, OP_ARRAY, t_array, s->t_vec4, port_int(s, PORT_U_VECTORS));
 	t_struct = port_id(s);
-	PORT_OP(s, &s->globals, OP_STRUCT, t_struct, t_array);
+	if (key->stipple)
+	{
+		/* round 373: and 8 vectors of whole numbers after them */
+		uint32_t t_vector = port_id(s), t_rows = port_id(s);
+		f->t_ivec4 = t_vector;
+		PORT_OP(s, &s->globals, OP_VECTOR, t_vector, s->t_int, 4);
+		PORT_OP(s, &s->globals, OP_ARRAY, t_rows, t_vector, port_i(s, 8));
+		PORT_OP(s, &s->notes, OP_DECORATE, t_rows, 6, 16);                 /* ArrayStride 16 */
+		PORT_OP(s, &s->globals, OP_STRUCT, t_struct, t_array, t_rows);
+		PORT_OP(s, &s->notes, OP_MEMBER_DECORATE, t_struct, 1, 35, 16 * PORT_U_STIPPLE);   /* Offset */
+		f->p_uniform_int = port_id(s);
+		PORT_OP(s, &s->globals, OP_POINTER, f->p_uniform_int, 2, s->t_int);
+	}
+	else
+		PORT_OP(s, &s->globals, OP_STRUCT, t_struct, t_array);
 	p_struct = port_id(s);
 	PORT_OP(s, &s->globals, OP_POINTER, p_struct, 2, t_struct);
 	f->uniform = port_variable(s, p_struct, 2);
@@ -2297,8 +2339,11 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	/* round 372: and of images of fours, read as whole numbers */
 	if ((key->fixed[0] | key->fixed[1] | key->fixed[2] | key->fixed[3]) & PORT_FIXED_FOURS)
 	{
-		f->t_ivec4 = port_id(s);
-		PORT_OP(s, &s->globals, OP_VECTOR, f->t_ivec4, s->t_int, 4);
+		if (!f->t_ivec4)
+		{
+			f->t_ivec4 = port_id(s);
+			PORT_OP(s, &s->globals, OP_VECTOR, f->t_ivec4, s->t_int, 4);
+		}
 		for (i = 0; i < 2; i++)
 		{
 			f->four_image_types[i] = port_id(s);
@@ -2417,6 +2462,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		for (c = 0; c < 4; c++)
 			loaded[i][c] = port_extract(s, vector, c);
 	}
+	/* round 373: the stipple pattern's holes before anything else */
+	if (key->stipple)
+		entry = port_stipple_ids(f, frag_coord);
 	/* round 355: the depth word before anything else (with the depth on
 	   w, the pixels beyond the depth clip planes left out there), and
 	   with key->depth_read the early depth test, so a pixel the test

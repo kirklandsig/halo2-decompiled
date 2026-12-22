@@ -51,27 +51,32 @@ int port_vblank_fault_stack(void)
 	return port_vblank_stack;
 }
 
+/* the time from one blank to the next, in nanoseconds: the rate the game
+   asked for (function_12490 and function_128c0 pass g_485ac0: 60, or 50 for
+   a 50 Hz standard, function_123b0); 60 when none. Round 373: read at every
+   blank, so that a reset to another rate changes the next one; until then
+   it was read when the thread started and a reset changed nothing */
+static long port_vblank_period(void)
+{
+	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
+	if (rate < 24 || rate > 240)
+		rate = 60;
+	return 1000000000L / (long)rate;
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
-	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
-	long period;
 	(void)unused;
 	/* round 363 (lane 12's request of its round 290): this thread's own
 	   alternate signal stack first, so a stack overflow on it is reported
 	   by the runtime rather than ending the run with no line */
 	port_vblank_stack = port_host_fault_stack();
-	/* the rate the game asked for (function_12490 and function_128c0 pass
-	   g_485ac0: 60, or 50 for a 50 Hz standard, function_123b0); 60 when
-	   none */
-	if (rate < 24 || rate > 240)
-		rate = 60;
-	period = 1000000000L / (long)rate;
 	clock_gettime(CLOCK_MONOTONIC, &next);
 	while (!port_vblank_stopping)
 	{
 		port_d3dvblankcallback callback;
-		next.tv_nsec += period;
+		next.tv_nsec += port_vblank_period();
 		while (next.tv_nsec >= 1000000000L)
 		{
 			next.tv_nsec -= 1000000000L;
@@ -125,6 +130,33 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 
 /* ---- the frame buffers ---- */
 
+/* the memory of frame buffers a reset gave another size or format, each in a
+   header of its own (round 373). The game's views may still point at it, so
+   it is not given back then; until round 373 it never was, and each reset to
+   another size took more of the video memory. Now it goes when a frame
+   buffer of its size is made again, and with the device: a reset between two
+   sizes, back and forth, takes no more after the first (the game makes its
+   views again after a reset, function_14600). Past the room it stays */
+#define PORT_KEPT_FRAMES 8
+static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
+
+static void port_kept_frame(struct port_resource const *r)
+{
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+		if (!port_kept_frames[i])
+		{
+			struct port_resource *kept = port_resource_new(PORT_COMMON_TYPE_SURFACE, 0);
+			if (kept)
+			{
+				kept->header.surface = r->header.surface;
+				kept->memory = r->memory;
+				port_kept_frames[i] = kept;
+			}
+			return;
+		}
+}
+
 /* a frame buffer: a linear surface (the game's own views of the back and
    depth buffers are linear headers over the same data, function_14600:
    format 0x12 over the back buffer, the linear twin of the presentation's
@@ -132,7 +164,16 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
 {
 	DWORD pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
-	struct port_resource *r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
+	struct port_resource *r;
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == port_linear_size_word(width, height, pitch))
+		{
+			port_resource_free(port_kept_frames[i]);
+			port_kept_frames[i] = NULL;
+			break;
+		}
+	r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
 	if (!r)
 		return NULL;
 	r->header.surface.Format = (format << 8) | 0x10029;
@@ -143,6 +184,12 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 
 static void port_frame_buffers_free(void)
 {
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+	{
+		port_resource_free(port_kept_frames[i]);
+		port_kept_frames[i] = NULL;
+	}
 	port_resource_free(port_graphics.back_buffer);
 	port_resource_free(port_graphics.front_buffer);
 	port_resource_free(port_graphics.depth_buffer);
@@ -248,7 +295,8 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
    views it made of their data (function_14600), so the surfaces stay the
    same objects: when the size and formats are unchanged nothing moves;
    otherwise each gets new memory in place, and the old memory is kept for
-   the views that may still point at it. */
+   the views that may still point at it, until a frame buffer of its size
+   is made again (port_kept_frames). */
 PORT_GFX_EXPORT(D3DDevice_Reset, "_D3DDevice_Reset@4");
 void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 {
@@ -286,7 +334,8 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 			else
 			{
 				/* the same header, the new memory (the old memory stays
-				   allocated: a view may still read it) */
+				   allocated: a view may still read it, port_kept_frame) */
+				port_kept_frame(old[i]);
 				old[i]->header.surface.Format = fresh[i]->header.surface.Format;
 				old[i]->header.surface.Size = fresh[i]->header.surface.Size;
 				old[i]->header.surface.Data = fresh[i]->header.surface.Data;

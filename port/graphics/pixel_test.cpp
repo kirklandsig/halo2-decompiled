@@ -44,6 +44,8 @@
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
 
+extern "C" char *__cdecl getenv(char const *name);
+
 extern "C" void *__cdecl malloc(unsigned int size);
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
@@ -557,6 +559,22 @@ int main()
 			shades[y * 4 + x] = (WORD)(((15 - 5 * x) << 12) | 0x0fff);
 	font_put(13, 1, 4, 12, shades);
 	D3DTexture_UnlockRect(g_font, 0);
+
+	if (getenv("PIXEL_TEST_SHAPE_FIRST"))
+	{
+		/* round 373, for test.py's test of the shapes kept from run to run:
+		   one shape no other draw here has (through a stipple pattern), so
+		   that every shape after it has another number than in a run
+		   without it; the clear below takes its pixels */
+		static DWORD pattern[32];
+		pattern[0] = 1;
+		set_text_registers(1.0f, 1.0f);
+		text_states();
+		D3DDevice_SetStipple(pattern);
+		D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
+		solid(0, 0, 64, 64, 0xffffffff);
+		D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
+	}
 
 	/* ---- frame 1 to 3: nothing to check yet, the device's first frames;
 	   each cleared, as the device flips (round 349: the back buffer is
@@ -4513,6 +4531,15 @@ int main()
 		unsigned long long counts[4] = {0, 0, 0, 0};
 		port_vulkan_record_wide_counts(counts);
 		printf("record wide %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+		{
+			unsigned long places[5];
+			port_target_places_counts(places);
+			printf("places %lu %lu %lu %lu %lu\n", places[0], places[1], places[2], places[3], places[4]);
+			/* round 373: the shapes kept from run to run, for test.py's
+			   run_shapes_test */
+			port_vulkan_shapes_counts(places);
+			printf("shapes %lu %lu %lu %lu %lu\n", places[0], places[1], places[2], places[3], places[4]);
+		}
 	}
 	/* round 360: the textures' images of bytes: made of bytes, of four
 	   floats, fillings of bytes, made again of floats, for test.py */
