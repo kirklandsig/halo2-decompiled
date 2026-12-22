@@ -21,7 +21,15 @@ What it cannot see: an offset computed at run time, a pointer read back from
 memory, calls through pointers, inline assembly, and host library functions
 other than the block copies and fills the compiler knows.
 
-Usage: python3 port/link/reach.py [--jobs N] COMMANDS
+The same text form answers a second question, with --names FILE: do the files
+that share a name mean the same by it? A Microsoft name says a parameter's or a
+result's type by its name alone, so a structure two files define differently
+passes the linker: a caller that leaves 1 byte for a result of 4, or takes it in
+a register where the callee writes it through a pointer, links without a word.
+So does a global a file declares larger than the one that defines it. FILE gets
+a row for each such name (see `disagreements`).
+
+Usage: python3 port/link/reach.py [--jobs N] [--names FILE] COMMANDS
 COMMANDS: a file with one JSON pair a line, [source, [the compile command,
 with no -c, -o or source]]; port/link.py --reach writes it. Needs clang and
 the opt of the same LLVM. Rows go to standard output, tab separated: kind
@@ -30,6 +38,7 @@ function, its name, its size, the first and the last byte reached (the byte
 after it), where the access is and the calls that lead to it.
 """
 import argparse
+import collections
 import concurrent.futures
 import json
 import re
@@ -395,20 +404,165 @@ class File:
                 calls.append((base, off, callee, i, self.where(l)))
 
 
+# ------------------------------------------------------------ what a name means to each file
+
+SHARED = re.compile(r"(declare|define) (.*?)@(%s)\((.*)$" % NAME)
+BY_VALUE = re.compile(r"\b(byval|sret|inalloca)\(")
+PASSED = re.compile(r"(?:void|ptr|half|float|double|x86_fp80|i\d+|signext|zeroext|inreg|\.\.\.|x86_\w+cc|[\[{<%].*)$")
+UNTOLD = ("void", ())       # what clang writes for a function whose types the file leaves incomplete
+IN_REGISTERS = re.compile(r"(?:signext |zeroext )?(?:ptr|i\d+)$")
+
+
+def passed(text, types):
+    """How a parameter or a result is passed: its type with the words that
+    count (signext, zeroext, inreg, the calling convention), or for one passed
+    in memory the way and its size ("sret 4", "byval 12")."""
+    m = BY_VALUE.search(text)
+    if m:
+        t = text[m.end():]
+        size = types.size(t[:types.cut(t)] if t[0] in "%[{<" else re.match(r"\w*", t).group(0))
+        return "%s %s" % (m.group(1), size)
+    words, depth, start = [], 0, 0
+    for i, c in enumerate(text + " "):
+        depth += (c in "[{<(") - (c in "]}>)")
+        if c == " " and depth == 0:
+            words.append(text[start:i])
+            start = i + 1
+    words = [w for w in words if PASSED.match(w)]
+    # (a value's own name follows its type: "ptr %this")
+    typed = [i for i, w in enumerate(words) if not re.match(r"signext|zeroext|inreg|x86_\w+cc", w)][:1]
+    return " ".join(w for i, w in enumerate(words) if not w.startswith("%") or i in typed)
+
+
+def closed(text):
+    """The text up to the parenthesis that closes the one before it."""
+    depth, quoted = 1, False
+    for i, c in enumerate(text):
+        if c == '"':
+            quoted = not quoted
+        elif not quoted:
+            depth += (c == "(") - (c == ")")
+            if depth == 0:
+                return text[:i]
+    return text
+
+
+def shared_names(text):
+    """What one file's text form says of the names other files see:
+    ({function: (whether it is defined here, (its result, its parameters))},
+    {global: (whether it is defined here, its size)})."""
+    named, layout, heads, globs = {}, "", [], []
+    for l in text.split("\n"):
+        if l.startswith("%"):
+            m = TYPE.match(l)
+            if m:
+                named[m.group(1)] = m.group(2)
+        elif l.startswith("target datalayout"):
+            layout = l.split('"')[1]
+        elif l.startswith(("declare ", "define ")):
+            heads.append(l)
+        elif l.startswith("@"):
+            globs.append(l)
+    types = Types(layout, named)
+    functions, variables = {}, {}
+    for l in heads:
+        m = SHARED.match(l)
+        if not m or re.search(r"\b(internal|private)\b", m.group(2)) or m.group(3).startswith("llvm."):
+            continue
+        functions[unquote(m.group(3))] = (m.group(1) == "define", (
+            passed(m.group(2).strip(), types), tuple(passed(a, types) for a in split_args(closed(m.group(4))))))
+    for l in globs:
+        m = GLOBAL.match(l)
+        k = KIND.match(m.group(2)) if m else None
+        if not k or re.search(r"\b(internal|private)\b", k.group(1)) or m.group(1).startswith("llvm."):
+            continue
+        t = k.group(3)
+        size = types.size(t[:types.cut(t)])
+        if size:
+            variables[unquote(m.group(1))] = (not re.search(r"\bexternal\b|\bextern_weak\b", k.group(1)), size)
+    return functions, variables
+
+
+def stack_bytes(signature):
+    """What a call puts on the stack, and what in registers."""
+    total, registers = 0, []
+    for p in signature[1]:
+        if p.endswith("inreg") or " inreg" in p or p.startswith("inreg"):
+            registers.append(p)
+            continue
+        m = re.match(r"(?:byval|inalloca) (\d+)$", p)
+        n = int(m.group(1)) if m else {"double": 8, "i64": 8, "x86_fp80": 12}.get(p.split(" ")[-1], 4)
+        total += (n + 3) // 4 * 4
+    return total, registers
+
+
+def same_call(name, defined, other):
+    """Whether a call made as other says reaches a function that is as defined
+    says. True too for what no call can show: a declaration that says nothing
+    (UNTOLD: the file leaves a type incomplete, and only a class table names the
+    function), a result in registers the caller leaves there, and a parameter
+    built in its place on the stack by one file and copied there by the other
+    (inalloca and byval), when the whole takes the same room."""
+    if defined == other or (name.startswith("?") and UNTOLD in (defined, other)):
+        return True
+    a, b = ([w for w in x[0].split(" ")] for x in (defined, other))
+    result = [" ".join(w for w in x if not w.endswith("cc")) for x in (a, b)]
+    if [w for w in a if w.endswith("cc")] != [w for w in b if w.endswith("cc")]:
+        return False
+    if result[0] != result[1] and not (result[1] == "void" and IN_REGISTERS.match(result[0])):
+        return False
+    if any(p.startswith("inalloca") for x in (defined, other) for p in x[1]):
+        return stack_bytes(defined) == stack_bytes(other)
+    return defined[1] == other[1]
+
+
+def disagreements(files):
+    """The names files disagree about, files being [(source, shared_names'
+    answer)] in the link's order: [(kind, name, the file the name is held to,
+    what it says, what others say, [those files])]. A function is held to the
+    first file that defines it, or that declares it when none does; a global
+    is listed when a file declares it larger than its definition (a smaller
+    one is a view of its first part; two definitions are duplicates.tsv's)."""
+    first, others, rows = {}, {}, []
+    for which in (0, 1):
+        for defined in (True, False):
+            for source, answer in files:
+                for n, (here, said) in answer[which].items():
+                    if here == defined:
+                        first.setdefault((which, n), (source, said, here))
+    for source, answer in files:
+        for n, (here, said) in answer[0].items():
+            if not same_call(n, first[(0, n)][1], said):
+                others.setdefault(("signature", n, said), []).append(source)
+        for n, (here, size) in answer[1].items():
+            home = first[(1, n)]
+            if home[2] and not here and size > home[1]:
+                others.setdefault(("global", n, size), []).append(source)
+
+    def told(said):
+        return "%d bytes" % said if isinstance(said, int) else "%s (%s)" % (said[0], ", ".join(said[1]))
+    for (kind, n, said), sources in others.items():
+        home = first[(0 if kind == "signature" else 1, n)]
+        rows.append((kind, n, home[0], told(home[1]), told(said), sources))
+    return sorted(rows)
+
+
 def text_form(job):
-    """One file's two text forms, read: (source, File, File) or an error."""
-    source, command, opt = job
+    """One file's two text forms, read: (source, the two, "", shared_names'
+    answer) or (source, None, an error, None)."""
+    source, command, opt, names = job
     p = subprocess.run(command + IR_FLAGS + [source], capture_output=True)
     if p.returncode:
-        return source, None, p.stderr.decode("utf-8", "replace").strip()[:300]
+        return source, None, p.stderr.decode("utf-8", "replace").strip()[:300], None
     out = []
     for passes in PASSES:
         q = subprocess.run([opt, "-S", "-passes=" + passes, "-o", "-", "-"], input=p.stdout, capture_output=True)
         if q.returncode:
-            return source, None, q.stderr.decode("utf-8", "replace").strip()[:300]
+            return source, None, q.stderr.decode("utf-8", "replace").strip()[:300], None
         f = File(source, q.stdout.decode("utf-8", "replace"))
         out.append((f.globals, f.functions))
-    return source, out, ""
+    # (read before the passes above, which drop and add words of a declaration)
+    return source, out, "", shared_names(p.stdout.decode("utf-8", "replace")) if names else None
 
 
 # ------------------------------------------------------------ the whole program
@@ -493,6 +647,7 @@ class Program:
 def main():
     ap = argparse.ArgumentParser(description="Find variables reached past their end through their address.")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--names", metavar="FILE", help="write the names the files disagree about to FILE")
     ap.add_argument("commands")
     args = ap.parse_args()
     sys.setrecursionlimit(20000)
@@ -502,13 +657,23 @@ def main():
         if command[0] not in opt:
             p = subprocess.run([command[0], "-print-prog-name=opt"], capture_output=True, text=True)
             opt[command[0]] = p.stdout.strip() or "opt"
-    forms, failed = [], []
+    forms, failed, shared = [], [], []
     with concurrent.futures.ProcessPoolExecutor(max(1, args.jobs)) as ex:
-        for source, parts, error in ex.map(text_form, [(s, c, opt[c[0]]) for s, c in work], chunksize=4):
+        for source, parts, error, names in ex.map(
+                text_form, [(s, c, opt[c[0]], bool(args.names)) for s, c in work], chunksize=4):
             if parts is None:
                 failed.append((source, error))
             else:
                 forms.append((source, parts))
+                shared.append((source, names))
+    if args.names:
+        count = collections.Counter((i, n) for _, answer in shared for i in (0, 1) for n in answer[i])
+        with open(args.names, "w") as f:
+            f.write("%d functions and %d globals named by two or more of %d files\n" % (
+                sum(1 for (i, _), n in count.items() if i == 0 and n > 1),
+                sum(1 for (i, _), n in count.items() if i == 1 and n > 1), len(shared)))
+            for row in disagreements(shared):
+                f.write("\t".join(row[:5] + (", ".join(row[5]),)) + "\n")
     rows, variables, named = {}, 0, set()
     for i in range(len(PASSES)):
         form = [(s, parts[i]) for s, parts in forms]

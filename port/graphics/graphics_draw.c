@@ -39,6 +39,11 @@
 /* the vertices of the primitive being given, after the vertex stage */
 static struct port_vertex_out *port_draw_vertices;
 static unsigned port_draw_count, port_draw_room;
+/* round 371: the primitive begun is one of a frame left out
+   (graphics_frames.c) and is not drawn: 2 its vertices are not run
+   either, 1 they are, as the program writes constants a later draw may
+   read */
+static int port_draw_passed;
 /* the most one primitive keeps (more is a game that never ends one) */
 #define PORT_DRAW_MOST (1u << 20)
 
@@ -48,11 +53,12 @@ static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
+	port_draw_passed = port_frame_left_out && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
 }
 
 static void port_draw_end(void)
 {
-	if (port_graphics.in_begin)
+	if (port_graphics.in_begin && !port_draw_passed)
 		port_target_draw(port_graphics.primitive, port_draw_vertices, port_draw_count);
 	port_draw_count = 0;
 	port_graphics.in_begin = 0;
@@ -78,7 +84,7 @@ void WINAPI port_D3DDevice_End(void)
    now, with the registers as they are */
 static void port_vertex_end(void)
 {
-	if (!port_graphics.in_begin)
+	if (!port_graphics.in_begin || port_draw_passed == 2)
 		return;
 	if (!port_program_ready())
 	{
@@ -1078,11 +1084,18 @@ static int port_stream_later_room_for(UINT count)
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT i, k;
-	int reuse;
+	int reuse, passed;
 	port_push_run();
 	port_graphics.draws++;
 	port_graphics.vertices += count;
 	if (!count)
+		return;
+	/* round 371: a draw of a frame left out is passed over here, before
+	   its vertices are read; with a program that writes constants they
+	   are run (a later draw may read those) and only the drawing is
+	   passed over */
+	passed = port_frame_left_out && port_target_passed(0);
+	if (passed && !port_program_writes_constants())
 		return;
 	if (!port_program_ready() || !port_inline_table)
 	{
@@ -1222,7 +1235,8 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_time_leave();
 		port_stream_vertices += count;
 		port_stream_draws++;
-		port_target_draw(primitive, port_draw_vertices, count);
+		if (!passed)
+			port_target_draw(primitive, port_draw_vertices, count);
 		return;
 	}
 	for (i = 0; i < count; i++)
@@ -1267,7 +1281,8 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_time_leave();
 	port_stream_vertices += count;
 	port_stream_draws++;
-	port_target_draw(primitive, port_draw_vertices, count);
+	if (!passed)
+		port_target_draw(primitive, port_draw_vertices, count);
 }
 
 PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");

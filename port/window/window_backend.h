@@ -28,6 +28,7 @@
 #ifndef PORT_WINDOW_BACKEND_H
 #define PORT_WINDOW_BACKEND_H
 
+#include <stdint.h>
 #include <stddef.h>
 
 #include "window.h" /* the events' parts and the messages' kinds */
@@ -115,8 +116,12 @@ extern const struct port_window_backend port_window_system_backend;
    metrics, the system's parameters), or the call that sets the window's
    title (round 342), by its name in the system's library, handed to a
    stand-in of the test's from now on and at a later opening; NULL gives
-   the system's own back. 1 when the name is one of the six */
+   the system's own back. 1 when the name is one of the table's
+   (window_system.c, port_system_display_calls: also the calls through
+   which a real PC does what Wine does not) */
 int port_window_system_stand_in(const char *name, void *call);
+/* a stand-in that says the system has no such call (the optional ones) */
+#define PORT_WINDOW_SYSTEM_LACKS ((void *)(uintptr_t)1)
 /* for tests of the system's backend: how many times the window asked
    again for a size the system cut while the display read no size */
 unsigned long port_window_system_asked_again(void);

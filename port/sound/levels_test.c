@@ -31,13 +31,21 @@
      sounding, after its volume went to -6 dB and arrived there (the game's
      call for the same curve again: the seek and the volume alone). Each
      start must sound at its full level from its first frame with a level.
+   - "restart": one stream on the speaker bins 0 and 1, its packets each
+     the known sound from its first sample, and each time a level's glide
+     5 ms on its way when a packet follows at the same device frame: after
+     the flush the game makes before a channel starts a sound
+     (function_21ec00, function_21f5d0), after a timed flush with no
+     release, both with new levels (a start: its own level from its first
+     frame), and after a packet that ended by itself there (the same
+     sound's next packet: the glide goes on).
    Every sample of the sound is known and none is zero, so each channel of
    each frame can be checked against the device's gains. It prints LEVELS
    (the mode, the work calls, their milliseconds and the moves; for
-   "impulse" the starts), START for each start (its number, the device's
-   frame at the seek, the silent frames after it), SPEAKERS (the device's
-   speaker answer), ROOM (the effect and the delay in frames) for "rooms",
-   and DONE. It builds for Linux. */
+   "impulse" and "restart" the starts), START for each start (its number,
+   the device's frame at the seek or the packet, the silent frames after
+   it), SPEAKERS (the device's speaker answer), ROOM (the effect and the
+   delay in frames) for "rooms", and DONE. It builds for Linux. */
 #define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
@@ -71,6 +79,7 @@ ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSoundStream_SetMixBins, 8);
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
+ENTRY(IDirectSoundStream_FlushEx, 16);
 ENTRY(IDirectSound_Release, 4);
 ENTRY(XAudioDownloadEffectsImage, 16);
 ENTRY(XAudioSetEffectData, 12);
@@ -82,6 +91,8 @@ struct stream_calls {
     void *unused2;
     HRESULT (METHOD *status)(LPDIRECTSOUNDSTREAM, DWORD *);
     HRESULT (METHOD *submit)(LPDIRECTSOUNDSTREAM, XMEDIAPACKET *, XMEDIAPACKET *);
+    void (METHOD *discontinuity)(LPDIRECTSOUNDSTREAM);
+    void (METHOD *flush)(LPDIRECTSOUNDSTREAM);
 };
 
 enum { rate = sound_output_rate, after_ms = 100, room_effect = 9, room_delay = 3 * rate / 20,
@@ -161,6 +172,14 @@ static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
    writes the curve), the starts, and the work after each (milliseconds). */
 enum { impulse_frames = rate, impulse_starts = 3, impulse_work_ms = 60, impulse_rest_ms = 600 };
 static int16_t impulse_samples[2][impulse_frames];
+
+/* "restart": the stream's levels on bins 0 and 1 (the first sound's, the
+   ones it is moving to when it is cut off, the next sound's), the time
+   from a sound's first frame to the move and from the move to the next
+   packet, and the packet that ends there by itself. */
+static const LONG restart_levels[3][2] = {{0, -600}, {-1200, -300}, {-300, -1500}};
+enum { restart_starts = 3, restart_work_ms = 60, restart_glide_ms = 5,
+       restart_frames = (restart_work_ms + restart_glide_ms) * (rate / 1000) };
 
 static int room_on(void)
 {
@@ -361,6 +380,61 @@ static int play_impulse(LPDIRECTSOUND device)
     return 1;
 }
 
+/* A packet of the sound's first FRAMES frames for the stream, at the
+   levels ROW gives; prints START for NUMBER. */
+static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned frames, unsigned number)
+{
+    static DWORD done_bytes[restart_starts + 1], status[restart_starts + 1];
+    const struct stream_calls *calls = (const void *)stream->methods;
+    XMEDIAPACKET packet = {sound, frames * sizeof(sound[0]), &done_bytes[number], &status[number], NULL, NULL};
+    DWORD bins[2] = {0, 1};
+    DSMIXBINVOLUMEPAIR pairs[2];
+    DSMIXBINS list = {2, pairs};
+    level_pairs(row, bins, 2, pairs);
+    IDirectSoundStream_SetMixBins(stream, &list);
+    if (number)
+        printf("START %u %lu 0\n", number, (unsigned long)test_mix_frame());
+    return calls->submit(stream, &packet, NULL) == S_OK;
+}
+
+/* The game's work for a sound's first restart_work_ms, then its levels
+   moved to ROW and restart_glide_ms of that glide. */
+static void restart_move(LPDIRECTSOUND device, LPDIRECTSOUNDSTREAM stream, const LONG *row)
+{
+    DWORD bins[2] = {0, 1};
+    DSMIXBINVOLUMEPAIR pairs[2];
+    DSMIXBINS list = {2, pairs};
+    impulse_work(device, restart_work_ms);
+    level_pairs(row, bins, 2, pairs);
+    IDirectSoundStream_SetMixBinVolumes(stream, &list);
+    IDirectSound_CommitDeferredSettings(device);
+    test_advance(restart_glide_ms);
+    DirectSoundDoWork();
+}
+
+static int play_restart(LPDIRECTSOUND device)
+{
+    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
+    DSSTREAMDESC desc = {0, 2, &format, NULL, NULL, 0};
+    LPDIRECTSOUNDSTREAM stream = NULL;
+    if (IDirectSound_CreateSoundStream(device, &desc, &stream, NULL) != S_OK || !stream)
+        return 0;
+    const struct stream_calls *calls = (const void *)stream->methods;
+    const unsigned whole = sizeof(sound) / sizeof(sound[0]);
+    int played = restart_packet(stream, restart_levels[0], whole, 0);
+    restart_move(device, stream, restart_levels[1]);
+    calls->flush(stream);
+    played &= restart_packet(stream, restart_levels[2], whole, 1);
+    restart_move(device, stream, restart_levels[1]);
+    IDirectSoundStream_FlushEx(stream, 0, DSSTREAMFLUSHEX_ASYNC);
+    played &= restart_packet(stream, restart_levels[0], restart_frames, 2);
+    restart_move(device, stream, restart_levels[1]);
+    played &= restart_packet(stream, restart_levels[1], whole, 3);
+    impulse_work(device, restart_work_ms);
+    calls->release(stream);
+    return played;
+}
+
 /* A live submix can carry different samples on its left and right sides. */
 static int mixed_centre(void)
 {
@@ -419,13 +493,13 @@ int main(int argc, char **argv)
         return mixed_centre();
     if (argc != 4 || strcmp(argv[1], "levels") ||
         (strcmp(argv[2], "voice") && strcmp(argv[2], "stream") && strcmp(argv[2], "rooms") &&
-         strcmp(argv[2], "impulse")) ||
+         strcmp(argv[2], "impulse") && strcmp(argv[2], "restart")) ||
         (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
-        printf("usage: levels_test levels voice|stream|rooms|impulse light|plain\n");
+        printf("usage: levels_test levels voice|stream|rooms|impulse|restart light|plain\n");
         return 2;
     }
     const char *mode = argv[2];
-    int rooms = !strcmp(mode, "rooms"), impulse = !strcmp(mode, "impulse");
+    int rooms = !strcmp(mode, "rooms"), impulse = !strcmp(mode, "impulse"), restart = !strcmp(mode, "restart");
     unsigned steps = rooms ? room_steps : pace_steps, ms = 0, moves = 0;
     for (unsigned step = 0; step < steps; ++step) {
         ms += rooms ? room_pace[step].ms : pace[step].ms;
@@ -433,6 +507,8 @@ int main(int argc, char **argv)
     }
     if (impulse)
         printf("LEVELS impulse %u\n", (unsigned)impulse_starts);
+    else if (restart)
+        printf("LEVELS restart %u\n", (unsigned)restart_starts);
     else
         printf("LEVELS %s %u %u %u\n", mode, steps, ms, moves);
     if (ms != (rooms ? room_ms : pace_ms) || moves != (rooms ? room_moves : pace_moves)) {
@@ -466,6 +542,7 @@ int main(int argc, char **argv)
     test_advance(100);
     DirectSoundDoWork();
     int played = rooms ? play_rooms(device) : impulse ? play_impulse(device) :
+                 restart ? play_restart(device) :
                  !strcmp(mode, "voice") ? play_voice(device) : play_stream(device);
     if (!played) {
         printf("FAIL no voice\n");
