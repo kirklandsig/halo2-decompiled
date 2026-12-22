@@ -28,24 +28,22 @@ struct s_render_index_cache_block
     short unknown406;
 };
 
-// The 0x408-byte blocks have record storage followed by their metadata.
-// The older metadata view starts at the second block's index field.
-union s_index_cache_storage
+// The 0x408-byte blocks have record storage followed by their metadata, and the indices of up to 32 records follow
+// the last block. The code numbers the blocks from 1: retail's storage starts with block 1 (0x4c6700) and ends at
+// 0x4c8780, and the room of block 0 belongs to the end of g_4c5700 there.
+struct s_index_cache_storage
 {
     struct
     {
         s_render_index_cache_block blocks[9];
-        s_44940_entry final_entries[32];
+        word indices[32];
     } records;
-    struct
-    {
-        byte unknown000[0x808];
-        s_index_cache entries[8];
-    } metadata;
 };
+typedef char assert_index_cache_storage_size[(sizeof(s_index_cache_storage) == 0x4c8780 - 0x4c62f8) ? 1 : -1];
 
 extern s_index_cache_storage g_4c62f8;
 #define g_4c6700 (g_4c62f8.records.blocks[1].entries)
-#define g_4c6b00 (g_4c62f8.metadata.entries)
+// The older metadata view starts at block 1's index field; the "values" of its eighth entry are the indices.
+#define g_4c6b00 ((s_index_cache *)&g_4c62f8.records.blocks[1].index)
 
 #endif
