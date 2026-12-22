@@ -953,6 +953,28 @@ so a program icon, or the window's setting for screens of a high density,
 has to go into the same lines and not into a second object or `.res` file
 (from the linker's documented behaviour; not tried here).
 
+**Started by itself** (round 306). A player's folder
+(`port/window/demo.py --windows-folder`) holds the game's program and
+`play.cmd`, which starts it with the settings that name the player's files
+and open the window. Double-clicked instead, the program would run with no
+window and none of the game's files, behind a text window that says
+nothing. So a program whose file name begins with `image-`, started with
+none of the settings `play.cmd` always makes (`HALO2_PORT_DRIVE_D`,
+`HALO2_PORT_ROOT`, `HALO2_PORT_WINDOW`), says that `play.cmd` starts it and
+ends with status 2 before anything of it has run, in two cases:
+
+- `play.cmd` is beside it;
+- the text window is the program's alone, as after a double click. That
+  also holds inside a ZIP file, from which Windows takes the one file that
+  was clicked, so the words then say to unpack the whole file first.
+
+A text window that is the program's alone would close with the words
+unread, so it waits for Enter. With another name or one of the settings a
+program starts as ever, so no run of the link or of a test is touched.
+Nine runs of the start-up's test check it, by copies of its program with
+the names and files each case needs; for a double click the program gets a
+terminal of its own, and Enter is typed there.
+
 **`exit` and `on_exit`.** glibc's `on_exit` registers an exit-time function
 that gets the status `exit` was called with; `port/link/start.cpp` ends
 a run with it (at once, with that status, so the game's static
@@ -1658,7 +1680,10 @@ that DLL does not export either),
 the float forms of the math calls (`asinf` and `log10f` since round 276,
 for the online folder's voice files) and `fmin`, `fmax`, `log2`, `exp2`,
 `lrint` (the Windows C library DLL for 32-bit x86 has none; `exp2` is
-made from `exp`, since clang turns a power of 2 into a call of `exp2`),
+made from `exp`, since clang turns a power of 2 into a call of `exp2`, and
+`powf` is a call of its own since round 305 for the same reason: written
+inline, a `powf(2, x)` in the pixel stage became `exp2`, and the Windows
+image with `msvcrt.dll`, the one a player's folder gets, no longer linked),
 `fputc` and the standard output (`stdout`, above; since round 276),
 the floating-point environment, and a library loaded at run time
 (`dlopen`, `dlsym`, `dlclose`; below). The
@@ -1846,7 +1871,7 @@ Windows's documents and the old code, since Wine does not show it:
 | a path in the plain form ends at 260 characters, 248 for a folder that is made | a deep root failed at the first long name | a path of 240 characters or more goes in the longer form (`\\?\` in front), whole and in order |
 | `aux`, `nul`, `com1` and the like name a device, whatever ending they have; a dot or space at a name's end is dropped | a save or folder of that name opened a device, or was not found again | such a name goes in the longer form, which takes it as it is. A name alone, such as `NUL`, is left as it is |
 | the C library's open lets no one delete or replace the file meanwhile | a delete of an open file failed | the runtime's open (the game's `CreateFileA`) allows both, and a delete takes the name away at once where the file system can (NTFS). A stream from `fopen` allows both too (round 300; until then it kept the C library's rule: others may read and write, not delete) |
-| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, eight digits made of the thread's number and a count, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. Both are tried again while another program holds the old file (round 350). No thread of the program sees the name without a file meanwhile; another program may, and a program stopped between the two steps leaves the old file under its other name. To another drive a rename fails (`EXDEV`), and a folder does not take a file's name (`ENOTDIR`), as on Linux |
+| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, eight digits made of the thread's number and a count, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. Both are tried again while another program holds the old file (round 350). The count comes round after 256 renames of one thread, so a name whose old file is still open by then is passed over for the next (round 303; before, more such names in a row than a rename is tried again for made it fail). No thread of the program sees the name without a file meanwhile; another program may, and a program stopped between the two steps leaves the old file under its other name. To another drive a rename fails (`EXDEV`), and a folder does not take a file's name (`ENOTDIR`), as on Linux |
 | a deleted file that is still open elsewhere can keep its name for a while, and every call on it fails with "access denied" | a file that is as good as gone was reported as one the caller may not open | told apart by the system's own status: the file is not there. A new file or folder of that name is tried for again, four times in 71 ms at most; after that `mkdir` says that the name is taken, so a new save goes on to the next folder's name (round 350) |
 | the C library has places for so many open files and no more (2,048 or 8,192, and 512 streams) | an open that found no place had already emptied the file, or made a new one (seen) | a file is emptied only once it has its place, and one that was made is taken away again. The error is `EMFILE` |
 | two threads that delete one file at once are both told they did it | both (seen) | one is; the other finds no file |
@@ -1955,6 +1980,52 @@ table is needed in the image (`/SAFESEH:NO`).
 **What only a real PC can show** is a short list in
 [port/README.md](../README.md), "What only a Windows PC can show".
 
+### The check a player starts first on a Windows PC
+
+`windows/pc_check.c` (2026-12-22, round 305) is a program of its own,
+`check-pc.exe`, not a part of the game: it looks at what the port needs of
+a Windows PC, says in plain words what passed and what did not, and leaves
+the same words in `pc-check.txt`. `pc_check.py FOLDER` builds it into a
+player's folder with `by-hand.txt`, the list of what only a person can
+see; port/README.md, "What only a Windows PC can show", has both lists. It
+links the whole runtime, so the game's memory is reserved before `main` as
+in the game, and the network's host part.
+
+- Each part runs in a process of its own, which the program starts from
+  itself, so a driver that crashes or does not come back ends its own part
+  only. A part ends itself when its time is over; nothing is ended from
+  outside.
+- The game's memory is asked for in ten processes, each with a layout of
+  its own. If something sits there, the text gives the file name of the
+  library, when it is one.
+- The text file holds fixed words and numbers. Three kinds of name come
+  from outside (a graphics card's, a file system's, a library's), each
+  through a filter that lets plain letters through and leaves a name out
+  that has the user's or the computer's name, a folder or an address in
+  it.
+- No microphone is opened, the sockets are for the PC alone, and of the
+  game's files not one byte is read.
+
+`pc_check.py --test` runs it under Wine with no display, with both C
+libraries, as it is and with 29 faults put in: a folder of the game's files
+that is missing, has no maps folder, has it one folder further in, is a
+file, has a file that may not be opened, or was not given; a maps folder
+with no map file, with an empty one or with no fonts; a place that cannot
+be written to, or is a synced folder; the check opened inside a ZIP file;
+the game's program gone or cut short; no sound device, one another program has, one
+that plays nothing; no network, no socket, a port held by another program;
+no graphics loader, a software driver alone, a driver that crashes or does
+not come back; a card whose name holds the user's or the computer's name,
+an address or a folder; no gamepad library. Each run is checked for the
+words that must come, the lines of every other part, the exit status, the
+form of the text file, that no made name and no byte of the made files is
+in it or on the screen, that the folder is as it was, and that no process
+of it still runs. One case more has a synced folder elsewhere on the PC,
+which must change nothing. Runs side by side have seven ports of their own
+each; the two cases about the game's own ports go one after another beside
+them (with the same ports for all, two runs at once could each find the
+other's). 62 of 62 runs pass. No real Windows has run it yet.
+
 ## Handles
 
 A handle is an index into the runtime's table (4096 entries), as a pointer
@@ -2004,6 +2075,13 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`,
 An empty path names nothing: it fails as a path that is not found (round
 349; before, it was the title's own drive).
 
+To match a name without regard to case the folder is listed. When the host
+cannot list it (the user may not read it, or the program has no room for
+another open file), the call fails with that error, and not as a name that
+is not found: the game would take that for a file that does not exist
+(lane 1's round 272). A search leaves out a name whose file is gone by the
+time it comes to it.
+
 A drive's folder is made the first time a path on it is mapped. So the game's
 disc can stay where it is (`HALO2_PORT_DRIVE_D=/path/to/disc`), and its
 writable drives land under the user's data folder. The same mapping serves
@@ -2050,6 +2128,12 @@ No window is needed: event devices are read whichever window has the focus.
 The user needs read access to the device (the group `input`, or the
 desktop's access list for the seat's user).
 
+Which port a pad gets (lane 1's round 272): pads found together at the
+start are taken by device number (`event3` before `event12`), not in the
+order the folder lists them; and a pad that comes back after it was
+unplugged gets the port it had when that port is free, else the lowest
+free one.
+
 The game's side of the map is the game's own: function_124c00 reads analog
 button j from byte j and digital button j from bit `1 << j`; the order of
 the game's buttons is the text parser's button names (analog first, then
@@ -2061,15 +2145,20 @@ confirm; a stick's y is positive up.
 | A, B | analog 0, 1 | `BTN_A`, `BTN_B` |
 | X, Y | analog 2, 3 | `BTN_X`, `BTN_Y` (swapped with `HALO2_PORT_GAMEPAD_SWAP_XY=1`) |
 | black, white | analog 4, 5 | `BTN_TR`, `BTN_TL` (the bumpers: the port's choice) |
-| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` |
+| left, right trigger | analog 6, 7 | `ABS_Z`, `ABS_RZ`; or `ABS_BRAKE`, `ABS_GAS`; or `BTN_TL2`, `BTN_TR2` (a trigger's button counts only when the pad reports no axis for it) |
 | dpad up, down, left, right | bits 0x01, 0x02, 0x04, 0x08 | `ABS_HAT0Y` -1/+1, `ABS_HAT0X` -1/+1, or `BTN_DPAD_*` |
 | start, back | bits 0x10, 0x20 | `BTN_START`, `BTN_SELECT` |
 | left, right thumb | bits 0x40, 0x80 | `BTN_THUMBL`, `BTN_THUMBR` |
 | left, right stick | x and y, -32768 to 32767, y up | `ABS_X`, `ABS_Y`, `ABS_RX`, `ABS_RY` (y inverted), scaled from the device's range |
 
+Some pads have their right stick on the axes others use for the triggers
+(lane 1's round 272): a pad that reports neither `ABS_RX` nor `ABS_RY`, and
+whose triggers are the brake and gas axes or two buttons, has its right
+stick on `ABS_Z` and `ABS_RZ`.
+
 A report (`SYN_REPORT`) hands the state over; after `SYN_DROPPED` the
 events up to the next report are skipped and the device's keys and axes
-are read again.
+are read again, of the axes only those the pad reports.
 
 **Rumble** (2026-12-14). A gamepad whose device reports the kernel's
 rumble effect (`FF_RUMBLE` among its force-feedback bits) and that opened
@@ -2755,10 +2844,20 @@ by position need the swap.
   cannot be read, no new save is made that might have the same one. The
   console test checks each, and a scratch program killed at 600 moments as
   it made and deleted saves left no nameless and no half-deleted save in the
-  list (round 300's: 6,053 sightings and 41). Two copies of the port on one
-  drive's folder do not know of each other: asked for one new name at the
-  same instant, each makes a save of it (148 times of 200 with both held to
-  one instant). Give each copy a folder of its own.
+  list (round 300's: 6,053 sightings and 41).
+  Since round 303 the same holds between two copies of the port on one
+  drive's folder: each save call (make, delete, search) locks the root's
+  folder against other programs while it runs. On Linux the lock is on the
+  folder itself (`flock`), on Windows a hidden file in it
+  (`port~saves.lock`), opened so that no other program can open it and
+  gone with its handle. The system lets go the lock of a program that
+  ended. A lock held longer than 2 s (its program was stopped in the
+  middle of a call) is waited for that long, and then the call goes on
+  without it, as it does on a drive that cannot be locked. The game's own
+  files inside a save have no lock: two copies playing one profile still
+  write over each other's. A display name whose read fails (a bad disk)
+  now also stops a new save, as one that cannot be opened does; before, it
+  counted as no name.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end

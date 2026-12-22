@@ -9,6 +9,7 @@
 #include <xtl.h>
 #include "globals.h"
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "geometry_cache.h"
 #include "unknown_223b60.h"
 #include "physical_memory.h"
@@ -378,38 +379,6 @@ void function_12dc10(void)
 }
 
 /* forgets a block: its prediction and its memory */
-static __forceinline byte *function_12ddd1(s_record_pool_iterator *arg_0)
-{
-	s_record_pool *local_0 = arg_0->data;
-	long local_1 = arg_0->index + 1;
-	long local_2 = NONE;
-	if (local_1 >= 0)
-	{
-		for (; local_1 < *(long volatile *)&local_0->high_water_index; local_1++)
-		{
-			if (local_0->bitmap[local_1 >> 5] & (1 << (local_1 & 0x1f)))
-			{
-				local_2 = local_1;
-				break;
-			}
-		}
-	}
-	byte *local_3;
-	if (local_2 != NONE)
-	{
-		local_3 = local_0->data + local_0->size * local_2;
-		arg_0->index = local_2;
-		arg_0->datum_index = (*(short *)local_3 << 16) | local_2;
-	}
-	else
-	{
-		arg_0->index = local_0->maximum_count;
-		arg_0->datum_index = NONE;
-		local_3 = NULL;
-	}
-	return local_3;
-}
-
 static __forceinline void function_12ddd2(byte *arg_0)
 {
 	*arg_0 &= ~4;
@@ -426,7 +395,7 @@ void function_12ddd0(s_geometry_block_info *block)
 		iterator.data = g_4e6490;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((pending = (s_pending_block *)function_12ddd1(&iterator)) != NULL)
+		while ((pending = (s_pending_block *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (block == pending->block)
 			{

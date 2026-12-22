@@ -160,12 +160,13 @@ static void port_visibility_collect(void)
 		port_visibility_late(serial, pixels, pixels);
 }
 
-/* everything a test still waits for brought in: the backend's queries
-   read, and (round 369) the test's last queued draw drawn, which leaves
-   every count queued before it finished too */
+/* everything a test still waits for brought in: the backend's queries for
+   it read (round 372: what is finished first, then a wait for the test's
+   own commands alone), and (round 369) the test's last queued draw drawn,
+   which leaves every count queued before it finished too */
 static void port_visibility_settle(struct port_visibility_test const *test)
 {
-	port_vulkan_queries_settle();
+	port_vulkan_queries_settle(test->serial);
 	port_raster_visibility_wait(test->serial);
 	port_visibility_collect();
 }
