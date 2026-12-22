@@ -69,6 +69,98 @@ static bool sign(DWORD flags, const char *first, unsigned long first_size, const
 	return XCalculateSignatureEnd(handle, signature) == ERROR_SUCCESS;
 }
 
+/* the names in a folder, "." and ".." apart */
+static long count_names(const char *pattern)
+{
+	WIN32_FIND_DATA found;
+	long count = 0;
+	HANDLE find = FindFirstFileA(pattern, &found);
+	if (find == INVALID_HANDLE_VALUE)
+		return 0;
+	do
+		count += found.cFileName[0] != '.';
+	while (FindNextFileA(find, &found));
+	CloseHandle(find);
+	return count;
+}
+
+/* two threads that open one save, or make it, at the same moment */
+struct save_call
+{
+	HANDLE go;
+	const WCHAR *name;
+	char path[64];
+	DWORD result;
+};
+
+static unsigned long __stdcall save_thread(void *parameter)
+{
+	save_call *call = (save_call *)parameter;
+	WaitForSingleObject(call->go, INFINITE);
+	call->result = XCreateSaveGame("w:\\", call->name, OPEN_ALWAYS, 0, call->path, sizeof(call->path));
+	return 0;
+}
+
+/* saves that cannot be made whole, and one made by two threads (round 300) */
+static void saves_half_way()
+{
+	static HANDLE held[9000];
+	static const WCHAR first[] = {'F', 'i', 'r', 's', 't', 0}, second[] = {'S', 'e', 'c', 'o', 'n', 'd', 0};
+	char path[64], again[64];
+	long made;
+	bool refused;
+	CreateDirectoryA("w:\\", NULL);
+	CloseHandle(CreateFileA("z:\\held.bin", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	TEST_CHECK("XCreateSaveGame", "a directory too long for the caller's buffer: refused, and no save made",
+		XCreateSaveGame("w:\\", first, CREATE_NEW, 0, path, 6) != ERROR_SUCCESS && count_names("w:\\*") == 0);
+	for (long way = 0; way < 2; way++)
+	{
+		/* with no save there, and then with one of that name there */
+		test_few_files(true);
+		for (made = 0; made < 9000; made++)
+			if ((held[made] = CreateFileA("z:\\held.bin", GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL)) == INVALID_HANDLE_VALUE)
+				break;
+		refused = made < 9000 && XCreateSaveGame("w:\\", first, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS;
+		for (long i = 0; i < made; i++)
+			CloseHandle(held[i]);
+		test_few_files(false);
+		if (way)
+			TEST_CHECK("XCreateSaveGame", "with no room for another open file does not take a save for missing and make a second",
+				(refused || made == 4096) && count_names("w:\\*") == 1);
+		else
+			TEST_CHECK("XCreateSaveGame", "with no room for another open file makes no half of a save",
+				(refused || made == 4096) && count_names("w:\\*") == (refused ? 0 : 1) &&
+				XCreateSaveGame("w:\\", first, OPEN_ALWAYS, 0, path, sizeof(path)) == ERROR_SUCCESS && count_names("w:\\*") == 1);
+	}
+	bool one = true;
+	for (long round = 0; round < 40; round++)
+	{
+		static save_call calls[2];
+		HANDLE threads[2], go = CreateSemaphoreA(NULL, 0, 2, NULL);
+		for (long i = 0; i < 2; i++)
+		{
+			calls[i].go = go;
+			calls[i].name = second;
+			calls[i].result = 1;
+			threads[i] = CreateThread(NULL, 0, save_thread, &calls[i], 0, NULL);
+		}
+		ReleaseSemaphore(go, 2, NULL);
+		for (long i = 0; i < 2; i++)
+		{
+			WaitForSingleObject(threads[i], INFINITE);
+			CloseHandle(threads[i]);
+		}
+		CloseHandle(go);
+		one = one && calls[0].result == ERROR_SUCCESS && calls[1].result == ERROR_SUCCESS && test_same(calls[0].path, calls[1].path) &&
+			count_names("w:\\*") == 2;
+		XDeleteSaveGame("w:\\", second);
+	}
+	TEST_CHECK("XCreateSaveGame", "two threads that ask for one new save get the same one (40 times)", one);
+	XDeleteSaveGame("w:\\", first);
+	TEST_CHECK("XDeleteSaveGame", "leaves nothing of them", count_names("w:\\*") == 0);
+	DeleteFileA("z:\\held.bin");
+}
+
 int main()
 {
 	/* settings */
@@ -333,6 +425,8 @@ int main()
 		TEST_CHECK("XCalculateSignatureEnd", "NULL abandons a calculation (unknown_2accd0.cpp)", XCalculateSignatureEnd(handle, NULL) == ERROR_SUCCESS);
 		TEST_CHECK("XCalculateSignatureUpdate", "fails once the calculation has ended", XCalculateSignatureUpdate(handle, (const BYTE *)text, 4) != ERROR_SUCCESS);
 	}
+
+	saves_half_way();
 
 	/* launching: a console program cannot run on the port, so the call
 	   returns; then the dashboard ends the program */

@@ -18,13 +18,14 @@
    import one of them (__imp__Name@N), or the import library's member is
    loaded and its stub of the same name clashes (lld-link stops with
    "duplicate symbol"). So the runtime reaches the host's services only
-   through other names: the C library's _open, _read, _write, _lseeki64,
-   _stat64, _findfirst64, _beginthread; SleepEx for Sleep, slim locks and
+   through other names: the C library's _read, _write, _lseeki64,
+   _wfindfirst64, _beginthread; SleepEx for Sleep, slim locks and
    condition variables for the mutexes and semaphores, the system's
    GetCurrentThreadId looked up by name (GetProcAddress, so never
    imported) for the thread id, NtQueryPerformanceCounter for the counter,
    VirtualAllocEx and VirtualFreeEx for VirtualAlloc and VirtualFree,
-   GlobalMemoryStatusEx and GetDiskFreeSpaceExW. port/runtime/test.py
+   GlobalMemoryStatusEx, and the wide forms of the file calls (CreateFileW,
+   DeleteFileW, GetFileAttributesExW, GetDiskFreeSpaceExW). port/runtime/test.py
    --windows checks the rule on the link map (every one of the 41 defined
    by the runtime's object, none imported).
 
@@ -94,10 +95,13 @@ char *__cdecl strstr(const char *text, const char *part);
 int __cdecl atexit(void(__cdecl *routine)(void));
 /* rename replaces a file already at the new name, as POSIX's does (the
    graphics device writes its frame file under a temporary name and renames
-   it over the last one); the C library's refuses then */
+   it over the last one), open or not; the C library's refuses then */
 int port_host_rename(const char *from, const char *to);
 #define rename(from, to) port_host_rename(from, to)
-int __cdecl remove(const char *path);
+/* remove takes a file's name as every call here does (host_windows.c,
+   "names") */
+int port_host_remove(const char *path);
+#define remove(path) port_host_remove(path)
 /* strtok_r: the C library has no reentrant form under this name */
 char *port_host_strtok_r(char *text, const char *separators, char **next);
 #define strtok_r port_host_strtok_r
@@ -106,7 +110,11 @@ char *port_host_strtok_r(char *text, const char *separators, char **next);
 
 typedef struct port_host_stream FILE;
 #define EOF (-1)
-FILE *__cdecl fopen(const char *path, const char *mode);
+/* the C library's stream on a file opened as open does (below), so it may
+   be deleted or replaced while the stream is open (host_windows.c,
+   "names") */
+FILE *port_host_fopen(const char *path, const char *mode);
+#define fopen port_host_fopen
 int __cdecl fclose(FILE *file);
 size_t __cdecl fread(void *data, size_t size, size_t count, FILE *file);
 size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);
@@ -157,11 +165,16 @@ int *__cdecl _errno(void);
 #define EBUSY 16
 #define EACCES 13
 #define EEXIST 17
+#define EXDEV 18
 #define ENOTDIR 20
 #define EISDIR 21
 #define EINVAL 22
+#define ENFILE 23
+#define EMFILE 24
+#define ENOSPC 28
 #define EROFS 30
 #define ENAMETOOLONG 38
+#define ENOTEMPTY 41
 #define ETIMEDOUT 138
 #define EOVERFLOW 132
 
@@ -193,16 +206,31 @@ typedef unsigned short mode_t;
 #define SEEK_CUR 1
 #define SEEK_END 2
 
-/* open always in binary mode */
+/* a host path as the system's wide calls take it, in a buffer of size
+   16-bit words: 0, or -1 with errno ENAMETOOLONG. The bytes are in the
+   process's code page, which is UTF-8 with the start-up's manifest
+   (windows/start.c) on Windows 10 version 1903 and later. A path too long
+   for the system's plain form (260 characters with its end, 248 for a
+   folder's), or with a part the plain form reads as something else (a
+   device's name such as "aux" or "nul.map", a dot or a space at the end),
+   comes back whole in the form the system takes as it is, with "\\?\" in
+   front. A name alone, with no folder ("NUL"), is never changed */
+#define PORT_HOST_WIDE_SIZE 1100
+int port_host_wide_name(const char *path, unsigned short *wide, int size);
+
+/* open always in binary mode; the file may be deleted, or another put at
+   its name, while it is open, as on Linux; an open that fails makes no
+   file and empties none. A file opened with O_TRUNC can be written to,
+   O_RDONLY or not */
 int port_host_open(const char *path, int flags, int mode);
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
-int __cdecl _chsize_s(int handle, long long size);
-int __cdecl _unlink(const char *path);
-int __cdecl _mkdir(const char *path);
-int __cdecl _rmdir(const char *path);
+int port_host_ftruncate(int handle, long long size);
+int port_host_unlink(const char *path);
+int port_host_mkdir(const char *path);
+int port_host_rmdir(const char *path);
 /* a write or a read at an offset: the file's position is moved and put
    back, one such call at a time, so the file must have no other user of
    its position meanwhile */
@@ -225,10 +253,10 @@ static inline ssize_t pread(int handle, void *data, size_t size, off_t offset)
 }
 static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki64(handle, offset, origin); }
 static inline int fsync(int handle) { return _commit(handle); }
-static inline int ftruncate(int handle, off_t size) { return _chsize_s(handle, size) == 0 ? 0 : -1; }
-static inline int unlink(const char *path) { return _unlink(path); }
-static inline int mkdir(const char *path, int mode) { (void)mode; return _mkdir(path); }
-static inline int rmdir(const char *path) { return _rmdir(path); }
+static inline int ftruncate(int handle, off_t size) { return port_host_ftruncate(handle, size); }
+static inline int unlink(const char *path) { return port_host_unlink(path); }
+static inline int mkdir(const char *path, int mode) { (void)mode; return port_host_mkdir(path); }
+static inline int rmdir(const char *path) { return port_host_rmdir(path); }
 
 struct timespec
 {
@@ -267,10 +295,11 @@ struct statvfs
 int port_host_statvfs(const char *path, struct statvfs *status);
 #define statvfs(path, status) port_host_statvfs(path, status)
 
-/* folder listings, on the C library's _findfirst64 */
+/* folder listings, on the C library's _wfindfirst64; a name of the most
+   characters Windows has (255) takes up to three bytes for each in UTF-8 */
 struct dirent
 {
-	char d_name[260];
+	char d_name[780];
 };
 typedef struct port_host_directory DIR;
 DIR *port_host_opendir(const char *path);
@@ -279,12 +308,6 @@ int port_host_closedir(DIR *directory);
 #define opendir port_host_opendir
 #define readdir port_host_readdir
 #define closedir port_host_closedir
-
-/* a name against a pattern of * and ?, without regard to case (the only
-   form the runtime asks for) */
-#define FNM_CASEFOLD 0x10
-int port_host_fnmatch(const char *pattern, const char *name, int flags);
-#define fnmatch port_host_fnmatch
 
 /* ---- time ---- */
 
@@ -435,6 +458,9 @@ int port_host_virtual_protect(void *address, size_t size, unsigned long protecti
 #define PORT_HOST_MEM_RELEASE 0x8000
 /* the free physical memory, in bytes */
 uint64_t port_host_free_memory(void);
+/* the highest address the system gives this program: 0xfffeffff on a
+   64-bit Windows, 0x7ffeffff on a 32-bit one */
+uintptr_t port_host_highest_address(void);
 
 /* memory that can be seen at more than one address (for host_memory.h's
    twin views): a block of the page file's memory, size bytes, zero-filled

@@ -54,19 +54,20 @@
 
 struct port_file
 {
-	int descriptor;
+	int descriptor; /* -1 until CreateFileA has the host's file */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 };
 
 static void port_file_close(void *object)
 {
 	struct port_file *file = (struct port_file *)object;
-	close(file->descriptor);
-	if (file->delete_path)
+	if (file->descriptor >= 0)
 	{
-		unlink(file->delete_path);
-		free(file->delete_path);
+		close(file->descriptor);
+		if (file->delete_path)
+			unlink(file->delete_path);
 	}
+	free(file->delete_path);
 	free(file);
 }
 
@@ -91,6 +92,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	char host_path[PORT_PATH_SIZE];
 	int open_flags;
 	int descriptor;
+	DWORD error;
 	struct stat status;
 	struct port_file *file;
 	HANDLE handle;
@@ -116,35 +118,39 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_HANDLE_VALUE;
 	}
-	descriptor = open(host_path, open_flags | O_CLOEXEC, 0666);
-	if (descriptor < 0)
-	{
-		port_set_error(errno == EEXIST ? PORT_ERROR_ALREADY_EXISTS : port_error_from_errno(errno, port_parent_exists(host_path)));
-		return INVALID_HANDLE_VALUE;
-	}
-	/* a directory is not a file the game can open */
-	if (fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode))
-	{
-		close(descriptor);
-		port_set_error(ERROR_ACCESS_DENIED);
-		return INVALID_HANDLE_VALUE;
-	}
+	/* the handle and the memory first, the host's file last: a call that
+	   finds no room for them must not have made a file, or emptied one */
 	file = (struct port_file *)calloc(1, sizeof(*file));
-	if (!file)
+	if (file)
+		file->descriptor = -1;
+	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
-		close(descriptor);
+		free(file);
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return INVALID_HANDLE_VALUE;
 	}
-	file->descriptor = descriptor;
-	if (flags & FILE_FLAG_DELETE_ON_CLOSE)
-		file->delete_path = strdup(host_path);
 	handle = port_handle_new(PORT_HANDLE_FILE, file, port_file_close);
 	if (!handle)
 	{
 		port_file_close(file);
 		return INVALID_HANDLE_VALUE;
 	}
+	descriptor = open(host_path, open_flags | O_CLOEXEC, 0666);
+	/* a directory is not a file the game can open */
+	if (descriptor >= 0 && fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode))
+	{
+		close(descriptor);
+		descriptor = -1;
+		errno = EISDIR;
+	}
+	if (descriptor < 0)
+	{
+		error = errno == EEXIST ? PORT_ERROR_ALREADY_EXISTS : port_error_from_errno(errno, port_parent_exists(host_path));
+		port_handle_close(handle);
+		port_set_error(error);
+		return INVALID_HANDLE_VALUE;
+	}
+	file->descriptor = descriptor;
 	port_set_error(ERROR_SUCCESS);
 	return handle;
 }

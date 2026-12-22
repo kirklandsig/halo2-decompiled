@@ -36,6 +36,7 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -301,7 +302,19 @@ static size_t port_wide_length(const WCHAR *text)
 	return length;
 }
 
-/* the display name stored in a save's folder; 0 when it has none */
+/* one save made or deleted at a time: two threads that make a save of one
+   name at once would each find none and make one */
+static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* whether a host call failed because the process has no room for another
+   open file, which says nothing of the file */
+static int port_no_room(int e)
+{
+	return e == EMFILE || e == ENFILE || e == ENOMEM;
+}
+
+/* the display name stored in a save's folder; 0 when it has none, -1 (errno
+   set) when there is no room to open it */
 static int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];
@@ -310,7 +323,7 @@ static int port_save_name(const char *folder, WCHAR *name, size_t count)
 	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	file = fopen(path, "rb");
 	if (!file)
-		return 0;
+		return port_no_room(errno) ? -1 : 0;
 	n = fread(name, sizeof(WCHAR), count - 1, file);
 	fclose(file);
 	name[n] = 0;
@@ -346,7 +359,9 @@ static int port_save_root(const char *root, char *host_root, size_t size)
 	return 0;
 }
 
-/* the folder name of the save with that display name; 0 when none. Should
+/* the folder name of the save with that display name; 0 when none, -1
+   (errno set) when the root or a save in it could not be read for want of
+   room: "none" would then let a second save of the name be made. Should
    two folders hold the same name (the runtime never makes two, but a
    user's copy might), the first in the save search's order (by folder
    name) is the one, whatever the host's order. */
@@ -354,9 +369,9 @@ static int port_save_find(const char *host_root, const WCHAR *name, char *folder
 {
 	DIR *directory = opendir(host_root);
 	struct dirent *entry;
-	int found = 0;
+	int found = 0, named;
 	if (!directory)
-		return 0;
+		return port_no_room(errno) ? -1 : 0;
 	while ((entry = readdir(directory)) != NULL)
 	{
 		char folder[PORT_PATH_SIZE + 256];
@@ -365,7 +380,15 @@ static int port_save_find(const char *host_root, const WCHAR *name, char *folder
 			(found && strcmp(entry->d_name, folder_name) >= 0))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
-		if (port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH) && port_same_name(stored, name))
+		named = port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH);
+		if (named < 0)
+		{
+			int e = errno;
+			closedir(directory);
+			errno = e;
+			return -1;
+		}
+		if (named && port_same_name(stored, name))
 		{
 			strcpy(folder_name, entry->d_name);
 			found = 1;
@@ -383,20 +406,19 @@ static int port_save_directory(const char *root, const char *folder_name, char *
 	return n < 0 || (size_t)n >= size ? -1 : 0;
 }
 
-PORT_EXPORT(XCreateSaveGame, "_XCreateSaveGame@24");
-DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags,
-	char *path, UINT path_size)
+static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creation_disposition, char *path, UINT path_size)
 {
 	char host_root[PORT_PATH_SIZE];
 	char folder_name[64];
 	char folder[PORT_PATH_SIZE + 64];
 	int exists;
-	(void)flags; /* the game passes 0 */
 	if (!name || !*name || port_wide_length(name) >= PORT_SAVE_NAME_LENGTH)
 		return PORT_ERROR_INVALID_PARAMETER;
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return ERROR_PATH_NOT_FOUND;
 	exists = port_save_find(host_root, name, folder_name, sizeof(folder_name));
+	if (exists < 0)
+		return port_error_from_errno(errno, 1);
 	switch (creation_disposition)
 	{
 	case CREATE_NEW:
@@ -418,6 +440,10 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 		unsigned int number;
 		FILE *file;
 		char name_path[PORT_PATH_SIZE + 96];
+		int written, e;
+		/* what can be refused is refused before anything is made */
+		if (path && port_save_directory(root, "00000000", path, path_size) != 0)
+			return PORT_ERROR_INVALID_PARAMETER;
 		/* the first free folder name */
 		for (number = 1; number != 0; number++)
 		{
@@ -430,17 +456,37 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 		}
 		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 		file = fopen(name_path, "wb");
-		if (!file || fwrite(name, sizeof(WCHAR), port_wide_length(name), file) != port_wide_length(name))
+		written = file && fwrite(name, sizeof(WCHAR), port_wide_length(name), file) == port_wide_length(name);
+		e = errno;
+		/* a full disk may show only as the stream is closed */
+		if (file && fclose(file) != 0 && written)
 		{
-			if (file)
-				fclose(file);
-			return PORT_ERROR_HOST(EIO);
+			written = 0;
+			e = errno;
 		}
-		fclose(file);
+		if (!written)
+		{
+			/* a save without its name is none: nothing of it stays */
+			unlink(name_path);
+			rmdir(folder);
+			return port_error_from_errno(e, 1);
+		}
 	}
 	if (path && port_save_directory(root, folder_name, path, path_size) != 0)
 		return PORT_ERROR_INVALID_PARAMETER;
 	return ERROR_SUCCESS;
+}
+
+PORT_EXPORT(XCreateSaveGame, "_XCreateSaveGame@24");
+DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags,
+	char *path, UINT path_size)
+{
+	DWORD result;
+	(void)flags; /* the game passes 0 */
+	pthread_mutex_lock(&port_save_lock);
+	result = port_save_create(root, name, creation_disposition, path, path_size);
+	pthread_mutex_unlock(&port_save_lock);
+	return result;
 }
 
 /* removes a folder and everything in it */
@@ -473,15 +519,19 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	char host_root[PORT_PATH_SIZE];
 	char folder_name[64];
 	char folder[PORT_PATH_SIZE + 64];
+	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
-	if (!port_save_find(host_root, name, folder_name, sizeof(folder_name)))
+	pthread_mutex_lock(&port_save_lock);
+	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
+	if (found > 0)
 	{
-		port_set_error(ERROR_FILE_NOT_FOUND);
-		return;
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
+		port_remove_tree(folder);
 	}
-	snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
-	port_remove_tree(folder);
+	else
+		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
+	pthread_mutex_unlock(&port_save_lock);
 }
 
 /* a saved-game search: the root's folders that hold a display name, each
@@ -520,7 +570,7 @@ static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 	if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
 		return 0;
 	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
-	if (!port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH))
+	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0)
 		return 0;
 	return port_save_directory(root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) == 0;
 }
@@ -608,18 +658,19 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 PORT_EXPORT(XFindNextSaveGame, "_XFindNextSaveGame@8");
 BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
 {
-	struct port_save_search *search = (struct port_save_search *)port_handle_object(handle, PORT_HANDLE_SAVE_FIND);
+	struct port_save_search *search = (struct port_save_search *)port_handle_hold(handle, PORT_HANDLE_SAVE_FIND);
+	BOOL more;
 	if (!search)
 		return FALSE;
 	/* each field is written again for the next save; at the end the data
 	   is left as it was */
-	if (search->next >= search->count)
-	{
+	more = search->next < search->count;
+	if (more)
+		*data = search->saves[search->next++];
+	else
 		port_set_error(ERROR_NO_MORE_FILES);
-		return FALSE;
-	}
-	*data = search->saves[search->next++];
-	return TRUE;
+	port_handle_drop(handle);
+	return more;
 }
 
 /* closes a saved-game or content search (function_217590, content_find_next) */
@@ -729,16 +780,16 @@ HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIN
 PORT_EXPORT(XFindNextContent, "_XFindNextContent@8");
 BOOL WINAPI port_XFindNextContent(HANDLE handle, XCONTENT_FIND_DATA *data)
 {
-	struct port_content_search *search = (struct port_content_search *)port_handle_object(handle, PORT_HANDLE_CONTENT_FIND);
+	struct port_content_search *search = (struct port_content_search *)port_handle_hold(handle, PORT_HANDLE_CONTENT_FIND);
 	WIN32_FIND_DATA found;
+	BOOL more;
 	if (!search)
 		return FALSE;
-	if (!port_content_next(search, &found, data))
-	{
+	more = port_content_next(search, &found, data);
+	port_handle_drop(handle);
+	if (!more)
 		port_set_error(ERROR_NO_MORE_FILES);
-		return FALSE;
-	}
-	return TRUE;
+	return more;
 }
 
 /* ---- save signatures ----
@@ -860,24 +911,28 @@ HANDLE WINAPI port_XCalculateSignatureBegin(DWORD flags)
 PORT_EXPORT(XCalculateSignatureUpdate, "_XCalculateSignatureUpdate@12");
 DWORD WINAPI port_XCalculateSignatureUpdate(HANDLE handle, const BYTE *data, DWORD size)
 {
-	struct port_sha1 *sha = (struct port_sha1 *)port_handle_object(handle, PORT_HANDLE_SIGNATURE);
+	struct port_sha1 *sha = (struct port_sha1 *)port_handle_hold(handle, PORT_HANDLE_SIGNATURE);
+	DWORD result = ERROR_SUCCESS;
 	if (!sha)
 		return PORT_ERROR_INVALID_HANDLE;
 	if (size && !data)
-		return PORT_ERROR_INVALID_PARAMETER;
-	port_sha1_add(sha, data, size);
-	return ERROR_SUCCESS;
+		result = PORT_ERROR_INVALID_PARAMETER;
+	else
+		port_sha1_add(sha, data, size);
+	port_handle_drop(handle);
+	return result;
 }
 
 /* ends a calculation and frees its handle; NULL abandons it */
 PORT_EXPORT(XCalculateSignatureEnd, "_XCalculateSignatureEnd@8");
 DWORD WINAPI port_XCalculateSignatureEnd(HANDLE handle, XCALCSIG_SIGNATURE *result)
 {
-	struct port_sha1 *sha = (struct port_sha1 *)port_handle_object(handle, PORT_HANDLE_SIGNATURE);
+	struct port_sha1 *sha = (struct port_sha1 *)port_handle_hold(handle, PORT_HANDLE_SIGNATURE);
 	if (!sha)
 		return PORT_ERROR_INVALID_HANDLE;
 	if (result)
 		port_sha1_end(sha, result->port_bytes);
-	port_handle_close_kind(handle, PORT_HANDLE_SIGNATURE);
+	port_handle_close_kind(handle, PORT_HANDLE_SIGNATURE); /* freed as the hold is dropped */
+	port_handle_drop(handle);
 	return ERROR_SUCCESS;
 }
