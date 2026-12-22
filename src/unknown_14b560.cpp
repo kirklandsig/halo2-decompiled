@@ -3271,6 +3271,16 @@ static __forceinline long player_round_ticks(real value)
 // swapped under the negated test; the dual-weapon arms swapped under the negated test; the airborne test as a
 // negated `&&` with its two increments swapped. Body unchanged at 649; still BLOCKED-BY 0xccd20 expanding here and
 // 0xe68c0's file flags.
+// M3 lane GA r197 (10 untried compiled clean single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0,
+// 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH
+// every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): swapping `request_16`
+// ahead of `request_1b`, a boolean local in the target latch, accumulated `z`/`y`/`x` squared lunge distance,
+// storing `request_1b`'s target and lunge ahead of its type, reusing `unit` directly at the dual-wield `+0x212`/
+// `+0x213` check, and a `1.0f`-initialized progress local for `function_10f690` all tie 649 (`2740 B, fr=0x6c`);
+// uniform word `actions &=` clears 650 (`2740 B`); a summed-limit `long` local (`first + second`) inside `else` 655
+// (`2735 B`); an angle-limit local in the idle movement check 658 (`2731 B`); and assigning `allowed` directly in all
+// three melee arms 659 (`2741 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and
+// `0xe68c0`'s file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
