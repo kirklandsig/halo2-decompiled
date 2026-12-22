@@ -28,22 +28,6 @@ long c_class_58d20::get_value_49c8()
 	return result;
 }
 
-// @retail 0x5b080
-byte *c_class_58d20::get_data_4a00()
-{
-	byte *result = 0;
-
-	if (state > 2 && state <= 8)
-	{
-		if (flag49fd)
-		{
-			result = data4a00;
-		}
-	}
-
-	return result;
-}
-
 // @retail 0x5b0b0
 long c_class_58d20::get_value_5e20()
 {
