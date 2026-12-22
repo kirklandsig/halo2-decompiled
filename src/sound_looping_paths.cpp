@@ -2169,6 +2169,19 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // ifs 771 (3302 B), through a result local 771, either with the squared fraction in a shared local 769; the helper
 // with early returns, or as a condition-first conditional, each with the shared square 302 (same code); the shared
 // square alone 305. Body unchanged at 302; still BLOCKED-BY 0x12aff0 and 0x188f90.
+// M3 lane GA r197 (11 untried compiled clean single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90,
+// 0x18a5a0, 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0
+// caveats on 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): existing
+// `data_datum_iterator_next_inlined` on the fade scan only, prefix increments on `choices.count`/`targets.count`/
+// `existing.count`, dropping the `bsp` local to read `bsp_data` directly, and implicit narrowing on `listener`/
+// `cluster`/`source` with `listener << 1` in the detail tail all tie 302 (`3327 B, +0x2a6`); target bit-9 set after
+// `word_flags_set` bits 7 and 4 scores 304 (`3327 B`); separate squared and cubed fraction locals in the blend 305
+// (`3327 B`); `byte` `muted`/`audible` fields on the choice and target records 536 (`3327 B, +0x27`); override
+// `gain + targets.elements[i].decibels` 590 (`3327 B, +0x2e`); indexing `choices.elements[i]` directly without a
+// `choice` pointer in the build loop 618 (`3327 B, +0x27`); ternary `s_decibels(g_44a0b4)` in `loop_path_logarithmic`
+// with immediate `s_decibels(0xc2800000ul)` at new-target init 661 (`3373 B`); and `s_decibels(g_44a0b4).value` inside
+// `loop_path_decibels` with immediate `s_decibels(0xc2800000ul)` at new-target init 693 (`3333 B, +0x2`). Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1654,6 +1654,12 @@ extern "C" void _ReadWriteBarrier(void);
 // keeps the lead, so the slot ahead of the data gives ECX to the slot but EDX to the pool, and the data first gives
 // ECX to the data; retail has the pool and then the slot in ECX. The 2 is not kept: a one-caller record with no match.
 // Body unchanged.
+// M3 lane 16 r296 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B, +0xd). `if
+// (!pointer) __assume(0);` tests in place of the barrier, to leave a block boundary behind the lookup: the actor alone
+// 44; the actor then the state 44; the state then the actor 44; the state tested ahead of the lookup, then the actor
+// 44; the state alone after the lookup 44; both in one test 44; the actor declared first with both tested 44 (each 208
+// B: the tests fold away and leave no boundary, so the slot loads after the busy branch and ESI is pushed at entry);
+// both tests with the barrier kept 6 (main's code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
