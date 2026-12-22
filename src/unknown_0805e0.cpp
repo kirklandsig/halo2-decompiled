@@ -466,6 +466,7 @@ void function_7f930(void)
 #include "files.h"
 #include "crc.h"
 #include "async.h"
+#include "async_write.h"
 
 struct file_reference_data;
 void async_create_file_blocking(file_reference_data const *s_type_acf665, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
@@ -532,7 +533,7 @@ bool function_7fb50(void)
 		function_163ba0((dword *)&g_4cf974, &g_4cf978, 0x8e44);
 		g_4cf970 = 8;
 		function_120d50(&g_467260, false);
-		function_1a1050(g_467264, &g_4cf970, 0x8e4c, 0, s_file_write_flags(0), 2, 6, NULL, &g_467260);
+		function_1a1050_no_flush(g_467264, &g_4cf970, 0x8e4c, 0, 2, 6, NULL, &g_467260);
 		local_0 = true;
 	}
 	return local_0;

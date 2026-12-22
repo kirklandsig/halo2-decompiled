@@ -864,10 +864,15 @@ def test_order_counts():
     section, none for a run without the line."""
     base = os.path.join(OUT, "order-counts")
     shutil.rmtree(base, ignore_errors=True)
-    for name in ("with", "without"):
+    for name in ("with", "without", "through"):
         os.makedirs(os.path.join(base, name))
     line = ("raster visibility: %d tests' draws queued with their counts to come, %d waits for their counts; check: %d "
             "counts compared, %d different; %d swizzled targets' rows queued\n")
+    # round 255: the passes' line with its count of the draws weighed through 1/w
+    with open(os.path.join(base, "through", "run.out"), "w") as f:
+        f.write(line % (12, 0, 0, 0, 7))
+        f.write("raster passes: 500 draws whose bands wait for rows alone, 90 times a band was found waiting; "
+                "120 of the draws with a triangle weighed through 1/w\n")
     with open(os.path.join(base, "with", "run.out"), "w") as f:
         f.write(line % (10, 1, 0, 0, 5) + "half a line " + line % (7806, 3, 400, 2, 5120))
         f.write("raster passes: 31689 draws whose bands wait for rows alone, 907 times a band was found waiting\n")
@@ -885,6 +890,12 @@ def test_order_counts():
           "| Draws whose bands wait for rows alone | 31689 |" in lines, "\n".join(lines))
     check("the device's steps in the queue's order: none in a run without the line",
           run.order_counts(os.path.join(base, "without")) is None)
+    got = run.order_counts(os.path.join(base, "through"))
+    lines = run.order_lines(got) if got else []
+    check("the passes' line of round 255: the draws with a triangle weighed through 1/w, counted and in the table",
+          got is not None and got.get("of those draws, with a triangle weighed through 1/w (round 255)") == 120 and
+          got.get("draws whose bands wait for rows alone") == 500 and
+          "| Of those draws, with a triangle weighed through 1/w (round 255) | 120 |" in lines, str(got))
     shutil.rmtree(base, ignore_errors=True)
 
 
