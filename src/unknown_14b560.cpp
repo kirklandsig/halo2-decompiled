@@ -3254,6 +3254,16 @@ static __forceinline long player_round_ticks(real value)
 // `first + second <= remaining` all tie 649 (`2740 B, fr=0x6c`, identical code); `memset` on `.arguments` only for
 // `request_1b` and `request_16` 661 (`2729 B`); `signed char slot` in `player_current_weapon` 684 (`2710 B`). Still
 // BLOCKED-BY contributor 0xccd20 expanding here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
+// M3 lane GA r194 (11 untried compiled single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0, 0x151940,
+// 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH every run,
+// 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): explicit hex byte masks
+// (`0xfb`/`0xf9`) with `(word)~2` on action clears, a `vector3f delta` local in the melee lunge check, `dword` copy
+// or `memcpy` at both `+0x1e` dual-wield sites, `const` read-only pointers with `0xffffu` masks, a typed `long const
+// *` weapon array in `player_current_weapon`, a named `dist_sq = x*x + y*y + z*z` local, and explicit `x = x + 1`
+// idle/target-age increments all tie 649 (`2740 B, fr=0x6c`); a `short ticks` local in the activity decay clamp 650
+// (`2740 B, fr=0x6c`); shift-and-cast bool button tests in the `state == 2` block 660 (`2742 B, fr=0x6c`); a value
+// copy `vector2f throttle` on this 649 base 660 (`2751 B, fr=0x6c`). Still BLOCKED-BY contributor 0xccd20 expanding
+// here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
