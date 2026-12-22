@@ -935,6 +935,22 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // 684 or nullable pointer 635. NOT kept: hoisted pointer and an extra null branch at
 // +0x8da after both index tests. Gate the model index on impact eligibility 684, absent
 // model as zero materials 684. Select the speed 684 or the faster-body test 893 by recency.
+// m3 lane 5 r347 (reduced images with every caller, body unchanged): on main's body 0x1da6d0's parameters as (position,
+// object, speed, other object, second impulse, first impulse) 685, with the direction by pointer 685, the keyframed flag
+// through its shared accessor 836, the mass through one 2815 (the accessor stays a call); the header's inverse-mass
+// getter with two returns 685, the object index through a small accessor 821, a plain direction copy 823, both 833.
+// Lead, 14 differing rows and 1073/1073 instructions: the 735 form with MAX for the peak impulse (a negated test before),
+// the object index read through that accessor at its three calls (the damage bound then compares in memory), 0x1da6d0's
+// order above, 0x1da9e0's two speeds exchanged (a contributor's function, so not kept) and the inverse-mass getter as
+// `if (inverse == 0) return 0; return 1 / inverse;` (82 -> 14: 1.0f and the impulse take retail's XMM registers
+// everywhere; 0x1d0bb0 inlines it too and still matches). Steps: 735, order 733, keyframed accessor 255, MAX rows 63 ->
+// 58, index accessor 54, position first 32, all of them 90, speed order 84, the exchange 82. Parts put back one at a
+// time on the 14: flag by assignment 781, damage count place 48, object place 17, mass total after the recency test 41,
+// type headers unnamed 26, damage entry pointer 81, new force entry pointer 488, model pointer 360, body named before
+// the impulse 50, null test turned round 23, applied flag by `if` 114. Shared getters each through a named pointer 14,
+// three together 10. What is left on it: the total's inverse and the impulse reload in the other order after the
+// virtual call, two reload pairs at the loop remainders, and the squares of the second speed. The order follows symbol
+// numbers: 7 to 13 unused locals (diagnostic) turn all but the search remainder's pair, none turns that one.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

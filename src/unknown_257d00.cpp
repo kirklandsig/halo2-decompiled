@@ -4115,6 +4115,11 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // `act=edi` at 640 (`2372 B`); match-pursuit probe adding file-local `cases 6/18` fill helpers, `horiz`/`vert`+
 // `f_set`, `case 20` `goto`, `particle_direction_squared_2b` and swapped `case 2` `dot_product2d` keeps `act=ebx` at
 // 323 (`2400 B, +0x51`, NOT kept: one-caller helpers and match-only forms). Body unchanged at 399.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 399 at 2416 B, +0x51): case 6's flag bits
+// or'ed in three statements 399 (same code: they are folded again); case 0 as a test that clears the flag 464 (2432
+// B); case 2's `unknown77` assigned from the call and then tested 530 (2416 B); the script record fetched ahead of the
+// actor 608 (2416 B, +0x3); case 4 reading the facing in place with case 13 as a plain break 627 (2384 B, +0x9). Body
+// unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

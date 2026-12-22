@@ -1344,6 +1344,19 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // On common admission, separate member test or rating acceptance 493, member result 494. Expiry as the
 // transition 496, with both clock origins 460. These last two have all 52 calls in retail order and
 // the 0x3e4 frame, but the roster read is conditional and entry differs. None beats 317.
+// M3 lane GA r197 (10 untried compiled clean single-file fast trials with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4; body unchanged): a per-branch host boolean local in both
+// `if (!transition)` and `else`, nesting all checks in the `balance_teams` block, and positive-first inner readiness
+// checks (`local_21`, `function_1934b0`, `network_session_members_ready`) all tie 317 (`1597 B, fr=0x3e4`, identical
+// code); declaring and `memset(&local_14)` right after `local_9` ahead of `local_10` also ties 317 (`1597 B, fr=0x3e4`,
+// shifting the zero stores ahead of the first clock read); guarded `do/while` on the player scan alone 347 (`1597 B,
+// +0x2, fr=0x3e0`) and on both player scan and identity loops 349 (`1597 B, +0x2, fr=0x3e0`); `local_14 = { 0 }` with
+// inlined `local_27` and duplicating `arg_0->mode == 3` into all four failure arms to drop `local_28:` both 400
+// (`1597 B, fr=0x3e4`); `local_2->state >= 3 && local_2->state <= 8` at both late live-state sites 432 (`1605 B,
+// fr=0x3e4`); and `transition = true` with a flat `if (!network_session_players_match(...)) ... else if ...` chain
+// 440 (`1601 B, +0x2, fr=0x3e0`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary.
+// Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

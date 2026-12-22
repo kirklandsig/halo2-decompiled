@@ -22,8 +22,8 @@ class c_interface_2777d0
 {
 public:
 	virtual ~c_interface_2777d0();
-	virtual void slot1(hkEntity *entity) { }
-	virtual void slot2(hkEntity *entity) { }
+	virtual void slot1(hkEntity *entity) = 0;
+	virtual void slot2(hkEntity *entity) = 0;
 };
 
 class c_interface_278b40
@@ -91,8 +91,8 @@ public:
 class c_interface_277840
 {
 public:
-	virtual void event0(void *event) {}
-	virtual void event1(void *event) {}
+	virtual void event0(void *event) = 0;
+	virtual void event1(void *event) = 0;
 	virtual void event2(void *event) {}
 };
 

@@ -2088,6 +2088,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // four alias copies taken, both lose 0x170fd0). A pair transform taking forward and up by value / const
 // reference 802/884, both lose the two callers. A whole-view turn taking its axis by value / const reference
 // 1378/1427. All four shared operations stay out of line. Body unchanged.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 172 at 1468 B, +0x2a), all in the rotation
+// helper: the sine terms declared before the squares 172, the diagonals with the square first 172, the k products with
+// j first or with i and j first 172 each, the sine as the left factor of its products 172 (all the same code); the
+// first diagonal written after its pair 200 (1466 B, +0x26); the lower member stored and then lowered in place 352
+// (1477 B); the diagonals as square less square times cosine, plus cosine 359 (1440 B, +0x19); the sine terms from a
+// copy of the axis scaled in place 440 (1543 B, +0x2). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

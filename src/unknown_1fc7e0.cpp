@@ -928,6 +928,14 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // length_sq3f 1068 (385); the cluster index read at both uses 1101; all of the direct forms together 1117. On 1057:
 // the offset step first 1057 (aligned 379, retail's load order, NOT kept: the same count); the squared distance
 // form 1062, the cluster form 1094.
+// M3 lane 13 r260 (reduced-image screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0, 0x1e2f50,
+// 0x1e5280, 0x1e1f20 and 0x1e2030 MATCH each run; control 1057 at 5112 B). The minimum range in one local for its
+// three reads 1048 (5120 B), NOT kept: the block is already retail's instruction for instruction, the local adds a
+// store retail lacks and 38 more aligned rows differ, so the lower count is only length. The second-barrel choice in
+// one local for the state 2 block 1063 (5104 B). The three point copies as aggregate assignments 1163. The
+// visibility test as a range 1057, the reset edge storing the state first 1057, the parent seat through its
+// element's address 1057, the rate doubled by adding it to itself 1057. Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
