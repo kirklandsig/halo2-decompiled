@@ -1630,6 +1630,12 @@ extern "C" void _ReadWriteBarrier(void);
 // 57/49, carrying the signed fallback rank 47/45, choosing the direction or
 // rank address 51/51. The payload loads at +0xa and saves ESI before the test.
 // The whole slot still loads after the branch.
+// M3 lane 1 r268 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B), each with the
+// barrier: the masked point flag in a named short, tested and stored as the 0x420 kind, 42 (206 B, first +0xd); the
+// kind stored as `state->flags & 4` in the arm 41 (205 B); the flags test through a `byte const *` to the state's flags
+// formed ahead of the actor 6; the final 0x450 value in a named `long const` 6; the 0x86 field read into a `short const`
+// ahead of the flags test 6; the point arm through a file-local inline taking the actor and the point's address 6 (the
+// four 6s the same code). The slot still loads after the busy branch. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3498,6 +3504,12 @@ void function_1f86a0(long actor_index);
 // the actor index and the slot state and returning the element index; the join's selected object index read once into
 // a named local for its NONE test and the 0x1ba990 argument, the 0x20 test as its own `if` ahead of it; a joint-block
 // `long` for the object index, assigned and copied in the default arm only. Body unchanged.
+// M3 lane 1 r268 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3; the match-only lead
+// of r267 rebuilt at 2, every form below on it): the waiting arm's rider object tested for NULL ahead of its seat 142
+// (874 B, first +0x51: the test stays); the default selection copied whole, changed and stored back 220 (931 B, first
+// +0x2); the waiting arm's 0x26c compare negated with an empty then-arm 2; the default flags as `(flags & ~0x29) | 0x29`
+// 2 (both the lead's code); the near radius stored ahead of the object index, read through a pointer to the element's
+// field, 141 (861 B, first +0x51). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

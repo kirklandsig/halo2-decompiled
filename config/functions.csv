@@ -526,7 +526,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000496f0,72,game,speed,a16 pad,,,003f5330 003f53d0 003f5cf0,src/unknown_0494b0.cpp,matched
 00049740,88,game,speed,a16 pad,,,003f5330 003f5cf0,src/unknown_0494b0.cpp,matched
 000497a0,2622,game,speed,a16 pad,,,,src/unknown_0497a0.cpp,matched
-0004a1e0,1438,game,speed,a16 pad,,,0003a550 000497a0 001650a0,src/unknown_0350e0.cpp,todo
+0004a1e0,1438,game,speed,a16 pad,,,0003a550 000497a0 001650a0,src/unknown_0350e0.cpp,matched
 0004a780,63,game,speed,a16 pad,,,00014bc0 00015720 003f5590 003f8760,src/unknown_01cf50.cpp,matched
 0004a7c0,1124,game,speed,a16 pad,,,,src/unknown_0350e0.cpp,matched
 0004ac30,1324,game,speed,a16 pad,,,0004b160,src/unknown_0350e0.cpp,todo
@@ -2818,7 +2818,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000c1d90,2840,game,speed,a16 pad,,,0011f5f0 00141590 00163db0,src/unknown_0bffa0.cpp,todo
 000c28b0,919,game,speed,a16 pad,,,00030bf0 000c19f0 000c1a80 000c2c50,src/unknown_0bffa0.cpp,matched
 000c2c50,162,game,speed,a16 pad,,,000c19f0 000c35a0 001df080,src/unknown_0bffa0.cpp,matched
-000c2d00,1027,game,speed,a16 pad,,,000b8c40 000b8d30 000ba300 000c0840 000c28b0 0011bed0 00142570 0016640f 0016a8e0 001cac60,src/unknown_0bffa0.cpp,near
+000c2d00,1027,game,speed,a16 pad,,,000b8c40 000b8d30 000ba300 000c0840 000c28b0 0011bed0 00142570 0016640f 0016a8e0 001cac60,src/unknown_0bffa0.cpp,matched
 000c3110,42,game,speed,a16 pad,,,,src/unknown_0bffa0.cpp,matched
 000c3140,212,game,speed,a16 pad,,,,src/unknown_0bffa0.cpp,matched
 000c3220,58,game,speed,a16 pad,,,001cae40,src/unknown_0bffa0.cpp,matched
@@ -9761,7 +9761,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00291ea0,466,game,speed,a16 pad,,,002760a0,src/unknown_291ea0.cpp,matched
 00292080,173,game,speed,a16 pad,,,00189cd0,src/unknown_291ea0.cpp,matched
 00292130,383,game,speed,a16 pad,,,,src/unknown_292130.cpp,matched
-002922b0,2886,game,speed,a16 pad,,,00030bf0 001697c0 001e5450,src/unknown_2922b0.cpp,todo
+002922b0,2886,game,speed,a16 pad,,,00030bf0 001697c0 001e5450,src/unknown_2922b0.cpp,matched
 00292e00,257,game,speed,a16 pad,,,000b8540,src/unknown_292e00.cpp,matched
 00292f10,75,game,speed,a16 pad,,,002930c0,src/unknown_293070.cpp,matched
 00292f60,271,game,speed,a16 pad,,,000b8540 0016ba40,src/unknown_292e00.cpp,matched

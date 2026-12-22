@@ -4875,6 +4875,16 @@ void function_48010(real const *color);
 // `switch (mode)` (`1325 B`, same with mixed C zero / member nonzero binds); shared blend enable/source/op with
 // `if/else` destination 283 (`1302 B`); cull/color-mask `if` locals 309 (`1392 B, +0x0`, loses `0x4fe20`). Body
 // unchanged at 202.
+// F659. At +0x135 the two offsets through function_1cbe0 give 229, typed tags through
+// function_1cbb0 248. With function_1cd90 and five binds, typed slots 204, function_1cc30
+// 238 (format load only agrees), function_1cbe0 229. One tag operand 243, through
+// function_1cbb0 273, one slot operand through function_1cbe0 242. Still five state calls.
+// Separate cull, color, depth and depth-write calls per value 321/318/427/289, all seven
+// state calls (both destination and operation for modes 4/5). Color loses 0x4fe20.
+// Common clear with shared or separate blend disables 261/242. With five binds, blend
+// row zero, ten or both 258/252/312. Three or four bind groups each 208 direct (five
+// exits), 268 via member (one exit but only one device update). With four groups and
+// common one-stage alpha output 211. No change to the shared setters.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
