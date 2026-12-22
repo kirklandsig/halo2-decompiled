@@ -56,6 +56,16 @@ static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 	return result;
 }
 
+/* the triple product (a x b) . c: a and b turned about c, positive when b lies counterclockwise of a (0x245540 and
+   0xe01d0 expand it) */
+static inline real triple_product3f(vector3f const *a, vector3f const *b, vector3f const *c)
+{
+	vector3f cross;
+
+	cross3f(a, b, &cross);
+	return dot3f(&cross, c);
+}
+
 /* input scaled by a double factor, each component rounded back to real;
    input and output may be the same vector */
 static inline vector3f *scale_vector_by_double(vector3f const *input, double scale, vector3f *output)
@@ -97,6 +107,14 @@ static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vec
 	result->i = a->i + b->i;
 	result->j = a->j + b->j;
 	result->k = a->k + b->k;
+}
+
+/* the point halfway between a and b */
+static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f *result)
+{
+	result->x = (a->x + b->x) * 0.5f;
+	result->y = (a->y + b->y) * 0.5f;
+	result->z = (a->z + b->z) * 0.5f;
 }
 
 /* a + b * scale, for a position or velocity moved along b; result may be either input */

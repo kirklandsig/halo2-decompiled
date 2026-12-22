@@ -2605,11 +2605,13 @@ bool function_10f630(long object_index, long *first, long *second);
 void function_10e9f0(long object_index, short channel, real value, real time);
 point3f *function_b9dd0(long object_index, point3f *result);
 
-struct s_actor_looking_animation
+/* a unit action state, returned by value through the caller's temporary (src/unknown_0a76b0.cpp) */
+struct s_unit_action_state
 {
-	byte unknown00[0x36];
-	short state;
+	short value;
+	s_unit_action_state(short state) : value(state) {}
 };
+s_unit_action_state function_e70b0(long unit_index);
 
 /* A local view of unit request 0x2d; keep the shared request declaration. */
 struct s_actor_looking_turn_request
@@ -2621,820 +2623,55 @@ struct s_actor_looking_turn_request
 	vector3f forward;
 };
 
-// score 442 (was 442): Frame 0xcc versus retail 0xc8. The inlined combat test and actor-slot and animation-state homes differ.
-// MiniMax A (11-20): no new form, no lower score (442): the frame is still 0xcc against retail's 0xc8 and the first difference is at the entry, where retail loads the actor table into ECX, keeps the actor index in ESI and the scaled index in EAX (stored to a home at +0x30) and holds the animation state in DI, while this build loads the table into EDX, reloads it into EAX, keeps the actor index in EDI and the animation state in DX; that is the allocator's choice for the values live across the 0x297600 and 0x2973f0 calls, and 0x1fdd90 is still expanded here where retail calls it out of line.
-// An earlier build reserved 0xd0. A test ahead of the combat call keeps it out of line
-// (r131, below), leaving the validity flag's type and the per-path output stores.
-// MiniMax B (11-19): no new form tried this round, no lower score (442): the frame is still 0xcc against retail's
-// 0xc8 and the local layout differs with it - this build keeps the animation state at [esp+0x28] and the four cosines
-// below it, where retail keeps the state at [esp+0x20] and the cosines above it, and the turn request's fields four
-// bytes higher - so every stack home differs; 0x1fdd90 is still expanded here where retail calls it out of line:
-// BLOCKED-BY 0x1fdd90.
-// MiniMax B (11-18, round 2): no new form, no lower score (442): the frame is still 0xcc against retail's 0xc8 and the
-// local layout differs with it - this build keeps the animation state at [esp+0x28] and the four cosines below it,
-// where retail keeps the state at [esp+0x20] and the cosines above it, and the turn request's fields four bytes
-// higher - so every stack home differs; the declaration order that would put the locals where retail has them is not
-// kept, and 0x1fdd90 is still expanded here where retail calls it out of line: BLOCKED-BY 0x1fdd90.
-// MiniMax B (11-18): no new form, no lower score (442): the entry block's register roles still differ - retail keeps
-// the actor index in ESI, the slot offset in EAX, adds it to the base and spills it at esp+0x30, where this build
-// colours the registers differently - and 0x1fdd90 is still expanded here where retail calls it out of line (its
-// definition is in another file): BLOCKED-BY 0x1fdd90.
-// MiniMax E (11-15): no new form, no lower score (442): the call boundaries agree with retail's except that 0x1fdd90 is expanded here where retail calls it out of line, and its definition is in another file. BLOCKED-BY 0x1fdd90.
-// MiniMax C (11-15): no new form, no lower score (442 plain): the frame is still 0xd0 against retail's 0xc8 and the
-// cached animation words still have other homes, and this link still inlines 0x1fdd90 where retail calls it, which
-// keeps the actor table in a register; the forms for the frame and the carriers are in the notes below and none of them
-// lowers the score, and 0x1fdd90's own file is not this lane's: BLOCKED-BY 0x1fdd90.
-// MiniMax B (11-14): no new form, no lower score (442 plain, 548 on the reduced image): the entry block still differs
-// in its registers - retail loads the actor table into ECX, takes the row with `mov ebp, [ecx + A]`, keeps the actor
-// index in ESI and spills the scaled offset to the stack, and reads the member word with `movsx edx` and `mov di`,
-// where this build loads the table into EDX, keeps the index in EDI, scales it in ESI without a spill and reads the
-// word with `movsx ecx` and `mov dx`; the frame stays 0xd0 against retail's 0xc8 and 0x1fdd90 is still inlined here
-// where retail calls it, and that helper is defined in another file. The body stands.
-// MiniMax G (11-13): no new form, no lower score (442 plain, 548 on the reduced image): the diff re-read this round keeps the frame 0xd0 against retail's 0xc8 and the cached animation words without retail's homes, and 0x1fdd90 is still inlined here where retail keeps it out of line, so the body stands.
-// MiniMax H (11-13): no new form, no lower score (442 plain, 548 on the reduced image).
-// MiniMax S (11-14): no new form, no lower score (442): the two getters that hand back the view and the object
-// are shared with many other functions of this file, so their spelling - which decides whether the base and the
-// scaled index stay apart - was left alone and the body was re-measured unchanged.
-// MiniMax C (11-16): no new form, no lower score (442 plain, 548 on the reduced image): the frame is 0xcc against
-// retail's 0xc8 and the blocker is unchanged - retail calls 0x1fdd90 from its only call site while this build inlines
-// it, and only /Ob1 on that helper's own file keeps it out of line, which is a build-flag change this lane may not
-// make.
-// MiniMax E (11-16): no new form, no lower score (442): the frame is still 0xcc against retail's 0xc8 and the
-// blocker is unchanged - retail calls 0x1fdd90 from its only call site while this build inlines it, and only
-// /Ob1 on that helper's own file keeps it out of line, which is a build-flag change this lane may not make.
-// MiniMax C (11-17): no new form, no lower score (442, was 442): the frame is still 0xcc against retail's 0xc8, and 0x1fdd90 is still inlined here where retail calls it from its only call site (only /Ob1 on its own file keeps it out of line, a build-flag lead): BLOCKED-BY 0x1fdd90.
-// Earlier 442: frame 0xcc versus retail's 0xc8. BLOCKED-BY 0x1fdd90: retail calls it from its only
-// MiniMax E (11-20): no new form, no lower score (442): the frame is still 0xcc against retail's 0xc8 and the body keeps its own length; the entry's argument order follows 0x1fdd90's convention, which does not match yet, so the call setup cannot be had from this file: BLOCKED-BY 0x1fdd90.
-// Earlier score 442 (was 442): frame 0xcc versus retail's 0xc8. BLOCKED-BY 0x1fdd90: retail calls it from its only
-// call site and ours inlines it (only /Ob1 on its file keeps it out of line: a build-flag lead).
-// Round 176 (m3 lane 5, plain): the action state through 0xe70b0 held in a named by-value local 544; the turn
-// block's planar vectors built from members (no `&actor->forward` cast) 450 (2032 B), that with the 0xe70b0
-// call 528; the state-7 test nested under `if (valid)` 442; direction declared at function scope 442 (both same
-// code). Re-measured: `function_e70b0(actor->unit_index).value` (the lookup's own body) 544 at 2000 B (retail's
-// 0xc8 frame and offset spill, the state on a stack word without DI), with bool valid/looking_valid 561.
-// MiniMax G (11-11): no new form, no lower score (442 plain, 548 on the reduced image); retail still calls 0x1fdd90
-// out of line with the slot offset spilled to [esp+0x30] and the actor index in ESI where ours expands the call
-// inline and keeps the index in EDI, and that helper is defined in another file, so its inline decision cannot be
-// moved from here; this round re-read the diff and the entry block and the frame (0xcc against retail's 0xc8) are
-// what that call leaves, so the body stands. BLOCKED-BY 0x1fdd90.
-// MiniMax H (11-11): no new form, no lower score (442 plain, 548 on the reduced image); retail still calls 0x1fdd90 out of line with the slot offset spilled to [esp+0x30] and the actor index in ESI where ours expands the call inline and keeps the index in EDI, and that helper is defined in another file, so its inline decision cannot be moved from here. BLOCKED-BY 0x1fdd90.
-// MiniMax C (11-11): no new form, no lower score (442); retail never inlines 0x1fdd90, so the block's difference is that helper's, and it lives in another file.
-// MiniMax A (11-11): no new form, no lower score (442 plain, 548 on the reduced image); retail calls 0x1fdd90
-// out of line with the slot offset spilled to [esp+0x30] and the actor index in ESI, ours expands the call inline
-// and keeps the index in EDI, so the entry block and the frame (0xcc against retail's 0xc8) differ; the helper is
-// defined in another file, so its inline decision cannot be moved from here. The statement walk the earlier rounds
-// recorded agrees with the source on every block, condition, callee and constant, so what is left is that call and
-// the register and frame layout. BLOCKED-BY 0x1fdd90.
-// MiniMax D (11-10): no new form, no lower score (442): retail calls 0x1fdd90 out of line with the slot offset spilled to [esp+0x30] and the actor index in ESI where ours expands the call inline and keeps the index in EDI; 0x1fdd90 is defined in another file.
-// b2J (11-06) statement walk against retail 0x298370..0x298b3e (align.py 548 fast, 442 full): every block, offset,
-// condition direction, callee, argument order (0x2980d0 looking/bounds flags, 0x2967b0 type pointers +0x420/+0x434/+0x688 and the movement temp, 0x10f630 first=ESI,
-// 0x11cc90 aiming/forward), constant (-1, 0.70710677, 0.34906584, 1.0, 2.5) and flag home agrees with the source; no behaviour difference
-// found. Remaining differences are the inlined 0x1fdd90 and register/frame layout only.
-// MiniMax E (11-06): 442 (was 442): no new form lowered it. The frame is 0xcc against retail's
-// 0xc8 and ours is four bytes shorter (2016 against 2020); retail keeps the actor index in ESI and
-// spills the slot offset to [esp+0x30] where ours keeps the index in EDI and the offset in ESI.
-// MiniMax H (11-04): no new form, no lower score; retail calls 0x1fdd90 at +0x198 where our build expands it inline, and marking it noinline gives 590 and is not a permitted form; the frame stays 0xcc against retail's 0xc8 and the actor table is held in a register.
-// MiniMax B (11-12): no new form, no lower score (442): the frame is 0xcc against retail's 0xc8 and ours is four
-// bytes shorter (2016 against 2020); retail keeps the actor index in ESI and spills the slot offset to
-// [esp+0x30] where ours keeps the index in EDI and the offset in ESI, and retail calls 0x1fdd90 at +0x198 where
-// our build expands it inline.
-// Earlier 442 (was 442): frame 0xcc versus retail 0xc8, early getter scheduling, vector homes and branch layout differ.
-// Earlier 442 (was 442): frame 0xcc versus retail 0xc8, early getter scheduling, vector homes and branch layout differ.
-// Tried the out-of-line predicate declaration 546 fast; horizontal aggregate copies 562 fast; initial native setters 546 fast;
-// explicit looking success/fallback stores 532 fast, 527 plain (three-point gain, restored); target point or selected vector
-// renamed 546 fast each; validity at function scope 546 fast; aggregate inputs plus explicit stores 549 fast;
-// out-of-line predicate plus explicit stores 532 fast, 527 plain (restored). Unchanged preview 546 fast.
-// Separate noinline declarations in caller and callee units 570 fast, 590 plain at 1952/2020 (restored);
-// this removes the expansion and recovers the 0xc8 frame, but later scheduling/layout regress.
-// Distinct aiming/looking vector lifetimes, with explicit looking stores,
-// nested aiming validation and case-set looking result 546, 534, 546, 534, 546, 534, 546, 534 fast.
-// Disjoint outputs with explicit looking publication 525 plain at 2020/2020; restored.
-// Uniform 17 aggregate memcpy producers on disjoint outputs, varied by actual
-// predicate boundary and long animation carrier 534/540/562/563 fast; native
-// memmove variants 624/630/670/671. Best memcpy form 525 plain at 2020/2020; restored.
-// Round 224 continuation: Native long parallel validity/idle/both/turn-override/validity-turn/idle-turn/all, then all-word
-// 528/539/525/535/529/532/540/553 fast (control 546). Parallel validity plus idle 506 plain,
-// 2040/2020 bytes, kept; original producers, tests and call tuples retained. Full frame remains 0xd0.
-// Lane T round 28 (older base): Inline predicate with long/unsigned-short/unsigned-long animation storage
-// 534/530/534; noinline predicate with those carriers 590 each; ordinary predicate
-// with long/unsigned-short 534/530. Original carrier and declarations restored; frame/validity homes remain.
-// Round 171: Actual predicate call on retained long validity/idle graph, with independent
-// forced/turn/animation carriers, scores 548/538/539/549/544/534/527/541 fast against unchanged 525. All
-// regress. Original body, carriers and both predicate declarations restored; frame, early getter scheduling
-// and result homes remain.
-// Round 173: Cosine-home names, completed unit-query scope, and both 506 each. Entry validity defaults
-// alone/with names/with unit scope/with both 528 each at 2020 bytes. All those forms plus entry flag
-// defaults 528. Original full body restored; frame 0xd0 versus 0xc8 and early object/result ownership
-// remain.
-// DH round 239: Native marker/movement/turn-request record-name subsets 506 each;
-// all three with the uninitialized marker workspace at entry also 506. Original
-// names, workspace scope and whole body restored; frame 0xd0/0xc8 remains.
-// DH round 252: One sequential aiming/looking validity result, native long/short/byte/bool
-// with long idle, then each with short idle
-// 506/549/522/522/540/547/524/524. Original complete executable body restored.
-// Y423: High aiming case block first 536; looking case 2 first 525; both 536;
-// those orders with sequential validity 536/525/536; high aiming with outer
-// validity scope, alone/with looking order 536/536 fast (control 525). Restored.
-// Existing validity defaults produced by marker/combat/aiming decoder success tests,
-// subsets 1-7, 530/528/530/535/551/535/551; all plus looking decoder tests 526
-// (fast control 525, full 506). All reserve 0xcc versus retail 0xc8; exact-match-only
-// forms restored, preserving original result storage, scopes, queries and complete body.
-// Round 45: late-query/horizontal/turn scalar home names, seven subsets,
-// and all with uninitialized query outputs at entry, 525 each (fast control 525,
-// full 506). Original names, scopes and complete body restored; frame remains 0xd0.
-// Lane 7 r99 (plain): our build inlines 0x1fdd90 (its file has no /Ob1; retail calls it), which keeps the actor
-// table in EBX so valid cannot use BL; a one-off /Ob1 on that file gave 569 at 1976 B and, with bool valid and
-// idle, retail's 0xc8 frame at 583 (flags restored). Kept: horizontal vectors as aggregate copies 490 (from 506;
-// retail copies dwords); the current side named before the test that uses it 446; bool idle 442 (frame 0xcc).
-// Then: the two copies swapped 446; bool looking result 523 (on 446), 527 (on 442); bool valid 535 (on 446),
-// 543 (on 442); first/second before the unit index 442; turn request declared with them 442; override
-// result as `if (0x2967b0(...)) { valid = true; forced = true; }` 535. Retail also packs first/second into the
-// two vectors' slots (as if they lived in an inlined helper's scope).
-// Lane 18 r14 (one-link LTCG env with 351 objects, exact for this function: env count 411 = check 442; a plain
-// noinline declaration of 0x1fdd90 here changes nothing): the side test as `if (first == A || first == B)
-// { bool current_side = first == A; ...` 464 (retail's threaded side stores); bool valid 519; that with the side
-// test 517; bool looking_valid 513; both bool 516; both with the side test 515.
-// Lane 13 r44 (plain): the animation state through the existing 0xe70b0, which retail inlines here
-// (`short animation_state; function_e70b0(actor->unit_index, &animation_state);`) 544 at 2000 B: retail's 0xc8
-// frame, the actor offset at [esp+0x30] and retail's forward copies, but the state stays in memory (retail
-// forwards it into DI) and 0x1fdd90 is still inlined, which keeps the offset in EDI; as
-// `*function_e70b0(actor->unit_index, &state)` 544 (same code); with bool valid 552; the idle cosines in a
-// block of their own around the query (retail packs them into direction's slots) 544 (same code); direction
-// declared at function scope 544 (same code).
-// Lane 13 r46 (plain): BLOCKED-BY 0x1fdd90: retail calls it from here only (one E8 call, no address taken in the image)
-// and keeps it out of line; ours inlines it, keeping its pool in EBX, and the extra frame dword is `&actor->forward`
-// held in a stack slot across the body where retail rematerialises `lea [ebp + 0x290]` at each use. Tried: the
-// looking output as an if/else 579 (2080 B); the output flags through actor_looking_get at each use 441 (2020 B);
-// a scoped pointer for the two entry forward copies 442; the turn block's forward point declared first 442; the
-// request's forward copied before 0xb9dd0 445.
-// Round 189 (m3 lane 3): BLOCKED-BY 0x1fdd90: retail calls it (its only retail caller is this function) and
-// our build inlines it (27 calls against retail's 28). Fast (control 548): forced defined inside the 0x2973f0
-// block 544; animation state long 550; forced with the top bools 548; the target-point pair declared after
-// 0x297600 543; forced inside with valid before the direction 544.
-// Lane 13 r48 (plain; --fast reads 548 for the unchanged body, with a CAVEAT): the entry copies chained
-// (`field_x6f2625 = field_xe66477 = forward`) 548 fast (same as the fast control); the looking output published on
-// each path (direction on success, forward on failure, field_xe66477 for case 6, retail's per-path copies) 637
-// (2132 B); the output flags through `actor` with no re-get 590 (1956 B: the actor table is then no longer held in
-// EBX); that with bool valid 585 (1960 B, frame 0xc4, valid in BL as retail); the re-get before the three output
-// copies 461. The EBX hold comes from three users of the table (entry, the inlined 0x1fdd90, the re-get); retail
-// has only the two, so BLOCKED-BY 0x1fdd90 stands.
-// m3 lane 9 r76 (plain): the turn block reading actor->unit_index at each use 442; forced declared with the top
-// flags 445; the aiming output as `valid ? direction : reference_vector` plus `aiming = valid != 0` 548 (2040 B);
-// the target-point output stores swapped 457 (2008 B); the override decrement as nested ifs 442 (same code).
-// Round 145 (m3 lane 5, plain): the override arm's `if (valid) forced = true;` as `forced = valid != 0;` 551 (1992 B);
-// looking_valid declared with valid at the block top 442; the marker workspace at the block top 442; case 0's
-// movement request at the block top 442; the turn request at the turn block's top 442 (all same code). Retail
-// never inlines 0x1fdd90 anywhere (its byte pattern occurs only at 0x1fdd90), so BLOCKED-BY 0x1fdd90 stands.
-// Y606: Real vector arrays, initial plain long/int/short/dword loops 564/564/568/564;
-// CRT copy/move 564/527, components 541, both initial/final 564, final alone 548
-// (fast control 548; full 442). NOT kept: CRT move rolls calls absent from retail
-// and loses the input register; other forms regress or tie. Original type/body restored.
-// Y608: Whole-lifecycle forward/aiming/looking member references, seven subsets,
-// 548/548/540/548/540/540/540 fast; complete set with reference-vector member 526
-// (control 548, full 442). NOT kept: no exact out-of-line predicate/forward-address
-// residence; member-address lifetimes are unproven. Original complete body restored.
-// DH379: Terminal attention presence/absence bool/byte/short/long, after the output getter:
-// 548/548/548/548/548/548/548/548 fast, against its unchanged reduced control. NOT kept: no exact
-// attention result or frame/pool recovery; original field test and complete body restored.
-// m3 lane 1 r85 (plain; 0x1fdd90 tracked): the twice-written movement-aiming and override tests as shared inline helpers
-// (also in 0x2982f0) 592 (1932 B: both helpers stay out of line here, inlined in 0x2982f0, and 0x1fdd90 stays inlined);
-// with a temporary noinline on 0x1fdd90 (diagnostic) 616, the helpers still out of line: their sites are refused by
-// call-site frequency, not by a budget; forceinline helpers 442 (same code); the state through the existing 0xe70b0
-// (by-value return) 544 at 2000 B (re-measured; aligned 260 -> 229, retail's 0xc8 frame and copies), with 0x1fdd90 noinline
-// (diagnostic) 591 at 1952 B (entry agrees through `push esi`; the index then takes EDI for ESI, the state stays in memory
-// for DI); that with the aiming chain under `switch (animation_state)`'s default 542 (0x1fdd90 still inlined, so a colder
-// site does not keep it out); the looking output per path 637 at 2132 B (re-measured); the side lookup (0x10f630 and the
-// two side tests) in its own inline helper scope, as retail's shared slots suggest, 527 at 1980 B (the helper stays out of
-// line); the two unused idle cosines in a block of their own around the 0x2973f0 query 442 (same code). Keeping 0x1fdd90
-// out of line is at most necessary, not enough: /Ob1 on its file (lane 7 r99) 569 and the noinline diagnostics 591/616.
-// MiniMax A (11-12): no new form, no lower score: our frame is 0xd0 against retail's 0xc8 and the cached animation words do
-// not have retail's homes; the fast image shows 548 because the callees outside the reduced image build differently there.
-// m3 lane 15 r79 (fast with all nineteen callees, which reads 442 = the full check; the 0x110ab0 calls push their
-// argument as in retail, so that unmatched callee is not the blocker): 0x1fdd90's own body as one `&&` return 548
-// (0x1fdd90 then 8 at 51 B, still inlined here); the animation-timer decrement as nested ifs 442; the three entry
-// flags in one initialised declaration 442; the entry copies chained, re-measured on this image, 442; the target-point
-// local renamed 442 (all same code). BLOCKED-BY 0x1fdd90 stands: retail keeps it out of line (its only caller) and
-// our build inlines it; what keeps it out of line so far is only a build flag on its file (lane 7 r99's /Ob1, 569).
-// MiniMax D (11-16): no new form, no lower score (442).
-// MiniMax S (11-16): no new form, no lower score (442): the same cold block placement as in 0x2967b0, this
-// build puts the default and the case blocks in a far section where retail keeps them in the function.
-// MiniMax A (11-18): no new form, no lower score (442): the entry block still differs in register roles and in when the
-// record address is formed - retail keeps the actor index in esi, builds the slot offset in eax and adds it to the base,
-// where this build keeps the actor index in edi and the offset in esi - and the shared getter cannot change because
-// sixteen matched functions in this file use it; retail also calls 0x1fdd90 out of line where this build expands it
-// inline, and that callee's file is not this lane's: BLOCKED-BY 0x1fdd90.
-// Earlier 442: MiniMax D (11-17): no new form, no lower score (442 plain, 548 on the reduced image): the entry
-// block still differs in register roles and in when the record address is formed - retail keeps the actor index in esi,
-// builds the slot offset in eax and adds it to the base (`and eax, 0xffff`, `imul eax, eax, 0x888`, `add ebp, eax`) and
-// spills the offset to [esp+0x30], and then reads the record through ebp, where this build keeps the actor index in edi,
-// the offset in esi, reads the record through `mov eax, [ebp + esi + 0x18]` and only then adds the offset to the base;
-// the shared getter cannot change (sixteen matched functions in this file use it), so the spelling has to be this
-// function's own. BLOCKED-BY 0x1fdd90: retail calls it out of line and this build expands it inline.
-// M3 lane 10 r131 (fast with 0x2967b0, 0x296e60, 0x297660, 0x297d30, 0x297a50, 0x2980d0, 0x1fdd90, 0x2982f0, 0x297600,
-// 0x2973f0, 0x296d60, 0x297560, 0xe70b0 and the callees 0x1ffe00/0x1e1f20; control 442, aligned 356). New reading: a
-// test ahead of the 0x1fdd90 call keeps it out of line with no build flag: the combat test as `!actor->unknown48a &&
-// function_1fdd90(actor_index)` 590 at 1952 B (aligned 325), and an implied `animation_state != 6 &&` ahead of the call
-// (diagnostic, folds) 591 at 1952 B, the same code as a noinline pin (diagnostic, reverted) 591. So the blocker is a
-// form question, but out of line the body is still 68 bytes short of retail's 2020: retail's valid flag is a bool (BL
-// only in the marker arm, threaded elsewhere), retail publishes the aiming direction a second time after the turn
-// request (0x2986fb) and publishes the looking output per path, with the identical tails cross-jumped (one forward
-// copy, one aiming-output copy shared by animation state 6 and the looking modes' else arm, two direction copies).
-// On the out-of-line form (implied test or pin, diagnostics): bool valid 599 (aligned 314), with bool looking_valid
-// 606 (310), the looking output as an if/else 589/601/632 (aligned 305/296/298 with the bools and the existing 0xe70b0),
-// the state through the existing 0xe70b0 620/628/635 (aligned 334/326). Forms on the body: the 0x1fdd90 declaration
-// at block scope in the caller 442 (same code); the combat test as `function_1fdd90(...) ? !unknown48a : false` 531
-// (2024 B); the turn arm publishing the direction itself, with the not-turn arm and the plain arms publishing their own
-// (three publication arms) 537 (2008 B); the looking output written per path with a forward default (no looking_valid)
-// 637 (2132 B: the two 0x2967b0 calls no longer share their tail); both 667 (2136 B); both with bool valid 585 (2068 B);
-// the looking output as an if/else 579 (2080 B, re-measured); with bool valid and looking_valid 539 (2004 B). Diagnostic:
-// a second caller of 0x1fdd90 (in its own file or in this one) leaves this site inlined (442).
-// MiniMax G (11-20): no new form, no lower score (442): the frame is still 0xd0 against retail's 0xc8, because
-// this build inlines the matched predicate 0x1fdd90 where retail calls it at +0x198, and the later signed-angle
-// call still takes the horizontal inputs in the opposite order (our comiss xmm1,xmm0 against retail's comiss
-// xmm0,xmm1, with esi and edi swapped): BLOCKED-BY 0x1fdd90's own file.
-// Share the masked long actor slot through the looking, movement, or prop lookup 534/534/534.
-// Word slot with those lookups 523/523/523. Shared byte displacement, direct or named bases 442/442.
-// NOT kept: both slot types recover frame 0xc8 and the displacement home but shorten and raise the score.
-// M3 lane 5 r238 (h2m fast with its callees and 0x1fdd90; control 442, aligned 356 exact / 179 register-masked; 27
-// calls for retail's 28): 0x1fdd90's own body with its second test nested (a heavier body) is still expanded here
-// (548) and no longer matches itself (7); the looking output chosen through a `vector3f const *` with one copy at
-// the end 536 (2012 B; aligned 365 / 156), with `bool valid` 614 (1932 B; 341 / 165); `bool valid` and `bool
-// looking_valid` re-measured 547 (1996 B; 366 / 175). Reading: the actor's pool offset retail spills at entry is read
-// once, by the output getter at the end, which this body already re-reads there. BLOCKED-BY 0x1fdd90 stands.
-// M3 lane 6 r241 (h2m fast with its fifteen listed callees and neighbours; control 442): the target point stored before
-// the 0x8000 flag 457 (2008 B); output_mode stored before the target-point block 451; the attention flag as one ternary
-// store 442 (same code); the turn test with the angle test first 449; the three flags declared ahead of the animation
-// state 442 (same code). Retail calls 0x1fdd90 first and tests the +0x48a byte after it, so a test-first order is not
-// retail's. Body unchanged.
-// P674: Select the marker/combat vector source or defer its normalization 546/542; a shared
-// admission with separate or shared normalizations 527/563. Byte validity gives 565/561/546/586.
-// The shared turn-request type scores 442. Forward then aiming at the signed-angle call also
-// scores 442 and places the retail vectors in EDI/ESI. Held for behavior review. The 0xcc frame,
-// combat call boundary and animation-state home still differ.
-// M3 lane 14 r176 (plain checks; the reduced image builds this function differently, 548 for the control; 0x1fdd90
-// MATCH each run; control 442): `bool valid` alone 543 (2000 B); the forward vector through a named pointer for the two
-// opening copies 442 (same code); the aiming publication as a ternary with `aiming = valid != false` 548 (2040 B);
-// the four cosines declared at the top 442 and the direction declared at function scope 442 (same code each). Retail
-// threads the aiming arms' validity through jumps to one shared test (the combat arm jumps back to it from its
-// normalize) and keeps it in BL only in the marker arm. Body unchanged.
-// M3 lane 7 r251 (h2m fast with all nineteen callees, which reads 442 like the full check; control 442, aligned 356):
-// 0x1fdd90's expansion here does not follow the caller's size: two or six extra field copies at the end (diagnostic,
-// 2052 / 2144 B) leave it expanded (538 / 666), so what keeps retail's call out of line is the site's shape. The combat
-// test as `function_1fdd90(...) ? !actor->unknown48a : false` 531 (2024 B, still expanded); as `== true && == false`
-// 442 and as `!(!function_1fdd90(...) || actor->unknown48a)` 442 (same code each); the aiming chain under
-// `switch (animation_state)` with case 6 and a default 531 (2028 B, still expanded); the combat test in a file-local
-// inline bool helper 607 (1936 B: the helper itself stays out of line with 0x1fdd90 expanded inside it).
-// BLOCKED-BY 0x1fdd90 stands. Body unchanged.
-// M3 lane 15 r171 (fast screen with all nineteen callees, which reads 442 like the full check; control 442). Reading: with
-// 0x1fdd90 expanded here the actor table pointer stays in EBX and the actor offset in EDI for its body, so the
-// animation state loses DI to a stack word (retail keeps it in DI and calls 0x1fdd90 with the index in EAX).
-// Forms: the combat test through a file-local forceinline helper (0x1fdd90 called inside it) 442 (same code, still
-// expanded); `forced` declared with the entry flags 445; `valid` declared with them 545 (2000 B); `looking_valid`
-// declared with them 442 (same code); all three 545 (2000 B).
-// M3 lane 5 r275 (fast screen with the nineteen callees, which reads 442 like the full check). With 0x1fdd90 kept out of
-// line (a diagnostic noinline declaration, or 0x1fdd90 moved into its own /Ob1 file: the same code here) this body is
-// 591 at 1952 B (aligned 321, register-masked 147). On that configuration: bool valid 599 (1944 B); plus the looking
-// output stored on each path (state 6 and the mode-0/1 else arm copy the aiming output, each type call's success copies
-// the direction and its failure the forward vector, the default the forward vector) 532 at 1996 B; plus the override and
-// mode-2..4 aiming arms as `if (call) { valid = true; ... }` 517 at 2016 B with retail's 0xc8 frame (aligned 262, masked
-// 86); plus the two unused idle cosines as one two-element array 516 (aligned 247, masked 86): the frame packing then puts
-// every local where retail has it but the idle and target-point flags (a density tie). Retail keeps the idle cosines at
-// direction+0 and +4, which only one 8-byte object sharing direction's slot gives. Still different there: retail's
-// turn arm has its own copy of the aiming output (ours shares the plain arm's copy), the aiming output's address is held
-// in EBX from the publish to the mode-0/1 copy (retail rematerialises it there and keeps it in EAX only for the state-6
-// copy), and the state is zero-extended into EDI with a dword home (retail DI and a word home). Also on that
-// configuration: the publish as nested if/else with the turn arm copying the direction itself 530 (2032 B, frame 0xcc,
-// the two copies merge), with the side test split 529; the publish as a `valid ?` select plus `aiming = valid` 534, the
-// two stores swapped 571; the state through 0xe70b0's `.value` 539, held as the returned record 539 (the state stays in
-// memory); the turn arm as `valid = allow_turn; if (valid) ...` 516 and as `if (!allow_turn) valid = false; else if
-// ...` 516 (same code). With 0x1fdd90 expanded (the kept configuration): that whole shape 583 at 2072 B; the query's
-// result held in a named bool 442; the marker test held in a named bool 583 (0x1fdd90 still expanded). The out-of-line
-// shape is held as a patch: it is a lead only until a body matches with 0x1fdd90 in an /Ob1 file of its own.
-// Behaviour: retail calls 0x11cc90 with the forward copy as its first argument (EDI) and the aiming copy as its second
-// (ESI); this body passes them the other way round, which flips the yaw's sign and so the turn side. Retail's order
-// `function_11cc90(&forward, &aiming)` 442 (same count), with the idle pair 440; held as a patch for review.
-// M3 lane 12 r219 (fast with its fifteen companions; control 442, aligned 356): the two opening forward copies as one
-// chained assignment 442 (aligned 355); the animation state as a `long` 447 (2012 B); looking_valid as a `bool` 527
-// (2012 B); the state declared and assigned apart 442 and the combat arm's test against `0.0f` 442 (same code each).
-// BLOCKED-BY 0x1fdd90 (expanded here, called in retail; an implied test alone makes it a call, so the site is the
-// inliner's calibration, not a source form). Body unchanged.
-// M3 lane 5 r283 (H2M_FAST with its fifteen callees and neighbours; control 442): the aiming choice (state 6 through the
-// mode switch) in a forceinline helper with the direction, the cosine and the three flags as out pointers 442 (same code,
-// 0x1fdd90 still expanded); the same helper without forceinline 1067 (1479 B: the helper stays out of line); with its
-// valid as a bool 543 (2000 B); plus the looking choice in a second forceinline helper 442 (same code); both helpers
-// returning bool 547 (1996 B). Written-out or forceinline helpers keep the call site as it is, and plain helpers are
-// refused here, so none of these forms keeps 0x1fdd90 out of line. BLOCKED-BY 0x1fdd90 stands. Body unchanged.
-// M3 lane 12 r225 (fast with its fifteen companions; control 442, aligned 356): the aiming choice as `if (animation_state
-// != 6) { chain } else { marker }` 531 (2028 B, 0x1fdd90 still expanded); `forced` declared in the aiming block 442 (aligned
-// 358); `looking_valid` declared with `valid` 442 (same code); `idle` and `allow_turn` declared in the aiming block 560 (2056
-// B); with `forced` as well 566 (2060 B). Retail calls 0x1fdd90 ahead of the +0x48a test, as this body does. Body
-// unchanged; BLOCKED-BY 0x1fdd90 stands.
-// The combat predicate still expands in the caller. Movement validity from the
-// forced result gives 553, movement or idle at the case join 445, accumulated validity
-// 536, and idle from the admitted sample 548. Direct override and movement results give
-// 546. Resolving validity before a turn request gives 442, the turn permission as the
-// rejection result 466, and a failed idle sample falling back on forced movement 554.
-// A signed side threshold gives 545, the current side after the absolute test 499,
-// all three sources joined before validation 445, and direct forced acceptance 575.
-// M3 lane 5 r291 (fast screen with the nineteen callees; control 442, aligned 260/223/115 exact, stack-masked, fully
-// masked). Lane 5 r275's out-of-line lead (0x1fdd90 in an /Ob1 file of its own, held as a patch) re-measured 516 at
-// 2016 B (first +0x44, aligned 184/162/61): its entry is retail's through the 0x297600 call; left are the animation state
-// (both builds compare it as 16 bits, but the lead zero-extends it into EDI with a dword home where retail keeps DI and a
-// word home), the three flag stores' order, the turn arm's block placement and the shared constant 4 of the three word
-// compares (main keeps it in a register as retail does, the lead compares with immediates). On the lead: the state as
-// `long` 474 (2012 B, aligned 190/168/66: sign-extended, still a dword home), as `word` or `unsigned short` 516 (same
-// code as `short`). On main: the signed-angle call with the forward copy first (retail's argument order, the held
-// behaviour fix) re-measured 442 (aligned 259). The output word's bit 8 at the tail has no existing setter (the +0x810
-// setters cover bits 2, 0x800 and 0x08000000), so the re-get there stays written out. BLOCKED-BY 0x1fdd90 stands.
-// M3 lane GB r69 (12 fast trials with its 26 callees and neighbours, 22/22 matched peers MATCH; control 442 at
-// 2016/2020 B, aligned 357 / reg-masked 226 / reg+stack-masked 183; body unchanged). Tried on main (0x1fdd90 stayed
-// expanded in all 12): looking_mode switch as `if (mode == 0 || mode == 1) ... else if (mode == 2)` 440 (2016 B,
-// aligned 356, under bar), as `mode >= 0 && mode <= 1` 529 (2012 B); aiming case 2-4 as `if (0x2967b0(...)) { valid
-// = true; ... }` 541 (2036 B, aligned 327 / reg+stack-masked 162), plus combat `if (0x30bf0 > 0.f) valid = true` 541;
-// default-forward `direction` without `looking_valid` 568 (2064 B, recovers 0xc8 frame, first +0xc, `&forward` still
-// spills); `long side` ternary for `first == A/B` 501 (2032 B); nested `else { if (0x1fdd90...) }` 442; reversed
-// `looking_valid = true; direction = field_xe66477;` 442; nested `if (animation_state == 5)` in turn block 442;
-// inverted `if (!allow_turn) valid = false;` 442; De Morgan override/movement guards 442; ternary `request.side` and
-// `output_mode` 442 (same code each). BLOCKED-BY 0x1fdd90 stands.
-// M3 lane 6 r292 (fast screen with the nineteen callees; control 442, 27 calls for retail's 28). 0x298370 is 0x1fdd90's
-// only caller in retail too (one call site in the whole image), so retail's call is the site's rating, not a second
-// caller: two tests stand ahead of it in both builds (the 0x2973f0 result and the state's 6) and one more makes ours a
-// call. Forms of 0x1fdd90's own body, to see whether a heavier callee cools the site (all still expanded here): its
-// result set under the timer test with the timer test repeated in the assignment 548 (1992 B, 0x1fdd90 still MATCH);
-// the timer and the state through named shorts 442 (same code, MATCH); the comparison as `? true : false` 442 (same
-// code, MATCH); the result set in both arms of an if/else 442 here, 0x1fdd90 10. Re-measured: the combat test with the
-// state's `!= 6` repeated (implied) 591 at 1952 B with the call made (28 calls); the byte test as the query's
-// conditional arm 531 (2024 B, still expanded). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
-// M3 lane 5 r294 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, all
-// MATCH; control 442 at 2016 B, aligned 356, masked 179): the turn angle as `yaw > a || yaw < -a` in place of fabs 492
-// (2012 B); the override timer's decrement as a nested if 442 (same code); the two normalize2d lengths named before the
-// test 494 (2028 B); the 0x8000 target-point flag through the re-got output view 459 (2008 B); the planar aiming and
-// forward pairs filled member by member 450 (2032 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 2 r199 (fast screen with the nineteen callees, MATCH each run; control 442): the turn block as a file-local
-// `__forceinline` helper with early returns 431 (2020 B, with or without retail's 0x11cc90 argument order, which alone
-// gives 442); its side as `switch (first) { case A: side = true; break; case B: side = false; break; default: return; }`
-// 425 (2020 B; the side block is then retail's, the `je` to the true store placed last); the helper as a plain static
-// 809 (kept out of line). On lane 5 r275's held out-of-line lead (0x1fdd90 alone in a file built /Ob1, re-measured 516,
-// aligned 247), one hunk left out at a time: the idle cosines array with the bool flag 520, the override arm 541, the
-// case 2-4 arm 551, the per-path looking output 595, retail's 0x11cc90 argument order 516, the flag as a `long` 519 (only
-// the whole lead gives the state a register: EDI, zero-extended to a dword home where retail keeps DI in a word home).
-// On that lead: the side test as `if (first == A || first == B) { bool current_side = first == A; ...` 514; `first` and
-// `second` declared ahead of the unit index 514 (same code); the `__forceinline` turn helper 512, with the switch 512
-// (aligned 241). The switch helper is held as a patch (a one-caller helper and a layout switch are match-only). Still
-// BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 16 r239 (fast screen with the nineteen callees; control 442, aligned 356, register-masked 179). The out-of-line
-// lead (0x1fdd90 alone in an /Ob1 file, lane 5 r275's forms) re-measured 516, with lane 2 r199's switch turn helper 512
-// (masked 84). On that: the aiming publish written so the 0x296d60 test falls through to it (`if (valid && (unrestricted
-// || forced || 0x296d60(...))) publish; else if (valid && allow_turn) { turn call; publish } else reference`) 559 (2060 B,
-// masked 87: the turn arm then sits after the aiming switch with its own copy, as in retail, but the looking override arm
-// no longer follows the state-6 test); the turn arm nested in the failed arm with three publish arms 536 (2036 B); the
-// state as `long` 473 (masked 84); that with the falling-through publish 504; the flags declared has_target_point, idle,
-// allow_turn 511 (same masked count), with the state long 472. On main: the falling-through publish 520 (2020 B). The
-// allocator's colouring order for the lead gives the state's candidate EDI at a negative priority (4 references over
-// the aiming part), so its dword home and zero-extension (retail: DI with a word home) are not a colouring choice.
-// BLOCKED-BY 0x1fdd90 stands. Body unchanged.
-// w2e r1318 (fast; control 442 before and after): retail's 0x11cc90 argument order is now in the body (behaviour fix: the
-// forward copy is the first argument, the aiming copy the second; retail loads esi = the aiming copy at 0x2989ad and
-// edi = the forward copy at 0x2989b1, and 0x11cc90 reads edi as its first vector, so the signed yaw and the turn side had
-// the wrong sign). Same score and size. Retail keeps the valid flag in BL and shares one test after the aiming arms
-// (0x29849c-0x2984b2); still BLOCKED-BY 0x1fdd90 (expanded here, called at retail 0x29850a).
-// M3 lane 6 r301 (fast screen with the nineteen callees plus all of 0x1fdd90's file and its callers; control 442 at
-// 2016 B, aligned 355, register-and-stack-masked 179). The blocker seen from 0x1fdd90's file: each of that file's
-// eleven functions (0x1fdbf0, 0x1fdd90, 0x1fe0e0, 0x1fee20, 0x1fed70, 0x1fe120, 0x1fe1e0, 0x1fdce0, 0x1fef40,
-// 0x1fddd0, 0x1fe410) is called in retail wherever the source calls it (thirteen retail call sites: seven in
-// 0x1fc7e0, two in 0x1fe620, one each in 0x1ff360, 0x104150, 0x1fddd0 and here; 0x104150's two source calls of
-// 0x1fddd0 share one site), so retail expands none of them anywhere, one-caller two-test bodies included. Diagnostics, both restored: that whole file built /Ob1 keeps all eleven MATCH,
-// makes this site a call (591 at 1952 B, aligned 321, masked 147: the same code as the earlier one-function
-// diagnostics) and gives 0x1fc7e0 retail's 44 distinct call targets where it has 43 now (its aligned count 566 ->
-// 512, masked 224 -> 209, 5052 B for 5128); 0x1fe620, 0x1ff360 and 0x104150 are unchanged. `#pragma
-// auto_inline(off)` on that file makes the same call here but breaks five of the file's own functions (0x1fdbf0,
-// 0x1fed70, 0x1fdce0, 0x1fddd0, 0x1fe410 stop expanding their own inline helpers), so the retail behaviour is the
-// /Ob1 one: inline-marked helpers still expand, plain functions never do. That is a build-flag ruling for the whole
-// file, not a form of this body. On this body (0x1fdd90 still expanded): the turn side as a switch written in the
-// body with a flag (`bool sided = true; switch (first) { case A: current_side = true; break; case B: current_side =
-// false; break; default: sided = false; }` then `if (sided)`) 425 at retail's 2020 B (aligned 344, masked 165: the
-// side block is retail's, as with lane 2 r199's held switch helper, with no helper); the same as an if/else-if chain
-// with the flag 431 (2020 B); `first == A ? true : false` with both values tested in the if 488. The flag forms are
-// match-only (a flag set in a default arm, a switch chosen for its layout) and are not kept. Still BLOCKED-BY
-// 0x1fdd90. Body unchanged.
-// M3 lane GA r99 (22 fast trials across 2 batches with all 19-20 matched callees including 0x1fdd90 and 0xe70b0, all
-// MATCH each run; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=317, mk=177; body unchanged): on main's 442 base (11
-// trials, 0x1fdd90 still expanded), renaming the `has_target_point` flag, dropping the `unit` local, and
-// `if/else` for `output_mode` all tie 442 (same code); `output` getter ahead of the three output copies 461; turn side
-// `if (first == A || first == B)` then `current_side` 487; zero-goto 3-way aiming publish 536 (2008 B); `goto
-// aiming_failed` 3-way aiming publish 559 (2052 B), + direct per-path looking stores (with or without `idle_cosines[2]`
-// and the renamed flag) 710 (2172 B, fr=0xc8); `if/else-if` direct looking stores without `looking_valid` 603
-// (2096 B, fr=0xc8, mk=150); real `s_unit_action_state` `function_e70b0(actor->unit_index)` 544 (2000 B, fr=0xc8,
-// inlines 0xe70b0 cleanly). Diagnostic with `/Ob1` on `src/unknown_1fdbf0.cpp` (11 trials, all restored): r275 +
-// `switch(first)` control 512 (2020 B, +0x44, fr=0xc8, al=201, mk=80, `xor edi, edi`); adding `goto aiming_failed` 3-way
-// publish 563/567 (2064/2068 B, +0x44, fr=0xc8, mk=112/106; `direction` at top same 567; `if (0x30bf0 > 0)` 585);
-// zero-goto 3-way aiming publish (two nestings) 536 (2036 B, fr=0xcc, mk=96); calling real `function_e70b0` (as
-// `s_unit_action_state` or `.value`) removes `xor edi, edi` but keeps `animation_state` on the stack instead of `DI`
-// (536 at 2004 B, mk=108; + zero-goto 3-way publish 496 at 2036 B, fr=0xcc, mk=95). Still BLOCKED-BY 0x1fdd90.
-// M3 lane 13 r213 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442):
-// the turn request's side as `current_side` 499 (2008 B); the animation timer's expiry as `--timer == 0` 443; the
-// reference-vector reset through a pointer to the field 448 (2012 B); the override timer's expiry as `--timer == 0`
-// 446; the marker direction copied member by member 530 (2012 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GA r109 (12 untried clean single-file fast trials + 11 restored `/Ob1` diagnostics on 0x1fdd90's file across
-// 2 batches with all 18 matched peers MATCH throughout; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=355, st=321,
-// mk=179; body unchanged): on clean HEAD (0x1fdd90 expanded), `idle_cosines[2]` 440 (-2 under keep bar, `al=354`),
-// combat `if (0x30bf0 > 0) valid = true` 442 (same code), `if (first == A || first == B)` with `if/else` `current_side`
-// 445 (`2024 B, al=353, mk=177`), `bit_vector_set` on `output_flags` 450 (`2012 B`), `if/else-if` aiming modes 533
-// (`2028 B`), nested aiming publish (negated or positive) 536 (`2008 B`), `function_e70b0().value` + `idle_cosines[2]`
-// 545 (`2000 B, fr=0xc8, al=313, mk=162`), `if/else` `looking_valid` store 579 (`2080 B, fr=0xc8`), per-path direct
-// looking stores 637 (`2132 B, fr=0xc8`), + nested publish 667 (`2136 B`), `if (animation_state != 6)` direct looking
-// 683 (`2160 B, fr=0xc8`). On restored `/Ob1` diagnostics (both files restored): r275 base re-measured 516 (`2016/2020 B,
-// +0x44, fr=0xc8, al=247, mk=90`, `xor edi, edi`); adding nested publish (negated or positive, alone or with
-// `function_e70b0().value` or combat `if`) spills `valid` to `[esp+0x13]` and grows frame to `0xcc` (532 at `2032 B,
-// mk=109`; + `bit_vector_set` 528; + `switch (first)` 536, `mk=102`); `if (animation_state != 6)` direct looking 541
-// (`2044 B, fr=0xc8, mk=114`; + flag order 540; + positive publish 564, `2060 B, fr=0xcc`). Still BLOCKED-BY 0x1fdd90.
-// M3 lane GB r112 (20 untried clean single-file fast trials across 2 batches with all 19 matched callees MATCH every
-// run; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=314, mk=171; body unchanged): `case 1` nested `if`, `case 2-4`
-// `aiming_cosine` before `allow_turn`, nested `fabs`/`normalize2d`/`actor->aiming` in turn block, aiming check nested
-// under `if (valid)`, and post-decrement timers all tie 442 (identical code); `unrestricted_looking` swap 443;
-// `real_bounds` idle cosines 440 (-2 under bar), both cosine pairs 435 (`fr=0xc4`, moves frame away); `short
-// looking_valid` 424 (`2020 B, al=305, mk=163`, NOT kept: non-retail `movzx ax, al; test ax, ax` width); `short valid`
-// 521 (`2020 B`); `char current_side = NONE` sentinel (`if/else-if` / `switch`) 431 / 425 (`2020 B, al=304/300,
-// mk=162/157`, NOT kept: match-only sentinel/switch); `first != 0x10000546` / `bool` `if (first == A)` 487 / 486;
-// `case 0` `valid = 0x2967b0` 548 (`1996 B, fr=0xc8, al=284, mk=161`); marker `if (0x30bf0 > 0) valid = true` 545
-// (`1996 B, fr=0xc8, al=280, mk=157`, recovers retail entry forward copies); `if (call) looking_valid = true` in case
-// 0-1 / all three looking calls 560 / 569 (`2052/2064 B, fr=0xc8`). Still BLOCKED-BY 0x1fdd90.
-// M3 lane GC r55 (13 compiled untried clean single-file fast trials + 8 restored `/Ob1` diagnostics on 0x1fdd90's file
-// across 2 batches with all 19 matched callees MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B,
-// +0x2, fr=0xcc, c=27, al=317, mk=177; body unchanged): on clean HEAD (0x1fdd90 expanded), chained `forced = valid =
-// true` in case 0, intermediate `s_actor_looking_animation *` local, `(real)fabs(yaw)`, `vector2f` turn-block locals,
-// a file-local inline attention-flag setter helper, `bool` split of the looking case 0-1 `< 4` tests, and nested turn
-// guards all tie 442 (identical code); `!valid`-first 3-way aiming publish 451 (`2012 B`), `output_flags = (flags & ~8)
-// | (selected ? 8 : 0)` 451 (`2016 B`), nested looking case 0-1 `if` 446 (`2028 B`), member-by-member `combat_direction`
-// copy 457 (`2036 B`), removing `desired_side` local 488 (`2024 B`), and priority-first override `||` 525 (`2024 B`). On
-// restored `/Ob1` diagnostics on `src/unknown_1fdbf0.cpp` (both files restored; v5 lead rebuilt 516 at 2016/2020 B,
-// +0x44, fr=0xc8, c=29, al=207, mk=86, `xor edi, edi`): POD `short` return wrapper helper, declaring `animation_state`
-// after the three entry `bool`s, enum-constant state compares, and the inline attention-flag helper all tie 516 (`xor
-// edi, edi` + dword `[esp+0x20]` home unchanged); `!valid`-first and nested `if (valid)` 3-way aiming publish 533 / 532
-// (`2032 B, fr=0xcc`); nesting the looking case 0-1 `< 4` tests before `0x2982f0` merges the looking `0x2967b0` calls
-// back to retail's `c=28` at 513 (`2004 B, +0x44, fr=0xc8, al=182, mk=89`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 5 r310 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
-// MATCH each run; control 442): the state-6 arm's aiming cosine set ahead of the marker query 573 (1960 B); a
-// `default: break;` in the aiming_mode switch 442 (same code); the override arm's tests in timer-first order 542 (2000
-// B); the looking output copied through a pointer to its source vector 442 (same code); looking_valid left unset at
-// its declaration with a `default:` arm clearing it 442 (same code); the looking fallback copied into direction and
-// stored once 543 (2040 B). Diagnostic (a build flag on 0x1fdd90's file, restored, not counted): inlining only marked
-// functions there keeps retail's 0x1fdd90 call, 591 (1952 B, aligned 321), 631 with the cosine set early. Still
-// BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 11 r226 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
-// MATCH each run; control 442, aligned 355 / masked 180): the turn request's forward copied before the 0xb9dd0 call
-// 445; the marker direction built from its i and j members with k cleared 530 (2012 B); the reference-vector tail
-// through a named pointer 448 (2012 B); the allow-turn arm's unit index in a local 528 (2012 B); the combat arm as
-// `if (function_30bf0(&direction) > 0.f) valid = true;` 442 (same code). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 3 r374 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
-// MATCH each run; control 442, aligned 356 / masked 180). Forms read through a const reference: the 0x2973f0 result
-// named and tested through `bool const &kept` 544 (2000 B, first +0x7: retail's 0xc8 frame and the scaled offset's
-// home at +0x30, the state word at +0x24 for retail's +0x20; aligned 317 / masked 163); that with the animation state
-// or the 0x10f630 result also read through a const reference 544 each (same code); on main, the 0x10f630 result, the
-// current side or the animation state through a const reference 442 each (same code); the actor pointer bound through
-// `s_actor_looking_view *const &` 547 (2000 B, masked 198). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 16 r260 (H2M_FAST with 0x1fdd90, MATCH each run; control 442, aligned 355 / masked 180). Diagnostic
-// base (not counted): an implied `animation_state != 6 &&` ahead of the 0x1fdd90 test keeps retail's 0x1fdd90 call,
-// 591 (1952 B). On that base: the three entry flags as `bool` 606 (1936 B); the looking output flag store repeated in
-// each aiming arm 532 (1996 B, masked 144: retail cross-jumps the identical stores into one tail, its shared aiming
-// test follows the marker arm and the state stays in DI); that store form with the aiming chain nested under `if
-// (animation_state != 6) {...} else {marker arm}` 576 (2064 B). On main: the per-arm stores with `bool` flags 562
-// (2056 B); the aiming chain nested under `animation_state != 6` with the marker arm as its else 531 (2028 B, aligned
-// 390 / masked 219). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 13 r225 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0 and 0x2982f0, MATCH each run; control 442 at
-// 2016/2020 B). 438 of 542 listing rows differ, all fallout of the expanded 0x1fdd90's register pressure from the entry
-// on. Forms: the target-point local renamed (same-size slot name order) 442 (same code); the 0x297600 call ahead of the
-// three flag declarations 445; `forced` declared with the three entry flags 445; the four cosine locals declared first
-// 442 (same code); the turn block reading the unit index at each use 442 (same code, as m3 lane 9 r76 measured). Still
-// BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GB r123 (11 untried clean single-file fast trials + 1 restored `/Ob1` diagnostic on 0x1fdd90's file, all 19
-// matched callees MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=417, mk=293):
-// `if (function_2967b0(...)) { valid = true; ... }` in case 2-4 540 (`2036 B, mk=269`), in override arm 535 (`2008 B,
-// mk=291`), in both 531 (`2028 B, mk=266`), + combat `if (0x30bf0 > 0) valid = true` with `long valid` 531 / with `bool
-// valid` 524 (`2020 B, fr=0xd0, mk=278`); `looking_mode` as `if/else-if` 440 (-2 under bar, `mk=316`); aiming stores
-// reversed (`aiming` before `field_xe66477`) 442 (`mk=295`); turn `request.side = desired_side ? 0 : 1` 442 (same code);
-// member-wise `point2f` init for `aiming`/`forward` 450 (`2032 B`); `output` pointer reused for `has_target_point` 445,
-// and for `output_mode` too 459 (`2008 B`). Restored diagnostic (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + both
-// `if (0x2967b0)` arms + `bool valid` 596 (`1948 B, +0x12, fr=0xc8, mk=150`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GB r126 (15 compiled untried clean single-file fast trials + 1 restored `/Ob1` diagnostic, all 19 matched
-// callees MATCH every clean run, 0 caveats on 0x298370; control 442 at 2016/2020 B, +0x2, fr=0xcc, al=356, mk=183):
-// per-path direct `field_x6f2625` writes with a single `if (!looking_valid)` fallback 551 (`2048 B, +0xc, fr=0xc8,
-// mk=156`, same code as `long` or `bool`), + file-local inline override-active helper 529 (`2028 B, +0xc, fr=0xc8,
-// mk=162`), + existing `function_e70b0` 578 (`2056 B, mk=171`), + `bool valid`/`looking_valid` and `function_e70b0`
-// 559 (`2044 B, fr=0xd0, mk=166`); file-local inline override-active helper alone 560 (`1980 B, +0x7, fr=0xc8, al=323,
-// mk=177`); file-local 4-arg inline wrapper around `function_b8d30` 518 (`2020/2020 B, al=344, mk=177`); flipped
-// `if (!valid)` aiming publish 542 (`2000 B`); right-side turn flag `is_right` with `!is_right` 481 (`2020/2020 B`);
-// case 0 without fall-through 569 (`2048 B, +0x7, fr=0xc8, al=338`); nested `if (--timer <= 0)` on both timers and
-// file-local 3-site inline aiming-query wrapper both tie 442 (identical code); top-level `unit_index` local 547
-// (`2000 B, al=337, mk=176`), + override-active helper 561 (`1980 B`); dropping the tail `output` re-fetch and updating
-// `actor->output_flags` directly 590 (`1956 B, fr=0xc4, mk=201`, confirming retail's tail lookup). Restored diagnostic
-// (`NOT kept: flag`): `/Ob1` on 0x1fdd90's file + `function_e70b0` + `bool` flags + direct looking writes 563 (`1984 B,
-// +0x12, fr=0xc8, al=308, mk=137`, also drops 0x1fdd90 to 40). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 1 r243 (fast screen with the eighteen listed callees, all MATCH each run; control 442 at 2016/2020 B, +0x2,
-// aligned 355, masked 179; body unchanged, eight new forms, none kept): the looking guard's last term as
-// `(actor->alert_state < 3 || !idle)` 441 (-1, under the bar); case 1's two flag stores swapped (`idle` before
-// `valid`) 442 (same code); the looking publish as `if (looking_valid) ... = direction; else ... = actor->forward;`
-// 579 (2080 B, +0xc); the marker arm's `aiming_cosine = -1.f` ahead of the direction copy 573 (1960 B, 0x1fdd90
-// still expanded); the reference vector's length in a named `real` before the `== 0.f` test 442 (same code); the
-// target-point block ahead of the attention flag 466 (2008 B); the override arm's flag as `forced = valid != 0` 551
-// (1992 B, +0x7, aligned 315, masked 161); the target point stored before its 0x8000 flag 457 (2008 B).
-// Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane 11 r240 (H2M_FAST with 0x1fdd90, 0x2973f0, 0x2967b0, 0x2982f0 and 0x2980d0, all MATCH each run; control 442).
-// Retail shares the two unused idle cosines with the direction's slots and first/second with the turn vectors'; this
-// build already shares by lifetime (the unused looking cosine with direction.i, the idle looking cosine with `valid`),
-// so scopes do not move them: the query in a `__forceinline` helper holding the idle cosines 442; the side lookup in a
-// `__forceinline` helper holding first and second 442; both 442; the query in a block of its own with its result in a
-// bool 442; the idle cosines renamed to sort after the kept pair 442 (same code each). Still BLOCKED-BY 0x1fdd90.
-// Body unchanged.
-// M3 lane GD r73 (12 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
-// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
-// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
-// +0x2, fr=0xcc; body unchanged): zeroing `marker.matrix.forward.k` ahead of the copy 436 (`2020 B`, -6 under bar and
-// drops retail's dead k copy); `function_b8d30(...) >= 1` 440 (`2016 B`, -2 under bar, retail uses `test ax, ax; jle`);
-// copying `field_x6f2625` from `field_xe66477`, `0.f < function_30bf0(&direction)` in both arms, nested `if (valid)` in
-// cases 2-4, splitting `if (!function_296d60(...))` inside the `valid && !unrestricted_looking && !forced` block, `if/else`
-// `request.side` store, and placing `case 2:` ahead of `case 0..1` in the `looking_mode` switch all tie 442 (same code);
-// nesting `(!idle || actor->alert_state < 3)` in looking cases 0-1 448 (`2024 B`); `0.f == function_30bf0(...)` on the
-// reference vector 507; `!(fabs(yaw) <= 0.34906584f)` 483; placing `case 2..4` ahead of `case 0..1` in the `aiming_mode`
-// switch 461 (`2036 B`). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GC r75 (16 compiled untried clean single-file fast trials with all 19 matched callees 0x297600, 0x2973f0,
-// 0xb8d30, 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630,
-// 0x2b400, 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH every run, 0 caveats on 0x298370; control 442 at 2016/2020 B,
-// +0x2, fr=0xcc, c=27; body unchanged): four cosines as one `real[4]` array 435 (`2016 B, +0xc, fr=0xc8`, NOT kept: -7
-// under keep bar, grouped array and non-retail layout); file-local inline wrapper around `function_110ab0` at both call
-// sites 518 (`2020/2020 B, c=27`), negated actor-pointer wrapper 442; `switch (animation_state)` on looking block 552
-// (`1992 B, c=27`), on both aiming and looking blocks 538 (`2008 B, c=27`), `if (animation_state != 6)` looking else
-// 552 (`1992 B`); `<= 3` / `> 3` / `<= 2` / `<= 1` short compares 564 (`2056 B, fr=0xc8`); `current_side` declared ahead
-// of raw `first == A || first == B` 488; `override_priority > 0`, nested `if (actor->aiming)` or paired turn-guard ifs,
-// `bool` or `long` local for `function_1fdd90(actor_index)` inside `else`, inverted looking case 0-1 `if/else`, `short`
-// marker count local, and a file-local inline `function_2973f0` wrapper holding the three unused cosines all tie 442
-// (same code, `0x1fdd90` still expanded in all 16 forms). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GD r79 (14 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
-// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
-// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
-// fr=0xcc, ins=531/529, mk=176; body unchanged): turn-side `if (first == 0xf000545) current_side = true; else if (first
-// == 0x10000546) current_side = false; else goto` 431 (`2020/2020 B, ins=529/529, mk=167`, NOT kept: match-only new goto,
-// held as a patch; with `bool valid` 538 at `2004 B, fr=0xd0`); shared `s_unit_request::type2d` (with or without `default:
-// break;` in `looking_mode`), separate looking `direction` local, scoped aiming/looking blocks, `s_actor_looking_view &`
-// reference, and a file-local inline animation-state lookup helper all tie 442 (identical code); `&actor->field_x6f2625`
-// pointer local 465 (`2008 B`); `&actor->field_xe66477` pointer local 519 (`1988 B`); `bool looking_valid` alone 527
-// (`2012 B, fr=0xcc`); `bool valid` alone 543 (`2000 B, fr=0xd0`); both `bool valid` and `bool looking_valid` 547
-// (`1996 B, fr=0xd0`); `&actor->forward` pointer local 548 (`1992 B, +0xc`). `0x1fdd90` stayed expanded in all 14 forms.
-// Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
-// M3 lane GD r84 (15 untried compiled single-file fast trials with all 19 matched callees 0x297600, 0x2973f0, 0xb8d30,
-// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
-// 0x11cc90, 0xb9dd0, 0xe6900 and 0x10e9f0 MATCH and 0 caveats on 0x298370 every run; control 442 at 2016/2020 B, +0x2,
-// fr=0xcc, c=27; body unchanged): separate `other_side` turn bool, split cosine declarations with `forced` first,
-// outer-scope `marker`, De Morgan override and looking case 0-1 guards, flipped nested `if (!allow_turn)`, turn-block
-// `forward` declared before `aiming`, and chained entry forward copies all tie 442 (identical code); `output->
-// attention_selected` 444 (`2016 B`); `output_flags` local 447 (`2016 B`); `request.side = (short)(yaw <= 0.f)` 460
-// (`2016 B`); `byte looking_valid` 527 (`2012 B, fr=0xcc`); `movement = { 0 }` 535 (`2032 B`); `byte valid` 543
-// (`2000 B, fr=0xd0`); and both `byte valid`/`looking_valid` 547 (`1996 B, fr=0xd0`). `0x1fdd90` stayed expanded in all
-// 15 forms. Still BLOCKED-BY 0x1fdd90. Body unchanged at 442.
-// M3 lane 13 r234 (fast screens with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560,
-// MATCH each run; control 442 at 2016/2020 B, +0x2). Reading: retail's aiming arms all end in jumps straight into the
-// valid-true path (0x2984b2) or the valid-false path (0x298555), so the shared `test bl, bl` is reached only from the
-// marker arm, which falls into it; ours lets the case 2-4 state-7 arm fall into the shared test, and the join is laid
-// out after the last arm. A noinline declaration of 0x1fdd90 in this file only (diagnostic, reverted) leaves it
-// expanded (442, same code); in its own file (diagnostic, reverted) 591 at 1952 B, as before. Forms: case 1's two
-// stores as `valid = idle = true;` 442; case 2-4's cosine stored ahead of allow_turn 442; the unrestricted block's
-// flag cleared ahead of the reference copy 443; the looking case 0-1 result as `if (function_2980d0(...))
-// looking_valid = idle = true;` 560 (2052 B); case 0's two stores as `valid = forced = true;` 442. Still BLOCKED-BY
-// 0x1fdd90. Body unchanged.
-// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
-// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
-// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
-// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
-// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
-// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
-// M3 lane 5 r326 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60 and 0x297560, MATCH
-// each run; control 442). The turn side as `if (first == A || first == B) { bool current_side = first != B; ...` 487
-// (2016 B: the second constant is compared again inside, not threaded into retail's two side stores); the side
-// assigned inside the test (`(current_side = first == A) || first == B`) 442 (same code); the looking guard's last
-// term as `!(idle && alert_state >= 3)` 442 (same code); the animation record bound through a const reference before
-// the state read 442 (same code); the marker arm's cosine set between the k clear and the normalize 572 (1960 B).
-// Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// F620: copy_vector for both initial directions 549, marker and combat inputs 531, aiming result 529,
-// looking result 527, reference updates 518, the three outputs 470, all copies 596. Marker projection
-// via vector3f_assign 530. Select the looking record before a shared decode 554, by priority before
-// idle 534, or with a direct state-6 copy 541. Select by override in the looking, aiming or both calls
-// 552/561/536. The 0xc8 frames take the actor on the stack. Compare the requested pose by name 494,
-// keep both pose tests through the yaw 499, use the request's short side 481. 0x1fdd90 still expands.
-// andrewnakas lanes FN/FO/FP/FT (reduced image, no flag change; inliner trace via c2): 0x1fdd90 expands here because the
-// site is one halving too hot (cost 46, freq 0.25, final (46/0.25 + 6*46)/7 = 65 < 71; calls at freq <= 0.208). Retail's
-// test chain before the call equals ours; a flag local alone does not cool it (the join sums both flows). Re-testing
-// after the marker arm (`if (animation_state == 6 && function_b8d30(..) > 0) {..} else if (animation_state != 6) {..}`)
-// gives freq 0.1875, final 74: 0x1fdd90 becomes a call, frame 0xc8 as retail, no extra branch in the binary (the
-// marker-fail path jumps to the invalid block as in retail); alone 591. Best body on it 475 (`long valid`, per-arm looking
-// stores; bool 479; 3-arm aiming end 528). Blocker: one colouring pick: actor_index (prio 28) takes EDI because ESI scores
-// 5600 (animation_state and the &forward/&field_xe66477/&field_x6f2625 temps have only ESI left) against EDI -2 (copy
-// preference for 0x2980d0's edi argument). Moving that pick to ESI by hand gives retail's allocation (lea recomputed at each use,
-// state in DI) at 507; then the override-looking 0x2967b0 call is still not cross-jumped (post-allocation merge) and the
-// aiming end stays 2-step. Read-at-use spellings are copy-propagated (same code). /Ob1 on src/unknown_1fdbf0.cpp also
-// restores the call (591, nothing lost) but is match-only.
-// M3 lane 11 r245 (fast screen with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x297560 and
-// 0xe70b0, all MATCH each run; control 442 at 2016 B, aligned 260, register-and-stack-masked 107). 0x1fdd90's own body
-// with both fields read through the actor getter at each use (no actor local): that function 13 at 47 B and still
-// expanded here, 444; restored. On this configuration (0x1fdd90 expanded), each with the state held as 0xe70b0's
-// returned record and the aiming override and case 2-4 arms as constant stores under their call tests (`if (call) {
-// valid = true; forced = true; }`): the looking flag as a bool set by constant stores under its call tests with an
-// if/else join (`if (looking_valid) x6f2625 = direction; else x6f2625 = forward;`) and a three-arm aiming end (`if
-// (valid && (unrestricted || forced || cone)) publish; else if (valid && allow_turn) { turn; publish; } else
-// reference;`) 570 (2064 B), with a nested end (`if (valid) { if (..) publish; else if (allow_turn) {..} else
-// reference; } else reference;`) 548 (2044 B), with the body's two-step end 556; the looking output stored per path 583
-// to 669 (no default arm 588 to 603); per-path stores with a flag and one trailing fallback 561 to 577; a `long valid`
-// in place of the bool 1 to 12 worse on each. Thirty-two forms, none under 548.
-// Diagnostic base, not kept (the looking guard given an implied `state != 6 &&` so that 0x1fdd90 stays a call; /Ob1 on
-// that function's file gives the same bytes as the implied test, checked on one form: 527 at 2016 B both ways). The
-// state as 0xe70b0's returned record + `bool valid` + the aiming override and case 2-4 arms as constant stores under
-// their call tests (`if (call) { valid = true; forced = true; }`) + the three-arm aiming end is the first form with
-// retail's entry: actor index ESI, state DI with a word home, valid BL, the reference pointer EDI across the planar
-// normalize. Which register the actor index takes follows its rank against that pointer's 20: 15 with a looking flag
-// set by constants in at least two arms and an if/else join (all three arms 473 at 2040 B; the override and mode-0/1
-// arms only 459 at 2024 B, aligned 189, masked 48; that with a `bool` flag 458 at 2012 B; + the turn side as a switch
-// with a flag 455 at 2016 B), 23 with the looking output stored per path (527 at 2016 B; no default arm 426 at 2012 B,
-// + the side switch 415, positional only: the index is in EDI), 31 with per-path stores plus a flag and a trailing
-// fallback (532). A flag assigned from the call results with the if/else join makes the compiler copy the join's true
-// store into each arm, loading three values and forming the output address in a callee-saved register as retail does
-// (it also forwards the state-6 arm's `direction = xe66477` into a direct copy), but with the three-arm end the index
-// is then in EDI (550 to 555); with the nested end and the mode-0/1 arm's flag set by a constant the index is in ESI
-// and all three copies go through EDI as retail's do, at a 0xcc frame with valid on the stack (555 at 2084 B; the other
-// nested-end forms keep EDI, 574 to 582). No form has retail's registers, the three-arm end and the three copies at
-// once. A forced-ranking search on the per-path form found nothing under its 532; the actor index moved to ESI by hand
-// gives 483. The same code as their plain forms: the looking calls through a file-local inline wrapper, the per-path
-// stores through by-value copy helpers, the type pointers in locals. The existing copy_vector for the per-path looking
-// stores 573 (for the state-6 copies too 429 at 2020 B, positional only). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// AC769: The actor index is in ESI, but the expanded combat test keeps the displacement in EDI.
-// Admit ordinary selection or a successful marker query 577, use marker success as initial validity
-// 572, split acquisition from publication 584. All three restore the call and 0xc8 frame but move
-// the index to EDI. Dispatch by query and state 540, choose combat before dispatch 524, test combat
-// first on non-marker states 449, defer the marker vector 534, decode both state flags at entry 535.
-// With a direct state check at marker admission 591, byte validity 599, success-only decoder stores
-// 596, separate turn success 578. Then a looking branch with long or byte validity 555 each, per-path
-// stores 556 (state in DI but saved as a dword, 29 calls), follow-aim flag 603, three sources 566.
-// Three sources or a follow-aim flag on the original aiming code 533/570.
-// M3 lane 2 r235 (442 unchanged). Every form below was measured with /Ob1 on 0x1fdd90's file, the diagnostic base that
-// keeps 0x1fdd90 a call as retail has it; no form matched, so the flag line and the body stay as they were and the
-// best form is held as a patch. The base alone on this body 591 at 1952 B. The earlier best rebuilt (the state as
-// 0xe70b0's returned record, `bool valid`, constant stores under the aiming call tests, the three-arm aiming end,
-// the looking flag a constant under the override and 0x2980d0 call tests and case 2's call result, an if/else join)
-// 454 at 2012 B. Added to that, in turn:
-// - the marker query through a file-local inline four-argument wrapper around 0xb8d30 (the fifth argument, false,
-//   inside it) 417 at 2016 B: an expanded wrapper leaves one more scratch temporary, which turns the scratch
-//   register rotation after it to retail's;
-// - both 0x110ab0 tests through a file-local inline one-argument wrapper 417, 49 more instructions equal;
-// - the turn side as a switch that sets the side and a "side known" flag 413 at 2020 B (as an if/else-if chain 413,
-//   three fewer instructions equal); the attention bit through a small setter, the same code.
-// Looking flag forms on that: all three call arms assigned from the call result 582 (index in EDI); the two decoder
-// arms assigned from the call result and the 0x2980d0 arm a constant under its test 418 at 2024 B, with retail's
-// three copies through EDI (491 of retail's 532 instructions equal); the other mixes of the two spellings 413, 413
-// and 459, or 582 twice with the index in EDI; a `long` flag 574; the join as a negated test 594; the nested or
-// turn-first aiming end 578; the two-arm end 594; per-path stores 499 at 2064 B; constants in every arm 444 at
-// 2048 B. Without the wrappers and the switch: the state through the object pointer with per-path stores 517 (main's
-// two-arm end) and 556 at 2056 B (three-arm end), with the call-result flag 555; the record with per-path stores 527,
-// with the call-result flag 555 (three-arm end), 582 (nested end), 598 (two-arm end).
-// Frame: retail's frame needs the state record four bytes long (a second short after the value) and the two idle
-// cosines as one eight-byte object (an array of two, passed by element): either alone 418/414, both together 411 at
-// 2024 B, first difference +0xbb, every stack offset equal. That is the held form.
-// What is left is all in the looking half (the aiming half and everything after the join are equal):
-// 1. the copied values take ECX/EAX/EDX for i/j/k where retail has EAX/ECX/EDX;
-// 2. the state-6 arm keeps its own copy; retail's `je` enters the mode-0/1 else arm's copy just after that arm's
-//    `lea` of the aiming vector (EAX still holds that address from the aiming publish);
-// 3. retail's two decoder calls share everything from the second argument's `lea` on, each arm keeping only the
-//    first push and its type `lea`; ours forms the type address after the last constant push and shares only
-//    `push esi; call`. The back end joins the two arms before it reorders instructions, so in retail the type
-//    operand was already generated right after the first argument (the aiming half's calls have it in the natural
-//    place in both builds). Not found: the type pointers in block locals, one local assigned in each arm, or the
-//    calls through inline wrappers give the same code as the direct calls (411); both pointers defined ahead of the
-//    looking half become registers (447 at 2032 B);
-// 4. retail's 0x2980d0 arm has its own copy with the idle store between the second and third stores; ours sets idle
-//    and jumps into the override arm's copy.
-// With the flag line unchanged the held form scores 547 at 2040 B (0xd0 frame), so it helps only once 0x1fdd90 stays
-// a call. Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// F644: Route the override through looking mode 2 with a mode and record pair 534 or selection at the
-// call 520, with per-case copies 576/565. Three marker outcomes or a separate sample count restore
-// the combat call at 578/591, with byte validity on successful decodes 576/596. Carry the marker choice
-// into looking 568, with function_e70b0 and separate turn acceptance 516. The count with that getter,
-// turn path and mode choices gives 461/470, with per-case copies 460/467. ESI and DI agree but the
-// slot spills at +0x2c instead of +0x30. Separate idle success after or inside the copy test 467/555,
-// track forward fallback 552. With the count, getter and turn path 483/553/487. The 483 puts DI at
-// +0x20 but splits the two looking decodes. The original 0xcc frame and expanded combat test remain.
-// M3 lane 1 r252 (442). Retail stores the turn side as a constant in each of two arms (a jump to the true store, the
-// false store after the second compare); ours forms it with a set-on-equal. Case 1's stores as idle then valid 442;
-// the side test as `first == A || first == B` with `current_side = first != B` inside 487; the desired side as
-// `!(yaw <= 0.f)` 487; the animation record through a named pointer 442; case 2-4's cosine stored before the allow
-// flag 442 (same code each where 442). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
-// M3 lane 5 r344 (reduced-image screens with 0x1fdd90, 0x2973f0, 0x297600, 0x2967b0, 0x2980d0, 0x2982f0, 0x296d60,
-// 0x297560, 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run; control 442 at 2016/2020 B, 308 of
-// retail's 532 rows equal once aligned with stack offsets masked, 425 with registers masked too; body unchanged).
-// Three causes the rounds above do not list, each ruled out. (1) Symbol count (diagnostic): 4, 16, 28, 32 or 40
-// unused initialised locals at the top 442 each (same code), and 16 or 32 of them on the out-of-line form (r131's
-// implied `animation_state != 6 &&` ahead of the 0x1fdd90 call, 591 at 1952 B) 591 each, so no numbering threshold
-// moves this body. (2) Callee write summaries (diagnostic: the result written through a pointer to the callee's own
-// local): in 0x1fdd90 on the out-of-line form 591 (same code); in 0x1f8660 on main 442 and on the out-of-line form
-// 591 (same code each), both callees still MATCH; so no reload in this body waits on either callee's summary.
-// (3) The scratch register turn in the turn block: the unit index pushed for 0x110ab0 goes through EDX on main,
-// through ECX on the out-of-line form and through EAX in retail, and the request's forward copy runs one register
-// out the same way; the out-of-line form (315 rows equal, 439 with registers masked) is one scratch pick from
-// retail's turn there, which fits lane 2's reading that one more temporary ahead of it is missing. In 0x1fc7e0 the
-// 0x1fe0e0 call from the same callee file is likewise one site level from retail's (this round's note there).
-// Still BLOCKED-BY 0x1fdd90 (expanded here, called in retail: inliner calibration, r131).
-// M3 lane 5 r345 (reduced-image screens with 20 peers and callees, MATCH each run; control 442). A trial of /Ob1 on
-// 0x1fdd90's file: its eleven functions, 0x1ff360, 0x1c8df0, 0x200110, 0x1e4220 and 0x113da0 stay MATCH, 0x1fe620 (373)
-// and 0x104150 (734) are unchanged, 0x1fdd90 is then called as in retail, and this function alone goes to 591 (1952 B,
-// +0x12). No form below matches, so the flag is not kept; the scores are a lead. With the flag:
-// - lane 2 r235's form rebuilt 411 (2024 B, +0xbb, 491 of 532 rows equal); on it a separate vector local for the looking
-//   half 405 at retail's 2020 B (483 rows equal), the same with that local in its own block, or with the idle flag stored
-//   ahead of the looking flag; the aiming vector's block closed before the idle call 411 (same code).
-// - the looking flag taken from all three call results 582 (1960 B: the actor index moves to EDI), with the separate
-//   vector 582; the flag as a constant in every looking arm 437 (2048 B).
-// - the looking vector stored on each path, no flag, 492 (2064 B, +0x4e): the state 6 and else copies then merge as in
-//   retail, but the two decoder calls stay apart; with the separate vector 492; the state 6 and/or else arm through the
-//   vector 492 in five spellings (same code).
-// - an identity inline around the looking calls' index, type, vector, flag or point argument, seven sets: 411 each on the
-//   first form, 492 each on the per-path form (same code).
-// - the two decoder types named as pointers in the looking block 469 (2032 B), at the top or beside the flags 578.
-// Left on the 405 form, all in the looking half: the copied i, j, k take EDX/ECX/EAX (retail EAX/ECX/EDX, the target in
-// EDI); retail's state 6 arm enters the else arm's copy after its address; retail shares the override and mode 2 calls from
-// the flag's address on, each arm keeping the point's push and its own type address, where ours shares only the last push
-// and the call; retail stores the idle flag between the second and third stores of the 0x2980d0 arm's own copy. Body
-// unchanged; BLOCKED-BY 0x1fdd90 on main's flags.
-// F651: The three direction records as typed fields or paired with their modes 442 each.
-// Scores below pair the original aiming path with function_e70b0, conditional marker count,
-// success-only aiming decodes and separate turn acceptance. Publish inherited and idle looks
-// before a pending decode 581/474, priority decode first 578/465. Accept inherited aim by
-// default with direct call results 527/581 or reject an idle miss explicitly 461/454.
-// Keep both idle results through reset 554/567, taking the idle result as validity 459/550.
-// Clear validity on decoder failures 586/473, let an idle miss fall through to default
-// 602/488, reuse aiming validity with inherited success 574/454. Both 454 forms have 2020
-// bytes, frame 0xc8 and the combat call at +0x19a. The offset spills at +0x2c instead of
-// +0x30, state 6 keeps a separate copy and the two looking calls share only the last push.
-// AC793: The combat test still expands. Its sole caller supplies the full actor index.
-// Separate angle and marker queries, combined active marker or marker prepass 540 each,
-// pending mode decode 663. Validate the acquired marker separately 629, restoring the
-// combat call but merging normalizations. Looking trials below pair the original aim with
-// function_e70b0, marker admission, success-only aiming decodes and separate turn acceptance.
-// Conditional record copies 587/519, forward default on a record miss 654/478 or idle miss
-// 667/462. Complete the working direction in every arm 539/496. Use one aim decision for
-// state 6 and skipped idle, with inherited aim first 545/601 or as the fallback choice
-// 532/605. Merge the inherited vector before testing success 557/599. The 462 has the call,
-// 0xc8 frame and displacement at +0x30 but AX for the state. The 496 has ESI and DI but
-// spills at +0x2c. Both keep separate looking calls where retail shares one.
-// M3 lane 14 r270 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x297560,
-// 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run unless noted; control 442 at 2016/2020 B, +0x2): the
-// marker record declared with the direction 442; the override's admission test named once for both choices 463 (1996 B);
-// the reference vector reset on `!(length > 0.f)` 513 (2012 B); the two pose names as one array 442; the three published
-// vectors stored through the re-got output record 461; the turn's yaw test ahead of its side test re-measured 449. The
-// two idle cosines as one lo/hi pair together with the looking modes as if / else-if 438 (each alone 440; under the
-// bar), with the pose array 439, with the marker declared early 438, with the output record 460 (2012 B). In 0x1fdd90:
-// an early return of its state test 442 (0x1fdd90 10 at 51 B), a switch on its state 516 (2020 B, 0x1fdd90 17 at 52
-// B). On the 438 form: the opening forward copies chained, the combat flag set under its length test, the output mode by
-// if / else or the looking mode in a named short 438 each; the turn permission assigned as the rejection's result 440;
-// the target point through the re-got output record 441; the turn side set inside `first == A || first == B` 483; the
-// looking modes as a range test 528 (2012 B); the aiming modes as if / else-if 529 (2026 B); the looking output by if /
-// else 576 (2076 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	s_actor_looking_object *unit = actor_looking_object_get(actor->unit_index);
-	short animation_state = ((s_actor_looking_animation *)((byte *)unit + unit->animation_offset))->state;
+	long unit_index;
 	bool idle = false;
-	bool allow_turn = false;
+	bool turning_in_place = false;
 	bool has_target_point = false;
-	point3f arg_0e6828;
+	s_unit_action_state action(function_e70b0(actor->unit_index).value);
+	point3f target_point;
+
 	function_297600(actor_index);
 	actor->field_xe66477 = actor->forward;
 	actor->field_x6f2625 = actor->forward;
-	real looking_cosine, aiming_cosine, idle_aiming_cosine, idle_looking_cosine;
-	bool forced = false;
-	if (function_2973f0(actor_index, &looking_cosine, &aiming_cosine, &idle_aiming_cosine, &idle_looking_cosine))
+
+	real looking_cosine, aiming_cosine;
+	real idle_cosines[2];
+	bool unrestricted = false;
+	if (function_2973f0(actor_index, &looking_cosine, &aiming_cosine, &idle_cosines[0], &idle_cosines[1]))
 	{
 		vector3f direction;
-		long valid = false;
-		if (animation_state == 6)
+		bool found = false;
+
+		if (action.value == 6)
 		{
 			s_object_marker marker;
-			if (function_b8d30(actor->unit_index, 0x4000095, &marker, 1, false) > 0)
+			unit_index = actor->unit_index;
+			if (function_b8d30(unit_index, 0x4000095, &marker, 1, false) > 0)
 			{
 				direction = marker.matrix.forward;
 				direction.k = 0.f;
-				valid = function_30bf0(&direction) > 0.f;
+				found = function_30bf0(&direction) > 0.f;
 				aiming_cosine = -1.f;
 			}
 		}
 		else if (function_1fdd90(actor_index) && !actor->unknown48a)
 		{
 			direction = actor->combat_direction;
-			valid = function_30bf0(&direction) > 0.f;
+			found = function_30bf0(&direction) > 0.f;
 		}
 		else if (actor->field_xe428b1 < 4 && actor->override_timer > 0 &&
 			(actor->aiming_mode < 4 || actor->override_priority >= 1))
 		{
-			valid = function_2967b0(actor_index, (s_type_952051 *)&actor->override_direction_type,
-				true, &direction, NULL, NULL);
-			if (valid)
-				forced = true;
+			if (function_2967b0(actor_index, (s_type_952051 *)&actor->override_direction_type,
+				true, &direction, NULL, NULL))
+			{
+				found = true;
+				unrestricted = true;
+			}
 		}
 		else
 		{
@@ -3447,44 +2684,46 @@ void function_298370(long actor_index)
 					movement.type = 0;
 					if (function_2967b0(actor_index, &movement, true, &direction, NULL, NULL))
 					{
-						valid = true;
-						forced = true;
+						found = true;
+						unrestricted = true;
 					}
 				}
 				/* fall through */
 			case 1:
 				if (function_2982f0(actor_index) && function_2980d0(actor_index, false, true, &direction))
 				{
-					valid = true;
+					found = true;
 					idle = true;
 				}
 				break;
 			case 2:
 			case 3:
 			case 4:
-				valid = function_2967b0(actor_index, (s_type_952051 *)&actor->aiming_direction_type,
-					true, &direction, NULL, NULL);
-				if (valid && animation_state == 7)
+				if (function_2967b0(actor_index, (s_type_952051 *)&actor->aiming_direction_type,
+					true, &direction, NULL, NULL))
 				{
-					allow_turn = true;
-					aiming_cosine = 0.707106769f;
+					found = true;
+					if (action.value == 7)
+					{
+						turning_in_place = true;
+						aiming_cosine = 0.707106769f;
+					}
 				}
 				break;
 			}
 		}
-		if (valid && !actor->unrestricted_looking && !forced &&
-			!function_296d60(aiming_cosine, &actor->forward, &direction, actor->unknown229))
+
+		if (found && (actor->unrestricted_looking || unrestricted ||
+			function_296d60(aiming_cosine, &actor->forward, &direction, actor->unknown229)))
 		{
-			if (allow_turn)
-			{
-				if (!function_110ab0(actor->unit_index))
-					function_e68c0(actor->unit_index, 0x27);
-			}
-			else
-				valid = false;
+			actor->field_xe66477 = direction;
+			actor->aiming = true;
 		}
-		if (valid)
+		else if (found && turning_in_place)
 		{
+			unit_index = actor->unit_index;
+			if (!function_110ab0(unit_index))
+				function_e68c0(actor->unit_index, 0x27);
 			actor->field_xe66477 = direction;
 			actor->aiming = true;
 		}
@@ -3494,42 +2733,57 @@ void function_298370(long actor_index)
 			actor->aiming = false;
 		}
 
-		long looking_valid = false;
-		if (animation_state == 6)
+		vector3f looking;
+		bool looked = false;
+		if (action.value == 6)
 		{
-			direction = actor->field_xe66477;
-			looking_valid = true;
+			looking = actor->field_xe66477;
+			looked = true;
 		}
 		else if (actor->override_timer > 0 && (actor->aiming_mode < 4 || actor->override_priority >= 1))
-			looking_valid = function_2967b0(actor_index, (s_type_952051 *)&actor->override_direction_type,
-				false, &direction, &has_target_point, &arg_0e6828);
+		{
+			if (function_2967b0(actor_index, (s_type_952051 *)&actor->override_direction_type,
+				false, &direction, &has_target_point, &target_point))
+			{
+				looking = direction;
+				looked = true;
+			}
+		}
 		else
 		{
 			switch (actor->looking_mode)
 			{
 			case 0:
 			case 1:
-				if (actor->aiming_mode < 4 && actor->unknown328 < 4 &&
-					(actor->field_xe428b1 < 4 || !actor->movement_aiming) &&
-					function_2982f0(actor_index) && (!idle || actor->alert_state < 3))
+				if (actor->aiming_mode >= 4 || actor->unknown328 >= 4 ||
+					(actor->field_xe428b1 >= 4 && actor->movement_aiming) ||
+					!function_2982f0(actor_index) || (idle && actor->alert_state >= 3))
 				{
-					looking_valid = function_2980d0(actor_index, true, false, &direction);
-					if (looking_valid)
-						idle = true;
+					looking = actor->field_xe66477;
+					looked = true;
 				}
-				else
+				else if (function_2980d0(actor_index, true, false, &direction))
 				{
-					direction = actor->field_xe66477;
-					looking_valid = true;
+					looking = direction;
+					looked = true;
+					idle = true;
 				}
 				break;
 			case 2:
-				looking_valid = function_2967b0(actor_index, (s_type_952051 *)&actor->looking_direction_type,
-					false, &direction, &has_target_point, &arg_0e6828);
+				if (function_2967b0(actor_index, (s_type_952051 *)&actor->looking_direction_type,
+					false, &direction, &has_target_point, &target_point))
+				{
+					looking = direction;
+					looked = true;
+				}
 				break;
 			}
 		}
-		actor->field_x6f2625 = looking_valid ? direction : actor->forward;
+		if (looked)
+			actor->field_x6f2625 = looking;
+		else
+			actor->field_x6f2625 = actor->forward;
+
 		if (!idle)
 			function_297560(actor_index);
 		if (actor->unrestricted_looking)
@@ -3538,6 +2792,7 @@ void function_298370(long actor_index)
 			actor->unrestricted_looking = false;
 		}
 	}
+
 	if (!actor->unknown229)
 	{
 		actor->reference_vector.k = 0.f;
@@ -3546,15 +2801,28 @@ void function_298370(long actor_index)
 	}
 	if (actor->override_timer > 0 && --actor->override_timer <= 0)
 		actor->override_priority = 0;
-	if (actor->aiming && !function_110ab0(actor->unit_index) && !function_1f8660(actor_index) && animation_state == 5)
+
+	if (actor->aiming)
 	{
-		long unit_index = actor->unit_index;
-		long first, second;
-		if (function_10f630(unit_index, &first, &second))
+		unit_index = actor->unit_index;
+		if (!function_110ab0(unit_index) && !function_1f8660(actor_index) && action.value == 5)
 		{
-			bool current_side = first == 0xf000545;
-			if (current_side || first == 0x10000546)
+			long first, second;
+			unit_index = actor->unit_index;
+			if (function_10f630(unit_index, &first, &second))
 			{
+				bool current_side;
+				switch (first)
+				{
+				case 0xf000545:
+					current_side = true;
+					break;
+				case 0x10000546:
+					current_side = false;
+					break;
+				default:
+					goto turn_done;
+				}
 				point2f aiming = *(point2f const *)&actor->field_xe66477;
 				point2f forward = *(point2f const *)&actor->forward;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)
@@ -3574,8 +2842,10 @@ void function_298370(long actor_index)
 			}
 		}
 	}
+turn_done:
 	if (actor->animation_timer > 0 && --actor->animation_timer <= 0)
 		function_10e9f0(actor->unit_index, NONE, 1.f, 2.5f);
+
 	actor->output_reference = actor->reference_vector;
 	actor->output_aiming = actor->field_xe66477;
 	actor->output_looking = actor->field_x6f2625;
@@ -3587,7 +2857,7 @@ void function_298370(long actor_index)
 	if (has_target_point)
 	{
 		actor->output_flags |= 0x8000;
-		actor->output_point = arg_0e6828;
+		actor->output_point = target_point;
 	}
 	actor->output_mode = actor->alert_state < 2;
 }

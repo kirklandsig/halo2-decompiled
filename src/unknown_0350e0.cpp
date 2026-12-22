@@ -6057,7 +6057,7 @@ byte *__stdcall function_3dc90(long object_index);
 bool function_32ac0();
 void __stdcall function_31f50(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial);
 struct s_light_definition_ab;
-void function_30ca0(bool flag, long mode);
+void function_30ca0(long bit, bool value);
 void function_c1930(s_light_definition_ab const *definition, s_light_shape_ab *shape);
 void function_c1a80(s_light_frame_ab const *frame, s_light_shape_ab *shape, s_light_definition_ab const *definition);
 struct s_visibility_object_lists;
@@ -6069,401 +6069,184 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-// score 209 (was 237): 1886 of 1896 bytes. 0x1320f0 declares its count after its projections, as retail's call loads
-// position, count and projections in turn (see r269 below); the arms' cross products and the exits are what is left.
-// Earlier 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
-// First +0x5d is a branch displacement. The two extent slots are reversed at 0x32454,
-// the dot still sums k,j,i, and the box loads differ. The 0x4a1e0 argument registers
-// agree, with EDX set early. All six exits are present, but four still return zero
-// directly instead of reading the result byte.
-// MiniMax I (11-20): no new form, no lower score (429): this round only re-measured the body; the constant 1 that retail holds in ebx through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
-// MiniMax B (11-19): no new form tried this round, no lower score (437): the constant 1 that retail holds in ebx
-// through the inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being
-// inlined with its mode table folded, and that is blocked by 0x44370 (src/unknown_01cf50.cpp); what still differs is
-// retail's smaller frame, its five epilogue copies and its ja/jbe diamond for |x| > |y|.
-// MiniMax I (11-15): no new form, no lower score (445): the constant 1 that retail holds in ebx through the
-//   inlined pass and the result byte that shares that pass's enabled slot both come from 0x44370 being inlined
-//   with its mode table folded, and that is blocked by 0x44370. What still differs: retail pushes esi/edi only
-//   after the early exits and its frame is four bytes smaller; retail stores the byte returned on the failure
-//   exits at entry and reads it back from memory, so it has five epilogue copies where this build folds the exits
-//   together; retail's |x| > |y| keeps both absolute values and re-evaluates the winner in each arm (a ja/jbe
-//   diamond) where this build selects with a move; 0x4a1e0 takes its three arguments in eax/ecx/edx in retail.
-// MiniMax G (11-20): no new form, no lower score (429): the frame is still 0xb34 against retail's 0xb40; retail's zeroed byte sits just below the alpha float and its callee flag is a separate byte above it, where this build has one byte that is both, and declaring the flag before the float only puts the two initialisations in retail's order for the same 429; retail's inlined pass is 0x44370 in another file: BLOCKED-BY 0x44370.
-// Earlier 416 (was 445): frame 0xb34 versus 0xb40, and the false result and second query still use different homes.
-// MiniMax A (11-20): score 416 (was 437): the special flag is initialised to false before the 0x3d7f0 call, which
-// stores the zero retail stores; retail's zero byte sits at +3 and its special flag at +0xb, ours at +7.
-// Earlier 445 (was 448): r136 lane 7: only through the shared draw_light_source_pass change (pass 11's stipple cull and
-// late enable); the notes below were written at 491.
-// Earlier 491 (was 492, 623, 506; 491 since 0x31170 sets g_4ba014 bits through bit_vector_set): retail returns a separate false byte, not the special flag (`mov al, [esp+0xb]` on every
-// non-success exit; the flag 3d7f0 writes is the byte at [esp+0x13]), so a special object returns false; the draft
-// returned the flag. 31f50's 5th output feeds the depth, its 4th the *2 field (the draft had them swapped), the
-// two cross products are separate branches (cmov before), the frame points come from g_47fd18+0xc, and the final
-// pass is draw_light_source_pass. A block-by-block walk of the rest against retail (2026-10-31) found no further
-// behaviour difference: constants (0.0002, 0.09, 0.9, 0.5, 2.0), field offsets, call argument orders, both
-// cross-product arms, the box fields and the g_509413/g_509414 stores all agree. The two pass bits are tested as
-// `!(bool)((~(flags >> n)) & 1)` (retail `shr; not; test`), as in 0x3d380. Still differs: (1) retail pushes
-// esi/edi only after the early exits, ours at entry, and its frame is 4 bytes smaller; the byte returned on the
-// failure exits is stored at entry and read back from memory in retail (the inlined pass's `enabled` shares its
-// slot), ours folds it to `xor al, al` and merges the exits, which is why retail has five epilogue copies;
-// (2) 0x4a1e0 takes source/camera/resource in eax/ecx/edx in retail (callee unmatched, same as 0x31170);
-// (3) retail holds the constant 1 in ebx for the whole inlined pass (`test bl, dl`, `and al, bl`, `mov [..], ebx`),
-// ours uses immediates; (4) retail's |x| > |y| keeps both absolute values and re-evaluates the winner in each arm
-// (ja/jbe diamond), ours selects with a move (ternary and if/else compile the same, 523 with the origin change).
-// Tried: the result as a volatile local byte (482; not kept, as it doesn't make the function match), if/else
-// statements for the larger magnitude (531, ternary 524 before the frame-point change), `!(bit) || !(bit)` and
-// `== 0` spellings of the gate (same shr/test form), loading the origin once (`*(point3f *)g_47fd18 =
-// *(point3f *)(g_47fd18 + 0xc) = *origin;` gives retail's exact store sequence, 527; through a local copy 608
-// with the cross arms laid out the other way round; later xmm numbers move, so the score rises), every order of
-// the three dot-product terms (the compiler picks k, j, i anyway).
-// Also tried 2026-11-01: a single exit (`result = true` on success, the g_509413/g_509414 stores once after the
-// `!special` block, `else if` for the special arm, one `return result`; 552 in a fast check, 1758 bytes: the exits
-// merge and result stays in al); absolute_32350 as a function-like macro (497: gives retail's two abs diamonds and
-// the re-evaluated arms, but the registers differ and the listing shifts), the same with `largest` as one
-// conditional expression (497); `bool result = false;` declared first (492); `fabs(dot3f(&forward, axis))` (492).
-// The constant 1 that retail keeps in ebx through pass 11 and the result byte sharing that pass's `enabled` slot
-// both come from 0x44370 inlined there with its mode table folded (retail's table at 0x43fa1c is in .rdata;
-// ours, g_render_modes_storage, is a non-const global; making it const changes nothing here and 0x44370 still stays out of
-// line, 842 for 0x423c0 with every pass calling it), BLOCKED-BY 0x44370.
-// P599: The shape initializer clears 0x7c bytes. The local still reserves 0x74.
-// 0x7c shape extent 445.
-// eligibility query scope 445.
-// object-flag query scope 445.
-// depth calculation scope 445.
-// eligibility and object-flag scopes 445.
-// eligibility and depth scopes 445.
-// object-flag and depth scopes 445.
-// single return with completion stores 514.
-// shared box center displacement 437.
-// NOT kept: the 0x7c shape reaches frame 0xb3c and ties 445. The scopes tie and one return regresses.
-// Kept: one displacement used for all three box center products, 437 in the ordinary check.
-// P603. Complete typed shape 437, typed projections 437, both typed records 437,
-// both records with extents first 436, one extent-vector initializer 503, staged box cross 437,
-// staged light and box crosses 528, or renamed query and result locals 437.
-// NOT kept: the full shape gives frame 0xb3c, still four bytes short, and the best variant
-// gains one. The original 0x74-byte buffer remains, against the initializer's 0x7c-byte clear.
-// MiniMax A (11-20): no new form, no lower score (437); the frame is still 0xb34 against retail's 0xb40 because the shape initializer clears 0x7c bytes against the 0x74-byte buffer the source reserves, and the box center's one shared displacement stays.
-// MiniMax A (11-18): no new form, no lower score (437); what still differs is the frame (0xb34 against retail's 0xb40), where
-// the shape initializer clears 0x7c bytes against the 0x74-byte buffer the source reserves, and the box center's one shared
-// displacement; the typed shape and the extents-first records gain one point each and are not kept.
-// coldspear (12-02) walk against retail, fast build on r1131: 415 -> 334 (retail 1896 B, ours 1864 B). No behaviour
-// difference found: every constant, field offset, call argument order, both cross arms, the box fields and the
-// g_509413/g_509414 stores agree with retail (0x32350..0x32aa9, walked block by block). Three retail-order forms
-// kept (each lowers the score): (1) the origin copy as `*(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) =
-// *origin;` loads the origin once and gives retail's store sequence at 0x3246b (0x47fd24, 0x47fd28, 0x47fd18,
-// 0x47fd2c, 0x47fd1c, 0x47fd20) (415 -> 401); (2) the |x| > |y| test written with a function-like macro, as
-// bipeds.cpp's PIN/MIN are, so the sign test is evaluated again in each place (retail 0x324b6..0x3250e: |x|
-// diamond, |y| diamond, ja/jbe, then |x| or |y| again in the arm) (401 -> 379); (3) shadow_cross_32350 stores j,
-// k, then i (retail 0x325cc and 0x325d4 store [0x47fd50] and [0x47fd54] in each arm, 0x32623 and 0x3262b
-// likewise, and the i component [0x47fd4c] once after the join at 0x32638) (379 -> 334).
-// Still differs: frame 0xb34 against 0xb40 and the result byte (retail stores the false byte at 0x32384, shares its
-// slot with the inlined pass's enabled byte (0x32970) and reads it back at its exits 0x32a0f/0x32a5a/0x32a72/0x32a98;
-// ours folds it to `xor al, al`);
-// the dot-product loads (retail k, i, j at 0x3256b..0x3258f, ours k, j, i for every source order, 334 each); the zero
-// register in the |x| diamonds (retail xmm1, ours xmm2); retail's success exit stores g_509413 from al (`mov al, 1` at
-// 0x329e5, store at 0x329f9). Tried this round: `volatile bool result` 439; `result = true; g_509413 = result;
-// return result` at the success exit 454 (exits merge, 1792 B); cross stores k, j, i with the computations
-// reversed 454; `alignment`
-// local for the dot, and the dot with the multiply operands swapped or the terms k, j, i 334 (same code).
-// Second pass: a one-use `PRIVATE inline real component_32350(real const &)` accessor on one forward component of
-// the dot 398/398/397 (k/i/j: order k,j,i / k,j,i / i,k,j) and on one axis component 398/398/397 (same orders): never
-// retail's k, i, j, and each raises the score (1849 B), so none is kept.
-// coldspear (12-02, review): kept the chained origin copy and the ABSOLUTE_32350 macro (415 -> 379). The
-// cross store order in shadow_cross_32350 is match-only, so it was taken out.
-// coldspear (12-03) helper walk, fast build on r1201: 379 -> 370 (1877 B against retail's 1896). Kept: the three cross
-// products (the two light-up arms and the box's left vector, retail 0x32591..0x325cc, 0x325de..0x32623 and the box
-// block from 0x32666) go through the shared cross3f in include/vector_products.h, which also removes the file-local
-// twin shadow_cross_32350 (same arithmetic, written as a different helper). The subtraction operand order of cross3f
-// (b first) lowers the score by nine; the retail arms compute k, j, i and sink the i store after the join, which the
-// stored-before-all-computed cross3f_staged does not give. Tried, same file, scores for 0x32350 (control 379):
-// cross3f_staged at all three sites 453 (1792 B, the arms merge); cross3f_staged at the two arms only 453; cross3f
-// at the arms and cross3f_staged for the box 370 (same code); cross3f at the arms and the old local helper for the box
-// 370; the dot as dot3f(&forward, axis) 370 and dot3f(axis, &forward) 370 (same x87 code, still k, j, i against
-// retail's k, i, j at 0x3256b..0x3258f); the dot as basis_dot_xzy 476 (1787 B); the box centre through
-// vector3f_add_scaled 370 (same code); the box position through vector3d_from_points3d + vector3f_add 452 (1792 B,
-// the arms merge); both 452; the sphere radius as sqrt(length_sq3f(&box.radius)) 370 (same code); no shared
-// displacement 371. Still differs as before: frame 0xb34 against 0xb40, the result byte shared with pass 11's
-// `enabled` slot (0x32970, read back at 0x32a0f/0x32a5a/0x32a72/0x32a98) and the constant 1 held in ebx (0x3292a),
-// both from 0x44370 being expanded with its table folded; 0x4a1e0 takes its arguments in registers in retail.
-// With the 0x7c shape, special as an output only 447, typed object, lighting and signed list count 370 each,
-// full light frame 404, cone fields 462, matrix4x3_from_forward_and_up 573. The center through
-// point_offset_along_vector, extents through vector3f_assign and position through real_point3d_set each 370.
-// Returning the box test on the ordinary path 534 or through a common exit 587. Completion after the pass
-// with the special output uninitialized gives the retail frame, 441 with one return (also with a separate
-// second guard), 389 with the ordinary return separate. Direct axis globals 332, also with dot3f, or 331
-// with one completion return. Direct axes with cross3f_staged 330, storing j and k in each arm and i at
-// the join. With the separate ordinary return 315 at 1863/1896, retaining both calls to 0x32ce0.
-// AC751. Renamed the two extent outputs 315. A chained radius assignment fixes both slots,
-// 312 held as a patch (assignment order, only three gained). Shared 0x88 frame 405,
-// lighting direction from its record 376, typed header with center used directly 364.
-// copy_vector for both box axes 359, for the light direction 384. The latter and a running
-// dot 361 give k,i,j. basis_dot_xzy 366 fixes the absolute-value registers but sums i,k,j.
-// dot3f with staged arms 315, staged box cross 315, magnitude3d 383 (extra call),
-// vector3f_scale on all three half-extents 315. Two component loops 415, one with a
-// scalar center 441, vector3d_from_points3d for the center offset 315. Common return
-// after two guards 453, inside the second query with a common return 333 or separate
-// ordinary return 315. Using the box test as the result with the current pass 373.
-// AC760. One shared call to function_32ce0 after the transition and continuation guards
-// 261. The compiler emits both calls and separates the ordinary success and failure exits.
-// On the opening body, byte result 404, one positive gate with both queries 325 or the
-// first query alone 325. One radius for both initial extents 359 (both slots correct),
-// defaults.cone fields 443, separate weighted alpha 339 or light alpha 315, nullable
-// lighting strength 315, object location cluster 315. The object_get header redefines s_slot.
-// Both magnitudes once 417, fabsf 315, named dot terms 364, particle_direction_squared_2b
-// for the radius 362, vector3f_assign for both axes 390, box forward in the cross 384.
-// AC761. Clamping the radial output in place 395, sharing the raw radius 335. Both
-// leave the output slots reversed. With one draw, common completion except inactive
-// special paths 370 (also with explicit false), one rejection test 333, shared draw
-// and ordinary completion 308, draw joined with both query failures 333 or the second
-// alone 261. Using the transition result for the store and guard 339.
-// Single return with the continuation byte controlling the draw 236. All four missing
-// result loads return, with two fill bytes and EAX for both alpha pushes instead of ECX.
-// NOT kept: held as a patch because it tests a flag after setting it inside a branch.
-// In-place box position, memcpy of both axes or of the lighting direction, half extents
-// through scale_particle_vector_2b, point2f size and dot3f radius 261 each. Separate
-// translation through vector3f_scale 339. Distance pair as real_bounds 323 and k,i sum
-// then j 328 give the retail dot order. Double accumulator 356, caller 0x335e0 loses.
-// AC771. Choosing setup or continuation once before the state writes gives 459,
-// or 420 with one return. Testing that choice at the draw gives 468 or 462,
-// rejecting it early 447. All five move the index to EAX and lose 0x335e0 (15).
-// Rejecting both idle bytes first 289. dot3f_kij restores k,i,j at 329.
-// real_point3d_set for the displaced center, the difference in the matrix
-// or center, both point operations, and the radius in the call each 261.
-// Separate dimensions scaled into the radii 265, double scale 268.
-// Adding the selected magnitude into the diameter 275, selecting it in the
-// depth sum 261. Advancing depth 330, shared negative offset 364, interval
-// before translation 307 (XMM1 and both plane stores agree). Separate endpoints
-// 330, also translated together. Cone loop 415, pass masks 353, two pass tests 316.
-// Seeding both extents in the clamp arms 328. Axial first fixes the slots at
-// 258, extents before the matrix bring the width load forward at 256, scale
-// last 261. NOT kept: order and small gains. Both gains held as patches.
-// AC786. One exit for both query failures and both inactive paths restores
-// all four result loads at 236 and 1896 bytes. NOT kept: new goto, held as
-// a patch. Testing failed setup first 354 or pass activity first 278,
-// with separate query guards 414 or the second query guarding both passes
-// 353. Using the incoming byte for setup first 335, both tests together
-// or activity first 350. A new or continuing pass as separate alternatives
-// 258, held as a patch for only three gained. Using the start result for
-// both writes and draw 335 or inside the draw gate 350.
-// One cross3f_staged on the selected axis 408, with dot3f_kij 426, in
-// place on the chosen vector 396. Horizontal dot_product2d 261, stepwise
-// 370. planar_scale on the two transverse radii 265, before depth 266.
-// Squared transverse radius through dot_product2d 332, stepwise 268.
-// M3 lane 16 r275 (reduced-image screens, 0x335e0 MATCH each run; control 261, 124 of 446 rows unpaired, 43 with
-// registers masked). Operand ranks read for the dot and the two cross arms: the three loads through g_4687ac rank
-// 0x12008 (i: the pointer global's own symbol number, 41, modulo 8), 0x14008 (j) and 0x18008 (k); the forward
-// components are late pieces of the frame global ranking 0x12f00, 0x12f40 and 0x12f80, so the dot's products sort
-// k, j, i. Retail's first arm (0x32591) uses forward k as the destination of its products with the i and j loads and
-// those loads as the destinations of their products with forward j and i; its second arm puts every g_4687b4 load
-// first. With these load ranks that needs the i and j loads between forward j and forward k, so the forward pieces
-// would have to straddle a multiple of 256 in symbol number (ours are 376, 378, 380). Pieces are numbered after
-// everything the body names, expanded callees included, so this follows what is expanded into the function (0x44370
-// again), not the dot's spelling. Numbering scans (diagnostic only): one to seven unused locals 261 each (same code:
-// local numbers do not reach these ranks); one to seven other globals named ahead of the body 420, 417, 417, 360,
-// 360, 326, 376: the dot sums k, i, j (retail's) at two and three, but there the two cross arms compile to the same
-// code and merge (1814 B); at four to seven the dot starts with i or j (1861 to 1890 B). Order diagnostics (statement
-// moves, match-only): the two depth stores exchanged 259 (retail's store order and plane registers); the box in
-// retail's store order (half extents j, k, i, then the left vector, forward, centre and position, up, scale last)
-// 266, with the extents i, j, k 261 (110 rows unpaired), with up ahead of the centre 266. Body unchanged.
-// M3 lane 1 r256 (H2M_FAST, control 261): the whole body as one nested single exit with the special arm's two draw
-// calls in an if/else chain 364 (1811 B, the exits merge); the light-frame global typed as the frame record (members in
-// place of byte offsets for the origin copy, forward, up, endpoint, position and the alpha slot at +0x74) 360 (1872 B,
-// the dot then sums i, j, k); literal false/true returns with no result byte 398 (1867 B, first +0x2); either extent
-// output renamed (same-size slots by name) 261 each (same code: names do not order these two slots); the two early
-// guards with one common return after the special arm re-measured 453 (listed). The held single exit (the special arm
-// as the transition, then the continuation byte tested for the draw) re-measured 236 at 1896 B: from the pass to the
-// five exits it is then retail's code (the constant 1 in EBX, the result byte read back at every failure exit, ESI/EDI
-// pushed after the early exits); with the fifth output declared first and the two depth stores exchanged on top 230 (161
-// differences left: the diamonds' zero register, the dot's k, j, i, both cross arms and the box block). Body unchanged.
-// M3 lane 16 r283 (fast screen with 0x335e0, MATCH each run; control 261 at 1886 B, +0x5d, frame 0xb40 as retail's;
-// the first rows that differ are the two extent outputs' slots, radial at +0x20 where retail has +0x24). `largest` as
-// one ternary 261 (same code); the origin read from the object at both uses (no `origin` pointer) 332 (1896 B, +0x89);
-// the second point read from the frame at each use (no reference) 332 (1896 B: the length is retail's, but the five
-// exits still fold the result to `xor al, al` and the box block moves); the projection buffer and count declared beside
-// the shape 261 (same code); the radius sum written i, j, k 261 (same code). Body unchanged.
-// M3 lane 15 r248 (reduced-image screens with 0x335e0, MATCH each run unless named; control 259 at 1886 B, +0x5d).
-// Forms: 0x1320f0's flag declared ahead of its count (retail's call here sets the count, then the flag, then the
-// mode) 259, but matched callers 0x31c80 (184) and 0x3f2c0 (2) break, so main's order is retail's and the setup here
-// is only scheduling; 0x30ca0's bit declared ahead of its value (retail sets the value first) 257, 0x30ca0 matching
-// in either order, so nothing but this call moves; the up vector read from the frame at each use (no reference) 331
-// (1896 B); the forward vector alike 366 (1875 B); the box position in one expression an axis (no center local) 328
-// (1896 B). Every return as a goto to one final return 234 at 1896 B (all five exits then read the result byte back
-// as retail; check.py --fast agrees, seven peers MATCH): NOT kept, new gotos in a body that still differs. On that
-// form: axial clamped first 231, the two depth stores exchanged 232, both 228, the box scale last 234,
-// the half extents ahead of the matrix 229. Axial first on this body re-measured 256. Body unchanged.
-// F654. Opening 259, first +0x5d. Both output slots remain reversed and four exits clear AL.
-// One return with setup feeding the continuation store and first draw 421. Live readiness for
-// the state writes and draw 454, stored directly 480, or tested at entry 470. A separate
-// ordinary return inside both queries with one draw 331, setup feeding two draw paths 420
-// or rejecting a failed start before the shared draw 355. Continuation decided before setup 491.
-// Live setup failure first 459, activity first 270 (all five result loads but only one draw),
-// disjoint draw conditions 450. Rejecting failure inside the active guard 372, publishing the
-// setup result directly 379. Indexing the two frame points together 372 or both axes 366.
-// In-place cone interval 338 or 396 with dot3f_kij. Translating both fields in a loop 364.
-// On the original fields, extending the first endpoint in place 307,
-// both from the shared depth 307. The latter with dot3f_kij restores XMM1, both plane stores
-// and k,i,j while keeping both crosses, 231. NOT kept: each part alone regresses, 307 and 329.
-// M3 lane 14 r269 (reduced-image screens with 0x335e0, MATCH each run; control 259 at 1886 B; A = aligned rows that do
-// not pair, 169 for the control). KEPT: 0x1320f0's count declared after its projections, 237 (1886 B, A 143). Retail's
-// call here evaluates its list from the right and loads the position in eax, the count in ecx and the projections in edx,
-// so the count sits between them; from the box block on every scratch register then steps as in retail. 0x3f2c0, 0x3fdf0
-// and 0x1320f0 match with it. Correction to r248: 0x31c80 reads 184 in that screen on unmodified main too, so its 184 says
-// nothing about the order; in the full build it matches with the new one.
-// NOT kept, before the reorder (P = both planes stored, then moved back in place; D = the dot through dot3f_kij; C = the
-// axial extent clamped first, radial from it; E = the half extents ahead of the matrix; X = the body nested to one
-// return, the special arm testing the continuation byte after its transition): the special arm alone joined 313, with
-// P D 285, with C 281, with E 276; P D C E 222 (1886 B, A 111); X 234 (1896 B), X P D 206, X P D C 202, X P D C E 197
-// (1896 B, A 105). On that last body the box centre through the shared helper, up ahead of the cross, the radius in the
-// call or ahead of the pass flag and the count read or declared first are the same code; extents j, k, i 207 and the
-// cross read back from the box 334 on X P D C.
-// NOT kept, on the reorder: P D 209 (1886 B, A 109; D alone 329, P alone 308, so neither part stands by itself); one plain
-// exit with the special arm's two calls kept apart 346 (1811 B), with P D 318, D 416, P 392; X P D C E 175 (1896 B, A 79);
-// that with 0x30ca0's bit declared first 173 (A 77), and only the two cross arms and the box block still differ.
-// The six view-state bits: retail stores 0x14 and calls 0x30ca0 once, which is six calls to it with five expanded. With
-// its body in this file all six expand (308, 1885 B; so do 24 in a row); with the last value held in a local, or the
-// function's own result, five expand and the last stays a call as in retail (298, 1897 B, A 105; 299, A 79 on the reorder).
-// What is left is operand order, and it follows the order in which the axis components are first named: retail has up i
-// between forward j and forward k in all three cross products. Up named straight from the frame 173 (same code), forward
-// so 323 (1879 B), both 384 (1822 B: the two arms fold into one); up i read once more by the function itself then gives
-// retail's box cross (diagnostic, 386 at 1819 B). Arms written out as assignments 132 at 1896 B but A 130 (the stores
-// spread through the arm, a chance fit), k first 375, j first 334; the dot i, k, j 376, i, j, k 302. Next: a plain
-// form in which this function names forward i, forward j and up i itself and leaves the other three to the inline products.
-// M3 lane 16 r296 (fast screens with 0x335e0, 0x1320f0, 0x3f2c0 and 0x30ca0, MATCH each run; A = aligned rows that do
-// not pair, 101 for the control at 237). KEPT: both plane distances stored first and then moved back by the axial
-// extent in place, with the dot through the existing dot3f_kij in place of its three products written out, 209 (1886
-// B, A 71; the plain full check agrees, nothing else moves). From the larger component to the dot's compare the code
-// is then retail's but for the two extent outputs' slots: `addss xmm1, xmm4; subss xmm1, xmm4` ahead of the second
-// store and the dot summed k, i, j. Each half alone is worse (the dot 329, the planes 308, as r269 has them), so they
-// stand together. NOT kept, on the 175 form of r269 (X P D C E, 1896 B, A 51): the scales 2.0 and 1.0 from named
-// constants 347 (1879 B), from file statics 223 (1901 B: loaded from memory, not folded), the endpoints as named
-// locals 332 (1877 B); the planes in place with constant scales 384 (1822 B, the two arms fold), with file statics
-// 329; the box cross through the staged helper 175 (same code). On main's body: named constants 358, file statics 245,
-// named endpoints with the dot helper 343. Numbering scans (diagnostic only, on the 175 form): one to twelve other
-// globals named ahead of the axis pointer 384 (one to five), 348, 358, 363, 343, 343, 363, 335; with forward and up
-// read straight from the frame 384, 384, 178, 374, 173 at one to five, 384 at six and seven, 283 to 331 at eight to
-// twenty-two, then the same cycle again at twenty-three to thirty-two; no count gives retail's rows, the best (173, A
-// 49) being the third component of the first arm, the order of the second arm's products and the box block away. Up i
-// named straight after forward i and j 386, with two to five other globals ahead of it 303 to 387.
+
+/* the light frame a shadow is drawn from (0x47fd18, 0x88 bytes) */
+struct s_shadow_light_frame
+{
+    point3f position;
+    point3f endpoint;
+    byte unknown18[0x28 - 0x18];
+    vector3f forward;
+    vector3f up;
+    byte unknown40[0x74 - 0x40];
+    real opacity;
+    byte unknown78[0x88 - 0x78];
+};
+
+/* the light definition it is drawn with (0x47fda0, 0xb8 bytes) */
+struct s_shadow_light_definition
+{
+    byte unknown00[0x20];
+    real falloff_radius;
+    byte unknown24[0x2c - 0x24];
+    real near_distance;
+    real far_distance;
+    byte unknown34[0xb8 - 0x34];
+};
+
+/* function_c1a80 writes the whole 0x7c-byte shape record */
+struct s_shadow_light_shape
+{
+    byte unknown00[0x58];
+    real width;
+    real height;
+    byte unknown60[0x7c - 0x60];
+};
+
+/* the lighting record of an object (function_3dc90) */
+struct s_shadow_lighting
+{
+    byte unknown00[0xc];
+    vector3f direction;
+    byte unknown18[4];
+    real intensity;
+};
+
+struct s_shadow_object
+{
+    byte unknown00[0x14];
+    long parent;
+    byte unknown18[0x2c - 0x18];
+    short bsp_index;
+    byte unknown2e[2];
+    point3f center;
+    real radius;
+    byte unknown40[0xaa - 0x40];
+    byte type;
+};
+#define g_shadow_light (*(s_shadow_light_frame *)g_47fd18)
+#define g_shadow_light_definition (*(s_shadow_light_definition *)g_47fda0)
+
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
-    byte *object = ((s_scalar_object_header *)g_4e0300->data)[index & 0xffff].object;
+    s_shadow_object *object = (s_shadow_object *)((s_scalar_object_header *)g_4e0300->data)[index & 0xffff].object;
     bool result = false;
     real alpha = 0.0f;
     bool special;
     bool eligible = function_3d7f0(index, &alpha, &special);
     alpha *= input_alpha;
-    if (!eligible || *(long *)(object + 0x14) != NONE || !g_4ba020) return result;
-    bool object_flag;
-    if (!function_3d7c0(index, &object_flag)) return result;
-    if (!special)
+    if (eligible && object->parent == NONE && g_4ba020)
     {
-        real radial = *(real *)(object + 0x3c) > 0.00019999999494757503f ? *(real *)(object + 0x3c) : 0.00019999999494757503f;
-        real axial = radial;
-        byte *lighting = function_3dc90(index);
-        bool object_type = object[0xaa] != 1;
-        if (lighting && *(real *)(lighting + 0x1c) > 0.0f)
+        bool object_flag;
+        bool matched = function_3d7c0(index, &object_flag);
+        if (matched)
         {
-            alpha *= *(real *)(lighting + 0x1c);
-            if (alpha > 0.09000000357627869f)
+            if (!special)
             {
-                vector3f const *light_direction = (vector3f *)(lighting + 0xc);
-                point3f const *origin = (point3f *)(object + 0x30);
-                function_31f50(index, origin, light_direction, &radial, &axial);
-                *(point3f *)g_47fd18 = *(point3f *)(g_47fd18 + 0xc) = *origin;
-                vector3f &forward = *(vector3f *)(g_47fd18 + 0x28);
-                forward = *light_direction;
-                function_30bf0(&forward);
-                real largest;
-                if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
-                else largest = ABSOLUTE_32350(forward.j);
-                real depth = axial * 2.0f + largest;
-                *(real *)(g_47fda0 + 0x2c) = depth;
-                *(real *)(g_47fda0 + 0x30) = depth + axial;
-                *(real *)(g_47fda0 + 0x2c) -= axial;
-                *(real *)(g_47fda0 + 0x30) -= axial;
-                *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
-                vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
-                if (fabs(dot3f_kij(&forward, g_4687ac)) < 0.8999999761581421f)
-                    cross3f_staged(&forward, g_4687ac, &up);
-                else
-                    cross3f_staged(&forward, g_4687b4, &up);
-                function_30bf0(&up);
-                byte shape[0x7c]; // function_c1a80 writes the whole 0x7c-byte shape record
-                function_c1930((s_light_definition_ab *)g_47fda0, (s_light_shape_ab *)shape);
-                function_c1a80((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_definition_ab *)g_47fda0);
-                s_320b0_box box;
-                box.matrix.scale = 1.0f;
-                box.matrix.forward = forward;
-                cross3f(&up, &forward, &box.matrix.left);
-                box.matrix.up = up;
-                box.radius.i = *(real *)(g_47fda0 + 0x30) * 0.5f;
-                box.radius.j = *(real *)(shape + 0x58) * 0.5f;
-                box.radius.k = *(real *)(shape + 0x5c) * 0.5f;
-                point3f center;
-                point3f const &second_point = *(point3f *)(g_47fd18 + 0xc);
-                real displacement = 0.0f - box.radius.i;
-                center.x = second_point.x + box.matrix.forward.i * displacement;
-                center.y = second_point.y + box.matrix.forward.j * displacement;
-                center.z = second_point.z + box.matrix.forward.k * displacement;
-                box.matrix.position.x = *(real *)(g_47fd18) - center.x + second_point.x;
-                box.matrix.position.y = *(real *)(g_47fd18 + 4) - center.y + second_point.y;
-                box.matrix.position.z = *(real *)(g_47fd18 + 8) - center.z + second_point.z;
-                if (function_320b0(&box))
+                real axial = object->radius > 0.0002f ? object->radius : 0.0002f;
+                real radial = axial;
+                s_shadow_lighting const *lighting = (s_shadow_lighting const *)function_3dc90(index);
+                bool object_type = object->type != 1;
+                if (lighting && lighting->intensity > 0.0f)
                 {
-                    byte projections[6 * 0x1bc];
-                    short projection_count;
-                    g_4858bc = 0;
-                    *(real *)(g_47fd18 + 0x74) = alpha;
-                    function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
-                    real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
-                    function_1320f0(2, 0, projections, projection_count, (byte const *)&box.matrix.position, radius, &g_547f88, false, 0, *(short *)(object + 0x2c));
-                    visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
-                    function_2cbc0(object_type);
-                    function_44720();
-                    g_4ba018 = 1;
-                    g_4ba014 = 0;
-                    if (*(short *)((byte *)g_54aa68.lists[0] + 4) > 0)
+                    alpha *= lighting->intensity;
+                    if (alpha > 0.09f)
                     {
-                        g_4c5008 = g_47fda0;
-                        g_4ba014 = 0x14;
-                        function_30ca0(false, 5);
-                        function_4a1e0(NONE, (s_view_source *)g_47fd18, (s_view_camera *)shape,
-                            (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
-                        function_48ee0(g_47fd18, shape, g_47fda0);
-                        g_485a30 = alpha;
-                        function_40e90(0);
-                        if (!(bool)((~(g_4c1a48[2].flags >> 10)) & 1) && !(bool)((~(g_4c1a48[1].flags >> 11)) & 1))
+                        vector3f const *direction = &lighting->direction;
+                        function_31f50(index, &object->center, direction, &radial, &axial);
+                        g_shadow_light.position = g_shadow_light.endpoint = object->center;
+                        g_shadow_light.forward = *direction;
+                        function_30bf0(&g_shadow_light.forward);
+                        real largest = ABSOLUTE_32350(g_shadow_light.forward.i) > ABSOLUTE_32350(g_shadow_light.forward.j)
+                            ? ABSOLUTE_32350(g_shadow_light.forward.i) : ABSOLUTE_32350(g_shadow_light.forward.j);
+                        real diameter = axial * 2.0f;
+                        real far_distance = (diameter + largest) + axial;
+                        real near_distance = (diameter + largest);
+                        g_shadow_light_definition.far_distance = far_distance - axial;
+                        g_shadow_light_definition.near_distance = near_distance - axial;
+                        real falloff_radius = radial * 2.0f;
+                        g_shadow_light_definition.falloff_radius = falloff_radius;
+                        if (fabs(dot3f_kij(&g_shadow_light.forward, g_4687ac)) < 0.9f)
+                            cross3f_staged(&g_shadow_light.forward, g_4687ac, &g_shadow_light.up);
+                        else
+                            cross3f_staged(&g_shadow_light.forward, g_4687b4, &g_shadow_light.up);
+                        function_30bf0(&g_shadow_light.up);
+                        s_shadow_light_shape shape;
+                        function_c1930((s_light_definition_ab *)&g_shadow_light_definition, (s_light_shape_ab *)&shape);
+                        function_c1a80((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_definition_ab *)&g_shadow_light_definition);
+                        s_320b0_box box;
+                        vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
+                        box.matrix.forward = g_shadow_light.forward;
+                        cross3f_staged(&g_shadow_light.up, &g_shadow_light.forward, &box.matrix.left);
+                        box.matrix.up = g_shadow_light.up;
+                        point3f center;
+                        point_offset_along_vector(&g_shadow_light.endpoint, &box.matrix.forward, 0.0f - box.radius.i, &center);
+                        vector3f offset;
+                        vector3f_assign(&offset, g_shadow_light.position.x - center.x, g_shadow_light.position.y - center.y, g_shadow_light.position.z - center.z);
+                        point_offset_along_vector(&g_shadow_light.endpoint, &offset, 1.0f, &box.matrix.position);
+                        box.matrix.scale = 1.0f;
+                        bool visible = function_320b0(&box);
+                        if (visible)
                         {
-                            draw_configured_pass_r18(10);
-                            function_222a0();
-                            draw_render_mode(11);
+                            byte projections[6 * 0x1bc];
+                            short projection_count;
+                            g_4858bc = 0;
+                            g_shadow_light.opacity = alpha;
+                            function_c1d90((s_light_frame_ab *)&g_shadow_light, (s_light_shape_ab *)&shape, (s_light_projection_ab *)projections, &projection_count);
+                            function_1320f0(2, 0, projections, projection_count, (byte const *)&box.matrix.position,
+                                (real)sqrt(box.radius.i * box.radius.i + box.radius.j * box.radius.j + box.radius.k * box.radius.k),
+                                &g_547f88, false, 0, object->bsp_index);
+                            s_visibility_object_lists *lists = (s_visibility_object_lists *)&g_54aa68;
+                            visibility_object_lists_update_flags(lists, index, false, 0);
+                            function_2cbc0(object_type);
+                            function_44720();
+                            g_4ba018 = 1;
+                            g_4ba014 = 0;
+                            short object_count = *(short const *)((byte const *)g_54aa68.lists[0] + 4);
+                            if (object_count > 0)
+                            {
+                                g_4c5008 = g_47fda0;
+                                g_4ba014 = 0x14;
+                                function_30ca0(5, false);
+                                function_4a1e0(NONE, (s_view_source *)&g_shadow_light, (s_view_camera *)&shape,
+                                    (s_view_flags *)&g_shadow_light_definition, 1.0f, true, 1.0f);
+                                function_48ee0((byte const *)&g_shadow_light, (byte const *)&shape, (byte const *)&g_shadow_light_definition);
+                                g_485a30 = alpha;
+                                function_40e90(0);
+                                dword pass_flags = g_4c1a48[2].flags;
+                                dword mode_flags = g_4c1a48[1].flags;
+                                if (!(bool)((~(pass_flags >> 10)) & 1) && !(bool)((~(mode_flags >> 11)) & 1))
+                                {
+                                    draw_configured_pass_r18(10);
+                                    function_222a0();
+                                    draw_render_mode(11);
+                                }
+                                function_4a780();
+                            }
+                            g_4ba018 = 0;
+                            g_4ba014 = 0;
+                            result = true;
                         }
-                        function_4a780();
                     }
-                    g_4ba018 = 0;
-                    g_4ba014 = 0;
-                    result = true;
                 }
+                g_509413 = 1;
+                g_509414 = 0;
+            }
+            else
+            {
+                if (g_509413)
+                {
+                    if (function_32ac0())
+                    {
+                        g_509414 = 1;
+                        g_509413 = 0;
+                    }
+                    else g_509414 = 0;
+                }
+                if (g_509414) function_32ce0(index, alpha);
             }
         }
-        g_509413 = 1;
-        g_509414 = 0;
-        return result;
     }
-    if (g_509413)
-    {
-        if (function_32ac0())
-        {
-            g_509414 = 1;
-            g_509413 = 0;
-        }
-        else
-        {
-            g_509414 = 0;
-            return result;
-        }
-    }
-    else if (!g_509414) return result;
-    function_32ce0(index, alpha);
     return result;
 }
