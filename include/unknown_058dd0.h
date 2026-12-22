@@ -16,7 +16,8 @@ struct s_session_owner
 	c_class_58d20 *session_a;
 	c_class_58d20 *session_c;
 	c_class_58d20 *session_b;
-	byte unknown3c[0x4a - 0x3c];
+	class c_session_client *client;
+	byte unknown40[0x4a - 0x40];
 	byte failed;
 	byte unknown4b;
 	long error_code;
@@ -178,14 +179,16 @@ public:
 	long unknown968;
 	byte unknown96c[4];
 	long unknown970;
-	byte unknown974[4];
+	long extra_wait;
 	long mode;
 	byte flag97c;
 	byte unknown97d[0xa64 - 0x97d];
 	byte flaga64;
 	byte unknowna65[3];
 	long unknowna68;
-	byte unknowna6c[0xa78 - 0xa6c];
+	dword last_player_count;
+	long last_player_time;
+	byte unknowna74[4];
 	byte flaga78;
 	byte unknowna79[3];
 	long unknowna7c;
@@ -307,6 +310,20 @@ static inline bool session_state_is_live(c_class_58d20 *s)
 	{
 		if (state <= 8)
 			result = true;
+	}
+	return result;
+}
+
+/* the summary the session's host sent, NULL without one: the session code inlines this lookup, while 0x71730 calls
+   c_class_58d20::get_data_4a00 (0x5b080) */
+static inline byte *session_get_data_4a00(c_class_58d20 *s)
+{
+	byte *result = 0;
+
+	if (s->state > 2 && s->state <= 8)
+	{
+		if (s->flag49fd)
+			result = s->data4a00;
 	}
 	return result;
 }
