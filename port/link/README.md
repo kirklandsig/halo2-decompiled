@@ -220,43 +220,78 @@ wrong folder, or with none, the program ran on with a black picture, and
 the same with a copy of the data that lacks the main menu's map. Since
 then `port/link/data_folder.c` looks at the folder once, before the game's
 main, and writes one line on the standard error for each thing that is
-wrong, on both hosts:
+wrong, with what to do, on both hosts. Lane 12 then read it with fresh
+eyes and found cases with no word or with the wrong one; round 349 mended
+them (the rows marked *):
 
 | The folder | What the program says after "port link: game data:" |
 | --- | --- |
 | none named, and none in the drives' folder | none. Set HALO2_PORT_DRIVE_D to the folder that holds the maps folder of your own copy of the game. |
-| not there, or a file | HALO2_PORT_DRIVE_D names FOLDER, which is no folder, and the same advice |
-| the `maps` folder itself | FOLDER is the maps folder itself. Set HALO2_PORT_DRIVE_D to the folder it is in. |
-| without a `maps` folder | there is no maps folder in FOLDER |
+| not there, or a file | there is no folder FOLDER, or that it is a file, and the same advice |
+| there, but for a quotation mark or a space at an end of the name * | which name has it, and that the folder is there without it |
+| one the account may not open, or a `maps` or `fonts` folder so * | that the account has no right to read it |
+| the `maps` folder itself, also one that lacks the menus' map * | FOLDER is the maps folder itself. Set HALO2_PORT_DRIVE_D to the folder it is in. |
+| without a `maps` folder, or with a file of that name * | there is no maps folder in FOLDER, or that it is a file |
+| no map file at all * | that there is none, and to copy the whole folder |
 | `mainmenu.map`, `shared.map` or `single_player_shared.map` missing | which one, and what needs it |
-| the `fonts` folder missing | that the game has no text without it |
+| those three there and no level's map * | that the menus work and no game can start |
+| maps of another build of the game * | how many (or which one), their build, and the build this program loads, in one line |
 | a map file cut short, as by a copy that stopped | its name, how many of its bytes are there, and to copy it again |
-| a file of the same ending that is no map of this game | its name |
+| a map file of its full length with an empty end, as a copy that broke off leaves it * | its name, and to copy it again |
+| a file of the same ending that is no map of this game, or whose header names a length, a type or a name no map has * | its name |
+| the `fonts` folder missing, empty or a file *; without its table | that the game has no text without it |
+| a font missing that a table names, or one that is not whole * | the font's name |
+| files that come slowly * | how many were looked at in 20 s, and to keep the folder on the PC |
 
-A map file is cut short when it has fewer bytes than its own header says;
-the check reads that header (2 KB) and nothing else of the file, about a
-millisecond for a whole copy of the data. Eight files are named, then
-only counted; a hidden file is passed over. It changes nothing: the game
-goes on as before, also with no data at all, as the port's test runs do.
-A whole folder gets no line.
-Letters' case does not matter, as in the runtime's drive mapping.
+A map's build is the one its header names; the game loads only build
+02.09.27.09809 (`version_is_compatible`), and shows a black picture for
+another's with no word. A map file is cut short when it has fewer bytes
+than its own header says. Its last 4 KB are read too: in each of the 30
+maps of a whole copy the file ends with its tags, with at most 3 bytes of
+0 at the end, so an end that is all 0 was never written. A hole in the
+middle of a file with a good end is not found: only a comparison of the
+whole file would find it. The fonts are the ones the folder's own tables
+(`font_table*.txt`) name, each held to its version word. The whole look
+reads about 6 KB of each map and takes 2 to 5 milliseconds for a whole copy of the
+data. Past 20 s it ends and says so: a synced folder may fetch each file
+whole when its first byte is read. Eight files (and eight fonts) are
+named, then only counted; a hidden file is passed over. It changes
+nothing: the game goes on as before, also with no data at all, as the
+port's test runs do. A whole folder gets no line. Letters' case does not
+matter, as in the runtime's drive mapping. A line is written whole however
+long the folder's name (the Windows host layer cuts a printed line at
+1 KB).
+
+With `HALO2_PORT_DATA_CHECK=1` the program looks at the folder, writes its
+lines and ends, with status 1 when there was one and 0 when there was
+none; nothing of the game runs. `play.cmd` uses it (round 349): it says
+what is wrong **before** it starts the game, waits for a key, and says it
+again after the game. Before that a player who started from `play.cmd`
+saw the lines only once the game had ended.
+
 The program started by hand writes the lines in its own terminal. Under
 link.py, and so under `port/window/demo.py`, the program's standard error
 goes to a log; since round 347 link.py prints these lines as they come,
 for the Linux program and for the Windows one, and `demo.py` says them
-again after the run. On a Windows PC `play.cmd` prints them after the
-game. The lines are UTF-8, a folder's name in them too, and a Windows
+again after the run. `demo.py --data` itself refuses, before it builds
+anything, a folder that is none, may not be opened, is the maps folder
+itself or has none in it, each with its reason and with `--data` in the
+advice (round 349; it also takes a folder named `MAPS`, which it refused
+before). The lines are UTF-8, a folder's name in them too, and a Windows
 console reads what a program or a file gives it in the PC's own code
 page, so a name with letters outside plain ASCII came out as other signs.
-Since round 348 `play.cmd` has the console read UTF-8 from the game's end
-on, and gives it its own page back at its last line.
+Since round 348 `play.cmd` has the console read UTF-8 where it shows them,
+and gives it its own page back after them.
 link.py's report has the lines too: in the summary ("the game's data:
 ...") and as `data` rows in `run.txt` and `windows/run.txt`.
-`link_test.py`'s `data` check covers each row with files it makes up, and
-that the lines are printed while a run goes; its `player` check holds
-`demo.py`, the start file it writes, link.py and the program to the same
-words, and the start file to the change of page before the first of them
-and the page put back after the last.
+`link_test.py`'s `data` check covers each row with files it makes up (50
+folders), and that the lines are printed while a run goes, and holds the
+build, the largest sizes and the versions to the game's source; its
+`windata` check does it again with a Windows program under Wine, and runs
+the start file with that program in the game's place; its `player` check
+holds `demo.py`, the start file it writes, link.py and the program to the
+same words, the start file to the change of page around the lines and to
+its order, and `demo.py` to its refusals.
 
 **Folders with other letters (round 348).** The Windows program was run
 from a data folder and a drives folder with Cyrillic names, under Wine
@@ -760,7 +795,12 @@ owner exposes them, so it follows the owners when they change:
   makes `pow(2, x)` a call of `exp2` wherever it can see the 2, and
   `msvcrt.dll` has no `exp2`, so one such line in one file left the image
   for that C library a name short. `link_test.py`'s `hostfp` check
-  compiles such a line with both commands at every level;
+  compiles such a line with both commands at every level, and since round
+  349 its `winnames` check links the Windows image for each C library from
+  the port's own files alone, by this step's own code: the names it lacks
+  must be the game's own, so a name `msvcrt.dll` has not is found in the
+  round that brings it, in about 10 s and with no build of the game (with
+  round 348's flag taken out it names `exp2` and `graphics_pixel.c`);
 - the start-up is the port's Windows one (`port/runtime/test.py`'s
   `WINDOWS_START` and, for each C library DLL, `WINDOWS_START_LIBRARY`),
   and the entry point its `WINDOWS_ENTRY`;
@@ -4095,6 +4135,32 @@ or a global the list lacks, and its `names` check holds both lists to small
 files that disagree in each of these ways, and in ways that do not count.
 
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 349 (main f78fce659, no define): every list the same at its start
+and end in each link but for one name in the GCC link, `__strcpy_chk`,
+the host C library's checked `strcpy`, which GCC calls for a line of
+`port/link/data_folder.c`: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined (448 at the start); 0 platform names; the one weak
+override; the "one name" lists and `--reach` 0 new and 0 gone; both
+Windows images with no name missing (9,354,752 and 9,355,264 bytes). The
+program is 10,752,864 bytes unoptimised. The runs end with **0 fix-up
+moves at 0 places**.
+
+New: the program tells more of what can be wrong with the game's data, and
+`play.cmd` says it before the game starts ("What the program says of the
+game's data", above); `link_test.py` links the Windows image for the older
+C library ("The Windows image", above).
+
+The longer runs went three at a time, under a load of 67 to 98 at the
+start and 69 to 111 at the end, with this round's test suites beside the
+end's. The data runs (150 s, for frame 200, which each passed with every
+pixel lit) presented 510 and 524 frames at the start, 487 and 1,907 at
+the end; the level runs (420 s, 8 drawing threads) reached map C by 328.5
+and 308.3 s, with 770 and 850 frames. The census: 38 threads in the runs
+with the software drawing, 23 in the level runs. The Windows runs: 30 s
+with samples, 1,244 and 1,336 frames, 15 of 16 requests answered in both;
+60 s with the game's data, 380 and 248 frames, 12 of 12 and 12 of 13
+answered.
 
 Round 348 (main 70ae8caa2, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 448

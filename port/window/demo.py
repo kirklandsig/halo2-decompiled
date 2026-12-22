@@ -212,8 +212,12 @@ game looks at the folder as it starts and writes a line for each thing
 that is wrong with it (port/link/data_folder.c: a map file missing or cut
 short, no fonts), "port link: game data: ...". The link prints them in
 this terminal as they come, so a player with a black picture sees why, and
-demo.py says them again after the run. On a Windows PC the start file
-prints them after the game, with the graphics device's line.
+demo.py says them again after the run. On a Windows PC the start file has
+the program look at the folder and end (HALO2_PORT_DATA_CHECK), and prints
+its lines before it starts the game (round 349); it prints them again after
+the game, with the graphics device's line. A folder that is none, may not
+be opened, is the maps folder itself or has no maps folder in it is refused
+here, before anything is built, with the reason (round 349).
 """
 
 import argparse
@@ -357,7 +361,11 @@ set "DATA=%~1"
 if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"
 if not defined DATA if exist "%HERE%\\maps" set "DATA=%HERE%"
 if not defined DATA goto nodata
+rem a setting typed with quotation marks has them in it
+set "DATA=%DATA:"=%"
+if not defined DATA goto nodata
 for %%I in ("%DATA%") do set "DATA=%%~fI"
+if not exist "%DATA%\\maps" if exist "%DATA%\\*.map" goto itself
 if not exist "%DATA%\\maps" goto nomaps
 set "HALO2_PORT_DRIVE_D=%DATA%"
 set "HALO2_PORT_WINDOW=1"
@@ -377,14 +385,31 @@ echo the game: the processor will, many times slower. The graphics card's curren
 echo driver, from the card's maker, brings the loader.
 echo.
 :start
+rem What is wrong with the folder of the game's files is said before the game
+rem starts: with this setting the program looks at the folder and ends. Its
+rem lines are UTF-8 (a folder's name may have any letters), so the console reads
+rem them so; the page it had is put back after them
+for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
+set "HALO2_PORT_DATA_CHECK=1"
+"%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
+set "HALO2_PORT_DATA_CHECK="
+"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
+if errorlevel 1 goto play
+chcp 65001 > nul
+echo What is wrong with the folder of the game's files:
+"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
+if defined PAGE chcp %PAGE% > nul
+echo.
+echo The game can start all the same, without what is missing. To put it right
+echo first, close this window.
+pause
+echo.
+:play
 echo The game starts; its window opens in a moment. Close the window to end it.
 echo If no window has opened after a minute, press Ctrl+C here.
 echo.
 "%HERE%\\@IMAGE@" > "%HERE%\\output.txt" 2> "%HERE%\\log.txt"
 set "STATUS=%errorlevel%"
-rem the game's lines are UTF-8 (a folder's name may have any letters), so the
-rem console reads them so; the page it had is put back at the end
-for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
 chcp 65001 > nul
 echo What the window said when it opened:
 if exist "%HERE%\\window.txt" type "%HERE%\\window.txt"
@@ -417,6 +442,10 @@ set "STATUS=2"
 goto done
 :nomaps
 echo There is no maps folder in "%DATA%": give the folder that holds it.
+set "STATUS=2"
+goto done
+:itself
+echo "%DATA%" is the maps folder itself: give the folder it is in.
 set "STATUS=2"
 goto done
 :busy
@@ -464,9 +493,10 @@ plugged into the PC works beside them):
 
 @CONTROLS@
 
-If the picture stays black, close the window: play.cmd then says what is wrong
-with your copy of the game's files, when something is (a file missing, or one a
-copy left half done).
+play.cmd looks at your copy of the game's files first and says in the text
+window what is wrong with it, when something is (a file missing, one a copy
+left half done, the files of another build of the game). It says so again
+when the game has ended.
 
 Settings: any of the port's settings can be given before play.cmd starts, in a
 command prompt:
@@ -1115,6 +1145,34 @@ def windows_texts(settings):
     guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
         "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
     return tuple(text.replace("@XBE@", XBE_NAME).replace("\n", "\r\n") for text in (start, guide))
+
+
+def data_refused(data):
+    """why no run starts with this folder of the game's data (a line for the
+    player), or None when it has a maps folder; letters' case does not
+    matter in the name, as in the program (port/link/data_folder.c, which
+    looks at what is in it)"""
+    must = "--data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder"
+    if not data:
+        return must
+    try:
+        names = os.listdir(data)
+    except PermissionError:
+        return "%s may not be opened: your account has no right to read it; %s" % (data, must)
+    except NotADirectoryError:
+        return "%s is a file, not a folder; %s" % (data, must)
+    except OSError:
+        bare = data.strip(" \t\r\n\"'")
+        if bare != data and os.path.isdir(bare):
+            return "the folder's name has a quotation mark or a space at an end ([%s]): take it off, %s is there" % (
+                data, bare)
+        return "there is no folder %s; %s" % (data, must)
+    if any(name.lower() == "maps" for name in names):
+        return None
+    if os.path.basename(os.path.abspath(data)).lower() == "maps" or \
+            any(name.lower().endswith(".map") for name in names):
+        return "%s is the maps folder itself; %s" % (data, must)
+    return "there is no maps folder in %s; %s" % (data, must)
 
 
 def make_windows_folder(args, sound):
@@ -1994,9 +2052,9 @@ def main():
               "Linux sound output or a run): the start file there is given the data's folder", file=sys.stderr)
         return 2
     data = None if folder_only else args.data or os.environ.get("HALO2_PORT_DRIVE_D")
-    if not folder_only and (not data or not os.path.isdir(os.path.join(data, "maps"))):
-        print("demo.py: --data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder",
-              file=sys.stderr)
+    refused = None if folder_only else data_refused(data)
+    if refused:
+        print("demo.py: " + refused, file=sys.stderr)
         return 2
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
         print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
