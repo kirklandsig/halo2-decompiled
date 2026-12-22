@@ -37,7 +37,6 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,9 +70,12 @@ static void port_file_close(void *object)
 	free(file);
 }
 
-static struct port_file *port_file_from(HANDLE handle)
+/* the file behind a handle, held until port_handle_drop: when another
+   thread closes the handle meanwhile, the host's file stays open until the
+   call is done with it (handles.c) */
+static struct port_file *port_file_hold(HANDLE handle)
 {
-	return (struct port_file *)port_handle_object(handle, PORT_HANDLE_FILE);
+	return (struct port_file *)port_handle_hold(handle, PORT_HANDLE_FILE);
 }
 
 /* the last error for a failed host call on a path */
@@ -150,8 +152,9 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 PORT_EXPORT(ReadFile, "_ReadFile@20");
 BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file = port_file_hold(handle);
 	DWORD total = 0;
+	BOOL result = TRUE;
 	(void)overlapped; /* the game passes NULL */
 	if (bytes_read)
 		*bytes_read = 0;
@@ -164,25 +167,26 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 		{
 			if (errno == EINTR)
 				continue;
-			if (bytes_read)
-				*bytes_read = total;
 			port_set_error(port_error_from_errno(errno, 1));
-			return FALSE;
+			result = FALSE;
+			break;
 		}
 		if (n == 0)
 			break; /* the end of the file: a short count, and success */
 		total += (DWORD)n;
 	}
+	port_handle_drop(handle);
 	if (bytes_read)
 		*bytes_read = total;
-	return TRUE;
+	return result;
 }
 
 PORT_EXPORT(WriteFile, "_WriteFile@20");
 BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file = port_file_hold(handle);
 	DWORD total = 0;
+	BOOL result = TRUE;
 	(void)overlapped;
 	if (bytes_written)
 		*bytes_written = 0;
@@ -195,27 +199,25 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		{
 			if (errno == EINTR)
 				continue;
-			if (bytes_written)
-				*bytes_written = total;
 			port_set_error(port_error_from_errno(errno, 1));
-			return FALSE;
+			result = FALSE;
+			break;
 		}
 		total += (DWORD)n;
 	}
+	port_handle_drop(handle);
 	if (bytes_written)
 		*bytes_written = total;
-	return TRUE;
+	return result;
 }
 
 PORT_EXPORT(SetFilePointer, "_SetFilePointer@16");
 DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_high, DWORD method)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file;
 	int64_t offset;
 	off_t position;
 	int whence;
-	if (!file)
-		return INVALID_SET_FILE_POINTER;
 	if (distance_high)
 		offset = (int64_t)(((uint64_t)(uint32_t)*distance_high << 32) | (uint32_t)distance);
 	else
@@ -229,12 +231,15 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_SET_FILE_POINTER;
 	}
+	file = port_file_hold(handle);
+	if (!file)
+		return INVALID_SET_FILE_POINTER;
 	position = lseek(file->descriptor, (off_t)offset, whence);
 	if (position < 0)
-	{
 		port_set_error(port_error_from_errno(errno, 1));
+	port_handle_drop(handle);
+	if (position < 0)
 		return INVALID_SET_FILE_POINTER;
-	}
 	if (distance_high)
 		*distance_high = (LONG)((uint64_t)position >> 32);
 	else if ((uint64_t)position > 0xFFFFFFFEu)
@@ -251,31 +256,35 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 PORT_EXPORT(SetEndOfFile, "_SetEndOfFile@4");
 BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file = port_file_hold(handle);
 	off_t position;
+	BOOL result = TRUE;
 	if (!file)
 		return FALSE;
 	position = lseek(file->descriptor, 0, SEEK_CUR);
 	if (position < 0 || ftruncate(file->descriptor, position) != 0)
 	{
 		port_set_error(port_error_from_errno(errno, 1));
-		return FALSE;
+		result = FALSE;
 	}
-	return TRUE;
+	port_handle_drop(handle);
+	return result;
 }
 
 PORT_EXPORT(GetFileSize, "_GetFileSize@8");
 DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file = port_file_hold(handle);
 	struct stat status;
+	int failed;
 	if (!file)
 		return INVALID_FILE_SIZE;
-	if (fstat(file->descriptor, &status) != 0)
-	{
+	failed = fstat(file->descriptor, &status) != 0;
+	if (failed)
 		port_set_error(port_error_from_errno(errno, 1));
+	port_handle_drop(handle);
+	if (failed)
 		return INVALID_FILE_SIZE;
-	}
 	if (size_high)
 		*size_high = (DWORD)((uint64_t)status.st_size >> 32);
 	port_set_error(ERROR_SUCCESS);
@@ -286,9 +295,12 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 PORT_EXPORT(FlushFileBuffers, "_FlushFileBuffers@4");
 void WINAPI port_FlushFileBuffers(HANDLE handle)
 {
-	struct port_file *file = port_file_from(handle);
+	struct port_file *file = port_file_hold(handle);
 	if (file)
+	{
 		fsync(file->descriptor);
+		port_handle_drop(handle);
+	}
 }
 
 /* ---- names ---- */
@@ -465,6 +477,43 @@ static void port_find_close(void *object)
 	free(find);
 }
 
+static int port_find_lower(char c)
+{
+	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : (unsigned char)c;
+}
+
+/* a name against a pattern, without regard to case: * is any letters, ? is
+   one, and every other letter is itself, on both hosts (POSIX's fnmatch
+   takes brackets for a set of letters) */
+static int port_find_matches(const char *pattern, const char *name)
+{
+	/* the last star's place, to go back to when the rest fails */
+	const char *star = NULL, *resume = NULL;
+	while (*name)
+	{
+		if (*pattern == '*')
+		{
+			star = pattern++;
+			resume = name;
+		}
+		else if (*pattern == '?' || (*pattern && port_find_lower(*pattern) == port_find_lower(*name)))
+		{
+			pattern++;
+			name++;
+		}
+		else if (star)
+		{
+			pattern = star + 1;
+			name = ++resume;
+		}
+		else
+			return 0;
+	}
+	while (*pattern == '*')
+		pattern++;
+	return *pattern == 0;
+}
+
 /* the next name that matches, without regard to case ("*.*" is every
    name, with a dot or not); 0 at the end */
 static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
@@ -474,7 +523,7 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 	{
 		char path[PORT_PATH_SIZE + 256];
 		struct stat status;
-		if (strcmp(find->pattern, "*.*") != 0 && fnmatch(find->pattern, entry->d_name, FNM_CASEFOLD) != 0)
+		if (strcmp(find->pattern, "*.*") != 0 && !port_find_matches(find->pattern, entry->d_name))
 			continue;
 		if (strlen(entry->d_name) >= sizeof(data->cFileName))
 			continue;
@@ -502,7 +551,7 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];
 	const char *name = console_pattern;
-	const char *slash;
+	const char *letter;
 	struct port_find *find;
 	size_t folder_length;
 	if (!console_pattern)
@@ -510,13 +559,13 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return NULL;
 	}
-	slash = strrchr(console_pattern, '\\');
-	if (!slash)
-		slash = strrchr(console_pattern, '/');
-	if (slash)
-		name = slash + 1;
-	else if (console_pattern[0] && console_pattern[1] == ':')
+	/* past the drive, and past the last separator of either kind, as
+	   port_host_path takes both */
+	if (console_pattern[0] && console_pattern[1] == ':')
 		name = console_pattern + 2;
+	for (letter = name; *letter; letter++)
+		if (*letter == '\\' || *letter == '/')
+			name = letter + 1;
 	folder_length = (size_t)(name - console_pattern);
 	if (folder_length >= sizeof(console_folder))
 	{
@@ -531,7 +580,8 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return NULL;
 	}
-	if (port_host_path(console_folder, find->folder, sizeof(find->folder)) != 0 ||
+	/* a pattern alone is on d:, as a name alone is */
+	if (port_host_path(console_folder[0] ? console_folder : "d:", find->folder, sizeof(find->folder)) != 0 ||
 		strlen(name) >= sizeof(find->pattern))
 	{
 		free(find);
@@ -594,8 +644,11 @@ HANDLE WINAPI port_FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data)
 PORT_EXPORT(FindNextFileA, "_FindNextFileA@8");
 BOOL WINAPI port_FindNextFileA(HANDLE handle, WIN32_FIND_DATA *data)
 {
-	void *find = port_handle_object(handle, PORT_HANDLE_FIND);
+	void *find = port_handle_hold(handle, PORT_HANDLE_FIND);
+	BOOL result;
 	if (!find)
 		return FALSE;
-	return port_find_continue(find, data);
+	result = port_find_continue(find, data);
+	port_handle_drop(handle);
+	return result;
 }

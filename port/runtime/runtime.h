@@ -71,17 +71,24 @@ enum port_handle_kind
 	PORT_HANDLE_SIGNATURE,
 	PORT_HANDLE_SAVE_FIND,
 	PORT_HANDLE_CONTENT_FIND,
-	PORT_HANDLE_DEVICE
+	PORT_HANDLE_DEVICE,
+	PORT_HANDLE_CLOSED /* closed while a call on it was under way (handles.c) */
 };
 
-/* a new handle for an object; close runs when the last CloseHandle (or the
-   kind's own close call) frees it. NULL when the table is full. */
+/* a new handle for an object; close runs when CloseHandle (or the kind's
+   own close call) frees it, or, when calls on the object are under way
+   then, as the last of them drops it. NULL when the table is full. */
 HANDLE port_handle_new(enum port_handle_kind kind, void *object, void (*close)(void *object));
-/* the object behind a handle of that kind, or NULL (last error set) */
+/* the object behind a handle of that kind, or NULL (last error set); only
+   for an object that no other thread can close meanwhile */
 void *port_handle_object(HANDLE handle, enum port_handle_kind kind);
-/* the object and kind behind a handle, without setting the last error
-   (PORT_HANDLE_FREE for a bad one) */
-void *port_handle_lookup(HANDLE handle, enum port_handle_kind *kind);
+/* the same, and the object stays until port_handle_drop is called with the
+   handle, once for each hold that gave an object, whoever closes it */
+void *port_handle_hold(HANDLE handle, enum port_handle_kind kind);
+/* a hold of an object of any kind, its kind in *kind (PORT_HANDLE_FREE, and
+   nothing to drop, for a bad handle, without setting the last error) */
+void *port_handle_hold_any(HANDLE handle, enum port_handle_kind *kind);
+void port_handle_drop(HANDLE handle);
 /* frees a handle of any kind; FALSE (last error set) for a bad one */
 BOOL port_handle_close(HANDLE handle);
 /* frees a handle only if it is of that kind */
