@@ -1497,6 +1497,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // source test. At 349 the second test is missing. At 245 the copy still reuses ECX.
 // On the original entry, positive admission and a conditional choice 426, one decision for
 // the query and selection 364, also for the copy 395 (0x17a8a0 and 0x23aad0 lose at 6/32).
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 363 at 1787 B, +0x1): one named diameter
+// shared by the neighbour ray and the six probe rays 407 (1765 B); the neighbour's mesh looked up at its projection
+// call 419 (1761 B); the neighbour's bound compared by its index in the bounds instead of by address 418 (1808 B); the
+// deterministic flag read before the seed is saved 413 (1760 B); the probe loop ended by a placed flag in its
+// condition 390 (1787 B); the neighbour's direction transformed into its own local, as the primary hit's is, 392 (1792
+// B). Repeats: the excluded index set first and used to index the bounds 409, the published point and the center
+// assigned in one chain 363. Body unchanged.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
