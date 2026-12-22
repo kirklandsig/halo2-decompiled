@@ -23,7 +23,10 @@
 #include <string.h>
 #include <float.h>
 #include <math.h>
+#include "player_queries.h"
 #include "matrix_transform.h"
+#include "interpolate_linear.h"
+#include "sound_listener_math.h"
 #include "vector_products.h"
 
 #define k_pi 3.14159274f
@@ -266,11 +269,18 @@ struct s_sound_listener
 	short cluster_index;
 	bool active;
 	byte unknown07;
-	real velocity_scale;
-	vector3f forward;
-	vector3f left;
-	vector3f up;
-	point3f position;
+	union
+	{
+		transform4x3f matrix;
+		struct
+		{
+			real velocity_scale;
+			vector3f forward;
+			vector3f left;
+			vector3f up;
+			point3f position;
+		};
+	};
 	vector3f velocity;
 };
 
@@ -3761,1138 +3771,217 @@ extern quaternionf *g_4687cc;
 extern const s_sound_driver_reverb g_44a2a0;
 void function_220790(s_sound_listener const *arg_0);
 
-struct s_127401
+/* a local player's view: where it is, its location, its velocity and its axes (g_4e9bd4[i].state) */
+struct s_local_player_view
 {
-	point3f field_0;
-	s_location field_c;
-	vector3f field_14;
-	vector3f field_20;
-	vector3f field_2c;
+	point3f position;
+	s_location location;
+	vector3f velocity;
+	vector3f forward;
+	vector3f up;
 };
 
-struct s_127402
+/* the seats of a unit's definition (0xb0 bytes) */
+struct s_listener_seat
 {
-	s_sound_driver_reverb const *field_0;
-	s_sound_driver_occlusion field_4;
-	real field_14;
+	byte unknown00[0x40];
+	real listener_blend;
+	byte unknown44[0xb0 - 0x44];
 };
 
-struct s_127403
+struct s_listener_unit_definition
 {
-	point3f field_0;
-	vector3f field_c;
-	vector3f field_18;
-	vector3f field_24;
-	long field_30;
-	s_127402 const *field_34;
+	byte unknown00[0x1cc];
+	s_listener_seat *seats;
 };
 
-PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *arg_1, vector3f *arg_2)
+struct s_listener_unit
 {
-	real local_0 = 2.0f * arg_0->w * arg_0->w - 1.0f;
-	real local_1 = 2.0f * (arg_0->j * arg_1->j + arg_0->k * arg_1->k + arg_0->i * arg_1->i);
-	real local_2 = 2.0f * arg_0->w;
-	arg_2->i = (arg_0->j * arg_1->k - arg_0->k * arg_1->j) * local_2 + arg_0->i * local_1 + local_0 * arg_1->i;
-	arg_2->j = (arg_0->k * arg_1->i - arg_0->i * arg_1->k) * local_2 + arg_0->j * local_1 + local_0 * arg_1->j;
-	arg_2->k = (arg_0->i * arg_1->j - arg_0->j * arg_1->i) * local_2 + arg_0->k * local_1 + local_0 * arg_1->k;
+	long definition_index;
+	byte unknown04[0x10];
+	long parent_index;
+	byte unknown18[0x180 - 0x18];
+	vector3f looking;
+	byte unknown18c[0x1fc - 0x18c];
+	short seat_index;
+};
+
+struct s_listener_object_header
+{
+	byte unknown00[8];
+	s_listener_unit *object;
+};
+
+struct s_sound_driver_environment
+{
+	s_sound_driver_reverb const *reverb;
+	s_sound_driver_occlusion occlusion;
+	real fade;
+};
+
+struct s_sound_driver_listener
+{
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	vector3f velocity;
+	long environment_count;
+	s_sound_driver_environment const *environments;
+};
+
+/* a unit or its vehicle, through the object headers */
+PRIVATE inline s_listener_unit *listener_unit_get(long index)
+{
+	return ((s_listener_object_header *)g_4e0300->data)[index & 0xffff].object;
 }
 
-// MiniMax E (11-20): 0x127400 484 -> 432: the listener transform's three left components are stored in reverse order
-// (k, j, i), which is the order retail emits the cross product's stores in; the body is 2312 bytes against retail's 2290.
-// Review (m3, 11-20): not kept: the three stores in another order is a statement-order change, kept only on a
-// byte match; code back to i, j, k (484). Lead: the k, j, i order gives 432.
-// MiniMax B (11-20): no new form, no lower score (484): our frame is 0x130 against retail's 0xe8, the fallback reverb is copied into a 48-byte stack block where retail reads the existing table, and 0x16f3a0, 0x1420f0 and 0x11c120 still expand here although retail calls them out of line; their noinline declarations live in other files.
-// score 336 (was 466): one note; the older score lines below now read "Earlier (535)". Kept in GD r13: reading
-// arg_0->i/j/k/w directly in function_1275d8 without the four rotation_* copy locals (frame 0xe8, 2297/2290 B,
-// 538/538 instructions, masked 112, all 87 peers MATCH on plain check). Still different: the 0x155760 result is still
-// spilled to [esp+0x80] while NONE holds EBX across the player arm (retail keeps the result in EBX, NONE in ESI over
-// loop head + else only, and compares with immediates), forward/up swap [esp+0x10]/[esp+0x1c], the rotate [esi]
-// multiply operands and XMM homes, and the folded scale test / velocity rows.
-// MiniMax H (11-19): no new form, no lower score (535): the frame stays 0x134 against retail's 0xe8 because the fallback reverb is copied to the stack here while retail reads the existing const, and 0x16f3a0, 0x1420f0 and 0x11c120 are still expanded where retail calls them out of line.
-// MiniMax I (11-19): no new form, no lower score (535): our frame is still 0x134 against retail's 0xe8 and our null test of the global still comes before the register saves where retail's comes after, so the rest of the rows follow from that frame; 0x16f3a0, 0x1420f0 and 0x11c120 still have to stay out of line and live in other files. BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
-// Earlier (535): MiniMax I (11-16, round 2): no new form, no lower score: our frame is 0x134 against retail's
-// 0xe8, so 0x4c bytes of locals are ours alone, and our null test of the global comes before the register saves where
-// retail's comes after; the rest of the rows follow from that frame. Body unchanged.
-// MiniMax E (11-15): no new form, no lower score (535): the call boundaries agree with retail's (0x155760 twice, 0xcaf60, 0x11d6a0, 0x11d950, 0xba1d0, 0x11bed0 and 0x220790), so what is left is the frame (0x130 against retail's 0xe8) and the native rotation, environment and listener-index homes. BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120, which have to stay out of line and live in other files.
-// MiniMax C (11-15): no new form, no lower score (535): the body stands as found.
-// MiniMax H (11-12): no new form, no lower score (535); retail still expands 0x1420f0 and 0x11c120, which carry noinline declarations on main.
-// MiniMax C (11-14): no new form, no lower score (535): the frame is still 0x134 against retail's 0xe8 and
-// 0x16f3a0, 0x1420f0 and 0x11c120 are still expanded where retail calls them out of line; keeping them out of line
-// needs declarations in other files, which this lane may not edit.
-// Earlier (535): Frame 0x130 versus 0xe8; native rotation, environment and listener-index homes remain.
-// MiniMax E (11-16): no new form, no lower score (535); the frame is 0x130 against retail's 0xe8 and the native
-// rotation, environment and listener-index homes stay ours; the fallback reverb's constant lives in another file and
-// the three callees have to stay out of line.
-// MiniMax B (11-11): no new form, no lower score (535); the body is unchanged, and the forms listed above are exhausted.
-// MiniMax C (11-11): no new form, no lower score (535); our frame is 0x134 against retail's 0xe8, the fallback reverb constant's linkage lives in another file, and every form tried here lengthens the body and regresses.
-// MiniMax E (11-11): no new form, no lower score (535); the frame is still 0x134 against retail's 0xe8 because the
-// fallback reverb is copied to the stack here while retail reads the existing const, whose declaration is in
-// another file; the state pointer, the counter register and the anchor offsets still differ.
-// MiniMax G (11-11): no new form, no lower score (535): retail's frame is 0xe8 bytes and ours 0x134, so every stack reference is out, and retail tests the pointer against zero with cmp eax, edi where we test eax alone; our body is nine bytes longer than retail's 2290.
-// MiniMax D (11-10): 535 (was 554): the blend factor is read from [ebx+0x40] at each use and the state's base components are named locals, so the interpolation matches retail's instruction order; still different: the frame 0x134 against retail's 0xe8 (the fallback reverb is a 48-byte stack copy here while retail reads the existing const g_44a2a0, whose internal linkage is in another file), the loop counter in ebx against retail's edi, the state pointer masked with and against retail's cmovne, ebp anchored at +7 against retail's +0x20; the counter declared before the null test 547, the state pointer as a named local 545, the inverted test 535, the local player helpers 0x14ddc0/0x14de70 called 609/625 (they stay calls here), all restored; the permuter's best variant (the entry branch inverted, which puts the skip path first as retail has it, with a dword local and the split load) aligns 18 more instructions but is 24 bytes longer, so it scores 535 and the inversion alone 533, below the threshold, and stays restored.
-// MiniMax S (11-10): no new form, no lower score (554); the frame is 0x130 against retail's 0xe8 because the fallback reverb is a 48-byte stack copy here while retail reads the existing const g_44a2a0, which needs a declaration outside this file; a file-static copy of the same data removes the copy and the frame with it but takes 218 bytes off the length, so the differing count stays 535 and the plain score rises to 734; the two entry bytes, the rotation call's registers and the listener records still differ.
-// MiniMax R (11-01): retail's 0x11d6a0 call still sets edx, ecx, eax where ours sets edx, eax, ecx;
-// the callee's own file is not mine, so the order cannot be produced from here.
-// b2F (11-06) walk against retail, no logic difference found (statements, fields, offsets, conditions and callees agree). Calls the
-// existing location_point_in_zone_inline (location_zones.h; it was written out here) 555 (535 + 20); player state as
-// &g_4e9bd4[i].state 554. The listener query stays short, since retail tests it as 16 bits (below); as a long 553. The zone call assigned straight to unknown07 560.
-// Retail differences that remain (not behaviour): the fallback reverb is the const g_44a2a0 at 0x127b70/0x127bd9, not a stack copy
-// (extern in 21e330.cpp + use here 734, frame gone, 2091 bytes); loop head is 0x14ddc0/0x14de70 inlined (calling them 651);
-// 0x16f3a0 inlined for the cmovne at 0x1274d7-0x1274e3 (calling it 576, stays a call); retail re-reads [ebx+0x40] per use and tests
-// the 0x155760 result as 16 bits (test bx, bx at 0x127502; the result is 0..3).
-// Const reverb 551; outer records 551; shared cross product 635; direct blend reads 555; entry counter 552.
-// Output-before-inputs callee order 551 (callee 15 to 11); all call argument roles preserved.
-// Static const fallback 727 (frame 0xec); spatial role names 551; long success workspace 551;
-// short listener counter 581; outer spatial workspace 551; interpolated point setter 615;
-// position-zero setter 616.
-// Quaternion input values 535 kept (plain, frame 0x130); vector input values 647; both input sets 1057; entry
-// quaternion 551; entry queried position 551.
-// Weighted cross terms 596; projection products 596; scaled-input terms 590; rotation subtotals 596;
-// vector-first publication 535 (fast); all restored.
-// Shared handle query 575; complete rotation outputs 1050; quaternion cross helper 1050; unsigned listener ordinal 557; plain environment cursor 649; positive entry scope 535 (fast); all restored.
-// Native quaternion-reference 535; quaternion-value 992; vector-reference 535; vector-value 1011;
-// both references 535; both values 956; quaternion/output references 535; value inputs/output reference 956.
-// Round 160: Rotation scale declaration orders 0/2/1 583, 1/0/2 589, 1/2/0 589, 2/0/1 586, 2/1/0 1050;
-// quaternion acquisitions w/i/j/k 538 and k/j/i/w 545; native scale-home names 535. Original quaternion
-// snapshots, expressions, helper contract and body restored.
-// Rotation output orders ikj/jik/jki/kij/kji 545/560/554/541/550;
-// uniform projection/scaled-input/cross-scale multiply operand orders 535/535/535.
-// publication aggregate 535; fallback entry lifetime 558; aggregate entry lifetime 558; environment
-// observations 537; listener observations 586; record observations 619; aggregate record observations 619;
-// forced existing rotation 535. All restored.
-// Placement/environment status byte-bool, word-bool, bool-byte, bool-word, byte-byte, byte-word, word-byte,
-// word-word; then five remaining complete quaternion/input/output formal orders:
-// 535/535/535/554/535/554/535/554/560/568/568/560/535 (fast); all restored.
-// Round 56: retail reads the default reverb from the existing const g_44a2a0 (0x48 bytes: our
-// frame excess) and inlines 0x14ddc0/0x14de70 (the `i != NONE` and `setne cl` player test),
-// 0x16f3a0 (the `cmovne` state pointer) and has the fallback copy in both arms. g_44a2a0 (made
-// extern in sound_driver.h) 760 (fast; frame 0xe8, 2065 bytes); with the three helpers and the
-// fallback in both arms 583 (frame 0xe0, 2243 bytes, aligned 650 -> 621; 0x16f3a0 stays out of
-// line and the first 0x155760 call sinks); plus an `inline` redeclaration of 0x16f3a0 583;
-// g_44a2a0 with only the helper loop head 637; the helper loop head alone 597. All restored.
-// Native rotation return, pointer/quaternion-value/vector-value/both-value inputs 1009/948/965/912;
-// those native returns with the existing fallback constant 1217/1162/1176/1126. All restored.
-// Round 364: raw cross parts at each row/before outputs/before coefficients
-// 535/1050/1050; named dot parts 544; with those raw-cross boundaries
-// 542/1050/1050; joint entry coefficient declarations 1050. Original helper restored.
-// Round 219: native rotation/left/rotation+left setters 1050/647/986; velocity setter 543;
-// rotation+velocity 1045; left+velocity 646; all 986; with interpolated point setter 986. Original
-// restored.
-// Round 221: original native fallback copied from the existing immutable object by aggregate/library,
-// each with aggregate/library occlusion and field/aggregate publication: 739 each, 2085 bytes.
-// All eight restored; original helper and stack fallback retained; temporary declaration removed.
-// Round 154 (fast): existing 0x16f3a0 getter for the state pointer 537 (aligned 486 -> 482); the
-// fallback asking the getter again 543; getter plus 0x14ddc0/0x14de70 at the loop head 555 (aligned
-// 461); that plus the existing const g_44a2a0 (extern in sound_driver.h) 719 (frame 0xe0, 2106 bytes,
-// aligned 410); plus the fallback getter 747. Retail evaluates the inlined 0x16f3a0 cmov again in its
-// second fallback copy and inlines 0x1420f0/0x1427f0; BLOCKED-BY 0x16f3a0 (noinline for its callers).
-// Round 389: query directly into the final point 563; first/second/both rotations in place
-// with complete vector snapshots 1030/1035/1008; query reuse with those graphs 1042/1047/1020;
-// complete reuse with native output-pointer return 1020. Original distinct workspaces restored.
-// Round 259: existing rotation output pointer/reference results, pointer/reference output
-// formals and ordinary/forced expansion: eight forms 535 each. Original helper restored.
-// Round 194: shared zone result/local/direct/entry 555/554/555; native player-state member 535;
-// shared zone plus native member 555; with complete blend reads 582; with source-state reads 836;
-// both complete observations 799. Original result, source pointer and body restored.
-// Round 164: state pointer sunk into the branch and recomputed in the fallback 598; with 0x16f3a0
-// calls 553; fallback in both arms 633, with 0x16f3a0 calls 706, plus 0x14ddc0/0x14de70 at the loop
-// head 740 (retail's loop head, aligned 426 -> 402).
-// Round 609: existing fallback constant plus complete listener/player/environment lvalue identities,
-// seven subsets and the actual entry lvalue, 760 each (2065 bytes, frame 0xe8). NOT kept: native frame alone
-// leaves early saves, loop/helper expansion and record homes different; original body and constant linkage restored.
-// Round 400: shared zone predicate with original/direct publication, then
-// existing cross, point setter and both boundaries: 555/554/643/640/609/610/640/637.
-// NOT kept: every form regresses and lengthens; original predicate, helper
-// calls, includes and complete body restored. Frame excess remains.
-// Native player-array cursor, ordinal for/while 566/566; cursor bounds with retained
-// ordinal for/while 573/573; derived ordinal for/while/ordered bound 557/557/557;
-// cursor increment with ordinal bound 567. Original traversal restored.
-// Round 235 (m3 lane 3, fast): retail also expands 0x1420f0 (the listener frame rows) and 0x11c120; both, like 0x16f3a0, have
-// noinline declarations on main. The velocity rows through the existing 0x1427f0 668 (2157 bytes: it stays a call); the loop
-// head's player index through 0x14de70 alone 625 (2381); `SOUND_SYSTEM->listeners + local_0` 535 (same code); a short loop index
-// 624 (2385; close to the listed short listener counter); the state pointer declared after `local_12` 535 (same code); the
-// cluster index stored before the leaf index 535 (same code); 0xba1d0's velocity call right after 0xcaf60 534 (a call moved by
-// score, not kept); the blend factor read ahead of the 0xcaf60 call 559 (2328).
-// MiniMax G (11-14): no new form, no lower score (535): the frame is still 0x130 against retail's 0xe8 and 0x16f3a0,
-// 0x1420f0 and 0x11c120 still have to stay out of line, and their noinline declarations live in other files; the
-// forms tried for the frame and the three helpers are in the notes below and none of them lowered the score.
-// MiniMax D (11-15): no new form, no lower score (535): the frame is still 0x130 against retail's 0xe8, and 0x16f3a0,
-// 0x1420f0 and 0x11c120 still have to stay out of line, which their noinline declarations in other files decide.
-// MiniMax A (11-18): no new form tried this round, no lower score (535): the frame is still 0x130 against retail's
-// 0xe8, and 0x16f3a0, 0x1420f0 and 0x11c120 still have to stay out of line; their noinline declarations live in
-// other files: BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
-// Earlier (535): unchanged this round: the frame is 0x130 against retail's 0xe8 and 0x16f3a0, 0x1420f0 and
-// 0x11c120 still have to stay out of line, and their noinline declarations live in other files.
-// MiniMax G (11-18): no new form, no lower score (535): the frame is still 0x130 against retail's 0xe8 and 0x16f3a0,
-// 0x1420f0 and 0x11c120 still have to stay out of line, and their noinline declarations live in other files.
-// BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
-// Earlier (535): unchanged this round: 0x16f3a0, 0x1420f0 and 0x11c120 have to stay out of line, and their
-// noinline declarations live in other files.
-// MiniMax A (11-17): no new form tried this round, no lower score (535): the frame is 0x130 against retail's 0xe8 and 0x16f3a0, 0x1420f0 and 0x11c120 have to stay out of line; their noinline declarations live in other files. BLOCKED-BY 0x16f3a0, 0x1420f0 and 0x11c120.
-// M3 lane 13 r124 (fast, plain at the kept steps; the 22 functions of src/unknown_21e330.cpp, 0x14ddc0, 0x14de70,
-// 0x126df0 and 0x220790 MATCH throughout): the loop head through the existing 0x14ddc0/0x14de70 pair (both expand here)
-// 604 (2389 B); plus the fallback reverb read from the existing const g_44a2a0 (external at its definition) 617
-// (2178 B); plus retail's two fallback copies with the state pointer formed in each arm (the success flag gone) 499;
-// plus the state pointer in 0x16f3a0's own if-form (retail's cmovne) 505; plus the 0x1fc short read at its two uses
-// 500 (plain 500); plus the velocity rows through a `transform4x3f const *` view of the listener (the file's idiom)
-// 514 (retail's scale test then survives); plus the transform's stores through the same view 484 (kept, plain 484;
-// the test folds again). Also: the player index fetched ahead of the 0x14ddc0 test 579. Diagnostics on the spilled
-// result (none gives it a register): on the 514 form, the else arm's NONE stores replaced 576 (the state cursor then
-// takes EBX), the result as long 541, declared ahead of the player record 514; on the 484 form, read twice 557, passed
-// through an inline predicate 734. On the 484 form: the rotate helper written with 0x11cb00's rotate-point terms 503;
-// the helper's factor 2 placed as retail computes it (`w * w * 2`, `(...) * 2`, `w * 2`) 484 (same code); the transform
-// view declared at the top of the listener block 519; the state pointer as the old ternary 521; one state pointer at
-// the block top for both arms 566.
-// MiniMax C (11-20): no new form, no lower score (484): the frame is 0xec against retail's 0xe8, the channel pointer is
-// `lea ebp,[edx+0xb8]` against retail's [edx+0xa8] (a header offset this lane may not change), the unit index sits at
-// [esp+0x6c] against retail's [esp+0x34] and the -1 constant is held in ebx against retail's esi.
-// M3 lane 16 r167 (H2M fast with 0x220790, matched throughout; control 484; body unchanged). Reading: this build's NONE
-// in EBX is one constant register for the loop-top player test, every NONE compare of the then-path (unit index, both
-// state-global tests, the parent index, the 0x1fc short) and the else arm's two stores, so the 0x155760 result has no
-// register left and is spilled (the frame's extra dword); retail's -1 (ESI) serves only the loop-top test and the else
-// arm, compares in the then-path with immediates and gives that result EBX. The leaf and cluster written once after the
-// if/else from locals initialised to NONE at the loop top (long and short) 543 (2270 B: retail's head, the result in
-// EBX and `cmp esi, -1`, but two NONE registers and frame 0xe4), the same with a long cluster local 543; the location
-// local itself initialised to NONE at the loop top and copied after the if/else 531 (2284 B); the else arm as one
-// chained assignment 484 (same code); the loop head as `function_14de70(...) != NONE` 530 (2298 B). MiniMax E's left
-// rows k, j, i re-measured 432 (the anchor stays +0xb8; not kept, a statement order).
-// M3 lane 7 r220 (H2M_FAST with 0x220790, MATCH unless noted; control 484, difflib-aligned rows [471]). Rotate helper:
-// its four quaternion locals dropped (fields read at each use) 488 at 2310 B [461]; declared j, k, w, i 484 (same code);
-// k, j, w, i 490 at 2312 B [494]; w, j, k, i 446 at 2323 B [486] (a declaration order, not kept; the body moves further
-// from retail's length); only w named 491 at 2314 B [461]; only i, j, k named 481 at 2305 B [471]; only i named 485 at
-// 2307 B [459]; only j and k named 1049 at 1726 B (the helper is then called, not expanded). Loop head: the unit index
-// declared at the loop top as NONE and assigned in the player arm 484 (same code); the player index the same way 484
-// (same code); the else arm's cluster store first 484 (same code). The location declared at the loop top with both fields
-// NONE and one pair of listener stores after the if/else 531 at 2284 B [538]; the same with the stores kept in both arms,
-// the else arm reading the location, 525 at 2294 B [519]: retail's `or esi, -1` head and immediate compares in the player
-// arm appear, but the location's two NONE stores are emitted at the loop top, the 0x155760 result is still spilled and EBX
-// goes to the player-state cursor that retail keeps in memory.
-// M3 lane 8 r245 (H2M_FAST with 0x220790 and 0x125b40, MATCH; control 484). Allocator reading: ours keeps the loop-top
-// NONE as one candidate over the whole player arm (EBX, also serving its 16-bit compares), and the 0x155760 result (one
-// def, one test) never gets a positive weight, so it is spilled; retail's -1 serves only the loop-top test and the
-// else arm, and the result takes EBX. Retail keeps the scale test because it copies the forward and up rows through
-// pointer temporaries. A forced-ranking search over single decisions finds nothing below 453. Forms: the 0x1fc short
-// read once into a named local 510 (2331 B); the left row written in 0x1420f0's own statement form (k, j, i with its
-// two `-=` steps through a vector3f) 453 (2336 B; LEAD, not kept: it reshapes the written-out helper body and moves
-// away from retail's length); the position cleared with real_point3d_set first 524 (2342 B); the early return as one
-// guarded block 484; the scale stored after the forward copy 484; the state pointer non-const 484; the object
-// pointers as `byte const *` 484 (same code each). Body unchanged.
-// M3 lane 4 r283 (H2M_FAST; control 484, difflib-aligned 471, register-masked 371). Allocator reading: the 0x155760
-// result's first-pass weight is -6 (its def and its test against the five blocks it spans, the unit-fetch block with
-// eleven referenced candidates the heaviest), so it stays uncoloured and NONE takes EBX over the player arm. The state
-// pointer set up ahead of the unit fetch in the success arm 518 (2292 B, aligned 451, masked 363: the frame becomes
-// retail's 0xe8, the result takes ESI and the player arm compares with immediates, but the loop head loses its NONE
-// register and the cmov moves into the unit fetch; a statement order, match-only); the velocity rows through x, y, z
-// scalars as 0x1427f0 reads them 474 (2278 B, aligned 447, masked 302; frame 0xe8, the result still spilled, the scale
-// test still folded; not kept: the helper's body as scalar locals); both together 533; the state pointer with
-// 0x16f3a0's own index test 484 (same code: the test folds); the state pointer assigned in an if/else 526, in both arms
-// 521; 0x155760 returning short (its long result narrowed at the return) with this caller's cast dropped 519 (2336 B;
-// 0x155760 itself 2). 0x1427f0 and 0x1420f0 are defined in a file built /Ob1, so neither can expand here: the velocity
-// rows as a 0x1427f0 call 672 (2139 B, a call); that call with `inline` on 0x1427f0's definition 481 (2272 B, frame
-// 0xe8, the scale test still folded) but 0x210770 drops from its match to 48, so not kept. Retail's scale test comes
-// back when the position is cleared through the existing real_point3d_set (0x1420f0's own statement; re-measured 524,
-// 2342 B). LEAD (match-only: the velocity rows in 0x1427f0's scalar form): those two together 465 at 2294 B (aligned
-// 353, masked 279; frame 0xe8, scale test kept, the result still spilled); with the state pointer ahead of the unit
-// fetch 529 (aligned 352, masked 257); with the left row in 0x1420f0's own statement form 543, or stored k, j, i 441
-// (2315 B, aligned 337, masked 291). Body unchanged.
-// M3 lane 6 r268 (fast screen with 0x220790 and 0x125b40, MATCH each run; control 484; body unchanged). The listener
-// pointer is a reduced induction pointer: retail starts it at the listener's +0x20 (`lea ebp, [edx + 0xa8]`), this
-// build at +0x30 (+0xb8), so every listener displacement differs by 0x10; dropping the dead position clears (a
-// diagnostic only, retail keeps them) moves the start to +0x14 (478), and the left row stored k, j, i (the listed 432
-// lead, re-measured 432 at 2312 B) leaves it at +0x30. Forms: the state pointer through the existing 0x16f3a0 getter in
-// both arms 541 (2286 B: the getter stays a call); the fallback's two NONE stores chained 484 (same code); the up copy
-// after the position stores 484 (same code); the zone test through the existing 0x11c120 function 583 (2186 B, called).
-// M3 lane 7 r253 (fast screens with 0x220790 and 0x125b40, both MATCH; control 484, 471 rows differing when the
-// listings are aligned). Kept: the listener's left axis through the existing cross3f (up x forward, as 0x109a00 forms a
-// transform's left) 472, aligned 333: the listener pointer is a reduced induction pointer and now starts at retail's
-// +0x20 (`lea ebp, [edx + 0xa8]`), so every listener displacement in the loop is retail's. The same through
-// cross3f_staged 472 (same code). On the kept form: the position cleared through the existing real_point3d_set 493 (2325
-// B, aligned 307); the velocity rows in 0x1427f0's scalar form (its body written out, a lead only) 478 (2307 B, aligned
-// 259), with real_point3d_set too 484 (aligned 255); the state pointer set up ahead of the unit fetch 490 (2311 B); the
-// zone test stored straight into the listener byte with no named bool 470 (2314 B, aligned 292; a 2-point gain, not
-// kept), with the scalar velocity rows 466 (2303 B, aligned 243), with real_point3d_set as well 472 (aligned 239). Left:
-// retail's inline copies of 0x1420f0 and 0x1427f0 (its scaled velocity stays in XMM1 to XMM3 where this body scales the
-// local in memory), the 0x155760 result spilled with NONE in EBX, and the rotate helper's operand orders.
-// M3 lane 1 r193 (fast screens with 0x220790 and 0x125b40, MATCH; control 472). Allocator reading (own words): the
-// 0x155760 result's first-pass weight is -6 (+28 at its call, +8 at its test, -42 over the five blocks between, the
-// unit/state block with eleven referenced values costing -22), so it is spilled. Forms: the rotate helper's quaternion
-// reads in j, k, i, w order 472 and in w, j, k, i order 472 (same code each); the result as a `long` local tested as
-// `(short)local_4 != 0` 462 (2304 B, still spilled; a width cast on a comparison, lead only), as a plain `long` 497; its
-// narrowing as an implicit conversion 472 (same code). Body unchanged.
-// M3 lane 14 r186 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472). Ledger (own words): the
-// 0x155760 result totals -6 (B6, the unit and state block, costs it 22 at eleven candidates); a forced-ranking search
-// raising it to 11 or 17 changes nothing (472), and only ranking it first gives retail's 0xe8 frame, at 484 (first
-// difference +0xb), so the spill is not one count. Forms: the state pointer as one conditional expression in each arm
-// 576 (2359 B); one state pointer chosen ahead of the branch for both arms 508 (2305 B); the unit's parent index read
-// at each use instead of its local 557 (2334 B); one fallback block after the branch behind a computed flag 584 (2228
-// B); the inactive listener handled first with `continue` 448 (2292 B, frame 0xe8, but the inactive stores then come
-// first where retail places them after the active code: the arms swapped, not kept). Body unchanged.
-// M3 lane 3 r342 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 259 rows unmatched when the
-// listings are aligned, 66 with registers and offsets masked). Forms: the listener record's four copies in retail's load
-// order (the two axes and the velocity rows ahead of the position) 472; the entry test as one guarded block 472; the five
-// per-listener outputs declared at the top of the loop body 472, or at function scope 472 (the same code each); the
-// blend factor passed to 0x11d950 as the field read instead of its one-use local 449 at 2314 B (frame slots repacked:
-// aligned 295, masked 102, so not a gain). A forced-ranking search over live-range cuts and priorities found nothing
-// below 472. Body unchanged.
-// M3 lane 8 r269 (H2M_FAST with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 266, 132 with registers
-// masked). The recorded leads do not add up: the inactive listener first with `continue` 448 (2292 B, frame 0xe8, the
-// result still spilled with NONE in EBX; arms swapped); that with the rotate helper's quaternion locals declared w, j, k,
-// i 448 (same code); that with the blend factor passed as the field read 588 (2351 B); all three 575 (2340 B); the
-// declaration order and the field read without the `continue` 477 (2309 B). Body unchanged.
-// M3 lane 14 r195 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, aligned rows 333, 188 with
-// registers masked). Forms: the rotate helper's dot terms written i, k, j 472 (same code: the sum is reordered by the
-// compiler); the left axis crossing the forward row just stored in the listener (`&local_23->forward`) 522 (2287 B);
-// LEAD: the velocity scaled in a named copy (`vector3f local_28 = local_10;`, the scale and the three rows on the copy)
-// 469 at 2335 B (aligned 211, masked 134): the NONE constant loses its register (its weighted cost drops to zero), so
-// the 0x155760 result takes EBX as in retail, the player arm compares with immediates and the scale test is kept, but
-// the copy is a 12-byte stack home (frame 0xf4) moved with integer loads and the loop head's `or esi, -1` is gone; a
-// 3-point gain, not kept. On that lead: the zone result stored straight 475; the copy made ahead of the transform
-// stores 475; the copy written as an if/else (scaled members or a plain copy) 536; member-wise braces 490; the scale
-// through the existing vector3f_scale 481. Body unchanged.
-// M3 lane 6 r286 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472, 333 rows unmatched when the
-// listings are aligned; body unchanged). Ledger (own words): the NONE constant is one candidate of priority 26 over the
-// whole player arm, and only four of its eight uses count: the 16-bit compare of the state global in each arm and the
-// two fallback stores (a register compare with NONE counts 0); the 0x155760 result totals -6. A forced-ranking
-// diagnostic that ranks the result above the constant gives 478 at retail's 2290 B and frame 0xe8: the result takes
-// EBX and the player arm compares with immediates, but the constant is then loaded in the fallback block alone
-// (`or eax, -1` ahead of the two stores) and the loop head compares with an immediate, where retail loads it into ESI
-// at the loop head for the head compare and the fallback stores only. So retail's constant spans the loop head and the
-// fallback block and nothing of the player arm; no form here gives that. Forms: the rotate helper's dot through the
-// existing dot3f on the quaternion's vector part, either argument order, 475 at 2300 B (aligned 414: the sum comes out
-// i, j, k; retail sums j, k, i and this body i, k, j); the dot spelled i, j, k or vector-first 472 (same code); the
-// vector's three components named in the helper, or the dot on the quaternion's fields with the locals kept elsewhere,
-// 1018 and 1014 (1757 and 1761 B: the helper is then called, not expanded). With the helper marked __forceinline (a
-// diagnostic only; alone it is the same code, 472): the named vector components 566 (2374 B), the dot on the
-// quaternion's fields in j, k, i order 491 (2323 B, aligned 303). The player index fetched ahead of the in-use test
-// 556 (2322 B); the unit and parent indices as unsigned long 472 (same code); the leaf and cluster through loop-top
-// NONE locals stored once after the branch, re-measured on the kept left-axis form, 539 (2321 B: two NONE registers,
-// the head compares with an immediate, the result still spilled). Diagnostic (reverted): the player arm's two 16-bit
-// NONE compares spelled as unsigned 0xffff compares 512 (2328 B): with those two counted uses gone the constant loses
-// its register at the loop head as well, the result is still spilled and EBX goes to the state address. Also seen:
-// retail's zone test keeps the masked zone index in EBX and copies it (`mov esi, ebx`) before scaling; this body
-// scales it in place.
-// The typed unit seat block scores 472. Selecting the parent by camera scores 521, the eligible seat 764,
-// the first camera decision as a Boolean 572, the parent by camera and seat 726. Both parent selections
-// recover the 0xe8 frame. A shared fallback selected by seat or parent scores 705 or 700 with a 0x124
-// frame. Carrying the admitted unit through the position and velocity queries scores 514.
-// M3 lane 7 r271 (reduced-image screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, 333 rows
-// unmatched when the listings are aligned; body unchanged). Ledger (own words): the NONE constant is a late candidate
-// with eight uses over the loop head, the player arm's tests and the two inactive-arm stores (priority 26) and the
-// only one EBX is free for, so the 0x155760 result (first-pass total -6) stays in memory; retail's -1 register (ESI)
-// covers the loop head and the inactive arm only. Forms: the inactive arm first as a negated if/else 448 (2292 B, the
-// same code as the listed `continue` form: NONE still in EBX through the player arm, the result still spilled, the
-// inactive stores laid out first; an arm swap, not kept); the player index fetched ahead and tested directly in place
-// of the in-use call 543 (2310 B, the head loses retail's `setne`); the velocity scaled `inverse * component` 472
-// (same code); the three velocity rows written k, j, i as 0x1427f0 writes them 472 (same code), with the scale order
-// too 472; the three rows through the existing dot3f 492 (2324 B, aligned 283). BLOCKED-BY 0x1420f0 and 0x1427f0
-// (retail expands both here; their file is built /Ob1 and was another lane's this round, so the `inline` form could
-// not be re-measured) and BLOCKED-BY 0x16f3a0 as before.
-// M3 lane 7 r272 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 472 at 2308 B, aligned 333). Kept:
-// the player index and the zone result read in place instead of through one-use locals, 466 (2314 B, aligned 286;
-// each alone 470, aligned 292). Forms on main's body: the 0x155760 result as `word` 472 and tested as a bare value 472
-// (same code); the seat index named for its test and its scale 484 (2321 B). On the kept form: the unit record pointer
-// folded into the definition lookup 473 (2302 B, aligned 386); the seat's scale read at the call instead of its local
-// 430 (2295 B, aligned 376: positional only, further from retail; not kept); both 463 (2291 B, aligned 410); the unit
-// definition pointer folded into the seat address 473 (2302 B, aligned 386). Retail keeps NONE in ESI over the loop
-// head's in-use test and the inactive arm's two stores only, and the 0x155760 result in EBX; this body still holds
-// NONE in EBX across the player arm's compares and spills the result. BLOCKED-BY 0x1420f0 and 0x1427f0 (their file was
-// another lane's again this round) and 0x16f3a0 as before.
-// M3 lane 3 r355 (fast screens with 0x220790 and 0x125b40, MATCH each run, and every matched caller of 0x1420f0 and
-// 0x1427f0; control 466, aligned 286, register-masked 121). The listener frame through the existing 0x1420f0 and
-// the velocity rows through the existing 0x1427f0, with `inline` on both definitions (their file is built /Ob1)
-// 468 at 2297 B (aligned 358), and six matched callers of 0x1420f0 lose their match (0x107ed0, 0xee090, 0xaaca0,
-// 0xba160, 0xb92d0, 0x112e20: the keyword expands it even past their noinline declarations); only 0x1420f0 so 469
-// (2285 B, the same six lost); both as plain calls 886 (1921 B). The rotate helper in the vector-rotate spelling of
-// src/unknown_141590.cpp's file-local helper (w squared named, the doubled w after the dot) 473 (2306 B), the same with
-// the four quaternion locals kept 1014 (1761 B: the helper is then called). Body unchanged.
-// M3 lane 16 r237 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 466, aligned 286, register-masked
-// 121). The listener record's four copies written forward, left, position, up 466: the copies then come in retail's
-// order, but every frame offset there is still 4 off (the spilled 0x155760 result), so only the order changes; the
-// record built from one brace initialiser 466 (same code); the velocity rows in 0x1427f0's scalar form, re-measured on
-// this body, 466 (2303 B, aligned 243, masked 91: no positional gain); that with the left axis written k, j, i in
-// cross3f's terms 498 (2319 B); the scalar form with the brace initialiser 466 (same as the scalar form). Body
-// unchanged.
-// M3 lane GD r13 (32 fast trials + plain check across all 76 file functions, 0x18c060, 9 callees and 0x185be0/0x1c4590,
-// all 87 peers MATCH; baseline 466 at 2314/2290 B, frame 0xec, al=286, mk=121). Kept 466 -> 336 (-130, plain 336 at
-// +0x12, 2297/2290 B, exact frame 0xe8, 538/538 insns, al=314, mk=112): dropped the four rotation_i/j/k/w copy locals
-// in function_1275d8 so it reads arg_0->i/j/k/w directly (snapping the frame to 0xe8 and all 90+ tail offsets to retail,
-// tail mk=0). Other forms: direct arg_0 with w*w*2/dot*2/w*2, cx/cy/cz locals, dot i/j/k, add-term swap, retail mul
-// operand order, cross3f_staged, local_21 declared before local_13, forward/up/position/location/velocity renames or
-// 8/7 swap all 336 (identical code); param order (v,q,out) 352 (0xec), (out,q,v) 463 (0xec); square local 473 (0xec);
-// dot3f in rotate 531 (0xf0), in velocity 485 (0xec); w2 before dot 526 (0xec); only w local 481 (0xec, al=249);
-// real_point3d_set on 336 428 (0xe8, al=288, mk=106); scalar velocity on 336 447 (0xec, al=233, mk=100), on 466 466
-// (al=243, mk=91); velocity copy on 336 565 (0xf4, al=228, mk=95); long local_4 with (short) test on 336 466 (0xec);
-// inline 0x16f3a0 helper 485, inline object_get 466, local inline 0x1420f0+0x1427f0 461 (al=235, mk=110); local_32
-// fields c/18/24/0 on 336 333 (statement order, not kept).
-// M3 lane 14 r204 (fast screens with 0x125b40, 0x220790 and 0x1c4590 MATCH, 0x185be0 2 in the reduced image as on main;
-// control 336 at 2297/2290 B). Reading: retail holds NONE in ESI only on the path where the local player is not in use
-// (its compare and the two NONE stores) and gives EBX to the seat-test short, where ours keeps NONE in EBX through the
-// whole loop body and spills that short. Forms: local_19 used for the three interpolation products 493 (2314 B); the seat
-// factor read at the 0x11d950 call with local_19 dropped 475; the seat index named once for its test and the seat address 488
-// (2331 B); the anchor point read through local_6 at each use 506 (2318 B); the five output declarations ahead of the
-// player lookup 336 (same score). Body unchanged.
-// M3 lane GD r16 (21 compiled fast trials with 0x220790 and 0x125b40 MATCH each run; control 336 at 2297/2290 B,
-// fr 0xe8, 538/538 insns, al 317, mk 116; body unchanged): on this 336 base, `real_point3d_set` + scalar 0x1427f0
-// velocity rows together 454 (`0xec`, `543/538`, `al 232, mk 98`; with vector renames 454 same code; with full 0x1420f0
-// left-axis 515 at `0xe8`, `al 359, mk 149`); in `function_1275d8`, two-step `arg_2->i = (cross) * local_2 + q->i *
-// local_1; arg_2->i += local_0 * arg_1->i;` (or via `ri/rj/rk` or `q*local_1` first) 486 (`0xec`, `543/538`, **`al 217,
-// mk 71`**: fixes the rotate block's add order, double `2*w` spills and the entire 55-insn second rotate verbatim, but
-// keeps `local_4` spilled at `+0x7c` so frame grows to `0xec`; lead for once `local_4` takes EBX; combined with
-// `real_point3d_set`+scalar velocity 454, `al 221, mk 97`); three-step `+=` per component (directly, via `ri/rj/rk`,
-// `__forceinline`, `w*w*2` or single `t`) 468 (`0xec`, `539/538`, `al 248, mk 78..80`, with `real_point3d_set`+scalar
-// 454); `cross3f(&arg_0->vector, arg_1, &cross)` 519 (`0xfc`); `cross3f` + `vector3f_add_scaled` 519 (`0xf8`); 3-pass
-// `vector3f_add_scaled` without `cross` 562 (`0xe4`); `arg_1` scalar copies 580 (`0xf8`); `2*w` before dot 526 (`0xec`);
-// `cam_forward` local pointer for `&local_6->field_20` 467 (`0xec`, with 3-step `+=` 465); bare `local_4` truth test 336
-// (same code). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
-// M3 lane 1 r218 (fast screens with 0x220790 and 0x125b40, MATCH each run; control 336, aligned 314, register-masked
-// 112). Allocator reading: NONE is one constant candidate (priority 26, eight references from the loop head through the
-// else arm, the player arm's compares included) and takes EBX; the 0x155760 result ranks -6 (+36 from its two blocks,
-// -42 for the five blocks it spans unread) and is spilled. Re-measured: the velocity rows in 0x1427f0's scalar form 447
-// (0xec frame): forward, up and position then sit at retail's low homes and the rest four bytes high, since retail's
-// frame has no cell for that result (EBX). Forms: the state pointer chosen by a ternary in both arms 555 (2339 B); that
-// selection made once above the vehicle test 543 (2274 B: retail tests g_4686c4 in each arm); the else arm's two NONE
-// stores swapped 336 (masked 114); the in-use test negated with its arms swapped 448 (the stores are then laid out
-// first and NONE still holds EBX over the player arm), with the scalar velocity rows 522. Body unchanged.
-// M3 lane GD r20 (38 compiled fast trials across 3 batches with 0x125b40, 0x185be0, 0x1c4590 and 0x220790 MATCH each
-// run; control 336 at 2297/2290 B, fr 0xe8, 538/538 insns, al 334, mk 112; body unchanged). On this 336 base: local_6
-// before local_13 533 (fr 0xe8, +two-step rotate 557 fr 0xec mk 75, +scalar vel 531); ternary local_6 in if-arm only
-// 556 (+two-step 577); explicit if/else for local_6 in both arms 555 (fr 0xe4, local_4 takes EBX `test bx, bx`!), in
-// else-arm only 542 (fr 0xe4, `test bx, bx`); local_14 read inline 536 (+two-step 552); inverted inner local_3/local_14
-// checks 336/336 (same code); nested local_4 check 591; typed 12-byte object header indexing 336; function_1275d8
-// returning vector3f * 336; loop-top word local_4 336; velocity copy + two-step rotate 585 (fr 0xf4, `test bx, bx`,
-// al 217, mk 70); inline scalar velocity (retail row order) 447 (fr 0xec, +two-step 452, +real_point3d_set 454; via
-// local_1->velocity_scale or const view 446..453 fr 0xec). Match-pursuit with local inline 0x1427f0/0x1420f0/zone
-// helpers (reverted, 1-caller helpers): inline 0x1427f0 helper alone 384 (2286 B, fr 0xe8, 537/538, al 244, mk 108:
-// exact forward/up/position slots and verbatim 85-insn tail off by 1 slot; +real_point3d_set 384 mk 103); + two-step
-// rotate 380 (2300 B, fr 0xec, 538/538, al 216, mk 52; +if/else local_6 in both/if/else arms 543/541/533, else-only
-// gives fr 0xe8 `test bx, bx` al 191 mk 54; +inline 0x1420f0 helper 434 mk 49; renamed forward/up 380); zone helper
-// reading `cluster->zone` once into local + `z_idx` gives `test bx, bx` (result moves to dl, freeing EBX from NONE):
-// alone 538 (fr 0xe4), +two-step 556 (fr 0xe8, al 205, mk 67), +inline 0x1427f0+two-step 517 (2295 B, fr 0xe8, 535/538,
-// al 186, mk 52), +inline 0x1420f0(cross3f)+0x1427f0+two-step 518 (2297 B, fr 0xe8, 536/538, al 173, mk 44: prologue,
-// player/seat/interp, entire 55-insn 2nd rotate, fallbacks and 85-insn tail all match; residual is `or eax, -1` in
-// else-arm instead of `or esi, -1` at loop head, shifting positional score).
-// M3 lane GB r83 (13 compiled fast trials with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x155760 and 0x16f3a0 MATCH each
-// run; control 336 at 2297/2290 B, fr 0xe8, +0x12; body unchanged): existing `quaternion_rotate_point` 473 (2306 B, fr
-// 0xec); `function_1275d8` in `unknown_141590.cpp` or `unknown_11cb00.cpp` form 473/473 (2306 B, fr 0xec); `short` loop
-// counter 576 (2328 B, fr 0xec); `!function_14ddc0` early `continue` 448 (2292 B); direct `SOUND_SYSTEM->listeners[i]`
-// without `local_1` 457 (2286 B); named `player_index` 466 (2314 B, fr 0xec); swapped `local_3 == NONE || ...` arms 336;
-// `vector3d_from_points3d` + `vector3f_add_scaled` interpolation 492 (2296 B, fr 0xec); `0x1420f0` left-axis formula 488
-// (2311 B); `local_11.cluster_index < 0` 428 (2313 B); `local_1->active = true` after zone test 340; calling `0x16f3a0`
-// directly 537 (2290 B, fr 0xe4, stays a call). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
-// M3 lane 2 r206 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336, aligned 314, masked 112).
-// Allocator reading: the NONE constant is one candidate (26: its register pays only at the two global compares and the
-// else arm's two stores) and takes EBX; the 0x155760 result is -6 (+28 at its definition, +8 at its test, -22 for the
-// block it spans with eleven values referenced) and is spilled. A forced-ranking search over 40 float and 40 integer
-// decisions found no single one that lowers the count. Forms: lane 14 r195's velocity scaled in a named vector copy
-// 565 (2348 B, frame 0xf4: the result takes EBX and the compares go to immediates as retail, but the copy's home grows
-// the frame); the velocity rows in the inverse-transform scalar form 447 (2300 B); the seat's blend factor read through
-// `local_19` at all four uses 493, from the seat at all four 475; one player-state pointer declared above the vehicle
-// test and set in each arm 472 (2283 B). Body unchanged.
-// M3 lane GC r23 (14 untried fast trials with 0x125b40, 0x220790, 0x11c120 and 0x178c80; control 336 at 2297/2290 B,
-// fr 0xe8, +0x12; body and location_zones.h restored): `local_32` stores in retail's `field_c, field_18, field_0,
-// field_24` order 327 (`2297 B`, fr 0xe8, all peers MATCH; NOT kept: order); scoped scalar velocity (`0x1427f0` or
-// retail row order) 452/452 (`2304 B`, fr 0xec); `function_1275d8` with `(w*w)*2` and `v`-first cross terms 473 (`2306
-// B`, fr 0xec), with 2-step `+=` 535 (`2347 B`, fr 0xec); cached `SOUND_SYSTEM` pointer 490 (`2330 B`, fr 0xec);
-// `0x1420f0` left-axis block alone 488 (`2311 B`, fr 0xe8); `local_0 != NONE && g_4686c4 != NONE` guard on `local_6`
-// 336 (same code); named `in_zone` bool 465 (`2314 B`, fr 0xec). Shared `location_zones.h` trials (restored): local
-// `signed char zone` (`518`, fr 0xe4, `test bx, bx`), `+ z_idx` (`518`), `byte zone` + `z_idx` (`518`), and combined
-// with scoped velocity + 2-step rotate (`498`/`523`) all break matched `0x11c120` and `0x178c80`. Still BLOCKED-BY
-// `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0. Body unchanged.
-// M3 lane 8 r289 (fast screens with 0x125b40, 0x220790, 0x185be0 and 0x1c4590, MATCH each run; control 336). Aimed at the
-// NONE constant against the 0x155760 result: the result held in a `long` 529 (2309 B), as a `word` 336 (same code); the
-// else arm's two NONE stores chained 336, cluster first 336 (same code each); the player-state pointer as a ternary in
-// both arms 555 (2339 B). Body unchanged.
-// M3 lane GD r30 (14 untried fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0 and
-// 0x11d950 MATCH every run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged): four remaining
-// add-term permutations in `function_1275d8`, `quaternionf` `vector`/`scalar` union members, base-first interpolation,
-// loop-top `short local_4 = 0`, loop-top `long local_3 = NONE`, unsigned `1UL <<` camera mask, and matrix-first
-// `velocity.i` all 336 (identical code); existing `vector3f_scale` (`normalize3d.h`) 477 (2299 B, fr 0xe8); env loop
-// output pointer + pre-increment 487 (2331 B, fr 0xec, al 152, mk 133); direct `local_6->field_0` interpolation 506
-// (2318 B, fr 0xec); named `bool use_vehicle` 713 (2492 B). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 /
-// 0x16f3a0.
-// M3 lane GC r28 (14 untried compiled fast trials with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760,
-// 0x11d6a0 and 0x11d950 MATCH each run; control 336 at 2297/2290 B, fr 0xe8, +0x12, al 217, mk 153; body unchanged):
-// `s_sound_listener` transform union, `local_1` scoped inside `if` (else indexing `SOUND_SYSTEM->listeners[local_0]`),
-// separate `dot` local in `function_1275d8`, `local_23->scale = 1.0f` after `forward`, `local_32` before `local_29`,
-// typed player/unit structs, and typed seat struct all 336 (same code; separate `dot` al 218 mk 155); direct `local_1`
-// without `local_23` 476 (`2300 B`, fr 0xe8); explicit `if/else` for `local_6` in `if`-arm only 556 (`2350 B`, fr 0xe8),
-// ahead of `local_13` 445 (`2321 B`, fr 0xe8); `(short)function_155760(local_0)` in shift 473 (`2306 B`, fr 0xec);
-// `(local_0 != NONE && g_4686c4 != NONE)` ternary in both arms 555 (`2339 B`, fr 0xe4, `test bx, bx` but `sete/dec/and`);
-// alias guard in `function_1275d8` 1018 (`1757 B`, out of line); `(w*w)*2` + `dot*2` + `w*2` + two-step `+=` 535 (`2347 B`,
-// fr 0xec). Still BLOCKED-BY `local_4` spill / 0x1420f0 / 0x1427f0 / 0x16f3a0.
-// M3 lane 12 r241 (fast screens with 0x125b40, 0x220790, 0x18c060, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950,
-// 0x11c120 and 0x178c80, all MATCH each run; control 336 at 2297/2290 B, +0x12, 142 of 538 rows different once the
-// listings are aligned with stack offsets masked; body unchanged). Six forms on the 336 body, all aimed at the register
-// of the 0x155760 result. r271's diagnostic re-measured on this body: both state-global tests as unsigned 16-bit 0xffff
-// compares 534 (2302 B), only the player arm's 550, only the other arm's 550 (2316 B each); each time the NONE constant
-// loses its register at the loop head too, EBX goes to the state address (loaded once ahead of the loop and read by
-// the conditional moves) and the result is still spilled. The result's zero test first in the vehicle condition 526
-// (2300 B: the same, the state address in EBX and NONE as immediates). The shift taken on the first call's result with
-// no second call (a diagnostic, retail calls twice) 564 (2326 B: the state address in EDI, the head's zero register in
-// ECX), and with the zero test first as well 566 (2328 B). So behind the constant the state address also outranks the
-// result, and neither a nearer test nor a second use gives the result EBX. Still BLOCKED-BY the result's spill,
-// 0x1420f0, 0x1427f0 and 0x16f3a0.
-// M3 lane 16 r249 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
-// 0x178c80, 0x185be0 and 0x1c4590; control 336 at 2297/2290 B, 314 rows different once the listings are aligned, 112
-// with registers and stack offsets masked; body unchanged). The frame rows and the velocity rows here are the bodies
-// of the existing 0x1420f0 and 0x1427f0, which retail expands. `inline` on 0x1427f0's definition and a call for the
-// velocity rows: 384 at 2286 B (aligned 223, masked 108), but the matched caller 0x210770 then expands it too (48,
-// 222 against 218 B). That + `inline` 0x1420f0 called for the frame rows: 464 at 2283 B (aligned 314, masked 192;
-// its two-step cross moves the induction base, the cross3f call here is closer). On the first form, one to seven
-// unused initialised locals at the top (a diagnostic of the symbol numbers behind the `[esi]` multiply sides):
-// 446, 441, 451, 469, 469, 451, 450 (masked 83, 121, 99, 148, 148, 110, 81; lengths 2272 to 2303 B), no cell
-// fixes both rotations. New cause for the 0x155760 result's spill, read off the allocator's priority ledger: its
-// definition block gives +28 and its zero test +8, and the five blocks it crosses unreferenced take 6, 22, 4, 4
-// and 6, total -6, so it is never a register candidate and the NONE constant (26) takes EBX. Seven points are
-// missing. The state pointer as a ternary in both arms removes the assignment block (total +2, the result in EBX,
-// retail's `test bx, bx`) but compiles the select as sete/dec/and (555, r289). One state pointer declared NULL
-// ahead of the object test with the conditional assignment in each arm: 528 at 2287 B (the definition block
-// counts two more candidates, +6, but the NULL then holds EDI from that block, the counter moves to EBX and the
-// result is spilled again); the same with the declaration ahead of the object index: 528 (same code). Declared
-// there without a value and set to NULL in each arm: -6 again. Still BLOCKED-BY the result's spill (a select
-// that keeps retail's conditional move while leaving no block of its own), 0x1420f0, 0x1427f0 and 0x16f3a0.
-// M3 lane GC r39 (16 compiled untried fast trials; all 9 matched peers 0x125b40/0x220790/0x11c120/0x178c80/0x16f3a0/
-// 0x14ddc0/0x14de70/0x11d6a0/0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12, fr 0xe8, 538/538 insns,
-// al 209, mk 105; body unchanged). Aimed at lane 16 r249's `local_6` select and `local_4` spill: reversed ternary
-// `g_4686c4 == NONE ? NULL : &g_4e9bd4[local_0].state` in both arms 555 (2339 B, fr 0xe4, `test bx, bx`, still
-// `sete/dec/and`, 0 cmov), in `if`-arm only 556 (fr 0xe8, spilled), in `else`-arm only 542 (2313 B, fr 0xe4, `test bx,
-// bx`, `if`-arm keeps `cmovne`, al 190, mk 106; forward ternary in `else`-arm only same 542); pointer-first
-// `local_6 = &g_4e9bd4[local_0].state; if (g_4686c4 == NONE) local_6 = NULL;` in both/if/else arms 546/555/542
-// (fr 0xe8, spilled, cmov 0/1/1; + two-step rotate 532, fr 0xec, al 148, mk 87). Clean lead (no new helpers):
-// `else`-arm explicit `if/else` (or reversed ternary) + two-step `+=` `function_1275d8` 563 (2330 B, exact fr 0xe8,
-// `test bx, bx`, `if`-arm `cmovne`, al 209 -> 115, mk 105 -> 69; both arms explicit `if/else` + two-step 575, al 217):
-// freeing `[esp+0x80]` from `local_4` lets two-step `function_1275d8` fit in retail's 0xe8 frame, snaps `local_7`/
-// `local_8` to retail's `+0x10`/`+0x1c`, and matches 240+ consecutive insns through the player arm and both rotations;
-// positional score rises only because `else`-arm `sete/dec/and` (+4 insns), the inline scale test (+4) and inactive
-// `or eax, -1` (+1) shift the 85-insn tail. Other untried trials: inner vehicle/fallback arm swap 336, `local_10` after
-// `local_11` 336, base-first lerp 336 (same code each); `cross3f` after `up` 341; `local_6` between `local_13` and
-// `local_14` 532 (2300 B, fr 0xe8). Still BLOCKED-BY `local_4` spill / 0x16f3a0 / 0x1420f0 / 0x1427f0.
-// M3 lane 16 r251 (fast screens with 0x125b40, 0x220790, 0x129aa0, 0x210770, 0x1427f0, 0x1420f0, 0x11c120, 0x16f3a0,
-// 0x178c80, 0x14ddc0, 0x14de70, 0x155760, 0x11d6a0, 0x11d950, 0x185be0, 0x1c4590 and 0x16f3a0's callers 0x1396c7,
-// 0x153d10, 0x176210, 0x1132f0 and 0x23de50 (45 as on main); control 336 at 2297/2290 B, aligned 314, masked 112;
-// body unchanged). Aimed at the state-pointer select, which is the existing getter 0x16f3a0 written out in each arm.
-// The getter called in both arms with its out-of-line marker dropped at its definition: 485 at 2329 B (frame 0xec,
-// aligned 254, masked 95): it expands to retail's `xor edi, edi; cmp word; cmovne` with the index test folded away,
-// the 0x155760 result is still spilled and NONE still holds EBX, and of its five other callers only 0x176210
-// expands it too (371; 0x1396c7, 0x153d10 and 0x1132f0 stay calls and match). The getter in the first arm only 487
-// (2331 B), in the second arm only 427 (2314 B). With the marker kept 537 at 2290 B (two calls). Other bodies of the
-// getter (diagnostics on 0x16f3a0, restored): a ternary return and an early return each give 555 at 2339 B here
-// (r289's sete/dec/and select, `test bx, bx`) and break the getter itself (10) and its callers (0x1132f0 65,
-// 0x1396c7 1, 0x153d10 1, 0x176210 342); nested tests give the getter's own code and 485 here again. So the
-// getter's body on main is the source form, its expansion is the same select as this body's, and the result's
-// spill does not come from how the select is written. Still BLOCKED-BY the result's spill, 0x16f3a0 (expanded
-// here and called from 0x176210 in retail), 0x1420f0 and 0x1427f0.
-// M3 lane GA r111 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
-// fr 0xe8; body unchanged): commuted scale multiply `local_27 * local_10.*`, `velocity.j` (`j+k+i`) add order,
-// `local_19` declared after lerp, commuted lerp multiply, single-exit outer `if (g_4e6948 && g_4e6948->flag1120)`,
-// `local_20`/`local_21` declared at top of vehicle block, `dword` environment loop counter, and reference-parameter
-// `function_1275d8` all tie 336 (identical code); `*(word *)(local_13 + 0x1fc) != 0xffff` 338 (2299 B);
-// `memset(&local_23->position, 0, ...)` 419 (2284 B); `(word)local_11.cluster_index == 0xffff` 428 (2313 B);
-// `if/else` reverb lookup in environment loop 436 (2321 B); direct `SOUND_SYSTEM->environments[local_30]` without
-// `local_31` 477 (2300 B); `dword` outer listener loop counter 527 (2296 B, +0xb). Still BLOCKED-BY `local_4` spill,
-// 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane GA r113 (33 compiled untried fast trials across 2 batches with all 9 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at
-// 2297/2290 B, +0x12, fr 0xe8, 538/538 insns, al 368, mk 153; body unchanged): `s_sound_listener &local_1`, `while`
-// outer loop, `local_1 *= 2.0f` in `function_1275d8`, all-`i+j+k` velocity rows, and `memcpy` occlusion in env loop
-// all tie 336 (identical code); `cluster_index` before `leaf_index` in active arm 337, seat before parent in vehicle
-// guard 337, flipped env ternary 346, `local_32` tail fields before vectors 362, env `fade` before occlusion 367,
-// `1.0f != local_23->scale` 410 (2293 B), `local_1->velocity_scale` scale check 422 (2312 B), `local_23->position =
-// *g_468788` 426 (2274 B), late per-arm `local_1` 470 (fr 0xec), three `/=` scale divides 485, unrolled env loop 497
-// (fr 0xec), `local_1/local_2/local_0` order in `function_1275d8` 519 (fr 0xec), hoisted `local_1->active = true` 535
-// (fr 0xec), `point3f local_26` lerp copy 569 (fr 0xf4), `quaternionf` by value 942 (1833 B, out of line). Mechanism
-// finding: replacing exactly one of the three `local_11 = local_6->field_c` struct copies with field-wise `leaf_index`
-// + `cluster_index` stores (vehicle `cluster_index == NONE` guard 569 at 2334 B, cluster-first 569, first fallback
-// 600, or second fallback 558) puts `local_11.cluster_index` in `si`, drops `NONE` off `EBX`, puts `local_4` in `EBX`
-// (`test bx, bx`), keeps both `cmovne`s, and shrinks the frame to `0xe4` without touching `location_zones.h` (doing
-// two or all three gives 483/432 and returns `NONE` to `EBX`, + two-step `+=` 513/473); combining vehicle field-wise
-// `local_11` with two-step `+=` `function_1275d8` hits exact `fr 0xe8` with `test bx, bx` and both `cmovne`s at 575
-// (2351 B, al 304, mk 104; three-step 575 mk 120; + scalar velocity 554; + `real_point3d_set` 554 mk 104; + both
-// 547), yet loop-head `or esi, -1` still collapses to `or eax, -1` in the inactive arm. Still BLOCKED-BY `local_4` /
-// loop-head `NONE` live-range split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane 4 r321 (fast with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
-// 0x11d950, all MATCH each run; control 336 at 2297/2290 B). The three velocity rows through the existing basis dot
-// helper (its header included) 485; the position zeroed by one chained assignment 338; the object's parent index read
-// inline at its two uses 536 (already listed above); the environment tail behind an early `if (!arg_0) return;` 336
-// (same code); the object index as `unsigned long` 336 (same code); the state-pointer select moved into each inner arm
-// (vehicle and fallback) 583 (2374 B). Body unchanged; still BLOCKED-BY the `local_4` spill / loop-head NONE split,
-// 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane 5 r309 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
-// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12, aligned 314, masked 112). Reading: retail loads NONE
-// into ESI at the loop head for the expanded in-use test and the inactive arm's two stores only, takes ESI for the
-// object index and compares with immediates in the player arm; ours holds NONE in EBX over the whole loop and spills
-// the 0x155760 result. Forms: the rotate helper building its result in a local vector and copying it out 1018 (1757
-// B: the helper is then called, not expanded); the helper reading its input through a local copy 1018 (the same);
-// the seat index named once for the test and the seat pointer 488 (2331 B, first +0x7); the parent's object pointer
-// read in place with its one-use local dropped 472 (2283 B); the lerp base through a const reference to the state's
-// point 503 (2273 B). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0
-// and 0x1427f0.
-// M3 lane GC r56 (20 untried compiled fast trials across 2 batches with 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run, 0 caveats; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, 538/538 insns, al=209, mk=105; body unchanged): `local_4` after vector decls, `local_4 > 0`, typed player
-// array indexing, outer-scoped `local_20`/`local_21`, `__forceinline function_1275d8`, and `memcpy` at all three
-// `local_11` copies all tie 336 (identical code); `local_4 == 1` 427 (2314 B); `goto` inner fallback 523;
-// `vector3d_from_points3d` + `point_offset_along_vector` 492 (`fr=0xec`); `scaled_difference3f` + `vector3f_add` 530
-// (`fr=0xec`); `local_0`/`local_2`/`local_1` order in `function_1275d8` 526 (`fr=0xec`); struct store for `local_1`
-// location 476 (`fr=0xe8`); inactive `s_location` struct copy 515 (`fr=0xf4, al=162`). `cross3f(&local_8,
-// &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`) puts `local_4` in `EBX` (`test bx, bx`) with both
-// `cmovne`s intact (both `up`/`forward` from `local_23` 561 at `fr=0xe0`; with `cross3f_staged` 531, two-step `+=`
-// rotate 530, scalar velocity 543, both 530, + `real_point3d_set` 485 at `2277 B, 538/538 insns, fr=0xe4`), but shifts
-// the `ebp` induction base to `[edx+0x9c]` and still drops `or esi, -1` at the loop head. Still BLOCKED-BY `local_4`
-// spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane 15 r212 (H2M_FAST with 0x125b40, 0x220790, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950, MATCH each run; control
-// 336 at 2297/2290 B, aligned 317). Frame reading: slots over 0x80 bytes are packed by references per byte, and
-// retail's order (forward, up, point, object index, state cursor, location, ..., velocity after six 4-byte slots)
-// puts the velocity vector far lower than here, where its in-place rescale gives it 16 references. Forms: the
-// listener's own fields instead of the transform view 476 (2300 B); the velocity rows through a pointer to the
-// listener's velocity 485 (2329 B, aligned 256); the rescale on a copy of the velocity 565 (2348 B, aligned 231); the
-// listener pointer declared in each arm 485 (2329 B, aligned 257); that with the listener's own fields 330 (2298 B,
-// aligned 317: under the bar and a declaration moved into the arms, not kept); with the rescaled copy too 562. Body
-// unchanged.
-// M3 lane 7 r292 (fast screens; control 336 at 2297/2290 B; 142 rows differ once aligned with stack offsets masked,
-// 68 with registers masked too): the state pointer as a ternary in both arms 555 (2339 B); local_8 declared ahead of
-// local_7 336, the result as `word` 336, the inactive arm's two NONE stores in the other order 336, the result tested
-// as a bare value 336 (the same code each). Allocator reading: the 0x155760 result (local_4) is never coloured here,
-// its weighted cost is -6 (two referenced blocks +36 against five live, unreferenced blocks between the call and its
-// test, -42, the block after the shift test alone -22); the NONE constant then takes EBX from the loop head to the
-// inactive arm with 8 references. A forced-ranking search moving only the result's priority (to 11 or 17) leaves 336,
-// and moving it to the top gives 524 (frame 4 bytes smaller), so more than that one decision differs. Body unchanged.
-// M3 lane 7 r293 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run, and 0x16f3a0's callers 0x176210, 0x153d10 and
-// 0x1396c7; control 336). Aimed at the player arm's bsp-index tests (the NONE constant's counted uses there; retail
-// compares them with an immediate): the state pointer through 0x16f3a0 with its `noinline` dropped, both arms 485 (2329
-// B), the success arm only 487 (2331 B), each also expanding it into 0x176210 (lost); with `inline` on its declaration
-// 485 (0x176210 and 0x1396c7 lost); a file-local `__forceinline` copy of its body in both arms 485, the success arm
-// only 487. Expanded, its 16-bit test still compares with the NONE register (`cmp word ptr [global], bx`) and the
-// result stays spilled, so retail's immediate does not come from expanding that helper. Body unchanged.
-// M3 lane 16 r260 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
-// 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 314). Forms: the in-use test through a named `bool`
-// 466 (2314 B, frame 0xec); the 0x155760 result declared ahead of the player's unit index and assigned after it 336
-// (same code); the result as `short const` 336 (same code); the result kept as a `bool` (`!= 0` at the call) 566
-// (2344 B); the transform view as a const pointer 336 (same code); the scale read into a named local for its test
-// and divide 489 (2334 B, aligned 245, masked 116); the vehicle condition as a named `bool` re-measured 713 (2492 B,
-// as listed). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
-// 0x1427f0.
-// M3 lane 1 r237 (H2M_FAST with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
-// 0x11d950, all MATCH each run; control 336 at 2297/2290 B, +0x12). Forms: the object index read under a second in-use
-// test (a conditional with NONE in its other arm) 438 (2303 B, first +0x7); the four vectors and the location named
-// for their roles 336, and with forward and up named so they sort the other way 336 (same code: these homes do not
-// follow the names); the state pointer chosen between the vehicle record and its parent index read 532 (2300 B); the
-// object index as `long const` 336 (same code); the lerp's result point declared with the vectors at the block top 336
-// (same code). Body unchanged; still BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
-// 0x1427f0.
-// M3 lane 1 r239 (H2M_FAST with 0x125b40 and 0x220790, MATCH each run; control 336 at 2297/2290 B, +0x12). A
-// forced-ranking search over twelve single decisions found nothing under 335 (2079 left untried), so no one ranking is
-// the cause. Forms: the active flag set at the top of the in-use arm 467 (2313 B, first +0x7); the rotation quaternion
-// declared with the output vectors at the in-use block top 336 (same code); the parent and object index tests written
-// constant first 336 (same code); the tail record declared ahead of the environment array 336 (same code); the listener
-// array read into a local before the loop 485 (2329 B). Re-measured lead: the tail record filled forward, up,
-// position, velocity (retail's store order) 327, a statement order, not kept. Body unchanged.
-// F544 (control 336, 2297/2290 B). Select the location for the zone test and final stores by cluster 520,
-// use the state location directly only in the ordinary arms 535, default to the computed location after the
-// query 454 or before the player test 481. Conditional mode mask 535, accumulate the accepted bits 555.
-// Select the seat by parent presence 487, with default index 485, across the state lookup 503. The last
-// and the early location default recover test bx, bx and both cmovne in 0xe8 but lose the loop-head
-// or esi, -1. The original still spills the first mode and carries NONE in EBX. Body unchanged.
-// F558 (336). The first mode still spills at ESP+0x80 with NONE in EBX. Set NONE only in the
-// inactive arm and publish both indices, just cluster or just leaf after the branch from the
-// location 521/541/552, from scalar outputs 546/548/530. The first two location forms get
-// test bx, bx and both cmovne at 0xe4 but load NONE in the inactive block. Use s_127401 for
-// the outputs with fallback field copies 575, whole copy 732. Object with mode by assignment
-// or initializer 466 each, mode with parent 467.
-// Mode with unit or seat 470/487, parent with seat 475. Shared location with the two-step
-// rotation 558 at 2327 B gets the 0xe8 frame and test bx, bx, still no loop-head or esi, -1.
-// Select the vector3f_scale result or source 482, update the source pointer only on rescale
-// 517, select its in-place result 465, fill the scaled value on both arms 449. Body unchanged.
-// M3 lane GB r121 (12 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336
-// at 2297/2290 B, +0x12, fr=0xe8, al=325, mk=112; body unchanged): split entry guards, commuted camera mask `(3 & ...)
-// != 0`, velocity-first products in all 9 velocity terms, `k, j, i` velocity rows, commuted scalar products in
-// `function_1275d8`, pre-increment on both loops, and swapped outer player/fallback arms all tie 336 (identical code);
-// `position` zeroed right after `scale` 344 (`2297 B`); all three lerp bases hoisted ahead of stores 347 (`2297 B`);
-// `local_32.field_30`/`field_34` set before vectors 362 (`2297 B`); saving/restoring `old_active` in inactive arm 431
-// (`2312 B, al=303, mk=146`); `short` environment loop counter 509 (`2187 B`, stops unrolling). Still BLOCKED-BY
-// `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane 13 r231 (fast screens with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0
-// and 0x11d950, MATCH each run; control 336 at 2297/2290 B, aligned 317). Forms: the listener loop's counter as `short`
-// 576 (2328 B); the zone flag stored ahead of the active flag 340; the fallback arm's copies in the state's field order
-// (position, location, velocity, forward, up) 451 (2304 B); the mode tested first in the vehicle test (a diagnostic of
-// the mode's live range: the player arm then compares with immediates, but the mode stays in memory and the state
-// pointer's constant takes EBX) 526 (2300 B, aligned 295); the five frame values declared at the top of the listener
-// loop body 336 (same code). Re-measured: the environment loop's counter as `short` 509. Body unchanged; still
-// BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane GD r66 (13 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, al=209, mk=105; body unchanged): reading velocity into three scalar locals before the scale test (0x1427f0's
-// scalar pattern, either multiply order) 447 (2300 B, fr=0xec, al=134, mk=91; + real_point3d_set zeroing 454, al=131,
-// mk=89, same with retail tail store order 454); two-step `+=` sum in `function_1275d8` alone 486 (2326 B, fr=0xec,
-// al=100, mk=64: matches both quaternion rotations and dual 2*w spills, + scalar velocity 452, al=120); `function_1275d8`
-// via `dot3f` + `cross3f` 531 (fr=0x100), via `basis_dot_xzy` 498 (al=170), via `(w * w) * 2.0f - 1.0f` 473; 0x1420f0's
-// staged `left` local + scalar velocity 515 (fr=0xe8); `long local_4` 487 (fr=0xe8); `local_4` tested between parent and
-// seat 530 (fr=0xe8); file-local inline copies of 0x1420f0 and 0x1427f0 384 (2288/2290 B, fr=0xe8, al=151, mk=102:
-// snaps forward/up/position to +0x10/+0x1c/+0x28, drops the 3 velocity write-backs, and matches all three velocity dot
-// rows; NOT kept: local copies of existing helpers). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0,
-// 0x1420f0 and 0x1427f0.
-// M3 lane GC r64 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, al=209, mk=105; body unchanged): 2-site `__forceinline` fallback state-copy helper ties 336 (identical code;
-// plain `static inline` stays out of line, 589 at `2164 B`); `local_29`/`local_32` at function scope 376 (`2297 B,
-// fr=0xe8`); explicit `(j+k)+i` matrix-first velocity rows 428 (`2314 B, fr=0xe8, al=190, mk=92`); two-step `+=` in
-// `function_1275d8` starting with `(cross) * local_2` (direct or via three scalar locals) 431 (`2312 B, fr=0xe8, al=181`),
-// starting with `local_0 * v + q * local_1` 526 (`fr=0xec`); `__forceinline` second-`0x14ddc0` unit lookup 438 (`2303 B,
-// fr=0xec`), explicit `if (function_14ddc0(local_0))` for `local_3` 562 (`2316 B`); separate velocity-output vector copy
-// 456 (`fr=0xf8`); 3-site `static inline` or `__forceinline` scalar lerp helper 463 (`2311 B, fr=0xec`); boolean fallback flag 466 (`2314
-// B, fr=0xec, al=163, mk=90`); `long local_4 = (short)function_155760(local_0)` 529 (`2309 B`).
-// M3 lane GC r67 (14 compiled untried fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, ins=538/538, al=217, mk=153; body unchanged): dropping `local_19` 475 (`2298 B`), using `local_19` in all
-// three lerp lines and `function_11d950` 493 (`2314 B`), dropping `local_26_x/y/z` 506 (`2318 B, fr=0xec`), dropping
-// both 405 (`2297 B, fr=0xe8, al=193`); indexing `SOUND_SYSTEM->listeners[local_0]` directly without `local_1` 457
-// (`2286 B`), sharing a `sound_system` local across both loops 490 (`2330 B, fr=0xec`); forward ternary or explicit
-// `if/else` for `local_6` in the `if`-arm only both 556 (`2350 B, fr=0xe8`, 1 `cmovne`); nesting `local_4 != 0` 591
-// (`2420 B`), nesting the outer player `if` 645 (`2453 B, fr=0xec`); in `function_1275d8`, `(w * w) * 2.0f - 1.0f` +
-// `local_2` ahead of `dot * 2.0f` + `v * local_0` 477 (`2307 B, fr=0xec`), with two-step `+=` 489 (`2324 B, fr=0xec,
-// al=146`); pointer-stepped environment loop 424 (`2305 B`); combined direct lerp + rotate + `sound_system` local 466
-// (`2319 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane GC r69 (12 compiled untried single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, ins=538/538, al=368, mk=105; body unchanged): `word local_4 = (word)function_155760(local_0)`, right-hand
-// `* 2.0f` on all three scalars in `function_1275d8`, and a 2-site file-local inline object-pointer getter all tie
-// 336 (identical code); scaling `local_10` through a pointer local 486 (`2330 B, fr=0xec, al=312, mk=86`), zeroing
-// `local_23->position` through a pointer local 487 (`2331 B, fr=0xec, al=313, mk=88`), and naming `reverb_index` in
-// the environment loop 487 (`2331 B, fr=0xec, al=313, mk=89`) keep the `scale != 1.0f` test but leave `local_4`
-// spilled; a file-local early-return unit-lookup helper 493 (`2305 B, fr=0xec`); a file-local point-lerp helper 499
-// (`2310 B, fr=0xec`); pre-initializing `local_1->leaf_index`/`cluster_index` to NONE ahead of `if (function_14ddc0)`
-// 523 (`2298 B, fr=0xe8`, + two-step `+=` rotate 563 at `2327 B, fr=0xec, al=281, mk=74`, still spilled); passing
-// `vector3f` by value to `function_1275d8` 668 (`2448 B, fr=0x108`), returning `vector3f` by value 1000 (`1818 B`,
-// stays out of line). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane GB r135 (15 untried compiled fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120, 0x178c80,
-// 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, ins=538/538; body unchanged): a file-local inline listener getter, a 2-site file-local inline tag-definition
-// getter, `memcpy` at the vehicle `cluster_index == NONE` guard only, and `local_1->active = true` at the end of each of
-// the three active arms all tie 336 (identical code); in `function_1275d8`, reusing `local_2 = 2.0f * arg_0->w` for
-// `local_0 = local_2 * arg_0->w - 1.0f` 407 (`2283 B, fr=0xe4`) and with two-step `+=` 379 (`2316 B, fr=0xe8`), `w`
-// scalar local + two-step `+=` 535 (`2347 B, fr=0xec`), separate dot local + `local_2` ahead of `dot * 2.0f` + two-step
-// `+=` 489 (`2324 B, fr=0xec`); a file-local inline entry-options guard 414 (`2300 B, fr=0xec`); `local_1->velocity_scale
-// = 1.0f` set ahead of `local_23` 427 (`2314 B, fr=0xe8`); outer `local_3 == NONE` and mask split with `goto` 444 (`2296
-// B, fr=0xec`); a `short` cluster-index local at the vehicle guard 466 (`2314 B, fr=0xec`); a 2-site file-local inline state
-// getter without the index check 485 (`2329 B, fr=0xec`); environment loop output pointer local with post-increment 487
-// (`2331 B, fr=0xec`); `!=` bounds on both loops 489 (`2203 B, fr=0xe8`, stops environment unroll). Every trial kept
-// `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0
-// and 0x1427f0.
-// M3 lane GC r73 (14 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH every run; control 336 at 2297/2290 B, +0x12,
-// fr=0xe8, ins=538/538, al=209, mk=105; body unchanged): retail cross-term operand order in `function_1275d8`,
-// `__forceinline function_1275d8` with three scalar output locals, and declaring `local_11`/`local_10` ahead of
-// `local_7`/`local_8`/`local_9` all tie 336 (identical code); `do/while` listener loop 341 (`2297 B, fr=0xe8,
-// al=215, mk=136`); `forward`/`up` pointers on `local_23` with scalar velocity locals 465 (`2308 B, fr=0xec, al=151`),
-// alone 483 (`2320 B, fr=0xec, al=167`); separate `dot`, `2*w`, `dot*2` in single-line `function_1275d8` 477 (`2307 B,
-// fr=0xec`); `s_127401 const &` in both fallbacks 483 (`2320 B, fr=0xec, al=150`); `vector3f const *` for `local_10`
-// in the velocity rows 485 (`2329 B, fr=0xec, al=136, mk=94`); `reverb_tag` local in the environment loop 487 (`2331 B,
-// fr=0xec, al=151, mk=96`); `do/while` environment loop 490 (`2203 B`, stops unrolling), both `do/while` 495; `(word)`
-// handle casts 539 (`2308 B, fr=0xec`); in-place `+=` lerp on `local_9` 577 (`2371 B, fr=0xe8`). Every trial kept
-// `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0
-// and 0x1427f0. Body unchanged at 336.
-// M3 lane GD r77 (12 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
-// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=105; body unchanged): `memcpy` for `local_23` forward/up/
-// position, `memcpy` for both fallback vector/point copies, and `memcpy` for `local_32` defaults all tie 336
-// (identical code); staged `+=` scalar velocity sums `vi`/`vj`/`vk` 474 (`2318 B, fr=0xec, al=342, mk=83`), separate
-// `s_location` + ternary copy into `local_11` 480 (`2296 B, fr=0xec`), inline `1.0f / local_23->scale` at each axis
-// 485 (`2306 B, fr=0xe8`), indexed environment output pointer `out_env` 487 (`2331 B, fr=0xec, al=313, mk=89`), `dx`/
-// `dy`/`dz` lerp locals 496 (`2304 B, fr=0xe8`), separate output quaternion `local_22` for `function_11d950` 505
-// (`2323 B, fr=0xfc, al=339, mk=93`), and in `function_1275d8`, staged `+=` dot 521 (`fr=0xec`), right-associated
-// `(q*local_1 + local_0*v)` 526 (`fr=0xec`), and `cross3f_staged` helper 526 (`fr=0x100`). Every trial kept `local_4`
-// spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and
-// 0x1427f0. Body unchanged at 336.
-// M3 lane GB r139 (15 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
-// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=145, mk=116; body unchanged): explicit `local_10.* = local_10.* *
-// local_27` and `!(local_23->scale == 1.0f)` both tie 336 (identical code); `blend_ptr` pointer local at all 4 blend
-// uses 427 (`2314 B, fr=0xe8, mk=108`); `short bsp_index = g_4686c4` in both arms 465 (`2305 B, fr=0xec`) and once
-// ahead of the player test 487 (`2331 B, fr=0xec`); `player` pointer local, `def_idx` local, and `real zero = 0.0f`
-// for position zeroing all 466 (`2314 B, fr=0xec`); `cam_up` pointer local 468 (`2311 B, fr=0xec, al=97, mk=66`);
-// `fwd`/`left`/`up` const references in velocity rows 473 (`2317 B, fr=0xec, mk=104`); `reverb` pointer local with
-// `if` 480 (`2327 B, fr=0xec`); `tag_idx` flipped ternary + `listener_out` pointer 485 (`2322 B, fr=0xec`); cross
-// locals `cx`/`cy`/`cz` + two-step `+=` in `function_1275d8` 486 (`2326 B, fr=0xec, al=88, mk=57`); `opts = g_4e6948`
-// local and 2-use `objects = g_4e0300->data` local both 487 (`2331 B, fr=0xec`). Every trial kept `local_4` spilled
-// and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body
-// unchanged at 336.
-// M3 lane GD r79 (12 untried compiled single-file fast trials with all 14 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and 0x18c060 MATCH
-// every run; control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=314, mk=105; body unchanged): `cross3f_staged`
-// on `&local_8, &local_7`, `quaternionf`/`vector3f` `.n[]` indexing in `function_1275d8`, non-const pointers on
-// `function_1275d8`, `k+j+i` velocity dot term order (alone or with `cross3f_staged`), and `(local_4 & 0xffff) != 0`
-// all tie 336 (identical code); `local_4 >= 1` 336 (`al=315, mk=106`); `z,y,x` position zeroing 338 (`2297 B, fr=0xe8`);
-// dropping `local_17` 472 (`2283 B, fr=0xe8, 536/538`); `(byte)` shift cast 473 (`2306 B, fr=0xec`); a 2-site file-local
-// inline fallback-copy helper 589 (`2164 B, fr=0xec, 498/538`, stays out of line); loop-top stepped `local_1` pointer
-// 614 (`2364 B, fr=0xf0`). Every trial kept `local_4` spilled and `NONE` in `EBX`. Still BLOCKED-BY `local_4` spill /
-// loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GD r81 (14 untried compiled single-file fast trials across 2 batches with all 14 matched peers 0x125b40,
-// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0
-// and 0x18c060 MATCH every run; control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=105; body
-// unchanged): existing `real_point3d_set` zeroing alone 428 (`2314 B, fr=0xe8, al=342, mk=103`); early `continue` on
-// `!function_14ddc0(local_0)` 448 (`2292 B, fr=0xe8, 538/538`); existing `vector3f_scale` on `local_10` 477 (`2299 B,
-// fr=0xe8`); existing `dot3f` velocity rows 485 (`2327 B, fr=0xec`); 2-use `short seat_index` local 488 (`2331 B,
-// fr=0xec, al=314, mk=92`); existing `vector3d_from_points3d` + `point_offset_along_vector` lerp 492 (`2296 B,
-// fr=0xec`); `function_1275d8` via existing `cross3f` + `vector3f_scale` + `vector3f_add_scaled` (`__forceinline`
-// cross-first 494 at `2259 B, fr=0xdc`, v-first 515 at `2328 B, fr=0xec`; plain `inline` stays out of line at 1018 /
-// 1014 / 1013 with velocity helpers); `local_6` ahead of `local_14` 532 (`2300 B, al=343`); dropping `local_14` 536
-// (`2303 B`); ternary `local_6` in both arms 555 (`2339 B, fr=0xe4`: recovers `local_4` in `EBX` with `test bx, bx`
-// and immediate `-1` compares, but replaces both `cmovne`s with `sete/dec/and` and shifts `EDI` to the state array).
-// Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GD r84 (17 untried compiled single-file fast trials across 2 batches with all 9 matched peers 0x125b40,
-// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run;
-// control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged): `(byte)(1 << function_155760(local_0)) & 3` 335
-// (`2294 B, fr=0xe8`, -1 under bar); `PRIVATE void function_1275d8` without `inline`, `transform4x3f &local_23`, and
-// `local_0 <= 3` all tie 336 (identical code); default-then-override `if (local_31->index != NONE)` in env loop 428
-// (`2319 B`); plain `static inline` second-`0x14ddc0` unit helper 438 (`2303 B, fr=0xec`); three-step `+=`
-// `function_1275d8` alone 468 (`2311 B, fr=0xec`); `(byte)function_155760` shift cast 473 (`2306 B`); vehicle
-// `s_127401 const &` 485 (`2329 B, fr=0xec`); flat vehicle `goto` guards 523 (`2312 B, fr=0xe8`); `cross3f(&local_23->up,
-// &local_7, ...)` 536 (`2306 B, fr=0xec`); `player_index` before `function_14ddc0` 563 (`2328 B, fr=0xec`); calling
-// `function_1420f0` + `function_1427f0` directly 886 (`1921 B, fr=0xe0`, out of line). Loop-top `local_11` NONE init
-// with single post-`if` store 504 (`2286 B, fr=0xe4`), + two-step `+=` `function_1275d8` 543 (`2318 B, fr=0xe8`), +
-// scalar velocity locals 526 (`2299 B, fr=0xe8`, + retail `local_32` order 526): recovers `test bx, bx`, both `cmovne`s,
-// `or esi, -1`, and `+0x10/+0x1c/+0x28` vector homes, but emits 3 extra loop-top `local_11` init insns that shift the
-// body. Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane 5 r325 (H2M_FAST with 0x125920, 0x125b40, 0x220790 and 0x11bed0, all MATCH each run; control 336 at
-// 2297/2290 B). Allocator reading re-taken: the 0x155760 result scores -6 (+28 at its call block, +8 at its test,
-// -42 over the five blocks between, -22 of it in the block after the shift test) and the NONE constant takes EBX
-// from the loop head to the inactive arm. Forms: the result tested first in the vehicle condition 526 (2300 B); the
-// object index, the vehicle object pointer and the result renamed for their roles 336 each (same code: these homes do
-// not follow the names); the in-use test negated with the inactive arm first 448 (2292 B). Body unchanged; still
-// BLOCKED-BY the result's spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// M3 lane GC r87 (16 untried clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
-// 2297/2290 B, +0x12, fr=0xe8; body unchanged): `long local_4` with `(short)local_4 != 0` and `dword local_4` with
-// `(word)local_4 != 0` both 466 (`2314 B, fr=0xec, +0x7`); inverted ternary `g_4686c4 == NONE ? NULL : ...` and
-// both-arm `if/else` (positive or negated) for `local_6` all 555 (`2339 B, fr=0xe4, +0x5`, dropping both `cmovne`s;
-// paired with `long local_4` + `(short)` 567 at `2365 B, fr=0xe8`); unsigned `((1U << function_155760(local_0)) & 3U)
-// != 0`, typed seat struct for `local_18`, commuted lerp add/mul, `local_23->scale = 1.0f` after `forward`, uniform
-// `i+j+k` matrix-first velocity rows, and `i+j+k` dot order in `function_1275d8` all tie 336 (`2297 B, fr=0xe8`);
-// `memset(&local_23->position, 0, ...)` 419 (`2284 B, fr=0xe8`); indexing `SOUND_SYSTEM->environments[local_30]`
-// directly without `local_31` 477 (`2300 B, fr=0xe8`); storing `field_14` before `field_4` in the environment loop 367
-// (`2297 B, fr=0xe8`). Still BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0.
-// Body unchanged at 336.
-// AC759. The first 0x155760 result still spills at ESP+0x80. game_loop_running 518, SOUND_FLAG for the camera
-// mask 339, modes below two 472. Nullable player through the active test 493 or slot alone 568, nullable unit
-// via object_get 580. transform_vector_into_frame_205be0 384 (forward, up and position at retail slots,
-// velocity at +0x4c instead of +0x54). interpolate_real at each component 463, sharing one weight 530,
-// animation_vector_interpolate 497. copy_vector for fallback vectors 467, listener axes 353, defaults 463.
-// copy_point_28f8d0 for the default or all point copies 472 each. vector3f_add_scaled to finish the rotation
-// with direct or vector3f_assign partial sums 486 each. Scaling in place with vector3f_assign 335 at 2296 bytes.
-// NOT kept: one point, held as a patch. The projections change but the three velocity write-backs remain.
-// Typed occlusion field 336. unit_action_frame_build 434, with transform_vector_into_frame_205be0 422.
-// Both omit the three position clears and still spill the first mode. Body unchanged.
-// M3 lane GA r153 (99 compiled untried single-file fast trials across 8 batches with all 9 matched peers 0x125b40,
-// 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run;
-// control 336 at 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=153; body unchanged). On the 336 base: existing
-// `local_player_exists`, existing `local_camera_get`, open-coded in-use check, `local_player_exists` + `player_index`,
-// `local_camera_get` + `local_player_exists`, 2-site file-local inline object and tag getters, `k+j+i` dot order in
-// single-line `function_1275d8`, and typed unit/seat views all tie 336 (identical code); direct `g_4e8c20->entries`
-// read (with `local_player_exists` or `function_14ddc0`) 465 (`2311 B, fr=0xec`); cross-first two-step `+=` rotate +
-// `real_point3d_set` 432 (`2314 B, fr=0xe8`); `local_player_exists` + two-step `+=` rotate 486 (`2326 B, fr=0xec,
-// al=269, mk=76`); `(w*w)*2.0f - 1.0f` + `(dot)*2.0f` + `w*2.0f` two-step `+=` rotate alone 535 (`2347 B, fr=0xec`).
-// Two-key mechanism finding: guarding `local_3` with a second `function_14ddc0(local_0)` ternary (`function_14ddc0` ?
-// unit : NONE, using `g_4e8c20->entries` or `function_14de70`, `local_player_exists`, explicit `if/else`, typed player
-// view, `local_6` before `local_14`, `long local_4` + `(short)`, `local_0 != NONE` guard, `cross3f_staged`,
-// `s_sound_listener` transform union, `scale` after `forward`, `local_1` in `if` only, or `local_0 != 4` + direct env
-// index) all score 438 (`2303 B, fr=0xec, ins=538/538`), splitting loop-head `NONE` out of the player arm (0 loop-top
-// stores, immediate `-1` in all player-arm compares, retail stack slots for `local_7`/`local_8`/`local_13`/`local_21`),
-// while the state-array induction pointer takes `ESI` across `0x155760` (`cmovne` register operand) and keeps `local_4`
-// spilled; on that base: direct lerp without `local_19`/`local_26` 439 (`2308 B, fr=0xe8, al=327, mk=181`, + retail
-// tail order 430, + inline `local_14` and `local_6`-first 424, + 2-site object/tag, fallback-copy or listener inline
-// helpers 439 each, + two-step `2.0f`-last rotate 517), scalar velocity 432 (`2281 B, fr=0xec`), late `local_1` 444
-// (`fr=0xe8`), direct `SOUND_SYSTEM->listeners[local_0]` 442 (`fr=0xec`), direct env indexing without `local_31` 466
-// (`2290 B, fr=0xe8`), dropping `local_23` 466 (`2290 B, fr=0xe8`), inline `local_14` 465 (`2290 B, fr=0xe8`),
-// `cluster_index` before `leaf_index` 439, `(byte)` mask cast 437, `local_4` first 446, file-local inline state getter
-// 484, `s_player_state` cast 485, `real_point3d_set` 486, `listeners` local 484, fallback state order 499, two-step /
-// `2.0f`-last / three-step rotate 547/491/534, `s_location` query ternary 504, seat-by-parent 486, post-`if` location
-// 503/544, saved/restored `active` 497 (`mk=135`, dead load/store eliminated), file-local inline zone helpers (`signed
-// char` / `z_idx`) 433/474 (+ full bundle 413/419); forms that spill the state pointer back to memory without keeping
-// `NONE` split let `NONE` reclaim `EBX` (`0x1420f0` body 477, + `0x1427f0` 411, + two-step 505, + bundle 465; seat
-// before `local_6` 472; `active` after zone 413; `local_6` before `local_13` 434; staged `i,j,k` cross 487 at `fr=0xe8`
-// with `test bx, bx` and spilled `local_0`). Pairing the second `function_14ddc0` guard with any perturbation that
-// spills the state pointer while keeping `NONE` split (single-arm field-wise `local_11` in vehicle 462 / fb1 518 / fb2
-// 467, `cross3f` via `local_23->forward` 433, or velocity copy 459) recovers all five retail signatures simultaneously
-// (`push edi`, loop-head `or esi, -1`, `test bx, bx`, both memory `cmovne`s, immediate `-1` compares, and verbatim first
-// 110 insns); adding file-local inline `0x1420f0` + `0x1427f0` + retail tail + two-step `2.0f`-last rotate gives 470
-// (`fr=0xec, mk=166`, matching all 60 insns of rotate 1; uniform `v*q` or `k+j+i` dot 470; cross-first two-step 458 at
-// `fr=0xe8, 537/538` with all 85 tail insns verbatim); on the `local_11`-intact second-`0x14ddc0` + direct-lerp +
-// file-local inline `0x16f3a0`/`0x1420f0`/`0x1427f0` + `2.0f`-last rotate + retail tail bundle (508/502/504/492, `k+j+i`
-// with `local_26` 420), the dead `active` save/restore diagnostic reaches 496 (`2295 B, fr=0xec, al=275, mk=75`,
-// matching rotate 2, `1.0f` in `xmm7`, all three velocity rows and the 89-insn tail verbatim; with `local_26` restored
-// 524/518/508). Still BLOCKED-BY the state-pointer vs `local_4` spill competition on the second-`0x14ddc0` form,
-// 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GA r156 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
-// 2297/2290 B, +0x12, fr=0xe8, ins=538/538, al=368, mk=106; body unchanged). On the 336 base: `(byte)(1 << ...) & 3` +
-// `vector3f_assign` velocity rescale 334 (`2293 B, fr=0xe8, mk=107`, -2 under bar); commuted `vector3f_assign` rescale
-// and `vector3f_assign` rescale + `k,j,i` velocity rows both 335 (`2296 B`, -1 under bar); `vector3f_assign` inside
-// `function_1275d8` and outer-scope `local_0`/`local_30` loop counters both tie 336 (identical code); `vector3f_assign`
-// on `local_1->velocity` 424 (`2304 B, fr=0xe8, mk=96`), + `vector3f_assign` rescale 425 (`mk=95`), + all + `(byte)`
-// mask 453 (`2298 B, fr=0xe8`); vector-first `j,k,i` dot with `* 2.0f` on right in single-line `function_1275d8` (alone
-// or with `vector3f_assign`) 473 (`2306 B, fr=0xec`); 3-axis `.n[axis]` lerp loop 713 (`2474 B, fr=0xec`, stays a loop).
-// On the second-`0x14ddc0` ternary base (all keep loop-head `NONE` split with immediate `-1` compares, state pointer
-// still in `ESI` and `local_4` spilled): + `(byte)` mask + `vector3f_assign` rescale 436 (`2299 B, fr=0xec`); + single-
-// exit outer guard + `vector3f_assign` rescale 437 (`2302 B, fr=0xec`); + `vector3f_assign` rescale/velocity/rotate 429
-// (`2294 B, fr=0xe8`); + vector-first `j,k,i` dot + `vector3f_assign` rotate 445 (`2317 B, fr=0xe8, al=363, mk=143`);
-// + 3-axis `.n[axis]` lerp loop 750 (`2497 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / state-pointer competition,
-// 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GA r158 (16 untried compiled single-file fast trials with all 9 matched peers 0x125b40, 0x220790, 0x11c120,
-// 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336 at
-// 2297/2290 B, +0x12, fr=0xe8, 538/538 insns; body unchanged). On the 336 base: existing `vector3f_assign` rescale +
-// `dot3f` on all three velocity projection rows 434 (`2313 B, fr=0xe8`); existing `vector3f_scale` velocity rescale
-// 477 (`2299 B, fr=0xe8`); `dot3f` on the three velocity rows alone 485 (`2327 B, fr=0xec`), on `arg_0->vector` in
-// `function_1275d8` alone 531 (`2346 B, fr=0xf0`), and on both 532 (`2347 B, fr=0xf0`); existing `vector3d_from_points3d`
-// + `vector3f_add_scaled` position lerp 492 (`2296 B, fr=0xec`); `local_4 != 0` tested second before the seat check
-// 530 (`2300 B, fr=0xe8`); positive `g_4686c4 != NONE ? &state : NULL` ternary in both arms 555 (`2339 B, fr=0xe4`,
-// `test bx, bx` with branchless `sete`/`dec`/`and` in place of `cmovne`); fetching `local_6` separately in all three
-// leaf arms 583 (`2374 B, fr=0xec`). On the second-`0x14ddc0` ternary base (keeping loop-head `NONE` split with
-// immediate `-1` compares): `local_4 != 0` second 440 (`2303 B, fr=0xec`); `dot3f` on velocity rows and
-// `function_1275d8` 447 (`2312 B, fr=0xe8, +0xb`); `vector3f_scale` velocity rescale 479 (`2295 B, fr=0xe8, +0xb`);
-// `vector3d_from_points3d` + `vector3f_add_scaled` lerp 507 (`2308 B, fr=0xe8, +0xb`); early `continue` on
-// `!function_14ddc0(local_0)` 553 (`2312 B, fr=0xec`); `local_6` in all three leaf arms 572 (`2349 B, fr=0xec`);
-// positive ternary `local_6` 576 (`2343 B, fr=0xe8`, `or esi, -1` + `test bx, bx` without `cmovne`). Still BLOCKED-BY
-// `local_4` spill / state-pointer competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// Pair mode with the seat or parent test 583 each. Separate seat test 414, carry seat
-// or parent and mode across state selection 572/590. At 572 BX and both conditional
-// moves return but NONE leaves the loop head. Two predicates 414, combine without
-// short circuit with or without locals 771/836.
-// Separate query result 535, seed both inactive indices before the player test or
-// in the inactive arm 566/591, only leaf or cluster early 528/523. Field copies
-// from all four sources 536, with common publication and early or late defaults 513/542.
-// Scale and translation loops 487/448, double factor 423. In-place scale through
-// scale_particle_vector_2b 335 still spills all three products. NOT kept for one
-// point, held as a patch. Snapshot projection to the listener or local 535/570,
-// in-place projection on the local or listener 497/503 with each helper inlined.
-// Finish each row on the destination in two or three steps 446/462, by axis 444/470.
-// vector3f_assign for the pairs, final sums or both 451/442/451. All seven recover
-// the left row's i + j pair before k but write six or nine components instead of three.
-// M3 lane 13 r237 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and
-// 0x11d950, all MATCH each run; control 336 at 2297/2290 B): `local_3` as `long const` 336; `local_6` declared once with
-// the vectors and assigned in each arm 472 (2283 B); the vector and location locals declared ahead of `local_3` and
-// `local_4` 336; the active-listener test held in a named bool 466 (2314 B); the velocity transform bound by
-// reference instead of a pointer 336 (the 336s the same code). Body unchanged.
-// The first mode still spills at ESP+0x80 with NONE in EBX. The scale test survives, with three write-backs.
-// Missing second mode with a mask or the two accepted values 533/561, default mode 3 instead 541/561,
-// select the masked bits 431, set the mode in the unit arm 559. Velocity components defined on each scale
-// branch 440, selected separately 439 or through vector3f_assign 493. Reciprocal or unit weight on scalar
-// inputs 378 (2291 bytes, 0xec frame), through vector3f_assign 396, in place 394.
-// Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
-// with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
-// Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
-// M3 lane GB r164 (12 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats every run; control 336
-// at 2297/2290 B, +0x12, fr=0xe8, ins=538/538; body unchanged). On the 336 base: `cross3f` ahead of `local_23->forward`
-// 337 (`2297 B, fr=0xe8`); environment `fade` stored first ahead of reverb/occlusion 391 (`2297 B, fr=0xe8`);
-// `local_32` count/pointer initialized ahead of the environment loop 394 (`2297 B, fr=0xe8`); `function_1275d8`
-// parameter order `(q, out, v)` 463 (`2311 B, fr=0xec`); existing `dot3f_kij` inside `function_1275d8` 464 (`2311 B,
-// fr=0xec`); `2.0f * (w * w) - 1.0f` with left-hand `local_2` and `k,j,i` stores in `function_1275d8` 468 (`2287 B,
-// fr=0xe8`); existing `scale_vector_by_double` on `scale != 1.0f` 474 (`2295 B, fr=0xe8`); existing `dot3f_kij` on all
-// three velocity rows (either argument order) 485 (`2327 B, fr=0xec`); `local_1->active = true` in the two outer active
-// arms 496 (`2331 B, fr=0xe8`). On the second-`function_14ddc0` ternary base: + `cross3f` ahead of `forward`, fade
-// first and two outer `active` stores 446 (`2300 B, fr=0xec`); + `dot3f_kij` on velocity rows and `function_1275d8` 546
-// (`2350 B, fr=0xf0`). Every trial kept `local_4` spilled and both `cmovne`s. Still BLOCKED-BY `local_4` spill /
-// loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// The first mode still spills at ESP+0x80 with NONE in EBX. The scale test survives, with three write-backs.
-// Missing second mode with a mask or the two accepted values 533/561, default mode 3 instead 541/561,
-// select the masked bits 431, set the mode in the unit arm 559. Velocity components defined on each scale
-// branch 440, selected separately 439 or through vector3f_assign 493. Reciprocal or unit weight on scalar
-// inputs 378 (2291 bytes, 0xec frame), through vector3f_assign 396, in place 394.
-// Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
-// with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
-// Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
-// M3 lane 5 r332 (fast screen with nine peers MATCH): the inactive arm's two NONE stores chained 336, or in the other
-// order 336 (both same code); the listener-state pointer as one conditional expression in both arms 555 (2339 B);
-// that pointer computed once ahead of the player test 543 (2274 B); the 0x155760 result declared after the
-// vectors 336 (same code). Body unchanged.
-// M3 lane 15 r236 (fast screen with the nine matched peers MATCH each run; control 336 at 2297/2290 B, +0x12): the two
-// quaternion rotations in the other order (up first) 505 (2323 B, first +0x7); the object index typed dword 336 (same
-// code); the parent object pointer read in place inside the unit-definition lookup 472 (2283 B); the position query's
-// output point declared first in the vehicle arm 336 (same code); the transform pointer declared beside the listener
-// pointer at the loop top 414 (2300 B). The allocator leaves the first mode result uncoloured (+28 at its call and +8
-// at its test against -42 over the blocks it spans unread), so it stays in memory where retail gives it EBX. Body
-// unchanged.
-// M3 lane 1 r257 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x16f3a0 and 0x14ddc0, MATCH each run; control 336 at
-// 2297/2290 B, +0x12). All callees match now. Retail loads the velocity into XMM1 (a copy of i), XMM2 and XMM3 ahead of
-// the scale test and scales it in registers with no write-back, so its velocity local has few references and sits at
-// +0x44 above the 4-byte slots; ours writes the three scaled components back (16 references, density 1333, at +0x18).
-// Forward and up tie at density 1416. The velocity read into three scalar locals, scaled in place and used in the three
-// rows 447 (2300 B); the seat's scale read ahead of the position query 554 (2352 B); the velocity query after the
-// location lookup and its fallback 436 (2291 B); the seat word named once for the test and the seat row 488 (2331 B);
-// the unit definition pointer not named (cast in the seat row) 472 (2283 B). Body unchanged at 336.
-// M3 lane 15 r247 (fast screens; control 336). Allocator reading: the 0x155760 result gets no register (its weight is
-// not positive) because the loop-top NONE is one candidate across the player arm and counts in every block between
-// the result's definition and its test. Forms: the velocity rows in plain axis order 336 (identical code); the
-// 0x155760 result read ahead of the unit index 371; the position's zero stores dropped 433 (2268 B); the seat factor
-// read ahead of the 0xcaf60 call 554 (2352 B); the rotation declared at the seat block top 336 (same code). Body
-// unchanged at 336.
-// M3 lane GA r180 (10 untried compiled clean single-file fast trials with all 14 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and
-// 0x18c060 MATCH and 0 caveats on 0x127400 every run; control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged). On
-// the 336 base: typing the player and object-header lookups through `s_player_datum` and `s_player_object_header`
-// (`include/player_queries.h`) ties 336 (identical code); scalar velocity locals with `real_point3d_set` and retail's
-// axis-dot orders 454 (`2306 B, fr=0xec`); `function_1275d8` using existing `cross3f(&arg_0->vector, arg_1, &cross)`
-// with direct 3-term sums 519 (`2333 B, fr=0xfc`), as `__forceinline` with retail scalar expressions 526 (`2338 B,
-// fr=0xf4`); `function_1275d8` returning `vector3f *` in `quaternion_transform_vector` style 535 (`2347 B, fr=0xec`).
-// On the second-`function_14ddc0` ternary base (all keep loop-head `NONE` split with immediate `-1` compares, state
-// pointer in `ESI` and `local_4` spilled): `(g_4e9bd4 + local_0)->state` pointer indexing 438 (`2303 B, fr=0xec`);
-// `s_player_datum`/`s_player_object_header` + `local_0 != NONE && g_4686c4 != NONE` + scalar velocity +
-// `real_point3d_set` + retail tail vector order 470 (`2287 B, fr=0xec`); `vector3f *`-returning `function_1275d8` 491
-// (`2314 B, fr=0xec`); `__forceinline` `cross3f` `function_1275d8` with scalar velocity + `real_point3d_set` + retail
-// tail 532 (`2336 B, fr=0xf4`) and alone 563 (`2361 B, fr=0xf4`). Still BLOCKED-BY `local_4` spill / state-pointer
-// competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GA r191 (13 untried compiled clean single-file fast trials with all 14 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and
-// 0x18c060 MATCH and 0 caveats on 0x127400 every run; control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged):
-// top-level `const` on non-reassigned locals, unsigned `0xffffu` index masks across all five lookups, and left-hand
-// `local_2 * (...)` alone in `function_1275d8` all tie 336 (identical code); reverse `k,j,i` velocity rescale and
-// `j,k,i` velocity projection row order each 335 (`2296 B, fr=0xe8`, NOT kept: -1 under bar and statement order);
-// reverse `z,y,x` position lerp and `local_23->up` ahead of `local_23->forward` each 340 (`2297 B, fr=0xe8`);
-// countdown environment loop 428 (`2314 B, fr=0xe8`); explicit `bool`-to-`byte` ternary for `local_1->unknown07` 441
-// (`2317 B, fr=0xe8`); `.n[0..2]` indexing on lerp/position-clear/velocity 454 (`2301 B, fr=0xec, +0x7`);
-// `2.0f * (arg_0->w * arg_0->w) - 1.0f` alone in `function_1275d8` 473 (`2306 B, fr=0xec, +0x7`); named environment
-// tag index with `if/else` reverb lookup 497 (`2340 B, fr=0xec, +0x7`); vehicle guard ordered seat, mode, parent 532
-// (`2300 B, fr=0xe8`, drops `NONE` off `EBX` to immediate `-1` compares while keeping `local_4` spilled). Still
-// BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane GB r194 (13 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
-// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats on 0x127400 every run;
-// control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged). On the 336 base: dropping `local_19` so all four seat
-// blend-weight reads are direct (keeping `local_26_x/y/z`) 475 (`2298 B, fr=0xe8`); reusing `local_19` at all four
-// sites 493 (`2314 B, fr=0xe8`); existing `basis_dot_xzy` on all three velocity rows 485 (`2327 B, fr=0xec`) and inside
-// `function_1275d8` 498 (`2334 B, fr=0xec`); existing `vector3d_from_points3d` + `point_offset_along_vector` lerp 492
-// (`2296 B, fr=0xec`); `cross3f(&local_8, &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`, recovers `test
-// bx, bx` with `NONE` still in `EBX`). On the second-`function_14ddc0` ternary base: + `basis_dot_xzy` on velocity and
-// `function_1275d8` + direct seat weight 429 (`2303 B, fr=0xec`); + `copy_vector` fallback velocity + `0x1427f0`-style
-// scalar velocity + two-step `+=` rotate + retail `local_32` order 455 (`2295 B, fr=0xec`); + direct seat weight 492
-// (`2305 B, fr=0xe8`); + `point_offset_along_vector` lerp 507 (`2308 B, fr=0xe8`); + `cross3f(&local_8,
-// &local_23->forward, &local_23->left)` + scalar velocity 467 (`2280 B, fr=0xe8`, recovers `or esi, -1`, `test bx, bx`,
-// both memory `cmovne`s and verbatim first 110 insns), + two-step `+=` rotate + retail `local_32` order 480 (`2264 B,
-// fr=0xe4`, `537/538` insns, `ebp = edx+0x9c`), and with `local_23->up` ahead of `cross3f(&local_23->up,
-// &local_23->forward, &local_23->left)` 521 (`2225 B, fr=0xe0`). Still BLOCKED-BY `local_4` spill / loop-head NONE
-// split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
-// M3 lane 13 r258 (fast screens; control 336 at 2297/2290 B, first +0x12). Forms: the first 0x155760 result as a
-// word 336; the mode mask test with its operands swapped and an explicit != 0 336; the three position blends with
-// the base term first 336; the opening guard as two returns 336 (the 336s the same code); the listener's velocity
-// through a named pointer 485 (2329 B); the parent index bound by reference 551 (2317 B). Body unchanged at 336;
-// retail keeps the first 0x155760 result in EBX, where this body keeps NONE.
+
+/* a local player's view, NULL when no structure bsp is loaded (0x16f3a0 is this out of line; src/impacts.cpp and
+   src/unknown_23d970.cpp have the same inline) */
+static inline s_player_state *local_player_state(long local_index)
+{
+	s_player_state *result = NULL;
+
+	if (local_index != NONE && g_4686c4 != NONE)
+	{
+		result = &g_4e9bd4[local_index].state;
+	}
+	return result;
+}
+
+/* rotates a vector by a unit quaternion */
+PRIVATE inline void quaternion_transform_vector(quaternionf const *q, vector3f const *v, vector3f *out)
+{
+	real m = 2.0f * q->w * q->w - 1.0f;
+	real d = 2.0f * (q->j * v->j + q->k * v->k + q->i * v->i);
+	real w2 = 2.0f * q->w;
+	out->i = (q->j * v->k - q->k * v->j) * w2 + q->i * d;
+	out->i += m * v->i;
+	out->j = (q->k * v->i - q->i * v->k) * w2 + q->j * d;
+	out->j += m * v->j;
+	out->k = (q->i * v->j - q->j * v->i) * w2 + q->k * d;
+	out->k += m * v->k;
+}
+
+/* whether a point lies in the zone of its location's cluster (0x11c120's test without the zone index: this one
+   expansion sets the result in both arms, at 0x127999 and 0x12799d, where 0x11c120, 0x178c80 and 0x1e3b60 set it once) */
+PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *location, point3f const *point)
+{
+	bool result = false;
+
+	if (location->cluster_index != NONE)
+	{
+		s_11c120_cluster *cluster = &((s_11c120_bsp *)g_4e0348)->clusters[location->cluster_index];
+
+		if (cluster->zone != NONE)
+		{
+			s_11c120_zone *entry = &((s_11c120_bsp *)g_4e0348)->zones[cluster->zone & 0x7f];
+			plane3f const *plane = &entry->plane;
+
+			if (entry->index != NONE)
+			{
+				if (cluster->zone & 0x80)
+				{
+					if (0.0f > plane->k * point->z + plane->j * point->y + plane->i * point->x - plane->d)
+						result = true;
+				}
+				else
+					result = true;
+			}
+		}
+	}
+	return result;
+}
+
 // @retail 0x127400
-void function_127400(bool arg_0)
+void function_127400(bool update_driver)
 {
 	if (!g_4e6948 || !g_4e6948->flag1120)
 		return;
-	for (long local_0 = 0; local_0 < 4; local_0++)
+	for (long i = 0; i < 4; i++)
 	{
-		s_sound_listener *local_1 = &SOUND_SYSTEM->listeners[local_0];
-		if (function_14ddc0(local_0))
+		s_sound_listener *listener = &SOUND_SYSTEM->listeners[i];
+		if (function_14ddc0(i))
 		{
-			long local_3 = *(long *)(g_4e8c24->data + (function_14de70(local_0) & 0xffff) * 0x21c + 0x2c);
-			short local_4 = (short)function_155760(local_0);
-			vector3f local_7;
-			vector3f local_8;
-			point3f local_9;
-			vector3f local_10;
-			s_location local_11;
-			if (local_3 != NONE && ((1 << function_155760(local_0)) & 3))
+			long unit_index = function_14ddc0(i) ? ((s_player_datum *)g_4e8c24->data)[g_4e8c20->entries[i] & 0xffff].unit_index : NONE;
+			short mode = (short)function_155760(i);
+			vector3f forward;
+			vector3f up;
+			point3f position;
+			vector3f velocity;
+			s_location location;
+			if (unit_index != NONE && ((1 << function_155760(i)) & 3))
 			{
-				byte *local_13 = *(byte **)(g_4e0300->data + (local_3 & 0xffff) * 12 + 8);
-				long local_14 = *(long *)(local_13 + 0x14);
-				s_127401 const *local_6 = NULL;
-				if (g_4686c4 != NONE)
-					local_6 = (s_127401 const *)&g_4e9bd4[local_0].state;
-				if (local_14 != NONE && *(short *)(local_13 + 0x1fc) != NONE && local_4 != 0)
+				s_listener_unit const *unit = listener_unit_get(unit_index);
+				s_local_player_view const *view = (s_local_player_view const *)local_player_state(i);
+				if (unit->parent_index != NONE && unit->seat_index != NONE && mode != 0)
 				{
-					byte *local_16 = *(byte **)(g_4e0300->data + (local_14 & 0xffff) * 12 + 8);
-					s_unit_definition const *local_17 = (s_unit_definition const *)g_4e3b44[*(long *)local_16 & 0xffff].bytes;
-					byte *local_18 = (byte *)local_17->unit.seats.address + *(short *)(local_13 + 0x1fc) * 0xb0;
-					point3f local_20;
-					function_caf60(local_3, &local_20);
-					real local_19 = *(real *)(local_18 + 0x40);
-					real local_26_x = local_6->field_0.x;
-					local_9.x = (local_20.x - local_26_x) * *(real *)(local_18 + 0x40) + local_26_x;
-					real local_26_y = local_6->field_0.y;
-					local_9.y = (local_20.y - local_26_y) * *(real *)(local_18 + 0x40) + local_26_y;
-					real local_26_z = local_6->field_0.z;
-					local_9.z = (local_20.z - local_26_z) * *(real *)(local_18 + 0x40) + local_26_z;
-					quaternionf local_21;
-					function_11d6a0(&local_21, &local_6->field_20, (vector3f *)(local_13 + 0x180));
-					function_11d950(g_4687cc, &local_21, &local_21, local_19);
-					function_1275d8(&local_21, &local_6->field_20, &local_7);
-					function_1275d8(&local_21, &local_6->field_2c, &local_8);
-					function_ba1d0(local_3, &local_10, NULL);
-					function_11bed0(&local_11, &local_9);
-					if (local_11.cluster_index == NONE)
-						local_11 = local_6->field_c;
+					s_listener_unit_definition const *definition = (s_listener_unit_definition const *)g_4e3b44[listener_unit_get(unit->parent_index)->definition_index & 0xffff].bytes;
+					s_listener_seat const *seat = &definition->seats[unit->seat_index];
+					point3f eye;
+					function_caf60(unit_index, &eye);
+					position.x = interpolate_linear(view->position.x, eye.x, seat->listener_blend);
+					position.y = interpolate_linear(view->position.y, eye.y, seat->listener_blend);
+					position.z = interpolate_linear(view->position.z, eye.z, seat->listener_blend);
+					quaternionf rotation;
+					function_11d6a0(&rotation, &view->forward, &unit->looking);
+					function_11d950(g_4687cc, &rotation, &rotation, seat->listener_blend);
+					quaternion_transform_vector(&rotation, &view->forward, &forward);
+					quaternion_transform_vector(&rotation, &view->up, &up);
+					function_ba1d0(unit_index, &velocity, NULL);
+					function_11bed0(&location, &position);
+					if (location.cluster_index == NONE)
+						location = view->location;
 				}
 				else
 				{
-					local_7 = local_6->field_20;
-					local_8 = local_6->field_2c;
-					local_9 = local_6->field_0;
-					local_10 = local_6->field_14;
-					local_11 = local_6->field_c;
+					forward = view->forward;
+					up = view->up;
+					position = view->position;
+					velocity = view->velocity;
+					location = view->location;
 				}
 			}
 			else
 			{
-				s_127401 const *local_6 = NULL;
-				if (g_4686c4 != NONE)
-					local_6 = (s_127401 const *)&g_4e9bd4[local_0].state;
-				local_7 = local_6->field_20;
-				local_8 = local_6->field_2c;
-				local_9 = local_6->field_0;
-				local_10 = local_6->field_14;
-				local_11 = local_6->field_c;
+				s_local_player_view const *view = (s_local_player_view const *)local_player_state(i);
+				forward = view->forward;
+				up = view->up;
+				position = view->position;
+				velocity = view->velocity;
+				location = view->location;
 			}
-			local_1->active = true;
-			local_1->unknown07 = location_point_in_zone_inline(&local_11, &local_9, NULL);
-			transform4x3f *local_23 = (transform4x3f *)&local_1->velocity_scale;
-			local_23->scale = 1.0f;
-			local_23->forward = local_7;
-			cross3f(&local_8, &local_7, &local_23->left);
-			local_23->up = local_8;
-			local_23->position.x = 0.0f;
-			local_23->position.y = 0.0f;
-			local_23->position.z = 0.0f;
-			local_23->position = local_9;
-			if (local_23->scale != 1.0f)
-			{
-				real local_27 = 1.0f / local_23->scale;
-				local_10.i *= local_27;
-				local_10.j *= local_27;
-				local_10.k *= local_27;
-			}
-			local_1->velocity.i = local_23->forward.j * local_10.j + local_23->forward.k * local_10.k + local_10.i * local_23->forward.i;
-			local_1->velocity.j = local_23->left.i * local_10.i + local_23->left.j * local_10.j + local_23->left.k * local_10.k;
-			local_1->velocity.k = local_23->up.j * local_10.j + local_23->up.k * local_10.k + local_23->up.i * local_10.i;
-			local_1->leaf_index = local_11.leaf_index;
-			local_1->cluster_index = local_11.cluster_index;
+			listener->active = true;
+			listener->unknown07 = location_point_in_cluster_zone(&location, &position);
+			matrix4x3_from_point_and_axes_inline(&listener->matrix, &position, &forward, &up);
+			matrix4x3_inverse_transform_vector_inline(&listener->matrix, &velocity, &listener->velocity);
+			listener->leaf_index = location.leaf_index;
+			listener->cluster_index = location.cluster_index;
 		}
 		else
 		{
-			local_1->leaf_index = NONE;
-			local_1->cluster_index = NONE;
+			listener->leaf_index = NONE;
+			listener->cluster_index = NONE;
 		}
 	}
-	if (arg_0)
+	if (update_driver)
 	{
-		s_127402 local_29[2];
-		for (long local_30 = 0; local_30 < 2; local_30++)
+		s_sound_driver_environment environments[2];
+		for (long j = 0; j < 2; j++)
 		{
-			s_sound_environment *local_31 = &SOUND_SYSTEM->environments[local_30];
-			local_29[local_30].field_0 = local_31->index == NONE ? &g_44a2a0 : (s_sound_driver_reverb *)g_4e3b44[local_31->index & 0xffff].bytes;
-			local_29[local_30].field_4 = *(s_sound_driver_occlusion *)&local_31->unknown0c;
-			local_29[local_30].field_14 = local_31->fade;
+			s_sound_environment *environment = &SOUND_SYSTEM->environments[j];
+			environments[j].reverb = environment->index == NONE ? &g_44a2a0 : (s_sound_driver_reverb *)g_4e3b44[environment->index & 0xffff].bytes;
+			environments[j].occlusion = *(s_sound_driver_occlusion *)&environment->unknown0c;
+			environments[j].fade = environment->fade;
 		}
-		s_127403 local_32;
-		local_32.field_0 = *g_468788;
-		local_32.field_c = *g_4687a8;
-		local_32.field_18 = *g_4687b0;
-		local_32.field_24 = *g_4687a4;
-		local_32.field_30 = 2;
-		local_32.field_34 = local_29;
-		function_220790((s_sound_listener const *)&local_32);
+		s_sound_driver_listener driver_listener;
+		driver_listener.forward = *g_4687a8;
+		driver_listener.up = *g_4687b0;
+		driver_listener.position = *g_468788;
+		driver_listener.velocity = *g_4687a4;
+		driver_listener.environment_count = 2;
+		driver_listener.environments = environments;
+		function_220790((s_sound_listener const *)&driver_listener);
 	}
 }
 
