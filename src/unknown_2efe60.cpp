@@ -11,7 +11,7 @@
 #include <math.h>
 
 // the direction used when the centres coincide
-static __declspec(align(16)) const float g_461ea0[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+extern __declspec(align(16)) const float g_461ea0[16];
 
 struct sphere_2efe60
 {

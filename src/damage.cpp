@@ -3507,6 +3507,11 @@ struct s_unit_event
 // `goto` on `g_4e6948->state != 1` `293` (`1868 B, al=24, mk=4, esi1=0`); two-arm destroy calling a file-local plain-inline
 // destroy helper `519` (`1852 B, +0x5a, al=66, mk=31, esi1=0`, confirming inlining still duplicates `object`/`accumulator`
 // uses in both arms). Body unchanged at 420.
+// M3 lane 16 r290 (420, unchanged): the known 28 form measures 28 again. Without its 0x10001 guard 293; on that,
+// the 0x10000 test as a shifted single bit, the vehicle flag tests shifted, both, or every single-bit test shifted
+// 293 each. On main's body every single-bit test shifted 420, the vehicle and 0x10000 tests alone 420. Still open
+// on the 28 form: the operand order of the two notification lookups, and the constant 1 that retail keeps in ESI
+// through the destroy block.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

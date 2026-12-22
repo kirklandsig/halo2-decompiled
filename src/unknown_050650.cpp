@@ -2447,6 +2447,12 @@ struct s_actor_looking_structure_view
 // 151/152 (cursor on j). Starting the sum at candidate or forward i, scaling in place
 // and adding k then j gave 142/123 or 143/60. Loading i before the hit test gave
 // 116 or 52. The 52 moves the trace to +0x276 and still reverses the k and axis j pair.
+// M3 lane 1 r268 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): forward built member by
+// member with its j ahead of its i and the k clear last, on a flat i, j, k score, 193 (924 B, first +0x55: the score's
+// products then come out i, k, j as retail's, each loading forward first, and the copy moves through XMM0); forward
+// built i, j, k clear with the score through dot3f 196 (924 B, +0x55); the hit fraction multiplied into the default
+// (`fraction *= trace.distance * 0.2f`) 135 (927 B, +0x55); the fraction's default set after the loop's trace 130 (924
+// B, +0x2); the score in two statements, `k + i` and then j added in front, 4 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
