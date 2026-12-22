@@ -99,6 +99,10 @@ import traceback
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)        # (a test loads this file from another folder)
+import windows  # noqa: E402  (port/menus/windows.py)
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPTS = os.path.join(HERE, "scripts")
 PLAY_RUN = os.path.join(ROOT, "port", "play", "run.py")
@@ -1146,7 +1150,7 @@ def slack_copies(play, paths, slack, out_dir):
 # PACE_HOLD: no hold gets shorter than this many seconds. PACE_ROOM: what a
 # path's time limit keeps whatever the pace, for the waits that are the
 # game's own (a countdown, a level's load, the finish countdown).
-PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.25, 2.0, 45.0
+PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
 PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)(?P<gap>\s+)(?P<pad>pad\s+\d+\s+)?"
                           r"(?P<action>[a-z]+)(?P<words>[^#\n]*?)(?P<room>[ \t]*)(?P<note>#.*)?$")
 
@@ -1214,10 +1218,25 @@ READY_LEAST, READY_MOST = 5.0, 600.0
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_OPEN, READY_TURNS, READY_BLIND = 20, 10, 30.0
 READY_FRAMES, READY_SHOWN = 60, 5.0
+# A start in the game names no screen to wait for. In a first game the level
+# mark holds it; in a second one the game's own countdown (10 s, whatever the
+# pace) and the load come before it, so it waits until a level has begun since
+# these screens were on top: the main menu, the title, the games list, a lobby,
+# the post-game statistics and the sign-in. One of them may still be there for
+# READY_GOES of the new level's ticks. A system link game opens behind the
+# joining screen (1 to 23 s of it, and again for a copy the game brings back
+# into the match), and takes no pause before it is gone.
+READY_MENUS, READY_GOES, READY_JOINING = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30, 0xe7
 READY_LEVEL = 300.0
 READY_FAILS = 2
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0
+# With --pictures each press also waits for a picture of its own screen, drawn
+# READY_STILL seconds after the screen came and after the press before (screens
+# and lists slide and fade in), and READY_KEPT more for the harness to keep it.
+# (The first new picture seen then may have been drawn a while before, with the
+# screen still on its way: it is the one after it that counts.)
+READY_STILL, READY_KEPT = 1.2, 0.7
 READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
 
 
@@ -1359,7 +1378,7 @@ class StepDriver:
     first). MOST: how long a press waits for its screen and row before it is
     made without them. ENDS: the screen the path ends on (path_faults)."""
 
-    def __init__(self, who, steps, times, clock, lines, add, most, ends=None):
+    def __init__(self, who, steps, times, clock, lines, add, most, ends=None, pictures=False):
         self.who, self.steps, self.times, self.clock = who, steps, times, clock
         self.count, self.add, self.most, self.ends = lines, add, most, ends
         self.next, self.lines, self.made, self.failed = 0, {}, [], []
@@ -1370,6 +1389,8 @@ class StepDriver:
         self.made_at = self.hold_from = None
         self.levels_shown, self.frame_from, self.frames_at, self.dark_at = 0, 0, None, None
         self.marked = False
+        self.turns_level = self.turns_menus = None
+        self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
 
     def see(self, now, top, row, tick):
         """The game's screen on top, its row with the focus and its tick."""
@@ -1380,8 +1401,18 @@ class StepDriver:
         if tick is not None:
             if self.tick is None or tick < self.tick:
                 self.levels += 1        # the tick count gone back: a level began
+                self.turns_level = self.turns
             self.turns += tick != self.tick
             self.tick = tick
+        if top in READY_MENUS:
+            self.turns_menus = self.turns
+
+    def playing(self):
+        """Whether the last level that began is a game's: no screen of the
+        menus was on top in it, but for the moment the last one takes to go.
+        (A copy back from a game is in the menus' own level.)"""
+        return self.tick is None or self.turns_menus is None or \
+            self.turns_menus - self.turns_level <= READY_GOES
 
     def ran(self, now, since, turns, most):
         """Whether the game has gone on MOST times since SINCE, when it had
@@ -1392,6 +1423,12 @@ class StepDriver:
         if step["level"]:
             return self.levels != self.levels_then
         if self.made_at is not None and not self.ran(now, self.made_at, self.turns_then, READY_TURNS):
+            return False
+        if step["button"] == "start-button" and step["screen"] is None and (
+                self.top == READY_JOINING or now - self.top_at < READY_SCREEN or not self.playing()):
+            return False
+        if self.pictures and step["press"] and self.still_at is None or \
+                self.still_at is not None and now - self.still_at < READY_KEPT:
             return False
         if step["screen"] is not None:
             if self.top != step["screen"] or now - self.top_at < READY_SCREEN or \
@@ -1418,6 +1455,16 @@ class StepDriver:
             self.frames_at = now if number is not None else now - READY_SHOWN
         if black:
             self.dark_at = now
+        if self.pictures:
+            came = max(self.top_at, self.made_at or 0.0)
+            if self.still_at is not None and self.still_at < came:
+                self.still_at = None
+            if number != self.number:
+                self.number = number
+                if self.still_at is None and now - came >= READY_STILL:
+                    if self.new_at is not None and self.new_at >= came:
+                        self.still_at = now
+                    self.new_at = now
 
     def poll(self, now, second, picture=None):
         """One look at NOW (SECOND of the run), PICTURE as for shown."""
@@ -1786,21 +1833,31 @@ def state_at(watch, second):
 
 def claim_reads(pad, reads):
     """Each press's read: the first read of its button on its gamepad the
-    game made at or after the press came (half a second of slack between
-    the two clocks) and before the next press of the same button there."""
-    claimed, out = set(), []
+    game made at or after the press came and before the next press of the
+    same button there. The two clocks are not quite one, so a read may seem to
+    come a while before its press: half a second, but no more than a quarter
+    of the time between two presses of the button (0.7 s at a short pace, where
+    half a second would take one press's read for the next one's)."""
+    claimed, out, starts, last = set(), [], [], {}
+    for p in pad:
+        at, key = p.get("run second"), (press_button(p), p.get("pad", 0))
+        if at is None:
+            starts.append(None)
+            continue
+        starts.append(at - min(0.5, max(0.0, at - last.get(key, -1e9)) / 4))
+        last[key] = at
     for i, p in enumerate(pad):
         button, gamepad = press_button(p), p.get("pad", 0)
         at = p.get("run second")
-        nxt = next((q.get("run second") for q in pad[i + 1:] if press_button(q) == button
-                    and q.get("pad", 0) == gamepad and q.get("run second") is not None), None)
+        nxt = next((start for q, start in zip(pad[i + 1:], starts[i + 1:]) if press_button(q) == button
+                    and q.get("pad", 0) == gamepad and start is not None), None)
         found = None
         if at is not None:
             for j, r in enumerate(reads):
                 if (j in claimed or r["button"] != button or r.get("gamepad", 0) != gamepad
-                        or r["second"] < at - 0.5):
+                        or r["second"] < starts[i]):
                     continue
-                if nxt is not None and r["second"] >= nxt - 0.5:
+                if nxt is not None and r["second"] >= nxt:
                     break
                 found = j
                 break
@@ -2206,9 +2263,10 @@ DASHBOARD_RE = re.compile(r"port runtime: the game asked for the dashboard \(rea
 
 def dashboard_ask(run_dir, since=None):
     """The dashboard the game asked for in the run ({reason, page}), or
-    None (no such line, or no run log written since SINCE)."""
-    path = os.path.join(run_dir, "run.log")
-    if not fresh(path, since):
+    None (no such line, or no run log written since SINCE). A Windows run's
+    standard error is port/winplay's stderr.txt."""
+    path = next((p for p in (os.path.join(run_dir, n) for n in ("run.log", "stderr.txt")) if fresh(p, since)), None)
+    if path is None:
         return None
     with open(path, encoding="latin-1") as f:
         m = DASHBOARD_RE.search(f.read())
@@ -2240,8 +2298,11 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     report = {}
     # a stopped run leaves no report of its own: any in the folder is older
     if not guard and fresh(os.path.join(run_dir, "report.json"), since):
-        with open(os.path.join(run_dir, "report.json")) as f:
-            report = json.load(f)
+        if settings.get("windows"):
+            report = windows.read_report(run_dir)
+        else:
+            with open(os.path.join(run_dir, "report.json")) as f:
+                report = json.load(f)
     watch = read_watch(os.path.join(run_dir, "watch.tsv")) \
         if not guard and fresh(os.path.join(run_dir, "watch.tsv"), since) else []
     if not watch and seen:
@@ -2256,8 +2317,11 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     if dashboard is None and since is None:
         dashboard = watched.get("dashboard")
     known = watched.get("reads known")
-    rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
-                      watched.get("focus") or ())
+    for again in (False, True):
+        rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
+                          watched.get("focus") or ())
+        if again or not settings.get("windows") or not windows.own_times(report, rows):
+            break
     # the script's presses that never came: the run ended before them
     came = set(r["line"] for r in rows)
     missed = [{"line": s["line"], "note": s["note"]} for s in steps
@@ -2399,6 +2463,39 @@ def path_faults(d):
         if last["top"] != ends:
             out.append("the run ended on another screen than 0x%x: %s" % (ends, last["screens"]))
     return out
+
+
+# a screen's picture (--pictures): the newest kept one before a press that
+# found the screen on top, taken at least this many seconds after the step
+# before the press was read, so that the screen is up and still
+PICTURE_AFTER = 1.0
+
+
+def keep_pictures(data, run_dir, folder):
+    """Copies, for each press of a path's table that found its screen on top,
+    the newest frame kept before the game read it, to FOLDER as
+    PATH-LINE-SCREEN.bmp: the picture that press's own screen was drawn as,
+    with the row the press was for in the focus. The same path played on two
+    programs gives pictures of the same names. Returns how many it kept."""
+    try:
+        with open(os.path.join(run_dir, "report.json")) as f:
+            frames = sorted((x["second"], x["number"]) for x in json.load(f).get("frames") or [])
+    except (OSError, ValueError, KeyError):
+        return 0
+    os.makedirs(folder, exist_ok=True)
+    kept, last = 0, 0.0
+    for r in data["presses"]:
+        read = r.get("read") or {}
+        at = read.get("second")
+        if at is None or read.get("on") is None:
+            continue
+        fit = [n for second, n in frames if last + PICTURE_AFTER <= second < at]
+        last = at
+        if fit:
+            shutil.copyfile(os.path.join(run_dir, "frames", "frame-%06d.bmp" % fit[-1]), os.path.join(
+                folder, "%s-%03d-0x%x.bmp" % (data["name"], r["line"], read["on"])))
+            kept += 1
+    return kept
 
 
 def summary_text(results):
@@ -3240,6 +3337,31 @@ def alive(pid):
 BLIND_AFTER = 20.0
 
 
+class LinuxProgram:
+    """The game of one Linux run, as run_watched reads it: the process whose
+    file is the run's IMAGE, its globals at the image's own addresses, its
+    seconds from its start, its end through link.py. windows.Program is the
+    same for a run of the Windows program (--windows)."""
+
+    def __init__(self, image):
+        self.image = image
+
+    def find(self, pid):
+        return find_game(pid, self.image)
+
+    def address(self, name):
+        return symbol_address(self.image, name)
+
+    def started(self, game):
+        return process_start(game)
+
+    def end(self, game):
+        end_game(game)
+
+    def close(self):
+        pass
+
+
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
                 frame_file=None, taps=None, driver=None, picture=None):
     """Runs port/play/run.py and, while the game runs, reads it: its
@@ -3259,6 +3381,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     script's longest hold of it) after the first read was seen, which is
     after the press came. Seconds count from the game process's start
     (port/play's run seconds within a few hundredths).
+
+    IMAGE is the run's Linux image, or the program to read it by
+    (LinuxProgram, windows.Program).
 
     Returns a dict: status, reads known (whether the button counts could be
     read at all), guard (its stop or None), seen [(second,
@@ -3288,6 +3413,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     own level mark): the runner reads no level start (rounds 251 and 252
     did, and appended those steps; that went in round 255)."""
     holds = holds or {}
+    program = LinuxProgram(image) if isinstance(image, str) else image
     tapped = None
     frames = FrameReader(frame_file, time.time()) if frame_file else None
     pictures = FrameReader(picture, time.time()) if driver is not None and picture else None
@@ -3348,7 +3474,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 paused = None
             time.sleep(tick)
             if game is None or not os.path.exists("/proc/%d" % game):
-                game = find_game(proc.pid, image)
+                game = program.find(proc.pid)
                 if game is None:
                     continue
                 if mem is not None:
@@ -3359,13 +3485,13 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 except OSError:
                     game = None
                     continue
-                base = symbol_address(image, MANAGER)
-                inp = symbol_address(image, INPUT)
-                sess = symbol_address(image, SESSION_MANAGER)
-                slot_base = symbol_address(image, PLAYER_SLOTS)
-                addrs = dict((n, symbol_address(image, n)) for n in (
+                base = program.address(MANAGER)
+                inp = program.address(INPUT)
+                sess = program.address(SESSION_MANAGER)
+                slot_base = program.address(PLAYER_SLOTS)
+                addrs = dict((n, program.address(n)) for n in (
                     MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
-                t0 = process_start(game) or time.time()
+                t0 = program.started(game) or time.time()
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -3431,7 +3557,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 why = driver.over(now)
                 if why:
                     ended = {"second": second(), "why": why, "whole": not driver.clock.failed}
-                    end_game(game)
+                    program.end(game)
             counts = read_counts(mem, inp) if inp is not None else None
             if counts is None:
                 continue
@@ -3476,6 +3602,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
         if driver is not None:
             driver.clock.leave(driver.who, time.time())
         end_run(proc)
+        program.close()
     for ev in reads:
         ev.pop("wall", None)
         ev.pop("until", None)
@@ -3498,6 +3625,8 @@ def play_command(args, path, name, own, gated=False, follow=False, play=None):
     tag = own.get("--tag", [args.tag or DEFAULTS["tag"]])[-1]
     sample = own.get("--sample", [args.sample or DEFAULTS["sample"]])[-1]
     every = own.get("--every", [args.every or DEFAULTS["every"]])[-1]
+    if getattr(args, "windows", False):
+        return windows_command(args, path, name, own, seconds, tag, every, play)
     cmd = [sys.executable, args.play, "--script", path, "--name", "menus-" + name, "--tag", tag,
            "--seconds", "%g" % seconds, "--no-trace", "--every", str(every)]
     if gated:
@@ -3543,6 +3672,28 @@ def play_command(args, path, name, own, gated=False, follow=False, play=None):
         settings["preferences plan"] = plan
     if GAME_START in own:
         # whether port/play gets the player's executable (never its name)
+        settings["game start"] = {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}
+    return cmd, settings
+
+
+def windows_command(args, path, name, own, seconds, tag, every, play):
+    """The same path's run on the Windows program (--windows): port/winplay's
+    command and the settings for the table, as play_command gives them."""
+    bases = play.online_loopback(own["--online-loopback"][-1]) if "--online-loopback" in own else []
+    settings = {"seconds": seconds, "every": every, "gate": True, "windows": True, "sample": None,
+                "tag": tag if args.tags else windows.TAG_NATIVE if bases else windows.TAG,
+                "every frame": False, "own": dict((k, v) for k, v in own.items())}
+    env = list(own.get("--env", [])) + [FOLLOW_ENV]
+    if args.draw_frames:
+        env.append(draw_frames_env(args.draw_frames))
+    folder = None
+    if "--cache" in own:
+        folder = os.path.join(args.out or PLAY_OUT, "cache", own["--cache"][-1])
+        settings["cache folder"] = folder
+        settings["preferences"] = own.get("--preferences", [args.preferences or PREFERENCES[0]])[-1]
+    cmd = windows.play_command(play, path, name, dict(settings, bases=bases), env, folder, args.data, args.look,
+                               args.winplay_out, args.port_out, args.winplay)
+    if GAME_START in own:
         settings["game start"] = {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}
     return cmd, settings
 
@@ -3628,6 +3779,19 @@ def main(argv=None):
                     "the run, port/play's --forget-preferences: the lobby opens on the game's defaults and the maps "
                     "are copied again; the default), 'frozen' (port/play's --freeze-preferences: every run begins "
                     "from the file an earlier run left and the map copies stay) or 'kept' (left as it is)")
+    ap.add_argument("--windows", action="store_true", help="play the paths on the port's Windows program under Wine, "
+                    "through port/winplay, in place of the Linux one (needs --ready; its tables go to "
+                    "build/menus/windows)")
+    ap.add_argument("--relink", action="store_true", help="with --windows: link the images these paths need again, "
+                    "from the files as they are now, and end (a Linux run always does; a Windows run takes the "
+                    "image that is there)")
+    ap.add_argument("--tags", metavar="TAG[,TAG...]", help="the link tag of each script in the order given, in place "
+                    "of its own (port/menus/set.py's places)")
+    ap.add_argument("--caches", metavar="NAME[,NAME...]", help="the kept cache of each script in the order given, in "
+                    "place of its own; a script that keeps none has none")
+    ap.add_argument("--pictures", metavar="FOLDER", help="keep one picture of each screen a path's presses found, in "
+                    "FOLDER, as PATH-LINE-SCREEN.bmp (delete them by hand; port/menus/pictures.py compares two "
+                    "folders)")
     ap.add_argument("--check", action="store_true", help="check the scripts' format only")
     ap.add_argument("--dry-run", action="store_true", help="print each run's command; no run")
     ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
@@ -3639,10 +3803,24 @@ def main(argv=None):
     # the runtime's gamepad script source (whether it reads the pad word)
     ap.add_argument("--runtime", default=RUNTIME_SCRIPT, help=argparse.SUPPRESS)
     ap.add_argument("--out", default=None, help=argparse.SUPPRESS)
-    ap.add_argument("--menus-out", default=MENUS_OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--menus-out", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--winplay", default=windows.WINPLAY_RUN, help=argparse.SUPPRESS)
+    ap.add_argument("--winplay-out", default=windows.WINPLAY_OUT, help=argparse.SUPPRESS)
     ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
     ap.add_argument("--src", default=SRC, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if args.menus_out is None:
+        args.menus_out = os.path.join(MENUS_OUT, "windows") if args.windows else MENUS_OUT
+    if args.windows and args.ready is None and not (args.dry_run or args.table_only or args.check or args.clean):
+        print("menus/run.py: --windows needs --ready SECONDS: the runner makes the steps itself, by the game's own "
+              "screens")
+        return 1
+    if args.pictures and args.ready is None:
+        print("menus/run.py: --pictures needs --ready SECONDS: each press waits for its screen's picture")
+        return 1
+    if args.windows and (args.no_gate or args.every_frame or args.play_arg):
+        print("menus/run.py: --windows takes no --no-gate, --every-frame or --play-arg (they are port/play's)")
+        return 1
 
     play = load_play_run(args.reader or (args.play if os.path.basename(args.play) == "run.py" else PLAY_RUN))
     play_out = args.out or PLAY_OUT
@@ -3735,6 +3913,16 @@ def main(argv=None):
         return 1
     # (a dry run names no screen, and the source takes a while to read)
     names = {} if args.dry_run else screen_names(args.src)
+    winplay = None
+    if args.windows and not (args.dry_run or args.table_only):
+        winplay = windows.load_winplay(args.winplay)
+        for native in sorted(set("--online-loopback" in script_settings(p)[0] for p, _ in checked)):
+            problem = windows.build(winplay, native, args.port_out, args.relink)
+            if problem:
+                print("menus/run.py: %s" % problem)
+                return 1
+    if args.windows and args.relink:
+        return 0
     results = []
     lock = threading.Lock()
     if threading.current_thread() is threading.main_thread():
@@ -3751,6 +3939,18 @@ def main(argv=None):
     if spread and any(not re.match(r"^[A-Za-z0-9_.-]+$", t) for t in spread):
         print("menus/run.py: --spread takes link tags (letters, digits, '-', '_', '.')")
         return 1
+    given = {}                      # path -> its own settings changed by --tags and --caches
+    for option, values in (("--tag", args.tags), ("--cache", args.caches)):
+        values = [v for v in (values or "").split(",") if v]
+        if not values:
+            continue
+        if len(values) != len(checked) or any(not re.match(r"^[A-Za-z0-9_-]+$", v) for v in values):
+            print("menus/run.py: %ss takes a name for each script (letters, digits, '-', '_'): %d for %d" % (
+                option, len(values), len(checked)))
+            return 1
+        for (path, _), v in zip(checked, values):
+            if option == "--tag" or option in script_settings(path)[0]:
+                given.setdefault(path, {})[option] = [v]
     # with --spread, each script that gives no tag of its own gets one of the
     # listed tags in turn (in the order the scripts come)
     spread_tags = {}
@@ -3765,6 +3965,7 @@ def main(argv=None):
         own, _ = script_settings(path)
         if path in spread_tags:
             own = dict(own, **{"--tag": [spread_tags[path]]})
+        own = dict(own, **given.get(path, {}))
         write = not (args.dry_run or args.table_only)
         copy, tap_lines, line_map = play_copy(path, play, os.path.join(args.menus_out, "run-scripts"), write=write)
         clock = driver = None
@@ -3792,7 +3993,8 @@ def main(argv=None):
         if clock:
             settings["ready"] = args.ready
             driver = StepDriver(name, ready_steps(play, path)[0], times, clock, lines,
-                                lambda line: append_taps(copy, [line]), args.ready, settings["ends"])
+                                lambda line: append_taps(copy, [line]), args.ready, settings["ends"],
+                                bool(args.pictures))
         plan = settings.pop("preferences plan", None)
         if plan and plan["problem"]:
             say("menus/run.py: %s: %s" % (name, plan["problem"]))
@@ -3810,7 +4012,7 @@ def main(argv=None):
         if args.dry_run:
             say(" ".join(shlex.quote(c) for c in cmd))
             return None
-        run_dir = os.path.join(play_out, "menus-" + name)
+        run_dir = os.path.join(args.winplay_out if args.windows else play_out, "menus-" + name)
         since, watched = None, {}
         if args.table_only:
             table = kept_table(os.path.join(args.menus_out, name + ".json"))
@@ -3830,12 +4032,22 @@ def main(argv=None):
             since = time.time()
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
             guard_mode = False if args.no_guard else ("screens" if GAME_START in own else True)
-            watched = run_watched(cmd, image, dpad_holds(steps), guard=guard_mode, gate=gated,
-                                  saves_root=os.path.join(run_dir, "root"),
-                                  frame_file=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp")
-                                  if args.every_frame else None,
-                                  taps=(copy, tap_lines, line_map) if tap_lines else None, driver=driver,
-                                  picture=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"))
+            picture, held = os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"), None
+            if args.windows:
+                program = windows.Program(winplay, settings["tag"], name, args.winplay_out, args.port_out)
+                picture = program.frame_file
+                if "cache folder" in settings:
+                    held = windows.Cache(play, settings["cache folder"], settings["preferences"])
+                    settings["preferences"] = held.did
+            try:
+                watched = run_watched(cmd, program if args.windows else image, dpad_holds(steps), guard=guard_mode,
+                                      gate=gated, saves_root=os.path.join(run_dir, "root"),
+                                      frame_file=picture if args.every_frame else None,
+                                      taps=(copy, tap_lines, line_map) if tap_lines else None, driver=driver,
+                                      picture=picture)
+            finally:
+                if held:
+                    held.close()
             if tap_lines and not watched.get("taps"):
                 say("menus/run.py: %s: the game never ran, so its %d taps were not appended" % (
                     name, len(tap_lines)))
@@ -3859,6 +4071,9 @@ def main(argv=None):
             say("menus/run.py: %s: no run report; the table is the runner's own readings" % name)
         data, text = write_table(name, run_dir, args.menus_out, steps, settings, names, since, watched)
         say(text)
+        if args.pictures and not args.table_only:
+            say("menus/run.py: %s: %d pictures kept in %s" % (name, keep_pictures(data, run_dir, args.pictures),
+                                                             args.pictures))
         if not args.look and os.path.isdir(os.path.join(run_dir, "frames")):
             shutil.rmtree(os.path.join(run_dir, "frames"))
         return data
@@ -3887,7 +4102,8 @@ def main(argv=None):
         groups = {}
         for path, steps in checked:
             own, _ = script_settings(path)
-            tag = spread_tags.get(path) or own.get("--tag", [args.tag or DEFAULTS["tag"]])[-1]
+            tag = spread_tags.get(path) or dict(own, **given.get(path, {})).get(
+                "--tag", [args.tag or DEFAULTS["tag"]])[-1]
             groups.setdefault(tag, []).append((path, steps))
         threads = [threading.Thread(target=run_paths, args=(g,)) for _, g in sorted(groups.items())]
         for t in threads:

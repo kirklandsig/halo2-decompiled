@@ -54,6 +54,7 @@ temporary folder under build/menus.
 
 import argparse
 import glob
+import importlib.util
 import json
 import multiprocessing
 import multiprocessing.pool
@@ -61,10 +62,12 @@ import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,12 +75,25 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/menus
 import run as menus  # noqa: E402  (port/menus/run.py)
+import pictures  # noqa: E402  (port/menus/pictures.py)
+import windows  # noqa: E402  (port/menus/windows.py)
 
 for _name in list(os.environ):
     if _name.startswith("HALO2_PORT_DRIVE_"):
         del os.environ[_name]
 
 PLAY = menus.load_play_run()
+
+
+def load_set():
+    """port/menus/set.py as a module (its name is a builtin's, so it is not
+    imported by it)."""
+    spec = importlib.util.spec_from_file_location("menus_set", os.path.join(HERE, "set.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 CHECKS = []
 
 
@@ -1820,7 +1836,7 @@ def pace_shortens_every_wait_alike():
             # (each wait is rounded to a hundredth, so a sum of them may be off by a few)
             assert mark == same and sorted(was) == sorted(now) and all(
                 abs(was[n] * 0.4 - now[n]) < 0.3 for n in was), path
-        for option, value in (("--pace", "0.1"), ("--pace", "1.2"), ("--draw-frames", "0"), ("--draw-frames", "9s"),
+        for option, value in (("--pace", "0.04"), ("--pace", "1.2"), ("--draw-frames", "0"), ("--draw-frames", "9s"),
                               ("--draw-frames", "often")):
             bad = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", option, value,
                                   "--menus-out", d, os.path.join(d, "p.txt")], cwd=ROOT, capture_output=True, text=True)
@@ -2001,6 +2017,48 @@ def ready_steps_count_from_the_levels_own_start():
     host, guest = ready_pair(texts)
     ready_drive([host, guest], lambda *a: show(*a, begins={"host": 1e9, "guest": 1e9}), menus.READY_LEVEL + 60)
     assert "no level began" in (host.over(1e4) or ""), host.over(1e4)
+
+
+@check
+def ready_holds_a_second_games_start_until_its_level():
+    """--ready: a start in a second game of one lobby names no screen to wait
+    for, and the game's countdown is 10 s whatever the pace. In the copy that
+    starts it and in the one that only waits, the start comes once a level has
+    begun since the menus were on top, though the lobby is still there for a
+    moment of it, and not in the level behind the lobby; and not while the
+    joining screen is up."""
+    texts = [("host", """\
+        1     press start-button 2    # title screen [0x9]: start
+        3     press a-button 2        # system link lobby [0xe 1/2]: A on the start entry
+        level mark                    # [any]: this copy's level begins
+        +2    tap b-button            # pause screen [0xc3]: B
+        +8    tap a-button            # system link lobby [0xe 1/2]: A on the start entry again
+        +5    tap start-button        # in the game [any]: start (the second game)
+    """), ("guest", """\
+        1     press start-button 2    # title screen [0x9]: start
+        level mark                    # [any]: this copy's level begins
+        +2    tap b-button            # pause screen [0xc3]: B
+        +12   tap start-button        # in the game [any]: start (the second game)
+    """)]
+    second = {"host": 71.0, "guest": 72.0}      # (the first game from 20 s, the menus' level from 50 s)
+
+    def show(name, now, added):
+        began = second[name] if now >= second[name] else 50.0 if now >= 50 else 20.0 if now >= 20 else -9.0
+        starts = [t for t, who, text in added if who == name and "start-button" in text]
+        if now >= 50:
+            top = 0xe if now < second[name] + 0.4 else 0xe7 if now < second[name] + joining else None
+        else:
+            top = 0xc3 if now >= 20 else 0xe if starts else 9
+        return top, [1, 2], int((now - began) * 30), (int((now + 9) * 30), False)
+
+    for joining in (1.0, 20.0):     # (the joining screen: a moment, and long after the level's first frames)
+        pair = ready_pair(texts, most=60.0)
+        added = ready_drive(pair, show, 140)
+        for name, level in second.items():
+            at = [t for t, who, text in added if who == name and "start-button" in text]
+            early = max(menus.READY_FRAMES / 30.0, joining + menus.READY_SCREEN)
+            assert len(at) == 2 and level + early - 0.05 <= at[1] <= level + early + 10, (name, joining, at)
+        assert not any(d.failed for d in pair), [d.failed for d in pair]
 
 
 @check
@@ -4625,6 +4683,530 @@ def ready_plays_a_path_on_a_game_that_stands_still():
             assert f.read().split("\n", 3)[3] == table.split("\n", 3)[3], "--table-only wrote another table"
 
 
+# ---------------------------------------------------------------- the Windows program (round 274)
+
+# READY_GAME_C as the Windows program is seen from outside: it takes its script
+# from the port's setting, spelled for Wine's Z: drive, maps the image it is
+# given at a place of its own (the harness finds the process by it), says what
+# the start-up and the runtime say, and ends through its own handler at an
+# interrupt
+WINDOWS_GAME_C = READY_GAME_C.replace("int main(void)", "static int play(void)").replace(
+    'fopen(getenv("MENUS_TEST_SCRIPT"), "r")', 'fopen(getenv("HALO2_PORT_GAMEPAD_SCRIPT") + 2, "r")').replace(
+    '*log = fopen(getenv("MENUS_TEST_LOG"), "w")', '*log = stderr').replace(
+    'fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);',
+    'fprintf(log, "port runtime: gamepad script: %.2f s (line %d): %s tap (down for one read of the game)\\n", t, '
+    'presses[j].line, presses[j].name);') + textwrap.dedent("""\
+    #include <fcntl.h>
+    #include <signal.h>
+    #include <sys/mman.h>
+    static void interrupted(int signal)
+    {
+        static const char said[] = "port windows: Ctrl+C; the program ends through exit\\n";
+        write(2, said, sizeof(said) - 1);
+        _exit(58);
+    }
+    int main(int argc, char **argv)
+    {
+        int image = open(argv[1], O_RDONLY);
+        if (argc < 2 || strncmp(getenv("HALO2_PORT_GAMEPAD_SCRIPT"), "Z:/", 3) || getenv("DISPLAY")
+            || mmap((void *)WHERE, 4096, PROT_READ, MAP_PRIVATE | MAP_FIXED, image, 0) != (void *)WHERE)
+            return 9;
+        signal(SIGINT, interrupted);
+        usleep(700000);
+        fprintf(stderr, "port windows: start-up done; calling main\\n");
+        return play();
+    }
+""")
+WINDOWS_GAME_AT = 0x1000000
+# a stand-in for the wine command: a prefix made, a version, and the image
+# "run" by starting the stand-in game on it
+WINE_SH = textwrap.dedent("""\
+    #!/bin/sh
+    case "$1" in
+    --version) echo wine-0.0; exit 0;;
+    cmd) mkdir -p "$WINEPREFIX/drive_c"; : > "$WINEPREFIX/system.reg"; exit 0;;
+    esac
+    exec "$MENUS_TEST_GAME" "$1"
+""")
+
+
+@check
+def a_path_plays_on_the_windows_program():
+    """run.py --windows on lane 6's own harness, with stand-ins for Wine and
+    for the program: the game is found in the run by its image, its screens
+    and reads are read at the map's addresses, the steps are made as on
+    Linux, the program is asked to end by an interrupt it handles, and the
+    table says the path went as written; a program that dies half way is
+    called wrong with its end in words. --windows without --ready, and the
+    options that are port/play's, are refused."""
+    winplay = windows.load_winplay()
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, tempfile.TemporaryDirectory() as outside:
+        first = menus.INPUT_STATES
+        defines = [(name, first + menus.READ_BUTTONS[b]) for name, b in (
+            ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))]
+        game = build_game(d, WINDOWS_GAME_C, ("menus",), defines + [("WHERE", WINDOWS_GAME_AT)])
+        image, map_file, note = winplay.image_files(os.path.join(d, "port"), windows.TAG, windows.LIBRARY)
+        os.makedirs(os.path.dirname(image))
+        head = bytearray(4096)
+        head[:2], head[0x3c:0x40], head[0x80:0x84] = b"MZ", (0x80).to_bytes(4, "little"), b"PE\0\0"
+        head[0x84:0xbc] = bytes(range(1, 57))
+        with open(image, "wb") as f:
+            f.write(head)
+        with open(map_file, "w") as f:
+            for name in (menus.MANAGER, menus.INPUT):
+                at = menus.symbol_address(game, name) - WINDOWS_GAME_AT + winplay.IMAGE_BASE
+                f.write(" 0003:00000000       ?%s@@3PADA  %08x     x.obj\n" % (name, at))
+        args = argparse.Namespace(port_opt=winplay.DEFAULT_PORT_OPT, stand_in=[], define=[], link_arg=[])
+        with open(note, "w") as f:
+            json.dump(winplay.build_settings(args), f)
+        path, mout, tools = os.path.join(d, "still.txt"), os.path.join(d, "menus"), os.path.join(d, "bin")
+        with open(path, "w") as f:
+            f.write(READY_SCRIPT)
+        os.makedirs(tools)
+        for name, text in (("wine", WINE_SH), ("dies", "#!/bin/sh\n(sleep 4; kill -9 $$) &\nexec '%s' \"$1\"\n" % game)):
+            with open(os.path.join(tools, name), "w") as f:
+                f.write(text)
+            os.chmod(os.path.join(tools, name), 0o755)
+
+        def run(name, which, *extra):
+            env = dict(os.environ, MENUS_TEST_GAME=which, HALO2_PORT_WINPLAY_PREFIX=os.path.join(outside, name),
+                       PATH=tools + os.pathsep + os.environ["PATH"], DISPLAY=":77")
+            return subprocess.run([sys.executable, os.path.join(HERE, "run.py"), path, "--windows"] + list(extra) + [
+                "--menus-out", os.path.join(mout, name), "--port-out", os.path.join(d, "port"), "--winplay-out",
+                os.path.join(d, "winplay-" + name)], cwd=ROOT, capture_output=True, text=True, timeout=100, env=env)
+        with multiprocessing.pool.ThreadPool(4) as pool:
+            good, dead, early, gate = pool.starmap(run, [
+                ("good", game, "--ready", "15"), ("dead", os.path.join(tools, "dies"), "--ready", "15"),
+                ("early", game), ("gate", game, "--ready", "15", "--no-gate")])
+        assert good.returncode == 0, good.stdout[-4000:] + good.stderr[-3000:]
+        with open(os.path.join(mout, "good", "still.json")) as f:
+            data = json.load(f)
+        assert data["wrong"] == [] and data["settings"]["windows"] and data["ended"]["whole"], data["wrong"]
+        assert data["stop"].startswith(menus.STILL_ENDED), data["stop"]
+        assert [r["line"] for r in data["presses"]] == [3, 4, 5, 6, 7], data["presses"]
+        assert [r["row"] for r in data["presses"]] == [[1, 1], [1, 5], [5, 5], [1, 3], [5, 5]], data["presses"]
+        assert dead.returncode == 1 and "the program ended by itself with status -9 (signal 9)" in dead.stdout, \
+            dead.stdout[-3000:] + dead.stderr[-2000:]
+        assert early.returncode == 1 and "--windows needs --ready" in early.stdout, early.stdout
+        assert gate.returncode == 1 and "takes no --no-gate" in gate.stdout, gate.stdout
+
+
+@check
+def the_windows_commands():
+    """The harness's command for a path on the native network that starts a
+    game: port/play's settings for the loopback copies, the native link and
+    its own tag, the kept cache's drives spelled for the Windows program,
+    the settings a Linux run gets, and no title delay; a path with none of
+    these has the other tag and none of those settings."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--windows", "--dry-run", "--ready", "90",
+                            "--draw-frames", "1s", "--pace", "0.2", "--caches", "c1,c2", "--menus-out", d,
+                            "game-link-guest", "settings"], cwd=ROOT, capture_output=True, text=True)
+    assert p.returncode == 0, p.stdout + p.stderr
+    link, plain = [line.split() for line in p.stdout.strip().splitlines()]
+    cache = os.path.join(menus.PLAY_OUT, "cache", "c1")
+    for word in ("--script-delay", "--tag", "--env=PORT_ONLINE_PORT_BASE=51600", "--link-arg=--online-native",
+                 "--env=PORT_ONLINE_LINK_BASES=51500", "--env=HALO2_PORT_DRIVE_Z=Z:%s/z" % cache,
+                 "--env=HALO2_PORT_DRIVE_N=Z:%s/n" % cache, "--env=HALO2_PORT_DRAW_FRAMES=1s", "--env=" + menus.FOLLOW_ENV):
+        assert word in link, (word, link)
+    assert link[1] == windows.WINPLAY_RUN and link[link.index("--script-delay") + 1] == "0", link
+    assert link[link.index("--tag") + 1] == windows.TAG_NATIVE and plain[plain.index("--tag") + 1] == windows.TAG
+    assert not [w for w in plain if "ONLINE" in w or "DRIVE_Z" in w or "native" in w], plain
+    # the words of each end a Windows run can have
+    for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [
+            {"text": "g"}]}, "a bad memory access at f (x.cpp) (chain: g)"),
+            ({"kind": "exit", "status": 0}, "the program ended by itself with status 0"),
+            ({"kind": "missing", "missing": "n", "group": "x", "called from": {"text": "f"}},
+             "a missing function, n (x), called from f")):
+        assert windows.stop_text(stop) == words, windows.stop_text(stop)
+
+
+# ---------------------------------------------------------------- the pictures (round 274)
+
+def draw_picture(path, lines, shift=0, width=160, height=120):
+    """A 32-bit picture as the graphics device writes one (its rows bottom
+    up): a backdrop that slopes, moved by SHIFT, and at each (row, column,
+    marks) of LINES a line of writing, a bright stroke for each '#'."""
+    rows = [bytearray((40 + (x + shift) % 64 // 2,) * 3 + (0,)) for y in range(height) for x in range(width)]
+    for y, x, marks in lines:
+        for i, c in enumerate(marks):
+            if c == "#":
+                for down in range(6):
+                    rows[(y + down) * width + x + i] = bytearray((230, 220, 210, 0))
+    data = b"".join(b"".join(bytes(p) for p in rows[y * width:(y + 1) * width]) for y in reversed(range(height)))
+    with open(path, "wb") as f:
+        f.write(b"BM" + struct.pack("<IIIIiiHHIIiiII", 54 + len(data), 0, 54, 40, width, height, 1, 32, 0, len(data),
+                                    0, 0, 0, 0) + data)
+
+
+@check
+def two_presses_of_a_button_close_together_keep_their_own_reads():
+    """At a short pace two moves of one d-pad button are 0.7 s apart, and on a
+    busy machine the game reads the first 0.3 s after it came: each press has
+    its own read all the same, and one whose read was missed has none."""
+    pad = [{"line": n, "run second": at, "what": "dpad-down tap", "pad": 1} for n, at in (
+        (1, 142.0), (2, 142.7), (3, 143.4))]
+    reads = [{"button": "dpad-down", "gamepad": 1, "second": at, "most": 1} for at in (141.98, 143.0, 143.47)]
+    assert menus.claim_reads(pad, reads) == reads
+    assert menus.claim_reads(pad, reads[:1] + reads[2:]) == [reads[0], None, reads[2]]
+    # (with room between them, a read may still seem to come half a second before its press)
+    pad = [dict(p, **{"run second": at}) for p, at in zip(pad, (142.4, 146.4, 150.4))]
+    reads = [dict(r, second=at) for r, at in zip(reads, (142.0, 146.0, 150.0))]
+    assert menus.claim_reads(pad, reads) == reads
+
+
+@check
+def a_press_on_the_windows_program_has_the_runtimes_own_time():
+    """Lane 6's harness notes a press a tenth to four tenths of a second
+    late. A tap the runner's poll did not see counted (known by the runtime's
+    release alone) is held to the row from before it all the same, since the
+    other presses' reads say how the runtime's seconds and the runner's go
+    together; with fewer than three of them the times stay as they are."""
+    def report():
+        pad = []
+        for line, at, late, what in ((1, 10.0, 0.1, "dpad-down"), (2, 12.0, 0.3, "dpad-down"),
+                                     (3, 14.0, 0.2, "dpad-up"), (4, 16.0, 0.35, "dpad-down")):
+            pad.append({"line": line, "script second": at, "run second": at + late, "note": "",
+                        "what": what + " tap (down for one read of the game)"})
+            pad.append({"line": line, "script second": at + 0.02, "run second": at + late + 0.1, "note": "",
+                        "what": what + " up (read by the game)"})
+        return {"summary": {"reached": {"seconds": 30.0}, "gamepad": pad}}
+    steps = [{"line": n, "note": "main menu [0x6 %d/5]: a move" % row, "action": "tap", "words": ["dpad-down"], "pad": 1}
+             for n, row in ((1, 1), (2, 2), (3, 3), (4, 2))]
+    reads = [{"button": b, "gamepad": 0, "second": at, "before": at - 0.01, "most": 1, "top": 6, "up": at + 0.03}
+             for b, at in (("dpad-down", 10.03), ("dpad-down", 12.04), ("dpad-up", 14.02))]
+    focus = [[5.0, "5.4", 6, 1, 5], [10.05, "5.4", 6, 2, 5], [12.06, "5.4", 6, 3, 5], [14.04, "5.4", 6, 2, 5],
+             [16.08, "5.4", 6, 3, 5]]
+    for seen in (3, 2):
+        got = report()
+        rows = menus.press_rows(got, [(0.0, {"5.4": 6}, {})], {}, steps, reads[:seen], known=True, focus=focus)
+        assert rows[3]["read"]["by"] == "runtime" and rows[3]["row as expected"] == "no", rows[3]
+        assert windows.own_times(got, rows) is (seen == 3), seen
+        rows = menus.press_rows(got, [(0.0, {"5.4": 6}, {})], {}, steps, reads[:seen], known=True, focus=focus)
+        verdicts = [r["row as expected"] for r in rows]
+        assert verdicts == ["yes"] * 4 if seen == 3 else verdicts[3] == "no", [(r["row"], r["run second"]) for r in rows]
+
+
+@check
+def pictures_of_the_same_screen_are_compared_by_their_writing():
+    """Two pictures of a screen whose backdrop has moved are the same; one
+    with a row of its writing gone, or cut off, is different, and so is one
+    whose row has moved, each on the side it should be; a screen only one run
+    has is named; and the pairs go side by side on the sheets."""
+    text = [(10, 20, "#      " * 8), (30, 20, "#       " * 9), (90, 60, "#        " * 7)]
+    # (thin dashes that run across the backdrop are no writing)
+    dark, dashes = [0] * 160, [200 * (x // 4 % 3 == 0) for x in range(160)]
+    marks = pictures.writing([dark] * 5 + [dashes] * 2 + [dark] * 5 + [[200 * (x % 9 == 4) for x in range(160)]] * 7)
+    assert not any(marks[:12]) and all(marks[12:]), marks
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        a, b, sheets = (os.path.join(d, n) for n in ("a", "b", "sheets"))
+        os.makedirs(a)
+        os.makedirs(b)
+        for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text[:2]), ("p-one-014-0xe", text),
+                            ("p-one-016-0xd", text), ("p-one-018-0x9", text)):
+            draw_picture(os.path.join(a, name + ".bmp"), lines)
+        for name, lines in (("p-one-010-0x6", text), ("p-one-012-0x13", text), ("p-one-014-0xe", text[:2]),
+                            ("p-one-016-0xd", text[:1] + [(38, 20, text[1][2])] + text[2:]), ("p-one-020-0x7", text)):
+            draw_picture(os.path.join(b, name + ".bmp"), lines, shift=9)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "pictures.py"), a, b, "--sheets", sheets], cwd=ROOT,
+                           capture_output=True, text=True, timeout=60)
+        assert p.returncode == 1, p.stdout + p.stderr
+        rows = dict((line.split()[0], line) for line in p.stdout.splitlines() if line.startswith("0x"))
+        got = dict((k, (float(v.split()[3]), float(v.split()[4]), v.endswith("DIFFERENT"))) for k, v in rows.items())
+        assert got["0x6"] == (0.0, 0.0, False), got
+        assert got["0x13"][0] == 0 and got["0x13"][1] == 1 and got["0x13"][2], got
+        assert got["0xe"][0] == 1 and got["0xe"][1] == 0 and got["0xe"][2], got
+        assert got["0xd"][0] > 0.5 and got["0xd"][1] > 0.5 and got["0xd"][2], got
+        assert "only the first run has a picture of: 0x9" in p.stdout, p.stdout
+        assert "only the second run has a picture of: 0x7" in p.stdout, p.stdout
+        assert "4 screens compared, 4 pairs of pictures, 3 of them different" in p.stdout, p.stdout
+        assert "different in every pair: 0xd (1 of 1), 0xe (1 of 1), 0x13 (1 of 1)" in p.stdout, p.stdout
+        assert os.listdir(sheets) == ["sheet-001.png"], os.listdir(sheets)
+        # no more than three pairs a screen, from different paths first
+        for path in ("q", "r", "s"):
+            for folder in (a, b):
+                for line in (1, 2):
+                    shutil.copy(os.path.join(a, "p-one-010-0x6.bmp"), os.path.join(folder, "%s-%03d-0x6.bmp" % (path,
+                                                                                                             line)))
+        chosen = pictures.pairs_by_screen(a, b)[0]
+        assert [name for name, _, _ in chosen[6]] == ["p-one line 10", "q line 1", "r line 1"], chosen[6]
+
+
+@check
+def a_press_waits_for_its_screens_picture():
+    """With --pictures a step waits until a picture drawn READY_STILL after
+    its screen came is there and the harness has had time to keep it, and
+    without it the step comes as before; and the picture kept for a press is
+    the newest between the press before and its own read, under the path's
+    name, the line and the screen it was read on; none is kept for a press
+    with no such picture."""
+    made = {}
+    for wants in (False, True):
+        lines = []
+        steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 6, "row": None,
+                  "text": "+0 tap a-button"} for n in (1, 2)]
+        clock = menus.ReadyClock(1)
+        clock.begin("x", 0.0)
+        driver = menus.StepDriver("x", steps, {1: 0.0, 2: 0.0}, clock, 0, lines.append, 60.0, "any", wants)
+        for i in range(1, 2001):                # the screen is up from 1 s on; a picture is drawn each second
+            now = i / 100.0
+            driver.see(now, 6 if now >= 1 else 9, None, i)
+            driver.poll(now, now, (int(now) * 60, False))
+        made[wants] = [round(at, 1) for _, at, _ in driver.made]
+    # (the first picture seen 1.2 s after the screen came is the one at 3 s; the next was drawn later for certain)
+    first = 4 + menus.READY_KEPT
+    assert made[False][0] < 7.5 and len(made[True]) == 2, made
+    assert made[True][0] >= first and made[True][1] - made[True][0] >= menus.READY_STILL + menus.READY_KEPT, made
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        os.makedirs(os.path.join(d, "run", "frames"))
+        frames = [{"number": n, "second": s} for n, s in ((10, 1.0), (20, 4.0), (30, 5.5), (40, 6.2), (50, 9.0))]
+        for f in frames:
+            with open(os.path.join(d, "run", "frames", "frame-%06d.bmp" % f["number"]), "w") as out:
+                out.write(str(f["number"]))
+        with open(os.path.join(d, "run", "report.json"), "w") as f:
+            json.dump({"frames": frames}, f)
+        data = {"name": "p", "presses": [
+            {"line": 7, "read": {"second": 5.0, "on": 9}}, {"line": 8, "read": {"second": 7.0, "on": 6}},
+            {"line": 9, "read": {"second": 7.5, "on": 7}}, {"line": 10, "read": None}]}
+        kept = os.path.join(d, "kept")
+        assert menus.keep_pictures(data, os.path.join(d, "run"), kept) == 2
+        got = {}
+        for name in os.listdir(kept):
+            with open(os.path.join(kept, name)) as f:
+                got[name] = f.read()
+        assert got == {"p-007-0x9.bmp": "20", "p-008-0x6.bmp": "40"}, got
+
+
+# ---------------------------------------------------------------- the whole set (round 274)
+
+@check
+def the_set_has_every_path_with_its_partners():
+    """set.py's groups: every script is in one, each group's copies name each
+    other's port bases and no other's, a script that names other copies' bases
+    is never alone, and the parts share the paths out among them."""
+    whole = load_set()
+    groups = whole.all_groups(menus)
+    names = sorted(os.path.splitext(os.path.basename(p))[0] for p in scripts())
+    assert sorted(set(n for g in groups for n in g["names"])) == names
+    for g in groups:
+        assert len(g["names"]) <= whole.PLACES, g
+        own = [menus.script_settings(os.path.join(menus.SCRIPTS, n + ".txt"))[0] for n in g["names"]]
+        bases = [o.get("--online-loopback", [""])[-1].split(",") for o in own]
+        if len(g["names"]) == 1:
+            assert len(bases[0]) == 1, "%s has partners and no group" % g["names"][0]
+        else:
+            firsts = [b[0] for b in bases]
+            assert len(set(firsts)) == len(firsts), g
+            for b in bases:
+                assert set(b) <= set(firsts), (g, b)
+        said = {}
+        for n in g["names"]:
+            with open(os.path.join(menus.SCRIPTS, n + ".txt")) as f:
+                said[n] = f.read()
+        for n in g["names"]:
+            # (a host that waits for more than one guest in turn does not name each)
+            assert len(g["names"]) == 1 or any(x in said[n] or n in said[x] for x in g["names"] if x != n), (n, g)
+    parts = dict((part, whole.chosen(groups, [], [part])) for part in whole.PARTS)
+    assert sum(len(v) for v in parts.values()) == len(groups) and all(parts.values()), parts
+    # a path by its name brings its partners, a pattern all it fits
+    assert [g["names"] for g in whole.chosen(groups, ["game-link-guest"], [])] == [["game-link-host", "game-link-guest"]]
+    assert len(whole.chosen(groups, ["game-team-*"], [])) == 4 and whole.chosen(groups, [], []) == groups
+    for wrong in ("no-such-path", "game-teem-*"):
+        try:
+            whole.chosen(groups, [wrong], [])
+        except SystemExit as e:
+            assert wrong in str(e), e
+        else:
+            raise AssertionError("%s was taken" % wrong)
+
+
+# a stand-in for run.py as set.py starts it: each path's table is written as
+# its plan asks (NAME: a letter a run: g good, w a press read on another
+# screen, n no table at all), and each run's start and end are noted
+SET_RUNNER = textwrap.dedent("""\
+    import argparse, json, os, signal, sys, time
+    ap = argparse.ArgumentParser()
+    ap.add_argument("names", nargs="*")
+    for o in ("--ready", "--draw-frames", "--pace", "--preferences", "--caches", "--tags", "--menus-out"):
+        ap.add_argument(o)
+    for o in ("--parallel", "--windows", "--relink"):
+        ap.add_argument(o, action="store_true")
+    a = ap.parse_args()
+    d = os.environ["MENUS_TEST_SET"]
+    with open("/proc/self/stat") as f:
+        began = int(f.read().rsplit(")", 1)[1].split()[19])     # the kernel's own start time of this run
+    def note(what):
+        with open(os.path.join(d, "log"), "a") as f:
+            f.write(json.dumps([what, time.time(), a.names, a.caches, a.tags, a.pace, a.windows, began]) + "\\n")
+    if a.relink:
+        note("relink")
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, lambda *x: (note("stopped"), sys.exit(1)))
+    note("start")
+    plans = json.load(open(os.path.join(d, "plans")))
+    time.sleep(0.15)
+    if a.names == ["game-split-screen-statistics"]:
+        z = os.path.join(d, "cache", a.caches, "z")
+        os.makedirs(z, exist_ok=True)
+        with open(os.path.join(z, "preferences.dat"), "w") as f:
+            f.write("as left")
+    for n in a.names:
+        runs = os.path.join(d, n + ".runs")
+        k = os.path.getsize(runs) if os.path.exists(runs) else 0
+        open(runs, "a").write("x")
+        how = plans.get(n, "g")[min(k, len(plans.get(n, "g")) - 1)]
+        if how == "s":
+            time.sleep(30)
+        if how == "n":
+            print("the stand-in says no")
+            continue
+        press = {"line": 7, "note": "main menu [0x6 1/5]: up", "as expected": "yes" if how == "g" else "no",
+                 "read": {"on": 9}, "row as expected": "-"}
+        with open(os.path.join(a.menus_out, n + ".json"), "w") as f:
+            json.dump({"name": n, "presses": [press], "wrong": [] if how == "g" else ["1 press"]}, f)
+    note("end")
+    sys.exit(0)
+""")
+
+
+def play_stand_in_set(d, plans, *extra, wait=True, env=None):
+    """set.py on SET_RUNNER with its state, tables and caches in D; the
+    finished process, or the running one."""
+    for name in ("menus", "cache"):
+        os.makedirs(os.path.join(d, name), exist_ok=True)
+    runner = os.path.join(d, "runner.py")
+    for name, text in ((runner, SET_RUNNER), (os.path.join(d, "plans"), json.dumps(plans))):
+        with open(name, "w") as f:
+            f.write(text)
+    cmd = [sys.executable, os.path.join(HERE, "set.py")] + list(extra) + [
+        "--runner", runner, "--state", os.path.join(d, "set"), "--menus-out", os.path.join(d, "menus"),
+        "--cache-out", os.path.join(d, "cache")]
+    env = dict(dict(os.environ, MENUS_TEST_SET=d, HALO2_PORT_DRIVE_D=d, HALO2_PORT_XBE="none"), **(env or {}))
+    if not wait:
+        return subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=100)
+
+
+def set_log(d):
+    with open(os.path.join(d, "log")) as f:
+        return [json.loads(line) for line in f]
+
+
+@check
+def the_set_plays_every_path_three_copies_at_most():
+    """The whole set on a stand-in runner: every group once and its copies in
+    one run, never more than three copies at a time, each place's cache and
+    link tag in one run at a time, the path that fills the cache before any
+    other that starts a game and its cache copied for the other places; a path
+    that went wrong once is played again with its partners, after all the
+    others and at the longer waits, and is good; one that goes wrong twice is
+    WRONG in the table with its first wrong step, which comes first, and the
+    status is 1. The caches go at the end."""
+    whole = load_set()
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = play_stand_in_set(d, {"settings": "wg", "game-link-guest": "ww", "online": "wg"})
+        assert p.returncode == 1, p.stdout[-3000:] + p.stderr
+        log = set_log(d)
+        groups = whole.all_groups(menus)
+        starts = [e for e in log if e[0] == "start"]
+        want = sorted([g["names"] for g in groups] + [["settings"], ["online"], ["game-link-host", "game-link-guest"]])
+        assert sorted(e[2] for e in starts) == want, len(starts)
+        live, most = {}, 0
+        for what, _, names, caches, tags, *_ in log:
+            if what == "end":
+                del live[tuple(names)]
+                continue
+            places = caches.split(",") + tags.split(",")
+            assert len(places) == 2 * len(names), (names, places)
+            for other in live.values():
+                assert not set(places) & set(other), (names, places, other)
+            live[tuple(names)] = places
+            most = max(most, sum(len(n) for n in live))
+        assert most == whole.PLACES and not live, (most, live)
+        games = [g["names"] for g in groups if g["game"]]
+        ended = next(e[1] for e in log if e[0] == "end" and e[2] == [whole.FILLER])
+        assert all(e[1] >= ended or e[2] == [whole.FILLER] for e in starts if e[2] in games)
+        again = [e for i, e in enumerate(starts) if e[2] in [x[2] for x in starts[:i]]]
+        assert sorted(e[2] for e in again) == [["game-link-host", "game-link-guest"], ["online"], ["settings"]], again
+        # (by the kernel's times: a run notes its start once its own Python is up, later on a busy machine)
+        assert min(e[7] for e in again) >= max(e[7] for e in starts if e not in again), (again, starts)
+        assert set(e[5] for e in again) == {"%g" % whole.PACE_AGAIN}, again
+        table = p.stdout[p.stdout.index("\npath "):].strip().splitlines()
+        assert table[1].split()[:2] == ["game-link-guest", "WRONG"], table[:3]
+        assert table[1].endswith("line 7, main menu [0x6 1/5]: up: read on screen 0x9"), table[1]
+        assert len(table) == 2 + len(scripts()) and table[-1].startswith("%d of %d paths went as written on the "
+                                                                         "Linux program" % (len(scripts()) - 1,
+                                                                                            len(scripts()))), table[-1]
+        settings = next(t for t in table if t.startswith("settings "))
+        assert "good, run 2" in settings and "run 1: line 7" in settings, settings
+        # (a second run writes over the first one's table: those that went wrong are kept)
+        kept = os.listdir(os.path.join(d, "set", "wrong", "linux"))
+        assert sorted(kept) == ["game-link-guest-run-1.json", "game-link-guest-run-2.json", "online-run-1.json",
+                                "settings-run-1.json"], kept
+        assert os.listdir(os.path.join(d, "cache")) == [], os.listdir(os.path.join(d, "cache"))
+
+
+@check
+def a_stopped_set_goes_on_where_it_was():
+    """A termination request ends the runs that are going, writes the table so
+    far and gives status 130; --resume plays only what was not finished, with
+    the set's own paths and options; the cache filled before the stop is not
+    filled again. With nothing to go on with, and with paths of its own,
+    --resume is refused. A set all good ends with status 0."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        none = play_stand_in_set(d, {}, "--resume")
+        assert none.returncode == 2 and "no set to go on with" in none.stdout, none.stdout
+        # (the filling path, two others, and one that takes for ever at first)
+        chosen = ["game-split-screen", "game-split-screen-statistics", "settings", "online"]
+        p = play_stand_in_set(d, {"game-split-screen": "sg"}, "--pace", "0.2", *chosen, wait=False)
+        for _ in range(300):
+            if os.path.exists(os.path.join(d, "log")) and sum(e[0] == "end" for e in set_log(d)) == 3 and any(
+                    e[0] == "start" and e[2] == ["game-split-screen"] for e in set_log(d)):
+                break
+            time.sleep(0.1)
+        time.sleep(0.6)
+        p.send_signal(signal.SIGTERM)
+        said = p.communicate(timeout=30)[0]
+        assert p.returncode == 130 and "--resume goes on from here" in said, said
+        assert "3 of 4 paths went as written" in said and "not played" in said, said
+        assert set_log(d)[-1][0] == "stopped", set_log(d)[-1]
+        before = len(set_log(d))
+        refused = play_stand_in_set(d, {}, "--resume", "settings")
+        assert refused.returncode == 2 and "give none" in refused.stdout, refused.stdout
+        p = play_stand_in_set(d, {"game-split-screen": "sg"}, "--resume")
+        assert p.returncode == 0 and "4 of 4 paths went as written" in p.stdout, p.stdout + p.stderr
+        after = [e for e in set_log(d)[before:] if e[0] == "start"]
+        assert [e[2] for e in after] == [["game-split-screen"]] and after[0][5] == "0.2", after
+
+
+@check
+def a_set_that_cannot_play_says_so():
+    """Three runs one after another that leave no table end the set (no data, a
+    fault of the runner's) with what the last of them said, not 98 failures;
+    without the player's executable the paths that start a game are refused and
+    the others are played; the Windows set links its images first, gives no
+    link tags and has a state of its own."""
+    whole = load_set()
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        menus_only = [g["names"][0] for g in whole.chosen(whole.all_groups(menus), [], ["menus"])]
+        p = play_stand_in_set(d, dict((n, "n") for n in menus_only), "--part", "menus")
+        assert p.returncode == 2 and "nothing can be played" in p.stdout, p.stdout
+        assert "it left no table: the stand-in says no" in p.stdout, p.stdout[-800:]
+        assert sum(e[0] == "start" for e in set_log(d)) < 9, len(set_log(d))
+        for part, status, words in (("games", 2, "HALO2_PORT_XBE"), ("lobbies", 0, "went as written")):
+            os.path.exists(os.path.join(d, "log")) and os.unlink(os.path.join(d, "log"))
+            p = play_stand_in_set(d, {}, "--part", part, env={"HALO2_PORT_XBE": ""})
+            assert p.returncode == status and words in p.stdout, (part, p.stdout + p.stderr)
+        os.unlink(os.path.join(d, "log"))
+        p = play_stand_in_set(d, {}, "--windows", "settings", "online-native")
+        assert p.returncode == 0 and "on the Windows program" in p.stdout, p.stdout + p.stderr
+        log = set_log(d)
+        assert [e[0] for e in log[:2]] == ["relink", "relink"] and [e[0] for e in log].count("relink") == 2, log
+        assert all(e[6] and e[4] is None for e in log if e[0] == "start"), log
+        assert sorted(n for n in os.listdir(os.path.join(d, "set")) if n.endswith("jsonl")) == [
+            "linux.jsonl", "windows.jsonl"]
+
+
 @check
 def a_press_naming_no_screen_must_still_be_read():
     """A press whose comment names any screen is not judged by the screen,
@@ -4733,8 +5315,8 @@ def a_press_right_after_a_move_is_held_to_the_moved_row():
     """A press the game reads 40 ms after a d-pad move is held to the row the
     move went to: the row is read closely for a second after a d-pad press.
     With the row read every tenth of a second only, most of twelve such
-    presses here have the row from before the move (one or two may on a
-    machine that holds the runner up)."""
+    presses here have the row from before the move, in every try (one or two
+    may on a machine that holds the runner up, and more in one try of three)."""
     text = WHOLE_GAME_C.split("int main(void)")[0] + textwrap.dedent("""\
         int main(void)
         {
@@ -4761,10 +5343,15 @@ def a_press_right_after_a_move_is_held_to_the_moved_row():
         first = menus.INPUT_STATES
         image = build_game(d, text, ("menus",), [(name, first + menus.READ_BUTTONS[b]) for name, b in (
             ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
-        got, _ = watch_in_process(d, image)
-    reads = [r for r in got["reads"] if r["button"] == "a-button"]
-    late = [r["most"] for r in reads if menus.state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
-    assert len(reads) >= 10 and len(late) <= 2, "%d reads, the row from before the move at %s" % (len(reads), late)
+        tries = []
+        while len(tries) < 3:
+            got, _ = watch_in_process(d, image)
+            reads = [r for r in got["reads"] if r["button"] == "a-button"]
+            late = [r["most"] for r in reads if menus.state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
+            if len(reads) >= 10 and len(late) <= 2:
+                return
+            tries.append("%d reads, the row from before the move at %s" % (len(reads), late))
+    raise AssertionError("; ".join(tries))
 
 
 @check

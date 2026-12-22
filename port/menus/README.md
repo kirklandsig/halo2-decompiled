@@ -80,6 +80,9 @@ image and changes no game file.
 | --- | --- |
 | `scripts/*.txt` | one scripted gamepad per path, in the runtime's format (port/runtime/README.md, "A scripted gamepad"); each starts with port/play's three presses to the main menu |
 | `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard; a game-start script lets the lobby's start go on, and its in-game steps count from the game's level: the runtime's own level mark, round 253; the runner's own level reading and append of rounds 251 and 252 went in round 255), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
+| `set.py` | the whole set of paths in one command, group by group, on the Linux or the Windows program ("The whole set", below) |
+| `windows.py` | what `run.py --windows` needs beside lane 6's harness: a path played on the port's Windows program through port/winplay/run.py ("On the Windows program", below) |
+| `pictures.py` | compares the pictures two runs kept of the same screens ("A picture of each screen", below) |
 | `test.py` | checks the scripts and the runner with no game data present |
 
 ## Running it
@@ -89,6 +92,8 @@ Wine), the user's data folder in `HALO2_PORT_DRIVE_D` (or `--data`), and
 no display (`DISPLAY` and `WAYLAND_DISPLAY` unset; the graphics device is
 headless anyway):
 
+    python3 port/menus/set.py                    # every path, group by group, three copies at a time: the one to run after a change
+    python3 port/menus/set.py --windows          # the same on the Windows program, under Wine
     python3 port/menus/run.py                    # every path, one after another
     python3 port/menus/run.py settings online    # some paths
     python3 port/menus/run.py settings --look    # keep each run's frames (PNG) to look at
@@ -154,7 +159,8 @@ reason, and the summary repeats the reasons as WRONG lines:
 
 What it still does not judge: what a screen shows beyond its list's length
 and the row in focus (a wrong text or picture that is not black passes;
-`--look` keeps the frames to look at).
+`--look` keeps the frames to look at, and since round 274 `--pictures` one
+picture for each press, which `pictures.py` compares between two runs).
 
 Each path runs as port/play's run `menus-NAME` (`build/play/menus-NAME/`,
 with port/play's own report), with port/play's defaults (Vulkan, the
@@ -200,6 +206,126 @@ A script can carry its own run settings on a comment line starting with
 `--graphics`, `--port-opt`, `--sample`, `--every`, `--online-loopback`,
 `--cache`, and the runner's own `--game-start`, `--preferences` and
 `--ends`); the runtime's reader skips it as a comment.
+
+## The whole set (`set.py`, round 274)
+
+After a change to the port or to the game's source, one command plays every
+path:
+
+    python3 port/menus/set.py                       # all 98 paths on the Linux program
+    python3 port/menus/set.py --windows             # all of them on the Windows program
+    python3 port/menus/set.py --part menus --part lobbies   # parts: menus, lobbies, games, link-games
+    python3 port/menus/set.py settings 'game-team-*'   # paths by name or pattern, each with its partners
+    python3 port/menus/set.py --resume              # go on where the last set was stopped
+    python3 port/menus/set.py --table               # the last set's table as far as it went
+    python3 port/menus/set.py --list                # the groups, in the order they are tried
+
+It needs what a run needs: the data folder in `HALO2_PORT_DRIVE_D` (or
+`--data`), and for the paths that start a game the player's own executable in
+`HALO2_PORT_XBE` (without it the parts `menus` and `lobbies` still play).
+
+- **Groups.** The copies of one system-link game play together, and the groups
+  one after another, never more than three copies of the game at a time
+  (`--copies`). The largest groups go first; smaller ones fill the places left.
+- **How a path is played.** By run.py with `--draw-frames 1s`, `--ready 90`,
+  `--preferences frozen` and a short pace: 0.1 for a path of one copy with no
+  game, whose presses wait for nothing but its own screens, and 0.15 for the
+  others, where one copy waits for another. `--pace`, `--ready` and
+  `--draw-frames` change them. LP_NUM_THREADS is 4 unless it is set.
+- **One filled map cache.** The first path that starts a game
+  (`game-split-screen-statistics`) fills a cache; its preferences are saved for
+  every run after it, and the cache is copied for the other two places
+  (about 690 MB each). They are deleted at the end unless `--keep-cache` is
+  given, and kept when the set is stopped.
+- **A path that goes wrong** is played once more with its partners, after all
+  the others and at the longer pace of 0.25: on a machine full of other work a
+  run can go wrong through no fault of the port's. A path that is good only
+  then says so in the table, and the tables of the run that went wrong stay in
+  `build/menus/set/wrong/`.
+- **Stopped** with Ctrl+C or a termination request, it ends the runs that are
+  going, prints the table so far and ends with status 130. `--resume` plays what
+  is left, with the same paths and options; a group that was stopped half way is
+  played again. The Linux and the Windows set each keep a state of their own
+  under `build/menus/set/`, with a log for each group.
+- **At the end** comes one table, the paths that went wrong first: the path,
+  `good`, `good, run 2` or `WRONG`, the seconds its last run took, and the first
+  step that went wrong in the script's own words. The status is 0 when every
+  path went as written, 1 when one did not, and 2 when nothing could be played
+  (three runs one after another that leave no table end the set).
+
+**How long it takes:** about two hours. All 98 paths took 124 minutes at three
+copies, on a machine with 32 processor threads whose load was 19 to 125 with
+other work on it; 14 of those minutes were the second runs of three groups. The
+parts by themselves: `menus` about 20 minutes (32 paths), `lobbies` 15 (11
+paths), `games` 15 (11), `link-games` 65 (44). One group takes 44 s to 7
+minutes. The Windows program takes as long, and half a minute to link its two
+images.
+
+A new script is in the set by being in `scripts/`; one that plays with other
+copies needs its line in `GROUPS` in `set.py`, and test.py fails until it has it.
+
+## On the Windows program (round 274)
+
+Most players will use the port's Windows folder. `run.py --windows` (and
+`set.py --windows`) plays the same scripts on the Windows program and judges
+them by the same rules: the screens, the rows, the game's own reads of each
+press, the pictures.
+
+    python3 port/menus/run.py settings --windows --draw-frames 1s --pace 0.1 --ready 90
+    python3 port/menus/run.py game-link-host game-link-guest --windows --parallel \
+        --draw-frames 1s --pace 0.25 --ready 90 --preferences frozen
+    python3 port/menus/run.py settings --windows --ready 90 --relink   # link the image again after a change, and end
+
+- Lane 6's harness, `port/winplay/run.py`, starts the run: its image, its own
+  Wine prefix outside the checkout, no display, its report. `windows.py` calls
+  it and takes from it the search for the game's process, the addresses in the
+  image's map and the reading of the start-up's lines. Nothing of it is copied.
+- There are two images, one for the paths on the online stand-in and one linked
+  for the native network (the link tags `menus-win` and `menus-win-native`).
+  They are linked when they are missing; `set.py --windows` links them again at
+  its start, since a run cannot tell that a source file changed.
+- A kept cache is the Linux runs' own folder: the two programs read each other's
+  map copies. port/play's functions hold its lock and put its preferences back.
+- `--ready` is needed: the runner makes the steps by the game's own screens. The
+  harness's waits for a title screen are not used.
+- A run ends as a player's would at Ctrl+C: the program gets the interrupt, and
+  its own handler ends it. Nothing of Wine's is stopped, and a program that did
+  not answer would end at its own time limit.
+- The tables are under `build/menus/windows/`, beside the Linux ones.
+- The harness's report gives a press the second at which it read the runtime's
+  line, up to 0.4 s late. The tables take the runtime's own second instead, set
+  to the runner's clock by the presses it saw the game read (`own_times`), so a
+  press is held to the screen and the row it came to and not to the ones it led
+  to.
+- A run ends a tenth of its length later than its last step says: the harness
+  reads the frames it kept once the program has ended.
+- `HALO2_PORT_WINPLAY_PREFIX` names another prefix than lane 6's runs use
+  (port/winplay/README.md), so that neither waits for the other.
+
+## A picture of each screen (`--pictures`, round 274)
+
+A path is judged by the game's screens and rows, not by what is drawn.
+`--pictures FOLDER` (run.py and set.py, with `--ready`) keeps one picture for
+each press: the newest one before the game read it, so the screen the press was
+for, with its row in the focus. Each press then also waits for a picture drawn
+1.2 s after its screen came, since screens and lists slide and fade in, so a
+path takes one to three seconds more for each press. The
+names are `PATH-LINE-SCREEN.bmp`, the same whichever program played the path:
+
+    python3 port/menus/set.py --pictures build/menus/pictures/linux settings
+    python3 port/menus/set.py --windows --pictures build/menus/pictures/windows settings
+    python3 port/menus/pictures.py build/menus/pictures/linux build/menus/pictures/windows --sheets build/menus/pictures/sheets
+
+`pictures.py` compares the writing on each pair, line by line, because the
+backdrop behind the menus moves: a line of text or a list row that is missing,
+cut off or moved in one of the two shows as a high number, and the screen is
+called DIFFERENT. Up to three pairs of each screen are compared, from
+different paths, and the last lines say in how many of them it differs. What is
+really missing is missing in all of them. A line that blinks (the title
+screen's), a picture the game turns, and a new player's name, colours and
+emblem, which the game draws by lot, differ in some. `--sheets` puts the pairs
+side by side to look at. The pictures show the player's own game: they stay under `build/` and are deleted
+once they have been looked at.
 
 ## How the runner reads the game
 
@@ -394,7 +520,7 @@ waited 20 minutes for its map copies. Two options of the runner end that:
   frames (the table's "pictures:" line says how many presses got one of their
   own). What such a run cannot show is a fault that is only in the frames left
   out: a flicker, or a wrong frame while a screen opens.
-- **`--pace FACTOR`** (0.25 to 1) then plays copies of the scripts (under
+- **`--pace FACTOR`** (0.05 to 1; from 0.25 before round 274) then plays copies of the scripts (under
   `build/menus/scripts/`) with every wait times the factor: every step's
   second, every step's seconds after the level mark, and every hold, which
   stays 2 s at least. All scripts of a group get the same factor, so the
@@ -441,6 +567,12 @@ the followed script (the way it added the taps before):
   after the newest picture stopped being black (a level's first pictures are,
   and a player's who comes back after a change of team; port/play keeps one
   every 3 s, and the path is judged by those);
+- a start in the game names no screen it could wait for. In a second game of the
+  same lobby the game's countdown (10 s, whatever the pace) and the load come
+  before it, so since round 274 such a press waits until a level has begun since
+  a menu screen was last on top: at the pace of 0.15 it came in the last tenth
+  of a second of the load, and the game had nothing to pause. It also waits until
+  the joining screen (0xe7) is gone, which was up for 1 to 23 s here;
 - the run ends 12 s after the last step of its group, once the screen the path
   ends on is up (60 s after it on any other): the runner interrupts port/link's
   tool, which ends the run as its time limit does, with the same report. The
@@ -1482,6 +1614,152 @@ holds the list below to that). Of the rest:
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 274 reached
+
+Round 273 left a set of 98 good paths, and playing it took a list of groups, tags
+and options that only that round's notes held. It is one command now
+("The whole set"), and the same command plays it on the port's Windows program
+("On the Windows program").
+
+- **On Linux:** all 98 paths went as written, 92 of them on their first run,
+  in 124 minutes at three copies. The six others are two system-link groups and
+  `game-team-four`, each good on its second run. All three had met the runner's
+  own faults at the new, shorter paces: a start in the game that came before a
+  second game's level or behind the joining screen ("Presses that wait for their
+  screen and row"), and the read of one of two presses 0.7 s apart taken for the
+  other's. All are put right.
+- **On Windows:** 53 of the 98 paths were played, and all 53 went as written, 52
+  of them on their first run: every path of the parts `menus` and `lobbies`, five
+  games on one copy and two system-link games, `game-link-host` and the three
+  copies of `game-link-rehost`. The other 45, 39 of them system-link games, have
+  not been played there yet.
+- **No path went as written on Linux and not on Windows.** One step did not on
+  its first run there: `variant-types-b`, line 73, the tap down on the variant
+  editing screen (0xb2) from its third entry to its fourth. The game had taken it
+  as written. The runner's poll had missed the one frame's count of the tap, and
+  the harness's report gave the tap the second at which it read the runtime's
+  line, 0.16 s late; the row had moved by then, so the press was held to the row
+  it led to. The tables take the runtime's own seconds since then. That changed no
+  other verdict in the first 15 tables, and the screen shown as "before" a press
+  is the right one for all but one of their 433 presses (it was the wrong one for
+  168).
+- **Pictures:** 49 screens, all that the scripts name, in 442 pairs of the
+  same press on both programs. No text, list row or button line is missing or cut
+  off on either program, and the two draw every screen alike. What differs is what the game draws by lot or
+  moves: a new player's name, colours and emblem (0xe, 0x1e, 0x2f, 0x31, 0x32,
+  0x34, 0xc1, 0xe9), the title screen's blinking line (0x9), prompts that dim and
+  brighten (0x1e), and the backdrop where it crosses a row (0xd, 0xdd). One
+  picture (0x6) had been kept while its screen was still sliding in; a press with
+  `--pictures` waits for one more picture now.
+- **The machine's part:** its load was 19 to 125, and it was restarted in the
+  middle of the round. Its termination request ended the Windows set that was
+  going as Ctrl+C does, and `--resume` went on with it.
+
+A path that plays in several groups (`join-host-waits`) has a figure for each.
+The seconds are the whole run's, with its link on Linux and the reading of its
+frames at the end; the copies of one game share them.
+
+| Path | Linux: as written | Seconds | Windows: as written | Seconds |
+| --- | --- | --- | --- | --- |
+| `controller-pages` | yes | 126 | yes | 124 |
+| `game-link-again-guest` | yes | 273 | - | - |
+| `game-link-again-host` | yes | 273 | - | - |
+| `game-link-back-guest` | yes | 281 | - | - |
+| `game-link-back-host` | yes | 281 | - | - |
+| `game-link-guest` | yes | 210 | yes | 208 |
+| `game-link-guest-stays` | yes | 236 | - | - |
+| `game-link-guest-takes-over` | yes | 186 | - | - |
+| `game-link-host` | yes | 210 | yes | 208 |
+| `game-link-host-ends` | yes | 236 | - | - |
+| `game-link-host-quits` | yes | 186 | - | - |
+| `game-link-host-two-guest` | yes, run 2 | 325 | - | - |
+| `game-link-host-two-quits` | yes, run 2 | 325 | - | - |
+| `game-link-late-guest` | yes | 253 | - | - |
+| `game-link-late-host` | yes | 253 | - | - |
+| `game-link-lead-guest` | yes | 237 | - | - |
+| `game-link-lead-host` | yes | 237 | - | - |
+| `game-link-lead-on-guest` | yes | 232 | - | - |
+| `game-link-lead-on-host` | yes | 232 | - | - |
+| `game-link-lead-on-third` | yes | 232 | - | - |
+| `game-link-lead-third` | yes | 237 | - | - |
+| `game-link-lead-two-guest` | yes | 232 | - | - |
+| `game-link-lead-two-host` | yes | 232 | - | - |
+| `game-link-lead-two-third` | yes | 232 | - | - |
+| `game-link-leader-quits-guest` | yes | 232 | - | - |
+| `game-link-leader-quits-host` | yes | 232 | - | - |
+| `game-link-leader-quits-third` | yes | 232 | - | - |
+| `game-link-leader-two-quits-guest` | yes | 238 | - | - |
+| `game-link-leader-two-quits-host` | yes | 238 | - | - |
+| `game-link-leader-two-quits-third` | yes | 238 | - | - |
+| `game-link-rehost-guest` | yes, run 2 | 436 | yes | 300 |
+| `game-link-rehost-host` | yes, run 2 | 436 | yes | 300 |
+| `game-link-rehost-third` | yes, run 2 | 436 | yes | 300 |
+| `game-link-team-guest` | yes | 240 | - | - |
+| `game-link-team-host` | yes | 240 | - | - |
+| `game-link-three-guest` | yes | 231 | - | - |
+| `game-link-three-host` | yes | 231 | - | - |
+| `game-link-three-quit-guest` | yes | 243 | - | - |
+| `game-link-three-quit-host` | yes | 243 | - | - |
+| `game-link-three-quit-third` | yes | 243 | - | - |
+| `game-link-three-third` | yes | 231 | - | - |
+| `game-link-two-player-guest` | yes | 266 | - | - |
+| `game-link-two-player-host` | yes | 266 | - | - |
+| `game-link-type-guest` | yes | 279 | - | - |
+| `game-link-type-host` | yes | 279 | - | - |
+| `game-split-screen` | yes | 187 | yes | 182 |
+| `game-split-screen-again` | yes | 263 | yes | 183 |
+| `game-split-screen-statistics` | yes | 168 | yes | 175 |
+| `game-split-screen-two` | yes | 193 | - | - |
+| `game-split-screen-type` | yes | 230 | - | - |
+| `game-split-screen-unplug` | yes | 195 | - | - |
+| `game-team-four` | yes, run 2 | 419 | yes | 266 |
+| `game-team-same-side` | yes | 233 | - | - |
+| `game-team-split` | yes | 264 | yes | 265 |
+| `game-team-two` | yes | 229 | - | - |
+| `game-variant-edited` | yes | 258 | - | - |
+| `gamepad-unplug` | yes | 92 | yes | 78 |
+| `join-guest` | yes | 166 | yes | 134 |
+| `join-guest-four` | yes | 172 | yes | 171 |
+| `join-guest-join-in` | yes | 199 | yes | 168 |
+| `join-guest-pick-saved` | yes | 200 | yes | 169 |
+| `join-guest-stays` | yes | 136 | yes | 123 |
+| `join-guest-third` | yes | 237 | yes | 197 |
+| `join-guest-two` | yes | 237 | yes | 197 |
+| `join-host` | yes | 166 | yes | 134 |
+| `join-host-leaves` | yes | 136 | yes | 123 |
+| `join-host-squad` | yes | 237 | yes | 197 |
+| `join-host-waits` | yes / yes / yes | 172 / 199 / 200 | yes / yes / yes | 171 / 168 / 169 |
+| `lobby-hand-over` | yes | 89 | yes | 74 |
+| `lobby-join-in` | yes | 92 | yes | 79 |
+| `lobby-pick-saved` | yes | 98 | yes | 87 |
+| `lobby-settings` | yes | 126 | yes | 103 |
+| `lobby-type-options` | yes | 124 | yes | 98 |
+| `online` | yes | 68 | yes | 62 |
+| `online-native` | yes | 70 | yes | 61 |
+| `online-settings` | yes | 45 | yes | 36 |
+| `player-pages` | yes | 139 | yes | 136 |
+| `player-two-pages` | yes | 141 | yes | 139 |
+| `profile-delete-signed-in` | yes | 76 | yes | 64 |
+| `profile-edit` | yes | 105 | yes | 98 |
+| `profile-pages` | yes | 110 | yes | 89 |
+| `profile-pick` | yes | 70 | yes | 59 |
+| `profiles` | yes | 95 | yes | 82 |
+| `settings` | yes | 72 | yes | 62 |
+| `split-screen` | yes | 74 | yes | 64 |
+| `split-screen-four` | yes | 121 | yes | 106 |
+| `split-screen-pick` | yes | 101 | yes | 91 |
+| `split-screen-two` | yes | 92 | yes | 75 |
+| `split-screen-unplug-two` | yes | 96 | yes | 93 |
+| `system-link` | yes | 66 | yes | 60 |
+| `system-link-lobby` | yes | 120 | yes | 96 |
+| `system-link-native` | yes | 85 | yes | 73 |
+| `system-link-options` | yes | 127 | yes | 110 |
+| `system-link-type-options` | yes | 132 | yes | 135 |
+| `variant-options` | yes | 146 | yes | 126 |
+| `variant-types-a` | yes | 186 | yes | 164 |
+| `variant-types-b` | yes | 206 | yes, run 2 | 408 |
+| `variants` | yes | 96 | yes | 81 |
 
 ## What round 273 reached
 
@@ -2691,15 +2969,39 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 sixteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 62 checks (seven new in round 273, four in round 272, seven in round 271, four in round 257, two
-in round 256, two in round 255, one in round 254, two in round 253, four in
-round 252, two in round 251), four at a time (`-j N` for another number),
+needs no game data. 73 checks (eleven new in round 274, seven in round 273,
+four in round 272, seven in round 271, four in round 257, two in round 256, two
+in round 255, one in round 254, two in round 253, four in round 252, two in
+round 251), four at a time (`-j N` for another number),
 which pass with this tree's port/play reader (lane 3's, which knows taps
 since its round 395 and the pad word since its round 397, on main since
 round 251's base), with the older one that knew none (rounds 246 to 248 ran
 them in both; round 249 on main), and with lane 3's round 397 reader from a
 scratch tree (round 250):
 
+- since round 274, the whole set, with a stand-in for the runner: every script
+  is in a group, and a script that plays with other copies is with the very
+  partners its settings name; no more than three copies at a time; no two runs
+  at once on one link tag or one map cache, and the path that fills the cache
+  before any other that starts a game; a path that fails once and then goes
+  right is good "run 2", one that fails twice makes status 1 and comes first in
+  the table with its first wrong step; a set stopped half way ends with status
+  130, and `--resume` plays only what is left; and one whose runs leave no table
+  gives up after three with status 2;
+- since round 274, the Windows program: a stand-in for lane 6's harness and a
+  small program with a map of its own, read through `run.py --windows` like a
+  game, from its command to its table (one that goes as written, and one that
+  dies half way, with its end in words); the harness's commands themselves, and
+  the options that do not go together; and a press's own time, with a report that
+  notes each one late by another delay;
+- since round 274, a second game's start: held in the copy that starts it and in
+  one that only waits until its level has begun and the joining screen is gone,
+  with the lobby still on top for a moment of it, and not made in the level
+  behind the lobby;
+- since round 274, the pictures: a missing line, a cut line and a moved row are
+  each called different, and a moving backdrop alone or its thin rows of dashes
+  are not; and a press waits
+  until a picture drawn since its screen came is there;
 - every script reads with no problem (the lines port/play's reader cannot
   read with the runner's reader, the rest with lane 3's, the runtime's
   format), has a first comment line,
