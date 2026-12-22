@@ -407,13 +407,6 @@ void function_1e68a0(s_character_physics_update_input_datum_a *datum, s_source_a
 void havok_component_rigid_body_position_get(long rigid_body_index, s_havok_component *component,
 	point3f *position);
 
-/* whether a bit of a flags field is set */
-static inline bool field_bit_test(dword flags, long bit)
-{
-	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
-	return result;
-}
-
 /* fills the biped's character physics input for its current physics mode
    (+0x3dc): its node matrix, facing, controls and Havok body */
 // @retail 0xdd0d0
