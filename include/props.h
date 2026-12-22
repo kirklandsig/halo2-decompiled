@@ -52,7 +52,8 @@ typedef char assert_type_5cfb45_size[(sizeof(s_type_5cfb45) == 0x6c) ? 1 : -1];
 /* the view of a tracked prop (0xb4 bytes) */
 struct s_type_f95cd3
 {
-	byte unknown00[6];
+	short unknown00;
+	byte unknown02[4];
 	short unknown06;
 	byte unknown08[8];
 	long unknown10;
@@ -90,7 +91,7 @@ struct s_type_f95cd3
 	short unknown90;
 	byte unknown92[2];
 	vector3f unknown94;
-	byte unknowna0[2];
+	short unknowna0;
 	bool unknowna2;
 	byte unknowna3;
 	point3f unknowna4;
@@ -138,7 +139,8 @@ struct s_prop_datum
 	byte unknown02[2];
 	long actor_index;
 	long prop_index;
-	byte unknown0c[4];
+	short unknown0c;
+	byte unknown0e[2];
 	real unknown10;
 	long tracking_index;
 	short type;
@@ -186,11 +188,23 @@ struct s_actor_prop_view
 {
 	byte unknown000[9];
 	bool unknown009;
-	byte unknown00a[0x58 - 0xa];
+	byte unknown00a[0x44 - 0xa];
+	bool unknown044;
+	byte unknown045[0x48 - 0x45];
+	bool unknown048;
+	byte unknown049[0x50 - 0x49];
+	short unknown050;
+	byte unknown052[0x58 - 0x52];
 	long first_prop_index;
 	long tracked_prop_indices[8];
 	long unknown07c;
-	byte unknown080[0x684 - 0x80];
+	byte unknown080[0x338 - 0x80];
+	long prop_index;
+	byte unknown33c[0x34c - 0x33c];
+	bool unknown34c;
+	byte unknown34d[0x350 - 0x34d];
+	long unknown350;
+	byte unknown354[0x684 - 0x354];
 	short unknown684;
 	short unknown686;
 	short unknown688;

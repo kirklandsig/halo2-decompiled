@@ -219,7 +219,6 @@ struct s_perception_origin_view
 short function_263ed0(long actor_index, s_perception_origin_view const *origin, point3f const *point,
 	s_location const *location, short type, short mode)
 {
-	s_location const *const *location_reference = &location;
 	short const *type_reference = &type;
 	short const *mode_reference = &mode;
 	s_actor_view *actor = actor_get(actor_index);
@@ -243,7 +242,7 @@ short function_263ed0(long actor_index, s_perception_origin_view const *origin, 
 			range *= 0.45f;
 		else if (*type_reference == 3)
 			range *= 0.7f;
-		if (function_11bf30(&origin->location) || function_11bf30(*location_reference))
+		if (function_11bf30(&origin->location) || function_11bf30(location))
 			range *= 0.25f;
 		if (*mode_reference != 0 && *mode_reference != 1)
 			range *= 0.7f;
@@ -1453,7 +1452,7 @@ void function_263670(s_prop_datum *node)
 				*age = NONE;
 			}
 		}
-		short *remaining = (short *)view->unknowna0;
+		short *remaining = &view->unknowna0;
 		if (*remaining > 0)
 			--*remaining;
 		short *duration = (short *)view->unknown08;
@@ -1898,10 +1897,9 @@ bool function_28fa60(long perception_index, point3f const *point, s_actor_object
 // @retail 0x2641c0
 bool __stdcall function_2641c0(long actor_index, s_2641c0 *sample, point3f const *point)
 {
-    point3f const *const *point_reference = &point;
     s_actor_view *actor = actor_get(actor_index);
     if (*((byte *)actor + 7) && *(long *)((byte *)actor + 0x1c) != NONE)
-        return function_28fa60(*(long *)((byte *)actor + 0x1c), *point_reference, (s_actor_object_sample *)sample);
+        return function_28fa60(*(long *)((byte *)actor + 0x1c), point, (s_actor_object_sample *)sample);
     memcpy(sample, (byte *)actor + 0x22c, sizeof(*sample));
     return true;
 }
