@@ -1480,6 +1480,22 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // `distance3d(pos, &s->target)` + `third3` after `e3` + direct `s->counter` + `hi` before `lo` + `dist` before explicit
 // `qr` scaling 701 (`2856 B, mk=105`), and combined with the ramp `half` / `n` form while dropping `vector3f_add`
 // (avoiding the `0x24cf66` flipper) 681 (`2874 B, +0x1d, fr=0x24, q=EBX, mk=96`). Body unchanged at 567.
+// M3 lane GA r193 (21 untried compiled fast trials across 2 batches with all 5 matched peers 0x1eb6f0, 0x1eb640,
+// 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH every run, 0 caveats except the member-function trial; control 567 at
+// 2877/2881 B, +0x9, fr=0x24; body unchanged): on clean HEAD (13 trials), parenthesized `delta.j * delta.j +
+// (delta.i * delta.i + delta.k * delta.k)` or `delta.j * delta.j + (delta.k * delta.k + delta.i * delta.i)` at the
+// first activation `sqrt` alone scores 565 (`2877 B`, NOT kept: -2 under bar), at the second alone ties 567 (`2877 B`),
+// and at both scores 666 (`2880 B, +0x5`; 667 with inline `-len4`/`-m2` settle arms, 685 on the `564` paired base);
+// `1.0f * (real)g_510c54->field_2_3` at all three tick-scale sites ties 567 (`2877 B`); separate `up_area`/`down_area`
+// ramp locals score 609 (`2868 B`); computing `delta` ahead of `v` scores 667 (`2880 B, +0x5`); existing
+// `vector3f_add_scaled(&qr, &s->direction, f, position)` in the early output arm scores 681 (`2873 B, +0x5`; 668 with
+// both parenthesized `sqrt`s, 685 on the `564` paired base). On the plain inline 3-site step-speed helper match-pursuit
+// base without `vector3f_add` (8 trials, all keeping `q` in EBX and `0x1eb6f0` MATCH at `+0x1d`, `fr=0x24`; NOT kept:
+// one-caller helper and match-only forms): `delta` ahead of `v` + parenthesized `sqrt`s + `ramp_areas` + inline
+// `e3 * 0.33333334f` inside `MIN` for `f` scores 552 (`2865/2881 B`) without early-arm `vector3f_add_scaled` (704 with
+// it; 755..757 with `f = third3` if-clamp or a `s->distance` local); moving `n = 6.f` ahead of `rem` with `j+(k+i)`
+// `sqrt`s scores 567 (`2886 B`), 562 (`2884 B`) with `PIN` inside the step helper, and 561 (`2887 B`) as a member
+// method on `s_ease_state`. Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

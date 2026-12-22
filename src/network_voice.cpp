@@ -3176,6 +3176,12 @@ finish:
 // pair); the publication (mask store and copy loop) as a file-local inline taking (players, mask, zero identity) 453
 // (294 B: it stays a call); the scan as a file-local inline returning a bool 263 (500 B); the first test, the scan
 // and both messages as one file-local inline returning whether anything changed 301 (463 B). Body unchanged.
+// M3 lane 1 r268 (plain checks, the whole image; 0x53610, 0x53de0, 0x55060, 0x560e0 and 0xc2d00 MATCH each run; control
+// 2, the pair after the formatting call): the copy loop as a do/while 319 (379 B, first +0x18: it is no longer
+// unrolled); the compare given the chosen identity first 5 (first +0xbc: its two pointer moves turn, the pair stays);
+// one changed flag set from the mask compare, set again by the scan and tested once after both arms 152 (first +0x60);
+// the mask compare in a named bool 2 (the same pair); the identifier message through the bounded copy and terminator
+// in place of the formatting call 46 (585 B, first +0x7a). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

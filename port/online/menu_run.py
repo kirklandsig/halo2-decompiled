@@ -33,6 +33,8 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
 - <copy>/session.txt and results.txt: the session's owner state each time
   it changed, and the results as the game keeps them while the results
   screen is shown (round 267);
+- <copy>/fight.txt: with --fight, each score as it changed and how the
+  round ended (round 268);
 - summary.txt: for each copy, how it ended (the stop, with the fault's
   place and its frame chain named from the image's symbols), the screens
   it showed, the presses, and the online service calls in the order the
@@ -52,6 +54,12 @@ Usage, from any directory:
     python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY \\
         --copy host=system-link-host-game-end --copy client=system-link-join-game-end \\
         --copy client2=system-link-join-game-end --games 2 --game-seconds 45
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY \\
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \\
+        --copy client2=system-link-join-game-end --quit host --games 2 --game-seconds 45
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY \\
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \\
+        --copy client2=system-link-join-game-end --fight --seconds 3600
 
 With --link the run image is built first (port/link.py --compiler clang
 --online-native, with each --link-arg passed on); without it the tag's
@@ -146,6 +154,19 @@ copy opens its pause list and the one that finds the end game item there
 ends the game. Each of them then taps B on the results: the lobby
 follows for the leader, and any other is asked whether to leave, answers
 with B and waits.
+With --games N the copies that stay go on: whichever of them leads the
+session (read from its memory: Session, the test function_592f0 makes)
+starts each next game from the lobby and ends it, and the others follow
+(round 268).
+
+A game ended by its own rules (--fight, round 268): nobody opens a pause
+screen. Once a copy is in the map its player walks to the others and
+fights them (menu_fight.py, through the pad file's steer lines) until the
+game ends it: one player has the score to win, or the time limit has
+passed. The results and the lobby follow as above. With --fight-copy
+COPY only COPY's player fires and strikes, and the others walk to it, so
+the points go to one player. The summary has the limits the game's
+options hold, every score as it changed, and how the round ended.
 
 A drive with more saved profiles than the title's list has items (four:
 "create new profile" and three profiles) scrolls: a move down from the
@@ -829,6 +850,16 @@ class ResultsScreen(ProfileList):
 # mark "=state N" with the time the state began, for the plans' steps.
 SESSION_MANAGER = "g_527330"
 SESSION_STATE = 4                 # s_session_states::state
+# whether the copy leads its session (round 268), as function_592f0 decides
+# it: the session (s_session_states::session_a) is live (its state over 2,
+# to 8) and its own member is the leader's. A change goes to
+# <copy>/session.txt and the summary; while the copy leads, its history has
+# the mark "=leads".
+SESSION_OBJECT = 0x34             # s_session_states::session_a
+SESSION_LIVE = 0x741c             # c_class_58d20::state
+SESSION_MEMBER = 0x72d8           # c_class_58d20::current_member
+SESSION_LEADER = 0x50             # c_class_58d20::value50
+SESSION_LEADS = "=leads"
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
 SESSION_MARK = "=state %d"
@@ -852,24 +883,50 @@ class Session:
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                 mem.seek(self.address + moved)
-                data = mem.read(8)
+                data = mem.read(SESSION_OBJECT + 4)
+                leads = self.leads(mem, data)
         except (OSError, ValueError, OverflowError):
             return
-        if len(data) != 8:
+        if len(data) != SESSION_OBJECT + 4:
             return
+        seen = history.setdefault(copy.name, {})
+        if leads != bool(copy.lead_log and copy.lead_log[-1][1]):
+            copy.lead_log.append((t, leads))
+            with open(os.path.join(copy.folder, "session.txt"), "a") as f:
+                f.write("%8.1f %s\n" % (t, "leads the session" if leads else "does not lead the session"))
+        if not leads:
+            seen.pop(SESSION_LEADS, None)
+        elif SESSION_LEADS not in seen:
+            seen[SESSION_LEADS] = t
         state = struct.unpack_from("<i", data, SESSION_STATE)[0] if data[0] else None
         if copy.state_log and copy.state_log[-1][1] == state:
             return
         if state is None and not copy.state_log:
             return
         copy.state_log.append((t, state))
-        seen = history.setdefault(copy.name, {})
         for name in [n for n in seen if n.startswith("=state ")]:
             del seen[name]
         if state is not None:
             seen[SESSION_MARK % state] = t
         with open(os.path.join(copy.folder, "session.txt"), "a") as f:
             f.write("%8.1f %s\n" % (t, Session.describe(state)))
+
+    @staticmethod
+    def leads(mem, data):
+        """function_592f0's answer from the session manager's bytes DATA."""
+        if len(data) != SESSION_OBJECT + 4 or not data[0]:
+            return False
+        session, = struct.unpack_from("<I", data, SESSION_OBJECT)
+        if session < 0x10000:
+            return False
+        values = []
+        for offset in (SESSION_LIVE, SESSION_MEMBER, SESSION_LEADER):
+            mem.seek(session + offset)
+            word = mem.read(4)
+            if len(word) != 4:
+                return False
+            values.append(struct.unpack("<i", word)[0])
+        return 2 < values[0] <= 8 and values[1] == values[2]
 
     @staticmethod
     def describe(state):
@@ -1019,6 +1076,16 @@ class Results:
 #       the session's leader; any other machine is asked whether to leave
 #       (dialog 0x98), which the step reads and answers with B, the
 #       dialog's second choice, and then waits for the leader's way back
+#   ("fight",): once in the map, the copy's player walks to the others and
+#       fights them (menu_fight.py's Fighter) until the game ends by its own
+#       rules; the step ends with the results shown and the session's owner
+#       state 4 (--fight, round 268, Planner.fight_step)
+#   ("start-if-leader", SECONDS): in the lobby a game came back to, on a
+#       copy that may or may not lead the session (one that stayed when the
+#       host quit): the copy whose memory says it leads taps A on the
+#       lobby's first item SECONDS after the lobby came back, any other
+#       waits; the step ends on each with the session in the next game
+#       (round 268, Planner.start_if_leader_step)
 #   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
 #       owner state STATE (a client's view of the game's end, round 267)
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
@@ -1083,6 +1150,7 @@ GAME_SECONDS = 60                 # --game-seconds: the "in-game" step's seconds
 RESULTS_SECONDS = 20              # the "results" step: the seconds the results are shown before B
 QUIT_SECONDS = 20                 # --quit: the seconds in the map before the copy quits from its pause list
 QUIT_AFTER = 25                   # when the host quits: the seconds after it before a staying copy opens its pause list
+LEADER_SECONDS = 15               # "start-if-leader": the seconds the lobby is back before its leader starts the next game
 QUIT_STAGGER = 8                  # and the seconds between the staying copies, there and at their B on the results
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_NAME = "c_virtual_keyboard_screen"
@@ -1264,6 +1332,7 @@ class Planner:
         self.leaving = None        # a "leave-results" step under way: [phase, time, taps]
         self.leave_move = None     # its move in the dialog under way: [time, taps, focus before, button]
         self.review = None         # a "review" step under way: [phase, time, taps]
+        self.starting = None       # a "start-if-leader" step: [time, taps] of the leader's A, False for any other copy
 
     def halt(self):
         """The plan stops where it is (its note says why): no step after
@@ -1347,6 +1416,12 @@ class Planner:
             return
         if kind == "leave-results":
             self.leave_results_step(t, screens, history, step[1])
+            return
+        if kind == "fight":
+            self.fight_step(t, screens, history)
+            return
+        if kind == "start-if-leader":
+            self.start_if_leader_step(t, screens, history, step[1], settled)
             return
         if kind == "wait":
             seen = history.get(self.copy.name, {})
@@ -1776,6 +1851,71 @@ class Planner:
                 self.note(t, "in the game for %d s" % seconds)
             self.game_since = None
             self.index += 1
+
+    def fight_step(self, t, screens, history):
+        """("fight",), round 268: the copy's player walks to the others and
+        fights them (menu_fight.py's Fighter, which the runner's own thread
+        for the copy moves on each frame) until the game ends by its rules:
+        the score to win, or the time limit. The fighter presses nothing
+        once the game's own state says the round is over. The step ends
+        with the results shown and the session's owner state 4; nobody
+        opens a pause screen."""
+        seen = history.get(self.copy.name, {})
+        fighter = self.copy.fighter
+        if RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen and self.game_since is not None:
+            fighter.stop(t)
+            game = fighter.games[-1]
+            self.note(t, "the results are shown after %.0f s in the game: %s" % (
+                seen[SESSION_MARK % SESSION_POST_GAME] - self.game_since, game["ended"] or "its end was not read"))
+            self.game_since = None
+            self.index += 1
+            return
+        if (SESSION_MARK % SESSION_IN_GAME) not in seen or screens:
+            return
+        if self.game_since is None:
+            self.game_since = max(seen[SESSION_MARK % SESSION_IN_GAME], self.since)
+            self.note(t, "in the game since %.1f s (the session's owner state %d, no screen shown): the fight"
+                      % (self.game_since, SESSION_IN_GAME))
+            fighter.begin(t)
+
+    def start_if_leader_step(self, t, screens, history, seconds, settled):
+        """("start-if-leader", SECONDS), round 268: in the lobby a game came
+        back to, on a copy that may or may not lead the session (one that
+        stayed when the host quit). The copy whose memory says it leads
+        (Session: function_592f0's test) taps A on the lobby's first item
+        SECONDS after the lobby came back, which starts the next game, as
+        the first host's plan does; any other copy waits. The step ends on
+        every copy with the session in the game."""
+        n = self.index + 1
+        seen = history.get(self.copy.name, {})
+        if (SESSION_MARK % SESSION_IN_GAME) in seen:
+            self.note(t, "the next game (the session's owner state %d since %.1f s), %s" % (
+                SESSION_IN_GAME, seen[SESSION_MARK % SESSION_IN_GAME],
+                "started by this copy" if self.starting else "started by the session's leader"))
+            self.starting = None
+            self.index += 1
+            return
+        if LOBBY_SCREEN not in screens or RESULTS_SCREEN in screens or DIALOG_SCREEN in screens or not settled or \
+                (SESSION_MARK % SESSION_PRE_GAME) not in seen or \
+                t - max(seen[SESSION_MARK % SESSION_PRE_GAME], seen.get(LOBBY_SCREEN, t)) < seconds:
+            return
+        if SESSION_LEADS not in seen:
+            if self.starting is None:
+                self.note(t, "this copy does not lead the session (its memory): it waits for the leader's start")
+                self.starting = False
+            return
+        if not self.starting:
+            self.starting = [t, 1]
+            self.note(t, "this copy leads the session since %.1f s (its memory)" % seen[SESSION_LEADS])
+            self.tap(t, "a-button", "step %d, on %s: the lobby's first item, start the game" % (n, ", ".join(screens)))
+        elif t - self.starting[0] >= CHANGE_WAIT * 2:
+            if self.starting[1] >= 3:
+                self.note(t, "no game after %d taps of A on the lobby's first item: the plan stops at step %d"
+                          % (self.starting[1], n))
+                self.halt()
+                return
+            self.tap(t, "a-button", "step %d: the lobby's first item again" % n)
+            self.starting = [t, self.starting[1] + 1]
 
     def end_game_step(self, t, screens, history=None, quit=False, if_leader=False):
         """("end-game",), round 267: the session's leader ends the game for
@@ -2618,6 +2758,8 @@ class Copy:
         self.folder = folder
         self.lines = []           # (seconds, line) of the standard error
         self.proc = None
+        self.lead_log = []        # (seconds, whether the copy leads its session), each change (Session)
+        self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan (round 268)
         self.frames = 0
         self.frame_seen = None
         self.status = None
@@ -2817,6 +2959,42 @@ def summarise_windows(copy, names, seconds):
     return out
 
 
+def fight_symbols(image, wanted):
+    """{name: address} of the data symbols WANTED (menu_fight.py's)."""
+    found = {}
+    for address, kind, name in image_symbols(image)[0]:
+        plain = Names.plain(name)
+        if kind in "bBdDrR" and plain in wanted:
+            found.setdefault(plain, address)
+    return found
+
+
+def fight_log(copy):
+    """Where a copy's Fighter writes what it notes, as it happens:
+    <copy>/fight.txt."""
+    path = os.path.join(copy.folder, "fight.txt")
+
+    def log(t, text):
+        with open(path, "a") as f:
+            f.write("%8.1f %s\n" % (t, text))
+    return log
+
+
+def summarise_fight(copy):
+    """The fights of a copy's games (round 268): the limits the game's
+    options hold, each score as it changed, and how each game ended."""
+    out = []
+    for k, g in enumerate(copy.fighter.games if copy.fighter else []):
+        out.append("  fight %d: the score to win %s, the time limit %s seconds (g_4e6948, the game's options); "
+                   "%d deaths, %d frames of fire, %d melee blows, held in place %d times, %d steer lines" % (
+                       k + 1, "-" if g["limits"] is None else g["limits"][0],
+                       "-" if g["limits"] is None else g["limits"][1], g["deaths"], g["shots"], g["strikes"],
+                       g["stuck"], g["lines"]))
+        for t, tick, text in g["events"]:
+            out.append("    %7.1f s  %s%s" % (t, "" if tick is None else "tick %d: " % tick, text))
+    return out
+
+
 def summarise(copy, names, seconds):
     out = []
     faults = [(t, l) for t, l in copy.lines if FAULT_RE.search(l)]
@@ -2856,6 +3034,9 @@ def summarise(copy, names, seconds):
         out.append("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)))
         for t, state in copy.state_log:
             out.append("    %7.1f s  %s" % (t, Session.describe(state)))
+        if copy.lead_log:
+            out.append("  leads its session (function_592f0's test on the copy's memory, each change): %s" % "; ".join(
+                "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
         # each game: in the game, then the post-game state, then the pre-game state again
         games = []
         log = copy.state_log
@@ -2880,6 +3061,7 @@ def summarise(copy, names, seconds):
                 "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
                     ended, ended - began, "not back in the lobby in this run" if lobby is None else
                     "the lobby again from %.1f s" % lobby)))
+    out += summarise_fight(copy)
     if copy.results_log:
         out.append("  the results the post-game statistics screen shows (the game's own rows, %s, read while the "
                    "screen is shown: each time it came up, and each change): %d" % (RESULTS_ROWS, len(copy.results_log)))
@@ -3036,6 +3218,12 @@ def main():
     ap.add_argument("--game-seconds", type=float, default=GAME_SECONDS, metavar="SECONDS",
                     help="the game-end plans: the seconds in the map before the host ends the game from the "
                          "pause screen (default %d)" % GAME_SECONDS)
+    ap.add_argument("--fight", action="store_true",
+                    help="the game-end plans: nobody opens a pause screen; each copy's player walks to the others "
+                         "and fights them (menu_fight.py, on its gamepad alone) until the game ends by its own "
+                         "rules, the score to win or the time limit")
+    ap.add_argument("--fight-copy", action="append", default=[], metavar="COPY",
+                    help="with --fight: only COPY's player fires and strikes, the others walk to it (repeatable)")
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
@@ -3084,6 +3272,15 @@ def main():
             sys.exit("--quit %s: no copy of that name" % name)
         if name in args.leave:
             sys.exit("--quit %s: the copy is in --leave too" % name)
+    for name in args.fight_copy:
+        if name not in copy_names:
+            sys.exit("--fight-copy %s: no copy of that name" % name)
+    if args.fight_copy and not args.fight:
+        sys.exit("--fight-copy goes with --fight")
+    if args.fight and not any(spec.partition("=")[2] in GAME_PLANS for spec in args.copy):
+        sys.exit("--fight: no copy has a game-end plan (%s)" % ", ".join(sorted(GAME_PLANS)))
+    if args.fight and args.pause_look:
+        sys.exit("--pause-look opens the pause screen in the game; with --fight nobody does")
     unknown = [n for n in args.windows_copy if n not in copy_names]
     if unknown:
         sys.exit("--windows-copy %s: no copy of that name" % ", ".join(unknown))
@@ -3165,14 +3362,19 @@ def main():
             plan = list(PLANS[script])
             if script in GAME_PLANS:
                 head, block, tail = GAME_PLANS[script]
+                game = block
                 if args.pause_look and block is CLIENT_GAME:
-                    block = block[:1] + [("pause-look", 15)] + block[1:]
-                plan = head + block * args.games + ([("review", 10)] if args.review else []) + tail
+                    game = game[:1] + [("pause-look", 15)] + game[1:]
+                if args.fight:
+                    # the fight in place of the time in the map and the end from the pause screen
+                    game = [step for step in game if step != ("end-game",)]
+                    game = [("fight",) if step[0] == "in-game" else step for step in game]
+                plan = head + game * args.games + ([("review", 10)] if args.review else []) + tail
                 if name in args.leave:
                     if block is HOST_GAME:
                         sys.exit("--leave %s: a joining copy (the host's B on the results is the way back to "
                                  "the lobby)" % name)
-                    plan = head + block[:-1] + [("leave-results", 5)] + tail
+                    plan = head + game[:-1] + [("leave-results", 5)] + tail
                 quitters = [n for n, _, sc in (spec.partition("=") for spec in args.copy)
                             if n in args.quit and sc in GAME_PLANS and GAME_PLANS[sc][1] is HOST_GAME]
                 if name in args.quit:
@@ -3186,9 +3388,18 @@ def main():
                     stayers = [n for n, _, sc in (spec.partition("=") for spec in args.copy)
                                if n not in args.quit and n not in args.leave and sc in GAME_PLANS]
                     k = stayers.index(name)
+                    end = [("wait", RESULTS_SCREEN, SESSION_POST_GAME),
+                           ("results-any", RESULTS_SECONDS + QUIT_STAGGER * k)]
                     plan = head + [("in-game", 0), ("after", quitters[0], "=left", QUIT_AFTER + QUIT_STAGGER * k),
-                                   ("end-if-leader",), ("wait", RESULTS_SCREEN, SESSION_POST_GAME),
-                                   ("results-any", RESULTS_SECONDS + QUIT_STAGGER * k)] + tail
+                                   ("end-if-leader",)] + end
+                    # the games after it (round 268): started from the lobby by the copy that leads now, and
+                    # ended by it, or fought to their end
+                    for _ in range(args.games - 1):
+                        plan += [("start-if-leader", LEADER_SECONDS)]
+                        plan += [("fight",), end[1]] if args.fight else \
+                            [("in-game", None), ("after", name, SESSION_MARK % SESSION_IN_GAME,
+                                                 GAME_SECONDS + QUIT_STAGGER * k), ("end-if-leader",)] + end
+                    plan += ([("review", 10)] if args.review else []) + tail
             if args.last_stay is not None:
                 last = max(i for i, s in enumerate(plan) if s[0] == "stay")
                 plan[last] = ("stay", args.last_stay)
@@ -3224,6 +3435,18 @@ def main():
             c.planner.peers = [o.name for o in copies if o is not c and o.planner and
                                any(step[0] == "join" for step in o.planner.steps)]
             c.planner.profile_name = profile_names.get(c.name, profile_names.get(None))
+    if any(("fight",) in c.planner.steps for c in copies if c.planner):
+        # a player for each copy that fights, moved on by a thread of its own: once a frame of the copy
+        mf = load("menu_fight", os.path.join(HERE, "menu_fight.py"))
+        symbols = dict((k, fight_symbols(i, mf.SYMBOLS)) for k, i in images.items())
+        for k, found in symbols.items():
+            lacks = [n for n in mf.SYMBOLS if n not in found]
+            if lacks:
+                sys.exit("--fight: the image has no %s" % ", ".join(lacks))
+        for c in copies:
+            if c.planner and ("fight",) in c.planner.steps:
+                c.fighter = mf.Fighter(c, symbols[c.windows is not None], c.planner.pad_file, log=fight_log(c),
+                                       fires=not args.fight_copy or c.name in args.fight_copy)
     watch = dict((k, Watch(i, args.watch)) for k, i in images.items()) if args.watch else None
     cache = CacheSlots()
     frame_samples = {}
@@ -3300,6 +3523,9 @@ def main():
             c.name, c.proc.pid, " (a Windows program, under Wine)" if c.windows is not None else "",
             env["PORT_ONLINE_PORT_BASE"], env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
+    for c in copies:
+        if c.fighter:
+            threading.Thread(target=c.fighter.run, args=(start, c.proc), daemon=True).start()
     next_frame = start + args.frame_every
     ended_why = None
     next_note = start + 60

@@ -4085,6 +4085,24 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // aggregate iterator + De Morgan, and `case 12` `case 2` first all stay `act=edi` at 639 (`2368 B, +0x9`); `long
 // local_3` 638 (`2364 B, act=edi`); `case 7/8/0` before `case 1` 646 (`2368 B, act=edi`); nested `case 7/8`
 // fallthrough 649 (`2356 B, act=edi`); request cases before `case 5` 651 (`2356 B, act=edi`). Body unchanged at 399.
+// M3 lane GB r193 (12 genuinely untried compiled fast trials checking all 6 matched peers 0x110ab0, 0x258a00,
+// 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx;
+// body unchanged): on HEAD (7 trials): existing shared `particle_direction_squared_2b` (`include/reciprocal_normalize.h`)
+// in both `case 20` arms matches every instruction of both the loop (`y, x, z`) and `else` (`z, y, x`) squared-distance
+// schedules verbatim while tying `399` (`2416 B, +0x51, act=ebx`, masked by the upstream 4-line shift); combined with
+// named `s_actor_view` fields, `s_handler_actor_view::perception_index`, `cases 9/11` actor-first, `0x456` first in
+// second publish and `index`-first iterator `396` (`2420 B, +0x51, act=ebx`, -3 under keep bar, NOT kept); `0x1ab300`-style
+// 4-dword indexed stores to `unknown468` with named `s_actor_view` fields `401` (`2420 B, act=ebx`); adding 3-dword
+// indexed stores to both `unknown458` publishes overshoots actor to `EBP` at `594` (`2432 B, +0xa`); `case 4`
+// `dot3f(&displacement, &facing)` keeping `facing` `468` (`2432 B, act=ebx`); `case 2` 3-dword indexed copy to
+// `unknown424.vector` `481` (`2416 B, +0x51, act=ebx`); `case 2` `else if (!unknown76) break;` avoiding pre-clear `496`
+// (`2396/2396 B, +0x3, act=ebx`). On the clean retail-shaped base (`case 2` aggregate copy, `case 4` `dot3f`, `case
+// 7/8 -> case 0` ternary fallthrough, no `case 13`, `case 5` `!function_e70e0`, `case 20` `particle_direction_squared_2b`
+// and `else unknownb0 == NONE || unknownd1`; 5 trials): `case 2` 3-dword indexed copy `638` (`2372 B, +0x9, act=edi`),
+// + `unknown468` 4-dword stores and named fields `640` (`2372 B, act=edi`), `unknown468` 4-dword stores alone `642`
+// (`2368 B, act=edi`), `case 2` `break` on `!unknown76` + named fields `663` (`2348 B, +0x3, act=edi`), and all three
+// actor dword-indexed copies (`unknown424`, `unknown458`, `unknown468`) overshoot actor to `EBP` at `571` (`2384 B,
+// +0xa`, dropping retail's `lea ecx, [ebx+0x458]` aggregate copy). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
