@@ -1202,6 +1202,19 @@ has 16 plain C calls for host code on Linux, each passing its tests, and
 the 17 Windows programs make 766 checks in 148 runs, every one passing
 with each DLL (`runtime/README.md`, "Memory for instructions written at
 run time").
+Round 298 (2026-12-21): a file's last write time is the host's own to
+100 ns in the Windows build as in the Linux one (`stat` and `fstat` in
+`runtime/host_windows.c`; lane 7's round 340 request: the Windows build
+gave whole seconds, so one file had two times and the game copied its
+fonts again each time a kept folder went from one build to the other),
+and a crash inside instructions written at run time names their block
+(`port_host_code_memory_name`; `runtime/README.md`, "Memory for
+instructions written at run time"). The files test has three checks more
+and the host layer's two, both on files whose times test.py sets; the
+memory test five, and a second Windows run that crashes in written code.
+So the runtime has 17 plain C calls for host code on Linux, each passing
+its tests, and the 17 Windows programs make 778 checks in 149 runs, every
+one passing with each DLL.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1349,7 +1362,7 @@ lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
 round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
 rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
 2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
-this lane's 296); the test
+this lane's 296, and #2237 lane 2's round 255 and lane 4's 369); the test
 programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
@@ -1405,7 +1418,8 @@ reads it.
 | `HALO2_PORT_RASTER_TESTED` | `graphics/` (lane 2, round 253) | unset or `1`: a depth buffer a draw only tests (depth writes and the stencil off) counts as read for the queue's order; `0`: as written (no pixel changes) |
 | `HALO2_PORT_PIXEL_BYTES` | `graphics/` (lane 2, round 253) | unset or `1`: an 8888 texture's texels converted four parts at once; `0`: a part at a time (no pixel changes) |
 | `HALO2_PORT_PIXEL_DECODE` | `graphics/` (lane 2, round 253) | unset or `1`: a compressed level decoded a block at a time for the drawing backend; `0`: a texel at a time (no pixel changes) |
-| `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, round 254) | unset or `1`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `0`: it waits for the whole draw (no pixel changes) |
+| `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, rounds 254 and 255) | unset, `1` or `flat`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `w`, or a number above 16 (then also the most triangles such a draw may have): also a draw whose triangles are weighed through 1/w, from its corners' rows (a measurement: it spares waits and brought no frames); `0`: every such draw waits for the whole draw before it (no pixel changes) |
+| `HALO2_PORT_SWIZZLED_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the copy of a swizzled target into rows, and the copy back, wait in the queue in the draws' order; `0`: the device's own, after a wait each; `check`: both, compared; `open`: the copy back alone the device's own (a test's way to that path) |
 | `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
 | `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
 | `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
@@ -1421,7 +1435,8 @@ reads it.
 | `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
 | `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
 | `HALO2_PORT_STREAM_ROWS` | `graphics/` (lane 4, round 368) | unset or `1`: a block of vertices drawn from the streams has its attributes read four vertices at a time straight into the vertex stage's rows, only those the program reads; `0`: a vertex at a time, as before; `check`: both, compared |
-| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows (on the Linux image; elsewhere the loops run); `0`: the loops over the plan, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows, in the runtime's memory for such code (on the Linux image; the Windows image still runs the loops, by the file's own condition: round 298 ran the code there from a scratch copy and found no difference, `runtime/README.md`, "Memory for instructions written at run time"); `0`: the loops over the plan, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_INDEXED` | `graphics/` (lane 4, round 369) | unset or `1`: in a vertex program's code a constant read through the address register is the host's own instructions too; `0`: a call out of the code for it, as in round 368 |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
 | `HALO2_PORT_VULKAN_TEXTURE_HINT` | `graphics/` (lane 4, round 364) | unset or `1`: a hint of 512 slots, by the texture's address, in front of the texture table's search (the search is made where the hint names nothing or another texture); `0`: the search alone, as before; `check`: the search made too wherever the hint names an entry, the two answers compared and a difference counted and told |
@@ -1446,6 +1461,7 @@ reads it.
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
 | `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
+| `HALO2_PORT_FRAME_FILE_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the frame file's frame is copied in the queue and handed to the writer at the next present; `0`: taken from the memory after a wait for every queued draw, as before; `check`: the queued copy compared with the memory after a wait |
 | `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
 | `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |

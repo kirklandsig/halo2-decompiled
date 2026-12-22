@@ -48,7 +48,8 @@ public:
 
 // the labels that open and close a saved stream
 static char const *g_461e14 = "Ii";
-static char const *g_461e18 = "Fd";
+extern char const g_411e1c[] = "Fd";
+char const *g_461e18 = g_411e1c;
 
 class c_2d8ab0 : public strings_2d89d0
 {

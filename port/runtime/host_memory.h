@@ -107,8 +107,10 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    characters, with no backslash, backquote, dollar sign or square
    bracket), is what the process's map shows for it, "[anon:NAME]", where
    the kernel keeps names for such mappings (a profile then tells this
-   code from the rest); NULL or "" for none. On Windows it is an allocation of the process's own pages,
-   and the name is not used. At most 32 blocks at a time.
+   code from the rest); NULL or "" for none. On Windows it is an
+   allocation of the process's own pages, which have no names there; the
+   runtime keeps the name on both hosts (port_host_code_memory_name). At
+   most 32 blocks at a time.
 
    NULL with errno set when there is none: EINVAL for a length of 0,
    ENOMEM when the host has no memory or the 32 blocks are out, and on
@@ -127,9 +129,19 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    port_host_code_memory_free takes a whole block away, by the address
    the first call gave; no thread may be running code in it. 0, or -1
    with errno EINVAL for an address that is not a block's start (or one
-   freed already). Both calls are thread-safe. */
+   freed already). Both calls are thread-safe.
+
+   port_host_code_memory_name says which block an address is in: the
+   block's name ("" when it was given none, its first 79 characters when
+   longer), with the address's offset in the block in *offset (NULL: not
+   wanted), or NULL for an address in no block. It takes no lock and
+   allocates nothing, so the report of a crash inside written code, whose
+   address is in no image's map, can call it on the thread that crashed
+   (the Windows start-up's does; windows/start.c). The text stays the
+   runtime's, and holds until the block is freed. */
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name);
 int PORT_HOST_CALL port_host_code_memory_free(void *address);
+const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset);
 
 #ifdef __cplusplus
 }

@@ -1454,6 +1454,25 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // texture + `texture` before `unknown54` base (`fr=0x40`): `bink_update_memory_available(bool)` `280` (`1100 B, +0x15,
 // al=52, mk=45`); a file-local `{ long format; dword copy_flags; }` pair helper after width/height `283` (`1100 B,
 // +0x15, al=48, mk=26`), and declared at the top `305` (`1114 B, fr=0x48, al=46`). Body and flags unchanged at 245.
+// M3 lane GA r192 (22 untried compiled fast trials across 2 batches: 18 in place on the 245 base, 4 screened with
+// `/arch:SSE` on this file and restored; all 16 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560,
+// 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600 and
+// 0x2148b0 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags
+// unchanged): in place on 245 (18): storing `g_55ece8.texture` ahead of `unknown54` alone `243` (`1098 B`, -2 under
+// keep bar and store order, NOT kept; with `open_flags` `242` at `1100 B`); `open_flags` (`if (large) open_flags =
+// 0x8002000;`) combined with `volumes` declared ahead of `bins`, element-wise `volumes` ahead of `bins`,
+// `g_55ece8.texture` stored ahead of all three `NONE` fields, `copy_flags = 3` stored between `width` and `height`,
+// checking and passing `g_4e9188.permanent_memory` instead of `block`, `height * function_1358c0(...) * width / 8`, or
+// testing `g_4e9188.flags & 4` all score `240` (`1098 B`, -5 under keep bar, NOT kept); on 245 without `open_flags`,
+// `volumes` declared ahead of `bins`, `g_55ece8.texture` ahead of all three `NONE` fields, ascending material `1.0f`
+// stores with dword 0 first, `copy_flags = 3` between `width` and `height`, checking and passing
+// `g_4e9188.permanent_memory`, and storing `&g_55ece8` into `material[0xc]` ahead of the bitmap fields all tie `245`
+// (`1098 B`); `open_flags` with a 2-element stereo volume loop or with only the texture-protection block wrapped in
+// `if (g_4e9188.texture)` `253` each (`1085 B`); stereo volume loop alone `260` (`1083 B`). Screened with `/arch:SSE`
+// on this file (4, restored): clean `function_163870()` + `function_80e14` + `copy_flags = 3` between `width` and
+// `height` + `g_55ece8` dimensions + `long format = 10`, the same with a `copy_flags` local or with the `size` local
+// passed to `function_80e14` all score `293` (`1087 B, +0x15, fr=0x40`, tail registers `dx`/`si` exact while `0xa`
+// stays immediate), and 4-site `goto fail` scores `301` (`1079 B, +0x15, fr=0x40`). Body and flags unchanged at 245.
 // F659. Retail saves the full 0x100 mask at entry ESP minus 0x38 across retries, then
 // reuses it for stereo volumes and texture data. One store of the selected open result
 // with a Boolean, saved mask or direct bit test 249/289/278. Direct with function_80e13

@@ -796,6 +796,28 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // zero-initialized `count`/`other_count` 427 (`1799 B`); by-value count-returning `decal_add_adjacent_17dd80` 440
 // (`1837 B`); plain `inline` (dropping `__forceinline`) on `decal_add_adjacent_17dd80` 808 (`1403 B`, outlining and
 // breaking `0x17fd20` to 753). Body unchanged at 296.
+// AC790. Plain byte match NOT kept. With inline 0x120790 as (plane, point, axis, side, out),
+// 0x16a8e0 rises from 326 to 516, with an extra load in the perpendicular product after both projections.
+// Separate plane lookup, first-pass vertex pointer, next edge first, local two-point line helper
+// with a validity flag and horizontal term first, both texture crosses named before scaling 4.
+// With destination, axis and positive side named after the texture writes, 0 at 1799 bytes.
+// Plane, axis, side, point, out also 0 in preview with the same regression. Trials below keep out first.
+// Separate plane and inline 0x120790 with both texture crosses 295, with dot_product2d too 295.
+// One decision for distance and clipping 377, with component distance 377, original texture and dot 375.
+// On the first-vertex pointer, next edge first, local line helper and paired texture numerators,
+// dot_product2d 74, stepwise 132, direct normal fields 91, normal pointer for both stores 330,
+// vertical term first 12, sequential distance stores 33. Name the destination 129, keep it for the
+// offset 69 (gets push ecx but spills the position), use the projection return 170. Both distance
+// terms named 169, sum in a local 172, point first in dot 74, set the normal with point2f_set 233.
+// Name the destination, axis and side 8 at 1799 bytes. Three rows at +0x483 schedule the stride late
+// and five at +0x4c3 put the side in EDX. NOT kept, one-use locals, latch order and one-caller helper.
+// Original latch with 0x120810 and direct validity, cross textures 313, component distance 314,
+// shared planar normalization 313, original texture and dot 214. Mesh vertex positions with both crosses
+// 295, direct validity 377, planar_normalize 377. Validity alone 411, both 0x120810 calls 369,
+// separate plane 361, inline 0x120790 too 215, original clip and dot 278. NOT kept, 0x120810
+// folds each Boolean load and extension into one byte load, shifting the following rows.
+// On the line helper, byte side 8, signed vertex index 8, axis before destination 125,
+// coordinate arrays 12, one point for delta and projection 70.
 // M3 lane GA r188 (39 untried compiled fast trials + 1 repro across 4 batches with all 17 matched peers 0x17e490,
 // 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x120810, 0x14a300, 0x11cf50,
 // 0x11e5e0, 0x23a6f0, 0x11cb00, 0x1689b0 and 0x239b80 MATCH unless noted and 0x16a8e0 unchanged at 326 unless noted,
@@ -1989,6 +2011,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `vector3f_assign(&ray, axes[j].* * length)` scores `191` (`1787/1787 B, +0x4e, fr=0x1170`, dropping aligned diffs
 // to `al=44, mk=24`, leaving only the 3-instruction pre-seed `-1`, the neighbour XMM `xmm3/xmm1/xmm2` products, and
 // the axes `esi` base offset). Body unchanged at 363.
+// AC790. Discard a type-4 source before the query join 410, with a scoped primary hit 415.
+// Select a read-only hit after admission 364, default to the query record 409, use record identity
+// for query and copy 432. Read-only selection with a bool mode 408, typed section entries 385,
+// both 408, plus scoped hit 411, or scoped ownership 407. The last two get the 0x1170 frame
+// and hit slots at +0x6c, +0xc8 and +0x124 but EBP holds -1 through the query instead of the input vector.
+// Dispatch on a resolved kind 399, with source recheck 414, kind from the trace 414, scoped kind
+// with bool and sections 389. The original frame is 0x1178 and its last return is nine bytes early.
 // M3 lane GB r190 (15 valid untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490,
 // 0x17d9a0, 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on
 // 0x17e670; control 363 at 1787/1787 B, +0x1, fr=0x1178; body unchanged): on clean HEAD (11 trials): caching

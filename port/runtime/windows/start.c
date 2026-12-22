@@ -316,6 +316,12 @@ static void port_motors_off(void)
 		port_windows_gamepads_motors_off();
 }
 
+/* ---- the runtime's list of the memory written code runs in
+   (port/runtime/memory.c; host_memory.h): a weak name too, null in an
+   image without the runtime ---- */
+
+const char *__cdecl port_host_code_memory_name(const void *address, unsigned int *offset) __attribute__((weak));
+
 /* the image's own first byte, its PE header behind it (the linker's) */
 extern char __ImageBase[];
 
@@ -573,6 +579,25 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
 	*at = 0;
 	port_say(text);
 	port_say("\n");
+	/* an address in code the port's host code wrote while the program ran
+	   is in no image, so a line of its own says whose code it is */
+	if (port_host_code_memory_name)
+	{
+		unsigned int offset = 0;
+		const char *name = port_host_code_memory_name((const void *)record[3], &offset);
+		if (name)
+		{
+			at = port_text(text, "port windows: the crash is in written code: ");
+			at = port_hex(at, record[3]);
+			at = port_text(at, " is byte ");
+			at = port_hex(at, offset);
+			at = port_text(at, " of the block \"");
+			at = port_text(at, name);
+			at = port_text(at, "\"\n");
+			*at = 0;
+			port_say(text);
+		}
+	}
 }
 
 /* a stack overflow (above): the exception's code, and how long the

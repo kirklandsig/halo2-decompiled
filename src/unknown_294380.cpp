@@ -2,6 +2,7 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "object_default_placement.h"
+#include "object_tag_definitions.h"
 #include "unknown_293070.h"
 #include "normalize3d.h"
 #include "vector_products.h"
@@ -796,6 +797,14 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 749 (3743 B, +0x65); the request's forward stored after the up call 169; the waypoint reach test with its arms
 // swapped (`if (!(local_38 > local_37))` first) 204 (3717 B, +0x96); the flying reset ahead of the speed's i store
 // 164. Body unchanged.
+// AC792. Both resets still load previous.i separately. Pair j and k through dot_product2d
+// before adding i at the resets 399, in the cone alone 506, in both 412. At 412 the
+// two previous projections agree but both current projections change, 3706 bytes.
+// With dot_product2d_stepwise at the resets or throughout 386/444.
+// Inline member reset with dot3f or the j-k pair 769/769, two extra calls.
+// Default point copied with memcpy 164, with the paired reset products 448.
+// Separate centre weight with paired resets 516, with the member reset 766.
+// Reading bit 4 through s_biped_movement::flags keeps 164 and the same instructions.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
@@ -809,7 +818,8 @@ void function_294380(long arg_0, long arg_1)
     /* arg_1 reread from its stack slot: keeps arg_0 arriving in eax, as retail */
     function_b9dd0(arg_1, &local_4);
     vector3f local_6 = *g_4687a4;
-    bool local_7 = !TEST_FIELD_BIT((*(dword *)(g_4e3b44[local_2->tag_index & 0xffff].bytes + 0xd4) >> 4) & 1);
+    bool local_7 = !TEST_FIELD_BIT((((s_biped_movement const *)
+        (g_4e3b44[local_2->tag_index & 0xffff].bytes + 0xd4))->flags >> 4) & 1);
     real local_8 = local_1->field_34 * 0.5f;
     point3f local_9 = *g_468788;
     real local_10 = 3.402823466e38f;
