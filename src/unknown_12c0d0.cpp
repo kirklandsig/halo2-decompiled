@@ -2372,6 +2372,24 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
 // throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
 // testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
+// M3 lane 15 r251 (16 fast screens, the eleven peers above MATCH unless noted; control 153 at 661/658 B; body
+// unchanged): on the retail-shaped base (220 at 669 B) a forced-ranking search finds one forced decision, a cut of
+// the bitmap's live range ahead of the block loop, worth 65 (first difference +0xc5); costs and priorities alone
+// give nothing under 219. The reading: in the pass that hands out ESI the bitmap ranks 9 against the result's 1, so
+// the bitmap takes ESI, the result is split into memory, and the zero constant after the load call (nine uses) is
+// never given a register; an equal rank would go to the result (the later candidate). Each further candidate
+// referenced in the loop's found block adds 4 to the result, and a swing of 8 is needed. Diagnostic only, NOT kept
+// (a store that changes behaviour, a found block would cancel a failed load's flag): `failed = false` in the found
+// arm 83 (660 B, +0xc5; result in ESI, bitmap in EBP up to the loop, zero in EBX), leaving the EAX/ECX order of the
+// two throttle globals, the priority built in EBX, the time value in EBX inside the loop and one index mask for
+// retail's two. Same-behaviour forms on that base, all 220 with the same code: `waited = false` in the found arm,
+// `failed = false` ahead of the loop, `wait = false` in the loaded arm, `else wait = wait`, the loop assigning
+// `loaded` with no candidate local, `loaded != NULL` and `unscaled == false` tests, the 0x200 exit as a block
+// setting `result` first, `if (!result && wait)`, and a true single exit (the 0x200 arm sets `result`, everything
+// else in the else arm, one return). In `0x12c990`'s else arm a plain read of the resident count 220, with a block
+// pointer local as well 220 (`0x12c990` still MATCH). `0x12c960` reading its own parameter through its address 220
+// (breaks `0x12c960` to 10 and `0x12ccf0` to 13, NOT kept). Diagnostics that drop statements, NOT kept: no type
+// switch 198 (653 B, `0x12c450` 12), no touch statement 277 (584 B, `0x12c990` 48).
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

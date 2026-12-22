@@ -2426,6 +2426,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // returned displacements 851 with driver, 860 alone, 851 with only the rider fields. Both returned
 // centers alone 784. moving_object_get in the scan or s_object_view type, tag and unit bit 702 each.
 // Same header for unit, location and scan 866. Movement records for all actors and scan objects 865.
+// M3 lane 15 r251 (fast screens with the ten matched peers above MATCH, 0x29cbb0 115 and 0x2c41b0 625 each run;
+// control 702 at 3727/3731 B, +0x4a; body unchanged): the no-actor `else straight = true;` re-measured on today's
+// body 553 (3727 B, +0x91; NOT kept, a redundant store kept only with a byte match). On that 553, toward the
+// nested inline helpers the symbol-number reading asks for: the self-unit test through three nested inline
+// accessors (mode, ground part, its object) 553; the component count through an inline accessor at both sites 553;
+// both 553 (the same code each time); both on main's body 704. Small by-value accessors ahead of the vehicle test
+// do not move the operand order there.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

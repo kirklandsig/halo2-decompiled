@@ -3064,6 +3064,21 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `0x193300` and `0x1932c0` (`1067` at `3004 B`, with `0x63220` `818` at `2828 B`, `jt=10, ret 8`). Clean `ret 4`
 // trials on `791`: positive-first group average and `0x1932c0` tested before `0x193300` tie 791 (`2808 B`),
 // `variant->type == 3 ? 1 : ...` minimum 862 (`2792 B`), `max_imbalance` local 889 (`2756 B`). Body unchanged at 791.
+// M3 lane 15 r251 (fast screens with 0x73530, 0x6d4c0, 0x63220, 0x192e60, 0x193300, 0x1932c0 and 0x631f0, MATCH
+// unless given; control 791 at 2808/2828 B, +0x2; body unchanged). All diagnostics, restored. Retail's first exit
+// stores the result and reloads it ahead of its own copy of the epilogue, so its early exits jump to the one closing
+// `return result`. The caller's bulk does not decide the top lookup: 60 dead `result = true;` statements 791 and an
+// `if (0)` block of 40 calls 791 (same code each); 30 live statements each calling 0x193400 3244 (4652 B) and four
+// more copies of the player loop at the end 3181 (4648 B) both leave the top expanded. Position does decide the
+// later sites: one copy of the player loop at the end of the body expands its own 0x631f0 and 0x1931a0 while the
+// original loop still calls them (1359, 3236 B); one copy right after or right ahead of the original loop leaves
+// both loops' calls in place and expands the late 0x193250 (1342, 3208 B each). So each loop a site follows raises
+// that site's inline rank, as each early return lowers it, and nothing ahead of the top lookup is there to lower
+// its rank. The top lookup with the index getter nested in its argument and the index read again after it 804
+// (2840 B, top still expanded). In the getter's file: 0x5b060 with two returns, with the reversed test, or as one
+// conditional expression 790 each (0x5b060 itself lost, top still expanded). In the lookup's file: 0x192e60 through
+// the real 0x192db0 and 0x193f50 in place of the file-local inline helpers 791 (same code everywhere), with a
+// one-line element helper as well 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

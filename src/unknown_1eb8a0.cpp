@@ -1549,6 +1549,18 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // `len3 = len2` + `if` + `rem_ticks += 0.5f` + 3-site `ticks` `*=` + `j+(i+k)` first `sqrt` (2 trials, NOT kept:
 // one-caller helper and match-only forms): 710 (`2883 B, +0x11, q=EBX`, `0x1eb6f0` 2) without `vector3f_add` and 714
 // (`2880 B`) with it. Body unchanged at 567.
+// M3 lane 15 r251 (fast screens with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50, MATCH unless given;
+// control 567 at 2877/2881 B, +0x9; body unchanged). Read from retail's activation block: the limit is read from
+// its field at each use, the target is written through its address in EAX (the first product as factor times
+// component, the other two as component times factor), the direction through its address in EDI from reads through
+// EAX, and the 7/1 choice reuses the flag byte loaded for the second clamp. A plain inline step-speed function for
+// the three clamps (flag and distance in, 12/8 picked first) alone 719 (2854 B, frame 0x20, q in EBX, d in EDI,
+// 0x1eb6f0 22); with the limit read from its field at each use 728 (2862 B); with both direction refreshes through
+// vector3d_from_points3d as well 716 (2873 B); with the target through point_offset_along_vector as well 727
+// (2863 B); with the first difference through vector3d_from_points3d as well 726 (2863 B), 0x1eb6f0 22 in each;
+// with the reference copied as `*(counter == 0 ? g_4687a4 : q)` as well 653 (2862 B, +0x11, frame 0x24, q in EBX,
+// a in EDI, 0x1eb6f0 2). NOT kept: all above 567, with a caller lost. A forced-ranking search on main's body (24
+// forced compiles) finds no single forced decision under 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
