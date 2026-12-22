@@ -2494,6 +2494,15 @@ struct s_actor_looking_structure_view
 // r325's 16 form (basis_dot_xzy, late pointer, the angle in both trig arguments; re-measured 16): with W 20, with W
 // and no pointer 20, with W and the maximum macro 20, both traces through the eight-argument declaration 31, the first
 // only 31, both and no pointer 31, both and the clamp in two statements 145 (926 B), 0x1fa7f0 79. Body unchanged.
+// F669: Both images keep the angle on the x87 stack, the axis in EBX after the short trace and the candidate
+// at EDI-8. No intervening call. Actor lookup at each use 276, path data at each trace through 0x1fa7f0 with
+// nine or eight arguments 233/233 (extra call), sine and cosine ahead of the copy 9. Horizontal copy and
+// positive length test together 248, with conversion 288, normalization and conversion after the clear 258.
+// Conversion and short probe together 272, long probe returning clearance or weighted score 302/316. Ending
+// the short probe record at the blocked test 149 (both cross operands right, dot begins k,j). Horizontal
+// normalization returning length, copy outside or inside 6/6 (cross k right, cross i reversed, score starts
+// k,i). In place with dot3f and combined or split clamp 144/45, basis_dot_xzy 59 or 26 with angle at both
+// uses, three-step score with angle at both uses 17. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
