@@ -469,6 +469,11 @@ static int port_library_try_later(void)
 static int port_library_renderer_failed(const char *what)
 {
 	static char text[240]; /* once: there is no renderer after it */
+	/* a sharp filter's pass that failed half way leaves the renderer
+	   drawing into the pass's texture, whose size it would then tell as the
+	   window's at the next frame */
+	if (port_library_targets)
+		port_library_render_target(port_library_renderer, NULL);
 	if (port_library_try_later())
 		return 0;
 	snprintf(text, sizeof(text), "the window library's renderer could not %s (%s); the window's surface draws the "
@@ -511,6 +516,25 @@ static int port_library_open(char *why, size_t room)
 	port_library = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
 	if (!port_library)
 	{
+#ifndef _WIN32
+		/* a file that is there and cannot be loaded, most often as another
+		   library it needs has no 32-bit form here: the loader's own words
+		   name that one, and "not there" would send the player after the
+		   wrong file */
+		const char *said = dlerror();
+		size_t own = strlen(port_library_file);
+		if (said && strncmp(said, port_library_file, own) != 0)
+		{
+			snprintf(why, room, "the window library %s cannot be loaded, as a library it needs is not there or not "
+				"right (%s)", port_library_file, said);
+			return 0;
+		}
+		if (said && !strstr(said, "No such file"))
+		{
+			snprintf(why, room, "the window library cannot be loaded (%s)", said);
+			return 0;
+		}
+#endif
 #ifdef _WIN32
 		/* a file of that name that is no library for a 32-bit program,
 		   as the 64-bit one of the same name most PCs' games have: said
@@ -626,6 +650,33 @@ static void port_library_size(unsigned *width, unsigned *height)
 	*height = h > 0 ? (unsigned)h : 0;
 }
 
+/* the window's surface took a frame, or did not. One it does not take now
+   and then (the window changing its size) is no matter; none for a second
+   is a window that stays as it is with nothing said, so one line says it */
+#define PORT_LIBRARY_SURFACE_QUIET 1.0
+static int port_library_surface_took(int took)
+{
+	static char text[240]; /* once: a note's text is kept by the notes */
+	static double failing_since;
+	static int failing;
+	double now;
+	if (took || text[0])
+		return failing = 0, took;
+	now = port_window_clock();
+	if (!failing)
+	{
+		failing = 1;
+		failing_since = now;
+	}
+	else if (now - failing_since >= PORT_LIBRARY_SURFACE_QUIET)
+	{
+		snprintf(text, sizeof(text), "the window's surface has taken no frame for a second (%s); the window shows "
+			"none until it does", port_library_error());
+		port_window_note(text);
+	}
+	return 0;
+}
+
 /* the surface is asked for at each frame: after a change of the window's
    size the library gives a new one of the new size */
 static int port_library_show_surface(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
@@ -697,8 +748,9 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	struct port_library_rect to;
 	double began, copied, presented;
 	int covered;
-	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0 || out_width <= 0 ||
-		out_height <= 0)
+	if (port_library_output_size(port_library_renderer, &out_width, &out_height) != 0)
+		return port_library_renderer_failed("tell the window's size");
+	if (out_width <= 0 || out_height <= 0)
 		return 0;
 	port_window_fit(width, height, (unsigned)out_width, (unsigned)out_height, picture);
 	if (port_library_texture_lost && port_library_target)
@@ -851,7 +903,7 @@ static int port_library_show(const unsigned char *pixels, unsigned width, unsign
 		if (drawn >= 0)
 			return drawn;
 	}
-	return port_library_show_surface(pixels, width, height, pitch, picture);
+	return port_library_surface_took(port_library_show_surface(pixels, width, height, pitch, picture));
 }
 
 void port_window_library_keep_drawn(int on)

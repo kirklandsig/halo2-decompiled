@@ -80,19 +80,23 @@ RECORD_TESTS = ["record_test.cpp"]
 # vertex with the words' interpreter bit for bit. Round 359: host/lod_test.c
 # runs the Vulkan backend's levels of detail on the flat stages alone
 # (port_vulkan_flat_lods) on random triangles against the old way
-# (port_pixel_lods on every stage). Each test's checks are of its kind
+# (port_pixel_lods on every stage). Lane 7's round 348: host/limits_test.c
+# runs the device at its limits (the end of the memory, no room, textures
+# released while set, no thread, notes from four threads). Each test's
+# checks are of its kind
 # (the second word of its PASS and FAIL lines), its counts on the line
 # that starts with its counts' words, and its line of the report has its
 # title
 HOST_TESTS = ["host/program_test.c", "host/lod_test.c", "host/wide_test.c",
-              "host/stream_test.c"]
+              "host/stream_test.c", "host/limits_test.c"]
 HOST_TEST_LINES = {"host/program_test.c": ("program", "random programs ", "vertex stage on random programs"),
                    "host/lod_test.c": ("lod", "random triangles ",
                                        "levels of detail on the flat stages alone on random triangles"),
                    "host/wide_test.c": ("wide", "random records ",
                                         "triangles' records in one pass on random triangles"),
                    "host/stream_test.c": ("stream", "random streams ",
-                                          "vertex streams read into the vertex stage's rows on random attributes")}
+                                          "vertex streams read into the vertex stage's rows on random attributes"),
+                   "host/limits_test.c": ("limits", "limits checked ", "the device at its limits")}
 
 # the frame's pixels (graphics_target.c and the Vulkan drawing backend,
 # graphics_vulkan.c): run on the headless device and with the backend on.

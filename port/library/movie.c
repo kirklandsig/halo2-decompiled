@@ -3,15 +3,15 @@
 
 typedef void *(__stdcall *movie_allocate)(unsigned long);
 typedef void (__stdcall *movie_release)(void *);
-static movie_allocate volatile allocation_hook;
-static movie_release volatile release_hook;
 
+/* the game offers its own memory for a movie's buffers; with no movie ever
+   open there is nothing to put in it */
 int __stdcall BinkSetMemory(movie_allocate allocate, movie_release release)
     __asm__("?BinkSetMemory@@YGHP6GPAXK@ZP6GXPAX@Z@Z");
 int __stdcall BinkSetMemory(movie_allocate allocate, movie_release release)
 {
-    allocation_hook = allocate;
-    release_hook = release;
+    (void)allocate;
+    (void)release;
     return 0;
 }
 

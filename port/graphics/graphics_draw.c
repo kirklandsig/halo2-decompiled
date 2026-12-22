@@ -25,7 +25,13 @@
    once (port_stream_plan), and each vertex reads only its attributes.
 
    Round 368: a block's attributes are read four vertices at a time
-   straight into the vertex stage's rows (port_stream_rows_fill). */
+   straight into the vertex stage's rows (port_stream_rows_fill).
+
+   Lane 7's round 348 (a review): the words the game wrote itself between
+   two vertex data calls are read before the next one
+   (port_push_catch_up); a stream draw that names a vertex past the end of
+   the console's memory is not made (port_stream_plan's last vertex);
+   what is left out for want of room says so (port_draw_room_for). */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -47,6 +53,33 @@ static int port_draw_passed;
 /* the most one primitive keeps (more is a game that never ends one) */
 #define PORT_DRAW_MOST (1u << 20)
 
+/* room for count vertices, kept from draw to draw; 0 where there is none
+   (the vertices kept so far stay as they are) */
+static int port_draw_room_for(unsigned count)
+{
+	if (count <= port_draw_room)
+		return 1;
+	if (count <= PORT_DRAW_MOST)
+	{
+		/* twice as many each time, for a primitive given a vertex at a
+		   time */
+		unsigned room = port_draw_room < 128 ? 256 : port_draw_room > PORT_DRAW_MOST / 2 ? PORT_DRAW_MOST :
+			2 * port_draw_room;
+		struct port_vertex_out *more;
+		if (room < count)
+			room = count;
+		more = realloc(port_draw_vertices, (size_t)room * sizeof(*more));
+		if (more)
+		{
+			port_draw_vertices = more;
+			port_draw_room = room;
+			return 1;
+		}
+	}
+	port_graphics_note("graphics: more vertices in one primitive than the device has room for: those past it are not drawn");
+	return 0;
+}
+
 static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 {
 	port_draw_count = 0;
@@ -66,7 +99,23 @@ static void port_draw_end(void)
 
 /* D3DDevice_Begin(primitive) and D3DDevice_End(): ten and nine game files
    wrap vertex data calls in them (function_1ee60's lines, the menus'
-   quads); begin and end pair up. */
+   quads); begin and end pair up.
+
+   Lane 7's round 348: the game may write words of its own between the
+   two, which the graphics unit takes in their place: function_1ed70, the
+   outline of a rectangle, begins a strip of lines, writes its colour into
+   the push buffer (register 9 as four bytes) and gives the corners by
+   vertex data calls. So a vertex data call and the end read what the
+   buffer holds first; before, the corners took the colour the register
+   had from an earlier draw, and the outline's own came after its end. */
+static DWORD *port_push_read;                    /* where the reading goes on */
+static inline void port_push_catch_up(void)
+{
+	struct port_device_words const *device = port_device_words();
+	if (device && device->push != port_push_read)
+		port_push_run();
+}
+
 PORT_GFX_EXPORT(D3DDevice_Begin, "_D3DDevice_Begin@4");
 void WINAPI port_D3DDevice_Begin(D3DPRIMITIVETYPE primitive)
 {
@@ -77,6 +126,7 @@ void WINAPI port_D3DDevice_Begin(D3DPRIMITIVETYPE primitive)
 PORT_GFX_EXPORT(D3DDevice_End, "_D3DDevice_End@0");
 void WINAPI port_D3DDevice_End(void)
 {
+	port_push_catch_up();
 	port_draw_end();
 }
 
@@ -91,18 +141,8 @@ static void port_vertex_end(void)
 		port_graphics_note("graphics: a vertex was given with no vertex program loaded: not drawn");
 		return;
 	}
-	if (port_draw_count == port_draw_room)
-	{
-		unsigned room = port_draw_room ? port_draw_room * 2 : 256;
-		struct port_vertex_out *more;
-		if (room > PORT_DRAW_MOST)
-			return;
-		more = realloc(port_draw_vertices, (size_t)room * sizeof(*more));
-		if (!more)
-			return;
-		port_draw_vertices = more;
-		port_draw_room = room;
-	}
+	if (!port_draw_room_for(port_draw_count + 1))
+		return;
 	/* round 349: the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
 	if (port_program_run((float const (*)[4])port_graphics.vertex_registers, &port_draw_vertices[port_draw_count]))
@@ -116,6 +156,7 @@ static void port_vertex_end(void)
 static void port_vertex_data(int index, float a, float b, float c, float d)
 {
 	int slot = index < 0 ? 0 : index;
+	port_push_catch_up();
 	if (slot < PORT_VERTEX_REGISTERS)
 	{
 		port_graphics.vertex_registers[slot][0] = a;
@@ -207,7 +248,6 @@ struct port_attribute_entry
 	int16_t unused;
 };
 
-static DWORD *port_push_read;                    /* where the reading goes on */
 static struct port_attribute_entry const *port_inline_table;
 static DWORD port_inline_words[64];              /* the vertex being read from an inline array */
 static unsigned port_inline_count;
@@ -411,6 +451,9 @@ struct port_stream_read
 };
 static struct port_stream_read port_stream_reads[16];
 static unsigned port_stream_read_count;
+/* lane 7's round 348: the last vertex whose every attribute lies in the
+   console's memory */
+static DWORD port_stream_last;
 static int port_stream_plan_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
 static unsigned long port_stream_planned_draws, port_stream_plan_checked, port_stream_plan_different;
 
@@ -421,10 +464,20 @@ void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsig
 	*different = port_stream_plan_different;
 }
 
+static void port_stream_note_past_end(void)
+{
+	port_graphics_note("graphics: a draw from vertex streams names a vertex past the end of the console's memory: "
+		"not drawn");
+}
+
 static int port_stream_plan(void)
 {
+	/* an attribute's bytes by its type, for each of its parts (0: a word
+	   for them all) */
+	static unsigned char const part_bytes[7] = { 0, 2, 4, 0, 1, 2, 0 };
 	unsigned r;
 	port_stream_read_count = 0;
+	port_stream_last = 0xffffffffu;
 	for (r = 0; r < 16; r++)
 	{
 		DWORD format = (DWORD)port_inline_table[r].format, type = format & 15, count = (format >> 4) & 15;
@@ -446,8 +499,23 @@ static int port_stream_plan(void)
 		read->reg = (unsigned char)r;
 		read->type = (unsigned char)type;
 		read->count = (unsigned char)(count > 4 ? 4 : count);
+		{
+			unsigned long long const from = (unsigned long long)port_video_physical(base) +
+				port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset;
+			DWORD const bytes = part_bytes[type] ? part_bytes[type] * read->count : 4;
+			unsigned long long last;
+			if (from + bytes > PORT_VIDEO_PHYSICAL_END)
+			{
+				port_stream_note_past_end();
+				return 0;
+			}
+			last = read->stride ? (PORT_VIDEO_PHYSICAL_END - bytes - from) / read->stride : 0xffffffffu;
+			if (last < port_stream_last)
+				port_stream_last = (DWORD)last;
+		}
 	}
-	port_stream_planned_draws++;
+	if (port_stream_plan_mode)
+		port_stream_planned_draws++;
 	return 1;
 }
 
@@ -1081,6 +1149,24 @@ static int port_stream_later_room_for(UINT count)
 	return 1;
 }
 
+/* lane 7's round 348: whether every vertex a draw names lies in the
+   console's memory (port_stream_plan's last vertex). A vertex past it is
+   memory the host does not have, and reading it would end the game. The
+   indices are looked through only where the largest a word can hold would
+   pass the end, which takes vertices near the end of the memory */
+static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
+{
+	UINT i, most = 0;
+	if (!indices)
+		return (unsigned long long)start + count - 1 <= port_stream_last;
+	if ((unsigned long long)port_graphics.index_base + 0xffffu <= port_stream_last)
+		return 1;
+	for (i = 0; i < count; i++)
+		if (indices[i] > most)
+			most = indices[i];
+	return (unsigned long long)port_graphics.index_base + most <= port_stream_last;
+}
+
 static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start, WORD const *indices)
 {
 	UINT i, k;
@@ -1103,19 +1189,10 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		port_graphics_note("graphics: a draw from vertex streams with no program or attribute table: not drawn");
 		return;
 	}
-	if (port_draw_room < count)
+	if (!port_draw_room_for(count))
 	{
-		struct port_vertex_out *more;
-		if (count > PORT_DRAW_MOST)
-		{
-			port_stream_undrawn++;
-			return;
-		}
-		more = realloc(port_draw_vertices, (size_t)count * sizeof(*more));
-		if (!more)
-			return;
-		port_draw_vertices = more;
-		port_draw_room = count;
+		port_stream_undrawn++;
+		return;
 	}
 	/* round 349: the vertex stage's time */
 	port_time_enter(PORT_TIME_VERTEX);
@@ -1131,10 +1208,17 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 		char const *plan = getenv("HALO2_PORT_STREAM_PLAN");
 		port_stream_plan_mode = plan && !strcmp(plan, "0") ? 0 : plan && !strcmp(plan, "check") ? 2 : 1;
 	}
-	if (port_stream_plan_mode && !port_stream_plan())
+	if (!port_stream_plan())
 	{
 		port_time_leave();
 		port_stream_undrawn++;
+		return;
+	}
+	if (!port_stream_all_within(count, start, indices))
+	{
+		port_time_leave();
+		port_stream_undrawn++;
+		port_stream_note_past_end();
 		return;
 	}
 	reuse = indices && port_stream_reuse && count > 1 && !port_program_writes_constants();

@@ -105,6 +105,11 @@ void port_vblank_start(void)
 	port_vblank_stopping = 0;
 	if (pthread_create(&port_vblank_thread, NULL, port_vblank_main, NULL) == 0)
 		port_vblank_running = 1;
+	else
+		/* (lane 7's round 348: main_time_wait_for_vblank then waits for
+		   a count that never moves, with nothing else to tell why) */
+		port_graphics_note("graphics: the host gave no thread for the vertical blank: the game's frames wait for it "
+			"and will not come");
 }
 
 void port_vblank_stop(void)
@@ -361,12 +366,22 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
    surfaces. Then the game may create a device again (function_12560
    after function_12420). So: the device, its push buffer and frame
    buffers go, D3D__pDevice becomes null; the vertical blank callback and
-   the push buffer size stay for the next device. */
+   the push buffer size stay for the next device. Lane 7's round 348: the
+   stages let go of their textures and palettes too, as a new device has
+   none set, and one the game had released goes with this. */
 PORT_GFX_EXPORT(D3DDevice_Release, "_D3DDevice_Release@0");
+PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
+PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
 void WINAPI port_D3DDevice_Release(void)
 {
+	DWORD stage;
 	if (!port_graphics.exists)
 		return;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_D3DDevice_SetTexture(stage, NULL);
+		port_D3DDevice_SetPalette(stage, NULL);
+	}
 	port_vblank_stop();
 	port_target_forget_all();
 	port_frame_buffers_free();
