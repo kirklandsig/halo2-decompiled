@@ -312,7 +312,8 @@ KEPT_TIMES_FOLDER = {"files_test": "y/times", "host_layer_test": "times"}
 
 def make_kept_times(root, stem):
     """the files of KEPT_TIMES in a test's fresh root, for the two tests that
-    read them (KEPT_TIMES_FOLDER)"""
+    read them (KEPT_TIMES_FOLDER), and for the file test a folder with a link
+    whose file is gone"""
     if stem not in KEPT_TIMES_FOLDER:
         return
     folder = root / KEPT_TIMES_FOLDER[stem]
@@ -321,6 +322,12 @@ def make_kept_times(root, stem):
         (folder / name).write_bytes(b"kept\n")
         os.utime(folder / name, ns=(when, when))
     (folder / "link.bin").symlink_to("one.bin")
+    if stem == "files_test":
+        # a folder with a file and a link whose file is gone, for the search
+        links = root / "y" / "links"
+        links.mkdir()
+        (links / "here.bin").write_bytes(b"here\n")
+        (links / "gone.bin").symlink_to("no such file")
 
 
 def run_host_test(name, src, log):
