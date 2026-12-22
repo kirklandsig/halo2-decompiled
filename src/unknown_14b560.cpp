@@ -3264,6 +3264,13 @@ static __forceinline long player_round_ticks(real value)
 // (`2740 B, fr=0x6c`); shift-and-cast bool button tests in the `state == 2` block 660 (`2742 B, fr=0x6c`); a value
 // copy `vector2f throttle` on this 649 base 660 (`2751 B, fr=0x6c`). Still BLOCKED-BY contributor 0xccd20 expanding
 // here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
+// M3 lane 13 r258 (fast screens; control 649 at 2740 B, first +0x2). Re-measured: the two action-2 guards as
+// separate ifs 649 (same code), the candidate formed at each call 656, both together 623 (2741 B); NOT kept, since
+// it writes a named local used four times out at each use. New forms, all 649 with the same code: the throttle
+// magnitude compared the other way round; the lunge cooldown stored as a signed char; the idle block's two arms
+// swapped under the negated test; the dual-weapon arms swapped under the negated test; the airborne test as a
+// negated `&&` with its two increments swapped. Body unchanged at 649; still BLOCKED-BY 0xccd20 expanding here and
+// 0xe68c0's file flags.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

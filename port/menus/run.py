@@ -45,6 +45,9 @@ keeps port/play's cache the kept preferences file is deleted, so the lobby
 starts from the game's defaults (since round 255 by port/play's own
 --forget-preferences; --preferences frozen hands it --freeze-preferences
 instead, which keeps the map copies, and --preferences kept does nothing).
+On a loaded machine a game's start and end take a minute or more of the run's
+clock; --slack SECONDS (round 257) plays copies of the game-start scripts that
+wait that much longer for both, in every copy of a group alike.
 Since round 253 a game-start script's level mark is the runtime's own
 (lane 12's round 292 counts a level whose start falls between two of its
 looks), and the table gives the runtime's level lines; the runner's own
@@ -921,6 +924,142 @@ def dpad_hold_copy(path, hold, out_dir):
     return os.path.abspath(copy)
 
 
+# --slack (round 257): the finish countdown (209 game ticks) and the joining
+# screen over a system link level's first frames come at the machine's own
+# speed: 17 to 20 s and 2 to 3 s of the run's clock at 6 to 12 frames a
+# second, up to 108 s and 65 s at 1 to 2 and less. A game-start script's
+# first press in a game and its B on the post-game statistics are written for
+# the first, so a slow machine plays copies that wait longer before both
+# (slack_copies). LEVEL_START_AFTER: a level begins about this long after the
+# A on a lobby's start entry.
+LEVEL_START_AFTER = 12.0
+
+
+def slack_groups(paths):
+    """The game-start scripts among PATHS that play together: scripts whose
+    --online-loopback names the same bases, the n-th script of each base in
+    one group (two pairs on one pair of tags run one after the other); a
+    script with no base is a group of its own."""
+    groups, order, seen = {}, [], {}
+    for path in paths:
+        own, _ = script_settings(path)
+        if GAME_START not in own:
+            continue
+        bases = own.get("--online-loopback", [""])[-1].split(",")
+        if bases == [""]:
+            key = (path,)
+        else:
+            nth = seen[bases[0]] = seen.get(bases[0], 0) + 1
+            key = (nth,) + tuple(sorted(bases))
+        if key not in groups:
+            order.append(key)
+        groups.setdefault(key, []).append(path)
+    return [groups[key] for key in order]
+
+
+def slack_moments(scripts):
+    """Where a group waits for a game's start or end: SCRIPTS is a list of {"steps",
+    "offsets"} (read_steps, level_offsets), one a copy. Each step's second is
+    put on one clock, from the first game's level start: a step before a
+    script's level mark has the run's second, a step after it counts from
+    that copy's own level, which is a later one when the copy joined after
+    the group's first A on a start entry. Returns the moments (each game's
+    start, a late copy's own level, and the first B on the post-game
+    statistics of each game, any copy's) and, for each script, its level's
+    second and {line: second}."""
+    def is_start(s):
+        return (s["action"] in ("press", "tap") and s["words"][0] == "a-button" and expected_screen(s["note"]) == 0xe
+                and "on the start entry" in s["note"])
+
+    before = [s["time"] for x in scripts for s in x["steps"]
+              if is_start(s) and s["line"] not in x["offsets"] and s["time"] is not None]
+    if not before:
+        return [], [(0.0, {}) for _ in scripts]
+    zero = min(before) + LEVEL_START_AFTER
+    starts = sorted([0.0] + [x["offsets"][s["line"]] + LEVEL_START_AFTER for x in scripts for s in x["steps"]
+                             if is_start(s) and s["line"] in x["offsets"]])
+    clocks, ends = [], []
+    for late in (False, True):              # the copies in from the first game on, then the later ones
+        for i, x in enumerate(scripts):
+            joins = [s["time"] - zero for s in x["steps"] if s["line"] not in x["offsets"] and s["time"] is not None
+                     and s["action"] in ("press", "tap") and expected_screen(s["note"]) == 0xd and "joins" in s["note"]]
+            joined = max(joins) if joins else None
+            if (joined is not None and joined > -LEVEL_START_AFTER) != late:
+                continue
+            level = 0.0
+            if late:
+                over = [e for e in ends if e <= joined]
+                later = [s for s in starts if s > joined]
+                level = later[0] if over and later else joined + LEVEL_START_AFTER
+            clock = dict((s["line"], level + x["offsets"][s["line"]] if s["line"] in x["offsets"]
+                          else s["time"] - zero) for s in x["steps"]
+                         if s["line"] in x["offsets"] or s["time"] is not None)
+            clocks.append((i, level, clock))
+            ends += [clock[s["line"]] for s in x["steps"] if s["line"] in clock
+                     and s["action"] in ("press", "tap") and s["words"][0] == "b-button" and expected_screen(s["note"]) == 0x10]
+    moments = starts + sorted(set(level for _, level, _ in clocks) - set(starts))
+    for i, start in enumerate(starts):
+        until = starts[i + 1] if i + 1 < len(starts) else float("inf")
+        inside = [e for e in ends if start <= e < until]
+        if inside:
+            moments.append(min(inside))
+    return sorted(moments), [(level, clock) for _, level, clock in sorted(clocks, key=lambda c: c[0])]
+
+
+def replace_text(path, text):
+    """Write TEXT to PATH in one move, and not at all when it is there
+    already: a run in progress may be reading the file of that name."""
+    if os.path.exists(path):
+        with open(path) as f:
+            if f.read() == text:
+                return
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix="menus-")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+STEP_TIME_RE = re.compile(r"^(\s*)(\+?)([0-9.]+)(\s+)")
+
+
+def slack_copies(play, paths, slack, out_dir):
+    """Copies of the game-start scripts among PATHS in OUT_DIR, line for
+    line, that wait SLACK seconds more after each game's start and for its
+    end: in every script of a group each step at or after such a moment
+    (slack_moments) comes SLACK later, so the copies keep their order, and
+    the time limit grows by SLACK for each moment and once for a level that
+    begins late. Returns {path: copy}."""
+    os.makedirs(out_dir, exist_ok=True)
+    made = {}
+    for group in slack_groups(paths):
+        scripts = [{"steps": read_steps(play, p)[0], "offsets": level_offsets(p)[0]} for p in group]
+        moments, clocks = slack_moments(scripts)
+        for path, x, (level, clock) in zip(group, scripts, clocks):
+            more = {}
+            for moment in moments:
+                first = [n for n in sorted(x["offsets"]) if clock.get(n, -1.0) >= moment and level <= moment]
+                if first:
+                    more[first[0]] = more.get(first[0], 0.0) + slack
+                for s in x["steps"]:        # the run's own seconds, before this copy's level
+                    if s["line"] not in x["offsets"] and clock.get(s["line"], -1.0) >= moment:
+                        more[s["line"]] = more.get(s["line"], 0.0) + slack
+            copy = os.path.join(out_dir, os.path.basename(path))
+            with open(path) as f:
+                lines = f.readlines()
+            for i, line in enumerate(lines):
+                if line.startswith("# menus:"):
+                    lines[i] = re.sub(r"(--seconds[ =])([0-9.]+)", lambda m: "%s%g" % (
+                        m.group(1), float(m.group(2)) + slack * (len(moments) + 1)), line)
+                elif i + 1 in more:
+                    m = STEP_TIME_RE.match(line)
+                    word = "%s%g" % (m.group(2), float(m.group(3)) + more[i + 1])
+                    room = len(m.group(2) + m.group(3) + m.group(4))
+                    lines[i] = m.group(1) + word.ljust(room - 1) + " " + line[m.end():]
+            replace_text(copy, "".join(lines))
+            made[path] = os.path.abspath(copy)
+    return made
+
+
 def frames_presented(path):
     """port/play's progress.tsv (link.py reads it every 0.1 s): [(second,
     frames presented)]."""
@@ -1030,7 +1169,7 @@ def script_paths(names):
 # constructor takes `long screen_id` first and passes it on first to a
 # screen base is one too (the profile settings screens' c_screen_45d2b8)
 SCREEN_BASES = ("c_class_1473c9", "c_screen_with_menu", "c_dialog_screen")
-SCREEN_CTOR_RE = re.compile(r"(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
+SCREEN_CTOR_RE = re.compile(r"\b(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
 # a load procedure that passes a number to the constructor after the
 # parameters: the id only when that constructor's fourth parameter is the
 # screen id (the maps and game types screens'; the playlist and emblem
@@ -1044,7 +1183,7 @@ SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s
 # a load procedure that sets the id after the constructor (the variant
 # category options screen's: new c_screen_45d140(...), then
 # screen->screen_id = 0xde), in the same procedure
-SCREEN_SET_RE = re.compile(r"(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
+SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
                            r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
 # a constructor that passes the base an inline function of its mode (the
 # emblem screens': emblem_screen_id(mode)); that function's cases give the
@@ -1096,12 +1235,17 @@ def screen_names(src=SRC):
                          for m in re.finditer(SCREEN_ID_FUNC_RE % re.escape(call.group(1)), t, re.S)][:1]:
                 for sid in SCREEN_ID_SET_RE.findall(body):
                     add(sid, cls)
+    # the plain words first: most files have none, and the patterns are slow
+    # over the whole source
     for text in texts:
-        for m in SCREEN_NEW_RE.finditer(text):
-            if m.group(1) in id_fourth:
+        if "parameters->a" in text:
+            for m in SCREEN_NEW_RE.finditer(text):
+                if m.group(1) in id_fourth:
+                    add(m.group(2), m.group(1))
+            for m in SCREEN_NEW_FIRST_RE.finditer(text):
                 add(m.group(2), m.group(1))
-        for rx in (SCREEN_NEW_FIRST_RE, SCREEN_SET_RE):
-            for m in rx.finditer(text):
+        if "screen->screen_id" in text:
+            for m in SCREEN_SET_RE.finditer(text):
                 add(m.group(2), m.group(1))
     return dict((k, "/".join(sorted(v))) for k, v in names.items())
 
@@ -1478,6 +1622,8 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines.append("steps in the game: %s" % level_mark_words(
             extra.get("runtime levels") or [], extra.get("mark"), extra.get("after mark", 0),
             settings["level mark"]))
+        if settings.get("slack"):
+            lines.append("slack: %g s more after each game's start and for its end than the script gives (--slack)" % settings["slack"])
     if extra.get("saves"):
         lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
             "%.1f: %d" % (at, n) for at, n in extra["saves"]))
@@ -1695,15 +1841,36 @@ def summary_text(results):
 def symbol_address(image, name=MANAGER):
     """A global's address in the run image (nm; link.py writes a Microsoft
     name's '@' as '~~'), or None."""
+    wanted = re.compile(r"^\??%s(?:$|[^\w])" % re.escape(name))
+    for address, symbol in image_data_symbols(image):
+        if wanted.match(symbol):
+            return address
+    return None
+
+
+def image_data_symbols(image):
+    """The run image's data symbols, [(address, name)], from one nm for
+    every name a run looks up (a run needs eleven, and a busy machine takes
+    half a second an nm: the readings began seconds late); read again when
+    the image is another file or was linked again."""
     try:
+        now = os.stat(image)
+        path, key = os.path.abspath(image), (now.st_mtime_ns, now.st_size, now.st_ino)
+        kept = IMAGE_SYMBOLS.get(path)
+        if kept is not None and kept[0] == key:
+            return kept[1]
         out = subprocess.run(["nm", image], capture_output=True, text=True, errors="replace").stdout
     except OSError:
-        return None
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) == 3 and parts[1] in "BbDd" and re.match(r"^\??%s(?:$|[^\w])" % re.escape(name), parts[2]):
-            return int(parts[0], 16)
-    return None
+        return []
+    found = [(int(parts[0], 16), parts[2]) for parts in map(str.split, out.splitlines())
+             if len(parts) == 3 and parts[1] in "BbDd"]
+    if found:
+        # one entry an image, set whole: --parallel's threads read several
+        IMAGE_SYMBOLS[path] = (key, found)
+    return found
+
+
+IMAGE_SYMBOLS = {}    # the image's path -> (its change time, size and file, its data symbols)
 
 
 def descendants(pid):
@@ -2680,6 +2847,9 @@ def main(argv=None):
                     "takes half its hold to its hold (needs --dpad-hold); link.py's sampler reads the screens")
     ap.add_argument("--dpad-hold", help="play a copy of each script (under build/menus/scripts/) with every d-pad "
                     "press held SECONDS, or 'auto': scaled from the newest menu runs' frame time (README)")
+    ap.add_argument("--slack", type=float, help="play copies of the game-start scripts (under build/menus/scripts/) "
+                    "that wait SECONDS more after each game's start and for its end, in every script of a group "
+                    "alike: for a machine so loaded that either takes a minute or more (README)")
     ap.add_argument("--spread", help="with --parallel: share the scripts that give no link tag of their own "
                     "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
     ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
@@ -2745,6 +2915,12 @@ def main(argv=None):
             copy = dpad_hold_copy(path, hold, os.path.join(args.menus_out, "scripts"))
             held.append((copy, check_script(play, copy)[0]))
         checked = held
+    if args.slack is not None:
+        if not 0 < args.slack <= 600:
+            print("menus/run.py: --slack takes more than 0 and up to 600 seconds")
+            return 1
+        slacked = slack_copies(play, [p for p, _ in checked], args.slack, os.path.join(args.menus_out, "scripts"))
+        checked = [(slacked[p], check_script(play, slacked[p])[0]) if p in slacked else (p, s) for p, s in checked]
     if not gated and hold is None:
         long_holds =[(p, b, h) for p, s in checked for b, h in dpad_holds(s).items() if h > 2]
         if long_holds:
@@ -2761,7 +2937,8 @@ def main(argv=None):
               "(port/runtime/gamepad_script.c, lane 12's round 283); run them from a tree that has it "
               "(port/menus/README.md, 'A second player')" % ", ".join(padded))
         return 1
-    names = screen_names(args.src)
+    # (a dry run names no screen, and the source takes a while to read)
+    names = {} if args.dry_run else screen_names(args.src)
     results = []
     lock = threading.Lock()
     if threading.current_thread() is threading.main_thread():
@@ -2811,6 +2988,8 @@ def main(argv=None):
             return None
         if level_mark:
             settings["level mark"] = level_mark
+            if args.slack is not None:
+                settings["slack"] = args.slack
         if tap_lines:
             settings["taps"] = len(tap_lines)
         if args.dry_run:
@@ -2833,7 +3012,7 @@ def main(argv=None):
             # what only the run knew (whether port/play had the executable,
             # what became of the kept preferences) comes from its table
             ran = taps_from_table(os.path.join(args.menus_out, name + ".json"), "settings") or {}
-            for key in ("game start", "preferences", "level mark"):
+            for key in ("game start", "preferences", "level mark", "slack"):
                 if key in ran:
                     settings[key] = ran[key]
         else:

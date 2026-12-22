@@ -4498,6 +4498,14 @@ int main()
 		port_queued_copy_counts(counts);
 		printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
 	}
+	/* round 370: the locks and busy tests that waited for their memory's
+	   queued draws alone, with the check compared and different, for
+	   test.py */
+	{
+		unsigned long counts[3] = {0, 0, 0};
+		port_resource_wait_counts(counts);
+		printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
+	}
 	/* round 368: the triangles' corners and records written in one pass,
 	   one number at a time, with the check compared and different, for
 	   test.py */

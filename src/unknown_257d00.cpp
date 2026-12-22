@@ -4103,6 +4103,18 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // (`2368 B, act=edi`), `case 2` `break` on `!unknown76` + named fields `663` (`2348 B, +0x3, act=edi`), and all three
 // actor dword-indexed copies (`unknown424`, `unknown458`, `unknown468`) overshoot actor to `EBP` at `571` (`2384 B,
 // +0xa`, dropping retail's `lea ecx, [ebx+0x458]` aggregate copy). Body unchanged at 399.
+// M3 lane GA r195 (12 untried compiled fast trials with all 6 matched peers 0x110ab0, 0x258a00, 0x258cf0, 0x25a130,
+// 0x259ec0 and 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on
+// clean HEAD (10 trials), swapped `dot_product2d` args in `case 2`, typed slot views for `g_5023fc` in `cases 6/18`,
+// 2-use `anim` local in tail, `case 1` `if` clear, and the clean bundle (`particle_direction_squared_2b` + `0x465 ?
+// 1 : 0` + `0x456` first + `anim` + `case 20` `target` + `case 18` selector-first, `2420 B`) all tie 399 (`act=ebx`);
+// 2-use `case 20` `target` local (alone or with `particle_direction_squared_2b`), and sharing one `point3f` across
+// all four `function_b9dd0` sites (alone or with shared `vector3f` + `particle_direction_squared_2b`) score 401
+// (`2416 B, act=ebx`); `case 5` `if (!function_e70e0(arg_1))` / `else` alone flips `actor` to `EDI` at 608 (`2416 B,
+// +0x9`). Clean retail-shaped base with `particle_direction_squared_2b`, shared `point3f` and `anim` local stays
+// `act=edi` at 640 (`2372 B`); match-pursuit probe adding file-local `cases 6/18` fill helpers, `horiz`/`vert`+
+// `f_set`, `case 20` `goto`, `particle_direction_squared_2b` and swapped `case 2` `dot_product2d` keeps `act=ebx` at
+// 323 (`2400 B, +0x51`, NOT kept: one-caller helpers and match-only forms). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

@@ -805,6 +805,36 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // Default point copied with memcpy 164, with the paired reset products 448.
 // Separate centre weight with paired resets 516, with the member reset 766.
 // Reading bit 4 through s_biped_movement::flags keeps 164 and the same instructions.
+// F662. Both resets load previous.i separately. Retail multiplies XMM3 and XMM1 by the
+// member at +0x28. Indexing the two directions 164, looping over them by index 219
+// or by pointer 531. The k and j subtotal through shape_dot at both resets or also
+// in the cone 164/164. With function_293d31 at the resets, incoming axis 389
+// fixes the first previous product, stored axis 463 fixes the second.
+// Path addition through function_294240 164. Both projected inputs added through
+// vector3f_add_scaled 385, also using the stored-axis dot 463.
+// Collect positions with function_28f998 491, take the mean with function_28f9e1
+// 408, both 416, including copy_point_28f8d0 416. Scale a separate point
+// 489. Wander sum through function_28f521 164, also scale with function_28f500 177.
+// Point sum with direct reciprocal 415, with separate centre weight 488.
+// Using vector3f_add_scaled for the two projected inputs with point sum, mean or
+// both 491/408/416. Sum and mean with separate centre weight 413.
+// Reuse direction and strength for the two corrections 737, direction alone
+// 515, strength alone 470. Update the total at each positive reset
+// by pointer 381 or as the return value 436. Neighbour repulsion through
+// function_294240 211, both neighbour sums through vector3f_add_scaled 212.
+// On the point sum with direct reciprocal, separate centre weight 412,
+// neighbour repulsion 424, scaled neighbour sums 415, projected sums
+// 415 or shared outputs 770. At 412 both reload groups, first reset
+// and centre agree, but forward.i and the second previous.i cost five extra bytes.
+// Separate neighbour scales and sums 680, repulsion alone scaled in place
+// with function_28f500 then added by function_28f521 633. On 412, both sums
+// through function_294240 389 or separate scales and sums 696.
+// The former recovers forward.i but reloads k, j, i. With function_293d31 on
+// 412, stored or incoming axis 485/416.
+// On 389 with function_293d31, stored or incoming axis 463/394.
+// The stored axis leaves the extra load in the first reset instead of the second.
+// With function_294240 for both projected contributions as well 389,
+// or throughout 389.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
