@@ -4,6 +4,7 @@
 // lets it go or when it is destroyed; through one of them it slows bodies
 // down on contacts the game asks it to.
 #include "reference_counted_2d88a0.h"
+#include "overlap_callback_2784c0.h"
 #include "unknown_1cec30.h"
 #include <math.h>
 #include <xmmintrin.h>
@@ -55,28 +56,26 @@ public:
 	virtual void slot_2(void *) {}
 };
 
-class interface_c_2da9f0
-{
-public:
-	virtual ~interface_c_2da9f0() {}
-	virtual void released(void *world) = 0;
-};
+typedef c_interface_2777f0 interface_c_2da9f0;
+
+struct s_2da9d0;
+void __cdecl function_2da9d0(s_2da9d0 *object);
 
 class class_2da9f0 : public referenced_2d88a0, public interface_b_2da9f0, public interface_c_2da9f0
 {
 public:
-	REFERENCED_NEW_2D88A0(0xb)
+	REFERENCED_NEW_WITH_RELEASE(0xb, s_2da9d0, function_2da9d0)
 
 	void *world;
 
 	class_2da9f0(void *world_);
 	~class_2da9f0();
-	void released(void *world_);
+	void slot4(void *world_);
 	void contact_2daae0(void *contact);
 };
 
 // @retail 0x2da9f0
-void class_2da9f0::released(void *world_)
+void class_2da9f0::slot4(void *world_)
 {
 	((c_library_30c470 *)world)->detach(static_cast<interface_c_2da9f0 *>(this));
 	((class_30c420 *)world)->function_30c420((listener_30c420 *)static_cast<interface_b_2da9f0 *>(this));

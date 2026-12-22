@@ -107,8 +107,12 @@ the C library's `_putenv` on Windows; `files_test.cpp` and
 `gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
 Windows's flag and error numbers, and expect a text-mode `fopen` to read
 CR LF as LF; `memory_test.cpp` probes an address with `VirtualAllocEx`
-instead of `mmap`. A test tells the hosts apart by `__ELF__`: the game's
-own msvc-elf target defines `_WIN32` on Linux too.
+instead of `mmap`. Three files whose times test.py sets before the run
+(two in one second, one 100 ns after a second's start) are read by
+`files_test.cpp` through the game's calls and by the host layer's test
+through `stat` and `fstat`, on both hosts (round 298). A test tells the
+hosts apart by `__ELF__`: the game's own msvc-elf target defines `_WIN32`
+on Linux too.
 
 When `port/compat/msvc.h` is the compiler layer's own (it has a clang part),
 the tests include it as game files do. The seed copy maps the calling
@@ -174,6 +178,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
 | `host_memory.h` | `port_host_code_memory(length, name)` | (round 297, lane 4's round 368 request) memory for instructions the port's host code writes while the program runs (the graphics folder's own code for a draw's colour steps and a vertex program's steps, which asked Linux for it and so ran on the Linux image alone): `length` bytes rounded up to whole pages, zero-filled, readable, writable and runnable at once, on both hosts; `name` is the block's label in the Linux process's map; NULL with `errno` when there is none (below, "Memory for instructions written at run time") |
 | `host_memory.h` | `port_host_code_memory_free(address)` | takes such a block away whole, by the address the call gave; -1 with `errno` `EINVAL` for any other address |
+| `host_memory.h` | `port_host_code_memory_name(address, offset)` | (round 298) the name of the block an address is in, with the address's byte in the block in `*offset` (NULL: not wanted), or NULL for an address in no block; it takes no lock and allocates nothing, so a crash's report may ask it ("A crash inside written code", below) |
 
 
 For the compiler layer, `fopen` becomes:
@@ -246,7 +251,7 @@ allocated right below it, a protection change across 0x83140000, the
 free and the allocation again (zero-filled to its last byte), the unmap
 refused on Windows while the game's memory is in the block, both views
 gone after the unmap, the range held again, one view alone, and the
-arguments refused (17 checks under Wine, of the test's 56, and 14 on Linux, of 54).
+arguments refused (17 checks under Wine, of the test's 61, and 14 on Linux, of 59).
 
 ## Memory for instructions written at run time
 
@@ -278,7 +283,8 @@ ran on the Linux image only and the Windows image kept the slower loops.
   that the kernel places side by side show as one line of the map.
 - **Windows:** an allocation of the process's own pages
   (`VirtualAllocEx`, reserved and committed, `PAGE_EXECUTE_READWRITE`),
-  which starts on a 64 KB boundary; the name is not used.
+  which starts on a 64 KB boundary; the system keeps no name for it, the
+  runtime does (below).
 - **The list.** The runtime keeps each block's start and length (32
   places) for the free, which takes a whole block by the address the
   call gave and refuses any other address (`EINVAL`): an address inside
@@ -289,6 +295,16 @@ ran on the Linux image only and the Windows image kept the slower loops.
   room, and on a Linux host whose rules forbid memory that is writable
   and runnable at once, the host's own error. The callers go on with
   their loops, as they did where their own `mmap` failed.
+- **A crash inside written code** (round 298). Such an instruction is in
+  no image's file, so its address alone says nothing in a crash's report.
+  The runtime keeps each block's name (its first 79 characters) and
+  `port_host_code_memory_name` gives it back for any address in the
+  block. The Windows start-up asks it when it reports a crash and writes
+  a second line right after the crash line:
+  `port windows: the crash is in written code: ADDRESS is byte OFFSET of
+  the block "port vertex code"`. An address in an image, or in no block,
+  adds no line, and a Windows program without the runtime has none (the
+  call is a weak name there). On Linux the process's map names the block.
 - **What is the caller's own.** Both hosts are x86, so nothing has to be
   said between writing instructions and running them; no thread may be
   running the bytes being written. Written code is entered from the
@@ -298,7 +314,7 @@ ran on the Linux image only and the Windows image kept the slower loops.
   values on the stack must align it itself.
 
 `memory_test.cpp` writes its own small functions into a block and runs
-them (14 checks on Linux, 13 under Wine with each C library DLL): a
+them (19 checks on Linux, 18 under Wine with each C library DLL): a
 function that returns a number; a loop of SSE instructions over rows of
 four floats, written into the block's last 32 bytes; on Linux the block
 under its name in the process's map, where the kernel keeps names; one
@@ -306,8 +322,14 @@ thread writing and running 40,800 new functions in 20 rounds through the
 block, the first page among them, while another thread calls the first
 function all the while (some millions of calls in a run, none with a
 wrong result); a second block of 1 byte, a page of its
-own; the refusals; 32 blocks at a time and no more; and the free, after
-which the host can map the block's first page again. Three wrong forms of
+own; the refusals; 32 blocks at a time and no more; the block's name for
+its first and its last byte with their offsets, none for the program's
+own code, its stack or NULL, "" for a block without a name, a long name's
+first 79 characters, none after the free (round 298's five); and the
+free, after which the host can map the block's first page again. As a Windows program
+it also runs a second time to crash inside a function written at byte
+0x1230 of a block: the crash line, the line of the block's name and that
+byte, and status 3. Three wrong forms of
 `memory.c`, each tried once on Linux: without the right to run, the test
 ends by signal 11 at the first written function; a free that leaves the
 block on the list fails two checks; no name set fails the map's check.
@@ -320,6 +342,20 @@ and built as a Windows program over the host layer's headers it runs the
 programs' own code under Wine: 51,919 blocks by the code, 8,000 programs
 written, 6,000 found again, none refused, no vertex different from the
 loops' (without the change: 0 blocks by the code on Windows).
+
+**The whole game with it, as a Windows program (round 298, a scratch
+image again).** Lane 4's round 369 takes its code's memory from this call
+on Linux and still leaves the Windows image out by its own condition.
+With that condition dropped, its host test finds no vertex different
+between the code and the loops on either host at -O1, -O2 and -O3 (51,919
+blocks each time). The whole game's Windows image, headless under Wine
+with the drawing backend on the host's software driver, ran the code with
+its check on (`HALO2_PORT_VERTEX_CODE=check`: every block by the code and
+by the loops, compared) for 1,500 s, from the title screen through the
+first campaign level's scene into the second level's first room:
+3,058,867 blocks by frame 2,504, 97 programs written, 95,474 found again,
+none refused, none different, and no crash. Not measured: the time it
+saves there, and a real Windows machine.
 
 ## Aligned SSE moves at addresses that are not aligned (the fix-up)
 
@@ -646,7 +682,8 @@ build gets the port's own:
    `_findfirst64`, `_beginthread`) and Windows calls the game does not use
    (`SleepEx`, slim locks and condition variables,
    `NtQueryPerformanceCounter`, `VirtualAllocEx`, `VirtualFreeEx`,
-   `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `TlsAlloc`). Port code
+   `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `GetFileAttributesExW`,
+   `GetFileTime`, `TlsAlloc`). Port code
    for Windows outside the runtime (graphics, sound, online backends) must
    follow the same rule, or call through `GetProcAddress`, as the host
    layer does for the thread id: the system's `GetCurrentThreadId` (a
@@ -791,7 +828,8 @@ layer's `snprintf` is made over
 `_vsnprintf`, which that DLL does not export), in
 `build/port/runtime/windows-ucrtbase`: 582 of 582 checks pass there too
 (2026-12-15). The runtime's Windows objects and the start-up
-import 54 host calls (49 before round 287's five for a stack overflow:
+import 58 host calls (56 before round 298's two for a file's write time;
+54 at round 287's end, 49 before its five for a stack overflow:
 the stack guarantee, the memory query and protection change, the thread
 start and the process end, "A stack overflow"; 42 on 2026-12-15, the
 fix-up's three among them), none of them a game name.
@@ -813,7 +851,9 @@ probe link every Windows program with it. In order it:
 
 1. sets a crash filter: an exception nothing handles writes its code,
    address, the address an access violation read or wrote, and the
-   image's callers found on the stack, then ends the program with
+   image's callers found on the stack (and, on a line of its own, the
+   block of written code the address is in, if it is in one: "Memory for
+   instructions written at run time", above), then ends the program with
    status 3 (rather than a debugger or the system's error window). The
    stack is read only inside the faulting thread's own bounds (from its
    thread information block): the probe's old start-up read 16 KB above
@@ -1567,15 +1607,19 @@ POSIX file calls (`open`, `read`, `write`, `close` and the rest) are
 inline functions, not macros, so a structure may have members of those
 names. `rename` replaces a file already at the new name, as POSIX's does
 (`MoveFileExA`; the C library's refuses, and the graphics device renames
-its frame file over the last one). Memory seen at two addresses comes
+its frame file over the last one). `stat` and `fstat` give a file's last
+write time from the system itself, in its units of 100 ns (round 298; the
+C library's own status has whole seconds, which stand only where the
+system gives no time or the name is a link's, whose own time that call
+gives). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`; memory that
 written instructions run in comes through the same header
 (`port_host_code_memory`, round 297; the host layer has no `mmap`). Not
 given: a new process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 97 checks of 47
-of these calls (81 of 45 on Linux, where 16 are Windows's alone; round
-295's count, with `sysconf`'s and the thread clock's), and `test.py`
+folders needs). `windows/host_layer_test.c` has 99 checks of 49
+of these calls (83 of 47 on Linux, where 16 are Windows's alone; round
+298's count, with the two of a file's write time), and `test.py`
 adds one more, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
@@ -2427,8 +2471,17 @@ by position need the swap.
 - **File sharing modes** are not enforced: the game handles a sharing
   violation but never relies on one happening.
 - **File times** count 100-nanosecond units (start_prompt_screen.cpp shows
-  that) from 1601-01-01 UTC. SYSTEMTIME's two words the game never reads (+4,
-  +0xe) get the weekday and the milliseconds.
+  that) from 1601-01-01 UTC. A file's last write time is the host's own cut
+  to that unit, never rounded up, on Linux and on Windows alike (round 298:
+  the Windows build gave whole seconds until then, so one file had two
+  times to the game's two builds, and the game, which compares its font
+  table's time exactly with the one in its preferences, copied its fonts
+  again at each change of build; lane 7's round 340. One kept folder
+  played by the Windows, the Windows, the Linux and the Windows build in
+  turn: after the first run none copies a font, where with the whole
+  seconds the third and the fourth each wrote the eight fonts, their
+  table and the preferences again). SYSTEMTIME's two words the game never
+  reads (+4, +0xe) get the weekday and the milliseconds.
 - **Attributes:** a folder is FILE_ATTRIBUTE_DIRECTORY and anything else
   FILE_ATTRIBUTE_NORMAL; SetFileAttributesA changes nothing on the host.
 - **The cluster size** is 0x4000, the block unit unknown_216a50.cpp counts

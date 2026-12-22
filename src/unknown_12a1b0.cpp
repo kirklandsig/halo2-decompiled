@@ -4135,6 +4135,15 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // fr=0x3c, trk=ebp, td=eax, mk=90`); replacing the barred `__forceinline` phase wrapper on the 4-`if` repeated-creation
 // stack with `seed` ternary or stop-arm re-index scores 615 (`2538 B, fr=0x38, td=ebp, mk=99`) / 634 (`2551 B, fr=0x40,
 // trk=ebp, td=eax, mk=85`). Body unchanged at 495.
+// The flags byte still arrives before the EBP save and the definition keeps EBP. Separate the unsupported
+// miss and return the immediate release test 740, assign success on release 732, share failure with pending
+// playback 596, carry the entry stop result 741. With the alternate bit inside the guard, release test 732,
+// stop result 732. One release call with final state in the other arm 763, inside playback 763, with the
+// entry stop result 721. Search until a sustained sound 741 or a sustained phase 653. With the original
+// walk, select the impulse phase 647, sustained phase 664, both phases 620 or both reference offsets 650.
+// Read the current phase once, the pending phase once or both before the walk 495 each. Share the current
+// phase with stopping 619. Filter stopped tracks and explicit fades first 625, then share the alternate
+// decision 683 or its mask 683. Body unchanged.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

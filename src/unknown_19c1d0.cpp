@@ -1376,6 +1376,20 @@ struct s_flagged_keys
 // `[ebx+0x38]`); the plain-inline 2-field cursor start and advance methods inside the walk loop reach `0` (`MATCH
 // 393/393 B`, all 18 peers `MATCH`, without `__forceinline` or `volatile`; NOT kept: per-site cursor copy of the
 // shared walk, hand-inverted `do-while` and one-use key). Body unchanged at 65.
+// M3 lane GA r193 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), non-inline slot-allocating and
+// element-pointer or subscript methods on `s_flagged_keys` defined after the function and called in one statement, a
+// late non-inline 2-caller sort-and-refill helper shared with `0x19c6d0`, late non-inline `get_table_c` and
+// `get_entry_c` defined after the function, and a no-copy plain `for` walk comparing `iterator.data->high_water_index`
+// in the guard before loading a local pool pointer inside the `if` all tie `65` (`400 B`, same code); a 2-use
+// `long key` for the empty test and flagged store only scores `97` (`393 B, +0x35`); a plain-inline 2-field
+// pool-and-slot cursor with start and advance methods and a plain `for` loop (no `__forceinline`, no `volatile`, no
+// hand-inverted `do-while`) scores `14` (`393/393 B, +0x91`, NOT kept: per-site copy of the shared walk). On the
+// match-only key-before-count 51 base (+0x11d, 5 trials without `__forceinline` or `volatile`): both directions of the
+// no-copy guard/loop pool-pointer split tie `51` (`400 B`, still hoisting `[ebx+0x38]` into `edi`), whereas the
+// 2-field pool-and-slot cursor with plain `for`, plain `while`, or late non-inline start/advance methods with plain
+// `for` all reach `0` (`MATCH 393/393 B`, all 18 peers `MATCH`; NOT kept: per-site copy of the shared walk and one-use
+// key). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

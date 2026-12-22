@@ -3459,6 +3459,19 @@ real magnitude3d(vector3f const *v);
 // `vector3f_add` tallies & `vector3f_scale` exits 602 for either `middle` add order; + both-arm `separation` & named
 // reciprocal multiply exits 582 at `2885 B`); inline `sum * (1.0f / count)` exits 611 (`2909 B`); named reciprocal
 // multiply exits alone 639 (`2921 B, fr=0xb958`). Body unchanged at 326.
+// M3 lane GA r193 (12 untried compiled fast trials on the 326 base with all 7 matched peers 0x1689b0, 0x1696d0,
+// 0x1697c0, 0x16a440, 0x120790, 0x2469b0 and 0x17a380 MATCH every run, plus 0xc2d00 in the 8-peer control, 0 caveats
+// on 0x16a8e0; control 326 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, 635/629 insns; body unchanged): direct
+// negative-first `middle` without `real_point3d_set`, `cross3f_staged` on `perpendicular` alone, and `cross3f_staged`
+// on `side` alone all tie `326` (`2896 B, 635 insns`, same code); `vector3f_add` + `*= 0.5f` `middle` scores `461`
+// (`2871 B, 629/629 insns`, matching `vector3f_add` + `vector3f_scale` `middle`), and pairing `vector3f_add` +
+// `vector3f_scale` `middle` with `vector3f_scale` exits scores `574` (`2882/2882 B, 634 insns`, still flipping
+// `projected` `y` before `x`); `vector3f_scale` on both average exits alone scores `611` (`2909 B, 640 insns`, same
+// `611` with `vector3f` sums or with `s_shapes` replacing `s_camera_shapes_16a8e0`; + `vector3f_add` on both
+// `vector3f` tallies `649` at `2933 B, fr=0xb958, +0x1`); match-only positive-first `middle` (either via
+// `real_point3d_set` or direct) drops `326 -> 213` (`2864/2882 B, fr=0xb964, cur=ebx, 627/629 insns`, NOT kept: sum
+// operand order is match-only; + both-arm `separation` and `vector3f_scale` exits `582` at `2885 B`). Body unchanged
+// at 326.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

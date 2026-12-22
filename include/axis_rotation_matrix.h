@@ -9,7 +9,7 @@
 /* the rotation by an angle (given as its sine and cosine) about a unit axis, with the sine products
    taken through vector3f_scale and the i-j term as (j * t) * i (shared by 0x224fd0 and 0x22850;
    0x171d90 expands rotation_from_axis_sine_cosine of vector_products.h instead) */
-static __forceinline void axis_rotation_from_sine_cosine(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
+static inline void axis_rotation_from_sine_cosine(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
 	axis_squared.i=axis->i*axis->i;
@@ -18,18 +18,18 @@ static __forceinline void axis_rotation_from_sine_cosine(vector3f const *axis, r
 	vector3f_scale(axis,sine,&axis_sine);
 	out->forward.i=(1.0f-axis_squared.i)*cosine+axis_squared.i;
 	real t=1.0f-cosine;
-	real tij=(axis->j*t)*axis->i;
-	out->left.i=tij-axis_sine.k;
-	out->forward.j=tij+axis_sine.k;
+	out->forward.j=(axis->j*t)*axis->i;
+	out->left.i=out->forward.j-axis_sine.k;
+	out->forward.j+=axis_sine.k;
 	out->left.j=(1.0f-axis_squared.j)*cosine+axis_squared.j;
 	real tk=t*axis->k;
-	real tki=tk*axis->i;
-	out->up.i=tki+axis_sine.j;
-	out->forward.k=tki-axis_sine.j;
+	out->forward.k=tk*axis->i;
+	out->up.i=out->forward.k+axis_sine.j;
+	out->forward.k-=axis_sine.j;
 	out->up.k=(1.0f-axis_squared.k)*cosine+axis_squared.k;
-	real tkj=tk*axis->j;
-	out->up.j=tkj-axis_sine.i;
-	out->left.k=tkj+axis_sine.i;
+	out->left.k=tk*axis->j;
+	out->up.j=out->left.k-axis_sine.i;
+	out->left.k+=axis_sine.i;
 }
 
 #endif
