@@ -20,7 +20,8 @@ indexed_2ef970 *__cdecl function_2ef970(long arg_0, long arg_1, long arg_2, long
 // it to the first, with the separation in the point's fourth term
 
 // the identity transform's first axis
-static __declspec(align(16)) const float g_unit_x_461ea0[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+extern __declspec(align(16)) const float g_461ea0[16];
+#define g_unit_x_461ea0 g_461ea0
 
 // a vector of four copies of a float
 inline __m128 splat_2ef9a0(float value)

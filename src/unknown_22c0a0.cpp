@@ -234,6 +234,17 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // Displaced last end, separate move slots or slot counts 157 each, retained boundary 167,
 // retained position 185, shared record 141. Original last end with separate move slots 133
 // or a shared output record 123 at 424 bytes. NOT kept: extra guard and gain under 8.
+// AC793: Both placements through function_22c330 with ordinary inlining. Reverse indexing at
+// every use or sized displacements 234 each, testing the proposal after the gap check 216,
+// early full exit 231, exhaustion by position 224. Tail as the last candidate 179 (loop call,
+// expanded tail). Stopped cursor 135, source-based while walk 159 (both expand the loop and
+// call in the tail). Common insertion 157, common publication 211, capacity bool 233.
+// Sharing occupancy across both tests 157 with either scan, separate room tests 175. With
+// the extra count guard and a single source per shift 126, typed table extent 125, previous
+// position 138, requested end 126, block index 135, return from gap 159. The 126 has the -4
+// cursor, immediate spill, EAX insertion index and failure reloads. Still ECX for the buffer
+// size and a request load before the empty branch. Count after shift 123 at 424 bytes.
+// NOT kept: extra guard, count order and gain under 8. All twelve peers stayed matched.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
