@@ -145,13 +145,14 @@ command with `--windows`, and then copied to the Windows PC.
 
 builds the program (optimised) and puts it in DIR with a start file,
 `play.cmd`, and
-a page on how to play. Copy DIR to the PC and drag the folder that holds
-the game's `maps` folder onto `play.cmd` (`port/window/README.md`, "On a
-Windows PC"). In a tree that has `port/runtime/pc_check.py`, DIR also gets
-`check-pc.exe`, to start first (it says in half a minute what the PC lacks),
-and `by-hand.txt`, what to look at by eye; when that step fails, `demo.py`
-says so and ends with status 1, and the game's own files are there. The
-steps by hand:
+a page on how to play. Copy DIR to the PC and start `check-pc.exe` there
+first, with a double click: it says in half a minute what the PC lacks and
+leaves the same in `pc-check.txt` (`port/runtime/README.md`). Then drag the
+folder that holds the game's `maps` folder onto `play.cmd`
+(`port/window/README.md`, "On a Windows PC"). `by-hand.txt` lists what to
+look at by eye. The check and that list are in every DIR (since round 352);
+when they cannot be made, `demo.py` says so and ends with status 1, and the
+game's own files are there. The steps by hand:
 
 1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
    `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
@@ -4022,9 +4023,12 @@ for them over the whole program. It compiles each game and port file to
 the compiler's own text form, follows each address through fixed offsets
 and calls, and compares the last byte reached with the variable's size.
 Only fixed offsets count, small loops included, so each row is a real
-access on some path, though perhaps one no caller takes. It does not
-follow an offset computed at run time, a pointer read back from memory, a
-call through a pointer or inline assembly, so an empty list is not proof.
+access on some path, though perhaps one no caller takes. Since round 352 it
+also follows a global pointer that no file does more with than read it (73 of
+them): such a pointer still holds its start value, so what is reached through
+it counts for the variable it points at. It does not follow an offset
+computed at run time, any other pointer read back from memory, a call through
+a pointer or inline assembly, so an empty list is not proof.
 
 On main (round 316) it reads 1,885 files with 23,107 locals and by-value
 parameters and 5,990 globals, and lists 21 rows for 16 variables. Five were
@@ -4065,7 +4069,9 @@ since round 331, when main's a7e39008e answered `collision` and `g_47d8f4`
 and `--reach` said both were gone; 10 since round 333, when main's
 b158c4066 answered `g_4771c8` the same way; 11 in round 340, with the
 first of a port file, below; 10 since round 341, when main's 8b868b5d3
-answered `actor_vector`, none of them a fault) holds these
+answered `actor_vector`, none of them a fault; 11 since round 352, with
+`g_5476cc`, a fault that shows nothing yet: "What only a run shows", below)
+holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -4263,8 +4269,9 @@ names that place without reading it (130 such in round 351). It fails nothing.
 
 `--reach` ("Variables shorter than their use", above) follows the fixed
 lengths and indices through the calls and the loops. Neither sees an index
-known only while the game plays, a pointer read back from memory, or an
-address that inline assembly makes in a register.
+known only while the game plays, a pointer that changes and is read back from
+memory, or an address that inline assembly makes in a register; for the first
+two see "What only a run shows", below.
 
 Round 351, over 1,828 game files and the port's own: no object names a place
 outside its variable (60,776 places in the link of the port's compiler, 30,730
@@ -4292,7 +4299,116 @@ before its variable and one in a start value, and holds the list to the four.
 The same files with every place in its variable must give none, and an object
 that cannot be read must be said.
 
+### What only a run shows (round 352)
+
+An index known only while the game plays, and a pointer read back from
+memory, show in a run of a program that checks itself. Two such programs were
+built in a scratch folder, nothing of them in the tree. The game's files were
+compiled by clang with its own checks, set to go on after a finding, and a
+small handler wrote each place down once and returned:
+
+- **bounds**: every index against the declared length of its array, and every
+  access against the size of a known object. The layout stays the ordinary
+  program's.
+- **address**: room behind every global and around every local that nothing
+  may touch, and a look at that room before every access of the game's code.
+  It sees pointers read back from memory. It does not see an access that jumps
+  over the room, the game's own pools, the port's C files or inline assembly.
+  The variables grow, so the joined names ("Names inside another object",
+  above) were joined by their true sizes.
+
+Both played the menus, a whole split-screen game, its end screens and the
+start of the next, and the first campaign level with the one after it. The
+bounds build wrote down 47 places:
+
+| Places | What they are |
+| --- | --- |
+| 32 | tables declared shorter than they are: 26 with one element at the end of a record of variable length, three handler tables of 32 by 32 declared as one row, two shader tables and a script's frame. The records are as long as the game made them |
+| 13 | an index that stays in the same record on purpose: the cells of a table walked as one row, a three-byte number read as four bytes from one before it, a word read where the low half is used, an address made and not read |
+| 1 | `function_269870` (`src/unknown_26b230.cpp`): an object in no cluster (-1) reads the word before the local bitmap. The game does the same; what lies there is each compiler's choice |
+| 1 | the ninth limit of the block allocator, below: **a fault of the Linux program** |
+
+The address build wrote down 11 places, two variables of them new to the
+readings above: `g_5476cc` (6 places) and `g_0047fda0` (1), both below. The
+others are `g_510580` (known, above), two parameters of two bytes read as four,
+whose low half is used, and the word before `function_269870`'s bitmap.
+
+**The ninth limit.** `function_13d370` (`src/unknown_13d170.cpp`) has eight
+limits by priority and takes the ninth for every priority above seven. The
+word there is the allocator's own pointer to its blocks, compared as a signed
+number. The console gives such memory below 0x80000000: the number is large,
+and the request goes on. On Linux the system's addresses are above it
+(0xe96af070 in one run): the number is negative and every such request is
+refused. The animation cache asks with 30 and 50 for what it loads ahead of
+time, so on Linux no animation is loaded ahead: the game waits for each one
+as it is first needed. Counted in four minutes of the same split-screen game,
+the map's file already in the system's memory (the load of the machine about
+55 in the first run and 140 in the second):
+
+| | Loads waited for | Loaded ahead (30, 50) | Refused | Time waited |
+| --- | --- | --- | --- | --- |
+| as it is | 30 | 0, 0 | 261,573 | 12 ms in all, 6 ms at most |
+| the game's memory below 0x80000000 | 11 | 27, 52 | 0 | under 1 ms |
+
+So it costs little from memory; from a slow disc each wait is a stop of the
+picture. The Windows images have such memory low already. The remedy is the
+runtime's: place the memory the game asks for without an address below
+0x80000000 on Linux too.
+
+**`g_5476cc`** (`src/unknown_170d70.cpp`) is declared as 16 bytes and read as
+24, a box with a lower and an upper z, by `function_163db0`,
+`function_1648d0`, `function_1652e0` and one constructor. The source's note
+calls it the zero bounds, and no name of the game lies in those 8 bytes. In
+the port's programs, for Linux and Windows both, two pool pointers follow it.
+Read as numbers they are -3.6e-37, so nothing shows today; an address of
+another range would move the boxes' start. Declared with its 24 bytes the
+question is gone. The code reaches it through a pointer that nothing ever
+changes, so `--reach` could learn to see it and has ("Variables shorter than
+their use", above): it is the only variable that reading added.
+
+**`g_0047fda0`** (`src/unknown_0350e0.cpp`), the light an object's own shadow is
+drawn with, is declared as 0xb8 bytes. `function_3a550` reads the words at 0xdc
+and 0xe0 of whatever light is current, a shader's group and its index, and
+goes on only when the first is the shader group's tag. The game's next name is
+at 0xe4 (`g_47fe84`), so its record is 0xe4 bytes long and has both words. In
+the port's programs they are two entries of a table of functions behind it,
+never that tag, so nothing shows. Only the address build's level run met it:
+which light is current changes as the game draws, so no reading of the source
+follows it. Declared with its 0xe4 bytes the question is gone.
+
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 352 (main f107cb47a, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 188, 227 and 453
+names undefined (four more than in round 351, all of the Linux C library:
+`dlerror`, `flock`, `scandir64`, `versionsort64`); 0 platform names; the
+one weak override; the "one name" lists 0 new and 0 gone; the same 18
+names joined; both Windows images with no name missing (9,423,360 bytes
+each). The program is 10,830,592 bytes unoptimised. The runs end with **0
+fix-up moves at 0 places**.
+
+New: two measuring builds were played for what no reading of the source sees
+("What only a run shows", above): 47 places in one, 11 in the other. They
+show one fault of the Linux program (no animation is loaded ahead of time) and
+two declarations that are too short and do no harm yet. `--reach` now follows
+the pointers that keep their start value and lists 11 variables, one of them
+new (`g_5476cc`). The picture was held against the game's own records for a
+flag game of two teams and for four players on one screen, each on Linux and
+under Wine: of 21,045 readings 20,983 agree, and the other 62 are numbers
+that another part of the display covers, that fade in or that the game leaves
+out.
+
+The longer runs went two or three at a time, under a load of 60 to 104 at the
+start and 27 to 89 at the end. The data runs (150 s) presented 477 and 1,170
+frames at the start, 3,648 and 1,959 at the end. Their frame 200 had every
+pixel lit in all but the fastest, where it came at 4.5 s, before the title is
+drawn (a second run of that program had every pixel of frame 600 lit). The
+level runs (420 s, 8 drawing threads) had begun map C by 197.4 and 186.8 s and
+the next level by 399.4 and 379.0 s, with 1,795 and 4,297 frames. The census:
+38 threads in the runs with the software drawing, 23 in the level runs. The
+Windows runs: 30 s with samples, 1,532 and 1,810 frames, 16 of 16 and 15 of 16
+requests answered; 60 s with the game's data, 371 and 769 frames, 12 of 13
+answered in both.
 
 Round 351 (main 8f4ba695b, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449

@@ -347,9 +347,10 @@ GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 WINDOWS_LIBRARY = "msvcrt"
 WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY
 WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
-# round 351 (lane 12's rounds 305 to 307): the check a player starts first on the PC, put into the folder by the
-# program that makes it, where the tree has that program
+# rounds 351 and 352 (lane 12's rounds 305 to 308): the check a player starts first on the PC, put into the folder,
+# with the list of what to look at by eye, by the program that makes it
 WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
+WINDOWS_CHECK_PROGRAM = "check-pc.exe"
 WINDOWS_START_TEXT = '''@echo off
 rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
 rem Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -427,7 +428,7 @@ set "HALO2_PORT_DATA_CHECK=1"
 "%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
 set "HALO2_PORT_DATA_CHECK="
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto play
+if errorlevel 1 goto drives
 chcp 65001 > nul
 echo What is wrong with the folder of the game's files:
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
@@ -435,6 +436,17 @@ if defined PAGE chcp %PAGE% > nul
 echo.
 echo The game can start all the same, without what is missing. To put it right
 echo first, close this window.
+pause
+echo.
+goto play
+:drives
+rem What is wrong with the folders the game writes in (no room, no right to write,
+rem another copy of the game that has them) the program has said in this window
+"%SystemRoot%\\System32\\find.exe" "@DRIVES_LINE@" < "%HERE%\\log.txt" > nul
+if errorlevel 1 goto play
+echo.
+echo Read the line above first. To put that right before the game starts, close this
+echo window.
 pause
 echo.
 :play
@@ -463,6 +475,8 @@ if errorlevel 1 echo the port's own drawing, on the processor.
 if not errorlevel 1 echo So no graphics card drew it: the processor did, many times slower. The graphics card's current driver, from the card's maker, brings its 32-bit Vulkan driver.
 if "%STATUS%"=="0" echo The game ended by itself.
 if "%STATUS%"=="@CLOSED@" echo The game was ended by its window's close or by Ctrl+C.
+if "%STATUS%"=="2" echo The game did not start: another copy of it runs with the same folder.
+if "%STATUS%"=="2" goto done
 if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
 if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
 if not "%STATUS%"=="3" goto done
@@ -521,20 +535,24 @@ This folder was made by the port's port/window/demo.py. It holds none of the
 game's data: you need your own copy of the game's files, a folder that holds
 the game's own "maps" folder.
 
-First: if this folder came as a ZIP file, unpack the whole file into a folder of
-your own; nothing here runs from inside it. A folder that is not synced to the net
-is best (the game writes up to 1.5 GB beside play.cmd). If Windows asks before
-the first start, "More info" and "Run anyway" start the program. Then start
-check-pc.exe, when it is here: it says in half a minute what this PC lacks.
+1. Start check-pc.exe first, with a double click. It says in half a minute what
+this PC lacks for the game and what to do about it, and leaves the same in
+pc-check.txt beside it, the one file it leaves. It does not start the game. Drag
+the folder of your copy (the one the maps folder is in) onto it, and it looks at
+that too.
 
-To play: drag the folder of your copy (the one the maps folder is in) onto
-play.cmd. (Or put these files beside the maps folder and start play.cmd with a
-double click; or, in a command prompt, play.cmd C:\\path\\to\\copy.) A text
-window opens first and looks at your copy for a few seconds, then the game's.
-Close the game's window to end it. At the game's title press Escape (start); then the
-arrow keys move, Enter chooses and Backspace goes back. A new profile's name is
-picked on the screen's own keyboard, not typed; Escape there takes the name
-offered.
+If this folder came as a ZIP file, unpack the whole file into a folder of your
+own before that; nothing here runs from inside it. A folder that is not synced to
+the net is best (the game writes up to 1.5 GB beside play.cmd). If Windows asks
+before a first start, "More info" and "Run anyway" start the program.
+
+2. To play: drag the folder of your copy onto play.cmd. (Or put these files
+beside the maps folder and start play.cmd with a double click; or, in a command
+prompt, play.cmd C:\\path\\to\\copy.) A text window opens first and looks at your
+copy for a few seconds, then the game's. Close the game's window to end it. At
+the game's title press Escape (start); then the arrow keys move, Enter chooses
+and Backspace goes back. A new profile's name is picked on the screen's own
+keyboard, not typed; Escape there takes the name offered.
 
 The first campaign level also needs your copy of the game's executable, named
 @XBE@, beside the maps folder. It is only read. Without it the menus work,
@@ -621,6 +639,9 @@ CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 # log (port/link/data_folder.c); the start file of a Windows PC looks for
 # the same words
 DATA_LINE = "port link: game data: "
+# the game's own lines on what is wrong with the folders it writes in, or
+# with a disk that fails while it runs (port/runtime/drives.c)
+DRIVES_LINE = "port runtime: drives: "
 # the sound's host outputs (port/sound/output.c's table, and auto: the
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
@@ -1201,6 +1222,7 @@ def windows_texts(settings):
     start = start.replace("@GUIDE@", WINDOWS_GUIDE)
     start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
     start = start.replace("@DATA_LINE@", DATA_LINE.strip())
+    start = start.replace("@DRIVES_LINE@", DRIVES_LINE.strip())
     sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
         if "HALO2_PORT_SOUND_OUTPUT" in settings else \
         "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
@@ -1288,15 +1310,17 @@ def make_windows_folder(args, sound):
         return 1
     print("demo.py: %s is ready: %s (%s), %s and %s" % (folder, WINDOWS_IMAGE, size_text(image.stat().st_size),
                                                        WINDOWS_START, WINDOWS_GUIDE))
-    print("  copy the folder to the PC; there drag the folder that holds the game's own maps folder (your copy of the "
-          "game's files) onto %s. %s has the controls and the rest" % (WINDOWS_START, WINDOWS_GUIDE))
-    if WINDOWS_CHECK.is_file():
-        sys.stdout.flush()
-        status = subprocess.run([sys.executable, str(WINDOWS_CHECK), str(folder)], cwd=str(ROOT)).returncode
-        if status:
-            print("demo.py: the check of the PC was not put in %s (%s ended with status %d); the game's own files are "
-                  "there" % (folder, WINDOWS_CHECK.name, status), file=sys.stderr)
-            return 1
+    # the check of the PC, which the guide names first, and the list for the
+    # eye: always beside the start file, or this step has failed
+    sys.stdout.flush()
+    status = subprocess.run([sys.executable, str(WINDOWS_CHECK), str(folder)], cwd=str(ROOT)).returncode
+    if status:
+        print("demo.py: the check of the PC was not put in %s (%s ended with status %d); the game's own files are "
+              "there" % (folder, WINDOWS_CHECK.name, status), file=sys.stderr)
+        return 1
+    print("  copy the folder to the PC; there start %s first, then drag the folder that holds the game's own maps "
+          "folder (your copy of the game's files) onto %s. %s has the controls and the rest" % (
+              WINDOWS_CHECK_PROGRAM, WINDOWS_START, WINDOWS_GUIDE))
     return 0
 
 
@@ -1956,6 +1980,13 @@ def report_run(out, began, sound):
             # the log is read as single bytes; a folder's name is UTF-8
             print("\n".join("  " + line[len(DATA_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
                             for line in data))
+        drives = [line for line in text.splitlines() if line.startswith(DRIVES_LINE)]
+        if drives:
+            # a full disk, a folder that may not be written to, a second
+            # copy: the game's own screens give other reasons for them
+            print("what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
+            print("\n".join("  " + line[len(DRIVES_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
+                            for line in drives))
         level = level_lines(text)
         if level:
             # the stand-in's line, and the loader's when the start-up values
