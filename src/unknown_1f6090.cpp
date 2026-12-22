@@ -1191,6 +1191,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // 1643, with the jump assigned directly 1601 (7204 B), all 1570. The facing switch on all of those: the vertical part
 // set in every case 1644, the first case copying the vector 1630, every case through vector3f_assign 1657, copy,
 // assign and direct jump 1560, staged weave 1643. Body unchanged at 1320.
+// M3 lane GA r196 (16 untried compiled fast trials across 2 batches on the 1320 base with all 10 matched peers
+// 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every
+// run; control 1320 at 7148/7132 B, +0x13, fr=0x1b0, 79/77 calls; body unchanged): renaming `throttle`/`block`/
+// `axis`/`override_axis`/`last` and a file-local inline unit-action reader at both `0x346` sites both tie `1320`
+// (`7148 B, fr=0x1b0`, still folding the `0x346` offset); a separate up-vector local in case 6 `1323` (`7148 B,
+// fr=0x1b0`); dropping `current = actor_get` with second-trace `case 0` aggregate copy `1547` (`7132/7132 B,
+// fr=0x1ac`); `switch (entry->type)` in the requests block `1562` (`7144 B`); 3-argument `point2f const *` jump
+// helper `1565` (`7140 B, fr=0x1b0, 79/77` calls); case 1/6 nested `else` without early `break` `1573` (`7148 B`);
+// dropping `reach` with `*facing_out` before `*type_out` `1581` (`7156 B`); per-case `facing.k = v.k` with direct
+// inline jump stores `1583` (`7112 B, fr=0x1b0, 77/77` calls; + 2-bool pending-animation CFG `1600` at `7092 B,
+// fr=0x1ac`; staged x/y locals + `vector3f_assign` + inline jumps `1620` at `7096 B, fr=0x1ac`); case 1/6 inline
+// `lined_up` ternary `1586` (`7160 B`); standalone facing switch `case 0: facing = v;` + per-case `k` `1661` (`7036 B,
+// fr=0x1ac`), per-case `k` `1668` (`7032 B, fr=0x1b0`), staged x/y locals + `vector3f_assign` `1673` (`7020 B,
+// fr=0x1ac`); nesting `mode == 0x4000089` inside `if (mode != NONE)` `1674` (`7160 B, fr=0x1b0`). Body unchanged at
+// 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -2105,6 +2105,21 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // with `shape` local and `real_point3d_set` `origin`/`hit`). Match-only `short material` declared ahead of the kind-24
 // `if` or at top on `0x182020` clamp + `parent_shape` + `switch` reaches 230 (`1243/1243 B, +0x1a, fr=0x44`, NOT kept:
 // declaration move puts `material` ahead of `first`). Body unchanged at 238.
+// M3 lane F r664. After saves, retail shares origin.y/z at +14/+18 with the material and friction outputs.
+// The second node, then the shape or restitution, use +24. Our node at +18 stays a node and origin occupies
+// +28..+30. One coordinate loop for both points as in 0x182800 with a motion record 373, with four-lane
+// contact fields or both element operators 373 each, whole hit store 360. Transformed normal via up scale
+// then two vector3f_add_scaled calls 239, consuming the scale return 238. Three scaled axes then vector3f_add
+// 328, feeding the scales into the adds 241, separate completed normal 332. Two-component dots on j/k with
+// i last in both tests 238, projected normal pairs 238, origin pair and scalar x 310, translation pair alone
+// or shared with the side test 239 each. Shared convex, radius part and contact side records each 238.
+// Shared placement via point setter 318, paired loop 373. Full contact_2ee8b0 with both setters and aggregate
+// hit 360, copy_vector 361, both point prefixes and setter at output 238, hit or origin setter alone with
+// aggregate output 309/345. Typed material record 238, separate sphere and sphere set types 238, kind-24
+// radius base through lookup 327 (EBX shape saved at +20, second in ESI). The 0x182020 bounds with shared
+// sides, typed material or distinct shape types each 233 (1245 bytes, frame 0x40, one data load, NOT kept,
+// five under 238). Full contact with origin vector and dot3f in both arms via components 308, vector3f_assign
+// 318, whole vector 238. Both outputs by aggregate with component inputs 342, adding kind-24 base 357.
 // M3 lane GA r195 (13 untried compiled fast trials with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800, 0x183670,
 // 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0 caveats on
 // 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on clean HEAD (7 trials), 3-statement
