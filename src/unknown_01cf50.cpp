@@ -8821,7 +8821,7 @@ void __stdcall function_1f5c0(long character_index)
     }
     long slot = g_4b62a4.fields.next;
     if (character_index != NONE)
-        font_cache_character_get(character_index)->render_index = slot;
+        font_character_at_index(character_index)->render_index = slot;
     font_render_entry_get(slot)->character_index = character_index;
     font_render_entry_get(slot)->position.x = g_4b62a4.fields.x;
     font_render_entry_get(slot)->position.y = g_4b62a8;

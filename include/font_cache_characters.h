@@ -62,7 +62,7 @@ static inline s_font_render_entry *font_render_entry_get(long index)
 	return &g_4b62b0[index];
 }
 
-static inline s_font_character *font_cache_character_get(long character_index)
+static inline s_font_character *font_character_at_index(long character_index)
 {
 	return (s_font_character *)(g_54d574->data + (character_index & 0xffff) * sizeof(s_font_character));
 }
@@ -71,7 +71,7 @@ static inline s_font_character *font_cache_character_get(long character_index)
 static inline s_font_character_header *font_cache_character_get_header(long character_index)
 {
 	s_font_character_header *header = NULL;
-	s_font_character *character = font_cache_character_get(character_index);
+	s_font_character *character = font_character_at_index(character_index);
 
 	if (character->state == _font_character_state_ready)
 		header = &character->header;
@@ -84,7 +84,7 @@ static inline long font_cache_character_render_index_get(long character_index)
 	long render_index = NONE;
 
 	if (character_index != NONE)
-		render_index = font_cache_character_get(character_index)->render_index;
+		render_index = font_character_at_index(character_index)->render_index;
 	return render_index;
 }
 
@@ -96,7 +96,7 @@ static inline void font_render_entry_clear(long index)
 		long character_index = font_render_entry_get(index)->character_index;
 
 		if (character_index != NONE)
-			font_cache_character_get(character_index)->render_index = NONE;
+			font_character_at_index(character_index)->render_index = NONE;
 		font_render_entry_get(index)->character_index = NONE;
 	}
 }
