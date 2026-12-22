@@ -1559,12 +1559,15 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		}
 		{
 			/* round 360: the textures' images of bytes */
-			unsigned long long bytes[4] = {0, 0, 0, 0};
+			unsigned long long bytes[4] = {0, 0, 0, 0}, fours[2] = {0, 0};
 			if (port_vulkan_on())
+			{
 				port_vulkan_texture_byte_counts(bytes);
+				port_vulkan_texture_four_counts(fours);
+			}
 			PORT_NOTE(file, "textures' images made of bytes, of four floats, fillings of bytes, made again of four floats "
-				"(a channel not a whole number over its divisor)\t%llu, %llu, %llu, %llu\n", bytes[0], bytes[1], bytes[2],
-				bytes[3]);
+				"(a channel not a whole number over its divisor), images made of fours, fillings of fours\t%llu, %llu, "
+				"%llu, %llu, %llu, %llu\n", bytes[0], bytes[1], bytes[2], bytes[3], fours[0], fours[1]);
 		}
 		{
 			/* round 364: the texture table's hint */
@@ -1659,6 +1662,23 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			frames.draws, frames.clears, frames.kept);
 		PORT_NOTE(file, "visibility tests ended in a frame left out, reads answered with the last count known "
 			"(HALO2_PORT_VISIBILITY_WAIT)\t%lu, %lu\n", visibility[8], visibility[9]);
+	}
+	/* round 372 */
+	{
+		struct port_vulkan_waits waits;
+		int i, any = 0;
+		port_vulkan_waits_of(&waits);
+		PORT_NOTE(file, "visibility reads whose count was not taken yet: found finished, waited for with the submission that "
+			"holds it, with everything given to the host device\t%lu, %lu, %lu\n", waits.settles[0], waits.settles[1],
+			waits.settles[2]);
+		PORT_NOTE(file, "textures let go: with nothing left that reads them, once the submission that does was finished, once "
+			"everything given to the host device was, too early (never)\t%lu, %lu, %lu, %lu\n", waits.lets[0], waits.lets[1],
+			waits.lets[2], waits.lets[3]);
+		PORT_NOTE(file, "time: waits for everything the host device was given, by what asked (waits, ms)\t");
+		for (i = 0; i < PORT_VULKAN_DRAINS; i++)
+			if (waits.drains[i])
+				PORT_NOTE(file, "%s%s %lu %lu", any++ ? ", " : "", waits.names[i], waits.drains[i], waits.milliseconds[i]);
+		PORT_NOTE(file, "%s\n", any ? "" : "none");
 	}
 	PORT_NOTE(file, "frame files written\t%lu\n", port_target_counts.frames_written);
 	/* round 352 */
