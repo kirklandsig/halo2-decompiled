@@ -74,6 +74,10 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 another object: joined to it where that is
                                 one record, and why, or why not
                                 (port/link/inside.py, inside_known.tsv)
+  past.tsv                      every place the objects name before a variable
+                                or past its declared end (port/link/past.py;
+                                not with --game-opt); no file when there is
+                                none
   shadows.tsv                   names a game object or the port's own code
                                 defines that the host's runtime also defines
                                 (in an executable an object's definition
@@ -555,6 +559,17 @@ def load_inside():
     path = ROOT / "port" / "link" / "inside.py"
     spec = importlib.util.spec_from_file_location("port_link_inside", path)
     mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_past():
+    """port/link/past.py as a module (the places past a variable's end)."""
+    path = ROOT / "port" / "link" / "past.py"
+    spec = importlib.util.spec_from_file_location("port_link_past", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod                 # its readers run in processes of their own
+    sys.path.insert(0, str(path.parent))
     spec.loader.exec_module(mod)
     return mod
 
@@ -10743,6 +10758,31 @@ def inside_lines(inside, rows, gone):
     return lines
 
 
+def past_places(built, path, jobs):
+    """(the lines for the places the objects name outside their variables,
+    those places): port/link/past.py over the link's objects as they were
+    compiled, and past.tsv when it finds one."""
+    past = load_past()
+    files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
+    places, total, unread = past.outside(files, jobs)
+    if path.exists():
+        path.unlink()
+    lines = ["places past a variable's end: %s of the %d places the objects name in a variable%s" % (
+        "%d (past.tsv)" % len(places) if places else "none", total,
+        "; %d objects not read" % len(unread) if unread else "")]
+    if places:
+        dem = demangle_all(set(p.name for p in places))
+        with open(path, "w") as f:
+            f.write("variable\tmangled\tbytes\tplace\tfile\tsection\n")
+            for p in places:
+                f.write("%s\t%s\t%d\t%d\t%s\t%s\n" % (dem.get(p.name, p.name), p.name, p.size, p.at,
+                                                     files[str(p.object)], p.section))
+        for p in places[:12]:
+            lines.append("  PAST A VARIABLE: %s names %s (%d bytes) at %+d (%s)" % (
+                files[str(p.object)], dem.get(p.name, p.name), p.size, p.at, p.section))
+    return lines, places
+
+
 def inside_join(inside, rows, keys, paths, outdir, spell, load=None):
     """The joined rows' objects written anew in outdir: paths with the new
     ones in their places. keys: the objects' names in rows, beside paths."""
@@ -12284,6 +12324,7 @@ def main():
     link_names, unlink = {}, {}
     inside, inside_rows, inside_gone, inside_wrong = load_inside(), [], [], []
     args.inside_rows, args.inside_wrong = [], inside_wrong
+    past_lines, past_rows = [], []
     link_objects = objects + port_objects
     if objects and all(is_elf(o) for o in objects[:20]):
         # Microsoft names carry '@', and both linkers read 'name@rest' as a
@@ -12372,6 +12413,14 @@ def main():
             for key, m in game_renames.items():
                 if key in tables:
                     tables[key] = [(m.get(n, n), t, s) for n, t, s in tables[key]]
+        # what the unoptimised objects name past a variable's declared end
+        # (an optimised one names such places for a loop's sake: past.py)
+        if not args.game_opt:
+            past_lines, past_rows = past_places(built + port_built, out / "past.tsv", args.jobs)
+            for line in past_lines:
+                say(line)
+        elif (out / "past.tsv").exists():
+            (out / "past.tsv").unlink()
         # the globals whose retail address lies inside another object: a
         # place in it where the game uses that object as one record
         # (port/link/inside.py; inside/ holds the objects this changes)
@@ -13778,6 +13827,7 @@ def main():
         lines.extend(([joined_note] if joined_note else []) + ["  WRONG: " + w for w in inside_wrong])
     elif args.no_join:
         lines.append("names inside another object: each left with memory of its own (--no-join)")
+    lines.extend(past_lines)
     if keep_rows or not args.no_keep_inline:
         kept = [r for r in keep_rows if r[3].startswith("kept")]
         lines.append("inline-only functions: %d kept by generated units in %d files, %d not kept "
@@ -13877,6 +13927,7 @@ def main():
                    "names_new": bodies_new + signatures_new,
                    "joined": [[r.ident, r.record, r.at] for r in inside.to_join(inside_rows)],
                    "joined_new": [r.ident for r in inside_rows if r.state], "apart_fails": apart_fails,
+                   "past": [[p.name, p.size, p.at] for p in past_rows],
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
                    "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
                                                 "calls": counters["counts"][i] if counters and

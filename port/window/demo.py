@@ -347,6 +347,9 @@ GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 WINDOWS_LIBRARY = "msvcrt"
 WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY
 WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
+# round 351 (lane 12's rounds 305 to 307): the check a player starts first on the PC, put into the folder by the
+# program that makes it, where the tree has that program
+WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
 WINDOWS_START_TEXT = '''@echo off
 rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
 rem Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -354,19 +357,48 @@ rem files) onto this file, or in a command prompt: play.cmd C:\\path\\to\\copy
 rem Without one it takes HALO2_PORT_DRIVE_D's folder, else the folder this file is
 rem in, when the maps folder is there. A setting made before this file is started
 rem is left as it is.
-setlocal
+setlocal DisableDelayedExpansion
 set "PAGE="
-for %%I in ("%~dp0.") do set "HERE=%%~fI"
+for /f "delims=" %%I in ("%~dp0.") do set "HERE=%%~fI"
+if not exist "%HERE%\\@IMAGE@" goto noimage
 set "DATA=%~1"
+rem A folder dropped on this file comes without quotation marks when its name has no
+rem space, and the command interpreter then reads the signs ^& ^^ %% , ; = in the name
+rem itself. The line it was started with, CMDCMDLINE, has the name whole: what stands
+rem there behind this file's own name, without the quotation mark at the end; ? stands
+rem for a quotation mark here (no name has one)
+set "DROPPED="
+setlocal EnableDelayedExpansion
+set "LINE=!CMDCMDLINE!"
+set "REST="
+if defined LINE set "REST=!LINE:*%~nx0" =!"
+if "!REST!"=="!LINE!" set "REST="
+if defined REST set "REST=!REST:~0,-1!"
+if defined REST set "REST=!REST:"=?!"
+if not defined REST goto typed
+if "!REST:~0,1!"=="?" goto quoted
+for /f "tokens=1" %%A in ("!REST!") do endlocal & set "DATA=%%A" & set "DROPPED=1"
+goto given
+:quoted
+for /f "tokens=1 delims=?" %%A in ("!REST!") do endlocal & set "DATA=%%A" & set "DROPPED=1"
+goto given
+:typed
+endlocal
+:given
 if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"
 if not defined DATA if exist "%HERE%\\maps" set "DATA=%HERE%"
 if not defined DATA goto nodata
 rem a setting typed with quotation marks has them in it
 set "DATA=%DATA:"=%"
 if not defined DATA goto nodata
-for %%I in ("%DATA%") do set "DATA=%%~fI"
+rem the command interpreter's own calls end at about 250 letters and the game's do
+rem not: a longer name goes to the game as it is, whose look at the folder comes below
+if not "%DATA:~0,240%"=="%DATA%" goto folder
+for /f "delims=" %%I in ("%DATA%") do set "DATA=%%~fI"
+if not exist "%DATA%\\*" goto nofolder
 if not exist "%DATA%\\maps" if exist "%DATA%\\*.map" goto itself
 if not exist "%DATA%\\maps" goto nomaps
+:folder
 set "HALO2_PORT_DRIVE_D=%DATA%"
 set "HALO2_PORT_WINDOW=1"
 set "HALO2_PORT_WINDOW_STATE_FILE=%HERE%\\window.txt"
@@ -389,6 +421,7 @@ rem What is wrong with the folder of the game's files is said before the game
 rem starts: with this setting the program looks at the folder and ends. Its
 rem lines are UTF-8 (a folder's name may have any letters), so the console reads
 rem them so; the page it had is put back after them
+echo Looking at your copy of the game's files; this takes a few seconds.
 for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
 set "HALO2_PORT_DATA_CHECK=1"
 "%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
@@ -406,7 +439,11 @@ pause
 echo.
 :play
 echo The game starts; its window opens in a moment. Close the window to end it.
-echo If no window has opened after a minute, press Ctrl+C here.
+echo If no window has opened after a minute, press Ctrl+C here; if Windows then asks
+echo whether to end the batch job, answer N, to read here what the game said.
+echo At the game's title press Escape (start). Then the arrow keys move, Enter chooses,
+echo Backspace goes back. A new profile's name is picked on the screen's own keyboard:
+echo Escape there takes the name offered. @GUIDE@ has all the controls.
 echo.
 "%HERE%\\@IMAGE@" > "%HERE%\\output.txt" 2> "%HERE%\\log.txt"
 set "STATUS=%errorlevel%"
@@ -440,6 +477,19 @@ echo files) onto this file, or start it in a command prompt with that folder:
 echo     play.cmd C:\\path\\to\\copy
 set "STATUS=2"
 goto done
+:noimage
+echo The game's program, @IMAGE@, is not beside this file.
+echo If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder
+echo first, and start it there. If the program was here before, a virus scanner may have
+echo taken it away: look at the scanner's list, and allow the file.
+set "STATUS=2"
+goto done
+:nofolder
+echo "%DATA%" is no folder: give the folder that holds the game's own maps folder.
+echo A disc image has to be unpacked into a folder first. In a command prompt a name with
+echo a space or one of the signs ^& ^^ , ; = stands in quotation marks.
+set "STATUS=2"
+goto done
 :nomaps
 echo There is no maps folder in "%DATA%": give the folder that holds it.
 set "STATUS=2"
@@ -456,6 +506,9 @@ set "STATUS=2"
 if defined PAGE chcp %PAGE% > nul
 echo.
 pause
+rem what stands behind a sign ^& in a dropped folder's name would be started as a
+rem command after this file; this ends the command interpreter with it
+if defined DROPPED exit %STATUS%
 exit /b %STATUS%
 '''
 # the status of a Windows program ended by its window's close or Ctrl+C
@@ -468,10 +521,20 @@ This folder was made by the port's port/window/demo.py. It holds none of the
 game's data: you need your own copy of the game's files, a folder that holds
 the game's own "maps" folder.
 
-To play: drag that folder onto play.cmd. (Or put these files beside the maps
-folder and start play.cmd with a double click; or, in a command prompt,
-play.cmd C:\\path\\to\\copy.) A text window opens first, then the game's.
-Close the game's window to end it.
+First: if this folder came as a ZIP file, unpack the whole file into a folder of
+your own; nothing here runs from inside it. A folder that is not synced to the net
+is best (the game writes up to 1.5 GB beside play.cmd). If Windows asks before
+the first start, "More info" and "Run anyway" start the program. Then start
+check-pc.exe, when it is here: it says in half a minute what this PC lacks.
+
+To play: drag the folder of your copy (the one the maps folder is in) onto
+play.cmd. (Or put these files beside the maps folder and start play.cmd with a
+double click; or, in a command prompt, play.cmd C:\\path\\to\\copy.) A text
+window opens first and looks at your copy for a few seconds, then the game's.
+Close the game's window to end it. At the game's title press Escape (start); then the
+arrow keys move, Enter chooses and Backspace goes back. A new profile's name is
+picked on the screen's own keyboard, not typed; Escape there takes the name
+offered.
 
 The first campaign level also needs your copy of the game's executable, named
 @XBE@, beside the maps folder. It is only read. Without it the menus work,
@@ -1135,6 +1198,7 @@ def windows_texts(settings):
     lines = ["if not defined %s set \"%s=%s\"" % (name, name, settings[name].replace("%", "%%"))
              for name in sorted(settings)]
     start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_IMAGE)
+    start = start.replace("@GUIDE@", WINDOWS_GUIDE)
     start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
     start = start.replace("@DATA_LINE@", DATA_LINE.strip())
     sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
@@ -1226,6 +1290,13 @@ def make_windows_folder(args, sound):
                                                        WINDOWS_START, WINDOWS_GUIDE))
     print("  copy the folder to the PC; there drag the folder that holds the game's own maps folder (your copy of the "
           "game's files) onto %s. %s has the controls and the rest" % (WINDOWS_START, WINDOWS_GUIDE))
+    if WINDOWS_CHECK.is_file():
+        sys.stdout.flush()
+        status = subprocess.run([sys.executable, str(WINDOWS_CHECK), str(folder)], cwd=str(ROOT)).returncode
+        if status:
+            print("demo.py: the check of the PC was not put in %s (%s ended with status %d); the game's own files are "
+                  "there" % (folder, WINDOWS_CHECK.name, status), file=sys.stderr)
+            return 1
     return 0
 
 

@@ -4103,6 +4103,84 @@ INSIDE_WANTED = {
     "g_600b0c": ("joined", "g_600b00", 0xc)}
 
 
+# two made-up files for port/link/past.py (check_past): places in the
+# variables they name, at their ends, past them and before them, in code and
+# in start values
+PAST_HOME = """
+struct port_past_record { long a, b; char c[8]; };
+port_past_record port_test_past_record = {1, 2};
+long port_test_past_array[4];
+bool port_test_past_flag;
+long port_test_past_behind;
+#ifdef PORT_TEST_PAST
+long port_test_past_code() { return *(long *)((char *)&port_test_past_flag + 4) + port_test_past_array[4]; }
+#else
+long port_test_past_code() { return port_test_past_behind + port_test_past_array[3] + port_test_past_record.c[7]; }
+#endif
+"""
+PAST_NAMES = """
+struct port_past_record { long a, b; char c[8]; };
+extern port_past_record port_test_past_record;
+extern long port_test_past_array[4];
+extern long port_test_past_elsewhere[2];
+#ifdef PORT_TEST_PAST
+long *port_test_past_start = &port_test_past_array[5];
+char *port_test_past_before = (char *)&port_test_past_record - 4;
+#else
+long *port_test_past_start = &port_test_past_array[1];
+char *port_test_past_before = (char *)&port_test_past_record + 15;
+#endif
+long *port_test_past_nowhere = &port_test_past_elsewhere[9];
+"""
+
+
+def check_past(link, compile_cmd, out):
+    """The places past a variable's end (round 351, port/link/past.py): the
+    made-up files' four are listed, each with its distance and its file; the
+    same files with every place in its variable give none; a place in a
+    variable no object defines is not judged; an object that cannot be read
+    is said. The number of failures (0 or 1)."""
+    pdir, bad = out / "past", []
+    shutil.rmtree(pdir, ignore_errors=True)
+    pdir.mkdir(parents=True)
+
+    def lines(suffix, defines, more=()):
+        built = list(more)
+        for name, text in (("home", PAST_HOME), ("names", PAST_NAMES)):
+            src, obj = pdir / (name + ".cpp"), pdir / (name + suffix)
+            src.write_text(text)
+            q = link.run(list(compile_cmd) + defines + ["-c", "-o", os.path.relpath(obj, ROOT),
+                                                       os.path.relpath(src, ROOT)])
+            if q.returncode != 0:
+                raise RuntimeError("%s does not compile: %s" % (name, q.stderr[-500:]))
+            built.append({"object": os.path.relpath(obj, ROOT), "file": name + ".cpp"})
+        table = pdir / "past.tsv"
+        said, places = link.past_places(built, table, 1)
+        rows = [r.split("\t") for r in table.read_text().splitlines()[1:]] if table.exists() else []
+        if len(rows) != len(places) or len(said) != 1 + len(rows):
+            bad.append("the list has %d rows, the lines %d, the places %d" % (len(rows), len(said) - 1, len(places)))
+        return said[0], sorted((re.search(r"port_test_past_\w+?(?=@|$|\b)", r[0]).group(0)[15:], r[2], r[3], r[4])
+                               for r in rows)
+    try:
+        said, rows = lines("-past.o", ["-DPORT_TEST_PAST"])
+        if rows != [("array", "16", "16", "home.cpp"), ("array", "16", "20", "names.cpp"),
+                    ("flag", "1", "4", "home.cpp"), ("record", "16", "-4", "names.cpp")] or "4 (past.tsv)" not in said:
+            bad.append("the four places: %s %s" % (said, rows))
+        broken = pdir / "broken.o"
+        broken.write_bytes(b"\x7fELF")
+        said, rows = lines("-in.o", [], [{"object": os.path.relpath(broken, ROOT), "file": "broken.cpp"}])
+        if rows or ": none of the " not in said or "1 objects not read" not in said:
+            bad.append("no place outside: %s %s" % (said, rows))
+    except (RuntimeError, AttributeError) as e:
+        bad.append(str(e))
+    if bad:
+        print("FAIL past: %s" % "; ".join(bad)[:1500])
+        return 1
+    print("ok   past: a place past a variable's end or before its start is listed with its file, in code and in a start "
+          "value; places in their variables and in one no object defines are not")
+    return 0
+
+
 def check_inside(link, probe, compile_cmd, out, drv, ms_names):
     """The names inside another object (round 350, port/link/inside.py): the
     made-up program linked as before round 350 reads zeros through the names
@@ -9853,6 +9931,7 @@ def main():
     failures += check_names(link, compile_cmd, out, drv, args.compiler, ms_names)
     # inside: the globals whose address lies inside another file's record (port/link/inside.py)
     failures += check_inside(link, probe, compile_cmd, out, drv, ms_names)
+    failures += check_past(link, compile_cmd, out)
     # refused: the files a compiler refuses, not tried again with --reuse
     failures += check_refused(link, compile_cmd, out, args.compiler)
     # data: what the program says of the game's data folder at its start (port/link/data_folder.c)

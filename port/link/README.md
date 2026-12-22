@@ -147,7 +147,11 @@ builds the program (optimised) and puts it in DIR with a start file,
 `play.cmd`, and
 a page on how to play. Copy DIR to the PC and drag the folder that holds
 the game's `maps` folder onto `play.cmd` (`port/window/README.md`, "On a
-Windows PC"). The steps by hand:
+Windows PC"). In a tree that has `port/runtime/pc_check.py`, DIR also gets
+`check-pc.exe`, to start first (it says in half a minute what the PC lacks),
+and `by-hand.txt`, what to look at by eye; when that step fails, `demo.py`
+says so and ends with status 1, and the game's own files are there. The
+steps by hand:
 
 1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
    `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
@@ -1671,6 +1675,7 @@ What it writes under `build/port/<tag>/`:
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
 | `inside.tsv`, `inside/` | every global whose retail address lies inside another object: joined to it, left apart, a constant, or not to be joined, each with why and with its state in `port/link/inside_known.tsv` (below, "Names inside another object"); the folder holds the link's copies of the objects this changes |
+| `past.tsv` | every place the unoptimised objects name before a variable or past the end its largest definition declares: the variable, its bytes, the place, the file and the section ("Past a variable's end", below); no file when there is none |
 | `bodies.tsv` | the port's compiler, unoptimised: the inline functions and class tables two or more objects define, of which the linker keeps the first without a word, whose definitions do not hold the same: each form's size and files, the file whose definition the link keeps, and the row held to `port/link/names_known.tsv` (below, "One name, two meanings"); another link writes the head line alone, and the summary says why |
 | `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
@@ -4241,7 +4246,81 @@ inside a table inside a record, a name gone from the files, four of the
 refusals above, the known list's part, and the same places in a Windows
 image.
 
+## Past a variable's end
+
+The opposite of a name inside a record: a file declares a variable shorter
+than what it reads or writes, and in the console's memory the bytes behind it
+are the next variable's. A link has its own order, so what lies there may be
+anything. Two readings look for it.
+
+`port/link/past.py` reads the relocations of every object as it was compiled
+(0.3 s) and takes each place in a variable that code or start values name: the
+variable and the distance. A place before the variable, or at or past the end
+of the largest definition in the link, is listed in `past.tsv` and under the
+summary's line `places past a variable's end`. Without `--game-opt` only: an
+optimised loop that counts up to zero starts from the end of its table, and
+names that place without reading it (130 such in round 351). It fails nothing.
+
+`--reach` ("Variables shorter than their use", above) follows the fixed
+lengths and indices through the calls and the loops. Neither sees an index
+known only while the game plays, a pointer read back from memory, or an
+address that inline assembly makes in a register.
+
+Round 351, over 1,828 game files and the port's own: no object names a place
+outside its variable (60,776 places in the link of the port's compiler, 30,730
+in clang's Linux-named one, 781 in GCC's partial one). By calls and loops two
+uses go past the end:
+
+| Where | What it does | What the game has there |
+| --- | --- | --- |
+| `function_8d9f0` (`src/unknown_08d9f0.cpp`) | clears 0x268 bytes from `g_510580`, declared as one byte | `g_510584` and `g_510588`, 0x260 bytes: the online result cache's other two parts |
+| `parse_gametype` (`src/user_interface_text_parser.cpp`) | gives a function that writes up to 256 characters the end of `g_55c4e4`, 256 characters long | `g_55c6e4`, the second buffer |
+
+Both come out right in the port: each of these neighbours is defined in the
+same file, in the game's order, and the compiler and both linkers keep them at
+the game's distances (read in the plain, the optimised and the Linux-named
+program and in both Windows images). A change of that order would break them, and
+GCC, which gives each variable of `g_510580`'s file 16 bytes, spaces them
+apart in its partial program. `port/link/reach_known.tsv` holds both rows.
+The two clears that do miss variables today are longer than the
+room up to the next variable but not than their own declaration: `g_4c5018`
+and `g_54e8e0`, above.
+
+`link_test.py`'s `past` check compiles two files with four such places, two
+from the file that defines the variable and two from the other, one of them
+before its variable and one in a start value, and holds the list to the four.
+The same files with every place in its variable must give none, and an object
+that cannot be read must be said.
+
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 351 (main 8f4ba695b, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined; 0 platform names; the one weak override; the "one name"
+lists and `--reach` 0 new and 0 gone; the same 18 names joined; both
+Windows images with no name missing (9,355,776 bytes each). The program is
+10,757,764 bytes unoptimised. The runs end with **0 fix-up moves at 0
+places**.
+
+New: the link looks for places past a variable's declared end ("Past a
+variable's end", above) and finds none. A whole split-screen game on map A,
+its end screens and the start of the next game were played on Linux and under
+Wine, with the picture held against the game's own records: the clock, the
+score, the rounds, the grenades and the shield agree. Two parts of the display
+were drawn wrong, on both alike: a rival's score bar had the viewer's own length and colour,
+and a dark block lay under the shield bar. Both come from the graphics device
+(a changed constant and a transparency setting it stored and did not use), not
+from the link.
+
+The longer runs went three at a time, under a load of 56 to 101 at the
+start and 40 to 59 at the end. The data runs (150 s, for frame 200, which each
+passed, every pixel lit but 86 in one) presented 839 and 1,724 frames at the
+start, 1,357 and 1,200 at the end; the level runs (420 s, 8 drawing threads) had
+begun map C by 217.0 and 197.0 s and the next level by 419.2 and 394.0 s, with
+1,743 and 2,359 frames. The census: 38 threads in the runs with the software
+drawing, 23 in the level runs. The Windows runs: 30 s with samples, 1,767 and
+1,806 frames, 15 of 16 requests answered in both; 60 s with the game's data,
+495 and 938 frames, 12 of 13 and 12 of 12 answered.
 
 Round 350 (main 4195da295, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449
