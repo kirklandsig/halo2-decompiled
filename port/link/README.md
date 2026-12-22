@@ -76,8 +76,10 @@ stop 9 (step 5 below; "Where the run stops", below).
 
        python3 port/link.py --compiler clang --tag play --jobs 8
 
-   The program is `build/port/play/image-run.elf` (about 11 MB). The last
-   lines printed say what was built: on main every file compiles, and the
+   The program is `build/port/play/image-run.elf` (about 11 MB; 6.6 MB
+   with `--game-opt 2`). The file beside it, `image-run.elf.debug`, is for
+   a debugger: the program does not need it ("The program's size and its
+   start", below). The last lines printed say what was built: on main every file compiles, and the
    undefined names are only the host's library functions the program
    loads at its start ("named by the game's objects: 0").
 
@@ -1310,6 +1312,7 @@ What it writes under `build/port/<tag>/`:
 | `image.elf`, `link.log` | the image, objects only |
 | `image-host.elf`, `host-link.log`, `host-check.tsv` | the second link, with the host's start-up code and libraries, and where it disagrees with the groups |
 | `stand-ins.s`, `image-run.elf`, `run-link.log` | the third link (the second plus a stand-in for every missing function and global) |
+| `image-run.elf.debug` | the run image's debug information, which a debugger finds beside the image by itself (round 342; "The program's size and its start", below) |
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
 | `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter; the drive folders the run made are deleted once `run.txt` has their numbers, unless `--keep-run-files`) |
@@ -3529,6 +3532,77 @@ cache, the saved games, the sound data) were read one by one at -O2 and
 all still read their flag. Loops over 40 instructions or with indirect
 jumps are left out too.
 
+## The program's size and its start
+
+Round 342 measured what the optimised program is made of and how long it
+takes to the game's main, to see what a player's build could do without.
+
+**The size.** With `--game-opt 2 --port-opt 3` the program was 9,124,872
+bytes:
+
+| Part | Bytes | Share |
+| --- | --- | --- |
+| code (the game's files about 3.6 MB, the port's 1.1 MB) | 4,689,371 | 51% |
+| debug information of the port's C files | 2,483,625 | 27% |
+| symbol names | 1,229,724 | 13% |
+| data and constants | 693,384 | 8% |
+
+The debug information came with the commands link.py takes from the port
+folders' tests, which build with `-g`. link.py now moves it to a file
+beside the program (`split_debug`: `image-run.elf.debug`), which the
+program names, so a debugger still finds it. What the loader takes from
+the program is the same byte for byte, and so are its symbol names, which
+the run reports read:
+
+| Program | Before | Now |
+| --- | --- | --- |
+| `--game-opt 2 --port-opt 3` | 9,124,872 | 6,574,996 |
+| unoptimised | 12,916,932 | 10,515,012 |
+
+The Windows programs carry no debug information, so nothing changes there.
+
+**Linked and never reached.** With each game function in a section of its
+own (`--flag=-ffunction-sections`) and the linker told to drop what nothing
+refers to, 1,712 functions go, 155,680 bytes of code. The unoptimised
+objects call 1,522 of them, so there the optimiser has expanded every call
+in place; 158 of the other 190 are the generated keep units' own helpers
+("Inline-only functions", above). The program is 246,116 bytes smaller,
+2.7%. link.py does not do it: the gain is small, and dropping a whole object's
+data moves the globals after it, and the game reads two of its globals on
+into the next ones ("Variables shorter than their use", below). The port's
+C files were not split this way, so their unreached functions are not in
+the count.
+
+**Memory.** 45.6 MB of the program is memory that starts as zero, 38.8 MB
+of it one table of the software drawing (`port_plan_pool`,
+`port/graphics/graphics_pixel.c`). It costs nothing until it is used: 5 s
+into a run without the game's data the whole program has 22 MB in memory.
+
+**The start.** The time from the program's start, on a machine at a load
+of 175 to 200 (medians; the processor time is the steadier figure):
+
+| Reached | Elapsed | Processor time |
+| --- | --- | --- |
+| the program's first instruction (the host's loader is done) | 6 ms | 3.1 ms |
+| the port's main, after every static constructor | 13 ms | 3.7 ms |
+| the game's main | 14 ms | 3.9 ms |
+| the game's frame loop, without the game's data | 42 ms | 15 ms |
+| the game's frame loop, with the game's data | 148 ms | 40 ms |
+
+So nothing before the game's main is worth making faster. What a player
+waits for comes later: the first draw call came 3.6 to 6.2 s into the runs
+with the game's data, some 138 frames of the game's own opening after the
+start.
+
+**No executable stack.** The stand-ins' object (`stand-ins.s`) was the one
+object of the link without the note that its code needs no executable
+stack, and the linker then gives the whole program one. In a run that was 38
+mappings both writable and executable, the main stack and the threads'
+stacks. The object carries the note now, and the same run has none.
+Memory the game writes code into is asked for by the runtime
+(`port/runtime/README.md`), as before. `link_test.py`'s `splitdebug` check
+holds both changes.
+
 ## Variables shorter than their use
 
 A function given the address of a 6 byte variable that writes 8 bytes
@@ -3609,6 +3683,31 @@ other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
 ## Current numbers (2026-12-21, 1,828 game files)
+
+Round 342 (main 54e1c3cf8, no define): every list the same at its start
+and end in each link, and the same as round 341's: 1,828, 1,824 and 339
+objects; 184, 223 and 447 names undefined; 0 platform names; the one weak
+override; both Windows images with no name missing (9,094,656 and
+9,095,680 bytes). The runs end with 0 fix-up moves at 0 places, and
+`--reach` lists 10 variables, 0 new and 0 gone.
+
+New: the program's debug information is in a file beside it, and it asks
+for no executable stack ("The program's size and its start", above). The
+program is 10,515,012 bytes unoptimised (12,916,932 before) and 6,574,996
+with `--game-opt 2 --port-opt 3` (9,124,872 before).
+
+The longer runs went one at a time, with the drawing library held to 4
+threads (8 in the end's level run) and the machine's load between 146
+and 224: 456 and 410 frames in the start's 240 s data runs, 459 and 496
+in the end's, frame 200 every pixel lit in all four. The start's level
+run, 260 s with 4 threads, made 381 frames and did not reach map C; the
+end's, 420 s with 8, reached it at 227.5 s and the next level at 419.2
+s, 2,295 frames. The census: 38 threads in the runs with the software
+drawing, 23 in the end's level run, every one with the runtime's
+alternate stack. The Windows runs: 30 s with samples, 879 and 1,590
+frames, 10 of 11 and 15 of 16 requests answered; 60 s with the game's
+data, 252 and 202 frames, the game time to 1,724 and 1,687 ticks, 12 of
+13 and 11 of 13 answered.
 
 Round 341 (main 54e1c3cf8, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447

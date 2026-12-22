@@ -146,6 +146,9 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 ends the run, and a zero-filled stand-in
                                 for every missing global; with --run,
                                 run.log and run.txt say where a run stopped
+  image-run.elf.debug           the run image's debug information (the port's
+                                own C files are built with it), which a
+                                debugger finds beside the image
   files.tsv, files-trace.txt    with --run --trace-files: the run goes under
                                 strace, which records every file it opens by
                                 name (paths, flags and results; nothing a
@@ -6101,6 +6104,52 @@ def release_interrupt(held):
         signal.signal(signal.SIGINT, held)
 
 
+DEBUG_FILE_SUFFIX = ".debug"
+
+
+def debug_bytes(image):
+    """The bytes of an ELF file's debug information sections (.debug_*)."""
+    p = run([find_tool("readelf") or "readelf", "-SW", os.path.relpath(image, ROOT)])
+    return sum(int(m.group(1), 16) for m in re.finditer(
+        r"^\s*\[\s*\d+\]\s+\.debug_\S+\s+\S+\s+[0-9a-f]+\s+[0-9a-f]+\s+([0-9a-f]+)", p.stdout, re.M))
+
+
+def split_debug(image):
+    """Move an image's debug information to a file of its own beside it
+    (image-run.elf.debug), which the image names (a debug link), so a
+    debugger started on the image finds it by itself. The port folders
+    build their C files with -g, and that information was more than a
+    quarter of the program (port/link/README.md, "The program's size and
+    its start"). What is loaded, the symbol names and the build ID stay as
+    they are. Returns the summary's words; an image without debug information, or one objcopy
+    cannot split, stays as it was linked."""
+    aside = image.with_name(image.name + DEBUG_FILE_SUFFIX)
+    slim = image.with_name(image.name + ".slim")
+    for old in (aside, slim):
+        if old.exists():
+            old.unlink()
+    size = debug_bytes(image)
+    if not size:
+        return "no debug information"
+    tool = find_tool("objcopy")
+    if not tool:
+        return "its debug information (%d bytes) stays in it: objcopy is not installed" % size
+    name = lambda f: os.path.relpath(f, ROOT)
+    for cmd in ([tool, "--only-keep-debug", name(image), name(aside)],
+                [tool, "--strip-debug", "--add-gnu-debuglink=" + name(aside), name(image), name(slim)]):
+        p = run(cmd)
+        if p.returncode != 0:
+            for f in (aside, slim):
+                if f.exists():
+                    f.unlink()
+            return "its debug information (%d bytes) stays in it: objcopy: %s" % (
+                size, (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1][-200:])
+    before = image.stat().st_size
+    slim.replace(image)
+    return "%d bytes without its debug information, which is in %s (%d bytes less)" % (
+        image.stat().st_size, aside.name, before - image.stat().st_size)
+
+
 def run_children(pid):
     """The processes pid started (its main thread's children)."""
     try:
@@ -6584,6 +6633,13 @@ def asm_string(s):
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+# The note every object of the link carries: its code needs no executable
+# stack. GNU ld gives a program an executable stack when one object lacks
+# the note, and until round 342 the generated stand-ins were the only one
+# of the link's objects without it.
+STACK_NOTE = '\t.section\t.note.GNU-stack,"",@progbits\n'
+
+
 def standins_text(functions, through=False, globals_=(), fills=None, names=None, words=STACK_WORDS):
     """stand-ins.s for [(mangled, demangled, group, bytes the callee pops or
     None, returns a float)]. A stand-in stops the run; in a run that goes
@@ -6625,7 +6681,8 @@ def standins_text(functions, through=False, globals_=(), fills=None, names=None,
     return text + "\t.text\n" + "".join(body) + "\t.section .rodata\n" + "".join(data) + \
         ("\t.data\n" + "".join(flags) if flags else "") + \
         global_standins_text([(names.get(n, n), b) for n, b in globals_]) + \
-        (FAKE_HEAD if through and any(fills.get(f[0]) and f[3] is not None for f in functions) else "")
+        (FAKE_HEAD if through and any(fills.get(f[0]) and f[3] is not None for f in functions) else "") + \
+        STACK_NOTE
 
 
 ARG4_TYPES = {"bool", "char", "signed char", "unsigned char", "short", "unsigned short", "int",
@@ -11613,6 +11670,7 @@ def main():
     # them with --no-global-stand-ins) faults at its first use, and the
     # stand-ins' handler reports it
     run_note = ""
+    debug_note = ""     # where the run image's debug information went (split_debug)
     run_lines = []
     counters = None     # --count-calls: the run's counts of the game's C runtime calls
     left = set()        # the names the run image leaves at address 0
@@ -11620,7 +11678,7 @@ def main():
         # an image without a port file is not the port: none is linked or
         # run, and one an earlier link of this tag left does not stay
         failing = left_out_failing(left_out, "linux")
-        for stale in ("image-run.elf", "run.txt", "run.log"):
+        for stale in ("image-run.elf", "image-run.elf" + DEBUG_FILE_SUFFIX, "run.txt", "run.log"):
             if (out / stale).exists():
                 (out / stale).unlink()
         run_note = "not linked%s: %d port file%s left out of the link, which FAILS it: %s (%s links and " \
@@ -11768,6 +11826,8 @@ def main():
             p = run(rcmd)
             (out / "run-link.log").write_text(" ".join(asm) + "\n" + " ".join(rcmd) + "\n" + p.stdout + p.stderr)
             left = set(unlink.get(n, n) for n in host_unresolved(p.stderr))
+            if rimage.exists():
+                debug_note = split_debug(rimage)
             run_note = "image-run.elf %s, %d bytes; stand-ins for %d missing functions%s; %d missing " \
                 "globals given zero-filled stand-ins (globals.tsv), %d left at address 0" % (
                     "linked" if rimage.exists() else "failed (exit %d)" % p.returncode,
@@ -12565,6 +12625,8 @@ def main():
             "(host-check.tsv)" % (nres, nmis)))
     if run_note:
         lines.append("run image (host link with stand-ins): %s" % run_note)
+    if debug_note:
+        lines.append("the program's file (image-run.elf): " + debug_note)
     if align_note:
         lines.append(align_note)
     if keep_rows or not args.no_keep_inline:
