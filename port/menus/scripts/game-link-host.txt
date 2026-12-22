@@ -17,26 +17,26 @@
 # the host's own end game (start, up, A, up, A) after the guest's leave, which
 # met the post-game statistics; those steps are gone and B keeps its second.
 # menus: --seconds 1700 --tag menus-c --online-loopback 51500,51600 --game-start --cache menus-game-c
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 319   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
-480   press a-button 8        # system link lobby [0xe]: A on the start entry, the guest in: the countdown
+480   press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, the guest in: the countdown
 level mark                    # [any]: the game's level begins (its tick 0)
 +60   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap b-button            # pause screen [0xc3]: B closes it
++15   tap b-button            # pause screen [0xc3 1/5]: B closes it
 +15   tap start-button        # in the game [any]: start opens it again
-+15   tap dpad-down           # pause screen [0xc3]: focus to the second entry (settings)
-+1    tap a-button            # pause screen [0xc3]: A on the settings
-+20   tap b-button            # the player settings [0xc4] (the pause screen's settings page on system link): B back to the pause screen
-+15   tap b-button            # pause screen [0xc3]: B closes it (B on its pages goes back to it)
-+242  tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby (the game ended by itself once the guest left)
-+40   tap b-button            # system link lobby [0xe]: B leaves (the guest has gone)
++15   tap dpad-down           # pause screen [0xc3 1/5]: focus to the second entry (settings)
++1    tap a-button            # pause screen [0xc3 2/5]: A on the settings
++20   tap b-button            # the player settings [0xc4 1/3] (the pause screen's settings page on system link): B back to the pause screen
++15   tap b-button            # pause screen [0xc3 2/5]: B closes it (B on its pages goes back to it)
++242  tap b-button            # post-game statistics [0x10 1/2]: B, the host's way back to the lobby (the game ended by itself once the guest left)
++40   tap b-button            # system link lobby [0xe 1/2]: B leaves (the guest has gone)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
 +25   tap b-button            # main menu [0x6 4/5]: B asks whether to sign out (a dialog)

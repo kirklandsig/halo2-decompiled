@@ -18,29 +18,29 @@
 # main menu and its dialog. Needs the player's executable
 # (port/menus/README.md, "A game start").
 # menus: --seconds 1660 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
 190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
-319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
-344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+319   pad 2 press a-button 8  # choose profile [0xa 1/2]: the second player's A on the new profile (the first entry)
+344   pad 2 press start-button 8 # profile name keyboard [0xa7 41/47]: the second player's start (the offered name)
 369   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
 394   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
 445   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
 446   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
 level mark                    # [any]: this copy's level begins (its tick 0), once the host has started the first game
 +525  tap start-button        # in the game [any]: start opens the pause screen (the second game: the third copy hosts it)
-+15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the dialog of a copy that does not lead
++15   tap a-button            # pause screen [0xc3 1/3]: A on its first entry (quit): the dialog of a copy that does not lead
 +15   tap b-button            # dialog, quit [0x7 2/2]: B closes it (no screen is left)
 +5    pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
-+15   pad 2 tap b-button      # pause screen [0xc3]: the second player's B closes it
-+215  pad 2 tap b-button      # system link lobby [0xe]: the second player's B signs it out (the third copy's B on the post-game statistics took both copies back here)
-+25   tap b-button            # system link lobby [0xe]: B, the third copy still in: the leave choice
++15   pad 2 tap b-button      # pause screen [0xc3 1/3]: the second player's B closes it
++215  pad 2 tap b-button      # system link lobby [0xe 0/?]: the second player's B signs it out (the third copy's B on the post-game statistics took both copies back here)
++25   tap b-button            # system link lobby [0xe 0/?]: B, the third copy still in: the leave choice
 +25   tap dpad-up             # dialog, leave [0x7 2/2]: focus to the first choice (it opens on the second)
 +1    tap a-button            # dialog, leave [0x7 1/2]: A leaves the session (to the games list)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in

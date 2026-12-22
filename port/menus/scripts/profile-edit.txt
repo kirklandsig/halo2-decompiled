@@ -12,25 +12,25 @@
 # script once the game runs; port/menus/README.md). The next press comes 12 s
 # after it.
 # menus: --seconds 695
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
 210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
 222   press a-button 8        # main menu [0x6 5/5]: A on settings
 247   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
-272   press a-button 8        # settings, profiles [0xc1]: A on the focused profile (the one made at the start)
+272   press a-button 8        # settings, profiles [0xc1 2/2]: A on the focused profile (the one made at the start)
 297   press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
-322   press a-button 8        # profile edit menu [0x26]: A on its first entry
-347   press b-button 8        # controller settings [0x27]: B back to the edit menu
+322   press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry
+347   press b-button 8        # controller settings [0x27 1/6]: B back to the edit menu
 372   tap dpad-down           # profile edit menu [0x26 1/6]: focus to the next entry
 384   press a-button 8        # profile edit menu [0x26 2/6]: A on the focused entry
-409   press b-button 8        # appearance [0x2f]: B back to the edit menu
-434   tap dpad-down           # profile edit menu [0x26 1/6]: focus to the next entry
-446   press a-button 8        # profile edit menu [0x26 2/6]: A on the focused entry
+409   press b-button 8        # appearance [0x2f 1/7]: B back to the edit menu
+434   tap dpad-down           # profile edit menu [0x26 2/6]: focus to the next entry (the menu keeps its focus)
+446   press a-button 8        # profile edit menu [0x26 3/6]: A on the focused entry
 471   press b-button 8        # voice output [0x37 1/4]: B back to the edit menu
-496   press b-button 8        # profile edit menu [0x26]: B leaves the edit
-521   press b-button 8        # settings, profiles [0xc1]: B back to the settings
-546   press b-button 8        # settings [0x13]: B back to the main menu
+496   press b-button 8        # profile edit menu [0x26 3/6]: B leaves the edit
+521   press b-button 8        # settings, profiles [0xc1 2/2]: B back to the settings
+546   press b-button 8        # settings [0x13 1/2]: B back to the main menu
 571   press b-button 8        # main menu [0x6 5/5]: B asks whether to sign out (a dialog)
 596   press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in
 621   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

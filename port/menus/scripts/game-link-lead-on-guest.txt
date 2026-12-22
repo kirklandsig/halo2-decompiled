@@ -26,26 +26,26 @@
 # dialog. Needs the player's executable (port/menus/README.md, "A game
 # start").
 # menus: --seconds 1210 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 445   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
 446   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
-540   press b-button 8        # system link lobby [0xe]: B (this copy leads now and does not host, three copies in): its own squad leader screen
-565   tap dpad-down           # squad leader [0xb1]: focus down to the second entry (the host's player; the first is the third copy's)
-566   tap a-button            # squad leader [0xb1]: A asks the host to make its own copy the leader again
-660   press b-button 8        # system link lobby [0xe]: B again (the host has handed the lead here once more): the squad leader screen
-685   press a-button 8        # squad leader [0xb1]: A on its first entry asks the host to make the third copy the leader
+540   press b-button 8        # system link lobby [0xe 1/2]: B (this copy leads now and does not host, three copies in): its own squad leader screen
+565   tap dpad-down           # squad leader [0xb1 1/2]: focus down to the second entry (the host's player; the first is the third copy's)
+566   tap a-button            # squad leader [0xb1 2/2]: A asks the host to make its own copy the leader again
+660   press b-button 8        # system link lobby [0xe 1/2]: B again (the host has handed the lead here once more): the squad leader screen
+685   press a-button 8        # squad leader [0xb1 1/2]: A on its first entry asks the host to make the third copy the leader
 level mark                    # [any]: this copy's level begins (its tick 0), started by the third copy
 +70   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the dialog of a copy that does not lead
++15   tap a-button            # pause screen [0xc3 1/3]: A on its first entry (quit): the dialog of a copy that does not lead
 +15   tap b-button            # dialog, quit [0x7 2/2]: B closes it (no screen is left)
-+195  tap b-button            # system link lobby [0xe]: B back in the lobby after the game (three copies in, the third leads): the leave choice
++195  tap b-button            # system link lobby [0xe 0/?]: B back in the lobby after the game (three copies in, the third leads): the leave choice
 +25   tap dpad-up             # dialog, leave [0x7 2/2]: focus to the first choice (it opens on the second)
 +1    tap a-button            # dialog, leave [0x7 1/2]: A leaves the session (to the games list)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in

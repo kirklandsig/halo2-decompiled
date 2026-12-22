@@ -18,34 +18,34 @@
 # B leaves it alone, and B out to the main menu and its dialog. Needs the
 # player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1210 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 319   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
-505   press a-button 8        # system link lobby [0xe]: A on the start entry, the guest in: the countdown
+505   press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, the guest in: the countdown
 level mark                    # [any]: the first game's level begins (its tick 0)
 +60   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap dpad-up             # pause screen [0xc3]: focus up to the last entry (end game, the leader's)
-+1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # pause screen [0xc3 1/5]: focus up to the last entry (end game, the leader's)
++1    tap a-button            # pause screen [0xc3 5/5]: A on end game: its dialog
 +15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
 +1    tap a-button            # dialog, end game [0x7 1/2]: A ends the first game
-+70   tap b-button            # post-game statistics [0x10]: B, the leader's way back to its lobby, the guest still in the session
-+40   tap a-button            # system link lobby [0xe]: A on the start entry again (the lobby opened afresh after the game, the guest back in it): a second game's countdown
++70   tap b-button            # post-game statistics [0x10 1/2]: B, the leader's way back to its lobby, the guest still in the session
++40   tap a-button            # system link lobby [0xe 1/2]: A on the start entry again (the lobby opened afresh after the game, the guest back in it): a second game's countdown
 +70   tap start-button        # in the game [any]: start opens the pause screen (the second game)
-+15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the leader's dialog
++15   tap a-button            # pause screen [0xc3 1/5]: A on its first entry (quit): the leader's dialog
 +15   tap b-button            # dialog, quit [0x7 2/2]: B closes it (no screen is left)
 +40   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap dpad-up             # pause screen [0xc3]: focus up to the last entry (end game, the leader's)
-+1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # pause screen [0xc3 1/5]: focus up to the last entry (end game, the leader's)
++1    tap a-button            # pause screen [0xc3 5/5]: A on end game: its dialog
 +15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
 +1    tap a-button            # dialog, end game [0x7 1/2]: A ends the second game
-+120  tap b-button            # post-game statistics [0x10]: B, the leader's way back to its lobby (the guest has left)
-+40   tap b-button            # system link lobby [0xe]: B leaves (alone)
++120  tap b-button            # post-game statistics [0x10 1/2]: B, the leader's way back to its lobby (the guest has left)
++40   tap b-button            # system link lobby [0xe 1/2]: B leaves (alone)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
 +25   tap b-button            # main menu [0x6 4/5]: B asks whether to sign out (a dialog)

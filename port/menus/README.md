@@ -114,6 +114,8 @@ headless anyway):
     python3 port/menus/run.py game-split-screen-type   # the same on split screen
     python3 port/menus/run.py game-split-screen-statistics   # the last game's statistics opened again from the lobby (round 271)
     python3 port/menus/run.py game-split-screen-again --slack 80   # a loaded machine: 80 s more after each game's start and for its end (round 257)
+    python3 port/menus/run.py settings --draw-frames 1s --pace 0.4   # one frame a second drawn, every wait of the script times 0.4 (round 273)
+    python3 port/menus/run.py game-link-host game-link-guest --parallel --draw-frames 1s --pace 0.25 --ready 90   # each press once its screen and row are up (round 273)
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -138,7 +140,10 @@ reason, and the summary repeats the reasons as WRONG lines:
   one its comment names; or the runner could read no button counts at all;
 - a d-pad press moved the focus more than once;
 - the newest picture before the next press is black (less than one pixel in
-  300 lit), whatever screen the game's memory names;
+  300 lit), whatever screen the game's memory names (an A right after a d-pad
+  tap comes before the next picture is kept, so the tap is judged by the one
+  before it; the table's "pictures:" line counts the presses that have one
+  of their own, since round 273);
 - a press came with the focus on another row than the one its comment
   names, or in a list with more or fewer rows (round 272);
 - the run ended on another screen than the main menu, or than the one the
@@ -372,6 +377,80 @@ default) leaves it off and the runner's own readings make the table.
 `--no-gate` turns the gate off (and needs `--dpad-hold` for held d-pad
 presses); `--dpad-hold auto` scales the holds of held d-pad presses from
 the newest three menu runs' frame time.
+
+## Most frames undrawn, and a shorter pace (round 273)
+
+Until round 272 a path took as long as the machine drew its frames, and on
+a machine full of other work a menu frame took 0.3 to 7 s: presses were lost to
+frames of 9 to 18 s, a guest lost the game it wanted to join, and a game start
+waited 20 minutes for its map copies. Two options of the runner end that:
+
+- **`--draw-frames 1s`** (a number of seconds up to 5s, or `3` for one frame
+  in three) passes port/graphics' own setting for it on
+  (port/graphics/README.md, "One frame in N drawn"): the game plays every
+  frame as it always does, at its own pace, and the device draws one a second,
+  whole. What the runner judges stays as it is: the screens, rows and button
+  counts come from the game's memory, and the picture check looks at the drawn
+  frames (the table's "pictures:" line says how many presses got one of their
+  own). What such a run cannot show is a fault that is only in the frames left
+  out: a flicker, or a wrong frame while a screen opens.
+- **`--pace FACTOR`** (0.25 to 1) then plays copies of the scripts (under
+  `build/menus/scripts/`) with every wait times the factor: every step's
+  second, every step's seconds after the level mark, and every hold, which
+  stays 2 s at least. All scripts of a group get the same factor, so the
+  copies keep their order; the presses, screens and rows are the scripts' own,
+  and a path is judged by the same rules. The time limit goes by the factor too and
+  keeps 45 s for the waits that are the game's own (a countdown, a level's
+  load, the finish countdown), which no factor shortens. A pace under 1 needs
+  a game at 20 frames a second or so: give it with `--draw-frames`.
+
+The table's lines "pace:" and "frames drawn:" say which a run had. `--slack`
+is the other way round, for a run that draws every frame on a slow machine; the
+two can be given together (the slack first, then the pace).
+
+## Presses that wait for their screen and row (round 273)
+
+A script's step comes at its time, whatever the game shows. On a machine at a
+load of 80 to 110 the game stands still for 2 to 12 s now and then even with
+most frames undrawn, and a press that falls into such a gap comes before its
+screen has opened or before its row has the focus, or is let go before the game
+has read it; the path is wrong from there on. **`--ready SECONDS`** (5 to 600)
+plays the same scripts with the steps made by the runner, one by one, through
+the followed script (the way it added the taps before):
+
+- a press is made at its time, but no earlier than when the screen its comment
+  names has been on top for 0.7 s, and for 20 changes of the game's tick count
+  (a dialog takes no press while it opens, and a game that stands still opens
+  nothing), and the row it names has had the focus for 0.15 s: the same readings
+  the path is judged by. It waits up to SECONDS; then it is made anyway, named
+  in the table, and judged as ever. Two such presses in a group end the run,
+  since nothing after them can go right;
+- every press is a tap: the runtime holds the button until the game has read it
+  once, however long the frame is;
+- a step also waits until the tick count has changed ten times since the step
+  before (once a frame at most, however long the frame), so a game that stands
+  still gets no second press;
+- the copies of one game share one clock, which stands still while a step of any
+  of them waits: the others' later steps wait with it. The clock is the scripts'
+  own (the one `--slack` puts a group's steps on), so the steps of all copies
+  keep their order. The copies of a group therefore have to play at the same
+  time (`--parallel`);
+- the level mark goes to the runtime with the step before it; the runner sees
+  the level begin by the game's tick count going back. The first step after any
+  level begins waits until 5 s after its 60th frame, and every step until 5 s
+  after the newest picture stopped being black (a level's first pictures are,
+  and a player's who comes back after a change of team; port/play keeps one
+  every 3 s, and the path is judged by those);
+- the run ends 12 s after the last step of its group, once the screen the path
+  ends on is up (60 s after it on any other): the runner interrupts port/link's
+  tool, which ends the run as its time limit does, with the same report. The
+  table then says "still going when the runner ended it", which counts as the
+  time limit does only when every copy had made its last step.
+
+It goes with `--pace` (the clock runs at that pace) and `--draw-frames`. The
+table's line "steps made by the runner" says how many steps waited, for how long
+in all, and the longest. What such a run cannot show is a press that comes too
+early for a player: for that a script plays without `--ready`.
 
 ## A second player
 
@@ -1403,6 +1482,142 @@ holds the list below to that). Of the rest:
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 273 reached
+
+Round 272 left 55 paths that had not been played since the runner began to judge
+a whole path, and one, `join-guest-four`, that had failed twice. This round
+played all 56, and nine more that were their partners or had rows to confirm,
+and all 65 went as written in their last run: 52 on the first run, 11 on the
+second and two on the third. Nine of those 13 had a run go wrong (below); the
+other four are the partners that had to play again with them. With the 42 that
+round 272 saw go right, all 98 scripts have now been judged as whole paths and
+went as written. To get there the runner got three things that let a path keep
+its own pace on a machine full of other work: most frames undrawn, a shorter
+pace, and presses that wait for their screen and row (the two sections of those
+names). At most three copies ran at a time; the machine's load was 29 to 165.
+
+| Path | Pace | Seconds | On the screen named | On the row named | Taps moved once | As written | Frames a second | Slowest frame | Steps that waited | Load |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `game-link-again-guest` | 0.25 | 309 | 21 of 21 | 19 of 19 | 4 of 4 | yes, run 2 | 39 | 3.0 s | 4, 8 s, longest 7 s | 48 to 57 |
+| `game-link-again-host` | 0.25 | 309 | 28 of 28 | 12 of 12 | 6 of 6 | yes, run 2 | 40 | 4.1 s | 6, 9 s, longest 7 s | 48 to 57 |
+| `game-link-back-guest` | 0.25 | 393 | 19 of 19 | 12 of 12 | 4 of 4 | yes | 44 | 2.9 s | 3, 8 s, longest 7 s | 44 to 50 |
+| `game-link-back-host` | 0.25 | 393 | 24 of 24 | 10 of 10 | 4 of 4 | yes | 44 | 3.3 s | 3, 8 s, longest 7 s | 44 to 50 |
+| `game-link-guest-stays` | 0.3 | 389 | 14 of 14 | 7 of 7 | 4 of 4 | yes | 22 | 9.9 s | - | 77 to 80 |
+| `game-link-guest-takes-over` | 0.25 | 229 | 17 of 17 | 8 of 8 | 3 of 3 | yes, run 2 | 40 | 3.4 s | 2, 8 s, longest 8 s | 38 to 57 |
+| `game-link-guest` | 0.4 | 725 | 17 of 17 | 7 of 7 | 5 of 5 | yes | 27 | 6.3 s | - | 29 to 81 |
+| `game-link-host-ends` | 0.3 | 389 | 21 of 21 | 9 of 9 | 4 of 4 | yes | 26 | 12.4 s | - | 77 to 80 |
+| `game-link-host-quits` | 0.25 | 229 | 17 of 17 | 16 of 16 | 3 of 3 | yes, run 2 | 35 | 2.1 s | 2, 8 s, longest 8 s | 38 to 57 |
+| `game-link-host-two-guest` | 0.25 | 302 | 20 of 20 | 10 of 10 | 3 of 3 | yes | 37 | 4.7 s | 2, 8 s, longest 7 s | 58 to 93 |
+| `game-link-host-two-quits` | 0.25 | 301 | 26 of 26 | 14 of 14 | 4 of 4 | yes | 37 | 3.6 s | 3, 8 s, longest 7 s | 58 to 93 |
+| `game-link-host` | 0.4 | 725 | 21 of 21 | 7 of 7 | 3 of 3 | yes | 32 | 3.9 s | - | 29 to 81 |
+| `game-link-late-guest` | 0.25 | 314 | 21 of 21 | 10 of 10 | 5 of 5 | yes, run 2 | 42 | 2.4 s | 3, 0 s, longest 0 s | 36 to 42 |
+| `game-link-late-host` | 0.25 | 313 | 22 of 22 | 20 of 20 | 4 of 4 | yes, run 2 | 38 | 2.5 s | 3, 8 s, longest 7 s | 36 to 42 |
+| `game-link-lead-guest` | 0.25 | 304 | 25 of 25 | 12 of 12 | 5 of 5 | yes | 40 | 2.3 s | 4, 8 s, longest 7 s | 46 to 87 |
+| `game-link-lead-host` | 0.25 | 304 | 20 of 20 | 11 of 11 | 3 of 3 | yes | 36 | 2.3 s | 2, 7 s, longest 7 s | 46 to 87 |
+| `game-link-lead-on-guest` | 0.25 | 350 | 24 of 24 | 11 of 11 | 5 of 5 | yes | 29 | 10.8 s | 7, 20 s, longest 8 s | 129 to 165 |
+| `game-link-lead-on-host` | 0.25 | 351 | 22 of 22 | 10 of 10 | 3 of 3 | yes | 31 | 9.7 s | 4, 20 s, longest 9 s | 129 to 165 |
+| `game-link-lead-on-third` | 0.25 | 350 | 23 of 23 | 11 of 11 | 5 of 5 | yes | 44 | 2.4 s | 4, 8 s, longest 8 s | 129 to 165 |
+| `game-link-lead-third` | 0.25 | 304 | 24 of 24 | 11 of 11 | 6 of 6 | yes | 39 | 1.6 s | 6, 14 s, longest 7 s | 46 to 87 |
+| `game-link-lead-two-guest` | 0.25 | 325 | 32 of 32 | 14 of 14 | 5 of 5 | yes | 37 | 3.7 s | 4, 8 s, longest 7 s | 42 to 129 |
+| `game-link-lead-two-host` | 0.25 | 324 | 20 of 20 | 11 of 11 | 3 of 3 | yes | 33 | 2.8 s | 2, 8 s, longest 7 s | 42 to 129 |
+| `game-link-lead-two-third` | 0.25 | 324 | 26 of 26 | 12 of 12 | 6 of 6 | yes | 35 | 4.0 s | 7, 11 s, longest 8 s | 42 to 129 |
+| `game-link-leader-quits-guest` | 0.25 | 293 | 18 of 18 | 11 of 11 | 4 of 4 | yes | 35 | 2.3 s | 3, 8 s, longest 7 s | 42 to 87 |
+| `game-link-leader-quits-host` | 0.25 | 294 | 25 of 25 | 11 of 11 | 4 of 4 | yes | 40 | 2.9 s | 3, 8 s, longest 7 s | 42 to 87 |
+| `game-link-leader-quits-third` | 0.25 | 294 | 24 of 24 | 11 of 11 | 6 of 6 | yes | 38 | 1.5 s | 6, 14 s, longest 7 s | 42 to 87 |
+| `game-link-leader-two-quits-guest` | 0.25 | 336 | 27 of 27 | 15 of 15 | 5 of 5 | yes | 34 | 2.9 s | 4, 8 s, longest 7 s | 40 to 165 |
+| `game-link-leader-two-quits-host` | 0.25 | 336 | 27 of 27 | 12 of 12 | 4 of 4 | yes | 39 | 2.3 s | 3, 8 s, longest 7 s | 40 to 165 |
+| `game-link-leader-two-quits-third` | 0.25 | 336 | 24 of 24 | 11 of 11 | 6 of 6 | yes | 37 | 1.3 s | 6, 10 s, longest 7 s | 40 to 165 |
+| `game-link-rehost-guest` | 0.25 | 411 | 25 of 25 | 12 of 12 | 4 of 4 | yes | 42 | 5.4 s | 3, 8 s, longest 8 s | 40 to 48 |
+| `game-link-rehost-host` | 0.25 | 411 | 26 of 26 | 15 of 15 | 5 of 5 | yes | 41 | 4.2 s | 5, 9 s, longest 7 s | 40 to 48 |
+| `game-link-rehost-third` | 0.25 | 411 | 28 of 28 | 13 of 13 | 7 of 7 | yes | 43 | 2.2 s | 7, 9 s, longest 7 s | 40 to 48 |
+| `game-link-team-guest` | 0.25 | 302 | 21 of 21 | 9 of 9 | 8 of 8 | yes, run 3 | 39 | 4.8 s | 4, 0 s, longest 0 s | 38 to 48 |
+| `game-link-team-host` | 0.25 | 302 | 32 of 32 | 30 of 30 | 11 of 11 | yes, run 3 | 38 | 7.3 s | 3, 10 s, longest 8 s | 38 to 48 |
+| `game-link-three-guest` | 0.25 | 324 | 21 of 21 | 9 of 9 | 8 of 8 | yes | 37 | 2.8 s | 4, 8 s, longest 7 s | 38 to 48 |
+| `game-link-three-host` | 0.25 | 324 | 27 of 27 | 9 of 9 | 8 of 8 | yes | 41 | 3.0 s | 1, 7 s, longest 7 s | 38 to 48 |
+| `game-link-three-quit-guest` | 0.25 | 306 | 23 of 23 | 10 of 10 | 6 of 6 | yes | 38 | 2.3 s | 6, 15 s, longest 7 s | 46 to 48 |
+| `game-link-three-quit-host` | 0.25 | 306 | 17 of 17 | 10 of 10 | 3 of 3 | yes | 34 | 2.2 s | 2, 8 s, longest 7 s | 46 to 48 |
+| `game-link-three-quit-third` | 0.25 | 306 | 21 of 21 | 10 of 10 | 5 of 5 | yes | 41 | 1.2 s | 4, 8 s, longest 7 s | 46 to 48 |
+| `game-link-three-third` | 0.25 | 323 | 21 of 21 | 9 of 9 | 8 of 8 | yes | 37 | 3.4 s | 5, 8 s, longest 7 s | 38 to 48 |
+| `game-link-two-player-guest` | 0.3 | 318 | 24 of 24 | 11 of 11 | 4 of 4 | yes | 42 | 3.4 s | 1, 7 s, longest 7 s | 72 to 86 |
+| `game-link-two-player-host` | 0.3 | 318 | 17 of 17 | 10 of 10 | 3 of 3 | yes | 28 | 4.4 s | 1, 7 s, longest 7 s | 72 to 86 |
+| `game-link-type-guest` | 0.25 | 375 | 23 of 23 | 10 of 10 | 7 of 7 | yes | 43 | 2.7 s | 4, 8 s, longest 8 s | 42 to 44 |
+| `game-link-type-host` | 0.25 | 375 | 42 of 42 | 13 of 13 | 15 of 15 | yes | 44 | 2.3 s | 6, 8 s, longest 7 s | 42 to 44 |
+| `game-split-screen-again` | 1 | 1010 | 25 of 25 | 9 of 9 | 6 of 6 | yes | 37 | 7.5 s | - | 29 to 60 |
+| `game-split-screen-statistics` | 0.25 | 187 | 21 of 21 | 7 of 7 | 5 of 5 | yes | 37 | 0.6 s | 3, 8 s, longest 7 s | 47 to 55 |
+| `game-split-screen-type` | 0.25 | 292 | 39 of 39 | 11 of 11 | 15 of 15 | yes | 40 | 2.5 s | 6, 8 s, longest 7 s | 44 to 56 |
+| `game-split-screen-unplug` | 0.3 | 345 | 19 of 19 | 7 of 7 | 4 of 4 | yes | 30 | 2.5 s | - | 29 to 49 |
+| `game-split-screen` | 0.25 | 212 | 28 of 28 | 8 of 8 | 8 of 8 | yes | 34 | 0.6 s | 5, 8 s, longest 7 s | 44 to 55 |
+| `game-team-four` | 0.25 | 435 | 60 of 60 | 14 of 14 | 21 of 21 | yes, run 2 | 24 | 16.4 s | 9, 59 s, longest 48 s | 57 to 96 |
+| `game-team-same-side` | 0.25 | 263 | 34 of 34 | 31 of 31 | 11 of 11 | yes, run 2 | 39 | 4.1 s | 4, 8 s, longest 7 s | 44 to 57 |
+| `game-team-split` | 0.25 | 303 | 50 of 50 | 13 of 13 | 22 of 22 | yes, run 2 | 41 | 2.8 s | 8, 8 s, longest 7 s | 43 to 44 |
+| `game-team-two` | 0.3 | 350 | 42 of 42 | 10 of 10 | 16 of 16 | yes, run 2 | 31 | 6.9 s | 3, 7 s, longest 7 s | 73 to 84 |
+| `game-variant-edited` | 0.25 | 328 | 53 of 53 | 17 of 17 | 21 of 21 | yes | 44 | 4.4 s | 4, 8 s, longest 7 s | 56 to 78 |
+| `join-guest-four` | 1 | 940 | 33 of 33 | 14 of 14 | 5 of 5 | yes | 45 | 1.4 s | - | 32 to 60 |
+| `join-guest-stays` | 0.25 | 178 | 10 of 10 | 5 of 5 | 3 of 3 | yes | 45 | 0.2 s | 1, 0 s, longest 0 s | 36 to 38 |
+| `join-guest-third` | 0.25 | 267 | 17 of 17 | 10 of 10 | 4 of 4 | yes | 42 | 1.8 s | 1, 0 s, longest 0 s | 57 to 96 |
+| `join-guest-two` | 0.25 | 273 | 20 of 20 | 9 of 9 | 3 of 3 | yes | 41 | 2.0 s | 1, 0 s, longest 0 s | 57 to 96 |
+| `join-host-leaves` | 0.25 | 178 | 16 of 16 | 9 of 9 | 3 of 3 | yes | 42 | 0.2 s | 0, 0 s, longest 0 s | 36 to 38 |
+| `join-host-squad` | 0.25 | 273 | 20 of 20 | 9 of 9 | 3 of 3 | yes | 38 | 0.8 s | 0, 0 s, longest 0 s | 57 to 96 |
+| `join-host-waits` | 1 | 980 | 14 of 14 | 12 of 12 | 2 of 2 | yes | 47 | 0.7 s | - | 32 to 60 |
+| `lobby-settings` | 0.25 | 204 | 30 of 30 | 14 of 14 | 10 of 10 | yes | 45 | 0.2 s | 0, 0 s, longest 0 s | 43 to 43 |
+| `online` | 0.25 | 92 | 10 of 10 | 7 of 7 | 3 of 3 | yes | 29 | 0.0 s | 0, 0 s, longest 0 s | 47 to 47 |
+| `profile-edit` | 0.25 | 167 | 22 of 22 | 12 of 12 | 4 of 4 | yes, run 2 | 41 | 0.9 s | 0, 0 s, longest 0 s | 57 to 57 |
+| `settings` | 0.3 | 126 | 12 of 12 | 4 of 4 | 3 of 3 | yes | 31 | 1.4 s | 0, 0 s, longest 0 s | 73 to 77 |
+
+The paths were played at `--draw-frames 1s --preferences frozen` and, where the
+"Steps that waited" column has numbers, with `--ready 90`; one row is the path's
+last run ("run 2": its second this round). The waits of about 7 s are the
+level's start, which comes 10 s after the A whatever the pace.
+
+- **A game at its own pace.** With one frame a second drawn a copy presented 22
+  to 47 frames a second; round 272's copies presented about one. The map copies
+  a new cache needs took 48 s of a run instead of most of an hour, and a level
+  began 10.6 s after the lobby's A on that cache (1,300 s in round 272).
+- **One cache filled, then copied.** The first game start filled one kept cache
+  (`menus-game`); each other tag's cache was a copy of its folder, and every run
+  began with `--preferences frozen`, so no other run copied a map.
+- **What a loaded machine still does** is stand still: gaps of 2 to 16 s in 49
+  of the 65 runs (load 29 to 165). Of the runs without `--ready` three went
+  wrong by one. `game-link-guest-takes-over`'s A on the profile choice fell into
+  a gap and was never read; every later press came one screen early and one of
+  them opened a campaign screen, where the guard stopped the run.
+  `game-team-two` and `game-team-split` left black pictures, because the first
+  press in the level came before the level had shown anything. All three went as
+  written with `--ready`: the machine's fault, not the port's.
+- **A dialog takes no press while it opens.** In `game-link-team-guest`'s second
+  run the quit dialog came up, the game stood still for 3 s, and the d-pad tap
+  was read two frames after the dialog had come: the focus stayed, and the A
+  after it chose "no". Of a screen that is up, the seconds say nothing on such a
+  machine; `--ready` counts the game's own ticks since it came, and the third
+  run went as written.
+- **A fault of the runner: the row from before a move.** An A that the game
+  reads a frame or two after a d-pad move was held to the row read up to 0.1 s
+  earlier, so `game-team-two` and `game-team-same-side` were called wrong on a
+  dialog that had taken the press as written. The row is now read with every
+  look for a second after a d-pad press.
+- **A fault of the runner: a picture not its own.** The picture rule judged an
+  older picture, and did not say so, when the next press came before a new one
+  was kept. The table's "pictures:" line counts those now.
+- **Black pictures are the game's own, and short.** Every run has some: one to
+  six kept pictures after a level begins (the main menu's level after a game
+  too), and one after a change of team, about 2 s after the A, while the player
+  comes back (`game-link-team-guest`). The picture 3 s later was lit each time.
+  `game-team-four`, `game-link-late-guest`, `game-link-again-host` and
+  `game-link-team-guest` were called wrong for one once, on the first form of
+  `--ready`, which did not look at the picture. At the scripts' own pace the
+  next press comes long after; at a shorter one it can come first, so a step
+  waits for a lit one (`--ready`).
+- **Two rows worked out wrong.** `profile-edit` named the first of the edit
+  menu's six rows after B back from its second page, but the menu keeps its
+  focus, so the move goes from the second to the third, which is the page the
+  script names next. The presses were right and the comments were not; the
+  game's rows are in them now.
+- **No row is left unseen.** Round 272 left 657 rows that a script named and no
+  run had read, and `join-guest-four` had 14 more in a path that failed. All 671
+  have now been read as named in a run of their own path, two of them after the
+  correction above. The rows the runs read at the other presses are written into
+  the scripts' comments, so the scripts name 2,191 rows now (1,406 before).
 
 ## What round 272 reached
 
@@ -2475,8 +2690,8 @@ doubled with the frame time.
 ## Tests
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
-fourteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 55 checks (four new in round 272, seven in round 271, four in round 257, two
+sixteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
+needs no game data. 62 checks (seven new in round 273, four in round 272, seven in round 271, four in round 257, two
 in round 256, two in round 255, one in round 254, two in round 253, four in
 round 252, two in round 251), four at a time (`-j N` for another number),
 which pass with this tree's port/play reader (lane 3's, which knows taps
@@ -2703,6 +2918,30 @@ scratch tree (round 250):
   buttons, its time limit grows by the slack for each such moment and once
   more, and the checks of the copies' order hold on the copies too; 0, a
   negative number and more than 600 s are refused;
+- since round 273, `--pace`'s script copies: on a small script with every
+  kind of line each time and hold is known (a short hold stays, a long one is
+  2 s at least, a time in the game's reads stays, the time limit keeps its 45 s);
+  on every script here the copy has the same steps, comments, rows and level
+  mark, every time is the script's times the factor, and the format check
+  finds nothing; a factor or a `--draw-frames` value out of its range is
+  refused; and both reach the harness's command and the table's words;
+- since round 273, the presses with a picture of their own are counted: one
+  read after its picture was taken has none;
+- since round 273, on a stand-in game that reads a press of A 40 ms after a
+  d-pad move, the press is held to the row the move went to (with the row read
+  every tenth of a second only, most of them had the row from before it);
+- since round 273, `--ready`, on a clock of the check's own with no game: a
+  press is made once its screen and its row are up and as a tap, the other
+  copy's later steps wait with it and its earlier ones do not, a game that
+  stands still gets no second press, a press whose screen never comes is made
+  and named, and a second one ends the run, as does a copy that ends early; the
+  steps after a level mark count from the level's own start in every copy, the
+  first after its first frames and after a black picture has gone; every script
+  here, group by group, is read whole, and no copy waits for its level before
+  the press that starts it. On a stand-in game that stands still for seconds
+  after each press, a small script goes wrong at its own times and as written
+  with `--ready`, and the run ends by itself (each fails with that part of the
+  runner taken out: fifteen tried);
 - since round 257, one nm for each image a run reads: the lookups of
   every name take one call an image, two images' addresses stay apart,
   an unknown name is none, and an image linked again is read again;

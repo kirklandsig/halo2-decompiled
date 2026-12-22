@@ -14,10 +14,10 @@
 # the main menu and its dialog. Needs the player's executable
 # (port/menus/README.md, "A game start").
 # menus: --seconds 1540 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
@@ -26,13 +26,13 @@
 441   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
 level mark                    # [any]: this copy's level begins (its tick 0), once the host has started the first game
 +515  tap start-button        # in the game [any]: start opens the pause screen (the second game, of the type the host picked in the lobby)
-+15   tap dpad-down           # pause screen [0xc3]: focus down to the second entry (settings)
-+5    tap dpad-down           # pause screen [0xc3]: focus down to the third entry (the handicap)
-+5    tap dpad-down           # pause screen [0xc3]: focus down to the fourth entry (change teams: the new type has teams)
-+1    tap a-button            # pause screen [0xc3]: A on change teams
-+20   tap b-button            # change teams [0xc6]: B back to the pause screen
-+15   tap b-button            # pause screen [0xc3]: B closes it
-+130  tap b-button            # post-game statistics [0x10]: B (the host ended the second game): the leave choice
++15   tap dpad-down           # pause screen [0xc3 1/4]: focus down to the second entry (settings)
++5    tap dpad-down           # pause screen [0xc3 2/4]: focus down to the third entry (the handicap)
++5    tap dpad-down           # pause screen [0xc3 3/4]: focus down to the fourth entry (change teams: the new type has teams)
++1    tap a-button            # pause screen [0xc3 4/4]: A on change teams
++20   tap b-button            # change teams [0xc6 1/2]: B back to the pause screen
++15   tap b-button            # pause screen [0xc3 4/4]: B closes it
++130  tap b-button            # post-game statistics [0x10 1/1]: B (the host ended the second game): the leave choice
 +25   tap dpad-up             # dialog, leave [0x7 2/2]: focus to the first choice (it opens on the second)
 +1    tap a-button            # dialog, leave [0x7 1/2]: A leaves the session (to the games list)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in

@@ -56,6 +56,7 @@ import argparse
 import glob
 import json
 import multiprocessing
+import multiprocessing.pool
 import os
 import re
 import shutil
@@ -1770,6 +1771,298 @@ def slack_waits_longer_for_each_games_start_and_end():
                 fn()
         finally:
             menus.SCRIPTS = kept
+
+
+@check
+def pace_shortens_every_wait_alike():
+    """--pace plays copies of the scripts, line for line the scripts, with
+    every wait times the factor: each step's second and each step's seconds
+    after the level mark, so that the copies of a group keep their order,
+    whatever it is. A hold is shortened too but never below PACE_HOLD (nor
+    is a shorter one made longer), a time counted in the game's reads or
+    ticks stays, and the time limit keeps PACE_ROOM for the waits that are
+    the game's own. On every script here: the same steps, comments, rows
+    and level mark, and nothing the format check says no to."""
+    text = textwrap.dedent("""\
+        # a script with every kind of line
+        # menus: --seconds 900 --game-start --cache c
+        60    press start-button 8    # title screen [0x9]: start
+        190   pad 2 plug              # [any]: the second gamepad goes in
+        200   pad 2 press a-button 3  # sign-in [0x1e]: the second player's A
+        210   press a-button          # lobby [0xe]: A on the start entry
+        level mark                    # [any]: the level
+        +50   tap start-button        # in the game [any]: start, 8 s "60 press" words of a comment stay
+        +1    pad 2 tap a-button      # pause screen [0xc3 1/4]: A
+        +4r   tap b-button            # pause screen [0xc3]: B
+    """)
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path, out = os.path.join(d, "p.txt"), os.path.join(d, "copies")
+        with open(path, "w") as f:
+            f.write(text)
+        with open(menus.pace_copy(path, 0.5, out)) as f:
+            got = f.read().splitlines()
+        assert [line.split("#")[0].split() for line in got[2:]] == [
+            "30 press start-button 4".split(), "95 pad 2 plug".split(), "100 pad 2 press a-button 2".split(),
+            "105 press a-button 0.5".split(), "level mark".split(), "+25 tap start-button".split(),
+            "+0.5 pad 2 tap a-button".split(), "+4r tap b-button".split()], got
+        assert got[0] == text.splitlines()[0] and "--seconds %d " % (450 + menus.PACE_ROOM) in got[1], got[:2]
+        assert [g.split("#", 1)[1] for g in got[2:]] == [t.split("#", 1)[1] for t in text.splitlines()[2:]], got
+        for path in scripts():
+            copy = menus.pace_copy(path, 0.4, out)
+            assert not menus.check_script(PLAY, copy)[1], path
+            old, new = menus.read_steps(PLAY, path)[0], menus.read_steps(PLAY, copy)[0]
+            assert len(old) == len(new), path
+            for a, b in zip(old, new):
+                assert [a[k] for k in ("line", "action", "pad", "note")] == [b[k] for k in (
+                    "line", "action", "pad", "note")], (path, a, b)
+                assert a["time"] is None or abs(a["time"] * 0.4 - b["time"]) < 0.011, (path, a, b)
+            (was, mark), (now, same) = menus.level_offsets(path), menus.level_offsets(copy)
+            # (each wait is rounded to a hundredth, so a sum of them may be off by a few)
+            assert mark == same and sorted(was) == sorted(now) and all(
+                abs(was[n] * 0.4 - now[n]) < 0.3 for n in was), path
+        for option, value in (("--pace", "0.1"), ("--pace", "1.2"), ("--draw-frames", "0"), ("--draw-frames", "9s"),
+                              ("--draw-frames", "often")):
+            bad = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", option, value,
+                                  "--menus-out", d, os.path.join(d, "p.txt")], cwd=ROOT, capture_output=True, text=True)
+            assert bad.returncode == 1 and option in bad.stdout, (option, value, bad.stdout)
+        # both options reach port/play's command, and the table says so
+        run = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--pace", "0.5",
+                              "--draw-frames", "1s", "--menus-out", d, os.path.join(d, "p.txt")], cwd=ROOT,
+                             capture_output=True, text=True)
+        assert run.returncode == 0 and "--env=HALO2_PORT_DRAW_FRAMES=1s" in run.stdout, run.stdout + run.stderr
+        assert "--seconds %d " % (450 + menus.PACE_ROOM) in run.stdout and os.path.join(d, "scripts") in run.stdout
+        plain = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d,
+                                os.path.join(d, "p.txt")], cwd=ROOT, capture_output=True, text=True)
+        assert plain.returncode == 0 and "DRAW_FRAMES" not in plain.stdout and "--seconds 900 " in plain.stdout
+    said = menus.table_text("p", {"pace": 0.4, "draw frames": "1s"}, [], [], {}, {})
+    assert "every wait of the script times 0.4" in said and "one every 1 s" in said, said
+    assert "pace:" not in menus.table_text("p", {}, [], [], {}, {})
+
+
+def ready_drive(drivers, show, until, step=0.02):
+    """Plays StepDrivers on a clock of its own, no game: SHOW(name, second,
+    presses made so far by all as [(second, name, text)]) gives (screen on
+    top, [row, rows] or None, tick, the newest picture (frame, black) or
+    None). Returns the lines added."""
+    added = []
+    for i in range(int(until / step) + 1):
+        now = i * step
+        for d in drivers:
+            top, row, tick, picture = show(d.who, now, added)
+            before = d.count
+            d.add = lambda text, d=d: added.append((round(now, 2), d.who, text.strip()))
+            d.see(now, top, row, tick)
+            d.poll(now, now, picture)
+            assert d.count - before in (0, 1, 2), "%d lines in one look" % (d.count - before)
+        if all(d.over(now) for d in drivers):
+            break
+    return added
+
+
+def ready_pair(texts, most=20.0, ends=6):
+    """StepDrivers of the scripts TEXTS ({name: text}), one game's copies."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        paths = []
+        for name, text in texts:
+            paths.append(os.path.join(d, name + ".txt"))
+            with open(paths[-1], "w") as f:
+                f.write("# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
+        clock = menus.ReadyClock(len(paths))
+        out = []
+        for path, times in zip(paths, menus.ready_times(PLAY, paths)):
+            steps, problems = menus.ready_steps(PLAY, path)
+            assert not problems, problems
+            name = os.path.basename(path)[:-4]
+            out.append(menus.StepDriver(name, steps, times, clock, 0, None, most, ends))
+            clock.begin(name, 0.0)
+        return out
+
+
+@check
+def ready_presses_wait_for_their_screen_and_row():
+    """--ready: a press is made once the screen and the row its comment names
+    are up, not at its time alone, and as a tap; the other copy's later steps
+    wait with it, and its earlier ones do not. A game that stands still after
+    a press gets the next one only when it has run again. A press whose
+    screen never comes is made after the longest wait, is named, and the
+    second one ends the run."""
+    texts = [("one", """\
+        1     press start-button 2    # title screen [0x9]: start
+        2     tap dpad-up             # main menu [0x6 1/5]: up
+        3     press a-button 2        # main menu [0x6 5/5]: A
+        4     press b-button 2        # [any]: B
+    """), ("two", """\
+        1.5   pad 2 plug              # [any]: the second gamepad
+        2.5   pad 2 tap b-button      # [any]: B
+    """)]
+
+    def slow(name, now, added):
+        """The menu opens at 8 s, its focus moves at 12 s; the game's ticks
+        stand still from the A to 20 s."""
+        a = [t for t, who, text in added if who == "one" and text == "+0 tap a-button"]
+        still = min(now, a[0]) if a and now < 20 else now
+        return (6 if now >= 8 else 9), ([5, 5] if now >= 12 else [1, 5]) if now >= 8 else None, int(still * 30), None
+
+    one, two = ready_pair(texts)
+    added = ready_drive([one, two], slow, 60)
+    at = dict(((who, text), t) for t, who, text in added)
+    assert [text for t, who, text in added if who == "one"] == [
+        "+0 tap start-button", "+0 tap dpad-up", "+0 tap a-button", "+0 tap b-button"], added
+    assert abs(at["one", "+0 tap start-button"] - 1.0) < 0.11 and abs(at["two", "+0 pad 2 plug"] - 1.5) < 0.11, added
+    up, a, b = (at["one", "+0 tap " + w] for w in ("dpad-up", "a-button", "b-button"))
+    assert 8 + menus.READY_SCREEN - 0.01 <= up <= 8 + menus.READY_SCREEN + 0.11, added
+    assert 12 + menus.READY_ROW - 0.01 <= a <= 12 + menus.READY_ROW + 0.11, added
+    assert 20 <= b <= 20.8, "B came %.2f s into a game that stood still until 20 s" % b
+    # the second copy's B at 2.5 s waits as long as the first copy's step at 2 s did
+    assert abs(at["two", "+0 pad 2 tap b-button"] - (up + 0.5)) < 0.11, added
+    assert one.failed == two.failed == [] and one.lines == {1: 3, 2: 4, 3: 5, 4: 6}, (one.failed, one.lines)
+    assert "of which 3 waited" in menus.ready_words({"made": one.made, "failed": [], "most": 20.0}), one.made
+    # a menu that opens at 8 s in a game that stands still from there to 15 s:
+    # the up waits until the menu has had its time to open
+    one, two = ready_pair(texts)
+    added = ready_drive([one, two], lambda name, now, added: (
+        6 if now >= 8 else 9, [1, 5] if now >= 8 else None, int((8 if 8 <= now < 15 else now) * 30), None), 30)
+    up = [t for t, who, text in added if text == "+0 tap dpad-up"][0]
+    assert 15.5 <= up <= 15.9, "up came at %.2f s into a menu that stood still until 15 s" % up
+    # a screen that never comes
+    one, two = ready_pair(texts, most=5.0)
+    added = ready_drive([one, two], lambda name, now, added: (9, None, int(now * 30), None), 60)
+    at = dict(((who, text), t) for t, who, text in added)
+    assert one.failed == [4, 5] and abs(at["one", "+0 tap dpad-up"] - 7.0) < 0.2, (one.failed, added)
+    assert ("one", "+0 tap b-button") not in at or at["one", "+0 tap b-button"] > at["one", "+0 tap a-button"], added
+    assert "made without the screen or row" in one.over(60.0) and one.over(60.0) == two.over(60.0), one.over(60.0)
+    # a copy whose run is over before its last step ends the others
+    one, two = ready_pair(texts)
+    two.clock.leave("two", 1.0)
+    assert one.over(1.0) == "two ended before its last step", one.over(1.0)
+
+
+@check
+def ready_steps_count_from_the_levels_own_start():
+    """--ready: the level mark goes to the runtime with the step before it,
+    and the steps after it count from the moment the game's tick count went
+    back (a level began), in every copy, the first press in the level only
+    once the level has presented some frames; with every step made, the run
+    ends on the screen its path ends on. A level that never begins ends the
+    run."""
+    texts = [("host", """\
+        1     press start-button 2    # title screen [0x9]: start
+        3     press a-button 2        # system link lobby [0xe 1/4]: A on the start entry
+        level mark                    # [any]: this copy's level begins
+        +10   tap start-button        # in the game [any]: start
+        +5    tap b-button            # pause screen [0xc3]: B
+    """), ("guest", """\
+        1     press start-button 2    # title screen [0x9]: start
+        2     press a-button 2        # system link games [0xd 2/?]: A joins it
+        level mark                    # [any]: this copy's level begins
+        +12   tap start-button        # in the game [any]: start
+        +8    tap b-button            # pause screen [0xc3]: B
+    """)]
+
+    def show(name, now, added, begins={"host": 40.0, "guest": 43.0}, slow=30.0, dark=None):
+        mine = [(t, text) for t, who, text in added if who == name]
+        level = now >= begins[name]
+        starts = [t for t, text in mine if text == "+0 tap start-button"]
+        if level and len(starts) == 2:
+            top = 0xc3 if not any("b-button" in text for _, text in mine) else 6
+        else:
+            top = None if level else 9 if not starts else 0xe if name == "host" else 0xd
+        return top, [1, 4] if top == 0xe else [2, 2] if top == 0xd else None, \
+            int((now - begins[name] if level else now + 100) * 30), \
+            (int((begins[name] + 100) * 30 + (now - begins[name]) * slow) if level else int((now + 100) * 30),
+             bool(dark and dark[0] <= now < dark[1]))
+
+    host, guest = ready_pair(texts)
+    added = ready_drive([host, guest], show, 200)
+    for d, start, b in ((host, 10.0, 15.0), (guest, 12.0, 20.0)):
+        mine = [(t, text) for t, who, text in added if who == d.who]
+        assert [text for _, text in mine] == ["+0 tap start-button", "+0 tap a-button", "level mark",
+                                              "+0 tap start-button", "+0 tap b-button"], mine
+        assert mine[2][0] == mine[1][0], "the mark came %.2f s after its step" % (mine[2][0] - mine[1][0])
+        # (from 43 s, when the last copy's level began)
+        assert abs(mine[3][0] - (43 + start)) < 0.2 and abs(mine[4][0] - (43 + b)) < 0.9, (d.who, mine)
+        assert d.failed == [], d.failed
+    end = [d.over(63 + menus.READY_END + 1) for d in (host, guest)]
+    assert all(w and w.endswith("after the last step") for w in end), end
+    # a level that presents two frames a second: the first press waits for
+    # its frames, and until one of them can have been kept
+    host, guest = ready_pair(texts, most=60.0)
+    added = ready_drive([host, guest], lambda *a: show(*a, slow=2.0), 300)
+    first = [t for t, who, text in added if who == "host" and text == "+0 tap start-button"][1]
+    shown = 40 + menus.READY_FRAMES / 2.0 + menus.READY_SHOWN
+    assert shown - 0.1 <= first <= shown + 1, first
+    # a black picture (from 44 to 60 s here, in both copies' levels) keeps the
+    # next step back until a lit one can have been kept
+    host, guest = ready_pair(texts, most=60.0)
+    added = ready_drive([host, guest], lambda *a: show(*a, dark=(44.0, 60.0)), 300)
+    first = [t for t, who, text in added if who == "host" and text == "+0 tap start-button"][1]
+    assert 60 + menus.READY_SHOWN - 0.1 <= first <= 61 + menus.READY_SHOWN, first
+    # no level at all
+    host, guest = ready_pair(texts)
+    ready_drive([host, guest], lambda *a: show(*a, begins={"host": 1e9, "guest": 1e9}), menus.READY_LEVEL + 60)
+    assert "no level began" in (host.over(1e4) or ""), host.over(1e4)
+
+
+@check
+def ready_plays_every_script_in_its_groups_order():
+    """--ready reads every script here: each step of the file once, its
+    presses as taps, one level mark at most, the times on the group's clock
+    never going back within a copy. On that clock no copy's level begins
+    before the A on a start entry that starts it, or no step would ever come
+    after the wait for it."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    groups, seen = [], set()
+    for name in sorted(paths):
+        m = re.search(r"\((?:round \d+[;,] )?run with ([\w-]+)\.txt(?:(?:,| and) ([\w-]+)\.txt)?", script_header(paths[name]))
+        group = tuple(sorted(set([name] + [g for g in (m.groups() if m else ()) if g in paths])))
+        if group not in groups:
+            groups.append(group)
+    steps_seen = starts_seen = 0
+    for group in groups:
+        group = [paths[n] for n in group]
+        times = menus.ready_times(PLAY, group)
+        starts, levels = [], []
+        for path, at in zip(group, times):
+            steps, problems = menus.ready_steps(PLAY, path)
+            assert not problems, (path, problems)
+            notes = dict((s["line"], s) for s in steps_of(path))
+            assert [s["line"] for s in steps] == sorted(notes) == sorted(at), path
+            order = [at[s["line"]] for s in steps]
+            assert order == sorted(order), (path, order)
+            assert sum(s["level"] for s in steps) == (1 if menus.level_offsets(path)[1] else 0), path
+            for s in steps:
+                assert s["level"] or s["text"].startswith("+0 "), s
+                assert not s["press"] or " tap " in s["text"], s
+                if s["press"] and s["button"] == "a-button" and s["screen"] == 0xe and \
+                        "on the start entry" in notes[s["line"]]["note"]:
+                    starts.append(at[s["line"]])
+                if s["level"]:
+                    levels.append((at[s["line"]], path))
+            steps_seen += len(steps) if path not in seen else 0
+            seen.add(path)
+        for level, path in levels:
+            if starts:
+                assert min(starts) < level, "%s waits for its level at %g s, the first A on start comes at %g s" % (
+                    path, level, min(starts))
+                starts_seen += 1
+    assert steps_seen > 2000 and starts_seen >= 40, (steps_seen, starts_seen)
+
+
+@check
+def a_press_with_no_picture_of_its_own_is_counted():
+    """The table counts the presses whose kept picture was taken after the
+    game read them: one read later than its picture, or not read and later
+    than it, has none of its own; a press with no picture is not counted."""
+    def row(at, read, picture):
+        return {"line": 1, "run second": at, "step": "a-button down", "note": "", "expected": 6, "as expected": "yes",
+                "screen before": "", "screen after": "", "read": None if read is None else {
+                    "second": read, "frame": 1, "on": 6, "most": 1, "moves": 1},
+                "frame": None if picture is None else {"number": 1, "second": picture, "lit": 1, "pixels": 1,
+                                                       "colours": 1, "crc": "0"}}
+    rows = [row(10, 10.4, 12.0), row(20, 20.4, 20.2), row(30, None, 31.0), row(40, None, 39.0), row(50, 50.1, None)]
+    assert menus.own_pictures(rows) == [2, 4], menus.own_pictures(rows)
+    assert "pictures: 2 of 4 presses" in menus.table_text("p", {}, rows, [], {}, {})
+    assert menus.own_pictures([]) == [0, 0] and "pictures:" not in menus.table_text("p", {}, [], [], {}, {})
 
 
 @check
@@ -4165,6 +4458,173 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
         assert p.returncode == 0, "a good path ended with status %d: %s" % (p.returncode, p.stdout + p.stderr)
 
 
+# a stand-in game that follows its script file as the runtime does (the times
+# in seconds, "+0" lines added while it runs, a tap down until one read) and
+# stands still for STALL seconds after the title's start and for a second
+# after each other press: what is pressed for less than that is never read
+READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
+    #include <stdio.h>
+    #include <time.h>
+    static struct { double at, until; int place, tap, line; const char *name; } presses[64];
+    static double now(void)
+    {
+        struct timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return t.tv_sec + t.tv_nsec / 1e9;
+    }
+    int main(void)
+    {
+        static const struct { const char *name; int place; } buttons[] = {
+            {"start-button", START}, {"a-button", A}, {"b-button", B}, {"dpad-up", UP}};
+        FILE *script = fopen(getenv("MENUS_TEST_SCRIPT"), "r"), *log = fopen(getenv("MENUS_TEST_LOG"), "w");
+        double start = now(), still = 0;
+        int n = 0, line = 0, screen = 9, row = 1, i, j;
+        char text[256], button[32], action[32];
+        menu(9, 1, 1);
+        for (;;) {
+            double at, hold;
+            clearerr(script);
+            while (fgets(text, sizeof(text), script)) {
+                line++;
+                hold = 0.5;
+                if (text[0] == '#' || sscanf(text, "%lf %31s %31s %lf", &at, action, button, &hold) < 3)
+                    continue;
+                for (i = 0; i < 4; i++)
+                    if (!strcmp(button, buttons[i].name)) {
+                        presses[n].at = text[0] == '+' ? now() - start : at;
+                        presses[n].until = presses[n].at + hold;
+                        presses[n].place = buttons[i].place;
+                        presses[n].name = buttons[i].name;
+                        presses[n].line = line;
+                        presses[n++].tap = !strcmp(action, "tap");
+                    }
+            }
+            usleep(10000);
+            if (now() < still)
+                continue;
+            for (j = 0; j < n; j++) {
+                double t = now() - start;
+                if (!presses[j].place || t < presses[j].at)
+                    continue;
+                if (presses[j].tap || t < presses[j].until) {
+                    fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);
+                    fflush(log);
+                    g_4e61b8[presses[j].place] = 1;
+                    usleep(150000);
+                    g_4e61b8[presses[j].place] = 0;
+                    usleep(50000);
+                    still = now() + (screen == 9 ? 2.5 : 1.0);
+                    if (screen == 9 && presses[j].place == START)
+                        screen = 6, row = 1;
+                    else if (screen == 6 && presses[j].place == UP)
+                        row = row == 1 ? 5 : row - 1;
+                    else if (screen == 6 && presses[j].place == A)
+                        screen = 0x13;
+                    else if (screen == 0x13 && presses[j].place == B)
+                        screen = 6;
+                }
+                presses[j].place = 0;
+                break;
+            }
+            /* the new screen shows when the game goes on */
+            while (now() < still)
+                usleep(10000);
+            menu(screen, screen == 6 ? 5 : screen == 9 ? 1 : 3, screen == 6 ? row : 1);
+        }
+    }
+""")
+
+# a stand-in for port/play/run.py and link.py that starts READY_GAME_C on the
+# script it is given and reports what the game read, and how the run ended
+READY_PLAY = textwrap.dedent("""\
+    import argparse, json, os, signal, subprocess, sys
+    ap = argparse.ArgumentParser()
+    for o in ("--name", "--tag", "--out", "--script", "--seconds"):
+        ap.add_argument(o)
+    a, _ = ap.parse_known_args()
+    d = os.path.join(a.out, a.name)
+    os.makedirs(d, exist_ok=True)
+    log = os.path.join(d, "log")
+    env = dict(os.environ, MENUS_TEST_SCRIPT=a.script, MENUS_TEST_LOG=log)
+    p = subprocess.Popen([os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")], env=env)
+    try:
+        status = p.wait(min(float(a.seconds), 40))
+    except subprocess.TimeoutExpired:
+        status = None
+        p.kill()
+    pad = []
+    for row in open(log):
+        line, at, button = row.split()
+        pad.append({"line": int(line), "run second": float(at), "what": button + " tap", "note": ""})
+    last = pad[-1]["run second"] if pad else 0.0
+    stop = {"time limit": True} if status is None else {"ended": {
+        "kind": "interrupt" if status == -signal.SIGTERM else "signal", "words": "status %s" % status}}
+    rep = {"settings": {}, "frames": [{"number": i + 1, "second": q["run second"] + 0.1, "lit": 99, "pixels": 100,
+           "colours": 9, "crc": "0"} for i, q in enumerate(pad)], "summary": {"gamepad": pad, "stop": stop,
+           "reached": {"frames": 10, "frames_last_changed": last, "seconds": last + 3.0}}}
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump(rep, f)
+""")
+
+READY_SCRIPT = textwrap.dedent("""\
+    # a test path to the settings and back
+    # menus: --seconds 14
+    2     press start-button 0.5  # title screen [0x9]: start
+    3     tap dpad-up             # main menu [0x6 1/5]: up to the last entry
+    3.5   press a-button 0.3      # main menu [0x6 5/5]: A on the settings
+    4     press b-button 0.3      # settings [0x13 1/3]: B goes back
+    4.5   tap dpad-up             # main menu [0x6 5/5]: the menu still answers
+""")
+
+
+@check
+def ready_plays_a_path_on_a_game_that_stands_still():
+    """A stand-in game that stands still for seconds after every press: its
+    script's presses come too early and the path is called wrong; with
+    --ready the same script goes as written, the run ends by itself a while
+    after the last step, long before its time limit, and the table says what
+    waited. --ready on two copies of one game without --parallel, and a wait
+    out of its range, are refused."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        first = menus.INPUT_STATES
+        build_game(d, READY_GAME_C, ("menus",), [(name, first + menus.READ_BUTTONS[b]) for name, b in (
+            ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
+        fake, path, timed, mout = (os.path.join(d, n) for n in ("ready_play.py", "still.txt", "timed.txt", "menus"))
+        for name, text in ((fake, READY_PLAY), (path, READY_SCRIPT), (timed, READY_SCRIPT)):
+            with open(name, "w") as f:
+                f.write(text)
+
+        def run(*extra):
+            return subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + list(extra) + [
+                "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout, "--port-out",
+                os.path.join(d, "port")], cwd=ROOT, capture_output=True, text=True, timeout=100,
+                env=dict(os.environ, MENUS_TEST_PORT=os.path.join(d, "port")))
+
+        # (side by side: most of each run is waiting)
+        with multiprocessing.pool.ThreadPool(4) as pool:
+            late, p, short, long, pair = pool.starmap(run, [
+                (timed,), (path, "--ready", "15"), (path, "--ready", "2"), (path, "--ready", "900"),
+                ("game-link-host", "game-link-guest", "--ready", "30")])
+        assert late.returncode == 1 and "not read" in late.stdout, late.stdout[-3000:] + late.stderr
+        assert p.returncode == 0, p.stdout[-4000:] + p.stderr
+        for refused in (short, long):
+            assert refused.returncode == 1 and "--ready takes" in refused.stdout, refused.stdout
+        assert pair.returncode == 1 and "with --parallel" in pair.stdout, pair.stdout
+        with open(os.path.join(mout, "still.json")) as f:
+            data = json.load(f)
+        assert data["wrong"] == [] and data["ended"]["whole"] and len(data["presses"]) == 5, data["wrong"]
+        assert [r["line"] for r in data["presses"]] == [3, 4, 5, 6, 7], data["presses"]
+        assert data["stop"].startswith(menus.STILL_ENDED) and "after the last step" in data["stop"], data["stop"]
+        assert [r["row"] for r in data["presses"]] == [[1, 1], [1, 5], [5, 5], [1, 3], [5, 5]], data["presses"]
+        with open(os.path.join(mout, "still.txt")) as f:
+            table = f.read()
+        assert "steps made by the runner, each once its screen and row were up (--ready): 5, of which " in table, table
+        # the table written again from the kept run says the same
+        p = run(path, "--table-only")
+        with open(os.path.join(mout, "still.txt")) as f:
+            assert f.read().split("\n", 3)[3] == table.split("\n", 3)[3], "--table-only wrote another table"
+
+
 @check
 def a_press_naming_no_screen_must_still_be_read():
     """A press whose comment names any screen is not judged by the screen,
@@ -4266,6 +4726,45 @@ def no_game_is_left_when_the_runner_fails():
             os.kill(pid, signal.SIGKILL)
         assert isinstance(got, RuntimeError), got
         assert not left, "left running after the runner's error: %s" % left
+
+
+@check
+def a_press_right_after_a_move_is_held_to_the_moved_row():
+    """A press the game reads 40 ms after a d-pad move is held to the row the
+    move went to: the row is read closely for a second after a d-pad press.
+    With the row read every tenth of a second only, most of twelve such
+    presses here have the row from before the move (one or two may on a
+    machine that holds the runner up)."""
+    text = WHOLE_GAME_C.split("int main(void)")[0] + textwrap.dedent("""\
+        int main(void)
+        {
+            int i;
+            menu(6, 5, 1);
+            usleep(5500000); /* a busy machine's runner takes seconds to find its game */
+            for (i = 0; i < 12; i++) {
+                usleep(237000);
+                g_4e61b8[UP] = 1;
+                usleep(15000);
+                menu(6, 5, 1 + (i + 1) % 2 * 4);
+                usleep(15000);
+                g_4e61b8[UP] = 0;
+                usleep(25000);
+                g_4e61b8[A] = i + 1; /* (says which press it is) */
+                usleep(60000);
+                g_4e61b8[A] = 0;
+            }
+            usleep(300000);
+            return 0;
+        }
+    """)
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        first = menus.INPUT_STATES
+        image = build_game(d, text, ("menus",), [(name, first + menus.READ_BUTTONS[b]) for name, b in (
+            ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
+        got, _ = watch_in_process(d, image)
+    reads = [r for r in got["reads"] if r["button"] == "a-button"]
+    late = [r["most"] for r in reads if menus.state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
+    assert len(reads) >= 10 and len(late) <= 2, "%d reads, the row from before the move at %s" % (len(reads), late)
 
 
 @check

@@ -16,31 +16,31 @@
 # post-game statistics back to the lobby, alone, and B out to the main menu.
 # Needs the player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1500 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
 232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
 257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
 269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 319   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
-344   tap dpad-right          # system link lobby [0xe]: focus right to its second entry (the squad settings)
-356   press a-button 8        # system link lobby [0xe]: A on the second entry
+344   tap dpad-right          # system link lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+356   press a-button 8        # system link lobby [0xe 2/2]: A on the second entry
 381   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
 393   press a-button 8        # squad settings [0x17 2/4]: A on the game type
-418   tap dpad-up             # game types [0xcf]: focus up from the first type to the seventh (the list wraps)
-430   tap dpad-up             # game types [0xcf]: focus up to the sixth
-442   tap dpad-up             # game types [0xcf]: focus up to the fifth (engine 1)
-454   press a-button 8        # game types [0xcf]: A on it (its variants)
-479   press a-button 8        # the type's variants [0xd0]: A on the focused (first) variant (back to the lobby, the second entry focused)
-504   tap dpad-left           # system link lobby [0xe]: focus left to the start entry
-640   press a-button 8        # system link lobby [0xe]: A on the start entry, both guests in: the countdown
+418   tap dpad-up             # game types [0xcf 1/7]: focus up from the first type to the seventh (the list wraps)
+430   tap dpad-up             # game types [0xcf 7/7]: focus up to the sixth
+442   tap dpad-up             # game types [0xcf 6/7]: focus up to the fifth (engine 1)
+454   press a-button 8        # game types [0xcf 5/7]: A on it (its variants)
+479   press a-button 8        # the type's variants [0xd0 1/4]: A on the focused (first) variant (back to the lobby, the second entry focused)
+504   tap dpad-left           # system link lobby [0xe 2/2]: focus left to the start entry
+640   press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, both guests in: the countdown
 level mark                    # [any]: the game's level begins (its tick 0)
 +60   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap b-button            # pause screen [0xc3]: B closes it
-+345  tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby (the game ended by itself once team 1's last player left)
-+40   tap b-button            # system link lobby [0xe]: B leaves (both guests have gone)
++15   tap b-button            # pause screen [0xc3 1/6]: B closes it
++345  tap b-button            # post-game statistics [0x10 1/2]: B, the host's way back to the lobby (the game ended by itself once team 1's last player left)
++40   tap b-button            # system link lobby [0xe 1/2]: B leaves (both guests have gone)
 +25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
 +25   tap b-button            # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
