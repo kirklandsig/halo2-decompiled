@@ -3018,6 +3018,18 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // direct pass-1 flags, reference-taking clamp_cached_input with `i >= 1`, while/guarded/memcpy output copies, two-bool
 // gate helpers, and bool pass-1 flags score 121..478 (1245..1338 B) and leave pass 4's post-swap reload pair reversed
 // (`first` before `state`). Body unchanged at 245.
+// F658: With the ordinary 0x13cb40 call and integer creation bound, input payloads 369/374,
+// shared nonempty guard or empty return 320/303, rejected count 458, end difference 348,
+// retained count across sorts 381, two sort modes in a loop 347/397. Sharing both weight
+// inputs 296/371, decay test and sum sharing the field address with growth sum and clamp
+// on the entry 369, scalar inputs with decay PIN 417. With the repeated pass 3 test,
+// testing through the decay weight pointer 100, plus growth sum through the entry 10,
+// growth clamp or whole increasing arm on the entry 178/83. NOT kept: repeated test
+// and mixed reads. At 10 the step loads before elapsed, shortening the add by one byte,
+// and the prefix still reloads before the list. Record/field step 220/223, explicit
+// step or compound sum 10/10. No repeat 372, capacity filter or break 357/357, prefix
+// check from zero 298. Populated count with shrinking upper bound 348/346 restores
+// EDX and EBP but leaves a compare. Relative creation ordinal 439/457.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -4579,227 +4591,33 @@ struct s_clip_context_4a1e0
 
 typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa4) ? 1 : -1];
 
-// score 196 (was 323): 1415 of 1438 bytes. First difference +0x1fb, the branch to the no-resource
-// bounds. Both defaults still precede the return. Retail clamps all four edges before mapping,
-// widens the screen shorts at each use and shares the clip spans. Here the clamps are interleaved
-// with mapping, the screen spans are shared and the clip spans are recomputed.
-// Earlier, 1366 bytes against retail's 1438. Still differs: (1) retail copies the second colour vector
-// with three direct word moves (`mov edx, [eax+0x5c]` ... ) and reloads its components for the scale, where the
-// aggregate copy here forms the address once (and the frame ranks below the resource index); (2) retail stores the else arm's four 1.0
-// values and the minimum in place, this build sinks the fourth store to the join; (3) retail clamps left and right,
-// then forms and clamps top, then bottom, and takes the last clamp's result in a fresh register; (4) retail widens
-// the screen rectangle's shorts at every use from 16-bit registers and forms each integer difference twice, this build
-// shares the widened values and the differences (most of the missing 63 bytes); (5) retail lays both default-bounds
-// blocks out after the return with jumps back (same blocks and edges as here, another layout).
-// M3 lane 11 r180 (fast screens, control 323; "al" = aligned differing lines, control 212). Not kept (review): the
-// second colour copy as three member assignments 317 (the allocator then ranks the frame pointer above the resource
-// index, 53 against 42, which gives retail's EAX frame and EDX index; with the aggregate copy it is 37 against 42),
-// and the tail's copy as a vector through a cast of the four-real global plus a real 319 alone (retail's 12-byte copy
-// and `movss`), both 314 (callers 0x31170 210 -> 207, 0x404b0 178 -> 177): the cast re-types the global for codegen,
-// kept only with a byte match, and the member copy alone is under the keep bar. Also not kept: the frame's byte pointer declared first 323 (same code);
-// the else arm's 1.0 stores as four statements in address order 323; the clamps in retail's order through the
-// file's clamp helper 336 (1358 B, al 208), as the written chains 326 (al 208); one default block under
-// `resource && ...` with the resource tested again after it 431 (1259 B: the block is never duplicated), with a
-// bounds-valid flag 431, with a second has-resource flag 446, the flag stored and tested 457; the inner test negated
-// or a valid flag inside the resource arm 323 (same code); both colour copies as typed members of a frame view 323;
-// the second copy through the three-real setter 322, as a 12-byte memcpy 323, through a by-value local 323 (elided),
-// both through by-value locals 328; the mapping through a one-caller helper taking the shorts by value 301 (1388 B,
-// the shorts still shared), taking the rectangle's globals 310, the globals read at each use 331 (1358 B), a by-value
-// rectangle local 328, as two-iteration loops 323 (unrolled to the same code), the shorts fetched through
-// out-parameters or references 323 (same code). Diagnostics (reverted): three long-typed moves for the second copy
-// 309 (al 171: retail's copy exactly); else arms with their own tail and return 324 (the no-resource arm then trails
-// the return but keeps its own epilogue).
-// M3 lane 6 r257 (fast screen with 0x3a550 and 0x1650a0 MATCH; control 323). Reading: retail's mapping block is what the
-// rectangle read through a pointer gives: `short_rect const *screen = &g_485a8a.a;` with `screen->v3 - screen->v1` etc.
-// loads each short once per axis with a 16-bit move and widens it at every use, forming each difference and each
-// `(real)` again (no dword load, no shared value), 278 (1413 B, the mapping rows then retail's, -45; kept only with a
-// byte match: a pointer that only renames a global). On it: the second colour copy as three member assignments 269
-// (1419 B; entry registers and the first 0x7f bytes become retail's, but the members load through XMM and feed the
-// scale, where retail moves them through EDX and reloads them); top and bottom each formed just before its clamp 269
-// (clamps then in retail's order); all four clamps through the file's clamp helper 270 (every clamp then takes a fresh
-// register; retail does that only for the last); the tail copy as a vector through a cast of the four-real global plus
-// a real 266 (1422 B, the lowest; held as a patch); the first colour as members and the second as the aggregate 276. A
-// forced-ranking search on the 266 form (40 decisions) finds no decision that lowers the score by more than 4.
-// Re-measured: the by-value rectangle local 328, the globals read at each use 331 (1358 B: the loads widen once), the
-// mapping through a helper taking the shorts by value 301 (1388 B: the shorts shared, the clip span recomputed).
-// Roasted-Codes (returned 2026-11-28, #9; reduced checker, not a full check): the 266 form above reproduced at 266
-// (1422 B, first difference +127), and 269 (1419 B) with the original resource-tail memcpy restored; on that, the
-// second colour copied whole (memcpy or the aggregate assignment) 283 (1413 B, first difference +10, the same code);
-// the three second-colour members each copied through an integer word local 261 (1417 B, first difference +0x9f, where
-// retail stores g_48595c and g_485960 before it reads the camera halfword). Diagnostic only, not a keeping form (a
-// float's bits copied through an integer local change only the instructions); it shows retail moves those three members
-// as integers, one at a time.
-// M3 lane 11 r182 (fast screens; control 323, aligned 212): the screen rectangle read at each use through a pointer to
-// it (in place of the four short locals) gives retail's 16-bit loads with a `movsx` at every use, 278 (1413 B); with the
-// second colour copy as three member assignments (retail's three single-register moves, not the first copy's
-// lea-based aggregate copy) 269 (1419 B; callers 0x31170 210 -> 207, 0x404b0 197 -> 196). Not kept (review): the
-// rectangle pointer only renames a global, kept only with a byte match (as lane 6 r257 found for the same form), and
-// the member copies alone are 317, under the keep bar. A reference to the
-// rectangle is the same code; the short locals read through the pointer 314. Also measured: the then-arm scaling
-// through the in-place vector3f_scale 323 (same code); the tail's four-real global as a vector3f global plus a real
-// global (retail copies 12 bytes as an aggregate, then one real) 319 on the old body, 266 with the kept forms (-3, not
-// kept); the else arm's 1.0 stores in address order 314 and the intensity product scale-first 314 (both on the copies
-// alone); the clamps through clamp_4a1e0 267, each negation next to its clamp 266 (a declaration move); one rectangle
-// pointer for the whole function, the default arms reading through it too, 271 (aligned 246 -> 177, a score rise); the
-// bounds stored as one aggregate 269 (same code); both default arms through one shared inline helper 269 (same code,
-// still laid out inline). Diagnostic (reverted): a probe taking the five light reals'
-// addresses keeps the then-arm stores ahead of the source loads as retail does (314 -> 312 on the copies), so in retail
-// those reals are address-taken, as members of one aggregate with the addressed light globals around them (a whole-block
-// model is a lead). Left: the defaults laid out after the return, the clamp negations' placement, the a3c store
-// merged into the join (the alias fact above), and the register choices that follow.
-// M3 lane 14 r172 (h2m fast, then plain): the resource tail's global modelled as what retail copies, a vector3f at
-// 0x485934 and a real at 0x485940 (retail copies 12 bytes as an aggregate, then one real with `movss`), in place of a
-// four-real array filled by memcpy, 319 alone; with the second colour copied member by member 314 (1375 B; plain 314,
-// callers 0x31170 210 -> 207, 0x404b0 178 -> 177), not kept at review: the second colour written member by member
-// while the first, the same kind of copy, stays an aggregate is a copy form chosen by score (match-only), and the
-// retype alone (4) is under the keep bar; a lead. On it: the first colour member by member as well 355 (1372 B);
-// the rectangle read through a `short_rect const *` 266 (1422 B, match-only: a pointer that renames a global); that
-// with top and bottom each formed just ahead of its clamp 266; the clamp move alone 314 (same code).
-// M3 lane 16 r207 (fast screen with 0x3a550 and 0x1650a0, MATCH, callers 0x31170 210 and 0x404b0 197; control 323).
-// Allocator reading of the entry: the resource index ranks 42 (its NONE compare in the entry block with 7 candidates,
-// and the in-place lookup arithmetic, cost 14 x 2) over the light frame pointer 37 (+24 at the aggregate first-colour
-// copy, +26 at the later reads, less 13 where it lives across the resource and resource-field tests), so the index
-// takes EAX and the frame EDX, the reverse of retail; the frame needs 6 more (it loses a tie). Forms: the resource as a
-// conditional expression 323 (same code); the lookup with the index term first 323 (same code); the resource test
-// written `!= NONE` with the lookup arm first 327; the resource defaulted to 0 and set under `!= NONE` 360 (1364 B);
-// the field-0x4c store as one conditional expression 323 (same code).
-// coldspear (12-02) walk against retail, fast build on r1131: 323, no behaviour difference found; body unchanged.
-// Walked the whole body against retail: the index lookup (0x4a1f6 to 0x4a20d, rows of 0x110 from [0x4e030c]+0x44), the
-// store of 1 at 0x4858bc and the flags at 0x4858c4, the field-0x4c test against the short at +0x54 (0x4a226 to
-// 0x4a237), both colour copies (+0x50 and +0x5c), the real at +0x68, the zero, the short from the camera, the four
-// scales (0x4a29f to 0x4a379: +0x74, +0x7c * scale at [esp+0x38], the +0x80 versus +0x7c minimum, +0x78, +0x84, the
-// two scaled vectors; the else arm's 1.0 and 0.0), the eight pushes and the eax argument of 0x497a0 (0x4a3ab to
-// 0x4a3d2), the four-way overlap test with 0xa4/0xa8/0xac/0xb0 (0x4a3fa to 0x4a46d: x0 <= 0xa8, x1 >= 0xa4, y0 <=
-// 0xb0, y1 >= 0xac), the clamps (x0, x1, then 0 - y1, then 0 - y0, each `lower > v ? lower : v > upper ? upper : v`),
-// the four mappings (0x4a51f to 0x4a613: shorts at 0x485a8c/0x485a90 for x, 0x485a8a/0x485a8e for y, over the span of
-// the clip rectangle), the 24-byte copy to 0x485964, the two default arms (0x4a68f, 0x4a703: shorts at 0x485a8c,
-// 0x485a90, 0x485a8a, 0x485a8e then 0 - [esi+0x8c] and 0 - [esi+0x74]), the 16-byte tail copy from +0x18 and the
-// enabled byte at 0x485a44 (+0x34): all agree. Forms: the outer test negated so the no-resource arm is first 341 (same
-// blocks, worse layout); the second colour as three member assignments with the address-taken probe on the five light
-// reals, as a diagnostic 306 (the probe's own stores sit in the prologue, so only the later code is comparable). NOT
-// kept: the negation raises the score and the probe is a diagnostic only.
-// coldspear (12-02, second pass) the light block as retail's data: 0x4858cc to 0x485a44 are now members of the
-// existing reset storage aggregate (include/reset_storage.h; 0x4858c4 and 0x485a60 were already members, so the span
-// in between was a byte array): the scales and the old vectors at 0x485a0c to 0x485a40 (and the long at 0x485a2c), the
-// long and the bool at 0x4858cc and 0x4858d0, the real[4] at 0x485934, the two light colour vectors at 0x485944 and
-// 0x485950 as one pair, the reals at 0x48595c and 0x485960, the real[6] at 0x485964 and the real[36] at 0x48597c. The
-// old separate globals are gone (unknown_0350e0, unknown_03f2b0, unknown_0494b0, unknown_48ee0 and unknown_03fdf0 now
-// use the aggregate through the same g_ names). Retail's stores to this block are address-taken stores, and the then-
-// arm now keeps retail's order of store and source load (0x4a29f to 0x4a379), which no local form reached. Results
-// (fast, control 323, 0x4a1e0 only): aggregate alone 341 (1374 B, the register choice still flips: the index in eax);
-// with the second colour as three member assignments 314 (first difference +0x7f; the registers are retail's but the
-// values stay in XMM, retail reloads them from memory); with the second colour through a typed frame struct 341; with
-// both colours as one 24-byte pair copy 307 (kept: retail's two sources and destinations are contiguous, and the block
-// copy is a real form). Reading: retail's copy takes the first 12 bytes through a lea base that its last load
-// clobbers, then the next 12 from eax directly (0x4a242 to 0x4a274): one 24-byte block copy with a base switch, not
-// two 12-byte copies; ours emits one lea base for all 24 bytes. Still differs: the index in eax and the frame in edx,
-// that block copy, the clamp and mapping register homes and the two default blocks laid out inline.
-// coldspear (12-03) helper walk, fast build on r1201; full build on r1202: 307 -> 303 (1373 B against retail's 1438).
-// Kept: the light's centre and radius at 0x485934 are retail's own copy, three dwords moved through a lea base
-// (0x4a64e to 0x4a664) and one `movss` (0x4a66a), so unknown_485934 in include/reset_storage.h is a point3f followed
-// by a real (unknown_485940, g_485940) in place of real[4]; same offsets, no other user (type recovery, kept at
-// review). Callers 0x31170 210, 0x32350 379 and 0x404b0 162, unchanged. Match-only, not kept (review of #1743):
-// the screen rectangle (g_485a8a.a) read through one `short_rect const *screen` for the whole body, which loads each
-// short as a 16-bit word and widens it at every use, as retail does at 0x4a527 to 0x4a613 (movsx at each use, each
-// difference formed again) and at 0x4a68f and 0x4a703: 262 (1419 B) alone, 258 (1422 B) with the kept retype; the
-// pointer for the mapping block only 262; the member read at each use 316 (1365 B). On top of the pointer: top and
-// bottom each formed just before its clamp 262; only bottom formed late 260; the four clamps through clamp_4a1e0 267;
-// the two colour copies as separate vector3f assignments 293. Still differs: the rectangle's shared widened copies,
-// the two default blocks laid out inline where retail puts them after the return (0x4a68f, 0x4a703, jumping back to
-// 0x4a647 and 0x4a677), the index in eax with the frame in edx, and the clamp registers.
-// AC744, opening 303. Calling clamp_4a1e0 in each mapping with the projected x fields and reversed y values
-// 286, with x copies 287. PIN there 289 either way, with direct screen fields 298. PIN on the fields before
-// mapping 306, on the edge locals 303, x in place 307. One-use offsets or mapped results 290 each, held as
-// patches. Named clip extents 285 held as a patch (two reciprocal multiplies per axis replace four divides).
-// Long or real screen spans 310/311, box2f or two real_bounds 303, x clamped in place 306, origin first in
-// the sums or clip offset first in the products 303. Paired scale loop 307, function_28f500 304,
-// scale_particle_vector_2b 304. Typed 0x110 entries, 0x88 frame, both, shape halfword or color3f pair 303.
-// Low-word subscript 349 and copying corresponding channels together 362 fix the 0x31170 setup but give
-// movzx in the lookup or lose the EBX save. Unsigned slot at +0x54 346, second colour with intensity 337,
-// reading the fade or its cap once 348 each. The 286 clamp_4a1e0 form was not kept at review:
-// a helper with one caller is kept only inside a byte match.
-// AC750 opened at 303. The first vector as an aggregate and the second through copy_vector 228
-// with offsets or a typed frame. Retail consumes the LEA base on word three, then loads the next
-// three words directly from EAX. This also puts the index in EDX. Both through copy_vector 327,
-// dropping the scale reference 304 (ret 0xc), resource byte from the pointer at the join 352.
-// Typed context 303, four clip limits read once 356. PIN on all four bounds in place 306, clipped
-// offsets in place 291 (both also with typed limits), offsets with the frame transfers 213.
-// PIN in the conversions with clip and depth members 272, with the frame transfers 196, the same
-// with the view embedded at +4. The four default 1.0 stores run in descending address order.
-// AC751. With both x members and both inverted y locals clipped first, 230 (direct screen
-// fields 238). That shares each clip span, but still forms each integer difference just once.
-// PIN with shared denominators 204 (two reciprocal products per axis), clip origins 259,
-// short screen origins and direct far edges 203, each coordinate made relative in place 202.
-// Storing the products or pixel offsets in bounds 196 each, embedded frame at +0x84 in the
-// pool entry 196. Saving y0 to invert in PIN before mapping 217 or during mapping 199
-// (match-only copy). Clip and map one interval at a time 234, limits read per axis 287.
-// One projected bounds transfer 208, one for all paths 318. Both defaults through the
-// bounds record 192 held as a patch, only four gained and extra stack copies in both paths.
-// AC760. Screen shorts shared across all paths 313, after projection 219, long edges 205,
-// real edges 200. Clip limits from the overlap test 448 (loses 0x31170), direct context reads
-// 302. Clamps through color_delta 210, a clipped box through PIN 231 or color_delta 239.
-// vector2d_from_points2d for the clip span 184 held as a patch (1438 bytes, one-use
-// endpoint copies, frame 0x20 and two reciprocal multiplies per axis). For the screen
-// span 198, both corner offsets 218, offsets and clip span 200, clip points shared from
-// the overlap test 408 (loses 0x31170). A real viewport for all paths 237, with depth
-// and whole copies 264.
-// AC770. Screen result record 182 held as a patch (one transfer, frame 0x30), direct stores 233.
-// Both with clipped edges 211/229, or with y inverted in its own members 211/232. Top pixel
-// saved or vertical pixels exchanged after mapping 234/231. Corner loop with PIN in each
-// expression 196, both clamps per corner 177 held as a patch (array, frame 0x28), clipped
-// inputs 207, two passes 201. With vector2d_from_points2d inside the loop 194, preclipped 198.
-// Separate points 191, scalar edges 201, clipped point initializers 194. In-place offsets
-// through vector2d_from_points2d 175 held as a patch (y0 before x1, earlier vertical screen
-// reads and mixed origin reads, match only). Original output order 219, one origin throughout
-// 288, both endpoints throughout 430 (loses 0x31170), one origin in corner order 245.
-// A one-caller corner helper 176, with the screen passed by value 213 (frame 0x20, held as
-// patches). The latter restores four integer spans but neither default moves past the return.
-// M3 lane 1 r258 (fast screens; control 196 at 1415 B). Retail's no-resource default block ends with the store of
-// false to 0x4858d0 and jumps to the enabled store, and the other default block jumps to the store of true: the shape
-// of a later `if (resource)` test, threaded into both default copies. The two nested default arms kept, with the
-// resource tail (the true store and the centre copy, else the false store) moved out into its own `if (resource)`
-// after them, 189 (1421 B; the threaded copies appear, but the enabled store and the call are laid out after the
-// no-resource copy); that test written `if (!resource) ... else ...` gives retail's exact layout of the tail (both
-// defaults after the return, jumping back) 194 (positions still shifted by the short mapping block; an arm swap,
-// match-only); one default arm under `resource && ...` with the later test 306 (1309 B, not threaded). Lead, not kept
-// (7, under the keep bar): the later resource test. On it: all four clamps first into named locals, the mapping from
-// them with the short locals 224 (1387 B), with a by-value rectangle copy 229, the x clamps in place on the bounds
-// 223, the shorts read at each use 233; the rectangle read through a pointer (match-only, diagnostic) with the clamps
-// first 175 at retail's 1438 B (with the swapped tail test as well 175: left are the x0/x1 clamp registers, retail's
-// copy of y0 into XMM5 after the tests, and the mapping block's scheduling), the x clamps in place 178, the clip
-// offsets in the clamp locals 181 (1443 B). A forced-ranking search on the 175 form (16 decisions): best single
-// decision 168, so three or more are still needed.
-// // M3 lane 16 r286 (fast screens with 0x3a550, 0x1650a0, 0x31170, 0x497a0 MATCH each run): BYTE MATCH HELD, body
-// unchanged. On the later resource test with the tail written `if (!resource) ... else ...` and the four clamps in
-// place on the bounds members ahead of the mapping (y0 saved before it is overwritten): 88 at 1439 B, the clamp block
-// retail's; left only the eax/ecx/edx rotation from the first width on. A one-object lab (42 variants) showed the
-// order follows the default arms' direct reads of the same four shorts: with one `short_rect const *screen =
-// &g_485a8a.a;` for the mapping and both default arms the function MATCHES (plain check, 0x31170, 0x3a550, 0x1650a0,
-// 0x497a0 MATCH; 0x32350 and 0x404b0 as in the baseline). A pointer local picked by score with no matched function
-// showing it is a steering form, so the match is held as a patch. Without the pointer the clamps-in-place form (88)
-// rests on moved statements and is not kept either. Widths and origin spellings on the 88 (origin first, negated
-// origin, `-(origin - far)`, a reference, the pointer declared after the clamps) all 88; the mapping in a file-local
-// inline helper 683 or 211 (__forceinline); a per-axis helper 194 or 159.
-// M3 lane 1 r263 (fast screens; control 196). No matched function reads the rectangle through a pointer local (its
-// nine other readers, all matched, read it directly or copy it whole), and retail has no out-of-line function that
-// returns its address. On the held form (clamps in place, later resource test, both defaults and the mapping reading
-// one rectangle), without the pointer: the shorts read directly at each use 211 (1382 B); the mapping from main's
-// four short locals with the defaults direct 210 (1391 B, first +0xc6); the shorts read as `(&rectangle)->member` 211
-// and as a short array through a cast of its address 211 (both folded to direct reads: the same code); four short
-// locals at the top shared by the mapping and both defaults 335 (1390 B, first +0x2). Body unchanged.
-// M3 lane 1 r264 (fast screens; control 196). On the held form (index first): the rectangle copied whole into a
-// local for the mapping and both defaults 262 (1370 B, first +0x2); the two default arms through one file-local
-// inline helper taking the rectangle, the mapping reading it directly, 211 (1382 B: the parameter folds to direct
-// reads). On main's body: the four clamps written in place ahead of the mapping, the y pair from the existing top and
-// bottom, 230 (1381 B); that with a later resource test for the flag and centre stores 223 (1387 B), with the null
-// case first 223 (so the 88 above rests on the saved-y0 clamp order, not on the tail). Body unchanged.
-// M3 lane 5 r346 (fast screens with 0x404b0, 0x32350, 0x31170, 0x497a0, 0x1650a0 and 0x3a550; control 196). New
-// file-local helpers, all reverted: the two default arms through one inline taking the screen rectangle and the
-// view, with the mapping through a second inline taking the bounds, the clip rectangle and the screen rectangle by
-// pointer, 703 (1020 B: the mapping is left as a call); that with the four clamps ahead of the mapping 703; both
-// helpers `__forceinline`, clamps first, 250 (1378 B); the defaults helper alone with the clamps-first mapping
-// written in place 253 (1378 B, first +0xc6); the mapping helper alone, clamps first, 705 (left as a call); that
-// `__forceinline` 220 (1376 B). Body unchanged.
+PRIVATE inline real clip_to_screen_x(short_rect const *screen, s_clip_context_4a1e0 const *context, real x)
+{
+    return (screen->v3 - screen->v1) * (x - context->view.clip.x0) / (context->view.clip.x1 - context->view.clip.x0) + screen->v1;
+}
+
+PRIVATE inline real clip_to_screen_y(short_rect const *screen, s_clip_context_4a1e0 const *context, real y)
+{
+    return (screen->v2 - screen->v0) * (y - context->view.clip.y0) / (context->view.clip.y1 - context->view.clip.y0) + screen->v0;
+}
+
+PRIVATE inline void screen_light_bounds(real *bounds, short_rect const *screen, s_clip_context_4a1e0 const *context)
+{
+    bounds[0] = screen->v1;
+    bounds[1] = screen->v3;
+    bounds[2] = screen->v0;
+    bounds[3] = screen->v2;
+    bounds[4] = 0.0f - context->view.depth_88;
+    bounds[5] = 0.0f - context->view.depth_70;
+}
+
+// MATCH (was 196), M3 lane 1 r268. (1) The four edges are clamped in place before any of them is mapped, the
+// inverted y pair through the saved y0. (2) The enabled flag and the light's centre are set by a second test of the
+// resource, which is why retail's two default blocks sit after the return and jump back. (3) The two default blocks
+// and the four conversions are shared inline helpers that take the screen rectangle by pointer: retail loads its
+// shorts as 16-bit words and widens them at every use, which direct reads of the global never give (211). The helpers'
+// parameter order does not matter. With the second test's arms the other way round 56, with both inverted edges named
+// ahead of the clamps 167, with the clip box passed in place of the context 228.
 // The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
@@ -4848,6 +4666,7 @@ void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *c
     function_0497a0((s_view_source *)camera, (s_view_result *)g_48597c, (s_view_camera *)source, flags,
         &g_485944, &g_485950, g_48595c, &g_485a2c, (vector4f *)g_485a0c, (vector4f *)(g_485a0c + 4));
     s_bounds3d bounds;
+    short_rect const *screen = &g_485a8a.a;
     if (resource)
     {
         if (function_1650a0((s_view const *)&context->view,
@@ -4856,45 +4675,33 @@ void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *c
             && context->view.clip.x1 >= bounds.x0 && bounds.x1 >= context->view.clip.x0
             && context->view.clip.y1 >= bounds.y0 && bounds.y1 >= context->view.clip.y0)
         {
-            real top = 0.0f - bounds.y1, bottom = 0.0f - bounds.y0;
-            short screen_left = g_485a8a.a.v1, screen_right = g_485a8a.a.v3;
-            bounds.x0 = (screen_right - screen_left) *
-                (PIN(bounds.x0, context->view.clip.x0, context->view.clip.x1) - context->view.clip.x0) /
-                (context->view.clip.x1 - context->view.clip.x0) + screen_left;
-            bounds.x1 = (screen_right - screen_left) *
-                (PIN(bounds.x1, context->view.clip.x0, context->view.clip.x1) - context->view.clip.x0) /
-                (context->view.clip.x1 - context->view.clip.x0) + screen_left;
-            short screen_top = g_485a8a.a.v0, screen_bottom = g_485a8a.a.v2;
-            bounds.y0 = (screen_bottom - screen_top) *
-                (PIN(top, context->view.clip.y0, context->view.clip.y1) - context->view.clip.y0) /
-                (context->view.clip.y1 - context->view.clip.y0) + screen_top;
-            bounds.y1 = (screen_bottom - screen_top) *
-                (PIN(bottom, context->view.clip.y0, context->view.clip.y1) - context->view.clip.y0) /
-                (context->view.clip.y1 - context->view.clip.y0) + screen_top;
+            real saved_y0 = bounds.y0;
+            bounds.x0 = PIN(bounds.x0, context->view.clip.x0, context->view.clip.x1);
+            bounds.x1 = PIN(bounds.x1, context->view.clip.x0, context->view.clip.x1);
+            bounds.y0 = PIN(0.0f - bounds.y1, context->view.clip.y0, context->view.clip.y1);
+            bounds.y1 = PIN(0.0f - saved_y0, context->view.clip.y0, context->view.clip.y1);
+            bounds.x0 = clip_to_screen_x(screen, context, bounds.x0);
+            bounds.x1 = clip_to_screen_x(screen, context, bounds.x1);
+            bounds.y0 = clip_to_screen_y(screen, context, bounds.y0);
+            bounds.y1 = clip_to_screen_y(screen, context, bounds.y1);
             memcpy(g_485964, &bounds, sizeof(g_485964));
         }
         else
         {
-            g_485964[0] = g_485a8a.a.v1;
-            g_485964[1] = g_485a8a.a.v3;
-            g_485964[2] = g_485a8a.a.v0;
-            g_485964[3] = g_485a8a.a.v2;
-            g_485964[4] = 0.0f - context->view.depth_88;
-            g_485964[5] = 0.0f - context->view.depth_70;
+            screen_light_bounds(g_485964, screen, context);
         }
-        g_4858d0 = true;
-        g_485934 = *(point3f *)(resource + 0x18);
-        g_485940 = *(real *)(resource + 0x24);
     }
     else
     {
-        g_485964[0] = g_485a8a.a.v1;
-        g_485964[1] = g_485a8a.a.v3;
-        g_485964[2] = g_485a8a.a.v0;
-        g_485964[3] = g_485a8a.a.v2;
-        g_485964[4] = 0.0f - context->view.depth_88;
-        g_485964[5] = 0.0f - context->view.depth_70;
+        screen_light_bounds(g_485964, screen, context);
+    }
+    if (!resource)
         g_4858d0 = false;
+    else
+    {
+        g_4858d0 = true;
+        g_485934 = *(point3f *)(resource + 0x18);
+        g_485940 = *(real *)(resource + 0x24);
     }
     g_485a44 = enabled;
     function_3a550();
@@ -5116,6 +4923,20 @@ bool __stdcall function_391f0(void *state);
 // (same code); the structure pointer read after the two array fills 242 (same code); the visible-list global read at
 // both uses 268; the portal count read ahead of the portal list 242 (same code). Still BLOCKED-BY 0x38450 and
 // 0x37260. Body unchanged at 242.
+// F658: 242 unchanged. A signed camera index with the list read in the scan gives
+// both camera sign extensions, but in EDI then EAX, frame 0x6c. ESI holds the map
+// at +0x70 then takes the material table at +0x171. With camera fields live or
+// saved 259/259, widening the count too 271. Direct portal side and plane fields
+// 292, signed camera 291, typed map 291, both cluster reads on the map 294.
+// Signed camera and live list with portal step at the latch 296, distance inside
+// the side search 295, bounded side span 275, portal ordinal 268. Direct clock
+// on list/map/wide count 288/309/291 leaves the frames alone, short list ordinal
+// with wide count 273. Wide count with fog widened after NONE or read from the
+// row throughout 271/271. Widening after NONE on the portal ordinal 268 swaps
+// only the fog and ordinal reloads. Portal table indexed inside the counted walk
+// 276. Per-material step 258. 0x37260 still takes three stack arguments but the
+// step reloads at each call. 0x38450 takes the state on the stack instead of
+// in EBX and ends with ret 8 versus ret 4.
 // @retail 0x36b50
 void function_36b50()
 {
