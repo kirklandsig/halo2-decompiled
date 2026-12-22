@@ -1307,6 +1307,19 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // B`); pointer-walked identity loop 335 (`1598 B`); tail `if (local_12)` ahead of `if (transition)` 354 (`1581 B`);
 // `long local_25` 383 (`1597 B`); field-initializing `s_session_property_value` constructor 441 (`1601 B, +0x2,
 // fr=0x3e0`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GB r194 (12 untried compiled single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls; body unchanged): calling existing `function_5a680(local_2, NULL, NULL)`
+// for the membership pointer (at its post-clock position, ahead of the first clock, after `memset`, with `function_058d70`
+// at both live-state tests, or with an explicit `!= 2` stage-0 guard and `local_25` ahead of `local_24`) and typing
+// `local_23` as `dword[2]` with `local_25` ahead of `local_24` all tie 317 (`1597 B, fr=0x3e4, 53 calls`);
+// `function_5a680` + inlined `local_27` 314 (`1597 B`, -3 under keep bar); `function_5a680` + sibling
+// `SESSION_STATE_IS_LIVE` macro 432 (`1605 B, fr=0x3e4, 51 calls`); `function_5a680` + `bool ok` + `transition = true`
+// 441 (`1609 B, fr=0x3e0, 51 calls`), + split `kind3` and `transition = network_session_members_ready` 434 (`1597 B,
+// fr=0x3e4, 51 calls`); `function_5a680` + `transition = true` keeping `goto local_28` 440 (`1601 B, fr=0x3e0, 53
+// calls`); `function_5a680` + `if (!transition)` timeout / `else` mode-12 without `goto local_31` 478 (`1546 B, +0x10,
+// fr=0x3e4, 53 calls`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged
+// at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

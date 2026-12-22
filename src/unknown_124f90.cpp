@@ -4756,6 +4756,22 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // tag index with `if/else` reverb lookup 497 (`2340 B, fr=0xec, +0x7`); vehicle guard ordered seat, mode, parent 532
 // (`2300 B, fr=0xe8`, drops `NONE` off `EBX` to immediate `-1` compares while keeping `local_4` spilled). Still
 // BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GB r194 (13 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats on 0x127400 every run;
+// control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged). On the 336 base: dropping `local_19` so all four seat
+// blend-weight reads are direct (keeping `local_26_x/y/z`) 475 (`2298 B, fr=0xe8`); reusing `local_19` at all four
+// sites 493 (`2314 B, fr=0xe8`); existing `basis_dot_xzy` on all three velocity rows 485 (`2327 B, fr=0xec`) and inside
+// `function_1275d8` 498 (`2334 B, fr=0xec`); existing `vector3d_from_points3d` + `point_offset_along_vector` lerp 492
+// (`2296 B, fr=0xec`); `cross3f(&local_8, &local_23->forward, &local_23->left)` 522 (`2287 B, fr=0xe4`, recovers `test
+// bx, bx` with `NONE` still in `EBX`). On the second-`function_14ddc0` ternary base: + `basis_dot_xzy` on velocity and
+// `function_1275d8` + direct seat weight 429 (`2303 B, fr=0xec`); + `copy_vector` fallback velocity + `0x1427f0`-style
+// scalar velocity + two-step `+=` rotate + retail `local_32` order 455 (`2295 B, fr=0xec`); + direct seat weight 492
+// (`2305 B, fr=0xe8`); + `point_offset_along_vector` lerp 507 (`2308 B, fr=0xe8`); + `cross3f(&local_8,
+// &local_23->forward, &local_23->left)` + scalar velocity 467 (`2280 B, fr=0xe8`, recovers `or esi, -1`, `test bx, bx`,
+// both memory `cmovne`s and verbatim first 110 insns), + two-step `+=` rotate + retail `local_32` order 480 (`2264 B,
+// fr=0xe4`, `537/538` insns, `ebp = edx+0x9c`), and with `local_23->up` ahead of `cross3f(&local_23->up,
+// &local_23->forward, &local_23->left)` 521 (`2225 B, fr=0xe0`). Still BLOCKED-BY `local_4` spill / loop-head NONE
+// split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
