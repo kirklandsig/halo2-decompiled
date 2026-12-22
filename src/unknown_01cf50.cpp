@@ -5655,7 +5655,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
     byte const *shader = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
     byte const *tables = *(byte **)(shader + 0x5c);
     byte const *shader_entry = *(byte **)(tables + 4);
-    long pass_count = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15) >> 9;
+    word range = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15);
+    long pass_count = range >> 9;
     long width0, height0, width1, height1, width2, height2, width3, height3;
     texture_surface_dimensions(1, &width0, &height0);
     texture_surface_dimensions(25, &width1, &height1);
@@ -5693,7 +5694,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
         }
         if (!function_16610(*(long const *)(definition + 0x44), 15, pass, variant, target, false)) continue;
         s_filter_coordinates const *coordinates = NULL;
-        if (*(long const *)(record + 0x58) > 0)
+        long coordinates_count = *(long const *)(record + 0x58);
+        if (coordinates_count > 0)
             coordinates = *(s_filter_coordinates **)(record + 0x5c);
         long row = 0;
         while (row < rows - 1)
@@ -5784,15 +5786,13 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
                 {
                     long target_width = 0, target_height = 0;
                     function_01dd60(target, &target_width, &target_height);
-                    real width_real = (real)target_width;
-                    long scaled_width = (long)(*(real const *)(entry + 0x58) * width_real > 64.0f ? *(real const *)(entry + 0x58) * width_real : 64.0f);
-                    real height_real = (real)target_height;
-                    long scaled_height = (long)(*(real const *)(entry + 0x58) * height_real > 64.0f ? *(real const *)(entry + 0x58) * height_real : 64.0f);
+                    long scaled_width = (long)(*(real const *)(entry + 0x58) * (real)target_width > 64.0f ? *(real const *)(entry + 0x58) * (real)target_width : 64.0f);
+                    long scaled_height = (long)(*(real const *)(entry + 0x58) * (real)target_height > 64.0f ? *(real const *)(entry + 0x58) * (real)target_height : 64.0f);
                     if (scaled_width * scaled_height > 76800)
                     {
                         real scale = sqrtf(76800.0f / (target_width * target_height));
-                        scaled_width = (long)(width_real * scale);
-                        scaled_height = (long)(height_real * scale);
+                        scaled_width = (long)((real)target_width * scale);
+                        scaled_height = (long)((real)target_height * scale);
                         if (scaled_width < 64 || scaled_height < 64)
                         {
                             if (!g_55e6c5) g_55e6c5 = true;
