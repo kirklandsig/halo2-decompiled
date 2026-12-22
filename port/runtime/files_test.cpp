@@ -293,6 +293,21 @@ int main()
 			CloseHandle(find);
 		}
 		TEST_CHECK("FindFirstFileA", "matches a pattern without regard to case", matches == 2);
+		/* test.py makes this folder: a file, and a link whose file is gone */
+		long linked = 0;
+		bool saw_here = false;
+		find = FindFirstFileA("y:\\links\\*.bin", &found);
+		if (find != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				linked++;
+				saw_here = saw_here || test_same(found.cFileName, "here.bin");
+			} while (FindNextFileA(find, &found));
+			CloseHandle(find);
+		}
+		TEST_CHECK("FindNextFileA", "leaves out a name whose file is gone (GetFileAttributesA says the same of it)",
+			linked == 1 && saw_here && GetFileAttributesA("y:\\links\\gone.bin") == 0xFFFFFFFF);
 		TEST_CHECK("FindFirstFileA", "a missing folder fails",
 			FindFirstFileA("z:\\nothing\\*", &found) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 		TEST_CHECK("FindFirstFileA", "no match fails with ERROR_FILE_NOT_FOUND",

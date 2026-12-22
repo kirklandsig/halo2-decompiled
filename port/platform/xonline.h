@@ -426,10 +426,13 @@ typedef struct port_xonline_stat_spec
 } XONLINE_STAT_SPEC;
 
 /* a statistics procedure: 0x88 bytes (function_73e00 steps by 0x88), its
-   id at +0 and its arguments from +8 */
+   id at +0 and its arguments from +8. The gaps are written out: a host's C
+   aligns the 64-bit integer inside to 4 bytes, and would otherwise close
+   them. */
 typedef struct port_xonline_stat_proc
 {
 	WORD wProcedureID;
+	BYTE port_unused02[6];
 	union
 	{
 		struct
@@ -437,6 +440,7 @@ typedef struct port_xonline_stat_proc
 			XUID xuid;                  /* +8 */
 			DWORD dwLeaderBoardID;      /* +0x14 */
 			BYTE bComparisonType;       /* +0x18 */
+			BYTE port_unused19[7];
 			XONLINE_STAT StatToCompare; /* +0x20 */
 		} Conditional;
 		struct

@@ -1,0 +1,38 @@
+# port/menus/scripts/game-split-screen-statistics.txt: a scripted gamepad
+# (port/runtime's format) that opens the last game's statistics from a lobby
+# (round 271): as game-split-screen-again.txt through its first split screen
+# game (the pause screen, end game and its dialog's first choice) and B on the
+# post-game statistics back to the lobby. A lobby that has seen a game shows a
+# hint for the white button (function_2503c0), which opens that game's
+# statistics once more as a screen of its own (0xb9: c_session_lobby_screen::v10,
+# function_2510aa); there one d-pad right and B, which closes it over the same
+# lobby (the first showing's B, 0x10, is the way out of the game instead).
+# Then B out of the lobby, the sign-in and the main menu's sign-out dialog.
+# Every step after the level's start counts from it ('level mark', then
+# '+SECONDS'). A start here is a game, never the campaign. Needs the player's
+# executable (port/menus/README.md, "A game start").
+# menus: --seconds 860 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+297   press a-button 8        # split screen lobby [0xe]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the first game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: start opens the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it
++15   tap start-button        # in the game [any]: start opens the pause screen
++15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
++1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7]: A ends the first game
++60   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
++40   tap white-button        # split screen lobby [0xe]: white opens the last game's statistics
++25   tap dpad-right          # last game's statistics [0xb9]: the d-pad on its rows and tabs
++15   tap b-button            # last game's statistics [0xb9]: B closes them, back to the lobby
++25   tap b-button            # split screen lobby [0xe]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in

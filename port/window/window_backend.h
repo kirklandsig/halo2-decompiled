@@ -219,6 +219,24 @@ void port_window_on_part(int part, double seconds);
 void port_window_on_event_part(int part, double seconds);
 void port_window_on_message(int kind);
 
+/* a window with a thread of its own (round 302 of the runtime's lane:
+   window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
+   bar"). Its backend says so once it is open (port_window_on_thread) and
+   then makes the calls above from that thread, at any moment: window.c
+   takes them under its lock, and its pump takes nothing.
+   port_window_on_thread_message: a message that thread took, its kind and
+   the seconds its handling took. port_window_on_switch: the full-screen
+   switch the last keys asked for, made now by the calling thread (it is
+   made at the next frame's events otherwise).
+   port_window_on_loop: the system's own loop begins (1) or ends (0): the
+   window held by its title bar or a border, or its menu open; told with
+   or without a thread of the window's own. Every key and button is let go,
+   as at the focus's loss, since the loop may take their releases */
+void port_window_on_thread(void);
+void port_window_on_thread_message(int kind, double seconds);
+void port_window_on_switch(void);
+void port_window_on_loop(int begins);
+
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);
 

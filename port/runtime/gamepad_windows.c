@@ -53,6 +53,10 @@
    it) and once a second for the numbers with no gamepad (the library is
    slow to answer for those, so the game's thread never asks).
 
+   Ports. A gamepad found gets the port its number had when it was last
+   plugged in, when that is free, and otherwise the lowest free one, so two
+   that went together do not change places when they come back.
+
    Rumble. The thread sends a gamepad's two motor speeds when the game has
    changed them (the game's speeds and the library's are both 0 to 65535),
    never from the game's thread, since the library may wait for the device.
@@ -150,6 +154,7 @@ static const struct
 struct port_winpad
 {
 	int port; /* the game's port, or -1: not plugged in */
+	int last_port; /* the port it had when it was last plugged in, or -1 */
 	int swap_xy; /* HALO2_PORT_GAMEPAD_SWAP_XY when it was plugged in */
 	struct port_winpad_state last; /* the state last passed on */
 	/* the motor speeds last sent (changed only with the send lock held) */
@@ -334,10 +339,15 @@ static void port_winpad_search(void)
 			pthread_mutex_unlock(&port_winpad_send_lock);
 		}
 		pthread_mutex_lock(&port_winpad_lock);
-		port = port_gamepad_claim();
+		/* its own port when that is free, so two gamepads that went together
+		   do not change places when they come back one by one */
+		port = port_gamepad_claim_port(pad->last_port);
+		if (port < 0)
+			port = port_gamepad_claim();
 		if (port >= 0)
 		{
 			pad->port = port;
+			pad->last_port = port;
 			pad->swap_xy = swap && swap[0] == '1';
 			pad->last = state;
 			port_winpad_publish(pad, &state);
@@ -410,7 +420,7 @@ static void port_winpad_start_once(void)
 	pthread_attr_t attributes;
 	size_t i;
 	for (i = 0; i < PORT_WINPAD_COUNT; i++)
-		port_winpads[i].port = -1;
+		port_winpads[i].port = port_winpads[i].last_port = -1;
 	if (enabled && enabled[0] == '0')
 		return;
 	if (named && *named)

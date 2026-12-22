@@ -288,12 +288,22 @@ static void render(unsigned count)
     sound_device.frame += count;
 }
 
+/* The most time one call renders, in seconds. Only a program that was
+   stopped, or a machine that slept (Windows' clock counts the sleep), comes
+   back to more. Rendering a minute with 24 voices takes over a second, all
+   of it under the device's lock, so a night's sleep would hold the game up
+   for many minutes for sound nobody hears; the time beyond this is left
+   out, and every sound goes on from where it is. */
+enum { most_elapsed_s = 60 };
+
 void sound_mix_update(int callbacks)
 {
     if (!running || rendering)
         return;
     uint64_t now = sound_now();
     uint64_t ns = now >= last_ns ? now - last_ns : 0;
+    if (ns > most_elapsed_s * 1000000000ull)
+        ns = most_elapsed_s * 1000000000ull;
     last_ns = now;
     uint64_t fraction = (ns % 1000000000) * sound_output_rate + clock_fraction;
     uint64_t frames = ns / 1000000000 * sound_output_rate + fraction / 1000000000;

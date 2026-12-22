@@ -2085,6 +2085,15 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // first diagonal written after its pair 200 (1466 B, +0x26); the lower member stored and then lowered in place 352
 // (1477 B); the diagonals as square less square times cosine, plus cosine 359 (1440 B, +0x19); the sine terms from a
 // copy of the axis scaled in place 440 (1543 B, +0x2). Body unchanged.
+// AC799 (fast, 172 at 1468/1464 B). The ratio still stores at +0x2a against +0x34. The second matrix spills
+// forward.i here. Retail spills the cosine complement. Using axis_rotation_from_sine_cosine for the moving
+// axis only (343) puts the complement in retail's slot and keeps forward.i in XMM6, but leaves the second pair's sums
+// unchanged. The file's scalar axis-angle builder and transforms on the moving / world turn alone 333/354.
+// s_view_angles 172, point2f_set for both angles / both slopes 322/355, for sine and cosine at each turn /
+// both turns up front 293/345. Two intermediate directions 390, one shared output temporary 481 (none of the
+// four alias copies taken, both lose 0x170fd0). A pair transform taking forward and up by value / const
+// reference 802/884, both lose the two callers. A whole-view turn taking its axis by value / const reference
+// 1378/1427. All four shared operations stay out of line. Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

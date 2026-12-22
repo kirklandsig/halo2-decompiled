@@ -13,7 +13,11 @@
    the textures' pixels and the tests' counts must be the same, and the
    draws added to the one before them must be exactly those that follow a
    draw of the same state (counted here as they are given), none with the
-   switch at 0. test.py runs it on the Vulkan backend and there with the
+   switch at 0. Last (round 372), more textures than the backend keeps
+   images for, each read by one draw: the ones let go to make room must
+   still be there for the draws that read them; and one picture of 64
+   squares whose texel reads all differ, for the shaders that hold those
+   as constants. test.py runs it on the Vulkan backend and there with the
    backend's check, where the memory's twin of each draw is the software
    path's own and each presented frame is compared. */
 
@@ -307,6 +311,182 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
+/* count textures of one colour each, made anew, each read by one draw into
+   a square of two pixels of a small texture (from its square first on),
+   frame of them between two presents, with draws before them in each frame
+   that keep the host busy; whether every square has its texture's colour */
+static bool many_textures(int target, int first, int count, int frame)
+{
+	enum { ACROSS = SMALL / 2 };
+	static D3DTexture *many[1024];
+	static DWORD colors[1024];
+	D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f }, whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	D3DLOCKED_RECT locked;
+	bool right = true;
+	for (int i = 0; i < count; i++)
+	{
+		many[i] = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+		colors[i] = 0xff000000u | (next() & 0x7f7f7f);
+		D3DTexture_LockRect(many[i], 0, &locked, NULL, 0);
+		for (int k = 0; k < 16; k++)
+			((DWORD *)locked.pBits)[k] = colors[i];
+		D3DTexture_UnlockRect(many[i], 0);
+	}
+	for (int i = 0; i < count; i += frame)
+	{
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+		D3DDevice_SetRenderTarget(back, depth);
+		D3DDevice_SetViewport(&whole);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+		D3DDevice_SetTexture(0, textures[0]);
+		for (int q = 0; q < 200; q++)
+			quad(0, 0, WIDTH, HEIGHT, 0.5f, 0x60123456u + q);
+		D3DDevice_SetRenderTarget(small_level[target], NULL);
+		D3DDevice_SetViewport(&view);
+		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+		for (int k = i; k < i + frame && k < count; k++)
+		{
+			float const x = (float)((first + k) % ACROSS * 2), y = (float)((first + k) / ACROSS * 2);
+			D3DDevice_SetTexture(0, many[k]);
+			quad(x, y, x + 2, y + 2, 0.5f, 0xffffffffu);
+		}
+		D3DDevice_SetRenderTarget(back, depth);
+		D3DDevice_Swap(0);
+		D3DResource_Release(back);
+	}
+	D3DTexture_LockRect(small_texture[target], 0, &locked, NULL, 0);
+	for (int i = 0; i < count; i++)
+	{
+		/* (small_texture is swizzled like every texture: its first two
+		   coordinates' bits taken in turn) */
+		DWORD const x = (DWORD)((first + i) % ACROSS * 2), y = (DWORD)((first + i) / ACROSS * 2);
+		DWORD at = 0;
+		for (int b = 0; b < 6; b++)
+			at |= (x >> b & 1) << 2 * b | (y >> b & 1) << (2 * b + 1);
+		right = right && ((DWORD *)locked.pBits)[at] == colors[i] + 0x301008u;
+	}
+	D3DTexture_UnlockRect(small_texture[target], 0);
+	D3DDevice_SetTexture(0, textures[0]);
+	for (int i = 0; i < count; i++)
+		D3DResource_Release(many[i]);
+	return right;
+}
+
+/* 96 squares, each with its own texel reads: every pair of the first two
+   address modes four times, on a texture of four levels (three times in
+   four; its filters, mip filter, level bias and largest level taken in
+   turn) and on one of rows whose sizes are no powers of two, then twice
+   more on a volume of four levels with a third address mode in turn; most
+   lean into the depth, so that the level changes from pixel to pixel and
+   the shader works it out. Every texel has a colour of its own, and every
+   coordinate goes past both edges. Presented, so
+   that the backend's check compares the picture with the software path's;
+   whether each square shows more than a few colours */
+static bool sampled_squares(void)
+{
+	enum { SQUARES = 96, SIZE = 46, ACROSS = 13, LEVELS = 4 };
+	/* the program of set_part's third part with a volume's texture mode */
+	static D3DPIXELSHADERDEF volumes;
+	static float const biases[3] = { 0.0f, 1.0f, -0.75f };
+	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	D3DTexture *mipped = D3DDevice_CreateTexture2(16, 16, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DTexture *rows = D3DDevice_CreateTexture2(7, 5, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 8, LEVELS, 0, D3DFMT_A8R8G8B8,
+		D3DRTYPE_VOLUMETEXTURE);
+	D3DLOCKED_RECT locked;
+	bool right = true;
+	for (int level = 0; level < LEVELS; level++)
+	{
+		D3DLOCKED_BOX box;
+		D3DVolumeTexture_LockBox(volume, level, &box, NULL, 0);
+		for (int i = 0; i < (8 >> level) * (8 >> level) * (8 >> level); i++)
+			((DWORD *)box.pBits)[i] = 0xff000000u | (next() & 0x7f7f7f);
+		D3DVolumeTexture_UnlockBox(volume, level);
+	}
+	volumes.PSTextureModes = 2;
+	volumes.PSCombinerCount = 0x11100;
+	volumes.PSFinalCombinerInputsABCD = 0x08040001;
+	volumes.PSFinalCombinerInputsEFG = 0x1400;
+	volumes.PSFinalCombinerConstant0 = 0xff301008;
+	for (int level = 0; level < LEVELS; level++)
+	{
+		D3DTexture_LockRect(mipped, level, &locked, NULL, 0);
+		for (int i = 0; i < (16 >> level) * (16 >> level); i++)
+			((DWORD *)locked.pBits)[i] = 0xff000000u | (next() & 0x7f7f7f);
+		D3DTexture_UnlockRect(mipped, level);
+	}
+	D3DTexture_LockRect(rows, 0, &locked, NULL, 0);
+	for (int y = 0; y < 5; y++)
+		for (int x = 0; x < 7; x++)
+			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = 0xff000000u | (next() & 0x7f7f7f);
+	D3DTexture_UnlockRect(rows, 0);
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
+	for (int i = 0; i < SQUARES; i++)
+	{
+		bool const of_rows = i >= 48 && i < 64, of_volume = i >= 64;
+		float const left = (float)(i % ACROSS * (SIZE + 3) + 1), top = (float)(i / ACROSS * (SIZE + 3) + 1);
+		float const xs[4] = { left, left + SIZE, left + SIZE, left }, ys[4] = { top, top, top + SIZE, top + SIZE };
+		float const far_w = i % 5 ? 4.0f : 1.0f;
+		if (i == 64)
+			D3DDevice_SetPixelShaderProgram(&volumes);
+		D3DDevice_SetTexture(0, of_volume ? (D3DBaseTexture *)volume : of_rows ? rows : mipped);
+		sampler_states(1);
+		D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1 + (i & 3));
+		D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1 + (i >> 2 & 3));
+		D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 1 + ((i >> 1 ^ i >> 3) & 3));
+		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff205080u);
+		/* (each pair of address modes under both filters, both ways) */
+		D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, 1 + ((i >> 4 ^ i) & 1));
+		D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, 1 + ((i >> 5 ^ i >> 1) & 1));
+		if (!of_rows)
+		{
+			DWORD word;
+			memcpy(&word, &biases[i / 6 % 3], sizeof(word));
+			D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, i % 3);
+			D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, i / 3 & 1);
+			D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, word);
+		}
+		D3DDevice_Begin(D3DPT_QUADLIST);
+		for (int k = 0; k < 4; k++)
+		{
+			float const w = k == 1 || k == 2 ? far_w : 1.0f;
+			float const u = k == 1 || k == 2 ? 2.4f : -1.3f, v = k >= 2 ? 2.2f : -1.6f;
+			D3DDevice_SetVertexDataColor(9, 0xffffffffu);
+			D3DDevice_SetVertexData4f(2, of_rows ? u * 7 : u, of_rows ? v * 5 : v,
+				k & 1 ? 1.9f : -0.8f, 1.0f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[k] - 320.0f) / 320.0f * w, (240.0f - ys[k]) / 240.0f * w, 0.5f * w, w);
+		}
+		D3DDevice_End();
+	}
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	for (int i = 0; i < SQUARES; i++)
+	{
+		int const left = i % ACROSS * (SIZE + 3) + 1, top = i / ACROSS * (SIZE + 3) + 1;
+		int changes = 0;
+		for (int y = top; y < top + SIZE; y++)
+			for (int x = left + 1; x < left + SIZE; x++)
+			{
+				DWORD const *at = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch) + x;
+				changes += at[0] != at[-1];
+			}
+		right = right && changes > 60;
+	}
+	D3DSurface_UnlockRect(back);
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+	set_part(3, 0);
+	sampler_states(1);
+	D3DDevice_SetTexture(0, textures[0]);
+	D3DResource_Release(mipped);
+	D3DResource_Release(rows);
+	D3DResource_Release(volume);
+	return right;
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters();
@@ -374,6 +554,51 @@ int main()
 		TEST_CHECK("merge", "each draw that follows one of the same state is added to it and no other, and none with the "
 			"switch at 0", added == (unsigned long)alike && given + added == every && added > DRAWS / 3 &&
 			counts[2][1] == counts[1][1]);
+	}
+	{
+		enum { LETS = 7 /* the waits for everything, a texture let go */ };
+		bool const vulkan = port_backend_name()[0] == 'v';
+		port_vulkan_waits before, after;
+		D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+		for (int part = 0; part < PARTS; part++)
+			set_part(part, 0);
+		D3DDevice_SetViewport(&whole);
+		D3DResource_Release(back);
+		port_vulkan_waits_of(&before);
+		bool right = many_textures(0, 0, 420, 60);
+		port_vulkan_waits_of(&after);
+		printf("420 textures, 60 a frame: %lu let go with nothing left that reads them, %lu once their draws were "
+			"finished, %lu once everything was\n", after.lets[0] - before.lets[0], after.lets[1] - before.lets[1],
+			after.lets[2] - before.lets[2]);
+		TEST_CHECK("merge", "more textures than the backend keeps, each let go some frames after its draw: every draw has "
+			"its texture's colour, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
+			after.lets[2] == before.lets[2] && after.drains[LETS] == before.drains[LETS])));
+		before = after;
+		/* 254 and what the draws before them read fill the table, so the
+		   first let go in a frame is one the frame just given reads */
+		right = many_textures(1, 0, 762, 254);
+		port_vulkan_waits_of(&after);
+		printf("762 textures, 254 a frame: %lu, %lu, %lu\n", after.lets[0] - before.lets[0], after.lets[1] - before.lets[1],
+			after.lets[2] - before.lets[2]);
+		TEST_CHECK("merge", "let go the frame after its draw: that frame alone is waited for", right && (!vulkan ||
+			(after.lets[0] - before.lets[0] + after.lets[1] - before.lets[1] >= 762 && after.lets[2] == before.lets[2])));
+		before = after;
+		right = many_textures(1, 762, 262, 262);
+		port_vulkan_waits_of(&after);
+		printf("262 textures in one frame: %lu, %lu, %lu\n", after.lets[0] - before.lets[0], after.lets[1] - before.lets[1],
+			after.lets[2] - before.lets[2]);
+		TEST_CHECK("merge", "let go in the frame of its draw: everything given is finished first", right && (!vulkan ||
+			after.lets[2] - before.lets[2] >= 1));
+		TEST_CHECK("merge", "and none is let go while a draw not finished yet may read it", after.lets[3] == 0);
+	}
+	{
+		unsigned long before[8], after[8];
+		port_backend_counts(before);
+		bool const drawn = sampled_squares();
+		port_backend_counts(after);
+		TEST_CHECK("merge", "96 squares whose texel reads each have their own address modes, filters, levels and bias, 32 of a volume: "
+			"all drawn, and with the backend's check the software path's picture", drawn && after[7] == before[7]);
 	}
 	{
 		unsigned long counts[8];

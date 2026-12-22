@@ -19,6 +19,7 @@ game file or another lane's file.
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
 | `host/places_test.c` | `test.py`'s: the corners' places against the assembly (round 257) |
 | `host/levels_test.c` | `test.py`'s: the bound on a triangle's levels against each pixel's (round 257) |
+| `host/reads_test.c` | `test.py`'s: a stage's eight reads of one level at once against the reads that take any lanes (round 258) |
 | `test.py` | checks the harness with no game data |
 
 ## Running it
@@ -2281,3 +2282,80 @@ place of 348, and says no when a cut could touch the draw;
 `host/places_test.c` compares it with the assembly on random draws.
 `port_raster_queued_pixels` gives the pixels of the queue's finished
 draws that the device's count does not have yet, without a wait.
+
+## What it found (round 258 of lane 2)
+
+**What the round gave, both side by side on a full machine** (load 52 to
+82 on 32 processors, the same priority, 760 seconds, 502 of them in map
+C's steady scene). The scene takes 0.232 processor-seconds a frame in
+place of 0.287, 19% less: 212 ms in the drawing threads for 268, and 19
+in the device's for 21. By kind of work, the texture reads went from 109
+to 77 ms a frame, the band walk from 63 to 55, the queue from 27 to 20,
+the levels of detail from 25 to 20. The menus' screens take 5 to 15%
+less. The frames a second rose by 6% alone (8.24 to 8.72): on a full
+machine a frame waits for threads that have no processor, a quarter of
+the time they were ready, and less work does not end that wait.
+
+Alone on a quiet machine the scene was not measured this round: the load
+never fell under 40. Whether it holds 30 there is still open.
+
+In the micro benchmark the four kinds of texture the scene uses together
+went from 151 to 110 ns a pixel, two compressed ones from 98 to 73, and
+no shape became dearer, the ones no change is for among them.
+
+**What changed in the stages** (graphics_pixel.c and graphics_raster.c,
+the parts headed "round 258"; no pixel differs):
+
+- *A block's bytes compared once.* The tiles that keep compressed blocks
+  decoded held 8 by 2 blocks, and each read of eight pixels compared the
+  bytes of every block it met with the memory's, since the game may write
+  over a texture between draws. A tile now holds 32 by 4 blocks and a bit
+  for each that has been compared in this band of this draw, so a span
+  whose blocks all have their bit asks one question. The bits go at the
+  start of each band of each draw, and the bytes are compared again there.
+- *A stage's eight reads of one level at once.* The read took any mix of
+  levels: each pixel's level by its address, its four texels together,
+  then all turned to a corner a vector. Most spans lie on one level. They
+  now take its numbers once and read the texels straight to a corner a
+  vector (`port_wide8_flat`), from compressed blocks, swizzled texels or
+  rows, for a cube map too when all eight pixels look at one face. A span
+  that crosses from one level to the next reads both and picks.
+- *A byte's value in one step.* A byte times three of its places is a whole
+  number a float holds, and one fused step from there gives the byte's
+  share of 255, rounded as the division rounds it, 2^24 times too large;
+  the scale comes off once a part, after the weighing. The program tries
+  all 256 bytes when it starts and keeps the old way if one differs.
+- *Bands of eight rows in place of four.* Every band a triangle or a draw
+  reaches sets it up again: its planes, the draw's state, its tiles. Twice
+  the height halves how often. This one line gave a third of the round's
+  gain.
+- *Smaller ones.* The next triangle's rows are fetched while the current
+  one is drawn; a triangle no larger than 32 pixels has its edges worked
+  out in 32 bits; the rows of the usual depth test have a loop of their
+  own; a triangle's own levels are worked out only in the band that counts
+  them; the floating-point environment is set only where its control word
+  differs.
+
+**Bands of 16 rows** take 6% less work again (199 ms a frame for 212), at
+the same frames a second on a full machine. They are not in the files:
+30 bands are fewer than the 32 threads a quiet machine puts to work, and
+only a run alone can say what that costs.
+
+**What gave nothing, and is not in the files.** Comparing four blocks at a
+time: the 32-byte loads crossed 16-byte stores made just before, and the
+processor waits for such stores to reach its memory. Sharing the planes
+of the levels of detail between stages. Neither moved the steady scene's
+time.
+
+**Every frame the same.** The graphics test gives its checksums by
+default and under each of the two checks alone. The whole game into the
+steady scene drew 11,599,872 bands both ways (7.9 billion pixels) with
+none different, and a second run compared 4 billion bands' bits and 2
+billion depth and stencil tests with none different. Random draws and
+chains of passes gave the start's bytes and counts. `host/reads_test.c`
+draws random textures, their bytes changed between draws, through both
+reads, and compares every bit and every count. Its first form missed two
+of seven faults put in on purpose, since its spans were too narrow to
+reach past a tile; wider ones find all of them, and two more in the read
+across two levels. A new test is worth nothing until it has caught a
+fault made for it.
