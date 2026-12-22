@@ -1841,6 +1841,16 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // NONE)` 738 (`3011 B, +0x1, fr=0x1f8c`); `point2f` copy-in and copy-out in both transform loops 748 (`2945 B,
 // fr=0x1f88`); and caching `*out_count` across the trace loop 761 (`3025 B, +0x1, fr=0x1f8c`). Still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane GA r191 (12 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0 caveats on
+// 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): top-level `const` on non-reassigned
+// locals, `vector3f::n[0..2]` on `direction`/`delta.n[2]`, `memcpy` for `previous_point` copies, storing `type`/
+// `link_index`/`unknown02` ahead of `node_index`/`point` in the node walk, and `point3f::n[0..2]` in `previous_point`
+// and the node walk all tie 625 (`2986/2986 B`, identical code); `y`-before-`x` transform loads and stores 628 (`2986
+// B`); two-use `g_4ee4ec` local on slot-9 check 632 (`2986 B`); breaking from failure scan after `*flag = true` 644
+// (`2999 B`); outer `(entry->flags & 0x3f8)` guard on trace type chain 663 (`2986 B`); hoisting `search->result` ahead
+// of retry loop 703 (`2961 B`); countdown retry loop 715 (`2993 B`); exclusive `if`/`else if`/`else` actor flags 776
+// (`2986 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,

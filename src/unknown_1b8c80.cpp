@@ -1614,6 +1614,22 @@ extern "C" void _ReadWriteBarrier(void);
 // slot parameter, reverted): with the barrier, the read placed after it 29 (205 B: it lands after the compare and ESI
 // is pushed at entry). Allocation reading of lane 7 r212's 31 form: the data base is a scratch temporary that finds
 // EAX, ECX and EDX busy at its pick, so it takes ESI. The slot still loads after the busy branch. Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B). The state held in
+// a one-pointer record passed by value, the arms and the final store in a file-local routine: the record built by a
+// constructor from the slot at the call, the routine plain `inline` taking (actor, record) 208 (39 B: it stays a
+// call), (record, actor) 207, the actor index in place of the actor 232 (17 B); the routine `__forceinline`, no
+// barrier, (actor, record) 44 (208 B), (record, actor) 44, (index, record) 44; with the barrier at the routine's top
+// 6 and 6 (main's code). The handler's own slot parameter typed as that record by value (the table entry cast): the
+// body reading `slot.state` with the barrier 6 (main's code), without it 44; the parameter handed by value to the
+// `__forceinline` routine, (actor, record) 44, (record, actor) 44. The record folds to the plain pointer in every
+// form, so the slot still loads after the busy branch. Body unchanged.
+// F653. Payload/whole slot. Cancelling a pending direction source on occupancy
+// or fallback scored 42/38, cancelling the recipient 41/38. Publishing the flag
+// and rank results as validity scored 47/43, including eligibility 63/56, using
+// the masked kind 52/42. Resolving all three outcomes before writing scored
+// 57/49, carrying the signed fallback rank 47/45, choosing the direction or
+// rank address 51/51. The payload loads at +0xa and saves ESI before the test.
+// The whole slot still loads after the branch.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3473,6 +3489,15 @@ void function_1f86a0(long actor_index);
 // looked up separately in each arm of the slot test 145 (874 B, first +0x51); the failed path as `if (joint_index ==
 // NONE) result = joint_index; else { the 0x26ee40 call; result = NONE; }` 3 (same code: that jump still goes to the
 // NONE exit); the default arm's copy read through a fresh element lookup 120 (867 B, first +0x51). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3; the match-only lead
+// (the failed block setting the result to the joint index first and clearing it only inside the `if` that releases
+// the slot) rebuilt at 2). On that lead, each 2 with the lead's code: the waiting arm's 0x20 test given an else arm
+// that tests a global flag with an empty body; one `long` declared in the joint block for the vehicle index in both
+// arms (the root-vehicle call's result in the waiting arm, the element's object index in the default arm, each stored
+// from it); the fallback (the 0x26e940 call, the slot's byte and element index stores) as a file-local inline taking
+// the actor index and the slot state and returning the element index; the join's selected object index read once into
+// a named local for its NONE test and the 0x1ba990 argument, the 0x20 test as its own `if` ahead of it; a joint-block
+// `long` for the object index, assigned and copied in the default arm only. Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

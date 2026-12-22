@@ -29,7 +29,7 @@ source.
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 287 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (91 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server, whose two threads must have the runtime's stack for a fault's report: round 263) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. On a POSIX host its stream calls run on the headset's own threads, so it can write what alternate signal stack such a thread has, and run one's stack out when a run asks for that (round 263). |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). With the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). The game source now answers stop 5 itself, so the script asks `port/link.py` for no stand-in (round 262). With `--host-sound` on a POSIX host the sound output's thread must have the runtime's stack for a fault's report, as the headset's two must (round 264). |
-| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). The plans take the title's list of profiles as they find it: a new profile and its name on a new drive, the saved profile on a drive a run kept, so a run can start from another run's whole drives; `--profile kept` or `new` says which one a run is to have (round 264). The step reads the list from the copy's memory, its items, their profiles' names and the accounts they remember, and the focus, and moves the focus a checked tap at a time: `--profile-name NAME` takes a saved profile by its name on a drive with several (round 265). The list of accounts is read the same way and answered with a checked move ("Don't sign in", or the first account in the sign-in plans); a profile whose automatic sign-in ends in the network problems dialog is taken again after Cancel, since the game tries that sign-in once a run; and the summary reads each saved profile's remembered account from the game's profile files at the start and the end (round 266). |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). The plans take the title's list of profiles as they find it: a new profile and its name on a new drive, the saved profile on a drive a run kept, so a run can start from another run's whole drives; `--profile kept` or `new` says which one a run is to have (round 264). The step reads the list from the copy's memory, its items, their profiles' names and the accounts they remember, and the focus, and moves the focus a checked tap at a time: `--profile-name NAME` takes a saved profile by its name on a drive with several (round 265). The list of accounts is read the same way and answered with a checked move ("Don't sign in", or the first account in the sign-in plans); a profile whose automatic sign-in ends in the network problems dialog is taken again after Cancel, since the game tries that sign-in once a run; and the summary reads each saved profile's remembered account from the game's profile files at the start and the end (round 266). The plans `system-link-host-game-end` and `system-link-join-game-end` take a system link game to its end: the host ends it from the pause screen (its list and the dialog that asks, read from the copy's memory and answered with checked moves), every copy shows the results, and the host's B there brings the lobby back; `--games N` plays N games one after another, `--review` opens the last game's results again from the lobby, `--pause-look` reads a joining copy's pause list, `--leave COPY` has a joining copy leave from the results, and `--quit COPY` has a copy quit the running game from its pause list (when it is the host, the copies that stay go on with the leader the session has then). The runner reads each copy's session owner state and the results' rows for the summary, and the profile step follows a list of profiles that scrolls (round 267). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). The line `end` makes the program end itself the way the host's Ctrl+C ends it, for a copy the runner must not signal (round 263). The thread asks the runtime for its stack for a fault's report first of all (round 263). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. With `--native` the programs link the runtime's file with the fault calls too, and the native test is run twice more, each time with one of the headset's threads made to run its stack out: the run must write the runtime's line for it and then end by the fault (round 263). |
 
@@ -2666,6 +2666,278 @@ Notes on the runs:
 - A real Windows machine for the "datagram not delivered" path (Wine's
   sockets do not give it).
 
+## A system link game from the menus to its end, and one order of a drive's profiles (round 267)
+
+Round 267 took the two items round 266 left that this host can do. One
+drive now lists its profiles in the same order on POSIX and Windows
+copies (lane 12's save search by folder name is on main). And a system
+link game goes from the menus to its end the way a player ends it: the
+pause screen's end game item, the results on every copy, and the host's
+way back to the lobby. That was run on POSIX copies, Windows copies and
+both kinds together, with two and with four copies, with a second game
+from the lobby the first one came back to, and with joining copies that
+leave at the results. The other ways out of a running game were run
+too: a joining copy that quits from its pause list, and a host that
+does, after which the copies that stay have a new leader.
+
+### One order of a drive's profiles
+
+The runtime's save search hands the saves out by their folders' names
+since lane 12's round 296 (`port/runtime/README.md`, "Saved games"). A
+drive with four saved profiles, made one run at a time (P1 to P4), holds
+the folders `00000001` to `00000004`; the host's own order of that
+directory was 2, 3, 1, 4. A POSIX copy (O1) and a Windows copy (WO1) of
+that drive read the same list: "create new profile", Halo0001, Halo0002,
+Halo0003, with file indexes that rise in that order, then Halo0004 and
+the game's own "Default" (O2 and WO2 below). In rounds 265 and 266 the
+POSIX copies listed Halo0002 first and the Windows copies Halo0001.
+Every game run of this round started each copy, POSIX or Windows, from a
+copy of one drive, and every list read the same.
+
+### A list of profiles that scrolls
+
+The title's list has four item widgets. With four saved profiles the
+list's pool holds six data ("create new profile", the four, and
+"Default"), and the list scrolls: a move down from the fourth item puts
+the next profile in the fourth item, with the focus still there. The
+profile step waited for the focus to change its place, so in O1 it took
+such a move for one the game had not made and tapped again (the list
+scrolled once more, then went back to its top). The step now waits
+until the item in focus stands for another profile or the focus has
+another place. O2 (POSIX) took Halo0004 by name after four moves and WO2
+(Windows) took "Default" after five; gamepad 0's slot profile then held
+that name in each.
+
+### What the game does at a game's end
+
+Read from the matched source, then measured:
+
+- **START in a multiplayer game** opens the multiplayer pause screen
+  for that player (`window_manager_handle_multiplayer_event`, button 12,
+  for a user with a player, while no other screen is in the way).
+- **The pause list** (`c_mp_pause_game_list`'s constructor) holds, by
+  the game's own item numbers: 0 quit, 1 the player's settings, 2 the
+  handicap, 3 change teams (when the game allows it), 4 the squad's
+  privacy and 5 end game. The last two are for the session's leader
+  (`function_592f0`), and end game only while the game may end. The
+  host's list in a system link game read "quit [focus]; settings;
+  handicap; squad privacy; end game" in every run. A joining copy's read
+  "quit [focus]; settings; handicap" (G5's client and W4's three).
+- **End game asks first** (`mp_pause_game_list_choose_end_game`): choice
+  dialog 0xaf. Its definition puts the focus on the second choice
+  (`c_dialog_choice_screen::v19`: the definition's byte for it read 2
+  in every run), and B is the second choice too. The first choice calls
+  `function_19a1bd`, which asks the session for the game's end.
+- **The end.** The game's own finish follows, then on every copy the
+  session's post-game state (owner state 4), the main menu's map again,
+  and the post-game statistics screen (`c_postgame_statistics_screen`).
+  `function_232d77` fills the rows the screen shows from the game's
+  results: the number of players, the game's type and a row for each
+  player. From the first choice to the results took 7 to 16 s in the
+  runs where the first host ended the game, and 16 to 24 s in Q5 to Q7
+  (frames of 0.05 to 0.33 s).
+- **B on the results** (`handle_back`): for the session's leader it is
+  the way back to the lobby (`function_19a942`: owner state 1 on every
+  copy, the same members). Any other machine is asked whether to leave
+  (choice dialog 0x98, whose first choice is `function_233786`:
+  `function_199e2e`). In run L4 two joining copies took that first
+  choice: each had owner state 0 and the system link browser a second
+  or two later, with the game it had left in the browser's list again,
+  and the host's lobby listed the two members that stayed.
+- **The lobby's white button** opens the last game's results again
+  (`c_session_lobby_screen::v10`, button 5: `function_2510aa`, while the
+  results have players) as screen 0xb9, where B only closes the screen
+  (the screen's flag at +0x5ef0).
+- **A game nobody ends** ends by its own rules. The lobby's default game
+  on map J has a time limit of 8 minutes: run T1 below.
+- **The pause list's first item, quit** (`mp_pause_game_list_choose_quit`)
+  asks with one of fourteen choice dialogs, picked by the kind of game
+  and by who asks. The first choice of each is
+  `mp_pause_game_quit_confirmed`, which for a machine's only player
+  leaves the sessions and goes back to the main menu (`function_199e3c`:
+  `function_199e2e`, then the task screen of leaving). In a system link
+  game a joining copy got dialog 0x37 ("leave game?") and the host
+  dialog 0xa1 (the same question, and a line that names the end game
+  item as the way to end the game for everyone). Both start with the
+  focus on the second choice.
+- **A joining copy that quits** (Q1) has owner state 0 and the main menu
+  a second later. The game goes on for the others, and the results at
+  its end keep the row of the player that left, in the last place.
+- **A host that quits** (Q2 to Q7) has the main menu the same way. Each
+  copy that stays shows the "please wait" screen of joining a session
+  for one to three seconds, and one of them leads the session from then
+  on. With one copy left its game ends by itself: "game over" in the
+  map, and the results 11 to 12 s after the host's choice (Q2, Q4). With two
+  or three left the game goes on (Q3: to the run's end, 13 minutes
+  later). The pause list of the copy that leads now has the squad's
+  privacy and end game items, and the others' have not; which copy
+  that is differed from run to run (client3 of three in Q5, client of
+  two in Q6, client2 of two in Q7). Its B on the results brings the
+  lobby back for all of them, with the new leader named there; the
+  host that left keeps its row in the results, in the last place.
+
+### What the runner does now
+
+`menu_run.py` has two more plans, `system-link-host-game-end` and
+`system-link-join-game-end`, and the steps they are made of:
+
+- **`in-game`**: the copy has been in the game for `--game-seconds` (45
+  or 60 in these runs): its session's owner state is 3 and it shows no
+  screen. When the results come up first, the game has ended by itself,
+  and a host's end-game step is left out.
+- **`end-game`** (the host): a tap of START; the pause list read from
+  the copy's memory and the focus moved onto the end game item a checked
+  tap at a time; A; the dialog read the same way, which must be dialog
+  0xaf; the focus moved onto its first choice; A. The step ends when the
+  dialog is gone. Nothing is pressed in a game on a list that was not
+  read: the pause list's first item quits the game.
+- **`results`** (the host): the results screen shown for 20 s, then a
+  tap of B; the step ends with the lobby shown and the owner state 1.
+- **`wait`** (a joining copy, which presses nothing after its join):
+  until the copy shows the results with owner state 4, then the lobby
+  with owner state 1.
+- **`pause-look`** (`--pause-look`, a joining copy, 15 s into each
+  game): START, the pause list read and noted, then B, which closes the
+  pause screen with nothing chosen.
+- **`review`** (`--review`, every copy, after the last game): the white
+  button in the lobby, the results screen read to be the review (its
+  flag), 10 s, then B, and the lobby alone again. B is tapped only on a
+  screen read as the review.
+- **`leave-results`** (`--leave COPY`, a joining copy): B on the first
+  game's results, the dialog read, which must be dialog 0x98, the focus
+  moved onto its first choice, A. The copy's plan ends there, and the
+  host's waits no longer count it.
+- **`quit-game`** (`--quit COPY`, any copy, 20 s into the first game):
+  the end-game step's way with the pause list's first item and the
+  dialog it asks with, which must be one of the fourteen; A on the
+  first choice. The step ends when the copy's session is no longer in
+  the game. A joining copy's plan ends there, and the host's waits no
+  longer count it.
+- **`end-if-leader`** and **`results-any`** (the copies that stay when
+  the host quits): 25 s after the host's quit, and 8 s after one
+  another, each staying copy opens its pause list. With an end game item
+  there it leads the session and ends the game as a host does; with
+  none it closes the list with B. When the game has ended by itself
+  meanwhile, the step does nothing. On the results each of them taps B,
+  again 8 s after one another: the lobby follows for the leader; any
+  other copy gets the dialog that asks whether to leave (0x98), which
+  the step reads and answers with B, its second choice, and then waits
+  for the leader.
+- The host's wait for its clients takes every joining copy (`after`
+  with `*`), so one host plan serves one to three clients. `--games N`
+  makes the game block N times, each next game started from the lobby
+  the last one came back to.
+
+What the runner reads for them, with the offsets of the matched classes
+as the port's clang lays them out (`offsetof` through `port/probe.py`'s
+clang command on scratch files, as in rounds 265 and 266):
+
+| What | Where |
+| --- | --- |
+| the pause screen's list (`c_mp_pause_game_list`) | the screen + 0x614 |
+| its five item widgets | the list + 0x88, 0x80 bytes each; an item's datum at +0x70 |
+| a datum of its pool (`s_list_item_datum`) | 4 bytes, the game's item number at +2 |
+| the choice dialog's number and its default choice | the screen + 0x610 (four bytes) and + 0xe14 (one byte) |
+| the dialog's list and its two items | the screen + 0xe1c; the items at + 0x88 of it; an item's datum is its choice, 0 or 1 |
+| the results screen's review flag | the screen + 0x5ef0 |
+| the session's owner state | `g_527330` + 4 (0 none, 1 the lobby, 3 in the game, 4 post-game, 5 joining) |
+| the results' rows | `g_51ec08` (players), `g_50224c` (the game's type), `g_55caf0` (0x114 bytes a row: the name at +0, the score's text at +0x40, the standing at +0x70, the place's text at +0xe0) |
+
+The summary has, for each copy, the owner state at each change, a line
+for each game (in the game from, post-game from, the lobby again from),
+the pause list and the dialogs as read each time a step acted, and the
+results' rows each time the results screen came up. Each copy also gets
+`session.txt` and `results.txt` in its folder.
+
+### The runs (round 267)
+
+One link of the repository's files (`port/link.py --tag l14r267
+--compiler clang --online-native --windows`, 213 s, 0 names missing in
+the run image and both Windows images). Software graphics, the loopback
+network; times are seconds from each run's start; the game runs name the
+player's executable for the loader (`HALO2_PORT_XBE`). The machine's load
+was 60 to 130 (other lanes) for the runs down to T1, 10 to 60 for L4 and
+V1, and 35 to 90 for the Q runs and R1; a frame took 0.05 to 0.19 s, and
+0.13 to 0.33 s in the Q runs. Each copy of a game run started from its
+own copy of S1's drive and took its profile by name.
+
+| Run | Copies | Asked | What it showed |
+| --- | --- | --- | --- |
+| P1 to P4 | one | plan `main-menu` on a new drive, then three times `--profile new` on the drive before | Halo0001 to Halo0004 made, each about 41 s into its run |
+| S1 | one | P4's drive, `--profile-name Halo0001`, a system link lobby until the cache holds slots 0 to 3; drives kept | the four slots at 257.3 |
+| O1 | one | P4's drive, `--profile-name Nobody`, plan `title-profile` | the list: create new profile [focus], Halo0001, Halo0002, Halo0003; six in the list's pool; the step (before this round's change) lost its place at the scroll |
+| WO1 | one, Windows | the same | the same list in the same order |
+| O2 | one | P4's drive, `--profile-name Halo0004` | the fourth move scrolled the list to Halo0001 to Halo0004; A; the slot: Halo0004 |
+| WO2 | one, Windows | P4's drive, `--profile-name Default` | two scrolls, to Halo0002, Halo0003, Halo0004, Default; A; the slot: Default |
+| G1 | two | the game-end plans, 45 s in the map | joined at 129.7; in the game from 174.9; START 223.5; the end asked at 238.9; the results on both from 254.4 (two players); the host's B 274.8; the lobby again on both at 275.8 |
+| WG1 | two, Windows | the same | joined 131.4; in the game from 175.6; the end asked 238.9; the results 251.4 (the same two rows on both copies); the lobby again 273.8 |
+| MG1 | POSIX host, Windows client | the same, `--games 2` | joined 133.1; game 1: in the game 177.4, the end asked 240.5, the results 252.9, the lobby 275.3; game 2, started from that lobby: 297.9, 362.0, 375.4, 397.7 |
+| G4 | four | the same, one game | the three clients joined at 129.8; in the game from 173.6; the end asked 236.2; the results on all four from 250.8, the same four rows on each; the lobby again on all four at 273.6 |
+| M4 | Windows host, POSIX client, Windows client2, POSIX client3 | `--games 2 --review` | joined 132.4; game 1: 176.1, 240.2, 255.7, 277.3; game 2: 301.7, 365.0, 377.4, 400.2; the same four rows on every copy both times; the white button 409.7, the results again as the review 410.7, B 421.0, the lobby alone 423.3, on all four |
+| G5 | two | `--pause-look --review`, 60 s in the map | the client's pause list at 197.2: quit [focus], settings, handicap; B closed it; the end asked 253.8; the results 265.0; the lobby 286.4; the review closed 309.1 on both |
+| W4 | four, Windows | `--pause-look --review`, 60 s in the map | joined 131.0 to 132.1; each client's pause list at 198.9: quit [focus], settings, handicap; the end asked 254.3; the results on all four from 269.8, four rows; the lobby 292.3; the review closed 315.0 on all four |
+| T1 | two | `--game-seconds 3000`: nobody ends the game | in the game from 174.3; the game ended by itself at 1118.1, with its tick count at 14,606 a second before (8 minutes of 30 ticks, and the finish); the results on both copies (their picture: an average life of 7:59 and 8:00); the host's B 1138.2; the lobby again 1139.2 |
+| L4 | POSIX host, Windows client and POSIX client2 that leave, Windows client3 that stays | `--games 2 --leave client --leave client2`, 45 s in the map | joined 125.2; game 1: in the game 169.4, the end asked 232.9, the results on all four from 240.9, four rows; each leaving copy: B 246.1, dialog 0x98 with the focus on its second choice, up, A 251.2, owner state 0 at 252.2 and the system link browser alone at 253.4; the host's B 261.5, the lobby 262.5 with the host and client3; game 2 with those two: 285.2, 348.8, the results 357.1 with two rows, the lobby 378.5 |
+| V1 | Windows host, POSIX client | `--games 2`, 45 s in the map, on the runner as it reads the dialog's byte | joined 123.9; game 1: 168.4, 230.9, 244.4, 265.7; game 2: 289.2, 352.6, 364.9, 386.2; the dialog's default choice read 2 in both games |
+| Q1 | POSIX host, Windows client that quits, POSIX client2 | `--quit client`, 45 s in the map | in the game 173.3; the client's pause list at 201.5: quit [focus], settings, handicap; A; dialog 0x37, the focus on its second choice; up, A 206.7; owner state 0 and the main menu at 207.7; the host's end asked 236.6; the results on the host and client2 from 245.0 with three rows, the one that left third; the lobby again 266.7 with those two |
+| Q2 | two; the host quits | `--quit host`, before the staying copies' steps were written | the host's pause list at 200.6, A on quit; dialog 0xa1; up, A 205.8; the main menu 207.0. The client: the joining screen at 207.0 for a second, "game over" in the map, post-game from 218.2, the results with two rows (the host second) and "done" at its B |
+| Q3 | Windows host that quits, POSIX client, Windows client2, POSIX client3 | the same | the host's quit 205.0, its main menu 207.1; the three others: the joining screen 206.0 for one to three seconds, then in the game with owner state 3 to the run's end at 1000 s (a tick count of 14,434 on client at 999 s) |
+| Q4 | POSIX host that quits, Windows client | `--quit host` | the host's quit 209.7, its main menu 211.8; the client: post-game 221.0, the results with two rows; its B 242.7; the lobby 243.7 with owner state 1 |
+| Q5 | Windows host that quits, POSIX client, Windows client2, POSIX client3 | `--quit host` | the host's quit 212.2, its main menu 214.2; the pause lists of client (244.8) and client2 (253.2) have no end game item; client3's (264.7) has: the end asked 272.5; the results on all three from 297.1, four rows, the host fourth; B on client 318.1 and client2 325.4: dialog 0x98, answered with B; client3's B 333.9; the lobby on all three 334.9 (client2's picture: three players, Halo0004 the leader, which is client3's profile) |
+| Q6 | three, Windows; the host quits | `--quit host` | the host's quit 211.6, its main menu 213.7; client's pause list has the end game item: the end asked 254.0; client2's (252.0) has none; the results on both from 269.5, three rows, the host third; client's B 290.5; the lobby on both 291.5 |
+| Q7 | three; the host quits | `--quit host` | the host's quit 214.5, its main menu 217.6; client's pause list (248.5) has no end game item; client2's has: the end asked 268.4; the results on both from 292.2; client's B 312.3: dialog 0x98, answered with B; client2's B 320.8; the lobby on both 321.8 |
+| R1 | POSIX host, Windows client | `--games 2 --review --pause-look`, 45 s in the map, on the runner as it is at the round's end | joined 126.0; game 1: 169.5, 230.9, 238.1, 259.3; game 2: 281.7, 344.4, 352.5, 373.8; the client's pause list at 191.0 and 303.2: quit [focus], settings, handicap; the review opened 383.9 and closed 395.1 and 396.1 |
+
+Notes on the runs:
+
+- **Every plan ran to its last step** in the game runs but Q3's three
+  staying copies, whose plans of that time waited for results that did
+  not come (the game went on); Q5 is the same run with the steps that
+  follow from it. No copy wrote a fault line. The POSIX copies end at
+  the runner's signal and the Windows copies end themselves when asked,
+  as before; at Q3's time limit its Windows copies ended by their own
+  limit.
+- **The results' rows are the same on every copy of a run**, read from
+  each copy's memory: the same players in the same order, score 0 and
+  first place for all (nobody fires in these runs). The pictures agree:
+  the host's results screen has "done" at its B and a joining copy's has
+  "leave".
+- **The checks from the game's side**: the owner state (1, 3, 4, 1) and
+  the scenario's type (`g_4e0350->0x10`: 2 at the menus, 1 in the map, 2
+  again from the results on) changed on every copy of a run within the
+  runner's read of once a second (0 to 1.1 s apart); the game's tick
+  count began again from 0 in each game.
+- **The lobby after a game** lists the same members (G1's picture: two
+  players; MG1's Windows client after game 2 names the host's profile
+  as the leader), and its first item starts the next game (MG1, M4, L4,
+  V1, R1). After L4's two copies left, the host's lobby named two players,
+  the host and client3, and the second game's results had their two
+  rows on both.
+- **A copy that leaves** (L4) keeps running: its picture at the run's
+  end is the system link browser with its own "create new game" item
+  and the host's game under it.
+- **The dialog's default choice is one byte.** The runner read four at
+  first, and in the second game of a session the three bytes after it
+  were not zero (the read said 65538 in MG1, M4 and L4, with the focus
+  on the second choice as before). It reads the byte now (V1: 2 in both
+  games).
+
+### What is left
+
+- A sign-in that ends connected, to take a profile that remembers an
+  account into a game signed in and keep its account: it takes an
+  online service (scratch answers only, round 266's SC1).
+- A real Windows machine for the "datagram not delivered" path (Wine's
+  sockets do not give it).
+- Nothing else of the menus' way through a system link game is open on
+  this host: profiles by name, the join, the game, its end by the host
+  or by its time limit, the results, a joining copy's leave there, a
+  joining copy's and a host's quit from a running game with the new
+  leader's way on, the lobby again and a second game run on POSIX,
+  Windows and mixed copies. Not tried: a game ended by its score (the
+  menu runs press nothing in the map but START), and a second game
+  started by a leader that was not the first host.
+
 ## A system link game, as far as it goes
 
 `system_link_game_test.py` runs three copies of the whole game, each with
@@ -4021,6 +4293,23 @@ Output goes to the tag's `windows` folder.
         --profile-name client=OTHER --copy host=system-link-host-start --copy client=system-link-join \
         --env HALO2_PORT_AUTO_LOGON=1 --env PORT_ONLINE_ACCOUNTS=ACCOUNT \
         --env HALO2_PORT_XBE=EXECUTABLE                       # NAME remembers ACCOUNT: Cancel, NAME again, "Don't sign in", the game (round 266)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --profile-name host=NAME \
+        --profile-name client=OTHER --copy host=system-link-host-game-end \
+        --copy client=system-link-join-game-end --env HALO2_PORT_XBE=EXECUTABLE \
+        --game-seconds 45                                     # a game to its end: the pause screen's end game, the results, the lobby again (round 267)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \
+        --copy client2=system-link-join-game-end --copy client3=system-link-join-game-end \
+        --windows-copy host --windows-copy client2 --env HALO2_PORT_XBE=EXECUTABLE \
+        --games 2 --review --pause-look                       # four copies of both kinds, two games, the lobby's review of the results
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \
+        --copy client2=system-link-join-game-end --env HALO2_PORT_XBE=EXECUTABLE \
+        --games 2 --leave client2                             # client2 leaves from the first game's results; the second game has two members
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \
+        --copy client2=system-link-join-game-end --env HALO2_PORT_XBE=EXECUTABLE \
+        --quit host                                           # the host quits the running game; the copy that leads then ends it, and both go back to the lobby
     python3 port/online/menu_run.py --tag T --drive-d DIR --windows --copy host=system-link-host \
         --copy client=system-link-join --taps                 # the copies as Windows programs, under Wine (round 263)
     python3 port/online/menu_run.py --tag T --drive-d DIR --windows --windows-library ucrtbase \

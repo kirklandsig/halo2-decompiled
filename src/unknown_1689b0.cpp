@@ -3418,6 +3418,47 @@ real magnitude3d(vector3f const *v);
 // tally helpers scores 624 (`2902 B, +0x1`); a 2-site inline ray-cast helper for the `else` arm's positive and
 // negative casts scores 630 (`2928 B, +0x1`); a named reciprocal `scale` local on both average exits (alone or with
 // uninitialized `separation`) scores 640 (`2921 B, +0x1`). Body unchanged at 343.
+// On the 326 body (#2230; each dot's helper matches retail's own sum order at its site: `amount` i,k,j, side k,j,i):
+// one helper for both dots is worse (both `basis_dot_xzy` 633, both `dot3f` 606; `along` through `basis_dot_xzy`
+// 617-667). `real separation;` set in both arms of the inside test 321 (loop-bottom reload order becomes retail's;
+// the same -5 as GB r167 on 343). Difference `dot3f` + edge `dot3f_kij` + both crosses `cross3f_staged` + face exit
+// `vector3f_scale` + separation 320. Difference `basis_dot_xzy` + side `cross3f_staged` + face tally
+// `real_point3d_set` + separation 304, but the listing is worse (aligned unmatched 116/119 against 110/116: the setter
+// adds face_sum onto middle where retail loads face_sum first; a positional resync at 632 instructions). The middle
+// through `vector3f_add` + `vector3f_scale` gives retail's middle block, including the tail-merged third negative-hit
+// copy (629 instructions), but leaves the crosses-and-dots region one or two instructions long (an extra plane load or
+// `movaps`): 395-460. `normalize_inline` + `fabsf` on the second ray scale 333. Face tally `vector3f_add` + face exit
+// `vector3f_scale` halves the average-exit rows (26 -> 13) with the crosses region stuck near 81 rows. About 25k
+// content combinations (all pairs and triples of 43 pieces, beams to depth 6) found no further drop of 8. Body
+// unchanged at 326.
+// M3 lane GB r183 (14 untried compiled fast trials + 1 repro checking all 8 matched peers 0x120790, 0x2469b0,
+// 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B,
+// +0x2e, fr=0xb964, cur=ebx; body unchanged): on HEAD (11 trials), `basis_dot_xzy(&difference, &difference)`,
+// `dot3f(&edge, &edge)` + `dot3f(&difference, &difference)`, declaring `nearest_squared_local` inside the prism loop,
+// declaring `closest` outside the prism loop, `real points[8][2]` and `{ real i, j; } points[8]` in `s_prism`, and
+// `s_prism const &prism` all tie 343 (`2896 B`, same code, `cur=ebx`); `dot3f - plane.d` for `distance` scores 375
+// (`2896 B`, shifts prism anchor); `vector3f_negate_ab(&prism->plane.n, ...)` on `projected` scores 522 (`2918 B,
+// fr=0xb958`); `basis_dot_xzy(&prism->plane.n, &side)` scores 632 (`2935 B`); `vector3f_scale` + `vector3f_add` on
+// `projected` and `candidate` scores 677 (`2956 B, fr=0xb968`). On the rebuilt `117` match-pursuit lead (repro 117 at
+// `2875/2882 B, 629/629 insns, cur=ebx, al=88, mk=28`; 3 trials): `real points[8][2]` and `s_prism const &prism` +
+// loop-scoped `nearest_squared_local` both tie 117 (`cur=ebx`), and `basis_dot_xzy(&difference, &difference)` scores
+// 193 (`2863 B, 627/629 insns`). Body unchanged at 343.
+// M3 lane GA r189 (22 untried compiled fast trials across 3 batches on the 326 base with all 8 matched peers 0x120790,
+// 0x2469b0, 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats on 0x16a8e0;
+// control 326 at 2896/2882 B, +0x2e, fr=0xb964, 635/629 insns; body unchanged): edge two-ray cast inside
+// `if (normalize3d(&direction) > 0.01f)` followed by `if (use_normal)` normal cast 367 (`2883 B, 633 insns`, both
+// scoped and unscoped `hit`/`face_hit`; + both-arm `separation` 362 at `2883 B, 633 insns`; + `vector3f_add`/
+// `vector3f_scale` `middle` 492 at `2879 B, 632 insns`; + `vector3f_scale` exits 586 at `2889 B`; + `vector3f_add`
+// tallies 601 at `2902 B`; + both-arm `separation` 609 at `2910 B`, same 609 with `dot3f(&edge, &edge)` +
+// `basis_dot_xzy(&difference, &difference)`; + `vector3f_scale` exits & `vector3f_add` tallies on HEAD `middle` 638 at
+// `fr=0xb958`; + `fabs(distance) >= 0.01f || !inside`, both-arm `separation` & `vector3f_scale` exits 606 at `2906 B`);
+// on HEAD ray CFG: `dot3f - plane.d` distance + both-arm `separation` 354 (`2896 B, 635 insns`); `vector3f_add` +
+// `vector3f_scale` `middle` 461 (`2871 B, exact 629/629 insns`, same 461 with both-arm `separation`; + both
+// `cross3f_staged` 460 at `2872 B, 629 insns`; + `vector3d_from_points3d` & `basis_dot_xzy` `along` 439 at `2870 B,
+// 629 insns`, + `cross3f_staged` `perpendicular` 442, + `basis_dot_xzy` `difference` 443; + both-arm `separation`,
+// `vector3f_add` tallies & `vector3f_scale` exits 602 for either `middle` add order; + both-arm `separation` & named
+// reciprocal multiply exits 582 at `2885 B`); inline `sum * (1.0f / count)` exits 611 (`2909 B`); named reciprocal
+// multiply exits alone 639 (`2921 B, fr=0xb958`). Body unchanged at 326.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

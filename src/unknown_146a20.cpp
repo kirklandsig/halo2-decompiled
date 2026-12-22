@@ -1442,6 +1442,18 @@ void function_146de0(void)
 // Re-measured: the post-loop padding with the handle stored in the loop 147 (356 B), through a named aligned pointer
 // 145 (358 B). Retail expands the update at this one site, the only one whose call sits two loops deep (the retry
 // loop around the pump loop); still BLOCKED-BY 0x12c600.
+// F653. The request now stays in EBP, the block in EDI and the high tick word
+// at ESP+0x18. The pump increment and update still differ. The last return is
+// nine bytes early. On success / after retry, signed unit quotients scored
+// 136/148, a normalized end tail with masked bounds 114/127, unsigned units
+// 123/151, both ends normalized 145/165. Counting from the first aligned
+// unit to the signed end unit plus its tail scored 109/120, unsigned bounds
+// with a signed tail 111/124, units relative to the request 120/124, rounding
+// the span to the last boundary 121/123. The original pointer and retry test
+// gave 109, 111 and 121 for those end unit, bounds and span calculations.
+// A single success exit with the original pointer keeps 109. Not kept: every one of
+// these emits a signed divide by 16 with a remainder fix-up that retail does not have
+// (retail rounds the block up after the loop: lea +0xf, and ~0xf, subtract the block).
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

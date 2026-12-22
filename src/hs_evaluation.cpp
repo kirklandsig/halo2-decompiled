@@ -22,24 +22,25 @@ struct s_hs_enum_names
 
 /* the enum types' name tables, starting at 0x445858 with one {count, names}
    pair per enum type from _hs_type_game_difficulty on */
-static const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
-static const char * const g_hs_team_names[16] =
+extern const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
+extern const char * const g_hs_team_names[16] =
 {
 	"default", "player", "human", "covenant", "flood", "sentinel", "heretic", "prophet",
 	"unused8", "unused9", "unused10", "unused11", "unused12", "unused13", "unused14", "unused15"
 };
+extern char const g_455b40[];
 static const char * const g_hs_actor_type_names[20] =
 {
 	"elite", "jackal", "grunt", "hunter", "engineer", "assassin",
 	"player", "marine", "crew", "combat_form", "infection_form", "carrier_form",
-	"monitor", "sentinel", "none", "mounted_weapon", "brute", "prophet",
+	"monitor", "sentinel", "none", "mounted_weapon", "brute", g_455b40,
 	"bugger", "juggernaut"
 };
 static const char * const g_hs_hud_corner_names[6] = { "top_left", "top_right", "bottom_left", "bottom_right", "center", 0 };
 static const char * const g_hs_model_state_names[5] = { "standard", "minor damage", "medium damage", "major damage", "destroyed" };
 static const char * const g_hs_network_event_names[6] = { "verbose", "status", "message", "warning", "error", "critical" };
 
-s_hs_enum_names const g_445858[6] =
+__declspec(align(8)) s_hs_enum_names const g_445858[6] =
 {
 	{ 4, g_hs_game_difficulty_names },
 	{ 16, g_hs_team_names },
@@ -1040,7 +1041,8 @@ extern s_type_f4462a const g_44f660;
 extern s_type_f4462a const g_44f670;
 extern s_type_f4462a const g_44f680;
 extern s_type_f4462a const g_44f694;
-extern s_type_f4462a const g_44f6a4;
+struct s_hs_three_parameter_function;
+extern s_hs_three_parameter_function const g_44f6a4;
 
 s_type_f4462a *g_4744e0[911] =
 {
