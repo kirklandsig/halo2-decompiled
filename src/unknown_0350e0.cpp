@@ -5045,6 +5045,26 @@ bool __stdcall function_391f0(void *state);
 // 267; + long camera_cluster and direct camera 249, moving xmm3..xmm6 into retail's loop preheader; + update/render
 // helpers 382 at 894 B; + state pointers in all four phase loops and camera_z before camera_y 222 at 1016 B, + long
 // camera_cluster 250, + direct indices 248). BLOCKED-BY 0x38450, 0x37260 and inline on 0x398d0. Body unchanged at 242.
+// M3 lane GB r201 (45 untried compiled fast trials across 4 batches with all 4 matched peers 0x37a60, 0x391f0,
+// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
+// fr=0x74, al=158, mk=208; body and 0x398d0 unchanged): with inline on 0x398d0 (0x398d0 stays out of line and MATCH
+// at 420 B, matching the timestamp block and portal SSE registers), the clean retail-shaped visible/portal walk
+// (long camera_cluster, long count, direct visible indices, plane_distance_to_point, cluster row pointer, counted
+// portal for loop, plane inside the 2-side loop with break) scores 245 (1016 B, fr=0x6c, al=118, mk=93; nested
+// guards, direct visible count, direct portal count, existing s_motion_material_map/s_motion_state_groups, direct
+// clusters, direct visible list, visible before current, const pointers, nested cluster test, and unary-minus abs
+// all tie 245; without inline 0x398d0 257). Adding a short fog local drops 242 -> 236 (1016 B, fr=0x6c, al=119,
+// mk=95; direct clusters, direct visible list, counted while portal loop, portal continue, direct plane math, no
+// cluster-row local, and minimal locals all tie 236; short side or fog-block pointer 237; combined array init loop
+// 238; short portal counter 245; without inline 0x398d0 249; NOT kept: gains -2 beyond inline 0x398d0's 238 and -6
+// total, below the round-201 keep bar). Other inline-0x398d0 forms: while portal loop with row fog 238 (short fog
+// 243, latch pointer step 272/276), plane after side loop 244, long fog 244, plane inside side loop on main's body
+// 249, direct g_4e0348 throughout 253, uniform phase loops without Loop-1 state local 253, direct distance[i] at
+// 0x38450 260, portals[k] 262, short camera cluster 264, countdown portal for 272/276, diagnostics with step local
+// in Loop 1 and phase state pointers 272 (al=100). Remaining blocker: 7 live GP registers inside the portal loop;
+// retail keeps structure in ESI and spills remaining ([esp+0x10]) and fog ([esp+0x24]) for fr=0x70, whereas counted
+// for holds remaining in EBP and while holds fog in EBP, spilling structure in both (fr=0x6c), alongside unmatched
+// callees 0x38450 and 0x37260. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
