@@ -62,6 +62,11 @@
    the sixteenth at work only while the host has processors for them.) */
 
 #define _GNU_SOURCE
+/* round 256: this file includes itself twice at its end, with
+   PORT_WIDE_LANES the width of the part after the #else there (the band
+   walk's rows that many columns at a time); this is the file itself */
+#ifndef PORT_WIDE_LANES
+
 #include <fenv.h>
 #include <limits.h>
 #include <math.h>
@@ -74,6 +79,14 @@
 #include <unistd.h>
 #include <xmmintrin.h>
 #include <emmintrin.h>   /* round 252: the list copy's streaming stores */
+#if defined(__i386__) || defined(__x86_64__)
+#include <immintrin.h>   /* round 256: the band walk eight columns at a time */
+#include <avxintrin.h>   /* (on Windows clang's immintrin.h leaves these two out) */
+#include <avx2intrin.h>
+#define PORT_WIDE_EIGHT 1
+#else
+#define PORT_WIDE_EIGHT 0
+#endif
 
 #include "graphics.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
@@ -1880,6 +1893,16 @@ struct port_raster_corners
 	long left, right;
 };
 
+/* round 256 (speed): after a list's COUNT triangles, a word each: a bit
+   for each band with rows of it (port_raster_list_bands). Side by side, a
+   band passes eight triangles of the others' in each line it reads */
+static inline __attribute__((always_inline)) unsigned long long *port_raster_list_masks(
+	struct port_raster_corners const *list, unsigned count)
+{
+	return (unsigned long long *)(void *)(list + count);
+}
+#define PORT_RASTER_LIST_BYTES (sizeof(struct port_raster_corners) + sizeof(unsigned long long))
+
 static int port_corners_mode_value = -1;
 
 static int port_corners_mode(void)
@@ -1906,7 +1929,7 @@ static struct port_raster_corners *port_corners_take(unsigned count)
 	{
 		unsigned room = port_corners_room * 2 > count ? port_corners_room * 2 : count;
 		struct port_raster_corners *grown = (struct port_raster_corners *)realloc(port_corners_list,
-			(size_t)room * sizeof(*grown));
+			(size_t)room * PORT_RASTER_LIST_BYTES);
 		if (!grown)
 		{
 			__sync_lock_release(&port_corners_taken);
@@ -2199,15 +2222,207 @@ static __attribute__((noinline)) void port_raster_part_planes_other(int mode, st
 	port_band_counted(PORT_BAND_PLANES_DIFFERENT, memcmp(x4, dpdx, sizeof(x4)) != 0 || memcmp(y4, dpdy, sizeof(y4)) != 0, 1);
 }
 
+/* ---- round 256 (speed): the band walk four or eight columns at a time ----
+
+   port_raster_band's row loop takes a column at a time: its three edge
+   values, its depth and test, its shares, its inputs, and then a span of
+   four goes to the pixel stage. For a draw whose pixel stage takes a
+   span's pixels side by side (graphics_pixel.c's part headed "round 256":
+   port_pixel_plan_wide), the rows written at this file's end do the same
+   steps on eight columns at once where the processor has AVX2, else on
+   four, a column a lane:
+
+   - the depths of a group's columns, their clip and their test against
+     the words there; a group whose columns are all kept is a span at
+     once, the others' columns wait behind each other, over the triangle's
+     rows in the band, until they fill one. A triangle draws each pixel
+     once, so the order of its pixels changes no byte (a draw that reads
+     its own target or depth buffer goes the old way:
+     port_raster_plan_own). A triangle's last pixels, too few for a span,
+     wait for the next triangle's (struct port_raster_carry);
+   - the span's shares of the three corners and its inputs, a part a
+     vector (only those the draw's program and stages read);
+   - after the pixel stage, the alpha test, the blend, the depth's write
+     and the colour word's bytes, a part a vector.
+
+   Each lane takes the column's own steps, on the same numbers in the
+   same order. An edge's value at a column is a whole number; the old loop
+   made it a float from 32 bits where the row's values fit (narrow) and
+   from 64 elsewhere, and the rows below from 32 bits and from a double,
+   which holds it whole: the same rounding of the same number. A small
+   triangle finds a row's columns by its edges' signs in a group's lanes
+   (the columns port_raster_edges_keep keeps) rather than by the row's
+   first and last. The stencil test and its operations run a word a lane
+   too; a draw whose stencil runs after the alpha test,
+   one with the check's map of close calls, and every check of the band
+   walk, the plan or the combiners, go through the old loop.
+
+   HALO2_PORT_PIXEL_WIDE=check (graphics_pixel.c): each band is drawn by
+   the old loop, its rows of the target and of the depth target kept and
+   put back, then drawn by this one, and the bytes, the pixels written
+   and the counts compared (the counts on the error output: "graphics:
+   raster wide check: ..."); check4, the same four columns at a time. */
+int port_pixel_wide_mode(void);
+int port_pixel_wide_lanes(void);
+unsigned port_pixel_plan_wide(struct port_pixel_plan const *plan);
+void port_pixel_plan_walk_alone(struct port_pixel_plan *plan);
+int port_pixel_plan_rows_apart(struct port_pixel_plan const *plan);
+int port_wide4_levels(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels);
+int port_wide8_levels(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels);
+void port_wide4_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	void const *inputs, void const *levels, void *colours);
+void port_wide8_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	void const *inputs, void const *levels, void *colours);
+void port_wide4_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void const *inputs, void *colours);
+void port_wide8_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, int const *columns, int const *rows, void const *inputs, void *colours);
+
+/* port_pixel_plan_wide's bits: the first colour, the second, each stage's
+   third coordinate */
+#define PORT_RASTER_WIDE_V0 2u
+#define PORT_RASTER_WIDE_V1 4u
+#define PORT_RASTER_WIDE_R 16u
+
+/* a triangle's numbers for its rows, as port_raster_band set them up */
+struct port_raster_wide
+{
+	struct port_target const *target;
+	struct port_pixel_state *pixel;
+	struct port_pixel_plan *plan;
+	struct port_lod_planes const *planes;   /* its levels worked out at each pixel, or none */
+	unsigned band, bands, reads, test_bits;
+	DWORD mask;
+	long left, right, top, bottom;
+	long const *x, *y;
+	int const *order;
+	int perspective, group_count, fog_used;
+	int const *groups;
+	float fx, fy, over_area;
+	float const *over_w;
+	float depth0, dddx, dddy;
+	port_raster_vec const *color_corner;    /* the first colour at the three corners, and its planes */
+	port_raster_vec color_dx, color_dy;
+	port_raster_vec const (*corner)[5];     /* each used group's */
+	port_raster_vec const *group_dx, *group_dy;
+	float const *fog_corner;
+	float fog_dx, fog_dy;
+	struct port_raster_carry *carry;
+};
+
+/* round 256 (speed): the last pixels of the band's triangles, too few for
+   a span of their own, that wait for the next triangle's of the same
+   draw: PENDING of them, their places, depths, inputs and levels of
+   detail (a vector of eight, or four, and as many past it, a number: 25
+   inputs, four levels, the column, the row and the depth), and the box
+   they lie in. Pixels apart from each other give the same bytes in any
+   order; a triangle with a pixel at the place of one that waits sends
+   those that wait out first. */
+#define PORT_RASTER_CARRY_LEVELS 25
+#define PORT_RASTER_CARRY_COLUMN 29
+#define PORT_RASTER_CARRY_ROW 30
+#define PORT_RASTER_CARRY_DEPTH 31
+struct port_raster_carry
+{
+	float __attribute__((aligned(32))) numbers[32][16];
+	unsigned pending, used_count;
+	unsigned char used[32];   /* the numbers the draw's plan reads */
+	long left, right, top, bottom;
+};
+
+static unsigned long port_wide4_rows(struct port_raster_wide const *w);
+static unsigned long port_wide4_carry_out(struct port_raster_wide const *w);
+#if PORT_WIDE_EIGHT
+static unsigned long port_wide8_rows(struct port_raster_wide const *w);
+static unsigned long port_wide8_carry_out(struct port_raster_wide const *w);
+#endif
+
+static unsigned long port_raster_carry_out(struct port_raster_wide const *w)
+{
+	if (!w->carry->pending)
+		return 0;
+#if PORT_WIDE_EIGHT
+	if (port_pixel_wide_lanes() == 8)
+		return port_wide8_carry_out(w);
+#endif
+	return port_wide4_carry_out(w);
+}
+
+/* for each eight-bit mask of a group's columns, the kept ones in their
+   order, then the last lane's number */
+static unsigned char port_wide_left[256][8];
+
+__attribute__((constructor)) static void port_wide_left_begin(void)
+{
+	unsigned mask, lane;
+	for (mask = 0; mask < 256; mask++)
+	{
+		unsigned kept = 0;
+		for (lane = 0; lane < 8; lane++)
+			if (mask & (1u << lane))
+				port_wide_left[mask][kept++] = (unsigned char)lane;
+		while (kept < 8)
+			port_wide_left[mask][kept++] = 7;
+	}
+}
+
+/* a draw whose stages read bytes of its own target or depth buffer: its
+   spans must hold the pixels the old loop's do */
+static size_t port_raster_stage_bytes(struct port_sampler const *sampler);
+static void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const *target,
+	struct port_pixel_state const *pixel)
+{
+	unsigned stage;
+	if (!plan || !port_pixel_plan_wide(plan))
+		return;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		struct port_sampler const *s = &pixel->samplers[stage];
+		BYTE const *end;
+		if (!s->on || !s->bits)
+			continue;
+		end = s->bits + port_raster_stage_bytes(s);
+		if ((s->bits < target->bits + (size_t)target->height * target->pitch && end > target->bits) ||
+			((pixel->depth || pixel->stencil) && s->bits < pixel->depth_bits + (size_t)pixel->depth_height * pixel->depth_pitch &&
+				end > pixel->depth_bits))
+			port_pixel_plan_walk_alone(plan);
+	}
+}
+
+/* the check's counts: bands drawn both ways, those whose bytes, pixels
+   written or counts differ, and the pixels written */
+static unsigned long port_wide_checked, port_wide_different;
+static unsigned long long port_wide_checked_pixels;
+
+static void port_wide_report(char const *when)
+{
+	fprintf(stderr, "graphics: raster wide check: %s%lu bands drawn both ways, %lu different, %llu pixels written\n", when,
+		port_wide_checked, port_wide_different, port_wide_checked_pixels);
+}
+
+__attribute__((destructor)) static void port_wide_last_report(void)
+{
+	if (port_wide_checked)
+		port_wide_report("at the end, ");
+}
+
 /* the draw's triangles on the rows of one band (all rows when bands is 1);
    round 246 (speed): with LIST, the draw's list of their corners
-   (port_raster_box) */
-static unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
+   (port_raster_box); round 256 (speed): with WIDE (what
+   port_pixel_plan_wide gave the draw), each triangle's rows go eight or
+   four columns at a time (port_wide8_rows, port_wide4_rows) */
+static unsigned long port_raster_band_walk(struct port_target const *target, struct port_triangle const *triangles,
 	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
-	struct port_pixel_plan *plan, unsigned band, unsigned bands, struct port_raster_corners const *list)
+	struct port_pixel_plan *plan, unsigned band, unsigned bands, struct port_raster_corners const *list, unsigned wide)
 {
 	unsigned long written = 0;
 	unsigned t;
+	struct port_raster_carry carry;
+	struct port_raster_wide w;
+	unsigned const *masks;
+	unsigned band_bit = 1u << (band & 31);
 	/* round 237 (speed): the bytes without the library call where the
 	   rounding allows (the thread's rounding is the draw's, set before) */
 	int nearest = port_pixel_rounds_nearest(), checking = 0;
@@ -2252,8 +2467,39 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		span = port_pixel_plan_spans(plan);
 		span_waits = span && port_pixel_plan_span_waits(plan);
 	}
+	/* round 256 (speed): the half of each triangle's mask with the band's
+	   bit */
+	carry.pending = carry.used_count = 0;
+	masks = list && band != 0 ? (unsigned const *)(void const *)port_raster_list_masks(list, count) + (band >> 5) : NULL;
 	for (t = 0; t < count; t++)
 	{
+		/* round 246 (speed): a band other than the first leaves a triangle
+		   without pixels in its rows by the draw's list alone, without
+		   reading the triangle (the same triangles as the tests below: a
+		   corner without a step, no area, no pixel in the rectangle, none
+		   of the band's rows) */
+		if (masks)
+		{
+			unsigned next, most;
+			while (t < count && !(masks[2 * t] & band_bit))
+				t++;
+			if (t == count)
+				break;
+			/* round 256 (speed): the band's next triangle on its way (its
+			   348 bytes are read from memory another thread wrote) */
+			next = t + 1;
+			most = t + 64 < count ? t + 64 : count;
+			while (next < most && !(masks[2 * next] & band_bit))
+				next++;
+			if (next < most)
+			{
+				char const *from = (char const *)&triangles[next];
+				size_t k;
+				for (k = 0; k < sizeof(struct port_triangle); k += 64)
+					_mm_prefetch(from + k, _MM_HINT_T0);
+				_mm_prefetch((char const *)&list[next], _MM_HINT_T0);
+			}
+		}
 		struct port_triangle const *triangle = &triangles[t];
 		long x[3], y[3], left, right, top, bottom, row, column;
 		int order[3] = { 0, 1, 2 }, i, c;
@@ -2273,15 +2519,7 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		} parts;
 		float fog_part = 0.0f, fog_corner[3] = { 0.0f, 0.0f, 0.0f }, fog_dx = 0.0f, fog_dy = 0.0f;
 		port_raster_vec corner[3][5], group_dx[5], group_dy[5], color_corner[3], color_dx, color_dy;
-		/* round 246 (speed): a band other than the first leaves a triangle
-		   without pixels in its rows by the draw's list alone, without
-		   reading the triangle (the same triangles as the tests below: a
-		   corner without a step, no area, no pixel in the rectangle, none
-		   of the band's rows) */
 		struct port_raster_corners const *listed = list ? &list[t] : NULL;
-		if (listed && band != 0 &&
-			!(listed->kind == PORT_CORNERS_DRAWN && port_raster_band_rows(listed->top, listed->bottom, band, bands)))
-			continue;
 		perspective = port_triangle_perspective(triangle);
 		/* with the depth test on w every corner is past the near plane
 		   (port_clip_near); a corner at or behind the eye has no place */
@@ -2372,6 +2610,22 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 		counter = bands < 2 ? 0u : (unsigned)(((unsigned long)top / PORT_RASTER_BAND_ROWS) % bands);
 		if (band == 0 && !port_raster_band_rows(top, bottom, 0, bands))
 			continue;
+		/* round 256 (speed): the first of the band's rows of the box, their
+		   depth words and pixels on their way while the planes are worked
+		   out (another thread may have written them last) */
+		if (wide && bands > 1)
+		{
+			unsigned long block = (unsigned long)top / PORT_RASTER_BAND_ROWS;
+			unsigned apart = (band + bands - (unsigned)(block % bands)) % bands;
+			long from = apart ? (long)((block + apart) * PORT_RASTER_BAND_ROWS) : top;
+			long past = (long)((block + apart + 1) * PORT_RASTER_BAND_ROWS);
+			for (; from <= bottom && from < past; from++)
+			{
+				if (pixel->depth || pixel->stencil)
+					_mm_prefetch((char const *)pixel->depth_bits + (size_t)from * pixel->depth_pitch + (size_t)left * 4, _MM_HINT_T0);
+				_mm_prefetch((char const *)target->bits + (size_t)from * target->pitch + (size_t)left * 4, _MM_HINT_T0);
+			}
+		}
 		/* round 245 (speed): one over each corner's w and over the area
 		   only for a triangle with pixels in this thread's rows (they were
 		   worked out before the box, for every triangle) */
@@ -2469,15 +2723,69 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 				}
 			}
 		}
+		for (i = 0; i < 3; i++)
+			color_corner[i] = port_raster_vload(triangle->color[i]);
+		color_dx = port_raster_vload(dadx);
+		color_dy = port_raster_vload(dady);
+		/* round 256 (speed): several columns at a time, where the triangle's
+		   pixels all have their depth words */
+		if (wide && lod_per_pixel == waiting && (!(pixel->depth || pixel->stencil) ||
+				(right < (long)pixel->depth_width && bottom < (long)pixel->depth_height)))
+		{
+			w.target = target;
+			w.pixel = pixel;
+			w.plan = plan;
+			w.planes = waiting ? &lod_planes : NULL;
+			w.band = band;
+			w.bands = bands;
+			w.reads = wide;
+			w.test_bits = test_bits;
+			w.mask = mask;
+			w.left = left;
+			w.right = right;
+			w.top = top;
+			w.bottom = bottom;
+			w.x = x;
+			w.y = y;
+			w.order = order;
+			w.perspective = perspective;
+			w.group_count = group_count;
+			w.fog_used = fog_used;
+			w.groups = groups;
+			w.fx = fx[0];
+			w.fy = fy[0];
+			w.over_area = over_area;
+			w.over_w = over_w;
+			w.depth0 = depth0;
+			w.dddx = dddx;
+			w.dddy = dddy;
+			w.color_corner = color_corner;
+			w.color_dx = color_dx;
+			w.color_dy = color_dy;
+			w.corner = (port_raster_vec const (*)[5])corner;
+			w.group_dx = group_dx;
+			w.group_dy = group_dy;
+			w.fog_corner = fog_corner;
+			w.fog_dx = fog_dx;
+			w.fog_dy = fog_dy;
+			w.carry = &carry;
+#if PORT_WIDE_EIGHT
+			if (port_pixel_wide_lanes() == 8)
+			{
+				written += port_wide8_rows(&w);
+				continue;
+			}
+#endif
+			written += port_wide4_rows(&w);
+			continue;
+		}
+		if (carry.pending)
+			written += port_raster_carry_out(&w);
 		/* round 236 (speed): each edge's value at a centre is worked out
 		   once a row and stepped along it (the same whole numbers as
 		   port_edge gives at each centre: one subtraction a step) */
 		long long edge_step[3];
 		int edge_top_left[3];
-		for (i = 0; i < 3; i++)
-			color_corner[i] = port_raster_vload(triangle->color[i]);
-		color_dx = port_raster_vload(dadx);
-		color_dy = port_raster_vload(dady);
 		for (i = 0; i < 3; i++)
 		{
 			int a = order[i], b = order[(i + 1) % 3];
@@ -2740,6 +3048,104 @@ static unsigned long port_raster_band(struct port_target const *target, struct p
 			}
 		}
 	}
+	if (carry.pending)
+		written += port_raster_carry_out(&w);
+	return written;
+}
+
+/* round 256: the counts a band's walk makes (with one drawing thread a
+   draw's are the device's own, port_pixel_counts, whose other counts the
+   thread that hands the draws over adds to meanwhile: the check below
+   leaves those alone) */
+#define PORT_WIDE_COUNTS 15
+static void port_wide_counts(struct port_pixel_counts *counts, unsigned long *get, unsigned long const *put)
+{
+	unsigned long *each[PORT_WIDE_COUNTS] = { &counts->shaded, &counts->blended, &counts->alpha_tested_out,
+		&counts->depth_tested_out, &counts->depth_clipped, &counts->stencil_tested_out, &counts->cube_lookups,
+		&counts->dot_lookups, &counts->past_level0, &counts->lod_per_pixel, &counts->mip_weighed,
+		&counts->lookups_minified, &counts->lookups_past_level0, &counts->volume_lookups, &counts->shadow_lookups };
+	unsigned k;
+	for (k = 0; k < PORT_WIDE_COUNTS; k++)
+		if (put)
+			*each[k] = put[k];
+		else
+			get[k] = *each[k];
+}
+
+/* round 256: the draw's triangles on the rows of one band, its spans side
+   by side when its plan takes them so; under HALO2_PORT_PIXEL_WIDE=check
+   both ways, on the same bytes, compared */
+static unsigned long port_raster_band(struct port_target const *target, struct port_triangle const *triangles,
+	unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel,
+	struct port_pixel_plan *plan, unsigned band, unsigned bands, struct port_raster_corners const *list)
+{
+	unsigned reads = plan && pixel && !port_close_map && !pixel->stencil_late && port_corners_mode() == 1 ?
+		port_pixel_plan_wide(plan) : 0;
+	unsigned long before[PORT_WIDE_COUNTS], then[PORT_WIDE_COUNTS], now[PORT_WIDE_COUNTS], written, again, perspective;
+	size_t color_bytes, depth_bytes = 0, rows = 0, r;
+	BYTE *kept;
+	DWORD row, depth_rows = 0;
+	int differs = 0;
+	if (!reads || port_pixel_wide_mode() != 2 || x0 >= x1 || y0 >= y1)
+		return port_raster_band_walk(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, band, bands, list, reads);
+	/* the band's rows of the target and of the depth target, as they are
+	   and as the old loop leaves them */
+	color_bytes = (size_t)(x1 - x0) * 4;
+	if (pixel->depth || pixel->stencil)
+	{
+		depth_bytes = (size_t)pixel->depth_width * 4;
+		depth_rows = pixel->depth_height;
+	}
+	for (row = y0; row < y1; row++)
+		rows += bands < 2 || (row / PORT_RASTER_BAND_ROWS) % bands == band;
+	kept = malloc(2 * rows * (color_bytes + depth_bytes) + 1);
+	if (!kept)
+		return port_raster_band_walk(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, band, bands, list, 0);
+#define PORT_WIDE_ROWS(what) \
+	for (row = y0, r = 0; row < y1; row++) \
+		if (bands < 2 || (row / PORT_RASTER_BAND_ROWS) % bands == band) \
+		{ \
+			BYTE *color = target->bits + (size_t)row * target->pitch + (size_t)x0 * 4; \
+			BYTE *depth = row < depth_rows ? pixel->depth_bits + (size_t)row * pixel->depth_pitch : NULL; \
+			BYTE *own = kept + r * (color_bytes + depth_bytes), *old = own + rows * (color_bytes + depth_bytes); \
+			r++; \
+			(void)old; \
+			what \
+		}
+	PORT_WIDE_ROWS(memcpy(own, color, color_bytes); if (depth) memcpy(own + color_bytes, depth, depth_bytes);)
+	port_wide_counts(pixel->counts, before, NULL);
+	written = port_raster_band_walk(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, band, bands, list, 0);
+	port_wide_counts(pixel->counts, then, NULL);
+	perspective = port_pixel_counts.perspective;
+	PORT_WIDE_ROWS(memcpy(old, color, color_bytes); if (depth) memcpy(old + color_bytes, depth, depth_bytes);
+		memcpy(color, own, color_bytes); if (depth) memcpy(depth, own + color_bytes, depth_bytes);)
+	port_wide_counts(pixel->counts, NULL, before);
+	again = port_raster_band_walk(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, band, bands, list, reads);
+	if (band == 0)
+		port_pixel_counts.perspective = perspective;
+	PORT_WIDE_ROWS(if (memcmp(old, color, color_bytes) != 0) differs |= 1;
+		if (depth && memcmp(old + color_bytes, depth, depth_bytes) != 0) differs |= 2;)
+	if (again != written)
+		differs |= 4;
+	port_wide_counts(pixel->counts, now, NULL);
+	if (memcmp(then, now, sizeof(then)) != 0)
+		differs |= 8;
+	/* the old loop's bytes and counts stay */
+	PORT_WIDE_ROWS(memcpy(color, old, color_bytes); if (depth) memcpy(depth, old + color_bytes, depth_bytes);)
+	port_wide_counts(pixel->counts, NULL, then);
+#undef PORT_WIDE_ROWS
+	free(kept);
+	__atomic_add_fetch(&port_wide_checked_pixels, written, __ATOMIC_RELAXED);
+	if (differs && __atomic_add_fetch(&port_wide_different, 1, __ATOMIC_RELAXED) <= 20)
+		fprintf(stderr, "graphics: raster wide check: band %u of %u, %u triangles, differs in%s%s%s%s (modes %lu %lu %lu %lu, "
+			"kinds %d %d %d %d, depth %d, blend %d %lx %lx, alpha test %d, reads %x, written %lu %lu)\n", band, bands, count,
+			differs & 1 ? " colour" : "", differs & 2 ? " depth" : "", differs & 4 ? " pixels" : "",
+			differs & 8 ? " counts" : "", pixel->texture_modes[0], pixel->texture_modes[1], pixel->texture_modes[2],
+			pixel->texture_modes[3], pixel->samplers[0].kind, pixel->samplers[1].kind, pixel->samplers[2].kind,
+			pixel->samplers[3].kind, pixel->depth, pixel->blend, pixel->source_factor, pixel->destination_factor,
+			pixel->alpha_test, reads, written, again);
+	if ((__atomic_add_fetch(&port_wide_checked, 1, __ATOMIC_RELAXED) & 0xffffu) == 0)
+		port_wide_report("");
 	return written;
 }
 
@@ -2948,6 +3354,24 @@ static void port_raster_start_threads(void)
    Round 246 (speed): with LIST, each triangle's steps, area and box kept
    in it for the bands (the list's kind tells which test leaves a
    triangle out; the area is worked out only for the list). */
+static unsigned long long port_pipe_rows_bands(long top, long bottom, unsigned bands);
+
+/* round 256 (speed): each listed triangle's bands, a bit a band (none for
+   one that draws nothing), so a band passes over the triangles of the
+   others without the two divisions port_raster_band_rows takes for each;
+   the answer: every triangle's */
+static unsigned long long port_raster_list_bands(struct port_raster_corners *list, unsigned count, unsigned bands)
+{
+	unsigned long long all = 0, *masks = port_raster_list_masks(list, count);
+	unsigned t;
+	for (t = 0; t < count; t++)
+	{
+		masks[t] = list[t].kind == PORT_CORNERS_DRAWN ? port_pipe_rows_bands(list[t].top, list[t].bottom, bands) : 0;
+		all |= masks[t];
+	}
+	return all;
+}
+
 static int port_raster_box(struct port_triangle const *triangles, unsigned count, DWORD x0, DWORD y0, DWORD x1,
 	DWORD y1, long box[4], struct port_raster_corners *list)
 {
@@ -2959,6 +3383,9 @@ static int port_raster_box(struct port_triangle const *triangles, unsigned count
 		struct port_raster_corners *listed = list ? &list[t] : NULL;
 		long x[3], y[3], left, right, top, bottom;
 		int ok = 1;
+		/* round 256 (speed): the places eight triangles on, on their way
+		   (the copy that made the list went past the caches) */
+		_mm_prefetch((char const *)triangles + (size_t)(t + 8) * sizeof(*triangle), _MM_HINT_T0);
 		for (i = 0; i < 3; i++)
 			ok &= port_snap_with(triangle->x[i], &x[i], fast) & port_snap_with(triangle->y[i], &y[i], fast);
 		if (listed)
@@ -3056,6 +3483,7 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 	   (graphics_pixel.c); none when HALO2_PORT_PIXEL_PLAN is 0 or another
 	   draw holds the plan (a draw inside a draw is interpreted) */
 	plan = pixel ? port_pixel_plan_begin(pixel) : NULL;
+	port_raster_plan_own(plan, target, pixel);
 	if ((unsigned long)(x1 - x0) * (y1 - y0) < PORT_RASTER_SHARED_PIXELS || y1 - y0 < 2 * PORT_RASTER_BAND_ROWS)
 	{
 		written = port_raster_band(target, triangles, count, x0, y0, x1, y1, mask, pixel, plan, 0, 1, NULL);
@@ -3108,6 +3536,8 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 		bands = port_raster_band_limit;
 	if (list && port_corners_mode() == 2)
 		port_corners_check(triangles, count, list, x0, y0, x1, y1, bands);
+	if (list)
+		port_raster_list_bands(list, count, bands);
 	job->plan = plan;
 	job->list = list;
 	job->target = target;
@@ -4908,7 +5338,9 @@ static unsigned long long port_pipe_stage_hash(struct port_pipe_draw const *d, u
    one); port_raster_visibility_wait waits for the last queued draw of a
    test (0: of any) first. A draw is queued so only with a pixel state (a
    test's draws have the depth test on). Until the device calls the
-   first, nothing here runs.
+   first, nothing here runs. (The call does not look at which backend
+   draws: the device answers that, passing 0 whenever the Vulkan one is
+   on, lane 4's round 369.)
 
    HALO2_PORT_RASTER_VISIBILITY: unset or 1, this; 0, a test's draw drawn
    at once, as before; check, this, and each such draw that writes nothing
@@ -5041,11 +5473,36 @@ static void port_pipe_retire(void)
 	pthread_mutex_unlock(&port_raster_queue_lock);
 }
 
+/* round 256 (lane 4's request), for tests: HALO2_PORT_RASTER_DELAY=N keeps
+   every band of a queued draw back N microseconds before it is drawn, so
+   that whoever reads a frame or a result without waiting for its draws
+   reads it before they are done, and a test sees it. Unset or 0, no
+   delay. The bytes and the counts are the same with any N */
+static void port_pipe_delay(void)
+{
+	static long delay = -1;
+	long asked = __atomic_load_n(&delay, __ATOMIC_RELAXED);
+	if (asked < 0)
+	{
+		char const *text = getenv("HALO2_PORT_RASTER_DELAY");
+		asked = text ? atoi(text) : 0;
+		asked = asked < 0 ? 0 : asked > 1000000 ? 1000000 : asked;
+		__atomic_store_n(&delay, asked, __ATOMIC_RELAXED);
+	}
+	if (__builtin_expect(asked != 0, 0))
+	{
+		unsigned long long from = port_census_clock_ns(1);
+		while (port_census_clock_ns(1) - from < (unsigned long long)asked * 1000u)
+			_mm_pause();
+	}
+}
+
 /* band BAND's part of a draw, on this thread */
 static void port_pipe_draw_band(struct port_pipe_draw *d, unsigned band)
 {
 	struct port_raster_queued *q = d->q;
 	struct port_pixel_state *pixel = NULL;
+	port_pipe_delay();
 	/* round 250: a clear's rows of this band */
 	if (q->clear)
 	{
@@ -5355,7 +5812,7 @@ static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, u
 	{
 		unsigned room = d->room * 2 > count ? d->room * 2 : count;
 		struct port_raster_corners *grown = (struct port_raster_corners *)realloc(d->memory,
-			(size_t)room * sizeof(*grown));
+			(size_t)room * PORT_RASTER_LIST_BYTES);
 		if (!grown)
 			return NULL;
 		d->memory = grown;
@@ -5376,7 +5833,6 @@ static void port_pipe_prepare(unsigned long number)
 	struct port_raster_corners *list = NULL;
 	unsigned long long bands = 0;
 	DWORD x1 = q->x1, y1 = q->y1;
-	unsigned t;
 	/* the place is this draw's from here (the test of the draws a draw
 	   meets reads the number before and after the place's memory) */
 	__atomic_store_n(&d->number, number, __ATOMIC_SEQ_CST);
@@ -5408,14 +5864,13 @@ static void port_pipe_prepare(unsigned long number)
 		long box[4];
 		int found;
 		d->plan = q->pixel_on ? port_pixel_plan_begin_at(&q->pixel, (unsigned)(number % port_pipe_flight)) : NULL;
+		port_raster_plan_own(d->plan, &q->target, &q->pixel);
 		list = port_pipe_list_of(d, q->count);
 		found = port_raster_box(q->triangles, q->count, q->x0, q->y0, x1, y1, box, list);
 		bands = 1;
 		if (list)
 		{
-			for (t = 0; t < q->count; t++)
-				if (list[t].kind == PORT_CORNERS_DRAWN)
-					bands |= port_pipe_rows_bands(list[t].top, list[t].bottom, port_pipe_band_count);
+			bands |= port_raster_list_bands(list, q->count, port_pipe_band_count);
 			if (port_corners_mode() == 2)
 				port_corners_check(q->triangles, q->count, list, q->x0, q->y0, x1, y1, port_pipe_band_count);
 		}
@@ -6501,3 +6956,905 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	port_raster_drain();
 	return port_raster_now(target, triangles, count, x0, y0, x1, y1, mask, pixel);
 }
+
+/* round 256: the band walk's rows at the two widths */
+#define PORT_WIDE_LANES 4
+#include "graphics_raster.c"
+#undef PORT_WIDE_LANES
+#if PORT_WIDE_EIGHT
+#pragma clang attribute push(__attribute__((target("avx2,popcnt"))), apply_to = function)
+#define PORT_WIDE_LANES 8
+#include "graphics_raster.c"
+#undef PORT_WIDE_LANES
+#pragma clang attribute pop
+#endif
+
+#else
+
+/* ---- round 256: the part written once for both widths ----
+
+   This file includes itself twice at its end, with PORT_WIDE_LANES 4 (any
+   x86 processor) and 8 (one with AVX2, compiled for it): the band walk's
+   rows that many columns at a time (the part headed "round 256" above
+   says what each lane does). */
+
+#if PORT_WIDE_LANES == 8
+#define PORT_W(name) port_wide8_##name
+#define PORT_W_ALL 255
+#define port_w_splat(x) ((PORT_W(vec))_mm256_set1_ps(x))
+#define port_w_splati(x) ((PORT_W(ivec))_mm256_set1_epi32((int)(x)))
+#define port_w_whole(v) ((PORT_W(ivec))_mm256_cvttps_epi32((__m256)(v)))
+#define port_w_nearest(v) ((PORT_W(ivec))_mm256_cvtps_epi32((__m256)(v)))
+#define port_w_float(v) ((PORT_W(vec))_mm256_cvtepi32_ps((__m256i)(v)))
+#define port_w_bits(v) _mm256_movemask_ps((__m256)(v))
+#define port_w_least(a, b) ((PORT_W(vec))_mm256_min_ps((__m256)(a), (__m256)(b)))
+#define port_w_most(a, b) ((PORT_W(vec))_mm256_max_ps((__m256)(a), (__m256)(b)))
+#define port_w_down(v, n) ((PORT_W(ivec))_mm256_srli_epi32((__m256i)(v), (n)))
+#define port_w_up(v, n) ((PORT_W(ivec))_mm256_slli_epi32((__m256i)(v), (n)))
+#define port_w_load(p) ((PORT_W(ivec))_mm256_loadu_si256((__m256i const *)(void const *)(p)))
+#define port_w_store(p, v) _mm256_storeu_si256((__m256i *)(void *)(p), (__m256i)(v))
+#define port_w_select(take, a, b) ((PORT_W(vec))_mm256_blendv_ps((__m256)(b), (__m256)(a), (__m256)(take)))
+#else
+#define PORT_W(name) port_wide4_##name
+#define PORT_W_ALL 15
+#define port_w_splat(x) ((PORT_W(vec))_mm_set1_ps(x))
+#define port_w_splati(x) ((PORT_W(ivec))_mm_set1_epi32((int)(x)))
+#define port_w_whole(v) ((PORT_W(ivec))_mm_cvttps_epi32((__m128)(v)))
+#define port_w_nearest(v) ((PORT_W(ivec))_mm_cvtps_epi32((__m128)(v)))
+#define port_w_float(v) ((PORT_W(vec))_mm_cvtepi32_ps((__m128i)(v)))
+#define port_w_bits(v) _mm_movemask_ps((__m128)(v))
+#define port_w_least(a, b) ((PORT_W(vec))_mm_min_ps((__m128)(a), (__m128)(b)))
+#define port_w_most(a, b) ((PORT_W(vec))_mm_max_ps((__m128)(a), (__m128)(b)))
+#define port_w_down(v, n) ((PORT_W(ivec))_mm_srli_epi32((__m128i)(v), (n)))
+#define port_w_up(v, n) ((PORT_W(ivec))_mm_slli_epi32((__m128i)(v), (n)))
+#define port_w_load(p) ((PORT_W(ivec))_mm_loadu_si128((__m128i const *)(void const *)(p)))
+#define port_w_store(p, v) _mm_storeu_si128((__m128i *)(void *)(p), (__m128i)(v))
+#define port_w_select(take, a, b) ((PORT_W(vec))(((take) & (PORT_W(ivec))(a)) | (~(take) & (PORT_W(ivec))(b))))
+#endif
+#define PORT_W_INLINE static inline __attribute__((always_inline))
+
+typedef float PORT_W(vec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
+typedef int PORT_W(ivec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
+typedef unsigned PORT_W(uvec) __attribute__((vector_size(4 * PORT_WIDE_LANES)));
+#define wide_vec PORT_W(vec)
+#define wide_ivec PORT_W(ivec)
+
+/* pixels waiting to be finished: up to a span, and room for one more
+   group's lanes behind it */
+/* the lanes' numbers */
+PORT_W_INLINE wide_ivec PORT_W(count)(void)
+{
+#if PORT_WIDE_LANES == 8
+	return (wide_ivec){ 0, 1, 2, 3, 4, 5, 6, 7 };
+#else
+	return (wide_ivec){ 0, 1, 2, 3 };
+#endif
+}
+
+struct __attribute__((aligned(32))) PORT_W(waiting)
+{
+	int column[2 * PORT_WIDE_LANES], row[2 * PORT_WIDE_LANES], depth[2 * PORT_WIDE_LANES];
+	float edge[3][2 * PORT_WIDE_LANES];
+};
+
+/* below 0 gives 0, else above 1 gives 1, else the value (not a number: as
+   it is), as port_clamp */
+PORT_W_INLINE wide_vec PORT_W(clamp)(wide_vec v)
+{
+	return port_w_most(port_w_splat(0.0f), port_w_least(port_w_splat(1.0f), v));
+}
+
+/* the lanes of whole numbers A a compare function keeps against B: its
+   answers above, equal and below as port_raster_compare_bits gives them */
+PORT_W_INLINE wide_ivec PORT_W(compares)(unsigned bits, wide_ivec a, wide_ivec b)
+{
+	wide_ivec kept = { 0 };
+	if (bits & 1)
+		kept |= a > b;
+	if (bits & 2)
+		kept |= a == b;
+	if (bits & 4)
+		kept |= a < b;
+	return kept;
+}
+
+/* the depth words WORDS after a stencil operation, a word a lane
+   (port_pixel_stencil_word's steps) */
+PORT_W_INLINE wide_ivec PORT_W(stencil)(struct port_pixel_state const *pixel, DWORD operation, wide_ivec words)
+{
+	wide_ivec old = words & 0xff, value, one = port_w_splati(1), mask = port_w_splati(pixel->stencil_write_mask);
+	switch (operation)
+	{
+	case D3DSTENCILOP_REPLACE: value = port_w_splati(pixel->stencil_reference); break;
+	case 0: value = old ^ old; break;
+	case 0x1e02: value = old + (one & (old < 255)); break;
+	case 0x1e03: value = old - (one & (old > 0)); break;
+	case 0x150a: value = ~old; break;
+	case 0x8507: value = old + one; break;
+	case 0x8508: value = old - one; break;
+	default: return words;
+	}
+	return (words & ~mask) | (value & mask);
+}
+
+/* a blend factor's PART, a pixel a lane (graphics_pixel.c's
+   port_plan_factor, a part a vector) */
+PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_vec const d[4], float const k[4], int part)
+{
+	wide_vec one = port_w_splat(1.0f);
+	switch (factor)
+	{
+	case 0: return port_w_splat(0.0f);
+	case 0x300: return s[part];
+	case 0x301: return one - s[part];
+	case 0x302: return s[3];
+	case 0x303: return one - s[3];
+	case 0x304: return d[3];
+	case 0x305: return one - d[3];
+	case 0x306: return d[part];
+	case 0x307: return one - d[part];
+	case 0x308:
+		if (part == 3)
+			return one;
+		else
+		{
+			wide_vec rest = one - d[3];
+			return port_w_select(s[3] < rest, s[3], rest);
+		}
+	case 0x8001: return port_w_splat(k[part]);
+	case 0x8002: return port_w_splat(1.0f - k[part]);
+	case 0x8003: return port_w_splat(k[3]);
+	case 0x8004: return port_w_splat(1.0f - k[3]);
+	default: return one;
+	}
+}
+
+/* a target word's byte (0 to 255, a lane each) over 255, as the pixel
+   stage's table gives it (port_wide_part there, checked at the start for
+   every byte before port_pixel_plan_wide allows a draw) */
+PORT_W_INLINE wide_vec PORT_W(byte)(wide_ivec bytes)
+{
+	wide_vec n = port_w_float(bytes);
+	return n * port_w_splat(1.0f / 256.0f + 1.0f / 65536.0f) +
+		n * port_w_splat((float)(1.0 / 255.0 - (1.0 / 256.0 + 1.0 / 65536.0)));
+}
+
+/* a span's pixels to their colours, then finished (port_raster_pixel_out's
+   steps, a part a vector); the pixels written. ADJACENT: a whole span,
+   its columns side by side in one row */
+PORT_W_INLINE void PORT_W(inputs)(struct port_raster_wide const *w, struct PORT_W(waiting) const *p, wide_vec in[25])
+{
+	int i, k, c;
+	if (w->perspective)
+	{
+		/* each corner's share: port_raster_band's steps */
+		wide_vec share[3], sum;
+		for (i = 0; i < 3; i++)
+		{
+			int corner = w->order[(i + 2) % 3];
+			share[corner] = *(wide_vec const *)p->edge[i] * port_w_splat(w->over_area) * port_w_splat(w->over_w[corner]);
+		}
+		sum = share[0] + share[1] + share[2];
+		sum = (wide_vec)((wide_ivec)(port_w_splat(1.0f) / sum) & (sum > port_w_splat(0.0f)));
+		for (i = 0; i < 3; i++)
+			share[i] *= sum;
+#define PORT_W_SHARED(a, b, c) (port_w_splat(a) * share[0] + port_w_splat(b) * share[1] + port_w_splat(c) * share[2])
+		if (w->reads & PORT_RASTER_WIDE_V0)
+			for (c = 0; c < 4; c++)
+				in[c] = PORT_W_SHARED(w->color_corner[0][c], w->color_corner[1][c], w->color_corner[2][c]);
+		for (k = 0; k < w->group_count; k++)
+		{
+			int group = w->groups[k];
+			if (!group && !(w->reads & PORT_RASTER_WIDE_V1))
+				continue;
+			for (c = 0; c < 4; c++)
+			{
+				if (c == 2 && group && !(w->reads & (PORT_RASTER_WIDE_R << (group - 1))))
+					continue;
+				in[4 + 4 * group + c] = PORT_W_SHARED(w->corner[0][k][c], w->corner[1][k][c], w->corner[2][k][c]);
+			}
+		}
+		if (w->fog_used)
+			in[24] = PORT_W_SHARED(w->fog_corner[0], w->fog_corner[1], w->fog_corner[2]);
+#undef PORT_W_SHARED
+	}
+	else
+	{
+		wide_vec at = port_w_float(*(wide_ivec const *)p->column) - port_w_splat(w->fx);
+		wide_vec down = port_w_float(*(wide_ivec const *)p->row) - port_w_splat(w->fy);
+		if (w->reads & PORT_RASTER_WIDE_V0)
+			for (c = 0; c < 4; c++)
+				in[c] = port_w_splat(w->color_corner[0][c]) + port_w_splat(w->color_dx[c]) * at +
+					port_w_splat(w->color_dy[c]) * down;
+		for (k = 0; k < w->group_count; k++)
+		{
+			int group = w->groups[k];
+			if (!group && !(w->reads & PORT_RASTER_WIDE_V1))
+				continue;
+			for (c = 0; c < 4; c++)
+				in[4 + 4 * group + c] = port_w_splat(w->corner[0][k][c]) + port_w_splat(w->group_dx[k][c]) * at +
+					port_w_splat(w->group_dy[k][c]) * down;
+		}
+		if (w->fog_used)
+			in[24] = port_w_splat(w->fog_corner[0]) + port_w_splat(w->fog_dx) * at + port_w_splat(w->fog_dy) * down;
+	}
+}
+
+/* a span's pixels from their colours: the alpha test, the blend, the
+   depth, the stencil and the bytes; the pixels written */
+PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int const *column, int const *row,
+	int const *depth, unsigned lanes, int adjacent, wide_vec out[4])
+{
+	struct port_pixel_state *pixel = w->pixel;
+	DWORD *pixels[PORT_WIDE_LANES], *depths[PORT_WIDE_LANES];
+	int c, bits = (1 << lanes) - 1;
+	unsigned lane;
+	/* the alpha test (the alpha to the nearest whole 255th: a value that is
+	   not a number converts to 0x80000000, above every reference) */
+	if (pixel->alpha_test)
+	{
+		wide_ivec alpha = port_w_nearest(PORT_W(clamp)(out[3]) * port_w_splat(255.0f)), turn = port_w_splati(0x80000000u);
+		int kept = port_w_bits(PORT_W(compares)(port_raster_compare_bits(pixel->alpha_function), alpha ^ turn,
+			port_w_splati(pixel->alpha_reference) ^ turn));
+		pixel->counts->alpha_tested_out += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
+		bits &= kept;
+		if (!bits)
+			return 0;
+	}
+	/* where the pixels are */
+	if (adjacent)
+	{
+		pixels[0] = (DWORD *)(w->target->bits + (size_t)row[0] * w->target->pitch) + column[0];
+		depths[0] = pixel->depth || pixel->stencil ?
+			(DWORD *)(pixel->depth_bits + (size_t)row[0] * pixel->depth_pitch) + column[0] : NULL;
+	}
+	else
+		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+		{
+			unsigned from = lane < lanes ? lane : 0;
+			pixels[lane] = (DWORD *)(w->target->bits + (size_t)row[from] * w->target->pitch) + column[from];
+			depths[lane] = pixel->depth || pixel->stencil ?
+				(DWORD *)(pixel->depth_bits + (size_t)row[from] * pixel->depth_pitch) + column[from] : NULL;
+		}
+	if (pixel->blend)
+	{
+		wide_ivec words;
+		wide_vec d[4];
+		float constant[4];
+		if (adjacent)
+			words = port_w_load(pixels[0]);
+		else
+#if PORT_WIDE_LANES == 8
+			words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3], (int)*pixels[4],
+				(int)*pixels[5], (int)*pixels[6], (int)*pixels[7] };
+#else
+			words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3] };
+#endif
+		d[0] = PORT_W(byte)(port_w_down(words, 16) & 0xff);
+		d[1] = PORT_W(byte)(port_w_down(words, 8) & 0xff);
+		d[2] = PORT_W(byte)(words & 0xff);
+		d[3] = PORT_W(byte)(port_w_down(words, 24));
+		if (pixel->operation == 0x8007 || pixel->operation == 0x8008)
+			for (c = 0; c < 4; c++)
+				out[c] = PORT_W(clamp)(pixel->operation == 0x8007 ? port_w_select(out[c] < d[c], out[c], d[c]) :
+					port_w_select(out[c] > d[c], out[c], d[c]));
+		else
+		{
+			wide_vec made[4];
+			for (c = 0; c < 4; c++)
+				constant[c] = (float)((pixel->blend_color >> (c == 3 ? 24 : 16 - 8 * c)) & 0xff) / 255.0f;
+			for (c = 0; c < 4; c++)
+			{
+				wide_vec s, t;
+				/* a part the target does not take is not worked out */
+				if (!(w->mask & (c == 3 ? 0xff000000u : 0xff0000u >> (8 * c))))
+				{
+					made[c] = out[c];
+					continue;
+				}
+				s = out[c] * PORT_W(factor)(pixel->source_factor, out, d, constant, c);
+				t = d[c] * PORT_W(factor)(pixel->destination_factor, out, d, constant, c);
+				made[c] = PORT_W(clamp)(pixel->operation == 0x800a ? s - t : pixel->operation == 0x800b ? t - s : s + t);
+			}
+			for (c = 0; c < 4; c++)
+				out[c] = made[c];
+		}
+		pixel->counts->blended += (unsigned long)__builtin_popcount((unsigned)bits);
+	}
+	if (pixel->depth && pixel->writes_depth)
+	{
+		if (adjacent && bits == PORT_W_ALL)
+			port_w_store(depths[0], (port_w_load(depths[0]) & 0xff) | port_w_up(*(wide_ivec const *)depth, 8));
+		else
+			for (lane = 0; lane < lanes; lane++)
+				if (bits & (1 << lane))
+				{
+					DWORD *word = adjacent ? depths[0] + lane : depths[lane];
+					*word = ((DWORD)depth[lane] << 8) | (*word & 0xffu);
+				}
+	}
+	if (pixel->stencil && adjacent && bits == PORT_W_ALL)
+		port_w_store(depths[0], PORT_W(stencil)(pixel, pixel->stencil_pass, port_w_load(depths[0])));
+	else if (pixel->stencil)
+		for (lane = 0; lane < lanes; lane++)
+			if (bits & (1 << lane))
+			{
+				DWORD *word = adjacent ? depths[0] + lane : depths[lane];
+				*word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *word);
+			}
+	/* port_word_nearest's bytes, a part a vector */
+	if (w->mask)
+	{
+		wide_ivec word = { 0 };
+		DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
+		for (c = 0; c < 4; c++)
+		{
+			wide_vec v = out[c] - port_w_splat(PORT_RASTER_NUDGE);
+			wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
+			wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
+			word |= port_w_up(byte, c == 3 ? 24 : 16 - 8 * c);
+		}
+		if (adjacent && bits == PORT_W_ALL)
+		{
+			if (w->mask != 0xffffffffu)
+				word = (word & port_w_splati(w->mask)) | (port_w_load(pixels[0]) & port_w_splati(~w->mask));
+			port_w_store(pixels[0], word);
+		}
+		else
+		{
+			port_w_store(words, word);
+			for (lane = 0; lane < lanes; lane++)
+				if (bits & (1 << lane))
+				{
+					DWORD *at = adjacent ? pixels[0] + lane : pixels[lane];
+					*at = (*at & ~w->mask) | (words[lane] & w->mask);
+				}
+		}
+	}
+	return (unsigned long)__builtin_popcount((unsigned)bits);
+}
+
+/* a span of one triangle's pixels, from their edges to the target */
+static __attribute__((noinline)) unsigned long PORT_W(out)(struct port_raster_wide const *w,
+	struct PORT_W(waiting) const *p, unsigned lanes, int adjacent)
+{
+	wide_vec in[25], out[4];
+	PORT_W(inputs)(w, p, in);
+	PORT_W(span)(w->plan, w->band, lanes, w->pixel, w->planes, p->column, p->row, in, out);
+	return PORT_W(finish)(w, p->column, p->row, p->depth, lanes, adjacent, out);
+}
+
+/* the pixels that wait for the draw's next triangle, sent out (the first
+   vector of them; those past it move up): the lanes past them hold the
+   first one's numbers */
+static __attribute__((noinline)) unsigned long PORT_W(carry_out)(struct port_raster_wide const *w)
+{
+	struct port_raster_carry *carry = w->carry;
+	unsigned lanes = carry->pending < PORT_WIDE_LANES ? carry->pending : PORT_WIDE_LANES, k;
+	wide_ivec past = PORT_W(count)() > port_w_splati((int)lanes - 1);
+	wide_vec block[32], out[4];
+	carry->pending -= lanes;
+	for (k = 0; k < carry->used_count; k++)
+	{
+		float *numbers = carry->numbers[carry->used[k]];
+		wide_vec v = *(wide_vec *)numbers;
+		if (lanes < PORT_WIDE_LANES)
+			v = port_w_select(past, port_w_splat(numbers[0]), v);
+		else
+			*(wide_vec *)numbers = *(wide_vec *)(numbers + PORT_WIDE_LANES);
+		block[carry->used[k]] = v;
+	}
+	PORT_W(shade)(w->plan, w->band, lanes, w->pixel, block, &block[PORT_RASTER_CARRY_LEVELS], out);
+	return PORT_W(finish)(w, (int const *)(void const *)&block[PORT_RASTER_CARRY_COLUMN],
+		(int const *)(void const *)&block[PORT_RASTER_CARRY_ROW], (int const *)(void const *)&block[PORT_RASTER_CARRY_DEPTH],
+		lanes, 0, out);
+}
+
+/* the numbers a waiting pixel of the draw keeps */
+static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wide const *w)
+{
+	struct port_raster_carry *carry = w->carry;
+	int k, c, count = 0;
+	if (w->reads & PORT_RASTER_WIDE_V0)
+		for (c = 0; c < 4; c++)
+			carry->used[count++] = (unsigned char)c;
+	for (k = 0; k < w->group_count; k++)
+	{
+		int group = w->groups[k];
+		if (!group && !(w->reads & PORT_RASTER_WIDE_V1))
+			continue;
+		for (c = 0; c < 4; c++)
+			if (!(c == 2 && group && !(w->reads & (PORT_RASTER_WIDE_R << (group - 1)))))
+				carry->used[count++] = (unsigned char)(4 + 4 * group + c);
+	}
+	if (w->fog_used)
+		carry->used[count++] = 24;
+	for (k = PORT_RASTER_CARRY_LEVELS; k <= PORT_RASTER_CARRY_DEPTH; k++)
+		carry->used[count++] = (unsigned char)k;
+	carry->used_count = (unsigned)count;
+}
+
+/* a triangle's last pixels, too few for a span (the lanes past them take
+   the first one's numbers): behind the draw's that wait, or, where a level
+   of detail is not a number or the stages go pixel by pixel, a span of
+   their own */
+static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
+	unsigned lanes)
+{
+	struct port_raster_carry *carry = w->carry;
+	wide_ivec past = PORT_W(count)() > port_w_splati((int)lanes - 1), column, row;
+	wide_vec in[25], lods[PORT_TEXTURE_STAGES];
+	unsigned k, from = carry->pending;
+	int i;
+	column = (wide_ivec)port_w_select(past, (wide_vec)port_w_splati(p->column[0]), *(wide_vec *)p->column);
+	row = (wide_ivec)port_w_select(past, (wide_vec)port_w_splati(p->row[0]), *(wide_vec *)p->row);
+	*(wide_ivec *)p->column = column;
+	*(wide_ivec *)p->row = row;
+	*(wide_vec *)p->depth = port_w_select(past, (wide_vec)port_w_splati(p->depth[0]), *(wide_vec *)p->depth);
+	if (w->perspective)
+		for (i = 0; i < 3; i++)
+			*(wide_vec *)p->edge[i] = port_w_select(past, port_w_splat(p->edge[i][0]), *(wide_vec *)p->edge[i]);
+	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+		lods[i] = port_w_splat(0.0f);
+	if (!PORT_W(levels)(w->plan, w->pixel, w->planes, p->column, p->row, lods))
+		return PORT_W(out)(w, p, lanes, 0);
+	PORT_W(inputs)(w, p, in);
+	if (!carry->used_count)
+		PORT_W(carry_begin)(w);
+	for (k = 0; k < carry->used_count; k++)
+	{
+		unsigned which = carry->used[k];
+		wide_vec v = which < PORT_RASTER_CARRY_LEVELS ? in[which] : which < PORT_RASTER_CARRY_COLUMN ?
+			lods[which - PORT_RASTER_CARRY_LEVELS] : which == PORT_RASTER_CARRY_COLUMN ? (wide_vec)column :
+			which == PORT_RASTER_CARRY_ROW ? (wide_vec)row : *(wide_vec *)p->depth;
+		port_w_store(carry->numbers[which] + from, v);
+	}
+	if (!from)
+	{
+		carry->left = w->left;
+		carry->right = w->right;
+		carry->top = w->top;
+		carry->bottom = w->bottom;
+	}
+	else
+	{
+		carry->left = w->left < carry->left ? w->left : carry->left;
+		carry->right = w->right > carry->right ? w->right : carry->right;
+		carry->top = w->top < carry->top ? w->top : carry->top;
+		carry->bottom = w->bottom > carry->bottom ? w->bottom : carry->bottom;
+	}
+	carry->pending = from + lanes;
+	return carry->pending >= PORT_WIDE_LANES ? PORT_W(carry_out)(w) : 0;
+}
+
+/* a group's lanes BITS put behind the PENDING pixels waiting; the pixels
+   that wait now */
+PORT_W_INLINE unsigned PORT_W(wait)(struct PORT_W(waiting) *p, unsigned pending, int bits, wide_ivec column, wide_ivec row,
+	wide_ivec depth, wide_vec const edge[3], int perspective)
+{
+	int i;
+#if PORT_WIDE_LANES == 8
+	__m256i left = _mm256_cvtepu8_epi32(_mm_loadl_epi64((__m128i const *)(void const *)port_wide_left[bits]));
+	_mm256_storeu_si256((__m256i *)(void *)(p->column + pending), _mm256_permutevar8x32_epi32((__m256i)column, left));
+	_mm256_storeu_si256((__m256i *)(void *)(p->row + pending), (__m256i)row);
+	_mm256_storeu_si256((__m256i *)(void *)(p->depth + pending), _mm256_permutevar8x32_epi32((__m256i)depth, left));
+	if (perspective)
+		for (i = 0; i < 3; i++)
+			_mm256_storeu_ps(p->edge[i] + pending, _mm256_permutevar8x32_ps((__m256)edge[i], left));
+	return pending + (unsigned)__builtin_popcount((unsigned)bits);
+#else
+	int __attribute__((aligned(16))) own[2][4];
+	float __attribute__((aligned(16))) own_edge[3][4];
+	*(wide_ivec *)own[0] = column;
+	*(wide_ivec *)own[1] = depth;
+	if (perspective)
+		for (i = 0; i < 3; i++)
+			*(wide_vec *)own_edge[i] = edge[i];
+	port_w_store(p->row + pending, row);
+	do
+	{
+		int lane = __builtin_ctz((unsigned)bits);
+		bits &= bits - 1;
+		p->column[pending] = own[0][lane];
+		p->depth[pending] = own[1][lane];
+		if (perspective)
+			for (i = 0; i < 3; i++)
+				p->edge[i][pending] = own_edge[i][lane];
+		pending++;
+	} while (bits);
+	return pending;
+#endif
+}
+
+/* a triangle's rows in this band: port_raster_band's row loop, a group of
+   columns at a time; the pixels written */
+static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_wide const *w)
+{
+	struct PORT_W(waiting) waits, whole;
+	struct port_pixel_state *pixel = w->pixel;
+	unsigned long written = 0, clipped = 0, tested_out = 0, stencil_out = 0;
+	long long edge_step[3], edge_down[3], edge_start[3];
+	int edge_top_left[3], i, tested = pixel->depth || pixel->stencil, perspective = w->perspective, small, fits = 1;
+	int narrow_down[3], narrow_start[3], narrow_step[3];
+	unsigned band = w->band, bands = w->bands, pending = 0;
+	long row = w->top, left = w->left, right = w->right, skipped = 0;
+	double over_step[3];
+	wide_vec group = port_w_splat((float)PORT_WIDE_LANES);
+#if PORT_WIDE_LANES == 8
+	wide_ivec count = { 0, 1, 2, 3, 4, 5, 6, 7 }, lane_bit = { 1, 2, 4, 8, 16, 32, 64, 128 };
+#else
+	wide_ivec count = { 0, 1, 2, 3 }, lane_bit = { 1, 2, 4, 8 };
+#endif
+	wide_vec depth0 = port_w_splat(w->depth0), dddx = port_w_splat(w->dddx), fx = port_w_splat(w->fx);
+	wide_ivec steps[3], least[3], ahead[3];
+	int each_row = port_pixel_plan_rows_apart(w->plan), meets;
+	struct port_raster_carry *carry = w->carry;
+	/* the first of the band's rows, and the rows between two of its blocks */
+	if (bands > 1)
+	{
+		unsigned long block = (unsigned long)row / PORT_RASTER_BAND_ROWS;
+		unsigned apart = (band + bands - (unsigned)(block % bands)) % bands;
+		if (apart)
+			row = (long)((block + apart) * PORT_RASTER_BAND_ROWS);
+		skipped = (long)(bands - 1) * PORT_RASTER_BAND_ROWS;
+	}
+	if (row > w->bottom)
+		return 0;
+	/* whether a pixel of an earlier triangle that waits may be one of this
+	   one's */
+	meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
+		w->bottom >= carry->top;
+	for (i = 0; i < 3; i++)
+	{
+		int a = w->order[i], b = w->order[(i + 1) % 3];
+		edge_step[i] = (long long)(w->y[b] - w->y[a]) * PORT_RASTER_STEP;
+		edge_down[i] = (long long)(w->x[b] - w->x[a]) * PORT_RASTER_STEP;
+		edge_top_left[i] = port_top_left(w->x[a], w->y[a], w->x[b], w->y[b]);
+		edge_start[i] = port_edge(w->x[a], w->y[a], w->x[b], w->y[b], left * PORT_RASTER_STEP, w->top * PORT_RASTER_STEP);
+	}
+	/* a triangle whose edges' values fit 32 bits everywhere in its box (and
+	   two groups to its right): a row's columns by a mask of their values,
+	   a group at a time. A small one (two groups across at most) takes
+	   every group of its box, another the groups from a little before the
+	   row's first column to a little after its last */
+	small = right - left < 2 * PORT_WIDE_LANES;
+	for (i = 0; i < 3 && fits; i++)
+	{
+		long long across = edge_step[i] * (right - left + 2 * PORT_WIDE_LANES), down = edge_down[i] * (w->bottom - w->top);
+		long long a = edge_start[i], b = a - across, c = a + down, d = c - across, low = a, high = a;
+		low = b < low ? b : low;
+		low = c < low ? c : low;
+		low = d < low ? d : low;
+		high = b > high ? b : high;
+		high = c > high ? c : high;
+		high = d > high ? d : high;
+		if (low < INT_MIN || high > INT_MAX || across < INT_MIN || across > INT_MAX || down < INT_MIN || down > INT_MAX)
+			fits = 0;
+	}
+	if (fits)
+		for (i = 0; i < 3; i++)
+		{
+			narrow_start[i] = (int)edge_start[i];
+			narrow_down[i] = (int)edge_down[i];
+			narrow_step[i] = (int)edge_step[i];
+			steps[i] = count * port_w_splati(narrow_step[i]);
+			least[i] = port_w_splati(edge_top_left[i] ? -1 : 0);
+			ahead[i] = port_w_splati(PORT_WIDE_LANES * narrow_step[i]);
+			over_step[i] = small || !narrow_step[i] ? 0.0 : 1.0 / (double)narrow_step[i];
+		}
+	for (; row <= w->bottom; row += (row + 1) % PORT_RASTER_BAND_ROWS ? 1 : 1 + skipped)
+	{
+		DWORD *depths;
+		long first, last, column, end;
+		int narrow = 1;
+		wide_vec places, down;
+		wide_ivec at[3], rows_at;
+#if PORT_WIDE_LANES == 8
+		__m256d low[3], high[3], over[3];
+#else
+		__m128d low[3], high[3], over[3];
+#endif
+		first = 0;
+		last = right - left;
+		if (fits)
+		{
+			int from[3];
+			for (i = 0; i < 3; i++)
+				from[i] = narrow_start[i] + narrow_down[i] * (int)(row - w->top);
+			if (!small)
+			{
+				/* (an edge's crossing is worked out within a thousandth of
+				   a column: two more on its side hold every column kept) */
+				for (i = 0; i < 3; i++)
+				{
+					double q = (double)from[i] * over_step[i];
+					long k;
+					if (narrow_step[i] == 0)
+						continue;
+					q = q > 1e9 ? 1e9 : q < -1e9 ? -1e9 : q;
+					k = (long)q;
+					if (narrow_step[i] > 0 && k + 2 < last)
+						last = k + 2;
+					else if (narrow_step[i] < 0 && k - 2 > first)
+						first = k - 2;
+				}
+				if (first > last)
+					continue;
+			}
+			for (i = 0; i < 3; i++)
+				at[i] = port_w_splati(from[i] - (int)first * narrow_step[i]) - steps[i];
+		}
+		else
+		{
+			/* the row's columns, narrowed and trimmed as port_raster_band
+			   does (row_edge here is the value at the first column itself) */
+			long long row_edge[3];
+			for (i = 0; i < 3; i++)
+				row_edge[i] = edge_start[i] + edge_down[i] * (row - w->top);
+			for (i = 0; i < 3; i++)
+			{
+				double q;
+				long k;
+				if (edge_step[i] == 0)
+					continue;
+				q = (double)row_edge[i] / (double)edge_step[i];
+				q = q > 1e9 ? 1e9 : q < -1e9 ? -1e9 : q;
+				k = (long)q;
+				if (edge_step[i] > 0 && k + 1 < last)
+					last = k + 1;
+				else if (edge_step[i] < 0 && k - 1 > first)
+					first = k - 1;
+			}
+			if (first > last)
+				continue;
+			for (i = 0; i < 3; i++)
+				row_edge[i] -= (long long)first * edge_step[i];
+			while (first <= last && !port_raster_edges_keep(row_edge, edge_step, edge_top_left, 0))
+			{
+				for (i = 0; i < 3; i++)
+					row_edge[i] -= edge_step[i];
+				first++;
+			}
+			while (last >= first && !port_raster_edges_keep(row_edge, edge_step, edge_top_left, last - first))
+				last--;
+			if (first > last)
+				continue;
+			/* the edges' values as floats: from 32 bits where the row's
+			   all fit, else from doubles */
+			if (perspective)
+			{
+				for (i = 0; i < 3; i++)
+				{
+					long long at_last = row_edge[i] - (long long)(last - first) * edge_step[i];
+					if (row_edge[i] < INT_MIN || row_edge[i] > INT_MAX || at_last < INT_MIN || at_last > INT_MAX)
+						narrow = 0;
+				}
+				for (i = 0; i < 3; i++)
+					if (narrow)
+					{
+						/* (a lane past the row's last column may wrap: it is
+						   never used) */
+						at[i] = (wide_ivec)((PORT_W(uvec))port_w_splati(row_edge[i]) -
+							(PORT_W(uvec))count * (PORT_W(uvec))port_w_splati(edge_step[i]));
+						ahead[i] = port_w_splati((long long)PORT_WIDE_LANES * edge_step[i]);
+					}
+					else
+					{
+						double from = (double)row_edge[i], by = (double)edge_step[i];
+#if PORT_WIDE_LANES == 8
+						low[i] = _mm256_setr_pd(from, from - by, from - 2.0 * by, from - 3.0 * by);
+						high[i] = _mm256_setr_pd(from - 4.0 * by, from - 5.0 * by, from - 6.0 * by, from - 7.0 * by);
+						over[i] = _mm256_set1_pd(8.0 * by);
+#else
+						low[i] = _mm_setr_pd(from, from - by);
+						high[i] = _mm_setr_pd(from - 2.0 * by, from - 3.0 * by);
+						over[i] = _mm_set1_pd(4.0 * by);
+#endif
+					}
+			}
+		}
+		depths = tested ? (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) : NULL;
+		places = port_w_float(port_w_splati(left + first) + count);
+		down = port_w_splat(w->dddy * ((float)row - w->fy));
+		rows_at = port_w_splati(row);
+		end = left + last;
+		for (column = left + first; column <= end; column += PORT_WIDE_LANES)
+		{
+			int bits = end - column >= PORT_WIDE_LANES - 1 ? PORT_W_ALL : (1 << (end - column + 1)) - 1, lane;
+			wide_ivec depth = { 0 };
+			if (fits)
+				bits &= port_w_bits((at[0] > least[0]) & (at[1] > least[1]) & (at[2] > least[2]));
+			if (meets && bits)
+			{
+				/* the waiting pixels of this row among the group's columns:
+				   their columns' bits (a lane past them counts for nothing) */
+				wide_ivec from = *(wide_ivec const *)(void const *)carry->numbers[PORT_RASTER_CARRY_COLUMN] -
+					port_w_splati(column);
+				wide_ivec here = (*(wide_ivec const *)(void const *)carry->numbers[PORT_RASTER_CARRY_ROW] == rows_at) &
+					(from > -1) & (from < PORT_WIDE_LANES) & (count < (int)carry->pending);
+				int waiting = port_w_bits(here), hit = 0;
+				for (; waiting; waiting &= waiting - 1)
+					hit |= 1 << from[__builtin_ctz((unsigned)waiting)];
+				if (hit & bits)
+				{
+					written += PORT_W(carry_out)(w);
+					meets = 0;
+				}
+			}
+			if (tested && bits)
+			{
+				wide_vec d = (depth0 + dddx * (places - fx)) + down;
+				if (pixel->depth)
+				{
+					wide_ivec inside;
+					if (pixel->depth == 2)
+					{
+						int kept;
+						d = (wide_vec)((wide_ivec)(port_w_splat(1.0f) / d) & (d > port_w_splat(0.0f)));
+						kept = port_w_bits((d >= port_w_splat(pixel->depth_near_test)) & (d <= port_w_splat(pixel->depth_far)));
+						if (bits & ~kept)
+							clipped += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
+						bits &= kept;
+					}
+					/* held at 0 and the largest, else to the nearest */
+					inside = d > port_w_splat(0.0f);
+					depth = port_w_whole(d + port_w_splat(0.5f)) & (inside | (d != d));
+					inside = d >= port_w_splat(16777215.0f);
+					depth = (depth & ~inside) | (inside & 16777215);
+				}
+				if (bits)
+				{
+					wide_ivec words, turn = port_w_splati(0x80000000u);
+					int whole_group = column + PORT_WIDE_LANES <= (long)pixel->depth_width, kept;
+					if (whole_group)
+						words = port_w_load(depths + column);
+					else
+					{
+						DWORD __attribute__((aligned(32))) own[PORT_WIDE_LANES] = { 0 };
+						for (lane = 0; column + lane < (long)pixel->depth_width; lane++)
+							own[lane] = depths[column + lane];
+						words = *(wide_ivec const *)own;
+					}
+					if (!pixel->stencil)
+					{
+						kept = port_w_bits(PORT_W(compares)(w->test_bits & 7u, depth ^ turn, port_w_down(words, 8) ^ turn));
+						if (bits & ~kept)
+							tested_out += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
+						bits &= kept;
+					}
+					else
+					{
+						/* the stencil test, then the depth test: a lane that
+						   fails either does its operation on its word */
+						wide_ivec after = words, lost;
+						int failed;
+						kept = port_w_bits(PORT_W(compares)(w->test_bits >> 3,
+							port_w_splati(pixel->stencil_reference & pixel->stencil_mask),
+							words & port_w_splati(pixel->stencil_mask)));
+						failed = bits & ~kept;
+						if (failed)
+						{
+							stencil_out += (unsigned long)__builtin_popcount((unsigned)failed);
+							lost = (port_w_splati(failed) & lane_bit) != 0;
+							after = (PORT_W(stencil)(pixel, pixel->stencil_fail, words) & lost) | (after & ~lost);
+							bits &= kept;
+						}
+						if (pixel->depth && bits)
+						{
+							kept = port_w_bits(PORT_W(compares)(w->test_bits & 7u, depth ^ turn,
+								port_w_down(words, 8) ^ turn));
+							failed = bits & ~kept;
+							if (failed)
+							{
+								tested_out += (unsigned long)__builtin_popcount((unsigned)failed);
+								lost = (port_w_splati(failed) & lane_bit) != 0;
+								after = (PORT_W(stencil)(pixel, pixel->stencil_depth_fail, words) & lost) | (after & ~lost);
+								bits &= kept;
+							}
+						}
+						if (port_w_bits(after != words))
+						{
+							if (whole_group)
+								port_w_store(depths + column, after);
+							else
+								for (lane = 0; column + lane < (long)pixel->depth_width; lane++)
+									depths[column + lane] = (DWORD)after[lane];
+						}
+					}
+				}
+			}
+			if (bits)
+			{
+				wide_vec edge[3];
+				if (perspective)
+					for (i = 0; i < 3; i++)
+#if PORT_WIDE_LANES == 8
+						edge[i] = narrow ? port_w_float(at[i]) : (wide_vec)_mm256_insertf128_ps(
+							_mm256_castps128_ps256(_mm256_cvtpd_ps(low[i])), _mm256_cvtpd_ps(high[i]), 1);
+#else
+						edge[i] = narrow ? port_w_float(at[i]) :
+							(wide_vec)_mm_movelh_ps(_mm_cvtpd_ps(low[i]), _mm_cvtpd_ps(high[i]));
+#endif
+				if (bits == PORT_W_ALL)
+				{
+					/* a whole group: its own span at once (the pixels are
+					   apart from those that wait, so either order gives the
+					   same bytes) */
+					*(wide_ivec *)whole.column = port_w_splati(column) + count;
+					*(wide_ivec *)whole.row = rows_at;
+					*(wide_ivec *)whole.depth = depth;
+					if (perspective)
+						for (i = 0; i < 3; i++)
+							*(wide_vec *)whole.edge[i] = edge[i];
+					written += PORT_W(out)(w, &whole, PORT_WIDE_LANES, 1);
+				}
+				else
+				{
+					pending = PORT_W(wait)(&waits, pending, bits, port_w_splati(column) + count, rows_at, depth, edge,
+						perspective);
+					if (pending >= PORT_WIDE_LANES)
+					{
+						written += PORT_W(out)(w, &waits, PORT_WIDE_LANES, 0);
+						pending -= PORT_WIDE_LANES;
+						if (pending)
+						{
+							*(wide_ivec *)waits.column = *(wide_ivec *)(waits.column + PORT_WIDE_LANES);
+							*(wide_ivec *)waits.row = *(wide_ivec *)(waits.row + PORT_WIDE_LANES);
+							*(wide_ivec *)waits.depth = *(wide_ivec *)(waits.depth + PORT_WIDE_LANES);
+							for (i = 0; i < 3; i++)
+								*(wide_vec *)waits.edge[i] = *(wide_vec *)(waits.edge[i] + PORT_WIDE_LANES);
+						}
+					}
+				}
+			}
+			places += group;
+			if (perspective || fits)
+			{
+				if (narrow)
+					for (i = 0; i < 3; i++)
+						at[i] = (wide_ivec)((PORT_W(uvec))at[i] - (PORT_W(uvec))ahead[i]);
+				else
+					for (i = 0; i < 3; i++)
+					{
+						low[i] -= over[i];
+						high[i] -= over[i];
+					}
+			}
+		}
+		if (pending && each_row)
+		{
+			written += PORT_W(rest)(w, &waits, pending);
+			pending = 0;
+		}
+	}
+	if (pending)
+		written += PORT_W(rest)(w, &waits, pending);
+	if (tested)
+	{
+		pixel->counts->depth_clipped += clipped;
+		pixel->counts->depth_tested_out += tested_out;
+		pixel->counts->stencil_tested_out += stencil_out;
+	}
+	return written;
+}
+
+#undef PORT_W
+#undef PORT_W_ALL
+#undef port_w_splat
+#undef port_w_splati
+#undef port_w_whole
+#undef port_w_nearest
+#undef port_w_float
+#undef port_w_bits
+#undef port_w_least
+#undef port_w_most
+#undef port_w_down
+#undef port_w_up
+#undef port_w_load
+#undef port_w_store
+#undef port_w_select
+#undef PORT_W_INLINE
+#undef wide_vec
+#undef wide_ivec
+
+#endif
