@@ -338,8 +338,8 @@ struct s_physics_movement_globals
 };
 
 // @retail 0x1e6120
-void function_1e6120(s_biped_physics_output *output, void *physics, real rate,
-	bool airborne, bool limited, bool mode, real crouch)
+void function_1e6120(s_biped_physics_output *output, void *physics,
+	bool airborne, bool limited, bool mode, real rate, real crouch)
 {
 	s_physics_movement_output *state = (s_physics_movement_output *)output;
 	bool is_limited = limited;
