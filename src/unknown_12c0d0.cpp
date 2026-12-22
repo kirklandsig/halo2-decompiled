@@ -282,7 +282,7 @@ void function_12c530(void)
 		iterator.data = g_4e6454;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((entry = (s_texture_cache_entry *)data_iterator_next_used(&iterator)) != NULL)
+		while ((entry = (s_texture_cache_entry *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (entry->bitmap)
 			{
@@ -529,7 +529,7 @@ void function_12d0a0(void)
 		s_record_pool *data = g_4e6458;
 		long index = NONE;
 
-		while ((index = data_next_used_index(data, index + 1)) != NONE)
+		while ((index = slot_walk_find_used(data, index + 1)) != NONE)
 		{
 			s_texture_cache_request *request = (s_texture_cache_request *)(data->data + data->size * index);
 

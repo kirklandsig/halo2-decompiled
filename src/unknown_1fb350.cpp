@@ -58,7 +58,7 @@ bool recorded_animation_playing(long object_index)
    pool homes in 0x1fb510 show */
 PRIVATE __forceinline byte *function_1fb762(s_record_pool_iterator *arg_0, s_record_pool *pool)
 {
-	long local_1 = data_next_used_index(arg_0->data, arg_0->index + 1);
+	long local_1 = slot_walk_find_used(arg_0->data, arg_0->index + 1);
 	byte *local_2;
 	if (local_1 != NONE)
 	{

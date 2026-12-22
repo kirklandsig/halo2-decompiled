@@ -902,7 +902,7 @@ void function_19c7e0(s_record_pool *data)
 	iterator.data = data;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	while ((datum = (s_level_datum *)data_iterator_next_used(&iterator)) != NULL)
+	while ((datum = (s_level_datum *)slot_walk_advance(&iterator)) != NULL)
 	{
 		if (binary_search_4byte(datum->value, flagged.elements, flagged.count, function_19c7d0, 0) != NONE)
 			datum->flag = true;

@@ -102,7 +102,7 @@ long animation_cache_find_request(s_cache_resource *resource)
 		search.iterator.data = g_4e3b4c;
 		search.iterator.index = NONE;
 		search.iterator.datum_index = NONE;
-		while ((search.request = (s_animation_cache_request *)data_iterator_next_used(&search.iterator)) != NULL)
+		while ((search.request = (s_animation_cache_request *)slot_walk_advance(&search.iterator)) != NULL)
 		{
 			if (resource == search.request->resource)
 			{

@@ -174,7 +174,7 @@ long online_task_exists(long type, long controller_index)
 	long result = 0;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_type_9df9da *)data_iterator_next_used(&iterator)) != 0)
+	while ((task = (s_type_9df9da *)slot_walk_advance(&iterator)) != 0)
 	{
 		long task_type = task->type;
 		long const &kept = task_type;

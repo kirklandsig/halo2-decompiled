@@ -395,7 +395,7 @@ void function_12ddd0(s_geometry_block_info *block)
 		iterator.data = g_4e6490;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((pending = (s_pending_block *)data_iterator_next_used(&iterator)) != NULL)
+		while ((pending = (s_pending_block *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (block == pending->block)
 			{

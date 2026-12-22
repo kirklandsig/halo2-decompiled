@@ -18,7 +18,7 @@ static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_re
 }
 
 /* the first used slot at or after the index, or NONE */
-static inline long data_next_used_index(s_record_pool *data, long index)
+static inline long slot_walk_find_used(s_record_pool *data, long index)
 {
 	s_record_pool_iterator slot;
 
@@ -36,10 +36,10 @@ static inline long data_next_used_index(s_record_pool *data, long index)
 }
 
 /* steps an iterator to the next used datum, or NULL past the last one */
-static inline byte *data_iterator_next_used(s_record_pool_iterator *iterator)
+static inline byte *slot_walk_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = data_next_used_index(data, iterator->index + 1);
+	long index = slot_walk_find_used(data, iterator->index + 1);
 	byte *result;
 
 	if (index != NONE)
