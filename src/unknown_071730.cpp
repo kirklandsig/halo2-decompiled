@@ -65,7 +65,10 @@ bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
 void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 	const s_match_player_list *arg_2, const long *arg_3);
 
-// score 317 (was 342; 376 before GC r7; r239 unchanged; 387 before round 127): The secondary state lives in ESI rather than EAX, both dead state stores share a slot, and the existing data getter expands at its call site.
+// score 317 (was 342; 376 before GC r7; r239 unchanged; 387 before round 127): First +0x7,
+// parameter in EBX and owner in EBP, reversed in retail. The second state survives 0x192e60 in ESI instead
+// of dying in EAX. Both exit stores address frame +0x14 after the pops on both builds. BLOCKED-BY 0x5b080,
+// expanded here but called at 0x717fa in retail.
 // MiniMax G (11-20): no new form, no lower score (376): retail calls 0x5b080 out of line for the session data where this
 // build expands it at the call site, and the second session state still sits in ESI where retail keeps it in EAX; the
 // 0x5b080 body lives in another file, so the two paths diverge from the first difference on. BLOCKED-BY 0x5b080.
@@ -1325,6 +1328,22 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // dword compared signed 317; the state-0 reset as two nested ifs 317 (the 317s the same code); the ratings gate
 // and the maximum-players gate joined under one `||` 437 (1563 B, first +0x32). Body unchanged at 317; still
 // BLOCKED-BY 0x5b080's expansion at this site.
+// AC800. Retail expands 0x5b080 at 0x6d380, twice at 0x6d4c0, at 0x6e720 and at the larger 0x7e210.
+// The first three callers match with the same file settings, even after eleven other calls. Only 0x717fa
+// calls it. Suppressing just that expansion here 466 (diagnostic, NOT kept). The second state then dies
+// in EAX, but the frame shrinks to 0x3e0 and both later live checks stay calls.
+// Joint host failure or success first 317, short-circuit secondary failure into result 480 (EAX then
+// reload into ESI), secondary failure into result after primary success 463, separate failure flags 483.
+// Input failure into result before clocks by short circuit or two arms 493, conditional roster 495,
+// carrying description failure only 470. After clocks, result 508, positive description arm 459,
+// direct failure 468. All seven restore EAX and the call but add a branch or move the read.
+// With early input result, separate rating failure 500, common admission 479, skip to timeout 503.
+// Late failure or admission 504/476. Two clock origins updated to elapsed values 431 (first +0x32,
+// parameter and owner correct), with early admission 443. Member test after both wait and rating,
+// or gated by rating acceptance 424, taking the transition from members there 426.
+// On common admission, separate member test or rating acceptance 493, member result 494. Expiry as the
+// transition 496, with both clock origins 460. These last two have all 52 calls in retail order and
+// the 0x3e4 frame, but the roster read is conditional and entry differs. None beats 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

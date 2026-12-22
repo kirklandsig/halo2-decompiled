@@ -1524,7 +1524,12 @@ bool function_2469b0(s_shapes const *shapes, point3f const *start,
 real *function_120790(real const *plane, real const *point, short axis, byte side, real *out);
 real magnitude3d(vector3f const *v);
 
-// score 343 (was 358): 2896 B against 2882 (frame 0xb964 as retail, 635/629 insns, first +0x2e): the three ray-miss
+// score 209 (was 326): 2868/2882 bytes, frame 0xb964, first +0x2e. The vertex cursor is EBX for EBP. The
+// perpendicular cross folds five normal loads into multiplies. Only the face exit is one instruction short,
+// folding the z load into its multiply. The inside branch, negative ray and both averages still differ.
+// 0x120790 takes its output last, which 0x17dd80 needs to match. The reorder alone is 516 here. With it: the middle point
+// as positive + negative, the prism normal through a pointer for the edge x normal cross, dot3f(&side, &normal); each is match-only by itself.
+// Earlier 343 (was 358): 2896 B against 2882 (frame 0xb964 as retail, 635/629 insns, first +0x2e): the three ray-miss
 // fallbacks through the existing vector3f_add and the middle point through the existing real_point3d_set (plain check,
 // 0x24cf66 and 0x1c4590 still MATCH). Remaining: the two counts stored ahead of the two radii (retail interleaves count,
 // radius, count, radius), the nearest distance and the inside flag stored late, the vertex cursor in EBX for retail's
@@ -3472,8 +3477,18 @@ real magnitude3d(vector3f const *v);
 // `real_point3d_set` or direct) drops `326 -> 213` (`2864/2882 B, fr=0xb964, cur=ebx, 627/629 insns`, NOT kept: sum
 // operand order is match-only; + both-arm `separation` and `vector3f_scale` exits `582` at `2885 B`). Body unchanged
 // at 326.
-// Score 209 (was 326): 0x120790 takes its output last, which 0x17dd80 needs to match. The reorder alone is 516 here. With it: the middle point
-// as positive + negative, the prism normal through a pointer for the edge x normal cross, dot3f(&side, &normal); each is match-only by itself.
+// AC800, output last at 0x120790. The direct normal as in 0x17fd20 scores 461, both crosses staged with
+// that field 460. Candidate displacement via vector3d_from_points3d and either basis_dot_xzy or dot3f 619
+// (i,k,j as retail but frame 0xb958). Both squares via dot3f or the clamped square via basis_dot_xzy 209.
+// Both averages via vector3f_scale 581, real_point3d_set 209, coordinate loops 603, floating divisors 589
+// (2882 bytes but 631/629 instructions). Tallies via vector3f_add 282 or real_point3d_set 268.
+// Passing vector3f_scale results to the rays 213. The file's point_along_vector_1696d0 on projection and
+// candidate 209, on all three misses at unit scale or all five offsets 205 (negative ray exact, edge z load
+// now folded too). All five via vector3f_add_scaled 205. All five offsets with direct normal 462.
+// Both separation arms explicit 204 (empty loop and rows 311-324 exact), one nearest square 574, nearest
+// as default 219, conditional in the radius test 208. With all five point offsets, nearest as default 215,
+// both arms or conditional 200 (same 2863 bytes). NOT kept, the 200s need either the zero initializer
+// moved into the inside arm or a repeated inside test. The independent gains of five and four fall short.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
