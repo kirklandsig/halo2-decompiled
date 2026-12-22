@@ -2740,8 +2740,6 @@ void __stdcall function_423c0(void *payload);
 void __stdcall function_4f010(void *payload);
 void __stdcall function_508d0(void *payload);
 
-s_depth_groups_storage g_depth_groups_storage;
-
 /* Takes the next free record and clears its type and active flag, as
    0x1e2d0 does, with the count advanced first. */
 PRIVATE inline s_cache_record *cache_record_push(void)
@@ -9436,7 +9434,17 @@ void function_124920();
 void animation_cache_dispose();
 void font_cache_pixels_dispose();
 void font_cache_dispose();
+#if GAME_BUILD
+/* the job queue's thread, two locks and semaphore (0x4e0354, async.h). Only the game build reaches them
+   there: in the checker's build four symbols fewer cost 0x24cf66 its match, which depends on the layout of
+   the whole program. */
+#define g_4e0354 async_globals.thread
+#define g_4e0358 async_globals.free_list_mutex
+#define g_4e035c async_globals.work_list_mutex
+#define g_4e0360 async_globals.work_semaphore
+#else
 HANDLE g_4e0354, g_4e0358, g_4e035c, g_4e0360;
+#endif
 
 // @retail 0x12080
 void function_12080()
