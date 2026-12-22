@@ -108,7 +108,8 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-int PORT_HOST_CALL port_gamepad_claim(void)
+/* plugs a gamepad into the lowest free one of some ports (a bit each) */
+static int port_gamepad_take(unsigned ports)
 {
 	int port, result = -1;
 	/* the scripted gamepads' ports stay theirs (host_input.h): the first,
@@ -117,7 +118,7 @@ int PORT_HOST_CALL port_gamepad_claim(void)
 	pthread_mutex_lock(&port_input_lock);
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
 	{
-		if (!port_gamepads[port].connected && !(script_ports & (1u << port)))
+		if (!port_gamepads[port].connected && (ports & ~script_ports & (1u << port)))
 		{
 			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
 			port_gamepads[port].connected = 1;
@@ -128,6 +129,16 @@ int PORT_HOST_CALL port_gamepad_claim(void)
 	}
 	pthread_mutex_unlock(&port_input_lock);
 	return result;
+}
+
+int PORT_HOST_CALL port_gamepad_claim(void)
+{
+	return port_gamepad_take(~0u);
+}
+
+int port_gamepad_claim_port(int port)
+{
+	return port >= 0 && port < PORT_GAMEPAD_PORTS ? port_gamepad_take(1u << port) : -1;
 }
 
 void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)

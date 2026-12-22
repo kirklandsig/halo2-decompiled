@@ -7,6 +7,7 @@
 
 #include "unknown_11c920.h"
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "globals.h"
 #include "physical_memory.h"
 #include "unknown_12b400.h"
@@ -270,38 +271,6 @@ void texture_cache_update_locks(void)
 	}
 }
 
-static __forceinline byte *function_12c531(s_record_pool_iterator *arg_0)
-{
-	s_record_pool *local_0 = arg_0->data;
-	long local_1 = arg_0->index + 1;
-	long local_2 = NONE;
-	if (local_1 >= 0)
-	{
-		for (; local_1 < *(long volatile *)&local_0->high_water_index; local_1++)
-		{
-			if (local_0->bitmap[local_1 >> 5] & (1 << (local_1 & 0x1f)))
-			{
-				local_2 = local_1;
-				break;
-			}
-		}
-	}
-	byte *local_3;
-	if (local_2 != NONE)
-	{
-		local_3 = local_0->data + local_0->size * local_2;
-		arg_0->index = local_2;
-		arg_0->datum_index = (*(short *)local_3 << 16) | local_2;
-	}
-	else
-	{
-		arg_0->index = local_0->maximum_count;
-		arg_0->datum_index = NONE;
-		local_3 = NULL;
-	}
-	return local_3;
-}
-
 // @retail 0x12c530
 void function_12c530(void)
 {
@@ -313,7 +282,7 @@ void function_12c530(void)
 		iterator.data = g_4e6454;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((entry = (s_texture_cache_entry *)function_12c531(&iterator)) != NULL)
+		while ((entry = (s_texture_cache_entry *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (entry->bitmap)
 			{
@@ -543,23 +512,6 @@ double timing_ticks_to_seconds(__int64 ticks);
 /* 0x12c600 (xbox_texture_cache_update.cpp): the cache's per-frame update */
 void function_12c600(void);
 
-static __forceinline long texture_cache_next_used_index(s_record_pool *data, long index)
-{
-	if (index >= 0 && index < *(long volatile *)&data->high_water_index)
-	{
-		do
-		{
-			if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
-			{
-				return index;
-			}
-			index++;
-		}
-		while (index < *(long volatile *)&data->high_water_index);
-	}
-	return NONE;
-}
-
 /* takes back every lent block, waits for the GPU, and forgets the predicted
    bitmaps */
 // @retail 0x12d0a0
@@ -577,7 +529,7 @@ void function_12d0a0(void)
 		s_record_pool *data = g_4e6458;
 		long index = NONE;
 
-		while ((index = texture_cache_next_used_index(data, index + 1)) != NONE)
+		while ((index = slot_walk_find_used(data, index + 1)) != NONE)
 		{
 			s_texture_cache_request *request = (s_texture_cache_request *)(data->data + data->size * index);
 
@@ -2348,6 +2300,30 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // Compiler trace of the 76 form: the zero left after the load call is a candidate with 9 references and weighted cost
 // 1 that never gets a register, and none of 27 other colouring decisions tried for it brings the count down. Body
 // unchanged at 153.
+// F665. Still +0x16, bitmap in ESI, result at 0x18. At +0x18f retail clears EBX once for the pointer
+// and byte tests, the wait clear and the type switch. The first output marks a wait, the second a failed
+// allocation. A resident hit must keep that failure. Accepting a locked null 153, returning the primary
+// after a scaled search 157 or with common failure 194, lock in the loop guard 165. Cancelling wait on
+// a locked miss with that guard 146 (659 bytes, NOT kept, only seven better and repeats the lock test).
+// It clears EBX after the load, uses it for block time and clears it again. Carrying a return requirement
+// on a miss 289 or excluding a shared hit too 292. Primary and lock guarding all probes 279 (EBX stays
+// zero, time in EBP, still one mask). Policy at the join 160, locked return separate 179. Distinct
+// primary wait and default demand at priority 241 or shared lookup 207. Return requirement before
+// loading 239 or only without a shared result 253. Exclusive lock cancellation or search on a miss
+// 153, with common failure 169. Eleven peers matched throughout.
+// M3 lane GA r196 (20 untried compiled fast trials across 2 batches checking all 28 matched peers in this file MATCH
+// unless noted, 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): on main, `bool &` out-parameters on
+// `0x12c990` and typing the cache entry's resource member as the full texture header tie `153` (`661 B`); swapping the
+// wait and request parameters of `0x12c990` with `0x12c960`'s result set ahead of its build call scores `177` (`661 B`,
+// `212` with uninitialised `result` set in `if (unscaled)`); testing the resource header's common field `> 0` first or
+// preassigning and clearing `result` in `0x12c960` scores `208`/`182` on main and `221`/`219` on the retail-shaped
+// base (breaking `0x12c960` `13`/`20`). On the retail-shaped base (`0x12c960` result ahead of build, byte wait clear,
+// `failed = true` switch, loop priority `2`, `220`): swapping `0x12c990`'s wait and request parameters, `bool &`
+// out-parameters on `0x12c990`, `if/else` for `g_4e6470 == 1`, shifted flag bit tests, and a shared-path bool local
+// all tie `220` (`669 B`); dropping `local_4`, dropping both `local_2` and `local_4` in `0x12c990`, or dropping
+// `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
+// throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
+// testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

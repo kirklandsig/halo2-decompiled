@@ -2407,6 +2407,25 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // test, s, u and o = the existing offset helper in the sphere loop, the unit test and the object test, r = the sphere
 // dot's arguments swapped: r 702, ks 705, u 706, kus 707, dus 707, eus 707, dusr 707, kt 850, kust 851, dust 851, k
 // 860, d 860, e 860, s 860, o 860, ku 860, kuso 860, duso 860. Body unchanged at 702.
+// M3 lane 16 r294 (fast screens with 0x2c0d00 MATCH and 0x29cbb0 and 0x2c41b0 unchanged each run; control 702 at 3727
+// B, +0x4a): the object's radius sum with the parameter first 702 (same code); the entry dot with the previous
+// direction first and the settings test with the object index first 704; the definition's tag index in a local 704;
+// the third marker loop through an element pointer like the other two 704; the first height guard with the 1.0f taken
+// from the position 706; the moving flag as a word joined after the cast 707 (3725 B); the vehicle index read inside
+// the direction test 884 (3742 B, +0x1); the unit pointer set by a ternary 888 (+0xb). Body unchanged.
+// AC798. Still +0x4a, absent narrow default on the no-actor edge. First different value at +0x8e,
+// XMM0 takes previous k instead of current k. handler_object_get for self 704, actor_datum_get 702,
+// common datum signed type and tag 702. Driver via object_get and actor_moving_get 865, also with
+// the other movement fields or slot object fields 865 each. Rider handle read before and after the
+// team call 862, also with all actor views 862. Both restore EBX position and EBP direction at both markers.
+// Returned center to subtract_points3f to normalization 790, both marker offsets into dot3f 702,
+// slot bound into length_sq3f 859, unit and markers 790. Both returned centers with dot3f_kij and
+// the typed driver path 667 (3712 B). NOT kept: reads both centers through EAX where retail uses
+// stack slots, and the parts alone regress. All six displacements through subtract_points3f 866.
+// Slot bound via vector3d_from_points3d with the driver 851. Both centers read from the stack with
+// returned displacements 851 with driver, 860 alone, 851 with only the rider fields. Both returned
+// centers alone 784. moving_object_get in the scan or s_object_view type, tag and unit bit 702 each.
+// Same header for unit, location and scan 866. Movement records for all actors and scan objects 865.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

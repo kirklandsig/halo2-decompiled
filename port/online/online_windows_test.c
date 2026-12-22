@@ -414,8 +414,8 @@ static void test_sockets(void)
 	fail_sends = 1000000;
 	sends = 0;
 	result = port_net_send_frame(a, &frame, "never", 5, &there);
-	check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_OTHER && sends > 1 && sends < 200,
-		"a socket that gives nothing but notices fails at last");
+	check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035 &&
+		sends > 1 && sends < 200, "a send that gets nothing but notices gives up in the end, as one that would wait");
 	fail_sends = 0;
 
 	/* the notices at a read */
@@ -426,7 +426,32 @@ static void test_sockets(void)
 	result = receive(b, data, sizeof(data));
 	check(result == 13 && reads >= 4 && !memcmp(data, "after notices", 13),
 		"a read passes over the notices of datagrams passed on too often");
+	for (i = 0; i < 2; i++)
+	{
+		/* anyone can cause them, so a flood of them is no failure of the
+		   socket, whose own datagram is still there after it */
+		fail_with = i ? 10052 : 10054;
+		port_net_send_frame(a, &frame, "after a flood", 13, &there);
+		pause_ms(20);
+		fail_reads = 1000000;
+		reads = 0;
+		result = receive_now(b);
+		check(result == -1 && port_net_last_reason() == PORT_NET_ERROR_WOULD_BLOCK && port_net_last_detail() == 10035 &&
+			reads > 1 && reads < 200, i ? "a flood of notices of datagrams passed on too often: nothing is there now"
+			: "a flood of notices of datagrams not delivered: nothing is there now");
+		fail_reads = 0;
+		result = receive(b, data, sizeof(data));
+		check(result == 13 && !memcmp(data, "after a flood", 13), "and the datagram behind it is read after it");
+	}
+	port_net_set_nonblocking(b, 0);
+	port_net_send_frame(a, &frame, "waited for", 10, &there);
+	fail_reads = 200;
+	reads = 0;
+	result = receive(b, data, sizeof(data));
+	check(result == 10 && reads == 201 && !memcmp(data, "waited for", 10),
+		"a socket that waits reads on through any number of them");
 	fail_reads = 0;
+	port_net_set_nonblocking(b, 1);
 
 	/* the failures of a send */
 	{
@@ -465,6 +490,36 @@ static void test_sockets(void)
 	port_net_close(a);
 	port_net_close(b);
 	port_net_close(stream);
+}
+
+/* more sockets than the host's part keeps the way of */
+static void test_many_sockets(void)
+{
+	static int many[400];
+	int count = 0, last, i;
+	stand_in("socket", (void *)fake_socket, &real_socket);
+	stand_in("closesocket", (void *)fake_close, &real_close);
+	sockets_left = 1000;
+	sockets_open = 0;
+	while (count < 400 && (many[count] = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) >= 0)
+		count++;
+	check(count == 256 && port_net_last_reason() == PORT_NET_ERROR_OTHER && port_net_last_detail() == 10024,
+		"256 sockets at once, and one more is refused as by a system that has no more");
+	check(sockets_open == count, "and closed again");
+	last = count ? many[count - 1] : -1;
+	check(!port_net_host_is_nonblocking(last) && !port_net_set_nonblocking(last, 1) && port_net_host_is_nonblocking(last),
+		"the last one's way is known, and can be changed");
+	if (count)
+		port_net_close(many[--count]);
+	last = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+	check(last >= 0 && !port_net_host_is_nonblocking(last), "with one closed there is room for a new one, which waits");
+	port_net_close(last);
+	for (i = 0; i < count; i++)
+		port_net_close(many[i]);
+	check(!sockets_open, "all of them closed");
+	stand_in("socket", (void *)real_socket, NULL);
+	stand_in("closesocket", (void *)real_close, NULL);
+	set_error(0);
 }
 
 /* several threads at once, each with sockets of its own, notices among
@@ -820,6 +875,7 @@ int main(void)
 	stand_in("WSAIoctl", (void *)fake_control, &real_control);
 	stand_in("setsockopt", (void *)fake_option, &real_option);
 	test_sockets();
+	test_many_sockets();
 	test_threads();
 	test_one_port();
 	test_adapters();

@@ -8166,6 +8166,11 @@ public:
 // address as one typed pair; either with the unit lookup 497. NOT kept: three points. function_101240 for bit 3 497
 // (1785 B, retail's length), function_101640 for the held weapon 476; with the unit lookup 526 (1735 B) and 476
 // (1787 B), both 526, with the typed pair too 523.
+// M3 lane 13 r260 (476, unchanged; reduced-image screens with the fifteen peers MATCH each run). The definition
+// compare written once in the slot loop, around both the first slot and the magazine loop, with the rounds read in
+// each arm and a continue past the last magazine 495 (1815 B), the rounds as a ternary there 495, the loop bound
+// from the named count 495, the ternary without the count local 493. The ternary in main's own loop 476 (same code).
+// Every form still expands 0x106030, which retail calls. Still BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

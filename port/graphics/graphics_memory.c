@@ -464,8 +464,9 @@ void port_resource_free(struct port_resource *resource)
 	   palette or a surface (port_D3DResource_Release), and the device's
 	   own frame buffers (a new device, a reset, the device's release). A
 	   queued draw keeps only memory (its target's, the depth buffer's, each
-	   stage's texture and palette bytes), never a header, so the header
-	   freed below needs nothing more */
+	   stage's texture and palette bytes), never a header, and a header a
+	   stage still has set does not come here (port_D3DResource_Release),
+	   so the header freed below needs nothing more */
 	port_raster_wait(PORT_STEP_FREE);
 	pthread_mutex_lock(&port_resource_lock);
 	for (link = &port_resources; *link; link = &(*link)->next)
@@ -490,16 +491,34 @@ void port_resource_free(struct port_resource *resource)
 
 /* ---- notes ---- */
 
+/* the kinds of messages kept (the device has about 60) */
+#define PORT_NOTES_MOST 128
+
 void port_graphics_note(char const *message)
 {
-	/* each distinct message once (by its address: the callers pass literals) */
-	static char const *seen[64];
-	static int count;
+	/* each distinct message once (by its address: the callers pass
+	   literals). Lane 7's round 348: under a lock, as the drawing threads
+	   and the window's have words of their own to say, and with the table
+	   full one line says so and the rest stay quiet (before, each of them
+	   was printed every time, which can be at every draw) */
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static char const *seen[PORT_NOTES_MOST];
+	static int count, full;
 	int i;
-	for (i = 0; i < count; i++)
-		if (seen[i] == message)
-			return;
-	if (count < 64)
-		seen[count++] = message;
-	fprintf(stderr, "%s\n", message);
+	pthread_mutex_lock(&lock);
+	for (i = 0; i < count && seen[i] != message; i++)
+	{
+	}
+	if (i == count && !full)
+	{
+		if (count < PORT_NOTES_MOST)
+			seen[count++] = message;
+		else
+		{
+			full = 1;
+			message = "graphics: more kinds of notes than the device keeps: the others are not printed";
+		}
+		fprintf(stderr, "%s\n", message);
+	}
+	pthread_mutex_unlock(&lock);
 }

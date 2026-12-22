@@ -1506,16 +1506,29 @@ def folder_linux_command(folder):
     return ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-Iport/platform"]
 
 
-def coff_names(tools, obj, run):
-    """an object's defined names ({name: nm type letter}) and undefined names"""
-    defined, undefined = {}, set()
-    for line in run([tools["nm"], str(obj)]).stdout.splitlines():
-        parts = line.split(None, 2)
-        if len(parts) == 3 and parts[1] in "TDBRtdbr" and parts[1].isupper():
-            defined[parts[2]] = parts[1]
-        elif len(parts) == 2 and parts[0] == "U":
-            undefined.add(parts[1])
-    return defined, undefined
+def coff_names(tools, objects, run, step=200):
+    """{object: (its defined names, {name: nm type letter}; its undefined
+    names)}. One start of nm reads up to step objects (-A puts each line's
+    object in front of it): starting it takes far longer than reading an
+    object's names."""
+    names = dict((obj, ({}, set())) for obj in objects)
+    by_path = dict((str(obj), obj) for obj in names)
+    paths = list(by_path)
+    for i in range(0, len(paths), step):
+        for line in run([tools["nm"], "-A"] + paths[i:i + step]).stdout.splitlines():
+            path, colon, rest = line.partition(": ")
+            while colon and path not in by_path:     # a folder's name with a colon in it
+                more, colon, rest = rest.partition(": ")
+                path += ": " + more
+            if not colon:
+                continue
+            defined, undefined = names[by_path[path]]
+            parts = rest.split(None, 2)
+            if len(parts) == 3 and parts[1] in "TDBR":
+                defined[parts[2]] = parts[1]
+            elif len(parts) == 2 and parts[0] == "U":
+                undefined.add(parts[1])
+    return names
 
 
 def read_link_map(map_file):
@@ -1638,8 +1651,7 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
     the names defined, {symbol: the object defining it}, {name: the DLL}
     for the namesakes)."""
     own, owner, imported = {}, {}, {}
-    for obj in objects:
-        defined, undefined = coff_names(tools, obj, run)
+    for obj, (defined, undefined) in coff_names(tools, objects, run).items():
         for s in defined:
             m = re.match(r"^_(\w+)@(\d+)$", s)
             if m:
@@ -1850,16 +1862,17 @@ def windows_link(args, out_dir):
         with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
             kres = list(pool.map(keep_one, units))
         by_stem = dict((o.stem, o) for o in objects)
+        names = coff_names(tools, [o for unit, obj, p in kres if p.returncode == 0 and unit.stem in by_stem
+                                   for o in (by_stem[unit.stem], obj)], run)
         replaced, refused = 0, []
         for unit, obj, p in kres:
             own = by_stem.get(unit.stem)
             if p.returncode != 0 or own is None:
                 refused.append(unit.name + (" (does not compile)" if p.returncode else " (no such game object)"))
                 continue
-            mine, _ = coff_names(tools, own, run)
-            theirs, _ = coff_names(tools, obj, run)
-            if set(mine) - set(theirs):
-                refused.append(unit.name + " (lacks %d of its file's names)" % len(set(mine) - set(theirs)))
+            lacks = set(names[own][0]) - set(names[obj][0])
+            if lacks:
+                refused.append(unit.name + " (lacks %d of its file's names)" % len(lacks))
                 continue
             objects[objects.index(own)] = obj
             replaced += 1

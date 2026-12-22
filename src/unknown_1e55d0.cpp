@@ -1395,6 +1395,18 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // the position through point_offset_along_vector 4, both flag tests with the position 4. NOT kept: the lead's helpers
 // have one caller each or repeat 0xb77d0 and 0xb7430, and need a plain byte match. Still BLOCKED-BY 0xb7430 (file /Ob1).
 // Body unchanged at 262.
+// M3 lane GA r197 (10 untried compiled clean single-file fast trials with all 16 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70, 0xdc370,
+// 0x1ec690 and 0x241620 MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// typed `c_z_capsule_temp const *` with `<` clamp and explicit `+` on `matrix.position.z`, origin-first `velocity *
+// rate` with negated `< || >` world bounds, and explicit `dword` read-modify-write on `out` flags all tie 262 (`1192
+// B`, identical code); `switch (INPUT_SHAPE(input)->v5())` with `case 4:` first 261 (`1192 B`, -1 under keep bar and
+// collapses retail's three `v5()` calls, NOT kept); inner-scoped `c_z_capsule_temp` with double-evaluated maximum and
+// an outer-scoped boolean hit flag 264 (`1192 B, +0x5b`); existing `vector3f_add_scaled` keeping `rate` local without
+// `&velocity &&` 267 (`1196 B`); uniform `shape` local with `if (current->v5() == 0x17)` and split `4`/`0x15` arms
+// 277 (`1208 B`); early `return` on negated shifted `0x20` bit 277 (`1204 B`); `component->rigid_bodies[0].rigid_body`
+// with `if (current->v5() == 0x17)` keeping `INPUT_SHAPE(input)` 294 (`1220 B`); explicit two-branch `parent != NONE`
+// / `else if` world-bounds store 303 (`1220 B, +0x5b`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

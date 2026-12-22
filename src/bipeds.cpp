@@ -5513,6 +5513,12 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // vehicle_turn_toward / vehicle_turn_about / both 570/519/566, UNIT_ANIMATION_STATE 408 (same code).
 // matrix_cross on the projection and clamp 589, vector_basis_cross on the clamp 576, cross_out_11ea30 and
 // dot_11ea30 on both signs 628, dot_11ea30 on cosine alone / with the pair 408/628. Body unchanged.
+// M3 lane 16 r294 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0 MATCH each
+// run; control 408 at 2722 B, +0x4e). Retail sums the wall arm's sine and the wall overshoot alike, up . (facing x v)
+// as k, j, i. The sine written that way 408 (same code: the compiler orders the operands itself); both through one
+// shared inline helper 503 (2726 B); the k-first sine with the stationary limit started at the 0.99 default 507 (2724
+// B), with the shared helper too 507 (2728 B); the shared helper with the animation flag as a bool 606 (2723 B). Body
+// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

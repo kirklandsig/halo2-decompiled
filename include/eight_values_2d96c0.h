@@ -56,4 +56,16 @@ public:
 	eight_values_2d96c0(long a, long b, descriptor_callback const *c, long d, long e, long f, long g, long h);
 };
 
+struct s_2d95e0_entry
+{
+	char const *name;
+	void const *type_info;
+	unsigned short type;
+	unsigned short element_type;
+	unsigned short flags;
+	unsigned short offset;
+};
+
+typedef char assert_descriptor_entry_size[sizeof(s_2d95e0_entry) == 16 ? 1 : -1];
+
 #endif
