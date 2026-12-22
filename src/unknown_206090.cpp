@@ -1993,6 +1993,17 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // (`6238 B`); `vector3f_add_scaled` directly from `field_4` into `local_56` 1457 (`6182 B`). (Free
 // `havok_component_rigid_body_linear_velocity_change` hit an unresolved-call caveat in the reduced image at 1354.)
 // Body unchanged at 1291.
+// M3 lane GA r188 (12 untried compiled fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): typed impact
+// record fields in the final loop and typed wheel/contact definition structs replacing raw `local_8`/`local_40` byte
+// offsets both tie 1291 (`6238 B`, same code); existing `point_offset_along_vector` on both `local_56` and `local_58`
+// plane projections 1294 (`6238 B`); single `return !local_34 && ...` expression 1295 (`6242 B`); `dot3f(&local_58,
+// local_46)` instead of re-reading `field_4c` 1309 (`6238 B`); typed `local_7 + 0x58`/`0x64` force/torque pointers
+// 1333 (`6238 B`); 2-use `object_index` local 1356 (`6238 B`); nested `if/else` `local_25` keeping `local_97` and
+// `local_98` above 1376 (`6249 B`); commuted `local_11` multiply with `> 0.0f ? 1 : < 0.0f ? -1 : 0` sign 1387
+// (`6238 B`); 3-use `component_index` local 1441 (`6217 B`); existing `basis_dot_xzy(&local_42, local_76)` only on
+// closing `local_77` 1454 (`6281 B`; 1405 combined with `vector3d_from_points3d` unpowered slip and `dot3f(&local_42,
+// local_76)`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

@@ -4115,6 +4115,26 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `definition_flags` before the track loop 667 (`2519 B, +0x2`); a 3-use sound-index local in the active arm
 // 670 (`2488 B`); `char` `next`/`previous` in the walk 688 (`2537 B, +0x2`); clearing `listener_gains` via `memcpy`
 // from a static zero array 727 (`2532 B`). Body unchanged at 495.
+// M3 lane GA r187 (14 untried compiled fast trials with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, trk=edx, td=ebp, mk=124; body unchanged): on HEAD (8 trials), `TEST_FIELD_BIT((sound->flags
+// >> 3) & 1)` at both stop-flag tests, a bitfield union on `s_type_5ef569::flags` (`flag3`), and a named
+// `s_looping_sound_class *sound_class` local alongside `bounds` in playback pitch all tie 495 (`2504 B`, identical
+// code); `seed` ternary + `track` declared ahead of `track_definition` 532 (`2499 B, fr=0x3c, trk=ebp, td=edi,
+// mk=109`); nested `if (state == 0)` with cached `start_sound_index` and hoisted `fade_in_duration` 617 (`2518/2518 B,
+// fr=0x3c`); a file-local inline two-site state sound-index helper covering both the walk guard and the walk body 621
+// (`2503 B, fr=0x38, trk=esi, td=ebp`); `track`, `seed`, `track_definition` order 655 (`2540 B, fr=0x3c, trk=eax,
+// td=ebp`); four element-sized `memset` clears on `listener_gains` + guard-scoped `alternate` 719 (`2485 B, +0x1c,
+// fr=0x3c, mk=118`). Non-`__forceinline` match-pursuit stacks (6 trials, NOT kept: match-only order, guard-scoped
+// `alternate` and re-indexing): `seed` ternary + `track` first + interleaved 5-`if` `impulse_states` + no `end_flags`
+// + guard-scoped `alternate` 629 (`2536 B, +0x1c, fr=0x3c, trk=ebp, td=esi, mk=90`); walk-body `&definition->tracks[i]`
+// re-index + guard-scoped `alternate` + `(bool)` post-walk compares 690 (`2500 B, fr=0x40, trk=ebp, td=eax, mk=83`),
+// and with four element `memset`s + interleaved 5-`if` `impulse_states` + `else replacement = NONE` + no `end_flags`
+// 689 (`2554 B, +0x1c, fr=0x3c, trk=ebp, td=eax, mk=78`, recovering `fr=0x3c`, `+0x1c`, `track=EBP` and spilled
+// `track_definition` without any `__forceinline` phase wrapper); stop-arm re-index on that stack 705 (`2529 B, +0x1c,
+// fr=0x3c, trk=ebp, td=eax, mk=90`); replacing the barred `__forceinline` phase wrapper on the 4-`if` repeated-creation
+// stack with `seed` ternary or stop-arm re-index scores 615 (`2538 B, fr=0x38, td=ebp, mk=99`) / 634 (`2551 B, fr=0x40,
+// trk=ebp, td=eax, mk=85`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
