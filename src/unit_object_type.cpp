@@ -1153,7 +1153,7 @@ void __stdcall function_c4880(long unit_index)
 	unit->current_weapon_index = NONE;
 	unit->next_weapon_index = NONE;
 	function_ccf20(unit_index);
-	unit_delete_equipment(unit_index);
+	carried_equipment_delete(unit_index);
 }
 
 /* outside mode 4: steps the unit's 4-bit counter at +0x210 and marks the
@@ -2749,7 +2749,7 @@ void __stdcall function_c42e0(long unit_index, void const *placement)
 		function_d6800(unit_index, g_467420, false, false);
 		function_d6a70(unit_index);
 		function_ccff0(unit_index);
-		unit_delete_equipment(unit_index);
+		carried_equipment_delete(unit_index);
 		*(word *)unit->grenade_counts = 0;
 		function_caa60(unit_index, NONE, 0, true, false);
 		function_bd020(unit_index);

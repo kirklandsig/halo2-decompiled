@@ -21,7 +21,7 @@ struct s_unit_equipment_header
 
 void __stdcall function_b8540(long object_index);
 
-static inline void unit_delete_equipment(long unit_index)
+static inline void carried_equipment_delete(long unit_index)
 {
 	s_unit_equipment_view *unit = ((s_unit_equipment_header *)g_4e0300->data)[unit_index & 0xffff].unit;
 

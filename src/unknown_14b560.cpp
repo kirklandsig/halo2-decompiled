@@ -2184,7 +2184,7 @@ struct s_acting_unit
 	byte unknown1fe[0x212 - 0x1fe];
 	char current_weapon_index;
 	char next_weapon_index;
-	s_unit_weapon_set desired_weapon_set;
+	s_unit_weapon_set wanted_weapons;
 	byte unknown218[0x238 - 0x218];
 	long equipment_index;
 	byte unknown23c[0x240 - 0x23c];
@@ -2355,7 +2355,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 						reset_ticks = true;
 					}
 				}
-				allowed = player->melee_ticks <= 0 && unit->current_weapon_index == unit->desired_weapon_set.primary_index;
+				allowed = player->melee_ticks <= 0 && unit->current_weapon_index == unit->wanted_weapons.primary_index;
 			}
 			else if (function_101300(weapon_index))
 				allowed = true;
@@ -2401,7 +2401,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 
 	if (held->current_weapon_index != NONE && held->next_weapon_index != NONE)
 	{
-		action->weapon_set = unit->desired_weapon_set;
+		action->weapon_set = unit->wanted_weapons;
 	}
 	else
 	{
@@ -2409,7 +2409,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 
 		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & 0xffff].object)->flag3))
 		{
-			action->weapon_set = unit->desired_weapon_set;
+			action->weapon_set = unit->wanted_weapons;
 			if (action->buttons & 0x4010000)
 				function_151b80(player_index, true);
 		}
@@ -2423,10 +2423,10 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 		long rest_ticks = game_seconds_to_ticks_round(settings->rest_seconds);
 		real decay = settings->rest_decay;
 		long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
-		bool weapon_busy = false;
+		bool weapon_occupied = false;
 
 		if (weapon_index != NONE)
-			weapon_busy = function_101340(weapon_index);
+			weapon_occupied = function_101340(weapon_index);
 
 		real angle = (real)atan2(action->throttle_j, action->throttle_i);
 		real magnitude = magnitude2d((vector2f const *)&action->throttle_i);
@@ -2456,7 +2456,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 			TEST_FIELD_BIT(action->button_bits.bit28) | TEST_FIELD_BIT(action->button_bits.bit0);
 		bool busy = function_cc3c0(unit_index) |
 			TEST_FIELD_BIT(action->button_bits.bit26) | TEST_FIELD_BIT(action->button_bits.bit17) | TEST_FIELD_BIT(action->button_bits.bit16) |
-			TEST_FIELD_BIT(action->button_bits.bit5) | TEST_FIELD_BIT(action->button_bits.bit4) | TEST_FIELD_BIT(action->button_bits.bit0) | weapon_busy;
+			TEST_FIELD_BIT(action->button_bits.bit5) | TEST_FIELD_BIT(action->button_bits.bit4) | TEST_FIELD_BIT(action->button_bits.bit0) | weapon_occupied;
 
 		if (active || busy)
 		{

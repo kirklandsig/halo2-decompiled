@@ -8,5 +8,5 @@
 // @retail 0xccd20
 void function_ccd20(long unit_index)
 {
-	unit_delete_equipment(unit_index);
+	carried_equipment_delete(unit_index);
 }
