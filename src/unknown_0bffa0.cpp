@@ -49,24 +49,17 @@ real function_17ca10(real x, short curve);
 
 __declspec(noinline) void function_c0040();
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0xc0040
 void function_c0040()
 {
 	data_make_valid_inlined(g_4e030c);
-	_ReadWriteBarrier();
 	g_5107e8->flag8 = true;
-	_ReadWriteBarrier();
 	memset(g_4e0310, 0xff, 512 * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_4e0318);
-	_ReadWriteBarrier();
 	data_make_valid_inlined((s_record_pool *)g_4e0314);
-	_ReadWriteBarrier();
 	g_5107e8->flag0 = false;
 	g_5107e8->time4 = 0;
 }
-#pragma function(_ReadWriteBarrier)
 
 void __stdcall function_c2d00(long light_index);
 void __stdcall function_c3260(long light_index, bool clear_object_flag);

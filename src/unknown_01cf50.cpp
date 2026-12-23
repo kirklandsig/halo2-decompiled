@@ -8493,11 +8493,15 @@ void function_22590()
         effects->unknown180[3] = 1.0f;
         effects->unknown3f8 = 1.0f;
     }
-    *(volatile long *)g_50934c = 0;
-    *(volatile real *)(g_50934c + 0x10) = 0.5f;
-    *(volatile real *)(g_50934c + 0x18) = 0.5f;
-    *(volatile real *)(g_50934c + 0x28) = 0.5f;
-    *(volatile real *)(g_50934c + 0x30) = 0.5f;
+    struct s_50934c_entry { real unknown00[2]; real unknown08[2]; real unknown10[2]; };
+    struct s_50934c_view { long unknown00; s_50934c_entry entries[2]; };
+    s_50934c_view *s = (s_50934c_view *)g_50934c;
+    s->unknown00 = 0;
+    for (long i = 0; i < 2; ++i)
+    {
+        s->entries[i].unknown08[1] = 0.5f;
+        s->entries[i].unknown10[1] = 0.5f;
+    }
     ((byte *)g_5093e4)[0] = 0;
     ((byte *)g_5093e4)[1] = 0;
     real *value = (real *)(((byte *)g_5093e4) + 4);

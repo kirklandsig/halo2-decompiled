@@ -193,12 +193,10 @@ s_upload_ab *function_b62b0(s_upload_ab *upload)
     header = 0;
     char volatile &part = upload->part[0];
     part = 0;
-    char volatile &ending = upload->ending[0];
-    ending = 0;
+    upload->ending[0] = 0;
     char volatile &type_prefix = content_type[0];
     type_prefix = 0;
-    char volatile &filename_prefix = filename[0];
-    filename_prefix = 0;
+    filename[0] = 0;
     char volatile &extra_prefix = upload->extra_headers[0];
     extra_prefix = 0;
     upload->kind = 0;
