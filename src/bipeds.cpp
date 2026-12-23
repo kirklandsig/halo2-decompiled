@@ -1331,7 +1331,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 {
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
-	s_unit_definition *unit_definition = UNIT_DEFINITION(biped);
+	s_unit_definition *unit_tag = UNIT_DEFINITION(biped);
 	s_biped_struct_definition *biped_record = &BIPED_DEFINITION(biped)->biped;
 	long component_index = biped->havok_component_index;
 	s_havok_component *component = havok_component_get(component_index);
@@ -1365,7 +1365,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 		velocity = *g_4687a4;
 	}
 
-	dword unit_flags = unit_definition->unit.flags;
+	dword unit_flags = unit_tag->unit.flags;
 
 	if (field_bit_test(unit_flags, 11))
 	{
@@ -1423,7 +1423,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	}
 	if (biped->control_flags & 0x800)
 	{
-		boost = function_d1210(arg_159e6d) * (unit_definition->unit.boost.boost_peak_power - 1.0f) + 1.0f;
+		boost = function_d1210(arg_159e6d) * (unit_tag->unit.boost.boost_peak_power - 1.0f) + 1.0f;
 	}
 	else
 	{
