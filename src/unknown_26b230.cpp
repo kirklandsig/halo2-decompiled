@@ -2110,11 +2110,9 @@ void function_269870(long clump_index)
     {
         short cluster = *(short *)((byte *)object + 0x2c);
 #if GAME_BUILD
-        /* an object in no cluster reads the word ahead of the set. In
-           retail's frame that word is the iterator's signature, whose last
-           bit is set, so such an object is always looked at; another
-           compiler has something else there */
-        if (cluster < 0 ? (iterator.signature >> (cluster & 31)) & 1 : clusters[cluster >> 5] & (1 << (cluster & 31)))
+        /* an object in no cluster (-1) reads the word in front of the table: in retail that is the iterator's
+           signature, whose top bit is set, so such an object is always taken */
+        if (cluster == NONE || clusters[cluster >> 5] & (1 << (cluster & 31)))
 #else
         if (clusters[cluster >> 5] & (1 << (cluster & 31)))
 #endif
