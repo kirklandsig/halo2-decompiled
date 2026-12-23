@@ -1,18 +1,18 @@
 # port/menus/scripts/game-split-screen.txt: a scripted gamepad (port/runtime's
 # format) that starts a split screen game with one player and reads the screens
-# a game brings (round 251): lane 3's slow presses to the main menu, split
-# screen, the sign-in, A on the lobby's start entry (the countdown, the map
-# copies and the level's load), then in the game: start opens the pause screen
-# and B closes it; the pause screen's second entry (its settings page) and
-# B back; its third (the handicap) and B back; one up from its first entry
-# (the list wraps) to end game, whose dialog's first choice ends the game; the
-# post-game statistics, whose B takes the host back to the lobby; B out of the
-# lobby, the sign-in and the main menu's sign-out dialog. The steps in the game
-# count from the level's start ('level mark', then '+SECONDS': the countdown and
-# the map copies take no fixed time), each a tap (one read, one press at any
-# frame rate). A start here is a game, never the campaign: the guard still
-# stops the run at a campaign screen. Needs the player's executable for the
-# physics library's start-up values (port/menus/README.md, "A game start").
+# a game brings: the slow presses to the main menu, split screen, the sign-in,
+# A on the lobby's start entry (the countdown, the map copies and the level's
+# load), then in the game: start opens the pause screen and B closes it; the
+# pause screen's second entry (its settings page) and B back; its third (the
+# handicap) and B back; one up from its first entry (the list wraps) to end
+# game, whose dialog's first choice ends the game; the post-game statistics,
+# whose B takes the host back to the lobby; B out of the lobby, the sign-in and
+# the main menu's sign-out dialog. The steps in the game count from the level's
+# start ('level mark', then '+SECONDS': the countdown and the map copies take
+# no fixed time), each a tap (one read, one press at any frame rate). A start
+# here is a game, never the campaign: the guard still stops the run at a
+# campaign screen. Needs the player's executable for the physics library's
+# start-up values (port/menus/README.md, "A game start").
 # menus: --seconds 1000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

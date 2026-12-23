@@ -222,9 +222,10 @@ void __cdecl port_windows_places(void);
    called before the interrupt's signal */
 void port_files_finish(void);
 /* around each step the end must not cut; begun before any lock the call
-   takes, since it may not come back. save: a file or folder of a save,
-   whose next file may follow */
-void port_writing_begin(void);
+   takes, since it may not come back. save: 1 for a file or folder of a
+   save, whose next file may follow; the same at both ends. What the port's
+   host code may ask about it: port_host_saves_rest (host_paths.h) */
+void port_writing_begin(int save);
 void port_writing_end(int save);
 
 /* ---- searches (files.c), shared with the saved-game search
@@ -233,6 +234,15 @@ void port_writing_end(int save);
 /* a save's folder on the host: the whole files a program that ended has left
    beside the save's own put in their places (files.c, "a save's files") */
 void port_save_settle(const char *folder);
+/* whether a file of a save is one the game would take: it ends in the
+   signature of the rest of it (console.c) */
+int port_save_file_whole(const char *host_path);
+/* a file of a save was written, and is on the disk: an old save that waited
+   for this one goes (console.c) */
+void port_save_file_done(const char *host_path);
+/* room for one more campaign on the disk of the saves, kept for the day the
+   disk is full (files.c) */
+void port_save_room_keep(const char *host_root);
 
 /* a search of a console pattern ("u:\\*" and the like), with its first
    name; NULL (last error set) when the folder is missing or nothing

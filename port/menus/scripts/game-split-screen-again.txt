@@ -1,16 +1,16 @@
 # port/menus/scripts/game-split-screen-again.txt: a scripted gamepad
-# (port/runtime's format) that plays two split screen games from one lobby
-# (round 256): as game-split-screen.txt to the lobby and A on its start entry;
-# in the game start opens the pause screen and B closes it, then end game and
-# its dialog's first choice; B on the post-game statistics takes the host
-# back to the lobby, which opens afresh with its start entry focused; A there
-# starts a second game from the same lobby (the map copies are there, so only
-# the countdown and the level's load come first); in it the pause screen once
-# more, end game, the post-game statistics' B back to the lobby, and B out of
-# the lobby, the sign-in and the main menu's sign-out dialog. Every step after
-# the first level's start counts from it ('level mark', then '+SECONDS'), the
-# second game's steps too: its level begins about 15 s after the lobby's A.
-# A start here is a game, never the campaign. Needs the player's executable
+# (port/runtime's format) that plays two split screen games from one lobby: as
+# game-split-screen.txt to the lobby and A on its start entry; in the game
+# start opens the pause screen and B closes it, then end game and its dialog's
+# first choice; B on the post-game statistics takes the host back to the lobby,
+# which opens afresh with its start entry focused; A there starts a second game
+# from the same lobby (the map copies are there, so only the countdown and the
+# level's load come first); in it the pause screen once more, end game, the
+# post-game statistics' B back to the lobby, and B out of the lobby, the
+# sign-in and the main menu's sign-out dialog. Every step after the first
+# level's start counts from it ('level mark', then '+SECONDS'), the second
+# game's steps too: its level begins about 15 s after the lobby's A. A start
+# here is a game, never the campaign. Needs the player's executable
 # (port/menus/README.md, "A game start").
 # menus: --seconds 1010 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start

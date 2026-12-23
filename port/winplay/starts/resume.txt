@@ -4,7 +4,7 @@
 # kept it saved and quit; with one, the campaign screen's first entry goes on
 # from it (src/unknown_2b116a.cpp). The profile list opens on its first
 # entry, which makes a new profile; the kept one is the second. The times are
-# those port/play found for its own runs from a save (its round 405), in
+# those port/play found for its own runs from a save, in
 # seconds after the game's input start-up; run.py moves them all by its
 # script delay.
 30    press start-button 8    # title screen: start

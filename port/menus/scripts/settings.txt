@@ -1,11 +1,11 @@
 # port/menus/scripts/settings.txt: a scripted gamepad (port/runtime's format)
-# for the settings path: lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
-# then the settings entry, each of its two pages (the profiles and the game
-# variants), and B back out of each screen to the main menu. Times are seconds
-# after the game's input start-up; each step's comment names the screen the
-# press is meant for and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# for the settings path: the slow presses to the main menu (those of
+# port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen is
+# up), then the settings entry, each of its two pages (the profiles and the
+# game variants), and B back out of each screen to the main menu. Times are
+# seconds after the game's input start-up; each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate (the runner
 # appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.

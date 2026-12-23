@@ -856,8 +856,8 @@ def demo_checks(log, notes):
                    "with a display and no --seconds the run goes on until the player ends it (a day at most)"))
     # how the program is built: the game's files and
     # the port's own optimised, by the link's two options, and neither of
-    # them with --unoptimised. A demo.py from before that round has no such
-    # choice, and a note says that it was not checked
+    # them with --unoptimised. A demo.py that has no such choice gets a note
+    # that it was not checked
     if hasattr(demo, "build_options"):
         plain = run(dry + ["--driver", "dummy", "--unoptimised"], log, env=env)
         plain_command = next((line for line in plain.stdout.splitlines() if line.startswith("  command: ")), "")
@@ -1695,6 +1695,36 @@ def demo_windows_folder(log, demo, env, fake):
                    "demo.py --windows-folder puts nothing there when the link fails (its status) or makes no Windows "
                    "program (1), and refuses what means nothing there before the build (%s)" % [
                        p.returncode for p in refused]))
+    # the films' decoder: its four files, as the build script leaves them,
+    # go beside the program when their folder is named; a folder that lacks
+    # one, or has two of a library, is refused before the build
+    decoder = OUT / "demo-film-decoder"
+    shutil.rmtree(decoder, ignore_errors=True)
+    decoder.mkdir(parents=True)
+    names = ("avcodec-62.dll", "avutil-60.dll") + demo.FILM_DECODER_TEXTS
+    for name in names:
+        (decoder / name).write_bytes(b"made up: " + name.encode())
+    films = make("folder-films", ["--windows-folder", str(folder / "films"), "--film-decoder", str(decoder)])
+    carried = all((folder / "films" / name).exists() and
+                  (folder / "films" / name).read_bytes() == b"made up: " + name.encode() for name in names)
+    (decoder / "avcodec-61.dll").write_bytes(b"another")
+    twice = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
+    (decoder / "avcodec-61.dll").unlink()
+    (decoder / demo.FILM_DECODER_TEXTS[0]).unlink()
+    lacking = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
+    alone = make("folder-refused", ["--film-decoder", str(decoder), "--dry-run"])
+    checks.append(("PASS" if films.returncode == 0 and carried and "their decoder goes beside the program" in films.stdout
+                   and "passed over on the Windows PC" in p.stdout and "passed over on the Windows PC" in dry.stdout and
+                   not any((folder / name).exists() for name in names) and
+                   [q.returncode for q in (twice, lacking, alone)] == [2] * 3 and "more than one file" in twice.stderr and
+                   demo.FILM_DECODER_TEXTS[0] in lacking.stderr and "--windows-folder" in alone.stderr and
+                   not (folder / "no").exists() and not (fake / "build" / "port" / "folder-refused").exists()
+                   else "FAIL", "demo",
+                   "demo.py --windows-folder --film-decoder DIR: the films' decoder (two libraries, their licence text "
+                   "and their note) beside the program; without it the folder has none and the output says the films "
+                   "are passed over; a folder with two of a library or without a text, and the option without "
+                   "--windows-folder, refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)]))
+    shutil.rmtree(decoder, ignore_errors=True)
     shutil.rmtree(folder, ignore_errors=True)
     return checks
 
@@ -1778,12 +1808,19 @@ def demo_cards(log, demo, env, data):
                    % (len(cases), " (wrong: %s)" % "; ".join(wrong) if wrong else "")))
     # the rule's words in the graphics device, which this copies: a change
     # there must come here too
-    pick = re.search(r"static int port_vk_choose\([^;{]*\)\n\{.*?\n\}\n",
-                     (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace"), re.S)
-    words = ('getenv("%s")' % demo.CARD_SETTING, "strstr(one.name, wanted)", "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3",
-             "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2", "VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1", "if (rank > best)")
-    checks.append(("PASS" if pick and all(word in pick.group(0) for word in words) else "FAIL", "demo",
-                   "the graphics device still picks by those rules (port_vk_choose in port/graphics)"))
+    # (the function stands in one of two forms, by the graphics device's state)
+    forms = {"port_vulkan_pick": ("strstr(properties.deviceName, wanted) != NULL",
+                                  "properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU", "chosen < 0 && software >= 0"),
+             "port_vk_choose": ("strstr(one.name, wanted)", "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3",
+                                "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2", "VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1",
+                                "if (rank > best)")}
+    device = (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace")
+    picks = [(name, re.search(r"static int %s\([^;{]*\)\n\{.*?\n\}\n" % name, device, re.S)) for name in forms]
+    picks = [(name, found.group(0)) for name, found in picks if found]
+    # (where both stand, one calls the other: the one with the setting in it picks)
+    whole = [name for name, text in picks if 'getenv("%s")' % demo.CARD_SETTING in text and all(word in text for word in forms[name])]
+    checks.append(("PASS" if whole else "FAIL", "demo", "the graphics device still picks by those rules (%s in port/graphics)" %
+                   (", ".join(whole) or "no function that does")))
     # the dry run's words, --card, --cards, a refused run
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
 
@@ -4148,6 +4185,7 @@ def main():
     args = ap.parse_args()
     test_settings.own(OUT / "root" / "own")
     ONLY.extend(name for given in args.only for name in given.split(",") if name)
+    test_settings.own(OUT / "root" / "own")
     default_signals()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []

@@ -377,7 +377,7 @@ void __stdcall function_1acfd0(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_2b *character = (s_character_2b *)function_1e4d10(actor_index);
-	s_slot_2c *state = *(s_slot_2c *volatile *)&slot;
+	s_slot_2c *state = (s_slot_2c *)slot_state_get(slot);
 
 	if (actor->prop_index == NONE)
 	{
@@ -1060,14 +1060,14 @@ bool __stdcall function_1acb50(long arg_0, s_slot *arg_1)
 		local_2 = function_1ac610(arg_0, (point3f const *)((byte *)local_1 + 4), local_6, local_7.field_0);
 	s_2605d0_request local_8;
 	memset(&local_8, 0, sizeof(local_8));
-	*(volatile bool *)((byte *)&local_8 + 0x46) = true;
-	*(volatile bool *)&local_8.unknown015 = true;
-	*(volatile bool *)((byte *)&local_8 + 0x59) = true;
+	local_8.type = 2;
+	local_8.unknown046 = true;
+	local_8.pull_weight = 10.0f;
+	local_8.attractor_radius = 3.0f;
+	local_8.unknown015 = true;
+	local_8.unknown059 = true;
 	s_object_marker *local_9 = local_2 ? local_6 : NULL;
-	*(real *)((byte *)&local_8 + 0x48) = 10.0f;
-	*(volatile short *)&local_8.type = 2;
-	*(volatile real *)((byte *)&local_8 + 0x4c) = 3.0f;
-	*(s_object_marker *volatile *)((byte *)&local_8 + 0x64) = local_9;
+	*(s_object_marker **)((byte *)&local_8 + 0x64) = local_9;
 	byte *local_10 = ai_scratch_buffer_get();
 
 	long local_12;

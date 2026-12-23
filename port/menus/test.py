@@ -5,48 +5,20 @@ without the game's data.
     python3 port/menus/test.py            # every check
     python3 port/menus/test.py -k table   # the checks whose name has 'table'
 
-The checks: every script reads with no problem (the lines port/play's
-reader cannot read, taps while it knows none and a second pad's steps,
-with the runner's reader, the rest with lane 3's, port/play/run.py, the
-runtime's format), starts with lane 3's presses to the main menu, names a screen id
-on every step, taps the d-pad (never holds it), never chooses the campaign
-and never presses a lobby's start; a script's own settings line; the
-native network's port bases; the game source's screen names the runner
-finds; the window, input and session offsets the runner reads, under the
-console's layout (clang, skipped when it is missing); since round 252 the
-offsets and bits of the teams readings (the session's variant, the slots'
-team and handicap, the finish countdown, the built-in variants) and the
-readings from a stand-in memory; the session rule of
-the guard; the runner's commands (dry run, which writes no run copy), its
-d-pad hold copies and the hold it scales from a measured frame time; the
-every-frame reader against a stand-in frame file; a whole runner pass
-against a stand-in for port/play/run.py that writes what a run writes:
-the press table with its screens and frame numbers, the screens in order,
-the stop, the summary, and the frame folder deleted; the taps appended to
-the followed copy once a stand-in game runs, and mapped back to the
-script's lines in the table; a second pad's steps (lane 12's pad word):
-read, held back while port/play's reader knows no pad word, refused
-when the tree's runtime has none, and tabled with their pad's reads; and the guard and the gate against stand-in
-games (32-bit programs built with clang): the guard stops a run when a
-campaign screen opens or a lobby's session sets its countdown flag, and
-the gate makes a long d-pad hold move the focus once where the same hold
-ungated moves it on every frame; and since round 255 what a run that keeps a
-cache hands port/play for the kept preferences file (its forget and
-freeze options, or the runner's own deletion for a harness without them),
-the order of the round's system link games (the lead handed to a guest in
-the lobby, the host's or the leader's quit, a guest with two players) and
-the squad leader list's order in the game source, and a game-start script
-refused on a runtime that counts no level between two of its looks (the
-runner's own level reading and its --level-mark option are gone); and since
-round 256 the order of that round's system link games (a leading guest
-handing the lead on from its own lobby, a leader and a host with two
-players quitting one player after the other, two games from one lobby)
-with the game source's rules they stand on; and since round 271 that a path
-is called good, and the runner ends with status 0, only when all of it went as
-its script is written, that the guard stops a run it cannot see, that no
-game is left running by an error of the runner's, and that every screen
-the source names is on some path or in the README's list of those that
-are not.
+The checks: the scripts keep the rules of README.md's "Writing a path", every row
+they name is one of its list's, and the copies of a game keep the order their
+steps need, with the game source's rules they stand on; every offset the runner
+reads is where the source puts it under the console's layout (clang, skipped
+when it is missing), and every value is read right out of a stand-in's memory;
+the runner's commands, its copies of the scripts (paces, slacks, holds) and its
+tables, from whole passes against stand-ins for port/play, port/winplay and the
+game (32-bit programs built with clang); the guard's stops and the gate; that a
+path is called good, and the runner ends with status 0, only when all of it went
+as its script is written, and that no game is left running; the measurements of
+a player's settings, the saves, the pictures and the frames of a press, each
+against made-up ones with a known answer; the whole set with a stand-in for the
+runner; and every screen the source names is on some path or in the README's
+list of those that are not.
 Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
 cleared first. Python 3, standard library only; scratch files go to a
 temporary folder under build/menus.
@@ -78,6 +50,7 @@ sys.path.append(os.path.join(ROOT, "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/menus
+import frames as counting  # noqa: E402  (port/menus/frames.py)
 import run as menus  # noqa: E402  (port/menus/run.py)
 import pictures  # noqa: E402  (port/menus/pictures.py)
 import saves as keeping  # noqa: E402  (port/menus/saves.py)
@@ -128,9 +101,8 @@ def refuse_forms(read_script, path, forms):
 
 
 class OlderReader(object):
-    """port/play/run.py's reader knowing no pad word (no port/play reader
-    knows it yet; lane 12's round 283) and, unless KNOWS_TAP, no tap (lane
-    3's round 395 taught it taps): the reader of this tree with those lines
+    """port/play/run.py's reader knowing no pad word and, unless KNOWS_TAP,
+    no tap, as a harness from another tree may: the reader of this tree with those lines
     refused; with KNOWS_TAP its tap lines read here, as the newer reader
     reads them, whatever this tree's reader knows."""
 
@@ -196,7 +168,7 @@ OLDER_READER = textwrap.dedent("""\
 
 def runtime_file(d, knows_pad):
     """A stand-in for the runtime's gamepad script source, with the pad
-    word (lane 12's round 283) or without; its path."""
+    word or without; its path."""
     path = os.path.join(d, "gamepad_script%s.c" % ("" if knows_pad else "_old"))
     with open(path, "w") as f:
         f.write("/* a stand-in */\nint pad_word(const char *w) { return %s; }\n" % (
@@ -224,7 +196,7 @@ class Skip(Exception):
 def not_built(clang, p):
     """A stand-in clang could not build (P, its run): a reason to skip only
     where it builds no 32-bit program at all; on a machine where it does, the
-    stand-in is wrong and its check fails (before round 272 it was skipped)."""
+    stand-in is wrong and its check fails."""
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "least.c")
         with open(src, "w") as f:
@@ -249,7 +221,7 @@ def presses(steps):
 
 def steps_of(path):
     """A script's steps as the runner reads them (its taps, and the rest
-    with lane 3's reader)."""
+    with port/play's reader)."""
     steps, problems = menus.read_steps(PLAY, path)
     assert not problems, "%s: %s" % (os.path.basename(path), problems)
     return steps
@@ -264,12 +236,12 @@ def scripts_read():
 
 
 @check
-def scripts_start_with_lane_3s_presses():
-    """Each script opens with the presses of one of lane 3's scripts to the
+def scripts_start_with_the_presses_to_the_main_menu():
+    """Each script opens with the presses of one of port/play's scripts to the
     main menu: campaign.txt's, or campaign-slow.txt's for a busy machine,
     the same buttons at the same times, except that the first may come
-    later: a first press before the title screen is up is lost (round 239
-    saw the title at 6 to 12 s), and it must leave a screen change's 25 s
+    later: a first press before the title screen is up is lost (it
+    comes at 6 to 12 s), and it must leave a screen change's 25 s
     before the second. A script that starts the game again on kept saves
     (--saves) has the first two only: a saved profile needs no name; one
     whose newest save is damaged (--saves-harm) only the first. One that
@@ -292,7 +264,7 @@ def scripts_start_with_lane_3s_presses():
         second = [s["time"] for s in presses(steps_of(path))][1]
         ok = any(len(own) == need and own[1:] == p[1:need] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
                  <= second - 25 for p in prefixes)
-        assert ok, "%s does not start with lane 3's presses to the main menu: %s" % (os.path.basename(path), own)
+        assert ok, "%s does not start with port/play's presses to the main menu: %s" % (os.path.basename(path), own)
 
 
 # The lists the menus' screens show, by screen: the name the game source makes
@@ -323,7 +295,7 @@ RANDOM_ROWS = (0x31, 0x32, 0xe9)
 
 @check
 def rows_named_fit_the_lists():
-    """A step's row (round 272) is one of its list's; the lists of LISTS have
+    """A step's row is one of its list's; the lists of LISTS have
     the rows the game source makes them with; and between two presses of one
     pad on one of them the row follows a tap: up or down moves it by one and
     wraps round the list's ends."""
@@ -364,7 +336,7 @@ def rows_named_fit_the_lists():
 def scripts_never_choose_the_campaign():
     """On the main menu (screen 6) the campaign is the first entry and has
     the focus when the menu opens: an A or start there before any d-pad move
-    would choose it (lane 3 owns that path)."""
+    would choose it (port/play plays that path)."""
     for path in scripts():
         moved = False
         for s in presses(steps_of(path)):
@@ -375,7 +347,7 @@ def scripts_never_choose_the_campaign():
                 moved = True
             if button in ("a-button", "start-button"):
                 assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
-    # the focus itself (round 253): the menu's five entries wrap, a choice
+    # the focus itself: the menu's five entries wrap, a choice
     # is kept (c_main_menu_list::handle_item: g_main_menu_last_item) and
     # the menu selects it when it shows again (c_main_menu_screen::v19), so
     # after B back from the settings the focus is on the settings, not on
@@ -411,17 +383,17 @@ def lobby_problems(steps, game_start=False):
     (c_session_lobby_screen::handle_lobby_choice: entry 0 starts the
     countdown, entry 1 opens the squad settings; c_class_19b8b1::v10 moves
     the focus with up and down only when the definition allows it, and
-    round 242's run on the data showed a down that did not move), so A or
+    here a down does not move), so A or
     start there comes only right after one d-pad right on the freshly
     opened lobby with no other d-pad move there, or right after a map picked
-    closed the squad settings back onto it (round 242's run: the lobby kept
-    its second entry focused and A there opened the squad settings again)
-    or a game type's variant picked closed them (round 243's run: the same),
+    closed the squad settings back onto it (the lobby keeps
+    its second entry focused and A there opens the squad settings again)
+    or a game type's variant picked closed them (the same),
     and never after B closed them (focus not read). X on the lobby is
     refused wherever its focus is: it sets the session's countdown
     (c_session_lobby_screen::v10, function_19a7e9:
     network_session_interface_start_countdown; for the host with its start
-    word false, which stops a running one, round 245), which no script
+    word false, which stops a running one), which no script
     needs. The squad settings (0x17) list a custom
     game's map, game type, game options and then the switch to a campaign
     (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
@@ -429,7 +401,7 @@ def lobby_problems(steps, game_start=False):
     options, 0xde, opened them afresh), and never after another d-pad move
     (lists may wrap round).
 
-    Another gamepad (round 247): the lobby takes the A of a controller that
+    Another gamepad: the lobby takes the A of a controller that
     is not signed in as its sign-in (c_session_lobby_screen::v10 opens its
     profile choice, function_1905bf; the lobby's list starts nothing for a
     controller not signed in, handle_lobby_choice), so a second pad's A or
@@ -442,7 +414,7 @@ def lobby_problems(steps, game_start=False):
     pad's A or start on the lobby is refused, and its d-pad move or B there
     leaves the lobby's focus not known (no run has read it after one).
 
-    GAME_START (a script whose settings give --game-start, round 251): the
+    GAME_START (a script whose settings give --game-start): the
     first pad's A on the lobby's start entry is the point of the script,
     so it is no problem; X and the other rules still hold."""
     problems = []
@@ -512,19 +484,19 @@ def lobby_problems(steps, game_start=False):
             squad_downs = 0
         elif screen == 0xce and button == "a-button" and squad_downs is not None:
             # a map picked closes the maps and the squad settings back to
-            # the lobby, whose focus stays on its second entry (round 242)
+            # the lobby, whose focus stays on its second entry
             squad_downs = None
             lobby = "second entry"
         elif screen == 0x19 and button == "a-button":
             # the squad privacy's A closes its window, the squad settings'
             # own (3.4), back onto the lobby, whose focus was not read
-            # (round 244): no A there
+            #: no A there
             squad_downs = None
             lobby = "not known"
         elif screen == 0xd0 and button == "a-button" and squad_downs is not None:
             # a lobby's game type variant picked closes the screens back to
-            # the lobby too (round 242), whose focus stays on its second
-            # entry (round 243: A there opened the squad settings again)
+            # the lobby too, whose focus stays on its second
+            # entry (A there opened the squad settings again)
             squad_downs = None
             lobby = "second entry"
     return problems
@@ -538,7 +510,7 @@ def scripts_never_start_a_lobby_game():
     picked, A on the squad settings' fourth entry, and X on the lobby
     (its focus does not matter: it sets the countdown); a second pad's A
     on the lobby while it is signed in (also once it signed in again
-    after its own B, round 249), and the first pad's A after its B signed
+    after its own B), and the first pad's A after its B signed
     the first player out with the second still in. The runner's guard
     stops a run whose start goes through all the same."""
     for path in scripts():
@@ -572,10 +544,10 @@ def scripts_never_start_a_lobby_game():
     # closes it: no lobby start
     good.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
                          "press b-button 8 # lobby [0xe]: B"])
-    # ... back on the lobby (round 244), whose focus was not read: no A
+    # ... back on the lobby, whose focus was not read: no A
     bad.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
                         "press a-button 8 # lobby [0xe]: A"])
-    # a second pad (round 247): its A on the lobby while it is signed out is
+    # a second pad: its A on the lobby while it is signed out is
     # its sign-in; once it is signed in (a press on its profile choice or
     # name keyboard) its A there is refused, until its B signs it out or its
     # A on the sign-out dialog after a move there
@@ -596,7 +568,7 @@ def scripts_never_start_a_lobby_game():
                 "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
     bad.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
     bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
-    # round 249 (the g_54eae8 fix on main): a second pad signed in from the
+    # a second pad signed in from the
     # lobby signs itself out with its B, so it signs in and out twice; once
     # signed in again its A there is refused again
     from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
@@ -622,7 +594,7 @@ def scripts_never_start_a_lobby_game():
             assert not problems and steps, problems
             found = lobby_problems(steps)
             assert bool(found) == (i >= len(good)), (i, lines, found)
-        # a game-start script (round 251) may take the start entry, but X on
+        # a game-start script may take the start entry, but X on
         # the lobby is still refused
         for i, lines in enumerate([["press a-button 8 # lobby [0xe]: A starts the game"],
                                    ["press x-button 8 # lobby [0xe]: X"]]):
@@ -639,7 +611,7 @@ def scripts_never_start_a_lobby_game():
 @check
 def scripts_tap_the_dpad():
     """Every d-pad move is a tap (down for exactly one of the game's reads,
-    so one move at any frame rate; lane 12's round 280): no script holds a
+    so one move at any frame rate): no script holds a
     d-pad button (press or down), a tap's time is seconds after the
     script's start (the runner appends it once the game runs), and the
     next press comes 4 s at least after a tap (a tap waits for the read
@@ -653,7 +625,7 @@ def scripts_tap_the_dpad():
             if s["action"] in ("press", "down") and s["words"][0].startswith("dpad-"):
                 raise AssertionError("%s line %d holds the d-pad" % (os.path.basename(path), s["line"]))
         # a game-start script's steps in the game count from the level's
-        # start (round 251): their seconds after it stand in for the time
+        # start: their seconds after it stand in for the time
         offsets, _ = menus.level_offsets(path)
         ps = [dict(s, time=offsets[s["line"]] + 1e6) if s["time"] is None and s["line"] in offsets else s
               for s in presses(steps)]
@@ -738,8 +710,8 @@ def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback
     address, with a port base of its own: through port/play's
     --online-loopback (which puts the game on 127.0.0.1 and refuses a base
-    whose ports another process holds), on a base that none of lane 3's
-    files uses (round 391's two-copy runs take 47300 to 47600), and never
+    whose ports another process holds), on a base that none of port/play's
+    files uses (its two-copy runs take 47300 to 47600), and never
     the raw --online-native link option."""
     with open(os.path.join(ROOT, "port", "play", "README.md")) as f:
         lane3 = f.read()
@@ -756,7 +728,7 @@ def native_network_stays_on_loopback():
         if "--online-loopback" in own:
             native += 1
             bases = PLAY.online_loopback(own["--online-loopback"][-1])
-            assert bases[0] not in taken, "%s: base %d is lane 3's" % (os.path.basename(path), bases[0])
+            assert bases[0] not in taken, "%s: base %d is port/play's" % (os.path.basename(path), bases[0])
             assert own.get("--tag", [""])[-1] != menus.DEFAULTS["tag"], "a native build needs a tag of its own"
             # scripts on two tags may run at once: one base per tag
             tag = own["--tag"][-1]
@@ -774,7 +746,7 @@ def native_network_stays_on_loopback():
 
 @check
 def lead_and_two_player_games_keep_their_order():
-    """Round 255's system link games, each copy's steps counted from its
+    """The system link games with the lead handed on, each copy's steps counted from its
     own level start. The lead handed to a guest in the lobby
     (game-link-lead-host, -guest, -third: the host then quits;
     game-link-leader-quits-host, -guest, -third: the leader then quits):
@@ -962,7 +934,7 @@ def quit_dialogs(path, pad=1):
 
 @check
 def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
-    """Round 256's system link games, each copy's steps counted from its
+    """The system link games with the lead handed on twice and two players who quit, each copy's steps counted from its
     own level start (the copies' levels begin within a few seconds of each
     other), and three rules of the game source they stand on.
     The lead handed on by a guest (game-link-lead-on-host, -guest, -third):
@@ -1166,7 +1138,7 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
 
 @check
 def second_games_from_one_lobby():
-    """Round 256's two games from one lobby, every step counted from the
+    """Two games from one lobby, every step counted from the
     first game's level start. Split screen (game-split-screen-again): one A
     on the lobby's start entry before the level mark and one after it, 30 s
     after the B on the first game's post-game statistics at least (the
@@ -1260,7 +1232,7 @@ def loopback_group(paths, names):
 
 @check
 def a_new_hosts_second_game_keeps_its_order():
-    """Round 257's second game hosted by a copy that took the session over
+    """A second game hosted by a copy that took the session over
     (game-link-rehost-host, -guest, -third), and the first host back in it
     as a guest. In the lobby the third copy joins before the second, whose
     second pad signed in before that join (the copy with fewer players
@@ -1323,7 +1295,7 @@ def a_new_hosts_second_game_keeps_its_order():
 
 @check
 def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
-    """Round 257's other second games. A guest that joins a lobby its host
+    """The other second games. A guest that joins a lobby its host
     has come back to (game-link-back-host, game-link-back-guest): the host
     starts alone, ends the game and goes back; its second A on the start
     entry comes late enough after its first level's start that the guest's
@@ -1440,7 +1412,7 @@ def hosts_wait_for_their_guests():
     NAME.txt", NAME a hosting script) and its host name each other's base,
     and when the host's lobby B is written for a lobby the other copy has
     left (join-host.txt, join-host-waits.txt: the host then leaves with no
-    dialog, round 247), the guest leaves at least 25 s before it (round
+    dialog), the guest leaves at least 25 s before it (round
     248's join-guest-four.txt signs three more players in first, so it
     pairs with join-host-waits.txt, whose B comes at 840 s)."""
     paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
@@ -1598,13 +1570,11 @@ def dry_run_commands():
     # whole goes as it is; and a dry run writes no copy (a run in progress
     # may be following one of that name)
     held = dict((os.path.basename(path), bool(menus.split_held(path, PLAY)[1])) for path in scripts())
-    # a game-start script goes whole too: the runtime makes its level mark
-    # (round 253; the runner's own append of rounds 251 and 252, with its
-    # --level-mark option, went in round 255), and it keeps its map copies
+    # a game-start script goes whole too: the runtime makes its level mark,
+    # and it keeps its map copies
     game = dict((os.path.basename(path), menus.level_offsets(path)[1] is not None) for path in scripts())
     # the second-player scripts at least, while port/play's reader knows no
-    # pad word (main up to round 250); none once it knows both forms (lane
-    # 3's round 397: round 250 ran these checks with both readers)
+    # pad word; none once it knows both forms
     knows_all = menus.reader_knows(PLAY, "pad") and menus.reader_knows(PLAY, "tap")
     assert any(held.values()) != knows_all, (knows_all, held)
     assert any(game.values()), game
@@ -2402,7 +2372,7 @@ GAME_C = textwrap.dedent('''\
 # the runtime does for a new profile) and deletes it at 3 s. It ends with
 # its game, and ends its game and itself when its own parent (the runner)
 # is gone or 90 s have passed, so a test that fails or is stopped leaves
-# no stand-in behind (round 242 left four asleep beside their dead games);
+# no stand-in behind;
 # it never waits on the game without a time limit
 GUARD_PLAY = textwrap.dedent('''\
     import argparse, os, shutil, signal, subprocess, sys, threading, time
@@ -2644,11 +2614,11 @@ def taps_appended_once_the_game_runs():
 
 @check
 def pad_steps_for_a_second_player():
-    """A step of another gamepad (TIME pad N ACTION, lane 12's round 283):
+    """A step of another gamepad (TIME pad N ACTION):
     while port/play's reader knows no pad word the runner holds the line
     back and reads it itself (seconds only, a pad from 1 to 4, an action
     and its words as the runtime reads them); every step gets its pad. Once
-    port/play's reader knows taps (lane 3's round 395) a tap goes to it as
+    port/play's reader knows taps a tap goes to it as
     it is and only the pad lines are held back. A script plugs each other
     pad in before its first press (the game sees an insertion at the plug),
     and the runner refuses a script with pad steps when the tree's runtime
@@ -2708,7 +2678,7 @@ def pad_steps_for_a_second_player():
                 assert mine[0]["action"] == "plug", (os.path.basename(script), mine[0])
                 first_main = next(x for x in st if x["pad"] == 1 and x["action"] in ("press", "tap"))
                 # (a pad plugged in during a game counts from the level's
-                # start, round 251: after every step before the level)
+                # start: after every step before the level)
                 assert mine[0]["time"] is None or first_main["time"] < mine[0]["time"], os.path.basename(script)
         assert used >= 2, "no script gives the second pad a step"
         # the runtime's pad word
@@ -2741,7 +2711,7 @@ def pad_steps_for_a_second_player():
              {"button": "dpad-up", "gamepad": 0, "second": 103.1}]
     got = menus.claim_reads(ps, reads)
     assert got == [reads[1], reads[0], None], got
-    # port/play's reader with the pad word (lane 3's round 397): the step's
+    # port/play's reader with the pad word: the step's
     # own 'pad' (1 to 4) and its text without the prefix give the same
     lane3 = {"summary": {"gamepad": [
         {"line": 4, "run second": 100.0, "what": "a-button down", "pad": 1},
@@ -2940,7 +2910,7 @@ LOBBY_GAME_C = textwrap.dedent('''\
 @check
 def image_symbols_come_from_one_nm():
     """The runner reads an image's symbols with one nm, whatever the number
-    of names it looks up (since round 257: eleven a run before, which on a
+    of names it looks up (eleven a run before, which on a
     busy machine put the first reading seconds late), keeps two images'
     apart (--parallel reads several), and reads an image linked again
     afresh."""
@@ -3014,7 +2984,7 @@ def session_offsets_in_the_consoles_layout():
              "typedef char s1[(offsetof(c_class_58d20, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
              "typedef char s2[(offsetof(c_class_58d20, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
              "typedef char s3[(offsetof(c_class_58d20, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
-             # the player slots (round 247)
+             # the player slots
              '#include "player_slots.h"',
              "typedef char p0[(sizeof(s_player_slot_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE,
              "typedef char p1[(offsetof(s_player_slot_view, flags) == 0x%x) ? 1 : -1];" % menus.SLOT_FLAGS,
@@ -3047,7 +3017,7 @@ def session_offsets_in_the_consoles_layout():
 
 @check
 def team_offsets_in_the_consoles_layout():
-    """The offsets of round 252's readings (read_facts, read_builtins,
+    """The offsets of the readings of teams and variants (read_facts, read_builtins,
     read_option_rows) under the console's layout (clang): the session's
     variant, the variant's engine and flags, the slots' team and handicap,
     the finish countdown, the saved game cache's built-in files."""
@@ -3132,7 +3102,7 @@ def team_bits_from_the_source():
 
 @check
 def session_player_records_in_the_consoles_layout():
-    """Round 253's reading of the session's player records
+    """The reading of the session's player records
     (read_session_players) under the console's layout (clang): the mask and
     the records in the session, a record's member, slot and two property
     blocks, the team and the handicap in a block, this copy's member and
@@ -3180,7 +3150,7 @@ def session_player_records_in_the_consoles_layout():
         assert p.returncode == 0, p.stderr[-2000:]
     with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
         session = f.read()
-    # the leader (round 254): the pause list's end game asks whether this
+    # the leader: the pause list's end game asks whether this
     # copy's member is the leader's, and removing the leader's member makes
     # member 0 the leader
     with open(os.path.join(ROOT, "src", "unknown_059670.cpp")) as f:
@@ -3196,7 +3166,7 @@ def session_player_records_in_the_consoles_layout():
     assert "memcpy(session->players[player_index].propertiesa8, properties" in set_ and \
         "properties18" not in set_, set_
     # this copy's member and the host's (the field names read the other way
-    # round: round 253's first reading marked a guest's records wrongly): a
+    # round): a
     # copy adds its own players on current_member, sends its leave to
     # member_index, and a copy that takes the session over keeps
     # member_index as the previous host and sets it to its own member
@@ -3383,7 +3353,7 @@ def facts_from_a_stand_in_memory():
         if setting is not None:
             mem.put(0x80000 + (index & 0xffff) * menus.TAG_SIZE + menus.TAG_DATA, 0x90000 + i * 0x100)
             mem.put(0x90000 + i * 0x100, setting)
-    # the session's player records (round 253): records 0 and 2 in use, the
+    # the session's player records: records 0 and 2 in use, the
     # first this copy's and the host's (team 1 asked and set, handicap 3),
     # the other on member 1 (no team asked, team 0 set by the host)
     mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
@@ -3404,7 +3374,7 @@ def facts_from_a_stand_in_memory():
                      "edited variant": None}, facts
     assert menus.session_players_words(session_players) == "0 0.0 1/3 *hl | 2 1.0 none>0/2", \
         menus.session_players_words(session_players)
-    # a reading kept before round 254 has no leader: no 'l'
+    # a reading without a leader: no 'l'
     old_reading = dict(session_players)
     del old_reading["leader"]
     assert menus.session_players_words(old_reading) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
@@ -3415,7 +3385,7 @@ def facts_from_a_stand_in_memory():
     guest = menus.read_facts(mem, addrs)["session players"]
     assert (guest["own"], guest["host"], guest["leader"]) == (1, 0, 0), guest
     assert menus.session_players_words(guest) == "0 0.0 1/3 hl | 2 1.0 none>0/2 *", menus.session_players_words(guest)
-    # round 254's take-over with two guests: the guest that took the session
+    # a take-over with two guests: the guest that took the session
     # over (member 0 after the old host's leave) kept the lead and handed the
     # host's part to the other guest (member 1), on whose copy this is read
     mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 1)
@@ -3438,7 +3408,7 @@ def facts_from_a_stand_in_memory():
     mem.put(0x20000 + menus.SESSION_STATE, 9)
     assert menus.read_facts(mem, addrs)["variant"] is None
     assert menus.read_facts(mem, addrs)["session players"] is None
-    # the variant the settings edit (round 253): read from the window
+    # the variant the settings edit: read from the window
     # manager while an editing screen is on top of a window and no session
     # is live (the stand-in's options screen is a lobby's, 0xde: not one)
     mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_ENGINE, 1)
@@ -3490,7 +3460,7 @@ def kept_cache_preferences_reset():
     """Before a run that keeps a cache (port/play's --cache), the runner
     deletes the kept z: drive's preferences file alone (the game keeps the
     last game variant's name there, so a kept one opens the next run's
-    lobby on the last game's type: round 252), keeps every other file, and
+    lobby on the last game's type), keeps every other file, and
     touches nothing while another live process holds the cache's lock."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         folder = os.path.join(d, "cache", "test-game")
@@ -3522,7 +3492,7 @@ def kept_cache_preferences_reset():
 
 @check
 def kept_cache_preferences_through_port_play():
-    """Round 255 (lane 3's round 401): what a run that keeps a cache does
+    """What a run that keeps a cache does
     with the kept preferences file is the runner's --preferences, or the
     script's own on its settings line. 'reset' (the default) hands
     port/play its --forget-preferences when the harness called is the file
@@ -3534,7 +3504,7 @@ def kept_cache_preferences_through_port_play():
     play_path = menus.PLAY_RUN
     forget, freeze = menus.PLAY_FORGET[0], menus.PLAY_FREEZE[0]
     assert (forget, freeze) == ("--forget-preferences", "--freeze-preferences")
-    # the tree's harness has both (lane 3's round 401 is on main)
+    # the tree's harness has both
     assert menus.play_has(PLAY, play_path, menus.PLAY_FORGET[1]), "port/play/run.py has no forget_preferences"
     assert menus.play_has(PLAY, play_path, menus.PLAY_FREEZE[1]), "port/play/run.py has no freeze_preferences"
     with open(play_path) as f:
@@ -3568,7 +3538,7 @@ def kept_cache_preferences_through_port_play():
             assert any("--cache" in line for line in lines), lines
             for path in scripts():
                 line = next(l for l in lines if " %s " % path in l)
-                # a path's own word, two of them have one since round 277, wins
+                # a path's own word, two of them have one, wins
                 own = menus.script_settings(path)[0].get("--preferences")
                 asked = {"reset": forget, "frozen": freeze, "kept": None}[own[-1]] if own else want
                 for option in (forget, freeze):
@@ -3652,7 +3622,7 @@ def guard_stops_a_lobby_start():
         with open(os.path.join(mout, "lobby.txt")) as f:
             text = f.read()
         assert "session manager (second: manager state / session state / countdown flag" in text, text
-        # the player slots (round 247): the first pad alone, then the second
+        # the player slots: the first pad alone, then the second
         # with the same profile handle
         first = [0x1ec00000, 0, 0]
         assert [row[1:] for row in data["slots"]][-2:] == [[first, None, None, None],
@@ -3661,7 +3631,7 @@ def guard_stops_a_lobby_start():
         assert "0x1ec00000 (controller 0, session user 0) - - -" in text, text
         assert ("0x1ec00000 (controller 0, session user 0) 0x1ec00000 (controller 1, session user -1) - - "
                 "(pads 1 and 2 hold one handle)") in text, text
-        # a table from before round 247's owner reading kept the handle alone
+        # a table that kept the handle alone
         assert menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None]) == \
             "2.0: 0x1ec00000 - 0x1ec00100 -", menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None])
         with open(os.path.join(mout, "summary.txt")) as f:
@@ -3680,12 +3650,12 @@ def guard_stops_a_lobby_start():
 
 @check
 def level_mark_by_the_runtime():
-    """Round 253: a game-start script's level mark is the runtime's own:
+    """A game-start script's level mark is the runtime's own:
     the script goes to port/play whole, and the table gives the runtime's
     level lines and its making of the mark from port/play's report. Round
     255: the runner's own level reading and append (--level-mark runner)
     are gone, and a run on a runtime that counts no level whose start came
-    between two looks (lane 12's round 292: its source has the log line's
+    between two looks (its source has the log line's
     phrase) is refused before anything starts."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         old = runtime_file(d, True)
@@ -3723,7 +3693,7 @@ def level_mark_by_the_runtime():
         assert "does not count a level" in out.stdout and "start.txt" in out.stdout, out.stdout + out.stderr
         assert not os.path.exists(marker), "the harness was called for a runtime without the level count"
         assert not os.path.exists(os.path.join(d, "menus", "start.json")), os.listdir(d)
-    # the tree's own runtime has the count (lane 12's round 292 is on main)
+    # the tree's own runtime has the count 
     if os.path.exists(menus.RUNTIME_SCRIPT):
         assert menus.runtime_counts_levels() is True, "the tree's runtime does not count a level between two looks"
     # port/play's report: the runtime's level lines, its making of the mark
@@ -3749,8 +3719,6 @@ def level_mark_by_the_runtime():
     assert "the runner's own reading" not in words, words
     assert "which was not made (2 steps after it; the runtime's level starts: 2.4 s: level 1)" in \
         menus.level_mark_words(levels[:1], None, 2)
-    # a table kept from rounds 251 and 252 (its settings say the runner made the mark)
-    assert menus.level_mark_words([], None, 2, "runner").startswith("appended by the runner of rounds 251 and 252")
     # the table's lines
     text = menus.table_text("start", {"level mark": "runtime"}, [], [], report,
                             {"runtime levels": levels, "mark": mark, "after mark": 2})
@@ -3784,7 +3752,7 @@ def later_lobby_press(mine):
     if found[-3:-1] == [(0xd0, "a-button"), (0xe, "dpad-left")]:
         return None
     if found[-2:-1] == [(0xce, "a-button")]:
-        return None                 # a map that was picked leaves the second entry focused too (read in round 277)
+        return None                 # a map that was picked leaves the second entry focused too
     if found[-3:-1] == [(0x7, "dpad-up"), (0x7, "a-button")] and "(not signed in)" in mine[-1]["note"]:
         return None                 # the player left the game: its A asks for a profile, whatever the lobby's focus
     return "A on a lobby whose focus no run has read"
@@ -3798,18 +3766,18 @@ def starts_here(steps, lines):
 
 @check
 def game_start_scripts():
-    """A script that starts a game (round 251) says so with --game-start
+    """A script that starts a game says so with --game-start
     on its settings line, and only such a script takes a lobby's start
     entry; it has one 'level mark' after that A, and every step after the
     mark counts from it in seconds ('+SECONDS', so the menus' pace before
     the level does not move the steps in the game); an A on a lobby after
-    the mark (round 256: a second game from the same lobby) comes only as
+    the mark (a second game from the same lobby) comes only as
     the first pad's next press after its B on the post-game statistics,
     which opens the lobby afresh; it keeps the game's map
     copies with --cache (a name of its own for each link tag), and the
     runner's guard for it is the campaign screens' only. No game-start
     script steps on the main menu's campaign entry (the general rule).
-    Since round 257 an A on a lobby after the mark may also change the game
+    An A on a lobby after the mark may also change the game
     type between two games: right after that B, one d-pad right and A open
     the squad settings, whose game types' variant (A on 0xd0) closes them
     back to the lobby with its second entry focused, and one d-pad left
@@ -3837,7 +3805,7 @@ def game_start_scripts():
         assert mark is not None and lobby_a and lobby_a[0] < mark, (name, mark, lobby_a)
         before = [line for line in lobby_a if line < mark]
         # an A on a lobby after the mark is a second game from the same lobby
-        # (round 256) or the way to its game type (round 257), and one on a
+        # or the way to its game type, and one on a
         # games list there joins another copy's game
         for line in lobby_a:
             if line >= mark:
@@ -3894,10 +3862,10 @@ def menu_seconds(path, screen, button, words=""):
 
 @check
 def link_games_keep_their_order():
-    """Round 254's system link games play their steps in the order the game
+    """The system link games play their steps in the order the game
     needs, counted on each copy from its own level start (the copies of a
     game that starts with every guest in its lobby begin their levels
-    together: within 2.3 s in round 254's runs), and each copy names the
+    together: within 2.3 s), and each copy names the
     other copies' bases. In each three-copy game the third copy joins the
     lobby before the second and the host's A on its start entry comes 60 s
     after the second join at least (both in). The team game
@@ -3906,16 +3874,14 @@ def link_games_keep_their_order():
     copy quits 60 s before the third at least (the game goes on between:
     team 1 keeps the third copy's player), the host never quits, and its B
     on the post-game statistics comes 60 s after the third copy's quit at
-    least (round 254's finish countdown took 14.2 s). The host's quit with
+    least (the finish countdown takes some 14 s). The host's quit with
     one guest (game-link-host-quits, game-link-guest-takes-over): the
     guest's B on the post-game statistics comes 60 s after the host's A on
-    its quit dialog at least (round 254: the take-over, then the finish
+    its quit dialog at least (the take-over, then the finish
     countdown, 16.2 s, then the statistics). The host's quit with two
-    guests (game-link-three-quit-host, -guest, -third; round 254's second
-    run: the third copy, the first to join, took the session over and kept
-    the lead, the host's part going on to the second copy): each guest
-    closes its first pause screen 5 s before the quit at least (round 257:
-    the take-over's joining screen takes an open one down first), and its
+    guests (game-link-three-quit-host, -guest, -third: the third copy, the first to join, takes the session over
+    and keeps the lead, the host's part may go on to the second copy): each guest
+    closes its first pause screen 5 s before the quit at least (the take-over's joining screen takes an open one down first), and its
     start after the quit comes 60 s after it at least; the second copy sets
     its handicap (end game is the leader's) 40 s before the third copy's end
     game at least; the second copy's B on the post-game statistics comes
@@ -3983,7 +3949,7 @@ def link_games_keep_their_order():
 def guard_lets_a_game_start_go_on():
     """With --game-start the guard lets the lobby's start, the session
     manager's start and in-game states and a pause screen in a second
-    player's window (channel 5, window 1, round 251) go on, and still stops
+    player's window (channel 5, window 1) go on, and still stops
     the run at a campaign screen; the table names the pause screen and the
     dialog in that window."""
     clang = shutil.which("clang")
@@ -4011,8 +3977,8 @@ def guard_lets_a_game_start_go_on():
         env = dict(os.environ, MENUS_TEST_GAME=image)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
         # the script goes to port/play whole (the runtime makes its level
-        # mark, round 253: no followed copy), and the runner reads no level
-        # start of its own (round 255)
+        # mark: no followed copy), and the runner reads no level
+        # start of its own
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
                             "--menus-out", mout, "--port-out", os.path.join(d, "port")],
                            cwd=ROOT, capture_output=True, text=True, env=env, timeout=50)
@@ -4037,7 +4003,7 @@ def guard_lets_a_game_start_go_on():
         # to make it)
         assert "steps in the game: on the runtime's own level mark, which was not made (2 steps after it" in text, text
         assert "level starts read" not in text, text
-        # round 252's readings: the built-in variants, the lobby's variant
+        # the readings of teams: the built-in variants, the lobby's variant
         # before and after the countdown, the game options' rows, the
         # handicap and the finish countdown
         assert data["builtins"] and data["builtins"][-1][1] == [[7, 1, 0x41], [1, 2, 0x40]], data["builtins"]
@@ -4089,7 +4055,7 @@ GAME_START_C = textwrap.dedent('''\
     char g_54d598[0x1268];
     unsigned char g_527330[0x40];
     unsigned char g_54e8e0[0xc70 * 4];
-    /* round 252: a lobby's game options screen (its category at +0xc9c, its
+    /* a lobby's game options screen (its category at +0xc9c, its
        option list at +0xca0), the tag table its rows' settings come from,
        the finish countdown (g_4e6948: +0x1128, +0x112c) and the saved game
        cache's built-in files (g_51ea14) */
@@ -4532,7 +4498,7 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
     menu (the last press's own result). A press that never came, a last
     press the game did not read, a run that ended by a fault, one that ended
     on another screen, one that drew nothing after a press, one that left
-    nothing and (round 272) one that had the right screen with the focus on
+    nothing and one that had the right screen with the focus on
     another row or with a row missing are each called wrong; the
     last one's table takes the place of an older good one. A report the
     runner cannot read is that path's failure alone: the good path comes
@@ -4763,7 +4729,7 @@ def ready_plays_a_path_on_a_game_that_stands_still():
             assert f.read().split("\n", 3)[3] == table.split("\n", 3)[3], "--table-only wrote another table"
 
 
-# ---------------------------------------------------------------- the Windows program (round 274)
+# ---------------------------------------------------------------- the Windows program
 
 # READY_GAME_C as the Windows program is seen from outside: it takes its script
 # from the port's setting, spelled for Wine's Z: drive, maps the image it is
@@ -4812,7 +4778,7 @@ WINE_SH = textwrap.dedent("""\
 
 @check
 def a_path_plays_on_the_windows_program():
-    """run.py --windows on lane 6's own harness, with stand-ins for Wine and
+    """run.py --windows on port/winplay's own harness, with stand-ins for Wine and
     for the program: the game is found in the run by its image, its screens
     and reads are read at the map's addresses, the steps are made as on
     Linux, the program is asked to end by an interrupt it handles, and the
@@ -4901,7 +4867,7 @@ def the_windows_commands():
         assert windows.stop_text(stop) == words, windows.stop_text(stop)
 
 
-# ---------------------------------------------------------------- the pictures (round 274)
+# ---------------------------------------------------------------- the pictures
 
 def draw_picture(path, lines, shift=0, width=160, height=120):
     """A 32-bit picture as the graphics device writes one (its rows bottom
@@ -4936,12 +4902,13 @@ def two_presses_of_a_button_close_together_keep_their_own_reads():
 
 
 @check
-def a_press_on_the_windows_program_has_the_runtimes_own_time():
-    """Lane 6's harness notes a press a tenth to four tenths of a second
-    late. A tap the runner's poll did not see counted (known by the runtime's
-    release alone) is held to the row from before it all the same, since the
-    other presses' reads say how the runtime's seconds and the runner's go
-    together; with fewer than three of them the times stay as they are."""
+def a_press_has_the_runtimes_own_time():
+    """A harness notes a press a tenth to four tenths of a second late. A tap
+    the runner's poll did not see counted (known by the runtime's release
+    alone) is held to the row from before it all the same, since the steps the
+    runner made itself say how the runtime's seconds and its own go together;
+    with fewer than three of them the times stay as they are. The game's reads,
+    all of them late on a slow machine, do not move a press."""
     def report():
         pad = []
         for line, at, late, what in ((1, 10.0, 0.1, "dpad-down"), (2, 12.0, 0.3, "dpad-down"),
@@ -4957,11 +4924,17 @@ def a_press_on_the_windows_program_has_the_runtimes_own_time():
              for b, at in (("dpad-down", 10.03), ("dpad-down", 12.04), ("dpad-up", 14.02))]
     focus = [[5.0, "5.4", 6, 1, 5], [10.05, "5.4", 6, 2, 5], [12.06, "5.4", 6, 3, 5], [14.04, "5.4", 6, 2, 5],
              [16.08, "5.4", 6, 3, 5]]
+    # (the runtime's seconds are 0.2 behind the runner's here, and it has a step up to 0.05 after it is made)
+    made = {1: 10.17, 2: 12.15, 3: 14.2, 4: 16.18}
+    for r in reads:
+        r["second"], r["before"], r["up"] = (r[k] + 0.6 for k in ("second", "before", "up"))
+    for f, late in zip(focus[1:], (0.6, 0.6, 0.6, 0.2)):     # (the fourth's move comes before the harness notes its tap)
+        f[0] += late
     for seen in (3, 2):
         got = report()
         rows = menus.press_rows(got, [(0.0, {"5.4": 6}, {})], {}, steps, reads[:seen], known=True, focus=focus)
         assert rows[3]["read"]["by"] == "runtime" and rows[3]["row as expected"] == "no", rows[3]
-        assert windows.own_times(got, rows) is (seen == 3), seen
+        assert menus.own_times(got, rows, dict(list(made.items())[:seen])) is (seen == 3), seen
         rows = menus.press_rows(got, [(0.0, {"5.4": 6}, {})], {}, steps, reads[:seen], known=True, focus=focus)
         verdicts = [r["row as expected"] for r in rows]
         assert verdicts == ["yes"] * 4 if seen == 3 else verdicts[3] == "no", [(r["row"], r["run second"]) for r in rows]
@@ -5151,7 +5124,7 @@ def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
     assert made == script[:1] + ["dpad-up"] * 2 + script[1:] and rows[-1] == (7, "no"), (made, rows)
 
 
-# ---------------------------------------------------------------- the whole set (round 274)
+# ---------------------------------------------------------------- the whole set
 
 @check
 def the_set_has_every_path_with_its_partners():
@@ -5435,12 +5408,31 @@ def ends_setting():
 
 
 @check
+def every_path_is_in_the_readmes_table():
+    """The table of paths in README.md names each script once at least, and no
+    script that is not there. A name that begins with a hyphen takes the place
+    of the last word of the name before it, and the table of the games of two
+    and three copies leaves out the beginning all its names share."""
+    with open(os.path.join(HERE, "README.md")) as f:
+        text = f.read()
+    named, shared, before = set(), "", None
+    for line in text[text.index("\n## The paths\n"):text.index("\n## What the game does\n")].split("\n"):
+        m = re.match(r"\| Scripts? \(`([a-z-]+)` before each\)", line)
+        shared = m.group(1) if m else "" if line.startswith("### ") else shared
+        for name in re.findall(r"`([a-z0-9-]+)`", line.split("|")[1]) if line.startswith("| `") else ():
+            before = before.rsplit("-", 1)[0] + name if name.startswith("-") else name
+            named.add(shared + before)
+    there = set(os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(menus.SCRIPTS, "*.txt")))
+    assert named == there, (sorted(there - named), sorted(named - there))
+
+
+@check
 def every_screen_is_named_or_accounted_for():
     """Every screen the game's source names is on some script's way, or in
     the README's list of the screens no path opens."""
     with open(os.path.join(HERE, "README.md")) as f:
         text = f.read()
-    section = text[text.index("## The screens no path opens"):text.index("## Script rules")]
+    section = text[text.index("## The screens no path opens"):].split("\n## ")[0]
     listed = set(int(x, 16) for x in re.findall(r"\b0x[0-9a-f]+\b", section))
     opened = set(menus.expected_screen(s["note"]) for path in scripts() for s in steps_of(path))
     names = menus.screen_names()
@@ -5907,6 +5899,40 @@ def a_variant_is_held_to_the_one_that_was_kept():
 
 
 @check
+def a_value_no_menu_offers_is_put_into_the_variant():
+    """{variant puts SETTING-VALUE} writes that one setting of the variant
+    under edit and nothing beside it, and says what it holds then; a value
+    that did not stay is wrong. The runner's own writing goes into a running
+    program."""
+    m = measuring
+    for setting, value, stays in ((0x4b, 2, True), (0x10, 0x12345, True), (0x2c, 700, True), (0x4b, 2, False)):
+        level = PlayedLevel()
+        manager = level.names[m.MANAGER]
+        level.put(manager + m.EDITED_AT, "<%dB" % m.VARIANT_SIZE, *[3] * m.VARIANT_SIZE)
+        put = []
+
+        def write(at, data):
+            put.append((at, data))
+            if stays:
+                level.put(at, "<%dB" % len(data), *data)
+        probe = m.Probe(level.line, level.names.get, lambda mem: level.session, put=write)
+        name = m.probe_name("variant editing [0xb2 5/6]: B saves it {variant puts %x-%x}" % (setting, value))
+        for now in range(9):
+            if probe.done(name):
+                break
+            probe.look(level, None, now / 60.0)
+        size = {"byte": 1, "word": 2, "long": 4}[m.FIELDS[setting][0]]
+        assert put == [(manager + m.EDITED_AT + m.FIELDS[setting][1], value.to_bytes(size, "little"))], put
+        assert probe.results[0]["put"][:2] == [setting, value] and bool(m.wrongs(probe.results)) is not stays
+        assert "0x%x at %d, put there by the runner" % (setting, value) in "\n".join(m.lines(probe.results))
+    game = subprocess.Popen([sys.executable, "-c", "import ctypes, sys; b = ctypes.create_string_buffer(b'before'); "
+                             "print(ctypes.addressof(b), flush=True); sys.stdin.readline(); print(b.value.decode())"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    menus.write_memory(game.pid, int(game.stdout.readline()), b"after!")
+    assert game.communicate("\n", timeout=30)[0].strip() == "after!"
+
+
+@check
 def kept_saves_go_from_one_path_to_the_next():
     """--saves-new and --saves: both programs' commands put the saves' two
     drives in the named folder, each program in one of its own; a script on
@@ -5948,16 +5974,129 @@ def a_press_is_timed_to_its_first_changed_picture():
     assert menus.answer_lines([dict(r, answer=None) for r in rows]) == []
 
 
+def made_up_frames(places, frame=0.05, cpu=0.2):
+    """A Watcher's samples of a menu at a frame each FRAME seconds from second 0
+    and frame 100 on: PLACES gives for each frame (topmost screen, moves,
+    opening ms, going ms)."""
+    return [(round(i * frame, 4), 100 + i, int(1000 * i * frame), i * cpu, i * 0.01, i * 0.002, i * 4096, 0,
+             top, int(opens + goes > 0), opens, goes) for i, (top, opens, goes) in enumerate(places)]
+
+
+@check
+def the_frames_of_a_press_are_counted_to_its_finished_screen():
+    """Frames with a known answer: a screen that goes for four frames while the
+    next one opens for six, a move of the focus on a screen that stays, a
+    screen that comes and goes by itself before the one the next press finds,
+    and presses with nothing to count."""
+    still, new, between = (0x6, 0, 0), (0x13, 0, 0), (0xb6, 0, 0)
+    opening = [(0x13, 320, 250)] * 4 + [(0x13, 320, 0)] * 2
+    samples = made_up_frames([still] * 10 + opening + [new] * 10)
+    parts = dict((n, {"us": 0.05, "game": 0.004, "wait": 0.04, "vertex": 0.001, "pace": 0.005, "draws": 9.0})
+                 for n in range(101, 130))
+    # pressed in frame 107, read in frame 109, moving from 110 to 115: finished with frame 117
+    got = counting.press_frames(samples, parts, 0.36, 0.46, 0.51, 0x13, 1.2)
+    assert (got["frames"], got["to read"], got["moves"], got["opens"], got["goes"]) == (10, 2, 6, 320, 250), got
+    assert abs(got["seconds"] - 0.49) < 0.001 and abs(got["cpu"] - 2.0) < 0.001 and abs(got["run"] - 0.1) < 0.001, got
+    assert abs(got["drawing"]["wait"] - 0.4) < 0.001 and "draws" not in got["drawing"] and "us" not in got["drawing"], got
+    assert abs(got["game"] - 0.04) < 0.001 and abs(got["pace"] - 0.05) < 0.001 and got["bytes"] == 40960, got
+    # the focus moves on a screen that stays: the runner's own look says when
+    got = counting.press_frames(made_up_frames([still] * 20), {}, 0.36, 0.41, 0.41, 0x6, 0.9)
+    assert (got["frames"], got["to read"], got["moves"], got["drawing"]) == (2, 1, 0, {}), got
+    # a screen of its own in between: the one the next press finds is the finished one
+    twice = made_up_frames([still] * 5 + [(0xb6, 250, 0)] * 3 + [between] * 4 + [(0x13, 0, 250)] * 3 + [new] * 5)
+    got = counting.press_frames(twice, {}, 0.16, 0.21, 0.26, 0x13, 0.99)
+    assert (got["frames"], got["moves"], got["opens"], got["goes"]) == (13, 6, 250, 250), got
+    # never at rest before the next press; and a press from before the first sample
+    assert counting.press_frames(samples, {}, 0.36, 0.46, 0.51, 0x13, 0.7) is None
+    assert counting.press_frames(samples, {}, -1.0, 0.46, 0.51, 0x13, 1.2) is None
+    # into the rows, and in words; a press that changed nothing has none
+    rows = [{"line": 1, "note": "one", "run second": 0.36, "read": {"second": 0.46, "before": 0.45, "on": 0x6}},
+            {"line": 2, "note": "two", "run second": 1.2, "read": {"second": 1.21, "before": 1.2, "on": 0x13},
+             "top after": 0x13}, {"line": 3, "note": "three", "run second": 1.22, "read": None}]
+    counting.timed_presses(rows, [0.51], samples, parts)
+    assert rows[0]["frames"]["frames"] == 10 and rows[1]["frames"] is None and rows[2]["frames"] is None, rows
+    text = "\n".join(counting.frame_lines(rows))
+    assert "1 presses, median 10 frames" in text and "line 1, one" in text and "80%" in text, text
+    assert counting.frame_lines(rows[1:]) == []
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "x.tsv")
+        counting.write_samples(path, samples)
+        assert counting.read_samples(path) == samples
+        with open(path, "w") as f:
+            f.write("frame\tus\tgame\twait\tdraws\n1\t50000\t4000\t40000\t9\n2\t500")     # (its last row cut short)
+        assert counting.read_parts(path) == {1: {"us": 0.05, "game": 0.004, "wait": 0.04, "draws": 9 / 1e6}}
+        assert counting.read_parts(path + "-none") == {} and counting.read_samples(path + "-none") == []
+
+
+FRAMES_STAND_IN = """
+/* a program whose memory is laid out as the window manager's: a screen that
+   opens for ten frames, then stands still, one frame each 20 ms */
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+static unsigned char manager[0x700], screen[0x80], old[0x80];
+static unsigned int frames;
+static void put(unsigned char *at, unsigned int value) { memcpy(at, &value, 4); }
+int main(void)
+{
+	struct timespec frame = {0, 20000000};
+	int i;
+	put(manager + 0x40c, (unsigned int)(size_t)screen);
+	put(screen + 0x70, 0x13); put(screen + 0x34, 0); put(screen + 0x54, 320);
+	put(manager + 0x40c + 0x28, (unsigned int)(size_t)old);
+	put(old + 0x70, 0x6); put(old + 0x34, 3); put(old + 0x54, 250);
+	printf("%u %u\\n", (unsigned int)(size_t)manager, (unsigned int)(size_t)&frames);
+	fflush(stdout);
+	for (i = 0; i < 60; i++)
+	{
+		if (i == 10) { put(screen + 0x34, 4); put(manager + 0x40c + 0x28, 0); }
+		put(manager + 0x20, i * 20);
+		nanosleep(&frame, 0);
+		frames++;
+	}
+	return 0;
+}
+"""
+
+
+@check
+def the_frames_are_read_from_a_running_program():
+    """The Watcher on a small 32-bit program: a sample for each frame, the
+    opening and the going screen for as long as they move, and an end by itself
+    when the program ends. Its places in the channels are the source's (clang)."""
+    with tempfile.TemporaryDirectory() as d:
+        src, image = os.path.join(d, "frames.c"), os.path.join(d, "frames")
+        with open(src, "w") as f:
+            f.write(FRAMES_STAND_IN)
+        p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            not_built(p)
+        game = subprocess.Popen([image], stdout=subprocess.PIPE, text=True)
+        manager, frames = [int(x) for x in game.stdout.readline().split()]
+        watcher = counting.Watcher(game.pid, lambda: {"manager": manager, "frames": (frames, "<I"), "jobs": None},
+                                   menus.WINDOWS, time.time(), every=0.002)
+        watcher.start()
+        game.wait(60)
+        watcher.join(10)
+        assert not watcher.is_alive(), "the watcher outlives its program"
+        got = watcher.samples
+        assert len(set(s[1] for s in got)) >= 50 and got[-1][8] == 0x13, got[-3:]
+        moving = [s for s in got if s[9]]
+        assert moving and all(s[8:] == (0x13, 1, 320, 250) for s in moving) and moving[-1][1] in (9, 10), moving[-2:]
+        assert all(b[3] >= a[3] and b[4] >= a[4] for a, b in zip(got, got[1:])), "a processor time that goes back"
+
+
 @check
 def every_place_holds_what_its_setting_asks():
     """settings.py's look at a map's places for vehicles, on a made-up level:
     what stands at each and how long an empty one waits are as the settings
     ask, whatever they ask; one other vehicle, one that should not be there
-    and one wait of another length are each named. A place another game type
-    uses is left out."""
+    and one wait of another length are each named, and so is a thing that comes
+    before its wait is over. A place another game type uses is left out."""
     m = measuring
 
-    def level(choices, respawn=0, faults=()):
+    def level(choices, respawn=0, faults=(), comes=None):
         game = PlayedLevel()
         at = dict((name, game.room(0x4000)) for name in ("scenario", "places", "engine", "tags", "rules", "data", "list", "pool",
                                                          "headers", "things", "collection", "globals"))
@@ -6008,11 +6147,15 @@ def every_place_holds_what_its_setting_asks():
         probe.done(name)
         for now in range(4000):
             for where, wait in game.places:     # (set and counted down in the same second, and begun again at its end)
-                game.put(where, "<h", wait if wait < 0 else wait - 1 - (now // 10 + 3) % wait)
-            probe.look(game, now, now / 10.0)
+                turn = wait // 2 if "cut" in faults else wait       # (a wait that begins again before it is over)
+                game.put(where, "<h", wait if wait < 0 else wait - 1 - now // 10 % turn)
+                if comes and now >= comes * 10:             # (something stands there from this second on)
+                    game.put(where - 4, "<i", 0x30001)
+            probe.look(game, now * 3, now / 10.0)
             if probe.done(name):
                 break
         assert m.finished(probe.results[0]), probe.results
+        level.again = sorted(set(round(tick / m.TICKS) for _, tick in probe.results[0]["again"]))
         return m.wrongs(probe.results)
     for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
         for respawn in range(4):
@@ -6026,6 +6169,17 @@ def every_place_holds_what_its_setting_asks():
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
     wrong = level([7] * 2 + [4] * 3 + [6] * 2, 3, ("wait",))
     assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
+    # what comes back does so after its wait: half of the seconds (10 and 6), not all of them
+    nothing = [7] * 2 + [4] * 3 + [6] * 2
+    assert not level(nothing, 2, comes=8) and not level(nothing, 1)
+    for respawn, comes in ((2, 16), (0, 8), (1, 8)):
+        wrong = level(nothing, respawn, comes=comes)
+        assert len(wrong) == 1 and wrong[0].startswith("respawn, ") and " came, after %.1f" % comes in wrong[0], wrong
+    # and where nothing is placed, the wait begins again when it is over, and not sooner
+    for respawn, again in ((0, [12, 20]), (1, []), (2, [6, 10]), (3, [24, 40])):
+        assert not level(nothing, respawn) and level.again == again, (respawn, level.again)
+    wrong = level(nothing, 2, ("cut",))
+    assert len(wrong) == 1 and " began again, after 3.0, " in wrong[0] and " 5.0 s" in wrong[0], wrong
     # a wait too long to be seen whole: what is left of the level's first one
     for asks, seen, tick, right in ((250, 246, 160, True), (165, 158, 244, True), (100, 99, 204, True), (500, 246, 160, False),
                                     (125, 246, 160, False), (30, 1, 160, False), (-1, -1, 160, True), (-1, 120, 160, False)):

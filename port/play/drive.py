@@ -8,17 +8,21 @@
 # file changes, keeping what it knows, so a driver put right reaches a run
 # that is going. test.py walks it through a made-up world with no game.
 #
-# It knows two levels by their trigger volume counts (port/play/README.md,
-# rounds 393 to 402): the second campaign level (7 volumes), where it may
-# step into the device test's box (volume 5) in place of the kept script's
-# last legs to it and then hand the rest of the script back; and the next
-# level (more than 40 volumes), where it counts the waits script 337 makes
-# while the kept script's own steps run, then walks into the volumes it
-# waits for in turn: a straight walk at a box's middle, the ways found
-# before given as places, then a search over a grid of cells in which a
-# step that does not arrive shuts that edge. Python 3, standard library
-# only; it writes places, distances, ticks and counts to its log, nothing
-# of the game's data.
+# It knows the campaign's second to seventh levels by their counts of
+# trigger volumes. On the second (7 volumes) the kept script's
+# own steps play, and the driver may step into the device test's box
+# (volume 5) in place of their last legs to it. From the third on it walks
+# by itself, from goal to goal: a goal is a trigger volume the level's
+# scripts wait for, or a state of a script or a device, in the order the
+# level asks for them (GOALS and its like). To each it takes a known way,
+# places written down here, then a straight walk at the box's middle, then a
+# search over a grid of cells in which a step that does not arrive shuts
+# that edge. By the way it fights, goes back to cover until its shield is
+# full, takes up weapons, rides, and presses what is to be pressed; between
+# levels and at the menus it presses the buttons the screen in front asks
+# for. The rules are described in port/play/README.md, "The driver". Python
+# 3, standard library only; it writes places, distances, ticks and counts to
+# its log, nothing of the game's data.
 
 import heapq
 import importlib.util
@@ -35,12 +39,12 @@ UNIT_INDEX = "unit=g_4e8c24->0x44->0x2c"            # the first player's unit, b
 UNIT = "g_4e0300->0x44->8+[unit&0xffff]*12->"       # the first player's unit (the objects' pool)
 DEVICE = "g_4e0300->0x44->8+[d467&0xffff]*12->"    # the next level's device 467
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
-# the weapons the unit carries (round 406): the number of the one in its hand (+0x212, include/unknown_1e1f20.h),
+# the weapons the unit carries: the number of the one in its hand (+0x212, include/unknown_1e1f20.h),
 # its four weapons' handles (+0x218), and of each the rounds left and those loaded (src/weapons.cpp: the first
 # magazine at +0x224, its two counts at +6 and +8) and the share of an energy weapon's charge that is spent (+0x184,
 # which function_101db0 adds each shot's to: 0 for a weapon with a magazine, 1 for a spent one)
 HELD = UNIT + "0x212:2"
-GRENADES = UNIT + "0x23e:2"             # two counts of a byte: the grenades of each kind the unit holds (lane 6's round 346)
+GRENADES = UNIT + "0x23e:2"             # two counts of a byte: the grenades of each kind the unit holds
 
 
 def weapon_specs(i):
@@ -66,7 +70,7 @@ def rounds(reads, blade=None):
     """The rounds of the weapon in the unit's hand and the most of another it carries, as (held, other), each
     None when it is not read. An energy weapon has none: what is left of its charge counts in hundredths, by the
     game's own rule for one that can fire (function_100f00: no magazine in its definition, or rounds in the first).
-    (Until round 412 every one read 0 in a run, like a dry weapon, and one in the second place was never changed to:
+    (Read before the play has begun every one reads 0, like a dry weapon, and one in the second place was never changed to:
     link.py gives a float as its four bytes, and this took a number only.) The weapon with the handle blade counts for
     nothing: a dry one is changed for a fallen enemy's, and so is a blade."""
     held, now, other = reads.get(HELD), None, None
@@ -98,6 +102,7 @@ def weapon_held(reads):
 VOLUMES = "g_4e0350->0x108"                         # the scenario's trigger volume count
 DEVICE_VALUE = DEVICE + "0x140:float2"
 VOLUME_COUNT_WATCHED = 132     # (the third level has 52, the fourth 132)
+VOLUMES3 = 52
 BOX_FIELDS = (0xc, 0x18, 0x24, 0x30)                # forward, up, corner, extent (0x44 bytes a volume)
 # script globals (the pool's 8-byte entries from 0x20ec: 0x20ec + 8 N), by number
 GLOBALS = dict((n, 0x20ec + 8 * n) for n in (3, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29, 32, 33, 35, 36, 37, 43, 44,
@@ -109,7 +114,7 @@ SWITCH_RECORDS = 12
 
 
 # the campaign's difficulty (the game options' short at +0x132: 0 easy to 3 legendary)
-# the menus (round 412): the window manager's current screen of each window, front one first, its number (+0x70) and the widget
+# the menus: the window manager's current screen of each window, front one first, its number (+0x70) and the widget
 # that has its focus (+0x2c from the window's place; include and offsets as port/longrun/evening.py has them); whether a menu
 # (3) or the campaign (1) is on
 MENU_WINDOWS = (0x40c, 0x3d4, 0x2f4, 0x618, 0x2bc, 0x1dc, 0x450, 0x19c, 0x15c, 0x11c, 0xdc, 0x9c, 0x34)
@@ -126,7 +131,7 @@ MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a
          0x7: ("a dialog", "a-button", None), 0x8: ("a dialog", "a-button", None), 0xf0: ("a dialog", "a-button", None)}
 MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # seconds a screen is up before its press, and from a press that changed nothing to the next one; the title takes no start
-# before tick 215 (lane 8's round 351)
+# before tick 215
 MENU_SHOWN, MENU_AGAIN, MENU_TITLE = 1.5, 15.0, 215
 DIFFICULTY = "g_4e6948->0x132:2"
 # the game's tick of its last checkpoint (the saved states' record, src/unknown_123b30.cpp 0x123e20): a quit writes
@@ -134,12 +139,12 @@ DIFFICULTY = "g_4e6948->0x132:2"
 CHECKPOINT = "g_allocator_storage+0x2518"
 # devices by their object name (the scenario's names, 4-byte object handles from g_4de2d0): the ones the
 # next level's scripts power or move between volume 7 and the structure switch (script 338 powers 417 once
-# the player has been in volumes 9 and 10; round 403), with their place, position and power (the device's
+# the player has been in volumes 9 and 10), with their place, position and power (the device's
 # +0x134 and +0x140, src/devices.cpp)
-# (since round 407 the doors, the lift and the car of the structure 3 too: script 373 opens 424, script 376 shuts it
+# (the doors, the lift and the car of the structure 3 too: script 373 opens 424, script 376 shuts it
 # behind the player, opens 425 beyond, and waits for the player within 4 of 427; 410 is the lift, 413 the car)
 # (and the sixth level's: the lift down from its upper rooms, its first doors, and the two of the room below)
-DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 367, 370, 385) + tuple(range(408, 419)) + (424, 425, 427, 439, 440, 445, 446, 464, 465, 470, 471)
+DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 367, 370, 372, 385) + tuple(range(408, 419)) + (424, 425, 427, 439, 440, 445, 446, 464, 465, 470, 471)
 
 
 def device_specs(n):
@@ -149,7 +154,7 @@ def device_specs(n):
 
 # the actors (the game's pool g_4f55f0, 0x888 bytes a record, include/squads.h): for each of the first
 # ACTORS_WATCHED records its first word (nonzero while the record is in use), its unit (+0x18), its squad
-# (+0x30), and that unit's place and team (+0x138, include/slot_handler.h), and since round 406 its vitality
+# (+0x30), and that unit's place and team (+0x138, include/slot_handler.h), and its vitality
 # (the player's own four numbers: body and shield, most and now); the player's own team beside them
 ACTORS_WATCHED = 32
 TEAM = UNIT + "0x138:2"
@@ -161,7 +166,7 @@ def actor_specs(i):
             "g_4f55f0->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2", obj + "0xe4:float4"]
 
 
-# what the unit sits in (round 410): an object's parent is at its +0x14 (include/slot_handler.h), a unit's seat there at
+# what the unit sits in: an object's parent is at its +0x14 (include/slot_handler.h), a unit's seat there at
 # +0x1fc (src/units.cpp, function_c8f60), its place, forward, up and velocity from +0x64, +0x70, +0x7c and +0x88. A
 # seated unit's own place is one in its vehicle, so the vehicle's is taken. The pool of all objects (12 bytes a head:
 # salt, flags, sort, 1 for a vehicle, and the object's address at +8) and the level's vehicle types (0x28 bytes each,
@@ -172,7 +177,7 @@ RIDE, RIDE_SEAT = "ride=" + UNIT + "0x14", UNIT + "0x1fc:2"
 RIDE_READS = [RIDE, RIDE_SEAT] + ["g_4e0300->0x44->8+[ride&0xffff]*12->0x%x:float3" % o for o in (0x64, 0x70, 0x7c, 0x88)]
 
 
-# what an actor sees (round 406): its references to the objects it knows of (include/props.h: the pool g_502418,
+# what an actor sees: its references to the objects it knows of (include/props.h: the pool g_502418,
 # 0x3c bytes each, chained from the actor's +0x58 by their +0x2c): the object (+0x20) and four bytes at +0x24,
 # whose last is how well the actor sees it now (0: not at all; src/unknown_265cb0.cpp takes under 1 for not
 # visible). The first SIGHT_DEPTH of each actor's are read: the one whose object is the player's unit says
@@ -235,7 +240,7 @@ def switch_spec(i):
     return "g_4e0350->0x134->0x%x:6" % (0xe * i)
 
 
-# how the game turns the view (round 409; src/unknown_1248b0.cpp, unknown_217c40.cpp and function_185be0): each axis of
+# how the game turns the view (src/unknown_1248b0.cpp, unknown_217c40.cpp and function_185be0): each axis of
 # the look stick loses a dead zone; the two together are stretched from the stick's round to a square; what is left goes
 # through a curve (the player settings' values at +0x78, so many as +0x74 says, evenly spaced) to a share of the
 # player's look speed (degrees a second, to the side and up); and an axis held past the threshold at +0x48 speeds up
@@ -365,17 +370,17 @@ PULL, PULL_ON = 12, 5       # ticks from pull to pull of the trigger of a weapon
 DODGE = 16               # the ticks of a fight's step to the side
 SPEED = 0.066            # a free walk's distance a tick at full deflection
 WATCHED_SCRIPTS = (334, 337, 338, 341, 344, 346, 349, 366, 369, 373, 376, 387)
-# the fourth level's (round 408), its sections' own scripts, each woken by the one before (they set the globals of
+# the fourth level's, its sections' own scripts, each woken by the one before (they set the globals of
 # TOLD4), and those of its first waves
 WATCHED_SCRIPTS4 = (404, 405, 402, 399, 377, 374, 372, 362, 342, 330, 312, 297, 287, 266, 245, 230, 201, 196, 178)
 # the next level's waits, in script 337's order (after volume 8 it waits for the structure's index to equal
 # 2, which the game's players' update sets for a unit inside structure switch record 0's volume: volume 0),
 # with script 338's between: after volume 8 (or 9) it waits for volume 9, then volume 10, and only then
-# powers device 417 and waits for the structure (round 403); then after the switch (script 387 lets device
+# powers device 417 and waits for the structure; then after the switch (script 387 lets device
 # 418, a machine on the east side of volume 0's north end, work, and wakes scripts 341 and 344) script
 # 341's later wait, volume 45 east of that machine, script 344's first, volume 16, and script 387's own:
 # the structure 0 again (structure switch record 1: volume 2 in structure 2) and then structure 3 (record
-# 2: volume 4). Between those two (round 404) the scripts woken at structure 0 wait in turn: script 346
+# 2: volume 4). Between those two the scripts woken at structure 0 wait in turn: script 346
 # for volume 43 (the floor past volume 2; it then sets global 24) and volume 42 (a landing 1.0 above that
 # floor), speaks its lines and unlocks devices 445 and 446; script 349 for volume 17 (2.5 above the floor),
 # volume 41, then a squad's strength or volume 40, volume 39, a group's count or volume 18, volume 18, and
@@ -383,14 +388,14 @@ WATCHED_SCRIPTS4 = (404, 405, 402, 399, 377, 374, 372, 362, 342, 330, 312, 297, 
 # volume 20 and volume 35; script 369 for volume 32 (it then shuts device 440 behind the player and opens
 # device 439), volume 34 and a squad's strength or volume 35. By their places the way runs 18, 24, 19, 20,
 # 32, 34, 35 and then volume 4
-# In structure 3 (round 407, from the scripts' bodies): script 373 waits for volume 29, then for a group of its
+# In structure 3 (from the scripts' bodies): script 373 waits for volume 29, then for a group of its
 # squads to be down to 0.35 of its strength, and opens device 424, the door before volume 21; script 376 waits for
 # the player in volume 21, shuts that door, opens 425 on the other side with a blast, and waits for volume 31, for
 # the player within 4 of device 427, and for volume 26, a lift's floor (device 410), which then goes down; script
 # 387's last part, script 380, waits for volume 22 round the lift's lower end and places the level's last group:
 # when that is down the level is over. (Volume 48, below the way to 21, is one that kills: no goal)
-# Volume 15 (round 404) is script 341's first wait: a box inside volume 0's, 0.2 to 0.4 smaller on each
-# side. Three of round 404's runs stood in volume 0 outside it (0.2 to 0.7 south of its edge): script 341
+# Volume 15 is script 341's first wait: a box inside volume 0's, 0.2 to 0.4 smaller on each
+# side. Three of the runs stood in volume 0 outside it (0.2 to 0.7 south of its edge): script 341
 # never began its waves, and its wait for one volume read as its later wait for volume 16. So the unit now
 # walks on into volume 15 and stands there until script 341 has left that wait.
 GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39, 18, 24, 19, 20,
@@ -398,40 +403,40 @@ GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17
 DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15: 5, 45: 5, 16: 5, 46: 5, 2: 5,
          43: 5, 42: 5, 17: 5, 41: 5, 40: 5, 39: 5, 18: 5, 24: 5, 19: 5, 20: 5, 32: 5, 34: 5, 35: 5, 4: 5, 29: 5,
          21: 60, 31: 5, 26: 300, 22: 5}
-# The ways found before (round 401's runs b, d, i and j), as places of the next level's start frame (x
+# The ways found before, as places of the next level's start frame (x
 # forward, y left from the play's start) to push at in turn: a push that arrives within 0.45 takes the next,
 # three pushes in a row that move under 0.3 give the way up for the search.
 HINTS = {
     12: [(12.9, 9.0), (15.8, 9.0), (15.8, 9.85), (19.2, 9.85)],
     13: [(22.4, 4.6), (23.35, 1.5), (23.2, 0.05), (23.86, 0.15), (24.97, 2.33), (26.2, 0.7), (27.25, 0.2)],
     # (the last four places are on the stair, which climbs south along x 18.5 from the floor 4.0 below the
-    # start and turns back north to the landing 2.0 below it: their heights, since round 404, send a unit
-    # that walked them on the floor beside the stair back to the way's nearest floor place; round 404's
-    # runs c, d and e walked the whole way at the floor's height and then searched under the box. The
+    # start and turns back north to the landing 2.0 below it: their heights send a unit
+    # that walked them on the floor beside the stair back to the way's nearest floor place; runs
+    # walked the whole way at the floor's height and then searched under the box. The
     # place at (17.35, -0.82) is the west side of the stair's half-way landing: from the landing's east
     # side, 18.6 or more, a straight push at the next place went back down the first flight. The first
-    # flight's west edge is at x 18.0: with these places at x 18.3 round 405's run b came to 18.05 and
+    # flight's west edge is at x 18.0: with these places at x 18.3 a run came to 18.05 and
     # fell off it twice)
     7: [(26.9, -2.6), (24.0, -2.9), (21.5, -3.4), (19.9, -2.9), (18.4, -2.6), (18.4, 0.1), (17.3, 0.5),
         (17.3, 2.2), (18.5, 3.4), (18.5, 1.4, -3.57), (18.5, -0.85, -3.0), (17.35, -0.82, -3.0),
         (17.2, 0.9, -2.4), (17.0, 2.1, -2.0)],
-    # from volume 8 down to the low room (lane 6's round 342 way 0, which runs into volume 9's box from
+    # from volume 8 down to the low room (a way of port/winplay, which runs into volume 9's box from
     # (16.9, -4.36): a straight walk at volume 9's middle meets a wall. Its place at (14.30, -2.70) stood at
-    # a corner: runs that came to (14.33, -2.70) pushed at it for 300 to 500 ticks in rounds 403 to 405, those
+    # a corner: runs that came to (14.33, -2.70) pushed at it for 300 to 500 ticks, those
     # 0.05 to 0.2 farther south walked by; the two places since are on their line. The walk up there is 2.5
-    # below the start, the room beside it 3.8: run n fell off, so the places above it have their height)
+    # below the start, the room beside it 3.8: a run fell off, so the places above it have their height)
     9: [(9.20, 0.04), (11.62, -1.28, -2.54), (12.60, -1.85, -2.54), (13.90, -2.72, -2.54),
         (14.80, -3.20, -2.50), (16.90, -4.36), (17.40, -6.20)],
     # from the low room's north end (where a straight walk from volume 8 stops, (17.38, -6.20)) south along
-    # its floor into volume 10 (round 402's run m and lane 6's round 342 way 0). It begins at the ramp's foot
-    # since round 405: a wall at y -5.58 stops a straight walk south from there at x 16.0 to 16.8, where
-    # rounds 404's and 405's runs stood 200 to 700 ticks; the gap is at x 17.2)
+    # its floor into volume 10 (a run's, and one of port/winplay's). It begins at the ramp's foot:
+    # a wall at y -5.58 stops a straight walk south from there at x 16.0 to 16.8, where
+    # runs stood 200 to 700 ticks; the gap is at x 17.2)
     10: [(16.90, -4.36), (17.40, -6.20), (17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50),
          (16.80, -12.06), (16.40, -13.30)],
-    # from volume 10 round the south end and east into the room that holds volume 0 (round 402's run m's
-    # search), then east along its south side and north along x 25 into the box (round 403's run d, the
+    # from volume 10 round the south end and east into the room that holds volume 0 (a run's
+    # search), then east along its south side and north along x 25 into the box (a run, the
     # first in: north of (23.1, -16.2) a push moves nothing)
-    # (since round 404 it begins with the low room's own places, volume 10's way, so that a unit put back
+    # (it begins with the low room's own places, volume 10's way, so that a unit put back
     # in the room's north end by a retreat takes the way up at a place it can walk to)
     0: [(17.10, -7.90), (18.10, -9.00), (17.95, -10.15), (16.80, -10.50), (16.80, -12.06), (16.40, -13.30),
         (16.0, -14.8), (15.97, -16.11), (16.94, -16.33), (17.76, -17.21), (19.28, -17.04), (20.49, -17.40),
@@ -439,56 +444,56 @@ HINTS = {
     # from volume 0 up a ramp south along x 24 (from the floor, 4.0 below the start, to a walk 3.0 below it
     # over the floor), east, up a second ramp north along x 25.7 to a landing 2.0 below the start beside
     # device 418, the door there (it opens while the unit stands beside it, in about 30 ticks), and east
-    # through it and on east to volume 45's west end (round 403's run c, the first through; past the door
+    # through it and on east to volume 45's west end (a run, the first through; past the door
     # the floor falls to 4.2 below the start); a third number is the place's height, which the unit's must
     # be within 0.6 of (the landing and the walks are over the room's floor)
     45: [(23.83, -10.48, -4.0), (24.00, -11.28, -3.78), (24.27, -12.49, -3.16), (25.02, -12.53, -3.06),
          (25.38, -13.12, -3.0), (25.77, -11.73, -2.39), (25.58, -10.87, -2.0), (26.62, -9.96, -2.0),
          (28.35, -9.92), (30.51, -9.06), (33.01, -8.61), (34.45, -8.15), (35.70, -9.15), (37.20, -9.17)],
     # from volume 45's west end south along x 38, west through a dip in the floor, on west along y -23.6,
-    # south at x 28.5 and back east along y -28.4 into the box (the searches of round 403's runs a, b and
-    # c, which took 320 to 480 seconds each; a way since round 404)
+    # south at x 28.5 and back east along y -28.4 into the box (searches that
+    # took 320 to 480 seconds each)
     16: [(38.4, -17.0), (38.0, -20.8), (35.2, -21.1), (34.5, -22.0), (34.3, -23.4), (33.2, -23.67),
          (31.7, -24.0), (30.0, -23.6), (28.4, -23.55), (28.5, -25.4), (29.3, -25.6), (29.2, -28.4),
          (30.6, -28.3), (32.1, -28.5), (33.6, -28.5), (34.6, -28.4)],
     # from volume 16 east round a wall (a straight walk ends at (36.09, -29.41)) and south into volume 46's
-    # room, where script 344's waves come: the line four of round 404's searches found, each in 1,000 to
-    # 2,000 ticks (since round 405)
+    # room, where script 344's waves come: the line four of the searches found, each in 1,000 to
+    # 2,000 ticks
     46: [(33.6, -28.5), (34.6, -28.4), (35.45, -27.75), (37.25, -27.4), (38.1, -28.35), (38.9, -29.0),
          (39.85, -29.3), (40.3, -30.75), (40.8, -32.0), (41.15, -33.5), (41.25, -35.0), (41.65, -36.4),
          (43.0, -37.6), (43.85, -37.8), (44.15, -39.55), (44.5, -39.9), (44.8, -41.15), (45.05, -42.45)],
     # from volume 46's room west, down to a floor 6.5 below the start, through device 416, the door at
     # (32.62, -39.02) that script 344 unlocks after its last wave and spoken lines, and west along y -39 into
-    # volume 2 (round 403's run e's search, the first in: the structure's index 2 to 0). The ramp down
-    # begins at (38.52, -37.73) and is reached from the east along y -37.7 only: round 404's run f came to
-    # the sunken walk south of it, at (39.6, -41.1), and pushed at a wall there, so the way begins (since
-    # round 404) with that walk's places and the room's east side, north to y -37.7; the ramp's and the
+    # volume 2 (a run's search, the first in: the structure's index 2 to 0). The ramp down
+    # begins at (38.52, -37.73) and is reached from the east along y -37.7 only: a run came to
+    # the sunken walk south of it, at (39.6, -41.1), and pushed at a wall there, so the way begins
+    # with that walk's places and the room's east side, north to y -37.7; the ramp's and the
     # lower floor's places have their heights, for the room's floor goes on over the door (three more down the ramp
-    # since round 406, where run b walked: run f went along the ledge north of it, 0.3 to the side of a straight
+    # (where one run walked: another went along the ledge north of it, 0.3 to the side of a straight
     # push, to over the door, and round the whole room again, twice)
     2: [(36.9, -42.3), (38.75, -42.1), (41.1, -42.9), (43.4, -42.4), (44.7, -41.3), (44.5, -39.8),
         (43.9, -39.5), (43.8, -37.7), (38.52, -37.73, -4.3), (36.4, -38.0, -4.65),
         (35.2, -38.25, -5.25), (34.3, -38.5, -5.65), (33.06, -38.65, -6.3), (32.45, -38.88, -6.5),
         (30.51, -38.96, -6.5), (29.13, -39.27, -6.5), (27.81, -39.56, -6.5), (26.36, -39.88, -6.5),
         (24.97, -40.19, -6.5)],
-    # from volume 2's switch west along y -41.9, the line the first enemy placed there comes along (round
-    # 404's run f's reads of it), into volume 43's east side
+    # from volume 2's switch west along y -41.9, the line the first enemy placed there comes along (a run's
+    # reads of it), into volume 43's east side
     43: [(22.9, -41.8, -6.5), (21.3, -41.9, -6.5)],
     # on west up the landing's east edge (that enemy is placed on it, at (20.0, -41.9), 6.2 below the start,
     # and stood at 6.0 at x 19.6; the second goes up the same edge at y -47.6, to 5.5 at x 19.8)
-    # (its foot is at (20.9, -41.8): lane 6's round 346 had a unit stand at (20.6, -41.95), 0.35 beside it)
+    # (its foot is at (20.9, -41.8): a unit stood at (20.6, -41.95), 0.35 beside it)
     42: [(20.9, -41.8, -6.5), (19.6, -42.0, -6.0), (18.3, -42.6, -5.5)],
-    # along the landing's east side (a wall under volume 17's floor: round 405's run g pushed at it, at (18.45,
-    # -43.35), for 400 ticks) to its south end, round the foot of the stair there and up it to the west (run g
+    # along the landing's east side (a wall under volume 17's floor: a run pushed at it, at (18.45,
+    # -43.35), for 400 ticks) to its south end, round the foot of the stair there and up it to the west (a run
     # walked it to its top, at (15.61, -49.56), and then off the floor's edge on the straight line to the volume);
     # from there by the places the other units stood at on that floor, 4.0 below the start (round the corner of the
-    # wall at (16.5, -47.5) on its west and north sides since round 407: it held walks of lane 6's round 346)
+    # wall at (16.5, -47.5) on its west and north sides: it held walks)
     17: [(18.3, -42.6), (18.35, -43.6), (18.4, -44.6), (18.6, -45.9), (18.6, -47.3), (19.6, -48.0), (19.3, -48.8),
          (17.2, -49.3, -4.5), (15.9, -49.4, -4.0), (16.0, -47.7, -4.0), (16.7, -46.95, -4.0), (17.8, -46.6, -4.0),
          (18.9, -46.2, -4.0), (19.8, -45.3, -4.0)],
     # round the stair's foot and up it onto the same floor (its enemies push the unit off its edge), through volume 17
-    # and east out of it, south along x 23.3 and into the volume's east side, all on that floor (round 406's run b,
-    # its second time; its first went farther east, up a low step at (27.0, -46.0) that held run e for hundreds of
+    # and east out of it, south along x 23.3 and into the volume's east side, all on that floor (a run, its
+    # second time; its first went farther east, up a low step at (27.0, -46.0) that held a run for hundreds of
     # ticks; the volume's own floor, 0.7 higher, has a ledge on this side)
     41: [(18.4, -44.6, -5.4), (18.6, -45.9, -5.4), (18.6, -47.3, -5.5), (19.6, -48.0, -5.5), (19.3, -48.8, -5.5),
          (17.2, -49.3, -4.5), (15.9, -49.4, -4.0), (16.0, -47.7, -4.0), (16.7, -46.95, -4.0), (17.8, -46.6, -4.0),
@@ -496,17 +501,17 @@ HINTS = {
          (23.5, -46.7, -4.0),
          (23.25, -47.9, -4.0), (23.25, -50.0, -4.0), (23.3, -51.3, -4.0), (24.2, -52.2, -4.0), (25.7, -54.2, -4.0),
          (26.4, -55.8, -4.0)],
-    # from the volume's north side over its floor, 4.0 below the start, and east (round 406's run b, the first there)
+    # from the volume's north side over its floor, 4.0 below the start, and east (a run, the first there)
     40: [(24.2, -52.3, -4.0), (25.7, -54.2, -4.0), (27.0, -57.1, -4.0), (28.6, -57.6, -4.0), (30.0, -58.1, -4.0),
          (31.0, -58.7, -4.0)],
     # to the platform the volume is on, 1.5 over volume 40's floor: an open stair goes down from its east side, north
-    # along x 31.4, and ends at a landing 1.0 over the floor, which a jump from its north side reaches (round 406's
-    # run b, the first there: one of the units from up there had come down to that landing, and stood)
+    # along x 31.4, and ends at a landing 1.0 over the floor, which a jump from its north side reaches (a run, the
+    # first there: one of the units from up there had come down to that landing, and stood)
     # (the landing goes from x 31.0 to 32.3 and from y -59.7 south, by the level's collision mesh; the way before round
     # 407 jumped at its west corner. Of 11 tries there the four from y -58.6, 1.2 before the edge, came up once and
     # were over it twice more, cut off in the air by a fight and by the next push; the seven from farther came down
     # under it: hence this place, as far from the edge at the landing's middle, come to within 0.15)
-    # (run j of round 407 made ten tries: from x 31.73 to 31.84 two of three came up, from 31.48 to 31.70 none of seven,
+    # (a run made ten tries: from x 31.73 to 31.84 two of three came up, from 31.48 to 31.70 none of seven,
     # all of them stopped at the edge and slid along it to x 31.2: something stands on the landing's west part that the
     # mesh does not have. It held the unit at (31.8, -61.0) as well, on its way west to the stair's foot, both times it
     # was up: hence the jump at x 31.9, and north round that place)
@@ -514,7 +519,7 @@ HINTS = {
          (31.2, -60.8, -2.95), (31.2, -61.2, -2.75),
          (31.3, -61.9, -2.4), (31.4, -62.6, -2.07), (31.0, -63.5, -2.04), (29.4, -63.5, -2.04),
          (28.7, -62.8, -2.3), (28.0, -62.0, -2.5)],
-    # the ways on from there are round 406's run b's walk, the first to volume 4 (known ways since round 407):
+    # the ways on from there are a run's walk, the first to volume 4:
     # west over the platform and up again into the volume
     # (from volume 39's east end first west along y -63.5: straight at the third place a rail holds the unit at x 30.6)
     18: [(31.0, -63.5, -2.04), (29.4, -63.5, -2.04), (28.7, -62.8, -2.3), (28.0, -62.0, -2.5), (25.0, -61.9, -2.54),
@@ -531,9 +536,9 @@ HINTS = {
          (46.25, -75.6, -1.99), (47.95, -76.7, -1.99), (48.8, -78.1, -2.04)],
     # out of the lock's outer door, off the edge there and back north under the lock (not by the lock's own
     # corridor, which the box covers too: the way out is the way to volume 4)
-    # (by the door's middle since round 411: the way by its side, over (49.8, -80.5), is barred by a rail at times; the
-    # jump over that carried that round's run b 1.7 on, and the lower floor's edge is 0.5 behind that place: three falls, and
-    # round 410's run a had fallen there twice)
+    # (by the door's middle: the way by its side, over (49.8, -80.5), is barred by a rail at times; the
+    # jump over that carried a run 1.7 on, and the lower floor's edge is 0.5 behind that place: three falls, and
+    # a run had fallen there twice)
     35: [(48.8, -78.1, -2.04), (49.9, -79.0, -2.04), (50.9, -79.8, -4.04), (50.1, -79.3, -4.1), (49.2, -78.7, -4.2),
          (47.1, -76.0, -4.4), (46.6, -70.7, -4.4), (45.1, -69.5, -4.1), (42.5, -69.85, -4.04), (40.4, -69.85, -4.04)],
     4: [(49.8, -80.5, -4.04), (49.45, -79.5, -4.1), (49.2, -78.7, -4.2), (47.1, -76.0, -4.4), (46.6, -70.7, -4.4),
@@ -550,14 +555,14 @@ HINTS = {
          (-5.6, -67.6, -13.04), (-7.7, -67.1, -13.04)],
     # out of its other side (device 425) onto a floor 0.4 lower and over an arm of the big gun in the hall's middle
     # (device 412: part of its own shape, 10 wide and 24 long, from this platform up to the one round the gun; planned
-    # over the level's collision mesh with that shape added, round 407)
+    # over the level's collision mesh with that shape added)
     31: [(-7.7, -67.1, -13.04), (-8.7, -66.6, -13.04), (-9.65, -65.8, -13.04), (-10.6, -65.1, -13.4),
          (-12.7, -65.3, -13.44), (-13.8, -64.25, -13.44), (-15.5, -63.4, -13.44), (-16.7, -63.6),
          (-20.0, -61.7), (-23.5, -59.5), (-27.0, -57.5)],
     # on over the arm to that platform, down to the floor 12.0 below the start, and through the door (device 427, which
     # opens for a unit once one has been within 4 of it) onto the lift. (The arm moves: a unit at one place of it reads
-    # heights up to 4 apart, so its places have none. Under the platform's edge x -35.5 is too near its wall: round
-    # 407's run j was held there and came off south, down to a floor 20.0 below the start with no way up)
+    # heights up to 4 apart, so its places have none. Under the platform's edge x -35.5 is too near its wall: a run
+    # was held there and came off south, down to a floor 20.0 below the start with no way up)
     26: [(-16.7, -63.6), (-20.0, -61.7), (-23.5, -59.5), (-27.0, -57.5),
          (-30.8, -54.6), (-34.4, -52.05, -10.14), (-36.2, -52.25, -12.04), (-38.2, -53.0, -12.04),
          (-41.0, -53.8, -12.04), (-42.6, -56.2, -12.04)],
@@ -565,32 +570,32 @@ HINTS = {
     "last": [(-42.6, -56.2, -27.04), (-41.0, -53.8, -27.04), (-38.0, -49.1, -27.04)],
 }
 # Other ways onto a known way: for a goal, (places, the index of the known way's place they lead to). The
-# walk takes up whichever line has the place nearest the unit. Volume 2's (round 405): from the save script
-# 344 makes north of the room, where round 404's runs b and c were put back nine times: from (42.4, -28.4)
+# walk takes up whichever line has the place nearest the unit. Volume 2's: from the save script
+# 344 makes north of the room, where runs were put back nine times: from (42.4, -28.4)
 # the straight line at the way's place (43.8, -37.7) meets a wall at (41.4, -28.9), one step west passes it
-# and the room's own south end, where the last wave often ends (round 405's run a, at (42.7, -45.9)): north by
-# the line two of round 404's runs left it on
+# and the room's own south end, where the last wave often ends (a run, at (42.7, -45.9)): north by
+# the line two runs left it on
 LEADS = {2: [([(42.3, -28.5), (41.4, -28.9), (39.9, -29.3), (41.95, -32.9), (43.6, -35.8)], 7),
              ([(45.4, -47.2), (43.4, -44.7), (43.3, -42.3)], 4)],
-         # volume 41's (round 406): from the south end of volume 17's floor, a dead end 0.7 north of the volume's own
-         # edge behind a wall (runs b and e searched it for 4,000 ticks), north again to volume 17
+         # volume 41's: from the south end of volume 17's floor, a dead end 0.7 north of the volume's own
+         # edge behind a wall (two runs searched it for 4,000 ticks), north again to volume 17
          41: [([(15.9, -52.4, -4.0), (17.5, -52.7, -4.0), (19.5, -51.8, -4.0), (20.0, -50.7, -4.0),
                 (19.05, -48.85, -4.0), (18.95, -47.6, -4.0)], 10),
               ([(22.2, -46.8, -6.5), (22.9, -46.1, -6.6), (22.5, -43.5, -7.0), (21.9, -42.2, -6.5),
                 (20.9, -41.8, -6.5), (19.6, -42.0, -6.0), (18.3, -42.6, -5.5)], 0)],
-         # volume 40's: from the room before volume 41, where a unit goes back for a weapon (round 407's run j)
+         # volume 40's: from the room before volume 41, where a unit goes back for a weapon
          40: [([(23.5, -45.4, -4.0), (23.5, -46.7, -4.0), (23.25, -47.9, -4.0), (23.25, -50.0, -4.0),
                 (23.3, -51.3, -4.0)], 0)],
          # volume 17's: from the low floor east of the landing, where its enemies drive the unit, back up volume 42's
-         # slope (round 407, planned with ways.py: straight west to the stair's foot a placed thing 2.5 across stands
-         # in the way at (21.7, -47.5), and held round 407's run a and round 406's run k at (21.75, -47.05))
+         # slope (planned with ways.py: straight west to the stair's foot a placed thing 2.5 across stands
+         # in the way at (21.7, -47.5), and held two runs at (21.75, -47.05))
          17: [([(22.2, -46.8, -6.5), (22.9, -46.1, -6.6), (22.5, -43.5, -7.0), (21.9, -42.2, -6.5),
                 (20.9, -41.8, -6.5), (19.6, -42.0, -6.0), (18.3, -42.6, -5.5)], 1)],
          # off the deck of the big machine beside the ramp to volume 21, 4.01 below the start and over the ramp's lower
-         # half: fights end up there (runs k and l of round 407), and it leads back to the ramp's head as run k came
+         # half: fights end up there, and it leads back to the ramp's head as a run came
          21: [([(4.2, -73.4, -4.0), (5.8, -73.9, -4.0), (7.6, -73.9, -4.0), (9.6, -73.6, -4.0), (10.6, -76.7, -4.0),
                 (10.7, -78.7, -4.0)], 3)]}
-# (and for volume 40 from both rows of racks in volume 17's room, out by its doorway: round 410's run a had gone back
+# (and for volume 40 from both rows of racks in volume 17's room, out by its doorway: a run had gone back
 # there twice in a row, the second way back ended in the room, and it pushed at the room's wall for 8,000 ticks)
 _OUT_17 = [(19.7, -45.0, -4.0), (21.1, -44.52, -4.0), (21.9, -44.52, -4.0)] + LEADS[40][0][0]
 LEADS[40] += [([(19.6, -50.6, -4.0), (19.5, -49.65, -4.0), (19.4, -48.65, -4.0), (19.2, -48.0, -4.0), (18.7, -46.4, -4.0)] +
@@ -598,75 +603,79 @@ LEADS[40] += [([(19.6, -50.6, -4.0), (19.5, -49.65, -4.0), (19.4, -48.65, -4.0),
               ([(18.3, -40.6, -4.0), (18.5, -41.5, -4.0), (18.58, -42.7, -4.0), (18.15, -42.85, -4.0), (18.05, -43.75, -4.0)] +
                _OUT_17, 0),
               ([(15.6, -41.15, -4.0), (16.7, -41.45, -4.0), (18.05, -43.75, -4.0)] + _OUT_17, 0)]
-# and from the floor under volume 39's platform back to the jump up to it, for the goals on it (round 408's run a fell
+# and from the floor under volume 39's platform back to the jump up to it, for the goals on it (a run fell
 # off beside volume 39 with volume 18 its goal, whose way begins up there, and searched the floor below it for 8,000
 # ticks)
 UP_39 = HINTS[39][:8]
 for _goal, _way in ((18, []), (24, HINTS[18]), (19, HINTS[18] + HINTS[24]), (20, HINTS[18] + HINTS[24] + HINTS[19])):
     LEADS[_goal] = [(UP_39 + _way, 0)]
-# ways to places out of the enemies' sight on a floor where the trail has none (round 407), each with the box
+# ways to places out of the enemies' sight on a floor where the trail has none, each with the box
 # (x0, x1, y0, y1) from which the walk to its first place is straight: volume 17's floor, where a checkpoint is written
 # in a doorway open to its room, so a run set back there has no trail behind it. By the level's collision mesh, 0.45
 # over the floor at both ends, the places that floor's enemies stood at in the first 1,000 ticks after a set back
 # (2,916 readings of four runs) see 22 in a hundred of the doorway, 3 or fewer of the corner behind it and of the one
 # beside volume 17's south wall. (A place's own surroundings have to be free: one inside a pillar is seen from nowhere)
 # From the room's near half too it is back out to the corner behind the doorway, by (22.0, -44.7): a loose thing 1.5
-# across lies before the doorway at (21.0, -45.4), not in the mesh, and held run j when it came from y -46.7. Of its
+# across lies before the doorway at (21.0, -45.4), not in the mesh, and held a run when it came from y -46.7. Of its
 # retreats to that corner from the room the two that came round the thing were there in 200 ticks and had a full shield
 # 60 later; of seven to the corner in the room, with the enemies coming after it, five were its end
-# (the way in by the doorway, past the thing on its north side, where run j's walks through it went)
+# (the way in by the doorway, past the thing on its north side, where a run's walks through it went)
 DOOR_17 = ((21.9, -44.52, -4.0), (21.1, -44.52, -4.0), (19.7, -45.0, -4.0))
 COVER_17 = ((((19.7, -45.2, -4.0), (17.75, -43.2, -4.0)), (17.0, 21.2, -47.2, -44.3)),
             (DOOR_17 + ((17.75, -43.2, -4.0),), (21.2, 25.0, -47.4, -43.9)),
             (((22.3, -47.9, -4.0), (21.75, -48.7, -4.0)), (21.2, 25.0, -48.9, -47.4)),
             (((21.75, -48.7, -4.0),), (21.3, 24.5, -50.6, -48.9)),
             (((22.3, -50.7, -4.0), (21.75, -48.7, -4.0)), (20.0, 24.5, -53.0, -50.6)),
-            # (from before the doorway back down the stair to the landing under that floor, round 409: script 346's two hold
-            # the doorway, and run a stood there with no shield for 250 ticks)
+            # (from before the doorway back down the stair to the landing under that floor: script 346's two hold
+            # the doorway, and a run stood there with no shield for 250 ticks)
             (((15.9, -49.35, -4.0), (17.2, -49.3, -4.5), (19.3, -48.8, -5.5), (18.7, -47.1, -5.5)),
              (15.0, 17.0, -49.7, -46.4)),
             (((17.2, -49.3, -4.5), (19.3, -48.8, -5.5), (18.7, -47.1, -5.5)), (16.6, 19.6, -50.0, -48.6, -5.4, -4.2)))
 # before volume 18, on volume 39's platform: down the stair it came up by, seen from none of the 42 places the
-# platform's enemies stood at in round 407's run j, whose shield went from 0.5 to nothing at the stair's head
+# platform's enemies stood at in a run, whose shield went from 0.5 to nothing at the stair's head
 COVER_39 = ((((31.5, -63.3, -2.0), (31.45, -62.4, -2.2), (31.4, -61.0, -2.9)), (30.2, 32.7, -64.4, -62.9)),
             (((29.5, -63.6, -2.0), (31.5, -63.3, -2.0), (31.45, -62.4, -2.2), (31.4, -61.0, -2.9)),
              (28.3, 30.2, -64.4, -62.5)))
 # before volume 21: up the ramp and round the corner at its head. Of the 139 places where the group stood that comes
 # with
-# the opened door (run k), all see the ramp's head up to x 11.5, and 4 in a hundred see the hall from x 12.5 on; run k
+# the opened door, all see the ramp's head up to x 11.5, and 4 in a hundred see the hall from x 12.5 on; a run
 # went back to (10.8, -77.2) and was shot there from 8.9 away. (With the box's own heights, for the ramp)
 COVER_21 = ((((11.1, -80.6, -4.0), (13.2, -81.9, -4.0)), (3.5, 12.6, -83.2, -70.5, -12.8, -3.4)),)
 # before volume 31: the south corner of volume 21's room, beside the door that opens with a blast. The places where the
-# hall's group stood (91, runs k and l) see 11 in a hundred of it, and 80 to 91 of the rest of the room and of the
+# hall's group stood (91) see 11 in a hundred of it, and 80 to 91 of the rest of the room and of the
 # platform before it; the game writes a checkpoint in the middle of that room, and both runs were shot there
 COVER_31 = ((((-8.0, -67.6, -13.0), (-8.3, -68.3, -13.0)), (-9.2, -6.0, -69.0, -65.6)),
             (((-9.3, -66.2, -13.0), (-8.0, -67.4, -13.0), (-8.3, -68.3, -13.0)),
              (-15.6, -9.2, -66.6, -62.6, -13.9, -12.6)))
 # against the level's last group: the pocket on the west side of the hall's near end, seen from none of the 56 places
-# where runs k and l read that group; what lies before it is seen by 50 to 75 in a hundred
+# where two runs read that group; what lies before it is seen by 50 to 75 in a hundred
 # (0.5 lower; a corner at (-40, -49.4) keeps the unit from it on the straight way from the north: its row first)
 COVER_LAST = ((((-39.4, -50.5, -27.0), (-40.4, -50.0, -27.0), (-41.7, -49.6, -27.5)), (-41.0, -34.0, -51.6, -43.0)),
               (((-41.5, -53.2, -27.0), (-43.0, -52.4, -27.5)), (-42.4, -38.4, -55.2, -51.6)))
 # before volume 43: from the floor past volume 2, and from the lower one in its middle, back east through the passage the
 # unit came by, 7 from where squad 60's two come down on it, so that they come at it one after the other from one side
-# (round 409: runs a and b lost five lives between the two)
+# (two runs lost five lives between the two)
 COVER_43 = ((((25.3, -41.2, -6.5), (31.2, -39.4, -6.5)), (21.0, 29.5, -42.5, -38.8)),
             (((25.35, -42.7, -7.0), (25.3, -41.2, -6.5), (31.2, -39.4, -6.5)), (22.0, 27.0, -47.5, -42.5, -7.4, -6.3)))
-# the seventh level's hall under the ledge: behind the wall at its north end, from its west and its east side (YARD7; run g, on its
+# the seventh level's hall under the ledge: behind the wall at its north end, from its west and its east side (YARD7; a run, on its
 # way there with 0.21 of its shield, turned back toward the ledge it had come off)
 COVER_YARD7 = tuple((tuple((side * x, y, 18.43) for x, y in way) + ((0.0, 67.0, 18.43),), (min(side * 0.6, side * 6.5), max(
     side * 0.6, side * 6.5), y0, y1)) for side in (-1, 1) for way, y0, y1 in (
         (((3.1, 61.0), (3.3, 63.7), (1.6, 66.5)), 47.0, 62.5), (((3.0, 65.0), (1.6, 66.5)), 62.5, 67.6)))
-COVER = {"yard7": COVER_YARD7, 4022: COVER_YARD7, 43: COVER_43, 17: COVER_17, 41: COVER_17, 39: COVER_39, 18: COVER_39, 21: COVER_21, 31: COVER_31, "last": COVER_LAST}
-# ways to where a level's own weapons stand (round 407), each with the box from which its first place is straight, as
+# (the room between its two south doors, beside the passage to the core: the corners on either side of the door, which none of
+# the squads placed in the passage and before the core sees; the doorway itself all of them see, and two lives went there)
+COVER_DOOR7 = ((((2.0, 38.7, 18.43),), (-0.9, 2.9, 37.3, 39.6)), (((-2.0, 38.9, 18.43),), (-2.9, -0.9, 37.3, 42.0)),
+               (((0.1, 37.0, 18.43), (0.9, 38.1, 18.43), (2.0, 38.7, 18.43)), (-2.9, 2.9, 29.0, 37.3)))
+COVER = {"yard7": COVER_YARD7, "door7": COVER_DOOR7, 4024: COVER_DOOR7, 4026: COVER_DOOR7, 4022: COVER_YARD7, 43: COVER_43, 17: COVER_17, 41: COVER_17, 39: COVER_39, 18: COVER_39, 21: COVER_21, 31: COVER_31, "last": COVER_LAST}
+# ways to where a level's own weapons stand, each with the box from which its first place is straight, as
 # COVER's: two rows of four placed racks before volume 17's floor (script objects 451 to 458), on both sides of the way
-# in. Run j, both its weapons dry, came by one with 240 rounds from the first place and later one with 220 from the
+# in. A run, both its weapons dry, came by one with 240 rounds from the first place and later one with 220 from the
 # second. Out of the room only the first is to be had (a wall is before the other)
 RACK_17 = ((18.05, -43.75, -4.0), (18.15, -42.85, -4.0), (18.58, -42.7, -4.0))
-# (round 409: all of both rows, planned with ways.py on the structure's mesh: a full rack gives up to 240 rounds and each
-# lies empty after it, and nothing else is kept between here and volume 39. Run s, the first to volume 40 with no life
+# (all of both rows, planned with ways.py on the structure's mesh: a full rack gives up to 240 rounds and each
+# lies empty after it, and nothing else is kept between here and volume 39. A run, the first to volume 40 with no life
 # lost, had come there with none: its two places had both been gone to. From volume 41's floor and 40's back to them too)
-# (round 410: and one of the level's two at the room's west end)
+# (and one of the level's two at the room's west end)
 WEST_17 = ((18.05, -43.75, -4.0), (16.7, -41.45, -4.0), (15.6, -41.15, -4.0))
 ROWS_17 = (RACK_17, RACK_17 + ((18.5, -41.5, -4.0),), RACK_17 + ((18.5, -41.5, -4.0), (18.3, -40.6, -4.0)), WEST_17)
 ROWS_17S = (((18.7, -46.4, -4.0), (19.2, -48.0, -4.0), (19.7, -48.6, -4.0)),
@@ -686,9 +695,9 @@ ARMS_17 = tuple((lead + row, box) for lead, box in (
     (((27.0, -57.1, -4.0), (25.7, -54.2, -4.0), (24.2, -52.3, -4.0), (23.3, -51.3, -4.0)) + SOUTH_41 + DOOR_17,
      (26.4, 30.4, -59.4, -54.0)),
 ) for row in ROWS_17 + ROWS_17S)
-# the level's own weapons beside the known ways (round 408, from its placements, each line planned with ways.py; of the
+# the level's own weapons beside the known ways (from its placements, each line planned with ways.py; of the
 # types runs took with 180 or 240 rounds). Two lie in volume 21's room, where the game writes the checkpoint before the
-# hall, and others beside the lift's lower end: run k of round 407 passed both with its weapons dry, and the last group
+# hall, and others beside the lift's lower end: a run passed both with its weapons dry, and the last group
 # set it back seven times
 ARMS_4 = ((((20.22, -79.03, -4.0),), (19.0, 21.6, -81.4, -78.4)), (((18.89, -81.5, -4.0),), (17.3, 20.5, -82.6, -80.6)),
           (((16.74, -84.88, -4.0),), (14.8, 19.5, -83.2, -81.4)))
@@ -702,16 +711,16 @@ ARMS_18 = ((((28.48, -62.72, -2.3),), (27.2, 30.2, -63.9, -61.4)),
            (((24.11, -65.86, -2.0),), (23.2, 26.2, -66.5, -63.2)))
 ARMS_20 = ((((26.09, -67.59, -2.0),), (25.0, 28.5, -69.4, -66.8)),)
 ARMS_32 = ((((41.56, -70.1, -2.0),), (40.2, 42.2, -71.2, -69.2)),)
-# (round 409: three on the lower floor inside volume 2's door as well, and for volume 46's waves the one beside the way
-# to 16 and the two at 16, where the game writes its checkpoint: run a went into those waves with 138 rounds, and
+# (three on the lower floor inside volume 2's door as well, and for volume 46's waves the one beside the way
+# to 16 and the two at 16, where the game writes its checkpoint: a run went into those waves with 138 rounds, and
 # through the door after them with none)
 LOW_2 = ((25.3, -41.2, -6.5), (25.7, -42.9, -7.0), (27.5, -44.5, -6.85), (27.85, -45.45, -6.5), (28.95, -45.7, -6.5))
 ARMS_2 = ((((26.47, -40.57, -6.5),), (25.0, 27.8, -41.2, -39.0)),
           (((31.46, -40.18, -6.5), (31.95, -41.91, -7.0)), (30.6, 33.0, -40.6, -38.4)),
           (((31.46, -40.18, -6.5), (32.06, -42.5, -7.0)), (30.6, 33.0, -40.6, -38.4)),
-          # (round 410: one more on that floor, in its south-east corner, that no run had gone to)
+          # (one more on that floor, in its south-east corner, that no run had gone to)
           (LOW_2, (24.4, 27.8, -43.4, -39.0)))
-# (the first of them is near where the retreats from volume 17's doorway end too: runs a and b used all they had on the
+# (the first of them is near where the retreats from volume 17's doorway end too: two runs used all they had on the
 # two that hold it)
 STAIR_43 = ((18.6, -47.3, -5.5), (18.6, -45.9, -5.5), (18.4, -44.6, -5.5), (18.3, -42.6, -5.5), (19.6, -42.0, -6.0),
             (20.9, -41.8, -6.5), (23.5, -41.3, -6.5))
@@ -721,10 +730,10 @@ ARMS = {45: ((((25.13, -11.02, -2.0),), (24.6, 26.4, -11.9, -10.0)),), 2: ARMS_2
         16: ((((36.51, -18.5, -4.0),), (36.2, 38.7, -21.2, -17.8)),), 46: ARMS_46,
         42: ARMS_43, 17: ARMS_17 + ARMS_43, 41: ARMS_17, 40: ARMS_17, 39: ARMS_18, 18: ARMS_18, 24: ARMS_18, 19: ARMS_20, 20: ARMS_20,
         32: ARMS_32, 34: ARMS_32, 4: ARMS_4, 29: ARMS_4, 21: ARMS_4, 31: ARMS_31, "last": ARMS_LAST}
-# the goals before which the unit goes there with more rounds left than arms_under: the last group took run l of round
-# 407 some 110 rounds and more, and there are none on the way between
+# the goals before which the unit goes there with more rounds left than arms_under: the last group took a run
+# some 110 rounds and more, and there are none on the way between
 ARMS_UNDER = {46: 300, 31: 250, "last": 250}
-# ---- the fourth level (round 408): 132 trigger volumes. Its goals are its volumes' numbers + FOURTH, so that no rule
+# ---- the fourth level: 132 trigger volumes. Its goals are its volumes' numbers + FOURTH, so that no rule
 # of the third level's volumes is taken for one of its own; the places are from the play's start with the world's axes
 FOURTH = 1000
 VOLUMES4 = 132
@@ -741,7 +750,7 @@ TOLD4 = {1016: 37, 1018: 36, 1023: 32, 1029: 29, 1037: 28, 1041: 24, 1050: 20, 1
 GATE4 = (21.08, 17.96, -0.79)               # cutscene flag 3, in the gate
 YARD4 = (10.45, 15.2, -1.57)                # the stand between the waves: in volumes 67 and 79, not in 11 or 68
 # planned ways to where the yard's enemies stand off, higher than the unit: the side room in the east by its ramp, from
-# the yard and from the nook under it (round 408's run c pushed 4,000 ticks at the wall between), the west walkway, and
+# the yard and from the nook under it (a run pushed 4,000 ticks at the wall between), the west walkway, and
 # the start's own floor
 _ROOM4 = [(20.45, 28.65, -1.57), (24.85, 28.65, -0.43), (25.25, 29.05, -0.43), (25.25, 30.45, -0.43)]
 _WALK4 = [(9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06), (9.25, 32.25, 0.13)]
@@ -752,12 +761,12 @@ HUNTS4 = ([(12.85, 20.65, -1.57)] + _ROOM4,
                     (10.25, 23.45, 0.13)],
           _WALK4[:3] + [(9.65, 32.45, 0.13), (10.25, 33.45, 0.13), (12.65, 33.25, 0.13), (15.65, 31.45, 0.13)],
           [(10.45, 11.45, -1.57), (10.25, 4.45, -0.36), (9.85, 4.05, -0.33), (6.65, 3.85, -0.33)],
-          # (and round the wall in the north to a group that waits behind it on the yard's own floor: run d pushed at the
-          # wall for 4,000 ticks and more; walked by round 409's run s, while run c's and g's came out by themselves)
+          # (and round the wall in the north to a group that waits behind it on the yard's own floor: a run pushed at the
+          # wall for 4,000 ticks and more; walked by a run, while others' came out by themselves)
           [(18.85, 27.05, -1.63), (19.25, 32.05, -1.63), (20.05, 37.45, -1.57), (20.65, 38.05, -1.57),
            (23.45, 37.65, -1.57), (24.45, 37.85, -1.57)],
           # (from the nook under the west walkway, shut to the east at x 12.3, out by the south and round to the same
-          # floor: round 409's run s pushed at that wall for 800 ticks)
+          # floor: a run pushed at that wall for 800 ticks)
           [(12.05, 30.05, -1.57), (10.65, 26.05, -1.57), (10.85, 24.65, -1.57), (12.25, 24.25, -1.57), (13.85, 24.65, -1.57),
            (17.25, 29.45, -1.63), (19.25, 33.85, -1.63), (20.05, 37.45, -1.57), (20.65, 38.05, -1.57), (23.45, 37.65, -1.57),
            (24.45, 37.85, -1.57)])
@@ -786,7 +795,7 @@ HINTS.update({
            (116.85, 108.65, -6.97), (111.85, 120.45, -6.6), (111.65, 127.05, -6.9), (105.65, 133.25, -6.83)],
     1048: [(105.65, 133.25, -6.83), (93.85, 145.05, -6.21), (82.05, 156.45, -5.91), (79.65, 158.45, -5.84)],
     1049: [(79.65, 158.45, -5.84), (67.85, 158.45, -4.65), (67.45, 158.45, -4.73)],
-    # (loose containers stand at x 67.2 to 71, north of y 158.8, which the level's mesh does not have: round 408's run c
+    # (loose containers stand at x 67.2 to 71, north of y 158.8, which the level's mesh does not have: a run
     # was held in their corner; so round them by the west)
     1050: [(67.45, 157.4, -4.75), (65.9, 157.3, -4.84), (62.05, 157.45, -4.93), (62.05, 165.05, -4.54),
            (64.65, 172.65, -4.87), (64.65, 175.65, -4.87)],
@@ -794,7 +803,7 @@ HINTS.update({
     1051: [(64.65, 175.65, -4.87), (72.85, 181.85, -5.61), (74.45, 184.45, -5.54), (74.45, 196.25, -6.55),
            (74.45, 208.05, -6.16), (74.45, 219.85, -7.0), (78.85, 231.65, -7.69), (83.05, 236.25, -7.78)],
     # (the short stair to 88 goes up askew, 0.6 wide, a rail on its south side and nothing on its north: so up its
-    # middle; round 408's run c slid off it and took 900 ticks to come up again)
+    # middle; a run slid off it and took 900 ticks to come up again)
     1088: [(83.05, 236.25, -7.78), (82.85, 237.05, -7.67), (75.65, 243.85, -8.11), (63.85, 243.85, -7.58),
            (60.4, 240.5, -6.62), (59.6, 240.75, -6.45), (59.05, 241.2, -5.98), (58.6, 241.6, -5.63), (58.2, 242.0, -5.27),
            (57.7, 242.25, -5.06), (57.1, 242.0, -5.02)],
@@ -820,14 +829,14 @@ HINTS.update({
            (29.65, 618.85, -9.44), (24.85, 630.65, -9.44), (19.85, 642.45, -9.44), (15.65, 654.05, -9.44),
            (14.85, 662.45, -9.44), (18.05, 666.05, -9.47)],
 })
-# (out of the nook under the west walkway, shut to the east at x 12.3, or down from that walkway and out: round 411's run
-# c, there for the yard's weapons, pushed at that wall for 1,300 ticks on its way to the gate)
+# (out of the nook under the west walkway, shut to the east at x 12.3, or down from that walkway and out: a run,
+# there for the yard's weapons, pushed at that wall for 1,300 ticks on its way to the gate)
 _NOOK4 = [(10.65, 26.05, -1.57), (10.85, 24.45, -1.57)]
 LEADS[1016] = [([(12.05, 32.05, -1.57), (12.05, 29.05, -1.57)] + _NOOK4, 0),
                ([(9.25, 32.25, 0.13), (7.65, 31.05, -0.06), (7.45, 28.45, -1.36), (9.05, 27.05, -1.57)] + _NOOK4, 0)]
 # the road from the low ground beside volume 43, where friends come with one, to the level's last volume, for a vehicle
-# (round 410): planned over the second and third structures' meshes with 1.2 to 1.6 free on both sides, round the crates
-# the level places, and since runs d, e and i drove into them round the scenery, machines and crates the meshes do not
+# planned over the second and third structures' meshes with 1.2 to 1.6 free on both sides, round the crates
+# the level places, and round the scenery, machines and crates the meshes do not
 # have: at (101.2, 138.3), (66.5, 159.7) and (64.2, 171) by volume 50, (20.7, 263.1) at 52,
 # (-26.6, 412.2), (-42.7, 463.8) at 58, (28.3, 555.7) at 98, (38, 589.7) behind it (this one planned after the last run),
 # (12.5, 720.2), (9.0, 913.9), (18.5, 923.3) and, on foot, the last tunnel's end
@@ -875,7 +884,7 @@ ROAD4 = (
 
 
 # the last tunnel's end, 80 before the last volume: a big enemy vehicle (2.35 in radius) stands at (25.6, 937.7), two crates
-# and a pillar beside it as far as (30.8, 938.3). Runs d and e were held between them, each in its own vehicle and then on foot
+# and a pillar beside it as far as (30.8, 938.3). Two runs were held between them, each in its own vehicle and then on foot
 # behind it, for 40 to 80 s. Past this y of the start's frame the unit walks, by the free lane along the other wall
 LAST_GAP = 926.0
 
@@ -895,46 +904,49 @@ road_way(1062, (-4.6, 761.7, -9.4), (-154.4, 947.7, -17.4))
 road_way(1064, (-154.4, 947.7, -17.4), (-28.8, 878.9, -17.4))
 road_way(1065, (-28.8, 878.9, -17.4), (106.0, 956.2, -9.5))
 DWELL.update(dict((g, 5) for g in GOALS4 if isinstance(g, int)))
-# what the unit may drive (round 410): the level's vehicle types by number, with how far from its middle the unit stands
+# what the unit may drive: the level's vehicle types by number, with how far from its middle the unit stands
 # to take the driver's seat: 0 has four wheels, 2 is a small one with a gun of its own. Squads 98 (two of the small ones
 # at (10.5, 273.0) and (-4.2, 304.9), once volume 51 is passed), 71 and 91 come with ones nobody sits in, and scripts
 # 265, 228 and 200 have friends bring one with wheels
-# (round 411: the game asks, by src/unit_object_type.cpp and the level's data, that the unit's middle is within 1.25 of the
+# (the game asks, by src/unit_object_type.cpp and the level's data, that the unit's middle is within 1.25 of the
 # seat's marker, that it looks at the MARKER within so many degrees, and that it stands on the side the marker points to,
 # within so many degrees. Each kind's: how far from the marker to stand, the marker's place in the vehicle's own frame,
 # the ways off from it to stand in, in degrees from the vehicle's own way (the small one's points backward, 110 to each
 # side; the four-wheeled one's to the left, 70), and how far the view may be off, 60 and 70. Until then the driver stood
-# round the middle and looked at the middle: of round 410's presses from 0.4 to 0.8 of the small one 14 of 33 took the
-# unit in, and run a of this round pressed 6 and 7 times at two of them for nothing)
+# round the middle and looked at the middle: of the presses from 0.4 to 0.8 of the small one 14 of 33 took the
+# unit in, and a run pressed 6 and 7 times at two of them for nothing)
 RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), (180, 125, -125, 95, -95, 150, -150))}
 RIDE_SIZE = {0: 1.1, 1: 5.6, 2: 0.8, 3: 2.4, 4: 5.2, 6: 4.6, 7: 0.9}  # (every kind's radius: what one in the way is passed by)
 RIDE_FROM = 1043
-# the ridden vehicle tips over (round 411, from the traces of round 410's runs d, e, h and i): its upward axis under TIP
+# the ridden vehicle tips over (from the traces of the drives): its upward axis under TIP
 # and falling. Of their 92 dips under 0.7 65 stopped at 0.4 or above, and the unit was out of its seat after one of them;
 # 27 went lower, and it was out after 12. From 0.7 to nothing takes some 10 ticks. The stick is let go meanwhile, TIP_LONG
 # ticks at most, since a slope the road goes along (at (-28, 881)) holds it at 0.45 to 0.65 for 200 ticks at full speed
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # where the road goes over a lip or an edge that threw it up at full speed, 5.1 a second: the middle of the last stretch
 # before it, how near that is, and what each did in those runs. There the stick is pushed SLOW_STICK of the way only
-SLOW4 = ((-3.5, 298.6, 4.5),            # 0.43 to 0.61 in each of the four runs
+SLOW4 = ((-3.5, 298.6, 4.5),            # 0.43 to 0.61 in each of four runs
          (-36.2, 436.5, 6.0),           # the edge at (-38, 439), 2.4 down: 0.63 to 0.66, and once on its nose and over
          (13.5, 661.5, 5.0),            # 0.59, -0.66, 0.40
          (-31.5, 799.3, 5.5),           # the lip at (-34.6, 802.4), 1.0 up and 4 down: -0.99 to 0.02 in four of five passes
          (-208.6, 886.0, 6.0))          # 0.37 to 0.41 in three
 SLOW_STICK = 0.5
 # edges of the third level with nothing under them, each a place and how far round it no fallen weapon is gone to: the lower
-# floor's before volume 35, where round 411's run b walked off for a weapon whose owner had been read in the air, falling
+# floor's before volume 35, where a run walked off for a weapon whose owner had been read in the air, falling
 NO_FLOOR = ((50.4, -82.2, 2.0),)
 # a unit shut in: so many ticks before one goal of the fourth level or the next within a square of so much, and it goes back to
 # the game's last checkpoint by the pause screen's second item, which asks nothing (src/pause_game.cpp), if that is older than
-# its time there; twice a goal. (Round 410's run i spent 9,200 ticks in a pocket behind the containers before volume 50,
+# its time there; twice a goal. (A run spent 9,200 ticks in a pocket behind the containers before volume 50,
 # open at one place only, until it was sent back so by hand.)
 PEN, PEN_TICKS = 14.0, 4500
+# (not for the seventh level's way up its core: a room 21 across, in which up to 23 come in waves; a run was sent back from there
+# with all of them beaten)
+NO_PEN = (4035,)
 BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
 RIDE_BACK = 75.0                        # how much of the road it goes back for one on foot
-# ---- the level after the fourth (round 411): 117 trigger volumes, in the fourth's own world, so START4's frame holds
+# ---- the level after the fourth: 117 trigger volumes, in the fourth's own world, so START4's frame holds
 # for it. Its goals are its volumes' numbers + FIFTH. The ways are planned with ways.py over its first two structures, and
-# where round 410's run e had walked, by its own path: from volume 65 on it had searched 19,000 ticks at two steps, the
+# where a run had walked, by its own path: from volume 65 on it had searched 19,000 ticks at two steps, the
 # first of which has a ramp on its west side and the second, 1.0 high, wants a jump at (845.4, 862.1)
 FIFTH = 2000
 VOLUMES5 = 117
@@ -944,7 +956,7 @@ GOALS5 = tuple(FIFTH + n for n in (
     "platform5", "aboard5", "end5")
 # the level begins with a big vehicle beside the unit that nobody sits in (its type 0: radius 2.2, a driver's door on either
 # side, taken from within 1.75), and its road is wide enough for it, 1.6 free on both sides, as far as the steps past volume
-# 114 (round 411: planned with round 410's road planner over the floors, clear of scenery and crates). On foot run b lost
+# 114 (planned with the road planner over the floors, clear of scenery and crates). On foot a run lost
 # its life on it before volume 9, and the game writes no checkpoint there: back to the level's first tick
 RIDES5 = {0: (1.55, (-0.03, 0.0), (90, -90, 75, -75, 105, -105))}
 RIDE_SIZE5 = {0: 2.2, 1: 1.1, 2: 5.6, 3: 0.8, 4: 1.7, 5: 1.4, 6: 5.2, 7: 0.8, 8: 0.4}
@@ -976,7 +988,7 @@ RIDE_TO5 = 806.0                            # (no vehicle is gone to past here)
 # past 66 the level waits for its big platform (script 257): it goes on along the street once the unit is in 61, waits for it
 # in 89, and stands still at last as global 18 is set. The driver stands in the passage before the bridge until then, and
 # then goes to the ledge at the bridge's far end, over that street: to its open south rim, y 637.0, where the platform's side
-# is 2.4 away and 1.4 below. (Round 411's run i jumped from y 638.95 twice: it came down to the deck's height 0.5 to 1.3
+# is 2.4 away and 1.4 below. (A run jumped from y 638.95 twice: it came down to the deck's height 0.5 to 1.3
 # short of it, and fell in the street.) A gun on a stand and three crates are along the rim; the free lane, 0.7 wide, is
 # between the last of them, to x 1076.8, and the curb at the ledge's east side
 WAIT5, LEDGE5 = (1022.9, 655.0, -7.17), (1077.3, 637.4, -7.17)
@@ -987,13 +999,13 @@ DECK5 = ((-4.6, -2.2, 3.2), (6.0, 2.2, 3.2))
 DOWN5 = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (-0.6, 0.0, 2.96), (-1.2, 0.0, 2.88), (-2.6, 0.0, 2.04), (-4.0, 0.0, 1.2)]
 # the stand at the upper floor's front, and the way there from where the unit comes down: the slope's head opens into a
 # passage 0.8 wide between two walls that runs straight to it, so that whoever comes up does so one at a time, 4 to 6 off.
-# (Run l of round 411 went down at once, among nine, and beat two before a blow took it; the time after, two of them had come
+# (A run went down at once, among nine, and beat two before a blow took it; the time after, two of them had come
 # up and stood 1.2 from where it landed. Its first time there its own shot killed it, fired at one under the floor.) So many
 # ticks without a fight, there and at the ledge's rim while somebody is on that floor, before it goes on
 FRONT5 = [(0.8, 1.6, 2.96), (3.4, 1.5, 2.96), (3.7, 0.6, 2.96), (4.0, 0.0, 2.96)]
 QUIET5 = 900
 BOX85 = ((-4.91, -1.74, 1.18), (1.98, 3.41, 1.84))
-# those on its lower floor called up (round 412). The first six stand there with their eyes elsewhere: two at the slope's foot
+# those on its lower floor called up. The first six stand there with their eyes elsewhere: two at the slope's foot
 # on either side, one behind them, two under the slope's head and one beside those, and none had seen the unit in 900 ticks.
 # So it goes to the slope's head (CALL5's end), a grenade or two down to its foot (FOOT5), a shot where it holds none, and is
 # back at the front before they come up between the walls. So many ticks quiet before each call, and so many calls that
@@ -1001,7 +1013,7 @@ BOX85 = ((-4.91, -1.74, 1.18), (1.98, 3.41, 1.84))
 CALL5 = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (0.4, 0.0, 2.96), (-0.5, 0.0, 2.96)]
 FOOT5, CALL_QUIET5, CALLS5 = (-4.3, 0.0, 1.2), 300, 3
 # the roof over the slope, where a hurt unit goes: by one of the two lanes beside it (the side with the fewer enemies: 1 or -1)
-# to its back end and up from there; and the way from it to the front, off its front edge. (Run n of round 411 came there by
+# to its back end and up from there; and the way from it to the front, off its front edge. (A run came there by
 # chance with its shield gone: few see that place, they come up one at a time, and shield and body filled up again)
 ROOF5 = [(3.4, 1.5, 2.96), (0.8, 1.6, 2.96), (-3.8, 1.4, 3.56), (-4.2, 0.6, 3.56), (-3.6, 0.0, 3.72), (-2.4, -0.1, 4.3)]
 OFF5 = [(-2.4, -0.1, 4.3), (0.2, -0.3, 4.89), (2.2, -0.3, 4.89), (3.1, 0.0, 2.96), (4.0, 0.0, 2.96)]
@@ -1015,7 +1027,7 @@ HINTS.update({
     2008: [(309.0, 949.6, 1.9), (316.0, 950.0, 2.9), (332.0, 951.0, 5.1)],
     2009: [(332.0, 951.0, 5.1), (358.0, 951.6, 8.6), (377.0, 951.0, 10.8)],
     # (at x 385 a wall stands across the road from y 944 to 949.5: by its north end. Then two crates at (394, 953.7) and
-    # (395, 952.1), and from x 404 to 408 the hole, y 946 to 950: round 410's run e fell through it three times)
+    # (395, 952.1), and from x 404 to 408 the hole, y 946 to 950: a run fell through it three times)
     2011: [(377.0, 951.0, 10.8), (383.5, 951.6, 11.4), (388.5, 951.4, 11.9), (393.0, 949.6, 12.2), (397.2, 949.6, 12.5)],
     2010: [(397.2, 949.6, 12.5), (400.0, 951.6, 12.7), (402.0, 952.5, 12.8)],
     2012: [(402.0, 952.5, 12.8), (407.5, 952.7, 13.08), (412.0, 953.0, 13.2)],
@@ -1034,7 +1046,7 @@ HINTS.update({
     2114: [(782.7, 940.8, -17.4), (790.0, 937.4, -17.4), (795.2, 934.5, -17.4), (799.6, 929.4, -17.43), (805.5, 925.6, -17.43),
            (815.5, 919.1, -17.43), (818.0, 914.0, -17.43), (820.8, 906.4, -17.43), (828.3, 902.4, -17.43)],
     2073: [(828.3, 902.4, -17.43), (832.6, 898.0, -17.4), (833.3, 895.4, -17.4)],
-    # (the ramp goes up from the west only, beside a face 0.5 high: run f pushed at that for 1,300 ticks)
+    # (the ramp goes up from the west only, beside a face 0.5 high: a run pushed at that for 1,300 ticks)
     2065: [(833.3, 895.4, -17.4), (832.0, 894.7, -17.4), (832.3, 894.0, -17.38), (833.4, 893.2, -16.95),
            (834.8, 892.2, -16.27), (836.2, 891.4, -16.23), (837.9, 890.6, -16.23)],
     2067: [(837.9, 890.6, -16.23), (838.5, 890.2, -16.23)],
@@ -1088,17 +1100,17 @@ HINTS.update({
     # (crates stand along the passage's east side, x 1024, at its west one at (1021.9, 663), along the bridge's north side as
     # far as x 1038 and along its south one from 1051 to 1069)
     2076: [(1023.1, 700.4, -7.17), (1022.9, 697.0, -7.17), (1022.9, 688.65, -7.17)],
-    # (its west wall comes 0.4 nearer from y 675 on: run g, drifted to x 1021.9 on the one long line there was here, pushed at
+    # (its west wall comes 0.4 nearer from y 675 on: a run, drifted to x 1021.9 on the one long line there was here, pushed at
     # that corner, and the step to the side from it went off the open east side at x 1024.5)
     2089: [(1022.9, 688.65, -7.17), (1022.7, 683.5, -7.17), (1023.1, 680.5, -7.17), (1023.2, 677.5, -7.17), (1023.2, 674.5, -7.17),
            (1023.2, 671.0, -7.17), (1023.0, 667.0, -7.17)],
-    # (the bridge is open on its south side, y 641.1: run i, on a line of 12 at y 641.8, went off it twice at x 1033)
+    # (the bridge is open on its south side, y 641.1: a run, on a line of 12 at y 641.8, went off it twice at x 1033)
     2066: [(1022.9, 667.0, -7.17), (1023.0, 663.0, -7.17), (1022.9, 657.0, -7.17), (1022.9, 652.5, -7.17), (1022.9, 648.5, -7.17),
            (1023.2, 644.5, -7.17), (1023.7, 642.6, -7.17), (1027.0, 642.3, -7.17), (1030.5, 642.2, -7.17), (1034.0, 642.3, -7.17),
            (1037.5, 642.3, -7.17), (1041.0, 642.4, -7.17), (1044.5, 642.5, -7.17), (1048.25, 642.6, -7.17)]})
 # the weapon it keeps beside them, type 2 here (the third level's type 0, by the definitions' own numbers)
 ARMS.update(dict.fromkeys((2022, 2023), ((((825.45, 836.05, -14.54), (820.4, 835.55, -14.5)), (818.0, 829.0, 833.0, 838.0)),)))
-# (one of type 6, under the ledge the way comes along: from there by the ledge's end. Run i went at it straight from (821, 789),
+# (one of type 6, under the ledge the way comes along: from there by the ledge's end. A run went at it straight from (821, 789),
 # and held the button 2.5 away and 1.3 over it)
 ARMS[2024] = ((((807.85, 786.25, -19.07), (811.0, 785.2, -19.9)), (804.0, 809.5, 784.0, 792.0)),
               (((811.0, 785.3, -19.9),), (808.5, 822.0, 781.0, 785.8)))
@@ -1109,7 +1121,7 @@ HINTS["aboard5"] = [WAIT5] + HINTS[2066][3:] + [(1052.0, 642.5, -7.17), (1056.0,
                                                (1067.5, 642.4, -7.17), (1071.0, 642.2, -7.17), (1073.5, 641.0, -7.17), (1076.0, 640.6, -7.17), (1077.3, 639.4, -7.17), LEDGE5]
 DWELL.update(dict((g, 5) for g in GOALS5 if isinstance(g, int)))
 GOAL5_START, SCENE5 = (167.35, 951.2), (166.1, 957.1)       # (and where the unit stands in its opening scene)
-# ---- the level after that (round 412): 123 trigger volumes, a tower that is gone down from its top floor, z 75, to z 26. Its
+# ---- the level after that: 123 trigger volumes, a tower that is gone down from its top floor, z 75, to z 26. Its
 # goals are its volumes' numbers + SIXTH, its frame the world's own, but for START4's height, which places of the levels
 # before are kept over; the ways below are written with the world's heights. Two opening scenes come first, both of which the
 # A button skips, with the unit 160 away from its start; its play begins at GOAL6_START with the ticks at 7
@@ -1124,12 +1136,12 @@ GOALS6 = (3003, "door6", 3005, "lock6", 3009, 3010, 3011, 3012, 3013, 3014, "lif
           "arena6",
           3047, 3048, 3049, 3051, 3054, 3058, 3059, 3062, 3064, 3065,
           3066, 3067, 3069, 3071, "halls6", 3074, "board6", "fly6", "siege6", 3121, "end6")
-# (in the lock well past its first door, which stays open for whoever is near it: from 1.7 off run b kept it open for 3,000
+# (in the lock well past its first door, which stays open for whoever is near it: from 1.7 off a run kept it open for 3,000
 # ticks. A block stands in the lock's middle, and the friends that come along stand on its north side)
 DOOR6, LOCK6, WAIT6, LIFT6 = (96.6, 0.1, 70.0), (102.5, -0.4, 70.0), (126.3, 0.1, 64.5), (122.95, 0.0, 64.5)
 WEST6 = (121.2, 0.0, 64.5)
 # (the lower room's later waves come only once the great machine at its east end, 242, has left its place 0: either control
-# beside it does that, 244 on the south side or 245 on the north, 0.7 east of here. Run b waited 9,000 ticks for them without)
+# beside it does that, 244 on the south side or 245 on the north, 0.7 east of here. A run waited 9,000 ticks for them without)
 PANEL6, CONTROL6 = (147.6, 6.0, 40.8), (148.3, 6.15, 41.25)
 # the last room's vehicles fly (this level's type 0: the seat is taken from behind). Its friends take the middle one, and the
 # scripts wait for the unit in one of the other two, 3.0 to either side. From there round the east side of the lake to the
@@ -1141,17 +1153,20 @@ HALL6 = (116.8, 0.0, 26.5)
 FLY6 = ((100.0, 0.0, 28.0), (80.0, 20.0, 36.0), (55.0, 60.0, 48.0), (40.0, 95.0, 58.0), (26.0, 125.0, 60.0), (20.0, 139.0, 58.0),
         (8.0, 139.5, 55.4))
 LAND6 = (6.5, 138.6, 53.9)
-HIDE6 = (13.8, 134.6, 52.1)     # (on the landing's sloped rim, out of the sight of those on it: run b's shield came back there)
+HIDE6 = (13.8, 134.6, 52.1)     # (on the landing's sloped rim, out of the sight of those on it: a run's shield came back there)
 # (eight stand on the landing and four fly round it, but the waits before global 27 have limits, 4,000 and 3,600 and 1,800 ticks,
 # whoever is left: so the unit flies into volume 80 first, back into the last room, and to the landing once 27 is set)
 PEEK6 = FLY6[:5] + FLY6[:4][::-1] + ((114.6, 0.0, 27.4),)
 # narrow floors with nothing beside them: the box they are in and how low it goes, and what of it a fight's step may end on
-# (the long ramp, 1.2 wide: run d stepped off it with half of six beaten; the lane at its foot; and beside the hole west of it)
+# (the long ramp, 1.2 wide: a run stepped off it with half of six beaten; the lane at its foot; and beside the hole west of it)
 NARROW6 = (((118.6, 137.0, 4.6, 7.6, 66.0), (118.6, 137.0, 5.6, 6.4)), ((138.9, 141.6, 2.0, 3.9, 63.5), (139.95, 140.6, 2.0, 3.9)),
            ((136.7, 139.6, -0.8, 2.6, 63.5), (136.7, 139.6, 0.85, 1.7)))
-# (the seventh level's: the bridge from its lift's foot to the west side hall, 2.0 wide, off whose south side run g's side step
-# went with its shield at 0.96; and the lift's plate)
-NARROW7 = (((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)), ((-5.0, 5.6, 77.0, 87.0, 21.0), (-5.0, 3.2, 78.4, 86.0)))
+# (the seventh level's: the bridge from its lift's foot to the west side hall, 2.0 wide, off whose south side a run's side step
+# went with its shield at 0.96; the lift's plate; and the gangway to it from the passage, 1.9 wide, its end over the shaft: two lives
+# went there, one at its end after a fight, one over its side for a fallen weapon. None is fetched there)
+GANGWAY7 = (-1.6, 1.2, 86.5, 90.8, 51.0)
+NARROW7 = (((-8.4, -5.0, 79.0, 85.0, 21.0), (-8.4, -5.0, 81.5, 82.7)), ((-5.0, 5.6, 77.0, 87.0, 21.0), (-5.0, 3.2, 78.4, 86.0)),
+           (GANGWAY7, (-0.7, 0.3, 87.9, 92.0)))
 _WAYS6 = {
     3003: [(121.9, -1.9, 75.0), (114.1, -5.9, 75.0), (116.1, -7.9, 75.0), (112.1, -8.9, 74.7), (100.3, -8.9, 70.77),
            (98.1, -8.9, 70.03), (94.1, -6.9, 70.0), (94.3, -0.3, 70.0)],
@@ -1159,17 +1174,17 @@ _WAYS6 = {
     3005: [(94.3, -0.3, 70.0), (97.1, 0.1, 70.0), (98.7, 0.1, 70.0), (100.1, 0.7, 70.0)],
     "lock6": [(98.7, 0.1, 70.0), (99.3, -0.6, 70.0), (100.0, -1.4, 70.0), (101.4, -1.5, 70.0), (102.3, -0.7, 70.0), LOCK6],
     # (the stair is 1.0 wide, y 4.1 to 5.1, with a curb on its south side: straight onto it from its foot, and from the
-    # floor beside it back round to that foot. Run d walked at its top from beside it for 4,500 ticks)
+    # floor beside it back round to that foot. A run walked at its top from beside it for 4,500 ticks)
     3009: [LOCK6, (104.5, 0.1, 70.0), (106.5, 0.1, 70.0), (107.1, 2.9, 70.0), (107.1, 4.55, 70.0), (108.5, 4.55, 70.0),
            (112.2, 4.55, 71.5)],
     3010: [(112.7, -0.6, 70.0), (110.6, 3.2, 70.0), (107.1, 3.3, 70.0), (107.1, 4.55, 70.0), (108.5, 4.55, 70.0),
            (112.2, 4.55, 71.5), (113.0, 4.7, 71.5), (114.1, 5.9, 71.4),
            (117.5, 6.1, 70.0), (118.3, 6.1, 70.0), (118.9, 6.1, 70.85, "jump"), (121.0, 6.0, 70.4), (124.0, 6.0, 69.6)],
     3011: [(124.0, 6.0, 69.6), (128.1, 6.0, 68.68), (133.0, 6.0, 67.6)],
-    # (the lane down at the ramp's foot is 1.0 wide, x 139.8 to 140.7, with nothing beside it: run d cut its corner and fell)
+    # (the lane down at the ramp's foot is 1.0 wide, x 139.8 to 140.7, with nothing beside it: a run cut its corner and fell)
     3012: [(128.1, 6.0, 68.68), (138.2, 6.2, 66.7), (138.3, 4.7, 66.0), (139.9, 4.5, 65.2), (140.3, 4.2, 65.0), (140.3, 2.9, 64.5),
            (140.2, 1.4, 64.0)],
-    # (a hole in the middle of the way back west, x 137 to 139, y under 0.6 on either side: run b fell into it once)
+    # (a hole in the middle of the way back west, x 137 to 139, y under 0.6 on either side: a run fell into it once)
     3013: [(138.3, 4.7, 66.0), (139.9, 4.5, 65.2), (140.3, 4.2, 65.0), (140.3, 2.9, 64.5), (140.2, 1.4, 64.0),
            (138.5, 1.3, 64.0), (136.3, 1.15, 64.0), (132.9, 0.5, 64.5), (132.1, 0.1, 64.5)],
     3014: [(136.3, 1.15, 64.0), (132.9, 0.5, 64.5), (132.1, 0.1, 64.5), (130.3, 1.1, 64.5), (126.3, 0.1, 64.5)],
@@ -1214,7 +1229,7 @@ _WAYS6 = {
 HINTS.update(dict((g, [(q[0], q[1], round(q[2] - START6[2], 2)) + tuple(q[3:]) for q in way]) for g, way in _WAYS6.items()))
 LEADS[3074] = [([(x, -y, z) for x, y, z in HINTS[3074][:-1]], len(HINTS[3074]) - 1)]      # (from the south door, the same turned over)
 DWELL.update(dict((g, 5) for g in GOALS6 if isinstance(g, int)))
-# ---- the level after that (round 412): 130 trigger volumes, the same tower, in the world's own frame too; it begins behind the
+# ---- the level after that: 130 trigger volumes, the same tower, in the world's own frame too; it begins behind the
 # landing's door. A corridor with two walls across it, each open at one end only (1.0 wide, the first on the east side, the
 # second on the west); a room (volume 14) whose waves come until thirty have been there, or 8,000 ticks are over, while its
 # far door (370) is held shut; a shaft with a lift (385), 11 by 9.5, which goes down by itself in steps, each of which waits
@@ -1222,13 +1237,18 @@ DWELL.update(dict((g, 5) for g in GOALS6 if isinstance(g, int)))
 SEVENTH, VOLUMES7, GOAL7_START = 4000, 130, (1.08, 136.01)
 FRIENDS7 = (3, 7)
 GOALS7 = (4013, 4014, "hall7", 4016, "mouth7", "lift7", 4018, 4019, 4020, 4021, "yard7", 4022, "door7",
-          4024, 4026, 4029, 4030, 4031, 4032, "end7")
+          4024, 4026, 4029, 4030, 4031, 4032, "core7", 4035, "ride7", "end7")
 WAIT7, LIFT7 = (0.3, 109.5, 52.0), (0.0, 83.0, 51.8)
-# (the hall's stand is behind the wall at its north end, seen from 14 in a hundred places of its floor; run g's first, in its middle,
+# (the hall's stand is behind the wall at its north end, seen from 14 in a hundred places of its floor; the first one, in its middle,
 # was seen from 50, and it lost its life there twice)
-YARD7, DOOR7, MOUTH7 = (0.0, 67.0, 20.0), (0.5, 38.1, 20.0), (0.5, 91.2, 52.0)
+YARD7, DOOR7, MOUTH7 = (0.0, 67.0, 20.0), (2.0, 38.7, 20.0), (0.5, 91.2, 52.0)
+# (before the core's south door, 388, which opens for whoever is near it: half of the core's floor sees this place)
+CORE7 = (0.1, -12.5, 25.0)
+# (the lift in the core's middle, 372: its plate comes down to the upper floor's ramp once the unit has been on that floor. The
+# place beside it until then, the one on it, and its control, 360)
+SIDE7, PLATE7, CONTROL7 = (-1.9, -4.3, 32.1), (0.0, 0.5, 32.4), (0.0, 1.5, 33.0)
 # (what of the level an enemy is gone to in, while the goal waits)
-ROOMS7 = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9)}
+ROOMS7 = {"hall7": (-9.0, 9.0, 97.0, 112.4), "yard7": (-8.0, 8.0, 43.4, 68.9), "core7": (-10.6, 10.6, -16.6, 10.6)}
 _WAYS7 = {
     4013: [(1.1, 136.0, 53.9), (1.9, 135.7, 53.9), (1.95, 134.8, 53.9), (1.9, 133.8, 53.9), (1.6, 131.5, 53.9), (1.6, 128.0, 53.9),
            (0.0, 127.0, 53.9), (-1.7, 126.4, 53.9), (-1.95, 125.4, 53.9), (-1.95, 124.2, 53.9), (-0.8, 123.7, 53.9), (0.0, 122.7, 53.9),
@@ -1237,16 +1257,19 @@ _WAYS7 = {
     "hall7": [(0.3, 111.2, 53.9), WAIT7],
     4016: [WAIT7, (1.3, 104.7, 52.0), (0.7, 99.7, 52.0), (0.1, 98.5, 52.0), (0.4, 96.2, 52.0),
            (2.0, 95.4, 52.0)],
-    # (three aisles there, y 92.4 to 94.8, the middle one closed half way, the others 0.4 wide at x 2.0 and -2.0: run g pushed at
+    # (three aisles there, y 92.4 to 94.8, the middle one closed half way, the others 0.4 wide at x 2.0 and -2.0: a run pushed at
     # the middle one's end for 1,500 ticks)
     "mouth7": [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0), (2.0, 91.6, 52.0), MOUTH7],
     "lift7": [(0.4, 96.2, 52.0), (2.0, 95.4, 52.0), (2.0, 94.4, 52.0), (2.0, 93.4, 52.0), (2.0, 92.4, 52.0), (2.0, 91.6, 52.0),
               (0.6, 91.3, 52.0), (0.1, 90.3, 52.0), (0.0, 87.0, 51.8), LIFT7],
-    # (round the control in the middle of the lift's plate, at (0.0, 82.2): run g pushed at it, and then walked straight, over the side)
+    # (round the control in the middle of the lift's plate, at (0.0, 82.2): a run pushed at it, and then walked straight, over the side)
     4018: [(2.2, 83.6, 22.0), (0.0, 84.4, 22.0), (-2.2, 83.4, 22.0), (-3.4, 82.3, 22.0), (-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0),
            (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0)],
-    4019: [(-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0)],
-    4020: [(-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0), (-9.8, 66.0, 22.0), (-9.8, 62.1, 22.0)],
+    # (from the bridge, through the door at its end: volume 18 reaches out onto it, and a run set back to there pushed at the wall
+    # beside the door for 3,000 ticks, twice)
+    4019: [(-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0)],
+    4020: [(-5.0, 82.1, 22.0), (-7.0, 82.1, 22.0), (-9.7, 82.1, 22.0), (-9.8, 77.0, 22.0), (-9.8, 72.0, 22.0), (-9.8, 66.0, 22.0),
+           (-9.8, 62.1, 22.0)],
     # (through the hall's north-west door onto a ledge 2.0 over its floor; planned from here on, not walked yet)
     4021: [(-9.8, 66.0, 22.0), (-9.8, 62.1, 22.0), (-8.9, 60.9, 22.0), (-7.2, 60.9, 22.0), (-6.0, 61.3, 22.0), (-4.5, 61.4, 20.0, "jump")],
     "yard7": [(-2.7, 58.0, 20.0), (-3.1, 61.4, 20.0), (-3.3, 63.7, 20.0), (-1.5, 66.5, 20.0), YARD7],
@@ -1255,7 +1278,7 @@ _WAYS7 = {
     # (the room between two doors: the level goes over to another structure there, and script 208 frees the south one, 356. Then
     # a passage, and round the core by the west ramp, up from z 20 to 25, to its south door)
     "door7": [(0.2, 42.2, 20.0), (1.4, 41.2, 20.0), (1.8, 39.6, 20.0), DOOR7],
-    4024: [(1.8, 39.6, 20.0), DOOR7, (0.1, 37.1, 20.0), (0.1, 34.0, 20.0), (0.1, 30.0, 20.0)],
+    4024: [DOOR7, (0.9, 38.1, 20.0), (0.1, 37.1, 20.0), (0.1, 34.0, 20.0), (0.1, 30.0, 20.0)],
     4026: [(0.1, 30.0, 20.0), (0.1, 24.1, 20.0), (-3.0, 20.7, 20.0), (-6.1, 17.3, 20.0), (-6.7, 15.9, 20.0), (-8.5, 15.3, 20.0),
            (-9.1, 13.7, 20.0)],
     4029: [(-9.1, 13.7, 20.0), (-10.3, 12.5, 20.0), (-12.1, 11.7, 20.0), (-13.3, 7.5, 20.0), (-14.8, 6.1, 20.1), (-14.9, 2.0, 21.7)],
@@ -1263,15 +1286,28 @@ _WAYS7 = {
     4031: [(-12.7, -8.1, 25.0), (-12.3, -11.5, 25.0), (-9.7, -12.9, 25.0), (-9.1, -14.1, 25.0), (-8.1, -15.7, 25.0), (-5.5, -16.2, 25.0)],
     4032: [(-8.1, -15.7, 25.0), (-5.5, -16.2, 25.0), (-4.1, -16.5, 25.0), (-2.3, -18.1, 25.0), (-1.1, -17.3, 25.0), (-0.7, -16.7, 25.0),
            (-1.1, -14.9, 25.0)],
+    "core7": [(-1.1, -14.9, 25.0), (-1.9, -13.6, 25.0), (-1.3, -12.9, 25.0), CORE7],
+    # (from where the core's scene puts the unit: through the middle and up two ramps to the floor at z 30, volume 35. A curb
+    # shuts the first ramp's foot off from the east, and a post stands in the middle of the floor between them)
+    4035: [(-0.1, 7.5, 24.5), (0.9, 6.3, 24.5), (0.9, 1.1, 24.5), (0.4, -4.3, 25.0), (0.95, -4.4, 25.0), (3.1, -3.7, 26.05),
+           (4.3, -2.1, 27.0), (4.1, -1.1, 27.45), (3.5, -0.7, 27.5), (1.5, -1.3, 27.5), (-1.5, -1.3, 27.5), (-4.1, 0.9, 27.5), (-4.3, 1.1, 27.55), (-3.7, 3.1, 28.55),
+           (-0.7, 6.3, 30.0), (-0.1, 8.5, 30.0)],
+    "ride7": [(-0.1, 8.5, 30.0), (-0.7, 6.3, 30.0), (-1.5, 7.3, 30.0), (-3.5, 6.9, 30.0), (-6.1, 4.9, 30.0), (-7.3, 2.3, 30.0),
+              (-7.1, 0.7, 30.0), (-2.7, -3.9, 31.65), SIDE7, (-1.1, -4.1, 32.45), (-0.7, -3.5, 32.5), PLATE7],
 }
 HINTS.update(dict((g, [(q[0], q[1], round(q[2] - START6[2], 2)) + tuple(q[3:]) for q in way]) for g, way in _WAYS7.items()))
 DWELL.update(dict((g, 5) for g in GOALS7 if isinstance(g, int)))
+# (from the core's lower floor east of the ramp, under it: a run pushed at the ramp's side for 700 ticks and searched after that)
+LEADS[4035] = [([(x, y, round(z - START6[2], 2)) for x, y, z in ((8.3, -0.5, 25.0), (7.1, -1.5, 25.0), (5.7, -2.5, 25.0), (1.3, -3.3, 24.65))], 3)]
 # up from the lower room's plateau to the ring round it, 2.3 over its floor, by the ramps beside the two controls: the ways to
-# an enemy that stands there (HUNTS6; run b pushed at the wall under one). Down again is over the rail anywhere
+# an enemy that stands there (HUNTS6; a run pushed at the wall under one). Down again is over the rail anywhere
 _RING6 = [(144.5, 6.4, 42.0), (141.4, 6.2, 42.3), (140.1, 7.5, 42.3), (138.9, 8.3, 42.3), (133.5, 8.3, 42.3), (132.5, 7.5, 42.3),
           (131.5, 6.1, 42.3), (129.1, 7.0, 42.3), (124.5, 6.5, 42.3), (121.0, 6.3, 42.3), (120.7, 4.0, 42.3), (120.5, 0.2, 42.3)]
 HUNTS6 = [[(x, y * side, round(z - START6[2], 2)) for x, y, z in [(130.3, 0.3, 40.2), (136.0, 0.3, 40.8), (142.1, 0.3, 40.8),
                                                                   (147.5, 5.0, 40.8), (147.6, 6.0, 40.8)] + _RING6] for side in (1, -1)]
+# in through the core's south door and round its middle, by the west and by the east, to an enemy that stands there
+HUNTS7 = [[(x, y, round(25.0 - START6[2], 2)) for x, y in [CORE7[:2], (0.1, -9.1)] + way] for way in (
+    [(-6.7, -1.5), (-7.9, -1.1), (-8.5, -0.5)], [(2.9, -7.9), (6.3, -5.3), (8.3, -0.5)])]
 # weapons beside those ways, of the same two types as the third level's (ways.py --weapons; a type's number is the
 # level's own), each with the box whose places have a straight walk to it over the mesh
 ARMS4_18 = ((((54.25, 6.85, -1.79),), (53.4, 56.0, 5.6, 8.4)), (((55.85, 7.45, -1.67),), (53.4, 56.0, 5.6, 8.4)))
@@ -1279,10 +1315,10 @@ ARMS4_19 = ((((61.45, 6.45, -1.57),), (60.4, 64.4, 5.2, 7.2)), (((62.65, 6.85, -
 ARMS4_27 = ((((68.25, 16.25, -1.57),), (68.2, 70.0, 14.0, 19.4)),
             (((69.85, 16.65, -1.57),), (68.2, 70.0, 14.0, 17.8)))
 ARMS4_31 = ((((81.45, 39.45, -1.57),), (81.2, 83.0, 37.6, 39.8)), (((79.65, 42.25, -1.57),), (79.4, 82.6, 41.2, 43.2)))
-# (on the stair's platform at volume 88 and on the way to 52, round 409: the second structure keeps no others by the way)
+# (on the stair's platform at volume 88 and on the way to 52: the second structure keeps no others by the way)
 ARMS4_88 = ((((57.9, 240.7, -5.02),), (54.6, 58.6, 239.6, 244.4)), (((55.85, 241.45, -5.02),), (54.6, 58.6, 239.6, 244.4)))
 ARMS4_52 = ((((23.45, 264.05, -7.87),), (20.0, 27.0, 261.0, 266.0)),)
-# (the yard's own four, round 409: one on its floor and three up the ramp on its west side. Runs c and s had beaten its
+# (the yard's own four: one on its floor and three up the ramp on its west side. Two runs had beaten its
 # waves with what their dead enemies let fall, and stood before the gate with none)
 RAMP4 = ((9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06))
 ARMS4_YARD = ((((8.45, 23.85, -1.57), (6.85, 24.05, -1.57)), (10.0, 17.0, 12.9, 27.0)),
@@ -1297,92 +1333,97 @@ ARMS.update({1089: ARMS4_88, 1088: ARMS4_88, 1052: ARMS4_52, 1053: ARMS4_52, 102
 FRAME_BY = ((12, (24.060, 4.309, -2.100)), (4, (20.704, -80.274, -3.525)))
 # how near an enemy begins a fight with no hit, for the goals where one is placed in sight (fight_near for
 # the others): past volume 2's switch the first is placed 4.6 from the unit, and comes on slowly
-# (45 and 46 are waits for a script's waves of enemies to be beaten: in round 404 the three runs that fought
+# (45 and 46 are waits for a script's waves of enemies to be beaten: three runs that fought
 # were through the first in 525 to 908 seconds, the three that did not in 744 to 2,170)
 WAVES = (45, 46)
 NEAR = {43: 7.0, 42: 5.5, 17: 5.5, 45: 6.0, 46: 6.0, "aboard5": 8.0}
 # the second level's control box, for a unit that something beside it holds: back from it, forward along the table
-# and in from the left, in that level's start frame (as round 407's run c came in, at its second walk)
+# and in from the left, in that level's start frame (as a run came in, at its second walk)
 CONTROL_ROUND = ((-0.45, -3.7), (-0.4, -4.75))
 # goals gone to past enemies that stand more than the first number above the unit: they are not fought on the
 # way, and the unit turns back under the second number's shield (not shield_low). The two that script 346 places
-# at volume 43 stand 2.4 above the landing's edge, over volume 42: runs e and f of round 405 shot it out with
+# at volume 43 stand 2.4 above the landing's edge, over volume 42: runs shot it out with
 # them from below and lost a full shield in 20 to 280 ticks, four times, 2.3 (about 60 ticks) short of the
 # volume. From inside it, 1.5 below them, their frames show the bursts going into the wall under that floor
-# (43, round 409: any height, and back sooner: a blow of the two there takes what 0.45 leaves)
-DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6)}
+# (43: any height, and back sooner: a blow of the two there takes what 0.45 leaves)
+# (4035, the ramps up the seventh level's core: the three that fly over them are out of reach there, and a step of a fight with them took a
+# run off the ramp, down to the lower floor. "ride7", from there to the lift's control: nobody is fought and there is no way back)
+DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6), 4035: (1.2, 0.25), "ride7": (-99.0, 0.0)}
+# goals on whose way nothing is fired either: the view follows whoever is aimed at, the push of the feet follows the view, and the
+# floor to the core's lift ends beside its inner corner (two walks of two that aimed at one below went off it there)
+NO_SHOTS = ("ride7",)
 # goals run for over their last stretch, from this far off (flat, and at the box's own height): no fight and no way
-# back until the unit is inside. Two squads follow the unit from volume 35's room to volume 4's door. Round 407's run j
+# back until the unit is inside. Two squads follow the unit from volume 35's room to volume 4's door. A run
 # was set back twice within 4 of that volume: each time it turned to one of the two, broke off with its shield low,
 # and was caught again, six times in 580 ticks, for one burst. A body without a shield lasted it 500 ticks there, and
-# the stretch is some 200 long; the game wrote a checkpoint soon after volume 4 in round 406's run b
+# the stretch is some 200 long; the game wrote a checkpoint soon after volume 4 in a run
 # Volume 31's near edge is 10.5 along the way from the platform before volume 21's door, and the lift 24 farther, with
-# the hall's first two standing 8 to 9 off, where a burst does them nothing: run j, sent on from its cover with no
+# the hall's first two standing 8 to 9 off, where a burst does them nothing: a run, sent on from its cover with no
 # shield left, was 3.6 short of the volume when its 400 ticks were over (the distances are to the boxes' middles)
-# (and to the fourth level's volume 52, with both weapons dry only, round 409: run h was shot back from 20 off four times
+# (and to the fourth level's volume 52, with both weapons dry only: a run was shot back from 20 off four times
 # by the four that stand before it, the only weapon the level keeps between 88 and there at their feet. Its first run came
 # there with no shield and 0.26 of its body, and it was dead on the way back; its second, begun 18 off, with 0.64 of the
 # shield, and it went on to 53 and past the switch to the third structure)
-# (round 410: and with both dry past the five that hover 1 to 3 over the way to volume 58 and on from there, where the
-# level keeps no weapon by the way: run h's 400 ticks ended 13 short of that volume, with 0.67 of its body left. And from
-# 52 to there: run d's run was over on the ramp to 53, six past the group round 52, and its retreat took it back among them)
+# (and with both dry past the five that hover 1 to 3 over the way to volume 58 and on from there, where the
+# level keeps no weapon by the way: a run's 400 ticks ended 13 short of that volume, with 0.67 of its body left. And from
+# 52 to there: one run was over on the ramp to 53, six past the group round 52, and its retreat took it back among them)
 RUSH = {4: 10.0, 29: 10.0, 31: 29.5, 26: 23.0, 1052: 24.0}
 RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069, 1062, 1064, 1065,
             2024, 2025, 2039)
 RUSH.update((g, 60.0) for g in RUSH_DRY[1:])
-# (the last tunnel's end is 99 before volume 65's middle. Round 410's run h left its vehicle there with both
+# (the last tunnel's end is 99 before volume 65's middle. A run left its vehicle there with both
 # dry, stood to trade blows with one of squad 123 and then to rest in that one's sight, and all it had went in 900 ticks)
-# (and in the fifth level's yard past volume 23, whose far end squad 49 holds: run f came down to it with 15 rounds, twice
+# (and in the fifth level's yard past volume 23, whose far end squad 49 holds: a run came down to it with 15 rounds, twice
 # spent them on the first two, stood 7 to 15 off the rest without one, and lost its life there three times)
 RUSH[1065], LAST_RUN = 110.0, 905.0
 # (and through the hall before volume 29, from x 946 to the niche in its east wall: squad 71's three stand on its galleries,
-# 2.4 over the floor and never nearer than 17, and shot run f back and forth in it, two lives of its five there)
-# There is no way back in it, nor from the niche: run i's run was over after its 900 ticks, a blast having thrown it 9 aside, and
+# 2.4 over the floor and never nearer than 17, and shot a run back and forth in it, two lives of its five there)
+# There is no way back in it, nor from the niche: a run's rush was over after its 900 ticks, a blast having thrown it 9 aside, and
 # it went 26 back through the hall with 0.44 of its shield, in the sight of all three, and was dead 900 ticks later
 RUSH.update({2041: 32.0, 2029: 45.0})
 NO_BACK = (2041, 2029, 2032)
 # where the unit stands in cover during a wait (Driver.shelter): the goal, and the way to it. Before volume 32: the niche's
-# north end, behind its wall's edge and a crate. In the niche's middle the hits took 2.6 shields of run g and f in 3,000 ticks
+# north end, behind its wall's edge and a crate. In the niche's middle the hits took 2.6 shields of two runs in 3,000 ticks
 SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
-# a goal no run goes on to: squad 66's five stand in the doorway before volume 41, at (103, 45). Round 410's run d, still
+# a goal no run goes on to: squad 66's five stand in the doorway before volume 41, at (103, 45). A run, still
 # on its run past the yard's gate, which each goal by the way had made anew, went in among them to 1.3 before it fought,
-# and lost its life there, as round 409's run g had (from the gate to volume 37 the same run took nothing from it, in 100 s)
+# and lost its life there, as a run had (from the gate to volume 37 the same run took nothing from it, in 100 s)
 FIGHT_FOR = (1041,)
 # before volume 21: the platform that goes down the slope from (9, -78, -4) stands some 400 ticks at its lower end and
 # goes up again with whoever is on it: the goal, the box on it there in the start's frame, its highest, and for how long
-# the unit may fight on it (round 409's run s fought there for 393 ticks, was taken back up with three of them, pushed at
+# the unit may fight on it (a run fought there for 393 ticks, was taken back up with three of them, pushed at
 # places below it all the way, and lost its first life at the top, 4,700 ticks)
 PLATFORM = {21: ((-4.5, 5.5, -76.0, -66.0), -12.8, 150)}
 # goals before which the floor has open edges, and nothing under them: a fight's step there goes only to where the unit
-# has walked. Round 407's run j stepped back from one 2.1 away at (49.7, -80.6), past volume 34, and off the floor (and
+# has walked. A run stepped back from one 2.1 away at (49.7, -80.6), past volume 34, and off the floor (and
 # the hall past volume 21, whose platforms and arm have a gap between them that nothing leads up from)
 EDGES = (34, 35, 31, 26, "aboard5")      # (the last: the ledge over the street, and the platform's sides)
 # goals before which an enemy more than 3.0 over or under the unit is fought too, up to this: the group that opens the
-# door before volume 21 flies 3 to 9 over its hall, and round 407's runs k and l walked about under it
+# door before volume 21 flies 3 to 9 over its hall, and runs walked about under it
 HIGH = {21: 7.0}
 # the goals at which script 346's two squads cannot die (its script function 293, from volume 43 until device 445 or
-# 446 is 0.3 open, round 407: lane 6's round 345 saw the same): only one of theirs within step_away is fought there
-# (of all until round 409: squad 60's two, which come down on the unit past volume 2, do die. Run a broke its fight with
+# 446 is 0.3 open): only one of theirs within step_away is fought there
+# (not of all: squad 60's two, which come down on the unit past volume 2, do die. A run broke its fight with
 # them off at 2.2, walked on to 42 with one behind it, was hit in the back from full to 0.4 and went back into it)
 UNDYING = (43, 42, 17)
 UNDYING_SQUADS = (61, 62)
 # the fourth level's two strong ones that come out of the yard's gate, whom nothing from the front harms and no script
-# waits for (round 409's run s, its weapons dry, went up to one for blows and lost its life to it, 2,462 ticks): not fought
+# waits for (a run, its weapons dry, went up to one for blows and lost its life to it, 2,462 ticks): not fought
 # before these goals but within step_away, and run past once neither stands in the way
 ARMOURED = {1016: (31,), 1017: (31,), 1018: (31,)}
-# (and two of the same kind in the sixth level's last room: run b spent 30 rounds from 2.7 off on one, for 0.16 of its 2.0. The
+# (and two of the same kind in the sixth level's last room: a run spent 30 rounds from 2.7 off on one, for 0.16 of its 2.0. The
 # way out goes by them, and the vehicle past the gallery is out of their reach)
 ARMOURED.update(dict.fromkeys(("halls6", 3074, "board6"), (100,)))
 # (the sixth level's: one beside the lift's top, and two in the room at its foot, of the kind that comes with a whole charge.
-# Run b came down with 18 of 100 rounds, and there it had nothing but blows left. Not those of type 6: 18 rounds, for which
+# A run came down with 18 of 100 rounds, and there it had nothing but blows left. Not those of type 6: 18 rounds, for which
 # it gave away 97. START6's heights, like the ways)
 _ARMS6_TOP = tuple(((WAIT6[:2] + (62.93,), q + (62.93,)), (120.0, 131.0, -4.5, 4.6)) for q in ((127.37, 2.2),))
 _ARMS6_ROOM = ((((131.9, -3.7, 38.43), (143.16, -5.89, 38.43)), (126.0, 146.0, -9.0, -3.4)),
                (((130.0, 0.1, 38.5), (132.0, 0.1, 39.23), (132.91, 0.93, 39.41)), (126.0, 150.0, -3.0, 3.0)))
 ARMS.update({"lift6": _ARMS6_TOP, "west6": _ARMS6_TOP, 3025: _ARMS6_ROOM, "panel6": _ARMS6_ROOM,
              "arena6": _ARMS6_ROOM})
-# goals whose way leads to such weapons, to which a unit with nothing left to fire goes on past everybody but one beside it: round
-# 412's run g fought five at the shaft's foot for 900 ticks with nothing in either hand but its blade; and on the lift, whose
+# goals whose way leads to such weapons, to which a unit with nothing left to fire goes on past everybody but one beside it: a run
+# fought five at the shaft's foot for 900 ticks with nothing in either hand but its blade; and on the lift, whose
 # flying enemies do next to nothing to a shield, it went after one for a blow, over the plate's edge
 RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
 # (and on the floors under it, of the same kind, each a few steps from the way)
@@ -1396,13 +1437,13 @@ ARMS.update({3054: _ARMS6_HALL,
              3069: (_low6((131.5, -6.9, 26.5), (131.97, -5.34, 26.5), box=(128.0, 133.0, -9.0, 3.0)),)})
 ARMS_UNDER.update(dict.fromkeys((3054, 3058, 3064, 3067, 3069), 110))
 # (the seventh level's, of the same type 1: eight lie in its first room, two of them near the way, and two more in the hall at the
-# shaft's foot. Run g came onto the lift with 53 rounds left. Its first gun has 100 and its other weapon is a
-# blade, so not before the gun is half spent: run h gave its gun with 99 for one with 80)
+# shaft's foot. A run came onto the lift with 53 rounds left. Its first gun has 100 and its other weapon is a
+# blade, so not before the gun is half spent: a run gave its gun with 99 for one with 80)
 _ARMS7_ROOM = (_low6((1.3, 104.7, 52.0), (2.58, 103.11, 52.0), box=(-2.0, 8.0, 100.0, 111.0)),
                _low6((-2.0, 102.6, 52.0), (-3.64, 100.76, 52.0), box=(-7.0, 2.0, 97.0, 111.0)))
 _ARMS7_SIDE = (_low6((-9.8, 72.0, 22.0), (-9.3, 70.63, 22.0), box=(-12.5, -8.5, 60.0, 83.5)),
                _low6((-9.8, 69.0, 22.0), (-9.05, 67.86, 22.0), box=(-12.5, -8.5, 60.0, 83.5)))
-# (and some of those on the floor of the hall under the ledge, of other kinds, once next to nothing is left: run h fought its third
+# (and some of those on the floor of the hall under the ledge, of other kinds, once next to nothing is left: a run fought its third
 # wave there with nothing to fire)
 _ARMS7_YARD = tuple(_low6(q, q, box=(-7.5, 7.5, 43.0, 69.0)) for q in (
     (-2.45, 66.66, 20.0), (-2.08, 56.55, 20.0), (-2.83, 52.61, 20.0), (2.99, 53.59, 20.0)))
@@ -1412,20 +1453,20 @@ ARMS_UNDER.update(dict.fromkeys(("hall7", 4016, 4018, 4019, 4020), 60))
 ARMS_UNDER.update({"yard7": 8, 4022: 8})
 ARMS_UNDER.update({"lift6": 110, "west6": 110, 3025: 40, "panel6": 40, "arena6": 40})
 # where the unit fires at enemies that do not see it (Driver.ambush): the goal, and the box in the level's start frame
-# (and on the ledge before the fifth level's platform, at those on its upper floor: round 412's run b looked at the last one
+# (and on the ledge before the fifth level's platform, at those on its upper floor: a run looked at the last one
 # there, 5.6 off and at 0.47, for 500 ticks, until its shield was whole again)
 AMBUSH = {41: (18.6, 22.0, -46.4, -43.9, -4.6, -3.4), "aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
-# and how near: of round 409's rounds at ones that did not see the unit those from 7 and more away took 0.002 of body and
+# and how near: of the rounds at ones that did not see the unit those from 7 and more away took 0.002 of body and
 # shield each, from 5 to 7 0.006, and those from 2 to 5 at ones that did 0.03 to 0.05
 AMBUSH_REACH = 7.3
 # The second level's way from the console to the lift (trigger volume 0), as places of its start frame:
-# round 401's run t, which rode the lift: back off the console, left round its end, forward to the wall right
+# a run, which rode the lift: back off the console, left round its end, forward to the wall right
 # of the doorway, left along it and through the doorway into volume 0.
 HINTS2 = {0: [(0.32, -5.29), (0.26, -4.92), (0.63, -4.76), (0.68, -4.55), (0.90, -4.36), (1.42, -4.35),
               (2.17, -4.35), (2.89, -4.25), (2.88, -3.97), (2.87, -3.58), (2.99, -3.31), (3.56, -2.73),
               (4.47, -1.75)],
           # from the lift's top back onto the level above into volume 3 (x 0 to 1.74, y -1.03 to -4.48), along
-          # the line the second character takes (y -2.6 to -2.9, round 398)
+          # the line the second character takes (y -2.6 to -2.9)
           3: [(4.4, -2.75), (2.5, -2.75), (0.9, -2.75)]}
 # the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); and from
 # the main menu to the campaign's saved game (its first entry when there is one, src/unknown_2b116a.cpp)
@@ -1433,10 +1474,10 @@ QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
 SAVE_GOALS = "2"            # run.py --keep-saves asks for save_at at these goals (not 17: the game writes no state
-                            # between volume 2's room and there, and two of round 405's runs went back 1,643 and
+                            # between volume 2's room and there, and two runs went back 1,643 and
                             # 2,505 ticks by it)
-SAVE_AGE = 600              # and only with the game's last checkpoint at most this many ticks old (round 408: run b's
-                            # save before volume 2 put it back 7,448 ticks, run a's, made the same way, 174); a save put
+SAVE_AGE = 600              # and only with the game's last checkpoint at most this many ticks old (a run's
+                            # save before volume 2 put it back 7,448 ticks, and one made the same way, 174); a save put
                             # off for that is made at one of the next SAVE_LATE goals, if a checkpoint is written there
 SAVE_LATE = 2
 DEFAULTS = {
@@ -1444,7 +1485,7 @@ DEFAULTS = {
     "reach": 40,            # cells each way from the search's first
     "start_tick": 200,      # with no fixed next-level steps: the first tick the driver walks at
     "hints": 1,             # walk HINTS first
-    "fire": 0,              # hold the trigger on the low platform before volume 13 (1; off since round 403: it
+    "fire": 0,              # hold the trigger on the low platform before volume 13 (1; off: it
                             # changed nothing at the door, and the weapon's climb left the view 34 degrees up)
     "stand13": (18.8, 9.9),  # the stand on the ramp (inside volume 12) until the door is clear
     "hold13_max": 3000,     # ticks after global 21 the stand waits at most for global 37 to clear
@@ -1456,7 +1497,7 @@ DEFAULTS = {
     "ways": "",             # a way file in port/winplay's form (its ways/level-way.txt): its ways replace HINTS
     "hold2_max": 1500,      # ticks after goal 46 the walk at volume 2 waits at most for script 344's last lines
     "hold17_max": 120,      # ticks after goal 42 the walk at volume 17 waits at most for devices 445 and 446
-                            # (unlocked about 60 ticks in; in round 405's runs one or the other began to open 75
+                            # (unlocked about 60 ticks in; in runs one or the other began to open 75
                             # to 370 ticks in, and the way up to the volume goes through no door)
     "restore_full": 600,    # ticks a restored state stands at most until its shield is full
     "restore_stand": 300,   # ticks it stands more for each earlier set back to the same save (at most five)
@@ -1464,7 +1505,7 @@ DEFAULTS = {
     "friends": "2",         # teams beside the player's own that are no enemies (the next level's script allies
                             # team 2 with the player's team 1: its script function 309)
     "fight_range": 9.0,     # an enemy this near is fought once the shield has been hit,
-    "fight_near": 4.0,      # an enemy this near begins a fight with no hit (2.5 until run f's end inside volume 2)
+    "fight_near": 4.0,      # an enemy this near begins a fight with no hit (2.5 is too near inside volume 2)
     "fight_close": 3.0,     # and one this near even in the rest after a fight
     "fight_ticks": 4.0,     # the game's ticks between two samples of a fight, at the least (0.4 s at most)
     "calm_ticks": 10.0,     # the game's ticks between two samples of a walk with no enemy near (at most a second)
@@ -1503,7 +1544,7 @@ DEFAULTS = {
     "quiet": 9.0,           # and so it does on the walk, before the face goal, with no enemy read this near
                             # and no hit for 300 ticks (0: never)
     "model": 1,             # turn the view by the game's own rule for the look stick, where it is read (0: by what
-                            # the pushes teach, as until round 408)
+                            # the pushes teach)
     "aim_lag": 0.15,        # seconds from a sample to the stick's move (the sample's own stop, and the script is read
                             # every 0.05 s), and one of the game's ticks more
     "aim_least": 3.0,       # the game's ticks a look push of a fight lasts at the least
@@ -1521,7 +1562,7 @@ DEFAULTS = {
 
 
 def read_ways(path):
-    """A way file in port/winplay's form (lane 6's round 342 ways/level-way.txt): its `way N` lines, places
+    """A way file in port/winplay's form (its ways/level-way.txt): its `way N` lines, places
     as x y z in threes in the same start frame as port/play's (x forward, y left from the play's start),
     joined in the file's order for each volume N, and its `avoid N x y radius` lines; its other lines (the
     level, the start, the stand and the hold) are left alone. Returns ({volume: [(x, y)...]}, [(x, y, r)])."""
@@ -1723,16 +1764,19 @@ def step_ticks(text):
 
 def look_part(text):
     """The script's look tests and what follows them, as (the line number, from 1, of its first look push timed
-    in seconds, the lines from its last step in seconds on, that step at +0), or None where a script has no such
-    push (or steps in seconds between)."""
+    in seconds, the lines from its last step in seconds on, that step at +0, and that push's second), or None where a
+    script has no such push (or steps in seconds between). The lines the driver has added itself, from the first `now mark` on,
+    are no part of it (the menus' presses, sent again, opened the pause screen)."""
     lines = text.split("\n")
+    lines = lines[:lines.index("now mark")] if "now mark" in lines else lines
     steps = [(i, l.split("#")[0].split()) for i, l in enumerate(lines) if l.split("#")[0].strip()]
     timed = [(i, w) for i, w in steps if re.match(r"^\d+(\.\d+)?$", w[0])]
     looks = [i for i, w in timed if w[1:3] == ["stick", "right"]]
     if not looks or timed[-1][1][1:3] != ["stick", "left"] or timed[-1][0] < looks[-1]:
         return None
     i, w = timed[-1]
-    return looks[0] + 1, ["+0 " + " ".join(w[1:])] + [l for j, l in enumerate(lines) if j > i and l.strip()]
+    return looks[0] + 1, ["+0 " + " ".join(w[1:])] + [l for j, l in enumerate(lines) if j > i and l.strip()], \
+        float(dict(timed)[looks[0]][0])
 
 
 def level5_ticks(text):
@@ -1800,9 +1844,8 @@ class Driver:
         every 50 ms, and of the lines it reads together only the first one's +TIME counts from that moment: the others
         count from the line before. Two batches of one sample were read so, and the second, though it began with a drop,
         waited for the first one's last hold: a walk of 66 ticks and then the aim with the trigger gave a trigger pulled
-        66 ticks later, at nothing (rounds 409 and 410; port/runtime/gamepad_script.c, port_script_place). now is the
-        moment a line is read, whatever stands before it (lane 12's round 311, for this; the mark was at a time long past
-        until round 412)."""
+        66 ticks later, at nothing (port/runtime/gamepad_script.c, port_script_place). now is the
+        moment a line is read, whatever stands before it."""
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
     def steps_made(self, seconds, steps):
@@ -1829,7 +1872,7 @@ class Driver:
 
     def rejoin(self, lines, pos, tick, goal, away):
         """Blocked before the way's next place with another place of its lines much nearer: on from that one, three
-        times a goal (round 409's run a, back from the weapons south of the doorway before volume 41, pushed at a
+        times a goal (a run, back from the weapons south of the doorway before volume 41, pushed at a
         corner toward the place past the doorway, and then went on to later and later ones behind the same wall)."""
         s = self.s
         if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
@@ -2106,8 +2149,8 @@ class Driver:
         s["inside_since"] = None
         last = None
         if pend:
-            # (a jump up to a landing is judged once it is over, 46 ticks from its start on the flat: round 407's run
-            # c was taken for up 0.3 over the landing, in the air, and the next push took it off the jump)
+            # (a jump up to a landing is judged once it is over, 46 ticks from its start on the flat: a run
+            # was taken for up 0.3 over the landing, in the air, and the next push took it off the jump)
             if tick < pend["t0"] + (max(50, pend["n"] + 10) if pend.get("up") else pend["n"] + 10):
                 return False
             self.settle(pend, pos, b, tick)
@@ -2123,9 +2166,9 @@ class Driver:
         if wps and self.o["hints"] and hints is None and "search" in s and \
                 not 0 <= tick - s["search"].setdefault("from", tick) <= 1200:
             # a way that runs have walked, given up for the search: after 1,200 ticks of it the way once more from
-            # its nearest place, and the search goes on where it was when that fails too (round 407's run a, driven
+            # its nearest place, and the search goes on where it was when that fails too (a run, driven
             # off the stair to volume 17, searched the floors below it for 6,000 ticks)
-            # (before the line is chosen: run j took the way itself again, behind a wall, and not the line 0.4 away)
+            # (before the line is chosen: a run took the way itself again, behind a wall, and not the line 0.4 away)
             s["search_kept"] = s.pop("search")
             for k in ("hint_off", "hint_i", "hint_line", "hint_fail", "detours", "hint_skips", "hint_gain", "foot",
                       "hint_restarts", "straight_fail", "climb", "stood", "drops", "hint_shut"):
@@ -2178,11 +2221,11 @@ class Driver:
             if s.get("drops", 0) < 10 and self.drops_to(wps, s["hint_i"], pos) and \
                     dxy(pos, self.unframe(wps[s["hint_i"]])) < 0.45:
                 # over the foot of a drop that is part of the way (steeper than a ramp): on to the edge by short, slow
-                # pushes, not back (round
-                # 407's run j went back from the one past volume 34 five times, 0.1 short of its edge, and gave the way
+                # pushes, not back (a run
+                # went back from the one past volume 34 five times, 0.1 short of its edge, and gave the way
                 # up; and at a full push of 0.7 it flew 1.8 on, over the ledge below, some 1.5 wide, and past that)
                 if self.frame(pos)[2] < wps[s["hint_i"] - 1][2] - 0.2:
-                    return False        # (in the air already: no more; one more push there put run j past the ledge)
+                    return False        # (in the air already: no more; one more push there put a run past the ledge)
                 (x0, y0), (x1, y1) = (self.unframe(wps[k]) for k in (s["hint_i"] - 1, s["hint_i"]))
                 far = max(math.hypot(x1 - x0, y1 - y0), 0.01)
                 s["drops"] = s.get("drops", 0) + 1
@@ -2193,7 +2236,7 @@ class Driver:
                 s["pending"]["aim"] = True          # (a push this short counts as no failure)
                 return False
             # (not the place of a jump's run-up with the unit beside it at its height, which is come to within 0.15:
-            # that had counted here too, and took round 407's run j's four tries before its third jump. A way with a
+            # that had counted here too, and took a run's four tries before its third jump. A way with a
             # jump in it has twelve: each fall from the landing takes one)
             if s["hint_i"] < len(wps) and len(wps[s["hint_i"]]) > 2 and \
                     dxy(pos, self.unframe(wps[s["hint_i"]])) < 0.45 and \
@@ -2207,13 +2250,13 @@ class Driver:
                     self.log("t%d under or over the known way's point at %s: the way again from its point %d" % (
                         tick, self.where(pos), s["hint_i"] + 1))
                 else:
-                    # (after four tries the way is given up for the search: round 404's runs c, d and e
+                    # (after four tries the way is given up for the search: runs
                     # pushed at such a place from under it for 800 ticks)
                     s["hint_fail"], s["detours"] = 3, 2
             if 0 < s["hint_i"] < len(wps) and s["hint_fail"] and s.get("foot", 0) < 4 and \
                     self.off_side(wps, s["hint_i"], pos):
                 # beside a stair the unit has come off, its next place up there: back to the way's nearest place on
-                # the unit's floor (round 407's run a pushed at the stair to volume 17 from below its side until the
+                # the unit's floor (a run pushed at the stair to volume 17 from below its side until the
                 # way was given up, twice)
                 at, s["foot"] = s["hint_i"] + 1, s.get("foot", 0) + 1
                 s["hint_i"], s["hint_fail"] = self.nearest_point(wps[:s["hint_i"]], pos), 0
@@ -2221,7 +2264,7 @@ class Driver:
                     tick, at, self.where(pos), s["hint_i"] + 1))
             if s["hint_i"] < len(wps) and hints is None:
                 # pushes that move but bring the unit no nearer, back and forth between two spots, count no
-                # failure (round 406's run c went 3,700 ticks between two places 0.58 apart: knocked off the low
+                # failure (a run went 3,700 ticks between two places 0.58 apart: knocked off the low
                 # platform before volume 13 to the floor beside it, it pushed at the way's first place, up on the
                 # platform, where the later places are on that floor): after four, the way's later place nearest
                 # the unit, three times a goal, then the way counts as blocked
@@ -2282,7 +2325,7 @@ class Driver:
                         break
                 return False
             if s["hint_i"] < len(wps) and s["hint_fail"] >= 3 and s.get("detours", 0) < 2:
-                # blocked before a point (round 401's run j: something stood in the room beyond the door): a
+                # blocked before a point (a run: something stood in the room beyond the door): a
                 # side step 1.5 to the right of the way, then to its left, each followed by the way again
                 s["detours"] = s.get("detours", 0) + 1
                 s["hint_fail"] = 0
@@ -2309,7 +2352,7 @@ class Driver:
                 self.log("t%d known way to volume %s: point %d of %d, %.2f away, from %s" % (
                     tick, goal, s["hint_i"] + 1, len(wps), d, self.where(pos)))
                 # (toward a place with a height, a stair or a walk over a floor, pushes of 14 ticks at most,
-                # each aimed again: round 404's runs c and e drifted 0.4 to the side in a push of 30 ticks
+                # each aimed again: runs drifted 0.4 to the side in a push of 30 ticks
                 # down the stair's first flight and fell off it)
                 # (a place marked "jump", a landing about 1.0 up, is jumped up to in one push, crouched in the air:
                 # that reaches 1.3 and not 1.08, and leaves 10 to 33 ticks after the jump to cross the edge)
@@ -2322,10 +2365,10 @@ class Driver:
                         s["pending"]["aim"] = True
                         return False
                 # (a push after one that moved nothing is made with a jump: the walk before volume 9 has a low
-                # lip at (14.35, -2.7), and round 405's run n came over it only after 500 ticks of pushing)
+                # lip at (14.35, -2.7), and a run came over it only after 500 ticks of pushing)
                 if self.drops_to(wps, s["hint_i"], pos) and d < 1.5 and not jump:
                     # (the last steps to the foot of a drop: at half the pace, to end 0.35 before it, where the slow
-                    # pushes over the edge begin. Round 410's run a, pushed from 0.65 away, went 0.88, over the ledge
+                    # pushes over the edge begin. A run, pushed from 0.65 away, went 0.88, over the ledge
                     # below volume 34 and past it)
                     if self.push(pos, fw, w, max(6, min(28, int((d - 0.35) / SPEED * 2.0))), tick, "hint", pace=0.5):
                         return False
@@ -2347,7 +2390,7 @@ class Driver:
             if wps and self.o["hints"] and hints is None and s.get("hint_shut") is not None and \
                     s.get("again", {}).get(goal, 0) < 2:
                 # the way was given up as blocked, and the walk straight at the volume has ended too: a later place of
-                # the way within 3.0, if there is one, before any search (round 410's run a, kept from the door before
+                # the way within 3.0, if there is one, before any search (a run, kept from the door before
                 # volume 4 by a friend's body, searched 1.1 from the way's next place, and fell off the floor's edge)
                 i = s["hint_shut"] + 1
                 rest = wps[i:]
@@ -2420,11 +2463,11 @@ class Driver:
 
     def sample_rate(self, tick):
         """The run's --sample interval, or fight_ticks of the game at its pace where that is longer (0.4 s at most), in
-        a fight, for 150 ticks after a hit and while an enemy within 12 sees the unit: below 15 ticks a second round
-        408's samples came 2 ticks apart, each of them a stop of the game, and told nothing new. Otherwise
+        a fight, for 150 ticks after a hit and while an enemy within 12 sees the unit: below 15 ticks a second the
+        samples came 2 ticks apart, each of them a stop of the game, and told nothing new. Otherwise
         calm_ticks, a second at most (or the interval, when that is longer): a
-        sample stops the game, and a walk needs few. (Until round 408 it was a second: at 30 ticks a second a walk's
-        pushes of 22 to 25 ticks came 35 to 37 apart, the unit standing until the next sample. Round 407's run e walked
+        sample stops the game, and a walk needs few. (It is not a second: at 30 ticks a second a walk's
+        pushes of 22 to 25 ticks came 35 to 37 apart, the unit standing until the next sample. A run walked
         out among eleven, a second between samples: its shield was full in one and gone in the next, before any fight
         had begun.)"""
         every = getattr(self.sampler, "every", None)
@@ -2438,8 +2481,8 @@ class Driver:
         ticks, most = (self.o["fight_ticks"] if s.get("pace") else 0.0, 0.4) if busy else (self.o["calm_ticks"], 1.0)
         self.sampler.every = max(own, min(most, ticks / self.ticks_a_second()))
 
-    def level2_looks(self, seconds, tick, scripts, pos):
-        """The look tests (round 406). The kept script pushes at 670 to 733 seconds of the run, and the first
+    def level2_looks(self, seconds, tick, scripts, pos, fw):
+        """The look tests. The kept script pushes at 670 to 733 seconds of the run, and the first
         test begins at about the level's tick 525: a run at 0.6 to 2.5 ticks a second was at tick 377 when the
         last push had gone, and a quick one waits 7 minutes. So the script's pushes are dropped before the
         first is made, and each test is answered while the level's start-up thread (script 76) waits in it: up
@@ -2450,7 +2493,11 @@ class Driver:
         l2 = s["l2"]
         if l2["phase"] == "wait":
             part = look_part(self.script())
-            if part is None or self.made_line is None or self.made_line >= part[0] or not (scripts and scripts[1]):
+            if part is None or self.made_line is None or not (scripts and scripts[1]):
+                return False
+            # (with the menus by their screens the driver's own lines, after the script's in the file, have been made long
+            # before: there the push's second says whether it is still to come)
+            if self.made_line >= part[0] and not (self.o["menus"] and seconds < part[2] - 2.0):
                 return False
             l2.update(phase="looks", rest_lines=part[1], looks=0, looks_from=tick)
             self.send(["+0 drop"])
@@ -2467,6 +2514,9 @@ class Driver:
         if (inner == 69 and waits) or late:
             timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
             l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=step_ticks(timed)[1])
+            # (the facing read at the level's first sample had not settled: 137 degrees off in a run, and with it the ways
+            # after volume 5, which are in this frame)
+            s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
             self.log("%.1f s t%d: %s after %d look pushes: the script goes on" % (
                 seconds, tick, "no walk test in 6,000 ticks" if late else "the walk test waits", l2["looks"]))
             self.send(l2["rest_lines"])
@@ -2504,7 +2554,7 @@ class Driver:
             return
         if l2["phase"] == "looks" or l2["phase"] == "wait" and self.o["looks"] and "moved_at" not in l2 and \
                 not l2.get("looked"):
-            if self.level2_looks(seconds, tick, scripts, pos):
+            if self.level2_looks(seconds, tick, scripts, pos, fw):
                 return
         if l2["phase"] in ("wait0", "walk0"):
             self.level2_lift(seconds, tick, reads, pos, fw)
@@ -2548,7 +2598,7 @@ class Driver:
             self.log("t%d %s ended at %s: moved %.2f" % (tick, pend["why"], self.where(pos), dxy(pos, pend["from"])))
         if l2["phase"] == "walk":
             # at the box's middle (flat): volume 5 lies across the console's face, which runs through its
-            # middle, so a walk at the middle ends against the console inside the box (round 396); no push
+            # middle, so a walk at the middle ends against the console inside the box; no push
             # forward after it (along the face the stick's forward part slides the unit out of the box)
             c = centre(b)
             d = dxy(pos, c)
@@ -2560,7 +2610,7 @@ class Driver:
                     "inside" if inside(pos, b) else "not inside", l2["walks"], self.where(pos), d))
             else:
                 l2["walks"] += 1
-                # a walk that something stopped short of the box (round 407's run b stood 0.62 from the middle for
+                # a walk that something stopped short of the box (a run stood 0.62 from the middle for
                 # ten pushes) goes back and round by the places another run came in by, one push at each
                 if pend and dxy(pos, pend["from"]) < 0.05 and not inside(pos, b):
                     l2["round"] = [self.unframe(q) for q in CONTROL_ROUND]
@@ -2582,7 +2632,7 @@ class Driver:
             l2["last0"] = pos
             l2["still"] = l2["still"] + 1 if last is not None and dxy(pos, last) <= 0.05 else 0
             if s.get("l2_script") == 72 and not l2.get("dropped"):
-                # the device test is passed: the presses still to come are for nothing (round 404's runs stood
+                # the device test is passed: the presses still to come are for nothing (runs stood
                 # 3,000 to 3,500 ticks at the console for them)
                 l2["at72"] = l2.get("at72") or tick
                 if tick - l2["at72"] >= 20 and (self.made_line is None or self.made_line < l2["until_line"]):
@@ -2616,7 +2666,7 @@ class Driver:
             self.give_back(tick, "volume 0 unread")
             return
         if self.approach(0, b, pos, fw, tick, seconds, HINTS2):
-            # on to the box's middle (round 402's h, i and j stood at its near edge, and the lift's top then
+            # on to the box's middle (three runs stood at its near edge, and the lift's top then
             # left them 0.2 short of volume 3), then 30 ticks still
             pend = s.get("pending")
             if pend and tick < pend["t0"] + pend["n"] + 8:
@@ -2670,7 +2720,7 @@ class Driver:
         if b is None:
             self.give_back(tick, "volume 3 unread")
             return
-        # round 402's m, n and o were inside for a few ticks only (the box's floor is about where the unit
+        # three runs were inside for a few ticks only (the box's floor is about where the unit
         # stands), yet the game counted it and the car went; the unit carried 5 or more from the box's
         # middle on the level above means the ride has begun
         if l2.get("seen3") and pos[2] >= l2.get("z0", pos[2]) + 3.5 and dxy(pos, centre(b)) >= 5.0:
@@ -2757,9 +2807,9 @@ class Driver:
         count = reads.get(VOLUMES)
         if seconds - s.get("last_log", -1e9) >= 30:
             s["last_log"] = seconds
-            self.log("%.1f s tick %s volumes %s pos %s goal %s; the runtime's last line made %s of %d" % (
+            self.log("%.1f s tick %s volumes %s pos %s goal %s; the runtime's last line made %s of %d%s" % (
                 seconds, game_time, count, "(%.2f %.2f %.2f)" % pos if pos else "-",
-                self.goals[s["goal"]] if "goal" in s else "-", self.made_line, self.script().count("\n")))
+                self.goals[s["goal"]] if "goal" in s else "-", self.made_line, self.script().count("\n"), self.held_still()))
         if self.o["menus"] and not s.get("menus_done"):
             self.menus(seconds, game_time, reads)
         d = reads.get(DIFFICULTY)
@@ -2773,6 +2823,7 @@ class Driver:
                 self.log("%.1f s tick %s: the game's checkpoint is of tick %d%s" % (
                     seconds, game_time, c, " at " + self.where(pos) if pos else ""))
             s["checkpoint"] = c
+        self.first_scenes(seconds, game_time, count, pos)
         if count == 7 and pos is not None and fw is not None and game_time is not None:
             self.level2(seconds, game_time, reads, pos, fw, scripts)
             self.level2_trace(seconds, game_time, scripts, pos)
@@ -2816,7 +2867,7 @@ class Driver:
                 self.send(["+0 press a-button 4t"])
             return
         if "play" in s and self.goals[s["goal"]] in ("end5", "end6", "end7"):
-            # (the fifth level is played, for the first time in round 412: the same; and so after the sixth)
+            # (the fifth level is played, for the first time: the same; and so after the sixth)
             level, own = {"end5": ("fifth", VOLUMES5), "end6": ("sixth", VOLUMES6), "end7": ("seventh", VOLUMES7)}[self.goals[s["goal"]]]
             last, over = s.get("after5"), s["passed"][-1][1] if s.get("passed") else None
             if last is None or last[0] != count or None not in (game_time, last[1]) and game_time < last[1] - 50:
@@ -2853,11 +2904,11 @@ class Driver:
             if count == VOLUMES4 == seen[0] and pos is not None and None not in (game_time, seen[1]) and \
                     (400 if "skipped" in s else 2400) <= seen[1] < game_time < 9000 and dxy(pos, START4) < 3.0:
                 # (after a closing scene that was skipped the fourth level has no opening scene, and its tick does not go
-                # back: round 409's run s stood in play from tick 362 on until this was here)
+                # back: a run stood in play from tick 362 on until this was here)
                 self.begin4(seconds, game_time, pos, GOALS4[0], "no opening scene, tick %d" % game_time)
                 return
             s["after"] = [count, game_time if game_time is not None else seen[1]]
-            # (the closing scene takes 5,223 ticks to its end, and the A button skips it: lane 6's finding)
+            # (the closing scene takes 5,223 ticks to its end, and the A button skips it)
             over = s["passed"][-1][1] if s.get("passed") else None
             if self.o["skip"] and count == 52 and None not in (game_time, over) and \
                     over + 300 <= game_time < over + 6000 and not 0 <= game_time - s.get("skipped", -10000) < 150:
@@ -2891,7 +2942,7 @@ class Driver:
                 return
             if self.o["resume"] == GOALS5[0] and game_time <= 2400 and \
                     dxy(pos, [a + b for a, b in zip(START4, SCENE5)]) < 1.5:
-                return      # (the opening scene, the unit 6 from the start: its end was then a set back, round 412)
+                return      # (the opening scene, the unit 6 from the start: its end was then a set back)
             if (self.o["resume"], count) in [(g, n) for goals, n in ((GOALS4, VOLUMES4), (GOALS5, VOLUMES5), (GOALS6, VOLUMES6),
                                                                       (GOALS7, VOLUMES7)) for g in goals]:
                 self.begin4(seconds, game_time, pos, self.o["resume"], "from a kept save")
@@ -2913,7 +2964,7 @@ class Driver:
             if prev_tick is not None and game_time < prev_tick - 50 and (s.get("lvl_tick") or 0) > 1000:
                 # the new level's volumes were read while the tick was still the level before's (over 5,000; a
                 # level just loaded reads 0 to 27): this drop is the opening scene's start, not its end (a run of
-                # round 407 took it for the play, and its frame, taken in the scene, missed the start's facing)
+                # a run took it for the play, and its frame, taken in the scene, missed the start's facing)
                 self.log("%.1f s: the tick goes from %d to %d as the opening scene begins" % (
                     seconds, prev_tick, game_time))
                 s["lvl_tick"] = game_time
@@ -2937,10 +2988,37 @@ class Driver:
                 s.get("max_tick") == game_time and not s.get("was_passive"):
             self.moving(game_time, pos)
 
+    def first_scenes(self, seconds, tick, count, pos):
+        """The A button through the first level, which is one scene of 5,732 ticks, and through the third's opening scene, some
+        5,900 ticks long: every 150 ticks, until the level after it or its play begins. Only with the menus by their
+        screens, whose presses are over by then; a timed script has its own spare ones."""
+        s = self.s
+        if not (self.o["skip"] and self.o["menus"]) or pos is None or tick is None or tick < 60 or "play" in s or self.o["resume"] != -1:
+            return
+        if count == 0 and s.get("menus_done") or count == VOLUMES3 and s.get("lvl") is not None and \
+                seconds > s["lvl"] + 2:
+            if not 0 <= tick - s.get("skipped1", -10000) < 150:
+                if s.get("skip_of") != count:
+                    self.log("%.1f s t%d: the %s: the A button, every 150 ticks" % (
+                        seconds, tick, "third level's opening scene" if count else "first level's scene"))
+                s["skipped1"], s["skip_of"] = tick, count
+                self.send(["+0 press a-button 4t"])
+
+    def held_still(self):
+        """The words for how long link.py's sampler has held the game still since the last status line: a stretch that is slow
+        because of the samples is then not read as the game's own."""
+        held = getattr(getattr(self, "sampler", None), "held", None)
+        if held is None:
+            return ""
+        # (a level's beginning clears what the driver keeps: its first status line has no stretch to tell of)
+        since, self.s["held_told"] = self.s.get("held_told", len(held)), len(held)
+        new = held[since:]
+        return "; held still by %d samples for %.2f s, the longest %.2f" % (len(new), sum(new), max(new)) if new else ""
+
     def menus(self, seconds, tick, reads):
         """One look at the menus on the way to a level (the menus option): the press of the screen in front once it is up, its
-        list's focus on the row wanted first, one step at a time. (Round 411's run m made all of its script's 14 presses at
-        their seconds and no level loaded; lane 8 lost presses to a busy machine's profile list the same way.)"""
+        list's focus on the row wanted first, one step at a time. (A run made all of its script's 14 presses at
+        their seconds and no level loaded; presses were lost to a busy machine's profile list the same way.)"""
         s, (way, _, level) = self.s, self.o["menus"].partition(":")
         m = s.setdefault("menu", {"screen": None, "since": seconds, "at": -1e9, "tries": 0, "row_at": -1e9, "presses": 0})
         state = reads.get(GAME_STATE)
@@ -2984,7 +3062,7 @@ class Driver:
         return None
 
     def begin4(self, seconds, tick, pos, goal, why):
-        """The fourth level's play from goal on (round 408), or that of the one after it: what was kept of the last level's
+        """The fourth level's play from goal on, or that of the one after it: what was kept of the last level's
         walk goes, but for what the look pushes taught."""
         s, goals = self.s, next(g for g in (GOALS7, GOALS6, GOALS5, GOALS4) if goal in g or g is GOALS4)
         tower = goals is GOALS6 or goals is GOALS7      # (the seventh level counts as the sixth, but for what is said of it)
@@ -3030,8 +3108,8 @@ class Driver:
 
     def plate(self, tick, pos):
         """Whether the unit is on the seventh level's lift, kept in s["plate7"]. The way it came by is no way back once it is:
-        the lift goes with or without it, and run g stepped after it into the shaft, its shield just full again. The same on the
-        floor of the hall under the ledge, 2.0 up: run g went back to the ledge's foot with no shield and stood there."""
+        the lift goes with or without it, and a run stepped after it into the shaft, its shield just full again. The same on the
+        floor of the hall under the ledge, 2.0 up: a run went back to the ledge's foot with no shield and stood there."""
         s, at = self.s, self.frame(pos)
         on = "goal" in s and self.goals[s["goal"]] == "lift7" and abs(at[0]) <= 5.6 and 77.0 <= at[1] <= 86.9
         if on and not s.get("plate7"):
@@ -3052,8 +3130,8 @@ class Driver:
     def rooms7(self, seconds, tick, pos, goal, fw):
         """The seventh level's waits: in its first room until script 171, which opens the far door, has ended; on the lift until
         it is at the shaft's foot; in the hall below until script 208 runs; between the two doors
-        after it. True while one of them is the goal."""
-        # (a script not woken yet is among the threads too, with nothing to evaluate: run g took that for its running)
+        after it; before the core until its two squads have fallen; and on its lift until that goes up. True while one of them is the goal."""
+        # (a script not woken yet is among the threads too, with nothing to evaluate: a run took that for its running)
         s, here, runs = self.s, self.frame(pos), self.s.get("threads") or {}
         if goal == 4016 and runs.get(171) and not runs.get(168) and s["passed"]:
             self.log("t%d back to the first room: script 171 still runs" % tick)
@@ -3070,23 +3148,86 @@ class Driver:
                 self.forget_spent(tick)
                 self.stand_at(goal, (WAIT7[0], WAIT7[1], WAIT7[2] - START6[2]), seconds, tick, pos, fw, 1.5)
             return True
+        # (the hall's south door is free from the tick this was first seen; a set back, or a save gone on from, to before that
+        # tick shuts it again: a run went on to the shut door)
+        free = s.get("south7")
+        free = free is not None and free is not True and tick >= free
+        if not free and goal in ("yard7", 4022) and (
+                runs.get(221) or runs.get(208) or (s.get("dev", {}).get(367) or 0.0) >= 0.3 or goal == 4022 and here[1] < 43.6):
+            s["south7"], free = tick, True
+        if goal == 4022 and not free and s["passed"]:
+            self.log("t%d back to the hall's stand: its south door is not free yet" % tick)
+            s["goal"] -= 1
+            s["passed"].pop()
+            self.reset_walk()
+            goal = "yard7"
         if goal == "yard7":
             # (its waves come by themselves; at their end script 224 frees the south door, 367, and wakes 221; it waits then until
-            # the unit is behind that door or the group has fallen, and wakes 208. Run h, waiting for 208, fought on in the hall
+            # the unit is behind that door or the group has fallen, and wakes 208. A run, waiting for 208, fought on in the hall
             # for 5,600 ticks after the door was free)
-            if runs.get(221) or runs.get(208) or (s.get("dev", {}).get(367) or 0.0) >= 0.3:
-                s["south7"] = True
-            if s.get("south7") and (s.get("vit_now") or (0,) * 4)[3] >= 0.95:
+            if free and (s.get("vit_now") or (0,) * 4)[3] >= 0.95:
                 self.passed(seconds, tick, pos, "the hall's south door is free (script 221, device 367)")
             elif (s.get("vit_now") or (0,) * 4)[3] < 0.95 or not self.hunt(seconds, tick, pos, fw, 26.0):
                 self.forget_spent(tick)
                 self.stand_at(goal, (YARD7[0], YARD7[1], YARD7[2] - START6[2]), seconds, tick, pos, fw, 2.0)
             return True
         if goal == "door7":
-            if (s.get("dev", {}).get(356) or 0.0) >= 0.3 or here[1] < 36.6:
-                self.passed(seconds, tick, pos, "the south door is open (device 356)")
+            # (script 208 wakes 233 as it frees the door. The squads beyond, of two sides, fight one another and the unit's
+            # friends meanwhile: it goes 300 ticks later, and with a full shield)
+            if not (runs.get(233) or (s.get("dev", {}).get(356) or 0.0) >= 0.3 or 0 <= tick - s.get("free7", tick + 1) < 3000):
+                s.pop("free7", None)
+            elif not 0 <= tick - s.get("free7", tick + 1) < 3000:
+                s["free7"] = tick
+            if here[1] < 36.6 or "free7" in s and tick - s["free7"] >= 300 and (s.get("vit_now") or (0,) * 4)[3] >= 0.95:
+                self.passed(seconds, tick, pos, "the south door is free (script 233, device 356)")
             else:
                 self.stand_at(goal, (DOOR7[0], DOOR7[1], DOOR7[2] - START6[2]), seconds, tick, pos, fw, 0.6)
+            return True
+        if goal == "core7":
+            # (script 252, the unit in volume 32: it places two squads in the core and waits for both to have fallen; then a
+            # scene, which the A button skips, puts the unit inside, and script 236 is woken)
+            near = [a for a in s.get("actors") or () if self.enemy(a[2]) and math.dist(a[3], pos) <= 26.0]
+            if near or not 0 <= tick - s.get("core7", tick + 1):
+                s["core7"] = tick
+            if runs.get(236) or runs.get(250):
+                self.passed(seconds, tick, pos, "the core's two squads have fallen and the scene is over (script 236)")
+                # (the scene has moved the unit: what it walked before is no way back)
+                for k in ("retreat", "hunted"):
+                    s.pop(k, None)
+                s["trail"], s["trail_full"] = [], []
+                self.reset_walk()
+            elif (s.get("vit_now") or (0,) * 4)[3] < 0.95 or not self.hunt(seconds, tick, pos, fw, 26.0):
+                self.forget_spent(tick)
+                self.stand_at(goal, (CORE7[0], CORE7[1], CORE7[2] - START6[2]), seconds, tick, pos, fw, 1.0)
+                if tick - s["core7"] >= 300 and self.o["skip"] and not 0 <= tick - s.get("skip7", -10000) < 150:
+                    s["skip7"] = tick
+                    self.send(["+0 press a-button 4t"])
+            return True
+        if goal == "ride7" and here[2] + START6[2] < 28.0 and s["passed"]:
+            self.log("t%d off the core's upper floor at %s: the way up to it again" % (tick, self.where(pos)))
+            s["goal"] -= 1
+            s["passed"].pop()
+            self.reset_walk()
+            return True
+        if goal == "ride7":
+            lift = s.get("dev", {}).get(372)
+            if here[2] + START6[2] > 36.0:
+                self.passed(seconds, tick, pos, "the core's lift goes up (device 372), through volume 46")
+            elif lift is None or lift > 0.01 and dxy(pos, PLATE7) > 2.0:
+                self.stand_at(goal, (SIDE7[0], SIDE7[1], SIDE7[2] - START6[2]), seconds, tick, pos, fw, 0.6)
+            elif dxy(pos, PLATE7) > (1.0 if 0 <= tick - s.get("pressed7", -1000) < 240 else 0.4):
+                self.stand_at(goal, (PLATE7[0], PLATE7[1], PLATE7[2] - START6[2]), seconds, tick, pos, fw, 0.4)
+            elif lift > 0.01 or self.look_to(CONTROL7, pos, fw, tick, 8.0):
+                pass
+            elif not 0 <= tick - s.get("pressed7", -1000) < 120:
+                # (its reach is short: a press from 0.95 off was taken twice, four from 1.26 off were not. So a step up to
+                # it, which is ahead, before every press after the first)
+                again = 0 <= tick - s.get("pressed7", -1000) < 240
+                s["pressed7"] = tick
+                s.pop("pending", None)
+                self.log("t%d the core's lift: the action button at its control%s, from %s" % (
+                    tick, ", a step nearer" if again else "", self.where(pos)))
+                self.send((["+0 stick left 0 0.6", "+10t stick left 0 0"] if again else ["+0 stick left 0 0"]) + ["+2t press x-button 30t"])
             return True
         if goal == "mouth7":
             # (the lift starts once the unit has been on it: whoever stands there is fought from the passage's end first)
@@ -3162,7 +3303,7 @@ class Driver:
             elif dxy(pos, PANEL6) > 0.4:
                 self.stand_at("panel6", (PANEL6[0], PANEL6[1], PANEL6[2] - START6[2]), seconds, tick, pos, fw, 0.4)
             elif self.look_to(CONTROL6, pos, fw, tick, 8.0):
-                pass                    # (a control is used only by a unit that looks at it: run b pressed eight times beside it)
+                pass                    # (a control is used only by a unit that looks at it: a run pressed eight times beside it)
             elif tick - s.get("pressed6", -1000) >= 120 or s.get("pressed6", 0) > tick:
                 s["pressed6"] = tick
                 s.pop("pending", None)
@@ -3226,7 +3367,7 @@ class Driver:
                 self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
                 self.reset_walk()
                 for k in ("trail", "trail_full", "retreat", "restored", "return", "take"):
-                    s.pop(k, None)              # (what it walked before is no way back: run b, on the landing, was sent 174 off)
+                    s.pop(k, None)              # (what it walked before is no way back: a run, on the landing, was sent 174 off)
                 self.log("%.1f s t%d: out of the vehicle at %s after %d ticks in the air" % (
                     seconds, tick, self.where(pos), tick - r["t0"]))
             return False
@@ -3288,11 +3429,11 @@ class Driver:
         return True
 
     def waves4(self, seconds, tick, pos, fw):
-        """The fourth level's first waves (round 408): in its yard, between fights at one place; an enemy read within 40
+        """The fourth level's first waves: in its yard, between fights at one place; an enemy read within 40
         that has not come for 400 ticks is gone to. The scripts count its dead, and its first ones stand off."""
         s = self.s
         quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), s["passed"][-1][1])
-        # (from the start's own floor down into the yard first, unless the enemy is up there too: round 411's run c had come
+        # (from the start's own floor down into the yard first, unless the enemy is up there too: a run had come
         # up there again and pushed at its wall for 7,900 ticks, toward eight enemies in the yard below, one after the other)
         up = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
             self.enemy(a[2]) and math.dist(a[3], pos) <= 40.0 and self.frame(a[3])[1] < 8.0 for a in s.get("actors") or ())
@@ -3315,7 +3456,7 @@ class Driver:
         z = START4[2] + place[2]
         here, pend = self.frame(pos), s.get("pending") or {}
         if goal == "aboard5" and here[0] > 1077.5 and here[1] < 641.6 and s.get("on_deck") is None:
-            # (off the ledge's east curb first, no floor behind it: round 412's run d, one of six left on board, slid along a
+            # (off the ledge's east curb first, no floor behind it: a run, one of six left on board, slid along a
             # friend from there and fell)
             if pend.get("why") != "curb" or tick >= pend["t0"] + pend["n"] + 2:
                 self.push(pos, fw, tuple(self.unframe((1077.0, max(here[1], 637.6)))) + (pos[2],), 8, tick, "curb", pace=0.5)
@@ -3343,7 +3484,7 @@ class Driver:
         s, at = self.s, self.body_frame(pos)
         on = at is not None and "goal" in s and self.goals[s["goal"]] == "aboard5" and \
             -6.0 <= at[0] <= 7.0 and abs(at[1]) <= 2.9 and 0.6 <= at[2] <= (3.9 if s.get("on_deck") is None else 5.3)
-        # (the roof over its slope, 4.3 up, is a part of it once the unit has come down on it: run n stood on that)
+        # (the roof over its slope, 4.3 up, is a part of it once the unit has come down on it: a run stood on that)
         if on == (s.get("on_deck") is not None):
             return
         if on:
@@ -3463,7 +3604,7 @@ class Driver:
         self.log("%.1f s t%d: across to the platform, %.1f away and %.1f below, from %s (%d)" % (
             seconds, tick, far, pos[2] - to[2], self.where(pos), s["crossings"]))
         self.push(pos, fw, to, int(far / SPEED) + 6, tick, "across", jump=far > 1.5)
-        # (let end before a fight, as every jump that has begun: run d of round 412 had one begin 13 ticks into it, came down
+        # (let end before a fight, as every jump that has begun: a run had one begin 13 ticks into it, came down
         # on the deck's outer rim and slid off)
         s["pending"]["jump"] = far > 1.5
         return True
@@ -3560,7 +3701,7 @@ class Driver:
 
     def lure(self, tick, pos):
         """On board of the platform, once one of those on its lower floor sees the unit on its way down: back up to the front
-        with no fight, for 360 ticks at most, so that they follow it there one at a time. (Run n of round 411 stood its 900
+        with no fight, for 360 ticks at most, so that they follow it there one at a time. (A run stood its 900
         ticks, went down, and fought eight or nine in there for 1,600 ticks to its end.) True while it goes."""
         s, at = self.s, self.body_frame(pos)
         if s.get("on_deck") is None or at is None:
@@ -3583,7 +3724,7 @@ class Driver:
 
     def forget_spent(self, tick):
         """At a stand where a script waits for a group to fall and hunt finds nobody: after 300 ticks of it those left alone
-        (their places kept in s["spent"]) are enemies again. (Round 411's run j stood 3.2 from the third level's last enemy,
+        (their places kept in s["spent"]) are enemies again. (A run stood 3.2 from the third level's last enemy,
         both weapons empty, for as long as it was watched: that one did not move, so it stayed left alone.)"""
         s = self.s
         idle = s.get("idle5")
@@ -3602,8 +3743,8 @@ class Driver:
 
     def ambush(self, pos):
         """Whether the unit is where it fires at enemies that do not see it too, as far as AMBUSH_REACH: at the doorway of
-        volume 17's floor, before 41. (Eleven or twelve stand in that room, most of them with their backs to it; round
-        409's run a walked by three of them into its middle and was fired at from both sides. The corner beside the
+        volume 17's floor, before 41. (Eleven or twelve stand in that room, most of them with their backs to it; a run
+        walked by three of them into its middle and was fired at from both sides. The corner beside the
         doorway is its cover. One behind a wall is left alone after so many bursts that take nothing.)"""
         s = self.s
         if "goal" not in s or "origin" not in s or self.goals[s["goal"]] not in AMBUSH:
@@ -3614,8 +3755,8 @@ class Driver:
 
     def head_of_stair(self, tick, pos, fw):
         """Before volume 17, at the head of the stair: no farther while one of script 346's two is by the doorway, its
-        view there; until 300 ticks without a fight are over, or 2,500 in all. (They can die once the doors open. Round
-        409's run b went by them, past the volume's trigger, which places twelve more before it, and had both sides'
+        view there; until 300 ticks without a fight are over, or 2,500 in all. (They can die once the doors open. A run
+        went by them, past the volume's trigger, which places twelve more before it, and had both sides'
         fire.)"""
         s, at = self.s, self.frame(pos)
         foes = [a for a in s.get("actors") or () if self.enemy(a[2]) and a[1] in UNDYING_SQUADS and
@@ -3664,8 +3805,8 @@ class Driver:
             self.log("%.1f s tick %d: the start's frame taken (world %.2f %.2f %.2f, facing %.1f degrees)" % (
                 seconds, tick, pos[0], pos[1], pos[2], math.degrees(s["fa"])))
         if not s.get("fa_settled") and tick >= 15:
-            # the unit's facing settles some ticks into the play (round 401 read -57.5 degrees from tick 17;
-            # round 402 read 0 at ticks 2 and 3): its first reading from tick 15 on turns the frame (nothing
+            # the unit's facing settles some ticks into the play (one run read -57.5 degrees from tick 17;
+            # another 0 at ticks 2 and 3): its first reading from tick 15 on turns the frame (nothing
             # turns the view in the next level, so it is still the start's facing then)
             s["fa_settled"] = True
             a = math.atan2(fw[1], fw[0])
@@ -3699,7 +3840,7 @@ class Driver:
             s.pop("going_back", None)
             self.reset_walk()
             self.forget_later()
-            # (a fight's ticks are the old game time's: only what its pushes taught is kept. Round 404's run f,
+            # (a fight's ticks are the old game time's: only what its pushes taught is kept. A run,
             # set back 4,646 ticks in a fight, waited for a look push that would end at the old time and stood
             # 2,600 ticks without a line)
             if s.get("fight"):
@@ -3737,7 +3878,7 @@ class Driver:
             s["traced"] = tick
             self.log("t%d at %s" % (tick, self.where(pos)))
         if not s.get("goals15"):
-            # (a game that was going when volume 15 came into GOALS, round 404: a goal 45 counted passed
+            # (a game that was going when volume 15 came into GOALS: a goal 45 counted passed
             # within 60 ticks of goal 0 was script 341's wait for volume 15, and is taken back with what
             # followed it; otherwise volume 15 counts as passed with volume 0)
             s["goals15"] = True
@@ -3755,16 +3896,16 @@ class Driver:
         goal = self.goals[s["goal"]]
         gb = box(reads, goal % FOURTH) if isinstance(goal, int) else None
         self.actors(seconds, tick, reads, pos, fw)
-        # (the goals a script's state passes are counted before the shield's and the fight's rules: round
-        # 404's run f fought through the samples in which script 344 stood at its last wave's count)
+        # (the goals a script's state passes are counted before the shield's and the fight's rules: a run
+        # fought through the samples in which script 344 stood at its last wave's count)
         if goal == 45 and not passive and s.get("threads", {}).get(341) == "f33,f21,f0":
             # script 341 past its last wave (global 24 set and cleared), the breach made, at its wait for
-            # volume 16 (round 403's run b): volume 45 is no longer the way
+            # volume 16: volume 45 is no longer the way
             self.passed(seconds, tick, pos, "script 341 waits for volume 16: its waves are over")
             return
         if goal == 46 and not passive and s.get("threads", {}).get(344) == "f13,f21,f0":
             # script 344 (the same waves after volume 16, held at volume 46) at a top-level wait on an
-            # equality: its last wave's count (global 24 just set; round 403's run a) or, after its spoken
+            # equality: its last wave's count (global 24 just set; a run) or, after its spoken
             # lines and devices 415 and 416 unlocked, the structure's index 0 (volume 2)
             self.passed(seconds, tick, pos, "script 344 waits for the structure: its waves are over")
             return
@@ -3774,14 +3915,14 @@ class Driver:
             self.passed(seconds, tick, pos, "global 24 set: script 346 is past volume 43")
             return
         if goal == 17 and not passive and s.get("g24") == 0 and tick - s["passed"][-1][1] >= 30:
-            # script 349 clears global 24 as it leaves its wait for volume 17 (round 406's run e, the first in, was
+            # script 349 clears global 24 as it leaves its wait for volume 17 (a run, the first in, was
             # driven off its floor again by the enemies there before the walk had counted it)
             self.passed(seconds, tick, pos, "global 24 clear again: script 349 is past volume 17")
             return
         if goal == 41 and not passive and tick - s["passed"][-1][1] >= 30 and \
                 s.get("threads", {}).get(349) == "f6,f21,f0":
             # (the same for volume 41: script 349 stands at its wait for volume 40, the only one for a squad's
-            # strength as well; round 406's run b was driven out again before the walk had counted it)
+            # strength as well; a run was driven out again before the walk had counted it)
             self.passed(seconds, tick, pos, "script 349 waits for volume 40: volume 41's wait is over")
             return
         if goal == 40 and not passive and tick - s["passed"][-1][1] >= 30 and \
@@ -3796,9 +3937,14 @@ class Driver:
             return
         ask = os.path.join(self.folder, "save-now") if self.folder and not passive else None
         if ask and os.path.exists(ask):
-            os.remove(ask)
-            self.save(seconds, tick, pos)
-            return
+            # (what is saved is the game's last checkpoint: the request waits for a new one, unless the file says "at once".
+            # A run asked just past a hall fell back 3,900 ticks, into it)
+            with open(ask) as f:
+                fresh = 0 <= tick - (s.get("checkpoint") or 0) <= SAVE_AGE or f.read().strip() == "at once"
+            if fresh:
+                os.remove(ask)
+                self.save(seconds, tick, pos)
+                return
         if self.o["save_by"] and seconds >= max(self.o["save_by"], s.get("save_wait", 0)) and not passive and \
                 not s.get("saved_by") and s.get("save_fails", 0) < 3:
             s["saved_by"] = True
@@ -3813,25 +3959,25 @@ class Driver:
         if not passive and (s.get("ride") or s.get("seat")) and self.ride(seconds, tick, reads, pos):
             return
         # a jump that has begun is let end: the fight and the retreat drop the steps still to come, the crouch in the
-        # air among them (round 406's run k was 0.3 over the landing before volume 39 when a fight began, fell beside
+        # air among them (a run was 0.3 over the landing before volume 39 when a fight began, fell beside
         # it, and was never up again in the 2,300 ticks it had left)
         jump = s.get("pending") or {}
         if not passive and (jump.get("up") or jump.get("jump")) and \
                 jump["t0"] <= tick < jump["t0"] + max(jump["n"] + 5, 50 if jump.get("up") else 0):
             return
-        # within 2.5 of the box's middle the unit goes on in whatever its shield (round 402's g and l were
+        # within 2.5 of the box's middle the unit goes on in whatever its shield (two runs were
         # shot at volume 13's door, one 0.35 from the box, turning back or held there; k went on in, hit)
-        # (at the box's height: round 407's run a, driven back under volume 17's floor, 3.0 below it, pushed there at
+        # (at the box's height: a run, driven back under volume 17's floor, 3.0 below it, pushed there at
         # the way's places up on it, and its retreat never ended)
-        # (and not where volume 17's doorway is held: round 409's run a, 2 from its middle, never went back)
+        # (and not where volume 17's doorway is held: a run, 2 from its middle, never went back)
         near = gb is not None and dxy(pos, centre(gb)) < 2.5 and -1.0 <= local(pos, gb)[2] <= gb[4][2] + 1.0 and not (
             goal == 17 and any(self.enemy(a[2]) and self.sees(a) and math.dist(a[3], pos) <= 7.0
                                for a in s.get("actors") or ()))
-        # (a retreat with an enemy at the unit's side strikes at it first: round 405's run g went back with one
-        # 0.4 away, hit all the way; once that fight is on it goes on until none is within step_away, 2.2: round
-        # 406's run b turned to it and away again five times in 200 ticks as it stood 1.3 to 1.6 off, and struck no
+        # (a retreat with an enemy at the unit's side strikes at it first: a run went back with one
+        # 0.4 away, hit all the way; once that fight is on it goes on until none is within step_away, 2.2: a run
+        # turned to it and away again five times in 200 ticks as it stood 1.3 to 1.6 off, and struck no
         # blow.
-        # That was 3.0 until round 407's run j stood before volume 4 with no shield for 220 ticks, until it was dead,
+        # That was 3.0 until a run stood before volume 4 with no shield for 220 ticks, until it was dead,
         # with two that fired at it from 2.5 to 2.8 away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
         if not passive and not s.get("restored") and self.board(tick, reads, pos, fw):
@@ -3844,7 +3990,7 @@ class Driver:
             return
         if not walks and not near and self.shield(seconds, tick, pos, fw):
             # standing at the retreat's end and still hit there, an enemy in range: the fight from there
-            # (round 404's run f, the door shut behind it inside volume 2, went back one place and stood
+            # (a run, the door shut behind it inside volume 2, went back one place and stood
             # 800 ticks with an enemy 2.7 away, its shield and then its body falling to nothing)
             if s.get("retreat_stood") == tick and tick - s.get("hit_at", -10000) <= 100 and \
                     self.fight(seconds, tick, pos, fw, True):
@@ -4024,7 +4170,7 @@ class Driver:
         """Back to the last checkpoint from a place the unit does not come out of (PEN). True when it goes."""
         s = self.s
         p = s.get("pen")
-        if not s.get("fourth") or not isinstance(goal, int) or s.get("hold_said"):
+        if not s.get("fourth") or not isinstance(goal, int) or goal in NO_PEN or s.get("hold_said"):
             s.pop("pen", None)
             return False
         if not p or p["goal"] != goal or p["t0"] > tick:
@@ -4048,7 +4194,7 @@ class Driver:
         return True
 
     def told(self, goal):
-        """For the goals from volume 34 on (round 407): what the script that waits for one shows it waits for now, once
+        """For the goals from volume 34 on: what the script that waits for one shows it waits for now, once
         that wait is over (the unit may have been driven out of the box again before the walk counted it), or
         None. A thread's frames are its innermost evaluators: f33 a wait for the player in a volume, f5 with f34
         one for every player in it, f18 and f16 counts and distances, f13 an equality."""
@@ -4063,15 +4209,15 @@ class Driver:
         if goal == 29 and t373.startswith("f18,"):
             return "script 373 waits for a group's strength: volume 29's wait is over"
         if goal == 26 and (self.s.get("dev", {}).get(410) or 0.0) >= 0.05:
-            # (round 407's run k was down out of the box with the lift 33 ticks after it had stepped on)
+            # (a run was down out of the box with the lift 33 ticks after it had stepped on)
             return "device 410, the lift, goes down"
         if goal == 21 and t376 in ("f13,f21,f0", "f585,f21,f0", "f33,f21,f0"):
             return "script 376 is past volume 21"
         if goal == 31 and (t376 == "f16,f21,f0" or "f5" in t376.split(",")):
             return "script 376 is past volume 31"
         if goal == "last" and (th.get(387) or "").split(",")[0] == "f0" and "s380" not in th[387].split(","):
-            # (a sleep outside script 380. Round 407's run l: 172 ticks after the group's last one fell. Its wait shows
-            # as f326,f18,f21,f0 too, the frames being cut at four: run k took that for the end and stopped)
+            # (a sleep outside script 380. A run: 172 ticks after the group's last one fell. Its wait shows
+            # as f326,f18,f21,f0 too, the frames being cut at four: a run took that for the end and stopped)
             return "script 387 is past script 380, the level's last group: the closing scene"
         return None
 
@@ -4145,7 +4291,7 @@ class Driver:
         self.reset_walk()
         if goal in (2, 32):
             # a door shuts behind the player here (devices 415 and 416 at the structure's switch, device 440
-            # in the lock): no retreat back along the trail to it (round 403's run e died at the shut door)
+            # in the lock): no retreat back along the trail to it (a run died at the shut door)
             s.pop("trail", None)
             s.pop("trail_full", None)
         self.log("%.1f s t%d: goal %s done (%s) at %s; next %s" % (
@@ -4154,7 +4300,7 @@ class Driver:
     def hold(self, goal, tick):
         """A wait before the walk at a volume behind a door a script unlocks late: what is waited for, or
         None to walk. Volume 2: script 344 sets global 36 and unlocks device 416 only after its last wave's
-        spoken lines, about 1,100 ticks after the count that passes goal 46 (round 403's run e pushed at the
+        spoken lines, about 1,100 ticks after the count that passes goal 46 (a run pushed at the
         shut door for that long). Volume 17: script 346 unlocks devices 445 and 446 after its lines in volume
         42; they open when a unit comes near. With none of these read there is no wait."""
         s = self.s
@@ -4179,7 +4325,7 @@ class Driver:
                 return None
             return "devices 445 and 446 shut (%d of at most %d ticks)" % (since, self.o["hold17_max"])
         if goal == 21:
-            # device 424 opens once a group of script 373's squads is down to 0.35 of its strength (round 407)
+            # device 424 opens once a group of script 373's squads is down to 0.35 of its strength
             d424 = dev.get(424)
             if d424 is None or d424 >= 0.5:
                 s["hold_open"] = goal
@@ -4196,7 +4342,7 @@ class Driver:
         if goal == 2032:
             # (the door 105 behind volume 29: script 299 opens it once 301 has set global 26, and 324 wakes that one when the
             # hall's two groups are dead, or after 316's 3,600 ticks for the first of them, some 2,370 for those a flyer
-            # brings and 1,270 of its own. Run g stood 6,200 ticks before it; run f lost three lives at it)
+            # brings and 1,270 of its own. A run stood 6,200 ticks before it; another lost three lives at it)
             g26 = s.get("globals", {}).get(26)
             if g26 is None or g26 or since >= 9000:
                 s["hold_open"] = goal
@@ -4234,7 +4380,7 @@ class Driver:
 
     def hold_walk(self, goal, pos):
         """Whether the walk goes on during the wait before volume 2: along the known way as far as the foot of
-        the ramp before the door (1.6 below the walk the ramp leaves), not by a search. Round 404's runs stood
+        the ramp before the door (1.6 below the walk the ramp leaves), not by a search. Runs stood
         900 to 1,300 ticks where the last wave had ended, with 25 to walk still before them."""
         s = self.s
         if goal not in (2, 21) or not self.hints.get(goal) or not self.o["hints"] or s.get("hint_off"):
@@ -4247,16 +4393,16 @@ class Driver:
 
     def early(self):
         """Whether the last lives from one save were each lost within QUICK ticks: then the unit does not stand after a set
-        back, and fights from as far as FAR, before the first hit; every fourth such life goes by the old rule. (Round 412's
-        run a lost its life 54 times in a row on a save made in the view of two that shoot from 11 off: it stood 130
+        back, and fights from as far as FAR, before the first hit; every fourth such life goes by the old rule. (A run
+        lost its life 54 times in a row on a save made in the view of two that shoot from 11 off: it stood 130
         ticks for its shield, was hit there, and walked on toward them, nobody within its fights' 9.)"""
         n = self.s.get("quick", 0)
         return n >= 2 and n % 4 != 1
 
     def restored(self, seconds, tick, pos):
         """After a saved state is restored (a set back): the unit stands until its shield is full (at most
-        restore_full ticks), and restore_stand ticks more for each earlier set back to the same save (round
-        403's run d was killed seven times soon after two saves, walking on at once each time), unless its
+        restore_full ticks), and restore_stand ticks more for each earlier set back to the same save (a run
+        was killed seven times soon after two saves, walking on at once each time), unless its
         shield falls under 0.7 while it stands. True while it stands."""
         s = self.s
         r = s.get("restored")
@@ -4297,7 +4443,7 @@ class Driver:
 
     def fires_on(self, tick, before):
         """The weapon in hand fires on with the trigger let go: its rounds go down in four samples in a row, 60 ticks and
-        more after the last line for the trigger. One pull ends it. (Round 409's run g walked from tick 21,223 to 21,874
+        more after the last line for the trigger. One pull ends it. (A run walked from tick 21,223 to 21,874
         with 239 rounds going out at nothing: a batch of lines made late, which from_now mends. This is the guard.)"""
         s, now = self.s, (self.s.get("rounds") or (None,))[0]
         less = before[0] - now if before and None not in (before[0], now) else 0
@@ -4313,10 +4459,10 @@ class Driver:
 
     def blade(self, tick, reads):
         """Whether the weapon in hand is a blade: it fires from a charge, and four pulls of the trigger have spent none of it.
-        The other weapon then, wherever that has anything left. (The sixth level begins with one in hand: round 412's run b
+        The other weapon then, wherever that has anything left. (The sixth level begins with one in hand: a run
         pulled its trigger 60 times at enemies 2 to 5 off, and only its grenades did anything.)"""
         s = self.s
-        if s.get("weapon") is None or not s.get("sixth"):   # (run d's energy gun on the platform was taken for one, too)
+        if s.get("weapon") is None or not s.get("sixth"):   # (a run's energy gun on the platform was taken for one, too)
             return
         spent = f1(reads.get(weapon_specs(reads[HELD] & 0xff)[2]))
         was = s.get("charge")
@@ -4324,7 +4470,7 @@ class Driver:
             s["charge"] = [s["weapon"], spent, s.get("pulls", 0)]
         elif s.get("energy") and spent == 0.0 and s.get("pulls", 0) - was[2] >= 4 and not s.get("blades"):
             # (only one is ever taken for a blade, and none that has spent something: a gun too hot to fire spends nothing for
-            # a while, and run b, both of its weapons taken for blades, changed them every 60 ticks)
+            # a while, and a run, both of its weapons taken for blades, changed them every 60 ticks)
             s["blades"] = [s["weapon"]]
             self.log("t%d the weapon in hand is a blade: four pulls and nothing spent of its charge (%s)" % (
                 tick, "-" if spent is None else "%.2f" % spent))
@@ -4338,7 +4484,7 @@ class Driver:
         (record, squad, team, place). Kept in s["actors"] with the player's team; to the log, every 150
         ticks and whenever the shield has fallen since the last sample, the count by team and the nearest
         six within 30: squad, team, distance, bearing from the unit's facing (left is positive), height
-        over the unit, and since round 406 its place in the start's frame: where the others walk is floor."""
+        over the unit, and its place in the start's frame: where the others walk is floor."""
         s = self.s
         own = reads.get(TEAM)
         got = []
@@ -4375,8 +4521,8 @@ class Driver:
         self.fires_on(tick, before)
         s["team"] = own & 0xffff if isinstance(own, int) else None
         vit = s.get("vit_now")
-        # (any drop of the shield is a hit, and of the body too: until round 407 one of 0.02 of the shield or less was
-        # none, and with the shield gone nothing was. Run j stood 700 ticks at a retreat's end, 213 rounds in hand, as
+        # (any drop of the shield is a hit, and of the body too: one of 0.02 of the shield or less was once
+        # none, and with the shield gone nothing was. A run stood 700 ticks at a retreat's end, 213 rounds in hand, as
         # small shots took its shield from 0.25 to nothing and then its body, and never turned to fight)
         was, now = s.get("actors_vit"), (vit[2], vit[3]) if vit is not None else None
         fell = was is not None and now is not None and (now[1] < was[1] - 0.002 or now[0] < was[0] - 0.002)
@@ -4425,7 +4571,7 @@ class Driver:
         return got
 
     def slow_view(self, seconds, tick, rate, pos, fw):
-        """Before a slow view is turned away (lane 4's round 370 request, round 407): its place and direction to the
+        """Before a slow view is turned away: its place and direction to the
         log and the threads' times, and the same times again 20 seconds later: whether the drawing works all that
         time or waits for a processor. True once both are read, or cannot be."""
         s = self.s
@@ -4457,14 +4603,14 @@ class Driver:
     def pace(self, seconds, tick, pos=None, fw=None):
         """A view that costs the graphics device seconds a frame is turned away: when the game's ticks over
         the last 20 seconds of the run fall under pace_low a second (and no fight is on), a look push of 12
-        ticks to the right at three quarters, at most one every 30 seconds. (Round 404's run e, its view left
+        ticks to the right at three quarters, at most one every 30 seconds. (a run, its view left
         by a fight on the trees in the middle of the room past volume 8, seen from the landing: 10 to 24
         frames in 30 seconds and under a tick a second for 180 seconds, against 159 frames once the view was
         turned away by hand.)"""
         s = self.s
         h = s.setdefault("pace", [])
         if h and tick < h[-1][1]:
-            del h[:]        # (set back: ticks lost are no slow view; round 407's run e turned to one that was none)
+            del h[:]        # (set back: ticks lost are no slow view; a run turned to one that was none)
         h.append((seconds, tick))
         while h and h[0][0] < seconds - 20.0:
             h.pop(0)
@@ -4472,7 +4618,7 @@ class Driver:
             return False
         rate = (tick - h[0][1]) / (seconds - h[0][0])
         # (with the view on the floor, or kept the way the walk goes, only a crawl under one tick a second: on a
-        # loaded machine round 405's run a turned away and back again all the way down the ramp)
+        # loaded machine a run turned away and back again all the way down the ramp)
         low = min(1.0, self.o["pace_low"]) if s.get("rested") or self.past(self.o["face"]) else self.o["pace_low"]
         if not 0.0 <= rate < low or seconds - s.get("pace_turned", -1e9) < 30.0:
             return False
@@ -4523,8 +4669,8 @@ class Driver:
         return max(got) if got else 8.0
 
     def forget_later(self):
-        """The marks of the later game time dropped, once the level is set back. (Round 409: one left holds its rule until
-        the clock has caught up. Run a fired a dry weapon for 400 ticks after a set back, the other with 144 rounds, for
+        """The marks of the later game time dropped, once the level is set back. (one left holds its rule until
+        the clock has caught up. A run fired a dry weapon for 400 ticks after a set back, the other with 144 rounds, for
         the change before it.)"""
         for k in ("retreat", "trail", "trail_full", "retreat_back", "return", "return_last", "return_stuck",
                   "return_from", "hit_at", "actors_at", "going", "moving_at", "swapped", "threw", "aligning", "rushed", "rose", "low_at"):
@@ -4542,8 +4688,8 @@ class Driver:
     def stalled(self, since):
         """Whether the game stood for a while since that tick: two samples 0.6 s apart or more with under 8 ticks a
         second between them, at a game whose samples (their median) are twice as quick. The view turns by time, not by
-        ticks, so a look push over such a gap says nothing of what a tick turns (round 407: 8 ticks over 5 seconds
-        turned run j's view 181 degrees, and the rate learned from it cut each turn after it to an eighth, 110 ticks
+        ticks, so a look push over such a gap says nothing of what a tick turns (8 ticks over 5 seconds
+        turned a run's view 181 degrees, and the rate learned from it cut each turn after it to an eighth, 110 ticks
         for 85 degrees)."""
         h = self.s.get("pace") or ()
         steps = [(b[1], b[0] - a[0], (b[1] - a[1]) / (b[0] - a[0])) for a, b in zip(h, h[1:]) if b[0] > a[0]]
@@ -4558,7 +4704,7 @@ class Driver:
 
     def look_state(self):
         """What the look pushes have taught (kept in the fight's state): the degrees a tick for each
-        deflection, a push of more than 8 ticks ("long") apart, and the stick's signs. (Round 404's first
+        deflection, a push of more than 8 ticks ("long") apart, and the stick's signs. (The first
         fights: half deflection turned the view 1.2 to 2.3 degrees a tick, full deflection 10 to 21 after its
         first ticks, too fast for a push a sample: three quarters at most.)"""
         f = self.s.setdefault("fight", {})
@@ -4587,23 +4733,23 @@ class Driver:
         """A push of the look stick that turns the view err degrees on that axis, as (its line, its ticks):
         half deflection, or three quarters over 50 degrees to the side and where half would be too slow, or full
         over 70 at a quick pace. A push over 50 degrees lasts up to turn_most ticks (or 1.5 s), for four fifths
-        of the turn wanted, and look_judge ends it early when a sample reads the view near its end (round 404's
+        of the turn wanted, and look_judge ends it early when a sample reads the view near its end (the
         pushes of 8 ticks at most took 235 ticks over a turn of 173 degrees, one push every 11 to 18 ticks)."""
         if self.look is not None:
             return self.look_both(err if axis == "x" else 0.0, err if axis == "y" else 0.0, tick, yaw, pitch)
         f = self.look_state()
         # (the view turns by time, not by ticks, so a push of so many ticks turns it the farther the slower the
-        # game goes: round 405's slowest runs turned 7 to 11 degrees with one tick at half deflection where 5
+        # game goes: the slowest runs turned 7 to 11 degrees with one tick at half deflection where 5
         # were wanted, past the target and back again; and at the console's 30 ticks a second 8 ticks turn 2 or
         # 3. So a push may last 0.4 s of the game's pace, and one tick too much is made at less deflection)
         pace = self.ticks_a_second()
         most = max(8, int(0.4 * pace))
         # (and where half deflection would not turn 0.6 of the way in that time it is three quarters too: at 24
         # to 28 ticks a second half turned the view 0.3 degrees a tick and three quarters 1.4, and the first
-        # fights of round 406's quick runs had 102 of 123 pushes to the side turn less than half of what was
+        # fights of the quick runs had 102 of 123 pushes to the side turn less than half of what was
         # wanted, and two bursts a fight)
         # (at 16 ticks a second or more, with a sample every 6 or so, a push over 25 degrees is one long one too, let go
-        # nearer its end: in short ones round 407's run j took 100 ticks over 46 degrees, a quarter of its shield)
+        # nearer its end: in short ones a run took 100 ticks over 46 degrees, a quarter of its shield)
         wide = axis == "x" and abs(err) > (25.0 if pace >= 16.0 else 50.0)
         defl = 0.75 if wide or f["rate"][axis + "0.5"] * most < 0.6 * abs(err) else 0.5
         key = axis + str(defl)
@@ -4616,7 +4762,7 @@ class Driver:
         ticks = max(1, min(most, int(abs(err) / rate + 0.5)))
         if wide:
             # (at a quick pace a turn over 70 degrees goes at full deflection: three quarters turned 36 degrees a
-            # second, and round 406's run b was killed with one 1.3 away that it never got to face)
+            # second, and a run was killed with one 1.3 away that it never got to face)
             full = pace > 12.0 and abs(err) > 70.0
             if full:
                 f["rate"].setdefault("xfull", 2.0 * f["rate"]["xlong"])
@@ -4689,8 +4835,8 @@ class Driver:
     def tilt(self, want, fw, tick):
         """The view up or down to about the pitch want, by timed pushes of the look stick at three quarters
         whose turn a tick is learned from each (at most five). True while it turns. At full deflection the
-        view went from one stop to the other, 170 degrees, in 12 ticks at round 405's 2.5 to 5 ticks a second;
-        at round 406's 24 to 28 three quarters turned it 0.4 a tick, so where a push would last over 20 ticks
+        view went from one stop to the other, 170 degrees, in 12 ticks at 2.5 to 5 ticks a second;
+        at 24 to 28 three quarters turned it 0.4 a tick, so where a push would last over 20 ticks
         it is made at full deflection, its rate learned apart."""
         s = self.s
         pitch = self.view(fw)[1]
@@ -4716,8 +4862,8 @@ class Driver:
         if t:
             turned = (pitch - t["at"]) * t.get("way", 1.0 if want > t["at"] else -1.0)
             if turned <= -10.0 or (turned < 1.0 and abs(pitch) >= 80.0 and (want - pitch) * pitch < 0.0):
-                # (the other way, or still at the stop it is to leave: the stick's sign is wrong. Round 405's run
-                # c took two pushes that read 1.7 and 0.4 the other way for that, and its view stayed on its
+                # (the other way, or still at the stop it is to leave: the stick's sign is wrong. A run
+                # took two pushes that read 1.7 and 0.4 the other way for that, and its view stayed on its
                 # lower stop for 600 ticks)
                 self.look_state()["sign"]["y"] = -self.look_state()["sign"]["y"]
                 self.log("t%d the view went the other way or stayed at its stop: the up sign is now %+.0f" % (
@@ -4747,8 +4893,8 @@ class Driver:
         return True
 
     def rest(self, fw, tick):
-        """In a long stand: the view down at the floor (rest_down), once, 300 ticks after the last hit. (Round
-        405: the four runs on the ramp before volume 13 made 4.4 game ticks a second with the view level and
+        """In a long stand: the view down at the floor (rest_down), once, 300 ticks after the last hit. (the
+        four runs on the ramp before volume 13 made 4.4 game ticks a second with the view level and
         7.8 with it down.)"""
         s = self.s
         if self.o["rest_down"] and tick - s.get("hit_at", -10000) > 300 and (not s.get("rested") or s.get("tilt")):
@@ -4783,11 +4929,11 @@ class Driver:
     def face(self, target, pos, fw, tick, close=False):
         """Before a push of the walk toward target: from the goal the face option names on, the view is
         turned the way the walk goes when it is face_off degrees or more off it (and level when it is 20 or
-        more up or down), three look pushes at most for one push of the walk. True while it turns. (Round
-        404's thirteen entries into volume 2 walked in with the view still on the ramp they had come down,
+        more up or down), three look pushes at most for one push of the walk. True while it turns. (The
+        thirteen entries into volume 2 walked in with the view still on the ramp they had come down,
         and the first enemy placed ahead of them came up behind the view.) With close, before a jump, it is turned to
         within 5 degrees, by six look pushes at most: the walk stick's few hundredths to the side that would make up
-        for a view 6 to 12 degrees off are too small for the game to read, and round 407's run j went 0.5 and 0.9 to
+        for a view 6 to 12 degrees off are too small for the game to read, and a run went 0.5 and 0.9 to
         the side in its first two jumps."""
         s = self.s
         if not self.past(self.o["face"]):
@@ -4812,7 +4958,7 @@ class Driver:
         self.send([line, "+%dt stick right 0 0" % ticks])
         return True
 
-    # ---- a vehicle (round 410)
+    # ---- a vehicle
 
     def memory(self, address, size):
         """Bytes of the running game, or None."""
@@ -4924,7 +5070,7 @@ class Driver:
             q = self.frame(v[2])
             if v[0] == r["handle"] or dxy(q, at) > 16.0 or abs(q[2] - at[2]) > 4.0:
                 continue
-            # (no wider: the first way round, 1.0 and 0.75 of it, took run d off one in the last tunnel and into a pillar)
+            # (no wider: the first way round, 1.0 and 0.75 of it, took a run off one in the last tunnel and into a pillar)
             clear = 1.1 + 0.55 * self.rides(True)[v[1]]
             a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 5))),
                        key=lambda ab: off_line(ab[0], ab[1], q)[0])
@@ -4944,7 +5090,7 @@ class Driver:
 
     def unwanted(self, tick, reads, pos):
         """A seat the driver has no use for: any but the fourth level's vehicles' drivers'. Out of it again by the action
-        button, and no weapon looked for there any more. True while it sits in one. (Round 410's run a held the button
+        button, and no weapon looked for there any more. True while it sits in one. (A run held the button
         for a fallen enemy's weapon beside a mounted gun in the third level, sat down at the gun, and stayed there.)"""
         s, seat = self.s, self.s.get("seat")
         u = s.get("unseat")
@@ -5057,7 +5203,7 @@ class Driver:
                     s["vehicles_seen"].add(v[0])
                     self.log("t%d a vehicle of kind %d that nobody drives at %s, %.1f away, %d sitting in it" % (
                         tick, v[1], self.where(v[2]), dxy(v[2], pos), v[5]))
-            # (a moving one is let come to a stop first, and the one it was just thrown from before any other: run d went
+            # (a moving one is let come to a stop first, and the one it was just thrown from before any other: a run went
             # for one 6.4 away with its own rolling 0.4 beside it, and lost its life there)
             own = [v for v in near if v[0] in s.get("ridden", ()) and dxy(v[2], pos) <= 3.0]
             if own and min(v[4] for v in own) >= 0.05:
@@ -5079,7 +5225,7 @@ class Driver:
             self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
                 tick, "gone or taken" if not now else "%.2f away" % dxy(now[0][2], pos), b["walks"], b["tries"],
                 self.where(pos)))
-            # (one that could not be walked to is tried again in 300 ticks, from further on: round 410's run d pushed at
+            # (one that could not be walked to is tried again in 300 ticks, from further on: a run pushed at
             # the wall between it and the one beside volume 53's ramp, and had left that alone when it came round)
             # (nor does one count that the game itself took away, as the fifth level's opening does with the one at its start)
             s.setdefault("board_bad", {})[b["handle"]] = tick if b["tries"] else \
@@ -5099,7 +5245,7 @@ class Driver:
         reach, (ahead, left), sides = self.rides()[b["kind"]]
         mark = (at[0] + ahead * math.cos(head) - left * math.sin(head), at[1] + ahead * math.sin(head) + left * math.cos(head))
         # (one that lies on its side, its own just now: the same button beside it turns it back up, whatever the side or the
-        # view, function_151430's second half; run c walked 40 on from one, and h and i before it)
+        # view, function_151430's second half; a run walked 40 on from one)
         over = now[0][3] <= 0.5
         if b.get("turned") and now[0][4] >= 0.05:
             return True
@@ -5117,7 +5263,7 @@ class Driver:
         spot = beside(order[b["tries"] % len(order)])
         d = dxy(pos, spot)
         if d > 1.5:
-            # (four walks that brought it no nearer: something stands between. Run d pushed 25 times at the crate that had
+            # (four walks that brought it no nearer: something stands between. A run pushed 25 times at the crate that had
             # held the vehicle, 900 ticks each time)
             b["stuck"] = 0 if d < b.get("near", 1e9) - 0.4 else b.get("stuck", 0) + 1
             b["near"] = min(d, b.get("near", 1e9))
@@ -5154,7 +5300,7 @@ class Driver:
     def fetch(self, tick, reads, pos):
         """On foot on the road with nobody near: back along it to a vehicle that nobody drives, RIDE_BACK of road at most
         and one that has carried the unit before others; each once in 6,000 ticks. True when a walk to one begins.
-        (Round 410's run d lost its life to one shot on foot between volumes 51 and 52, twice; from a seat it had crossed
+        (A run lost its life to one shot on foot between volumes 51 and 52, twice; from a seat it had crossed
         that ground in 160 ticks unhurt.)"""
         s, road = self.s, ROAD4
         if not self.o["ride"] or not s.get("fourth") or s.get("fifth") or s.get("sixth") or s["goal"] < GOALS4.index(RIDE_FROM) or \
@@ -5199,7 +5345,7 @@ class Driver:
     @staticmethod
     def bump(r, at, head, road):
         """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's, and the other
-        one from the third time there on, turn about. (Round 410's run d came off the bend before volume 48 1.8 wide,
+        one from the third time there on, turn about. (A run came off the bend before volume 48 1.8 wide,
         rode up on a crate as high as a knee, and drove back at it from each way back it took.)"""
         h = math.radians(head)
         q = (at[0] + math.cos(h), at[1] + math.sin(h))
@@ -5261,13 +5407,13 @@ class Driver:
                     s.pop(k, None)
                 self.log("%.1f s t%d: out of the vehicle at %s after %d ticks and %.0f of road" % (
                     seconds, tick, self.where(pos), tick - r["t0"], r["went"]))
-                # (thrown out in the last tunnel with 0.19 of the shield and 205 rounds, round 411's run a went back 1.9,
+                # (thrown out in the last tunnel with 0.19 of the shield and 205 rounds, a run went back 1.9,
                 # in the sight of two, and fought there until it was dead 800 ticks later)
                 if self.goals[s["goal"]] == 1065 and self.frame(pos)[1] > LAST_RUN:
                     self.run_for(seconds, tick, pos, "on foot before the last volume", 900)
             return False
         r = s.get("ride")
-        # (a set back into the seat begins it anew too: round 411's run a, 600 ticks back and still at the road's place of
+        # (a set back into the seat begins it anew too: a run, 600 ticks back and still at the road's place of
         # before, steered 26 off the road, at a wall)
         if r is None or r["tick"] > tick or r["handle"] != seat["handle"]:
             s.pop("board", None)
@@ -5318,7 +5464,7 @@ class Driver:
             if did * last[1] > 0.0:
                 r["gain"] = min(3.0, max(0.4, 0.8 * r["gain"] + 0.2 * r["gain"] * last[1] / did))
         stick = (0.0, 1.0 if abs(turn) < 50.0 else 0.6 if abs(turn) < 100.0 else 0.0)
-        # (one that rolls on wheels does not turn while it stands: round 411's run e, back in its seat with the vehicle's nose
+        # (one that rolls on wheels does not turn while it stands: a run, back in its seat with the vehicle's nose
         # 164 degrees off the road, let go of the stick to turn on the spot and stood there for its last 520 ticks)
         r["idle"] = 0 if stick[1] else 45 if r.get("idle", 0) >= 45 else r.get("idle", 0) + ticks if moved < 0.02 * ticks else 0
         if r["idle"] >= 45:
@@ -5414,7 +5560,7 @@ class Driver:
     # ---- the fight: the view turned at the nearest enemy, the trigger held
 
     def enemy(self, team):
-        # (in the sixth level the unit is of the other side: its friends there are of team 3. Run b of round 412 beat nine of
+        # (in the sixth level the unit is of the other side: its friends there are of team 3. A run beat nine of
         # the fifteen that stand with it at the start before this was seen)
         friends = FRIENDS7 if self.s.get("seventh") else FRIENDS6 if self.s.get("sixth") else \
             [int(x) for x in self.o["friends"].split(",") if x]
@@ -5430,7 +5576,7 @@ class Driver:
         """Whether the enemy a, d away, is one the fight passes over: it has not seen the unit for the unseen
         option's ticks (sight, read from what the actor knows of the unit: a wall is in between, or it has not
         noticed the unit, or knows nothing of it), and is not within step_away. One whose sight is not read
-        never is. (Round 405's runs fired hundreds of bursts at enemies behind walls: the driver knew where
+        never is. (Runs fired hundreds of bursts at enemies behind walls: the driver knew where
         one stands and no more.)"""
         blind = self.s.setdefault("blind", {})
         if len(a) < 5 or a[4] is None or a[4] > 0:
@@ -5439,8 +5585,8 @@ class Driver:
         since = blind.setdefault(a[0], tick)
         if since > tick:                    # (of a later game time, the level set back since)
             since = blind[a[0]] = tick
-        # (one near too, once it has not seen the unit for 150 ticks and nothing has hit it in as many: round 406's
-        # run e stepped back from one 1.6 away behind a wall and walked up again for 1,200 ticks)
+        # (one near too, once it has not seen the unit for 150 ticks and nothing has hit it in as many: a run
+        # stepped back from one 1.6 away behind a wall and walked up again for 1,200 ticks)
         still = tick - since >= max(150, self.o["unseen"]) and tick - self.s.get("hit_at", -10000) > 150
         return bool(self.o["unseen"]) and tick - since >= self.o["unseen"] and (d > self.o["step_away"] or still)
 
@@ -5454,7 +5600,7 @@ class Driver:
     def dry(self):
         """Whether both weapons are read without a round. One taken from an enemy may read none and still fire
         (an energy weapon has no magazine), so that one is not dry for 10 full bursts, counted again from each that
-        does harm (40 until round 407: the first one taken, by round 406's run k, did none in 21)."""
+        does harm (the first one taken did none in 21)."""
         s = self.s
         now, other = s.get("rounds") or (None, None)
         if s.get("fresh") is not None and s["fresh"] == s.get("weapon") and s.get("fresh_bursts", 0) < 10:
@@ -5483,7 +5629,7 @@ class Driver:
         if only_ask:
             return way
         went[way[-1]], s["arms_last"] = tick, way[-1]
-        # (the whole line back, as far as the first of its places that is on the goal's own way: run b had come to one
+        # (the whole line back, as far as the first of its places that is on the goal's own way: a run had come to one
         # rack from another, and its way back ended there, with the room's wall before the next place)
         goal, back = self.goals[s["goal"]], []
         ways = [HINTS.get(goal, ())] + [lead for lead, j in LEADS.get(goal, ())]
@@ -5504,29 +5650,29 @@ class Driver:
         s = self.s
         now, other = s.get("rounds") or (None, None)
         under = ARMS_UNDER.get(self.goals[s["goal"]], 0) if "goal" in s else 0
-        # (in the sixth level that number alone: with 98 and 100 of two charges run b went for the same weapon six times)
+        # (in the sixth level that number alone: with 98 and 100 of two charges a run went for the same weapon six times)
         return now is not None and now + (other or 0) <= (
             under if self.goals in (GOALS6, GOALS7) and under else max(self.o["arms_under"], under))
 
     def take(self, tick, pos, fw):
-        """With both weapons dry and no enemy near (round 406: run f went into volume 2 with 99 rounds in the second
-        and had none left on volume 17's floor, where its bursts did nothing), or since round 407 only the second,
+        """With both weapons dry and no enemy near (a run went into volume 2 with 99 rounds in the second
+        and had none left on volume 17's floor, where its bursts did nothing), or only the second,
         the first low and the shield up: to where an enemy fell, within 7 on this floor, and the action button held
         30 ticks there for its weapon, three tries a little apart. True while it does."""
         s = self.s
         t = s.get("take")
         if t and (t["t0"] > tick or tick - t["t0"] > (900 if t.get("via") is not None else 500)):
             if t.get("via") is not None and not t["tries"] and t["held"] is None:
-                # (never come to, a fight between: it may be gone to again. Round 409's run a walked on with none)
+                # (never come to, a fight between: it may be gone to again. A run walked on with none)
                 s.get("arms", {}).pop(s.get("arms_last"), None)
             t = s.pop("take") and None
         if t:
-            # (the way is taken up anew after it, at the place then nearest: round 407's run j came away from the second
+            # (the way is taken up anew after it, at the place then nearest: a run came away from the second
             # row of racks with 220 rounds and pushed at its way's place of before through a wall for 700 ticks)
             for k in ("hint_i", "hint_line", "hint_off", "hint_fail"):
                 s.pop(k, None)
             # (one of the type the unit carries gives its rounds as the unit walks over it: that is all there is to take.
-            # Until round 409 it went on to change its weapon for the empty one, 230 ticks, and stood with a dry one)
+            # (Else it goes on to change its weapon for the empty one, 230 ticks, and stood with a dry one)
             has = sum(n or 0 for n in s.get("rounds") or ())
             if t["held"] is None and "had" in t and has >= t["had"] + 20:
                 self.log("t%d %d rounds taken at %s" % (tick, has - t["had"], self.where(pos)))
@@ -5546,7 +5692,7 @@ class Driver:
             spare = calm and (bool(now) and other == 0 and now <= self.o["take_under"] or bursts)
             if not self.o["take"]:
                 return False
-            # (with none left at all, without waiting for the shield: run s's fallen enemies' weapons had none either,
+            # (with none left at all, without waiting for the shield: a run's fallen enemies' weapons had none either,
             # five times over, and it went from volume 41 to 40's group and on with blows alone)
             way = self.arms(tick, pos) if self.short() and (
                 calm or self.dry() and tick - s.get("hit_at", -10000) > 60) else None
@@ -5562,7 +5708,9 @@ class Driver:
                 return False
             near = [x for x in s.get("fallen", []) if x[1] <= tick and dxy(x[0], pos) <= 7.0 and
                     abs(x[0][2] - pos[2]) <= 0.5 and all(math.dist(x[0], q) > 2.0 for q in s.get("seat_bad", ())) and
-                    (s.get("fourth") or "origin" not in s or all(dxy(self.frame(x[0]), q) > r for *q, r in NO_FLOOR))]
+                    (s.get("fourth") or "origin" not in s or all(dxy(self.frame(x[0]), q) > r for *q, r in NO_FLOOR)) and
+                    not (s.get("seventh") and GANGWAY7[0] <= x[0][0] <= GANGWAY7[1] and GANGWAY7[2] <= x[0][1] <= GANGWAY7[3] and
+                         x[0][2] >= GANGWAY7[4])]
             if not near:
                 return False
             x = min(near, key=lambda x: dxy(x[0], pos))
@@ -5626,7 +5774,7 @@ class Driver:
         return True
 
     def way_back(self, t, pos, tick):
-        """From a weapon the level keeps back by the places it was come to by, where the walk goes on (round 409's run b
+        """From a weapon the level keeps back by the places it was come to by, where the walk goes on (a run
         pushed from the northern row at volume 40's first place, 5.7 off through the room's wall)."""
         back = list(t.get("back") or ())
         if not back:
@@ -5635,7 +5783,7 @@ class Driver:
         self.s["return"], self.s["return_from"] = [tuple(q) for q in back[k:]], tick
 
     def hunt(self, seconds, tick, pos, fw, reach):
-        """The walk at the nearest enemy within reach (round 407), where a script waits for a group to fall: at the
+        """The walk at the nearest enemy within reach, where a script waits for a group to fall: at the
         place it stood when it was chosen, by a straight walk and then the search, for 900 ticks at most or until
         the unit is there or the enemy gone. True while it walks; the fight takes over when one is near."""
         s = self.s
@@ -5646,7 +5794,7 @@ class Driver:
         if room:
             foes = [a for a in foes if a[3][2] - pos[2] <= 2.5 and room[0] <= a[3][0] <= room[1] and room[2] <= a[3][1] <= room[3]]
         elif s.get("sixth"):
-            # (none that flies over the lower room, nor one in the openings of its sides, whose floors end over nothing: run b
+            # (none that flies over the lower room, nor one in the openings of its sides, whose floors end over nothing: a run
             # went under one at its start, 10 up, out of the north side and down)
             foes = [a for a in foes if a[3][2] - pos[2] <= 3.0 and abs(a[3][1]) <= 8.8]
         if h and (not 0 <= tick - h["t0"] <= 900 or not any(a[0] == h["who"] for a in foes)):
@@ -5671,12 +5819,14 @@ class Driver:
         return True
 
     def hunt_way(self, p, pos):
-        """Of the fourth level's planned ways to where enemies stand (HUNTS4; the sixth's to its ring, HUNTS6), the one with a
+        """Of the fourth level's planned ways to where enemies stand (HUNTS4; the sixth's to its ring, HUNTS6, and the
+        seventh's into its core, HUNTS7), the one with a
         place nearest the unit that comes within 4 of p (a height counting four times), up to that place; None where that is its last."""
-        if not self.s.get("fourth") or self.s.get("sixth") and (p[2] < 41.9 or pos[2] > 41.9):
+        seventh = self.s.get("seventh") and "goal" in self.s and self.goals[self.s["goal"]] == "core7"
+        if not self.s.get("fourth") or self.s.get("sixth") and not seventh and (p[2] < 41.9 or pos[2] > 41.9):
             return None
         ways = []
-        for way in () if self.s.get("seventh") else HUNTS6 if self.s.get("sixth") else HUNTS4:
+        for way in HUNTS7 if seventh else () if self.s.get("seventh") else HUNTS6 if self.s.get("sixth") else HUNTS4:
             k = self.nearest_point(way, p)
             if self.off_place(way[k], p) < 4.0:
                 ways.append(way[:k + 1])
@@ -5735,7 +5885,7 @@ class Driver:
     def footing(self, pos, way, reach=0.6):
         """Whether a step of 0.6 from pos along way (radians, in the world) ends on floor the unit has walked, before a
         goal of EDGES: within 0.5 of a place of its trail. True before any other. On the bridge before the platform and on
-        the platform a step of reach (a side step goes 1.1: round 412's run b went over the rim with its shield at 0.91)."""
+        the platform a step of reach (a side step goes 1.1: a run went over the rim with its shield at 0.91)."""
         if self.s.get("sixth"):
             x, y, z = self.frame((pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way), pos[2]))
             for (x0, x1, y0, y1, low), (a0, a1, b0, b1) in NARROW7 if self.s.get("seventh") else NARROW6:
@@ -5747,7 +5897,7 @@ class Driver:
         to = (pos[0] + 0.6 * math.cos(way), pos[1] + 0.6 * math.sin(way))
         if self.goals[self.s["goal"]] == "aboard5":
             to = (pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way))
-            # (by the floor itself: a step beside the trail is a place of it at the next one, and so run l of round 411 went
+            # (by the floor itself: a step beside the trail is a place of it at the next one, and so a run went
             # back off the platform's front, five of its six beaten and its shield full)
             if self.s.get("on_deck") is not None:
                 at = self.body_frame(to + (pos[2],))
@@ -5799,7 +5949,7 @@ class Driver:
             self.send(["+0 stick right 0 0"])
         self.look_state()
         # (a stand with the view on the floor is over with the first hit: the view level first; not in a fight
-        # that is on, whose own pushes lift it: round 405's run f stood 200 ticks under fire in volume 2's room
+        # that is on, whose own pushes lift it: a run stood 200 ticks under fire in volume 2's room
         # while the fight turned its view up at two enemies 2.3 above it and this turned it level again)
         # (by the game's own rule the fight's pushes go both ways at once and are made again at each sample)
         rule = self.look is not None
@@ -5824,7 +5974,7 @@ class Driver:
         behind = [x for x in foes if not (ambush and x[0] <= AMBUSH_REACH) and self.hidden(x[1], x[0], tick)]
         foes = [x for x in foes if x not in behind]
         # (the target of now counts as seeing the unit for 40 ticks after it last did, and a new one is kept for 60: a
-        # sight reads 0 for a sample and is back at the next, and round 407's run j swung between two enemies 36, 25,
+        # sight reads 0 for a sample and is back at the next, and a run swung between two enemies 36, 25,
         # 21 and 26 degrees apart for 80 ticks under fire, and fired nothing)
         sees = [x for x in foes if self.sees(x[1]) or
                 x[1][0] == f.get("target") and tick - f.get("sight_at", -1000) <= 40]
@@ -5842,8 +5992,8 @@ class Driver:
         if not f.get("on"):
             hit = tick - s.get("hit_at", -10000) <= 150
             # (the rest after a fight is cut short by a hit since its end with an enemy within fight_near:
-            # round 404's run f walked on through its rest with three of them 0.7 to 1.3 away)
-            # (nor with one within fight_close, hit or not: round 405's run n walked on through its rest with
+            # a run walked on through its rest with three of them 0.7 to 1.3 away)
+            # (nor with one within fight_close, hit or not: a run walked on through its rest with
             # one 1.6 behind it and was dead within a second, its shield full in the last sample. A blow from
             # behind seems to kill at once; that is read from the runs, not from the game's source)
             rest = tick < f.get("rest_until", 0) and not stand and not ambush and not (
@@ -5867,7 +6017,7 @@ class Driver:
             self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the nearest %.1f away%s" % (
                 seconds, tick, self.where(pos), len(foes), FAR if early else self.o["fight_range"], foes[0][0],
                 ", the shield hit" if hit else ""))
-        # (a fight that takes of its target is not broken off by time: round 409's run b left one at 0.36 with 60 rounds
+        # (a fight that takes of its target is not broken off by time: a run left one at 0.36 with 60 rounds
         # in hand, its own shield not hit for 250 ticks, and had it back at 1.18 each of eight times)
         good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
         if tick - f["since"] > self.o["fight_max"] * (3 if good else 1):
@@ -5881,8 +6031,8 @@ class Driver:
         if self.o["fight_well"] and not waves and foes and foes[0][0] > self.o["step_away"] and \
                 tick - max(f["since"], f.get("harm_at", 0)) >= self.o["fight_well"] and \
                 (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.8:
-            # (round 405's run b fired 98 bursts in 400 ticks at one 3.5 away, its shield whole, at 2.2
-            # ticks a second. Not while the bursts do harm: round 407's run j left a good fight in the doorway before
+            # (a run fired 98 bursts in 400 ticks at one 3.5 away, its shield whole, at 2.2
+            # ticks a second. Not while the bursts do harm: a run left a good fight in the doorway before
             # volume 17's floor so, its shield at 0.85, and walked in among the four it was firing at)
             self.fight_end(tick, "the shield holds")
             return False
@@ -5896,7 +6046,7 @@ class Driver:
         f["none"] = 0
         self.fallen(f, tick)
         d, a = foes[0]
-        # the last target is kept unless another is much nearer (round 404's run f, just inside volume 2,
+        # the last target is kept unless another is much nearer (a run, just inside volume 2,
         # kept its target of the fight before, 7.2 away, with one coming up behind it 2.4 away, and the game
         # put it back to its save a few ticks later with its shield at 0.94)
         for dd, aa in sees if sees and foes[0][0] > self.o["step_away"] else foes:
@@ -5904,7 +6054,7 @@ class Driver:
                                              tick - f.get("picked", -1000) <= 60 and dd <= 2.0 * foes[0][0]):
                 d, a = dd, aa
         if d > self.o["step_away"] and "goal" in s and self.goals[s["goal"]] == "aboard5":
-            # (by the platform the nearly beaten first, up to 2.5 farther off: round 412's run b turned from one at 0.28
+            # (by the platform the nearly beaten first, up to 2.5 farther off: a run turned from one at 0.28
             # to whole ones for 600 ticks, and had the fire of all six)
             weak = [x for x in foes if x[0] <= foes[0][0] + 2.5 and len(x[1]) > 5 and x[1][5] is not None and x[1][5] <= 0.8]
             if weak:
@@ -5924,7 +6074,7 @@ class Driver:
                 s["fresh_bursts"] = 0
         f["left"] = left
         # (one that sees the unit is not left alone by a unit whose weapons are dry: that one is gone up to, for a blow;
-        # nor one near that hits it: round 409's run f let go of the trigger 2.3 from one, and was dead 50 ticks later)
+        # nor one near that hits it: a run let go of the trigger 2.3 from one, and was dead 50 ticks later)
         if self.o["dry"] and left is not None and f.get("dry", 0) >= self.o["dry"] and d > self.o["step_away"] and \
                 not (d <= 5.0 and (self.dry() or self.sees(a) and tick - s.get("hit_at", -10000) <= 60)):
             s.setdefault("spent", {})[a[0]] = a[3]
@@ -5935,7 +6085,7 @@ class Driver:
         if not f.get("target_at") or math.dist(a[3], f["target_at"]) > 0.5:
             f["target_at"], f["on_it"] = a[3], 0
         if f["on_it"] >= 8 and tick - s.get("hit_at", -10000) > 250:
-            # (round 405's run b fired at one that stood 3.0 away for 450 ticks and then again, never hit by
+            # (a run fired at one that stood 3.0 away for 450 ticks and then again, never hit by
             # it: a body whose record is still in use, or one behind something)
             s.setdefault("spent", {})[a[0]] = a[3]
             self.log("t%d actor %d stood still under %d full bursts and hit nothing: left alone while it stays "
@@ -5946,11 +6096,11 @@ class Driver:
         ey = (want_yaw - yaw + 180.0) % 360.0 - 180.0
         ep = math.degrees(math.atan2(a[3][2] - pos[2] - 0.25, max(flat, 0.3))) - pitch
         # far off up or down (the floor's view just left): the faster push first, not 8 ticks at half deflection
-        # at a time (round 405's runs a, b and c took 40 to 110 ticks to come down 40 to 57 degrees)
+        # at a time (runs took 40 to 110 ticks to come down 40 to 57 degrees)
         if rule:
             return self.aim_and_fire(f, tick, pos, yaw, pitch, d, a, sees)
         if (s.get("tilt") or abs(ep) > 25.0) and self.tilt(pitch + ep, fw, tick):
-            # (one this near is stepped back from meanwhile: round 406's run c stood under one that came up to
+            # (one this near is stepped back from meanwhile: a run stood under one that came up to
             # 1.3 while its view rose for 34 ticks, and was put back to its save)
             self.step_judge(f, pos, tick)
             if f.get("step") is None and d <= self.o["step_away"] and flat > 0.05:
@@ -5978,7 +6128,7 @@ class Driver:
                 f["bursts"] += 1
                 s["pulls"] = s.get("pulls", 0) + 1
                 # (a burst holds the trigger 15 ticks; samples come closer than that, so each counts for
-                # the ticks since the last one: round 405's first fights changed weapons every 25 ticks)
+                # the ticks since the last one: the first fights changed weapons every 25 ticks)
                 full = min(15, max(0, tick - f.get("burst", -1000))) / 15.0
                 f["at_it"], f["on_it"] = f.get("at_it", 0) + full, f.get("on_it", 0) + full
                 f["worked"], f["dry"] = f.get("worked", 0) + full, f.get("dry", 0) + full
@@ -5994,7 +6144,7 @@ class Driver:
                 elif self.o["swap_bursts"] and f["at_it"] >= self.o["swap_bursts"] and not (now and other == 0) and \
                         not s.get("blades"):
                     # (the weapon may have run dry: the other one, by the button that changes them; not one with
-                    # rounds for one without: round 407's run k put away 180 rounds so)
+                    # rounds for one without: a run put away 180 rounds so)
                     f["at_it"] = 0
                     lines = [(0, "press y-button 4t")]
                     self.log("t%d %d bursts at one target: the other weapon" % (tick, self.o["swap_bursts"]))
@@ -6021,10 +6171,10 @@ class Driver:
         self.step_judge(f, pos, tick)
         st = f.get("step")
         # one that stands after charge full bursts (the weapons have run dry, or do it no harm): up to it for a blow; at
-        # once where both weapons read dry and have done no harm in this fight (round 407's run f held the trigger of
+        # once where both weapons read dry and have done no harm in this fight (a run held the trigger of
         # an empty one for 19 bursts at one 5.0 away, and was dead of it). Not with rounds left and three or more that
-        # see the unit: run j walked in among five so, and three of its 25 such walks ended in a set back)
-        # (or none by the last two full bursts at this one: a grenade's harm had kept run k at the trigger of two dry
+        # see the unit: a run walked in among five so, and three of its 25 such walks ended in a set back)
+        # (or none by the last two full bursts at this one: a grenade's harm had kept a run at the trigger of two dry
         # weapons for 28 bursts, before volume 2, until it was set back)
         empty = self.dry() and (not f.get("harm") or f.get("dry", 0) >= 2)
         charge = self.o["charge"] and (empty or f.get("worked", 0) >= self.o["charge"]) and d <= 5.0 and \
@@ -6042,7 +6192,7 @@ class Driver:
             lines += [(0, self.step_back(f, a[3], pos, yaw, tick)), (10, "stick left 0 0")]
         elif st is None and held:
             # a friend in the line of fire for 30 ticks: a step to one side, to the other once one moved nothing
-            # (round 405's run a stood 200 ticks behind two of them with its trigger up while it was shot at)
+            # (a run stood 200 ticks behind two of them with its trigger up while it was shot at)
             side = f.get("aside", 1)
             lines += [(0, "stick left %d 0" % side), (10, "stick left 0 0")]
             f["step"], f["held"] = {"t0": tick, "from": pos, "aside": side}, tick - 15
@@ -6066,14 +6216,14 @@ class Driver:
     def moving(self, tick, pos):
         """Outside a fight, once the sample's walk or way back is decided: the view and the trigger on the nearest enemy
         within fight_range that sees the unit, while its feet go on along the push that is under way, whose stick is
-        turned as the view turns. (Until round 409 a unit going back showed its back, and one that walked between two
+        turned as the view turns. (Else a unit going back shows its back, and one that walked between two
         fights was fired at for 200 ticks and answered nothing.)"""
         s, g = self.s, self.s.setdefault("going", {})
         pend, fight = s.get("pending") or {}, s.get("fight") or {}
         foes, goal = [], self.goals[s["goal"]] if "goal" in s else None
-        # (not on a retreat, until it stands: its feet follow the view as that turns, and round 409's run a went back at
+        # (not on a retreat, until it stands: its feet follow the view as that turns, and a run went back at
         # half its pace, two lives lost, for shots of which one in twenty hit)
-        if self.look is not None and self.o["moving"] and not fight.get("on") and not pend.get("careful") and \
+        if self.look is not None and self.o["moving"] and goal not in NO_SHOTS and not fight.get("on") and not pend.get("careful") and \
                 (s.get("retreat") is None or s.get("retreat_stood") == tick) and \
                 not 0 <= tick - s.get("aligning", -1000) <= 25 and \
                 s.get("team") is not None and "rush" not in s and not s.get("take") and \
@@ -6149,7 +6299,7 @@ class Driver:
     def trigger(self, f, tick, fire):
         """The trigger's lines for a sample: held from fire ticks on, or pulled every PULL ticks where the weapon in hand
         fires once a pull. That is told by its rounds: 4 at most gone in two holds of 30 ticks (the others use 10 and more).
-        Until late in round 409 it was held for 45 ticks with either kind: in 40 of 96 stretches of run s's fights 3
+        Held for 45 ticks with either kind, in 40 of 96 stretches of a run's fights 3
         rounds went out in 50 ticks, each worth two or three of the other weapon's."""
         s = self.s
         weapon, now, held = s.get("weapon"), (s.get("rounds") or (None,))[0], s.get("trigger")
@@ -6275,7 +6425,7 @@ class Driver:
     def stood(f, tick):
         """Whether the game has not run since the aim's last push. (It stands for up to 10 seconds where a new group comes
         in, and its next frame turns the view by the stick over all of that time: made again at each sample, a push of
-        run a's turned it 135 degrees and down to its stop. The push made last is let go meanwhile, by its seconds.)"""
+        a run's turned it 135 degrees and down to its stop. The push made last is let go meanwhile, by its seconds.)"""
         same, f["aim_tick"] = f.get("aim_tick") == tick, tick
         return same
 
@@ -6291,7 +6441,7 @@ class Driver:
 
     def dodge(self, f, tick, pos, d, a):
         """Under fire from an enemy that is not close, a step to the side, square to the way to it, and the next one back
-        over the place it began from (round 409's run a stood on one spot for each fight and was hit all the while)."""
+        over the place it began from (a run stood on one spot for each fight and was hit all the while)."""
         s = self.s
         if f.get("dodges") is None:
             s["fights"] = s.get("fights", 0) + 1
@@ -6352,7 +6502,7 @@ class Driver:
         clear, lines, fire = not self.in_line(way, d, pos), [], None
         f["aimed"] = f.get("aimed", 0) + (1 if on else 0)
         # (a weapon of a few rounds that burst, by the fifth level's yard: only with the view on one that sees the unit, and not
-        # at arm's length. Run g fired two of them round a corner, its view still 20 degrees off, and each cost it its life)
+        # at arm's length. A run fired two of them round a corner, its view still 20 degrees off, and each cost it its life)
         blast = s.get("blast") is not None and s["blast"] == s.get("weapon")
         blind = blast and s.get("on_deck") is not None or len(a) > 4 and a[4] in (0, -1) and (blast or f.get("on_it", 0) >= 2 and not (
             d <= AMBUSH_REACH and self.ambush(pos))) or blast and d < 2.0
@@ -6405,12 +6555,12 @@ class Driver:
             st = f.pop("step") and None
         empty = self.dry() and (not f.get("harm") or f.get("dry", 0) >= 2)
         # (with rounds left only up to one that is nearly beaten: with this aim bursts that take nothing hit a wall or a
-        # shield, and three of round 409's lives went to the blow of a strong one walked up to)
+        # shield, and three lives went to the blow of a strong one walked up to)
         charge = self.o["charge"] and (empty or f.get("worked", 0) >= self.o["charge"] and
                                        (left is None or left <= 0.7)) and d <= 5.0 and \
             abs(a[3][2] - pos[2]) <= 1.0 and (len(sees) < 3 or self.dry()) and \
             (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.5
-        # (with nothing left to fire and one at arm's length its blows are all the unit has, whatever its shield: run s
+        # (with nothing left to fire and one at arm's length its blows are all the unit has, whatever its shield: a run
         # stood 1.3 from one for 450 ticks, stepped away 22 times, and of its 10 blows most fell short)
         arm = bool(empty and self.o["charge"] and d <= 2.2 and abs(a[3][2] - pos[2]) <= 1.0)
         charge = (charge or arm) and a[1] not in ARMOURED.get(self.goals[s["goal"]] if "goal" in s else None, ())
@@ -6470,7 +6620,7 @@ class Driver:
 
     def burster(self, tick):
         """On board of the fifth level's platform with a weapon in hand that bursts and rounds in the other one: that one is
-        to be taken in hand. (Between its walls run l's own shots killed it twice, 3 from the enemy.) True once in 60 ticks."""
+        to be taken in hand. (Between its walls a run's own shots killed it twice, 3 from the enemy.) True once in 60 ticks."""
         s = self.s
         if s.get("on_deck") is None or s.get("weapon") is None or s.get("blast", -1) != s["weapon"] or \
                 not (s.get("rounds") or (0, 0))[1] or tick - s.get("swapped", -1000) < 60:
@@ -6485,7 +6635,7 @@ class Driver:
         s, acts = self.s, self.s.get("actors") or ()
         crowd = sum(1 for b in acts if self.enemy(b[2]) and math.dist(b[3], a[3]) <= 2.0)
         mates = [b for b in acts if not self.enemy(b[2]) and 0.5 < math.dist(b[3], pos) and math.dist(b[3], a[3]) <= 2.5]
-        # (or at one alone with most of its body and shield, since round 409: those are the ones a unit's fire is slow at)
+        # (or at one alone with most of its body and shield: those are the ones a unit's fire is slow at)
         strong = d >= 3.0 and (a[5] if len(a) > 5 and a[5] is not None else 0.0) >= 1.5
         if s.get("on_deck") is not None and d < 4.5:
             return None         # (between the platform's walls it comes back)
@@ -6505,7 +6655,7 @@ class Driver:
             return False                    # (the globals unread: walk on as the waits allow)
         late = g21 and tick >= s.get("g21_at", tick) + self.o["hold13_max"]
         # global 19 is script 335's own end: set once the last of its waves at the door is down (squad 4's
-        # count 0, or its other count 2 or less; round 403); global 37 only says script 327's reminders are
+        # count 0, or its other count 2 or less); global 37 only says script 327's reminders are
         # over (its fifth clears it)
         if g21 and (g19 or g37 == 0 or late):
             if s.get("stand_said") != "go":
@@ -6540,7 +6690,7 @@ class Driver:
                (z[0] <= at[2] <= z[1] if z else abs(at[2] - way[0][2]) <= 0.5)]
         if not got:
             return None
-        # (not one an enemy stands at, nor by one nearer than the unit is now: round 409's run b was sent to the corner
+        # (not one an enemy stands at, nor by one nearer than the unit is now: a run was sent to the corner
         # behind volume 17's doorway with both of squad 62 in it)
         foes = [self.frame(a[3]) for a in s.get("actors") or () if self.enemy(a[2]) and math.dist(a[3], pos) <= 12.0]
         if foes:
@@ -6557,8 +6707,8 @@ class Driver:
     def shield(self, seconds, tick, pos, fw):
         """Under shield_low the unit goes back along its own trail (the places it walked with a full shield,
         in the order it walked them, so round walls) to the latest that is retreat_min or more from where it
-        is, and stands there until the shield is full again (round 402's run m went back to where its shield
-        was last full, 1.07 away and still under fire, and died standing there; round 403). While it stands,
+        is, and stands there until the shield is full again (a run went back to where its shield
+        was last full, 1.07 away and still under fire, and died standing there). While it stands,
         a body that drops by 0.2 more sends it on to older places of the trail. True while it does."""
         s = self.s
         vit = s.get("vit_now")
@@ -6583,12 +6733,12 @@ class Driver:
         if 0 <= tick - s.get("run_on", tick + 1) <= 500:
             low = 0.0
         if "goal" in s and self.goals[s["goal"]] in NO_BACK or s.get("on_deck") is not None:
-            low = 0.0           # (on board the way it came leads down among them: run n went back there at 0.37)
+            low = 0.0           # (on board the way it came leads down among them: a run went back there at 0.37)
         if vit[3] < low and not s.get("retreat") and trail:
             far = [i for i, p in enumerate(trail) if dxy(pos, p) >= self.o["retreat_min"]]
             safe = [i for i in far if full[i]]
             # (of those the latest that is farther from every enemy read near than the unit is, where there is one:
-            # after an earlier retreat and its way forward again the trail doubles back, and round 406's run b went
+            # after an earlier retreat and its way forward again the trail doubles back, and a run went
             # "back" from volume 41's edge into the room its enemies stood in)
             foes = [a[3] for a in s.get("actors") or () if self.enemy(a[2]) and math.dist(a[3], pos) <= 12.0]
 
@@ -6599,7 +6749,7 @@ class Driver:
             if foes:
                 here = min(math.dist(q, pos) for q in foes)
                 away = [i for i in safe if min(math.dist(q, trail[i]) for q in foes) >= here + 1.0]
-                # (nor by one: round 409's run a, 3.3 from the last one at volume 17's doorway, went back past it, 140 ticks
+                # (nor by one: a run, 3.3 from the last one at volume 17's doorway, went back past it, 140 ticks
                 # under fire with its back turned, to a place 1 farther off)
                 past = [i for i in away or safe if min(math.dist(q, p) for p in trail[i:joins(i) + 1] for q in foes) >=
                         here - 0.6]
@@ -6647,7 +6797,7 @@ class Driver:
             if pend and tick < pend["t0"] + pend["n"] + 5:
                 return True
             s.pop("pending", None)
-            # (a shield that is full again on the way back ends the retreat there: round 407's run a went on back for
+            # (a shield that is full again on the way back ends the retreat there: a run went on back for
             # 310 ticks with its shield full, down off the landing it had to climb again)
             if vit[3] < 0.95 and tick - s["retreat"] <= 900 and self.retreat_step(tick, pos, fw):
                 return True
@@ -6661,7 +6811,7 @@ class Driver:
                 s.pop("retreat", None)
                 s.pop("retreat_stood", None)
                 return False
-            # (not one on the way to a known cover: before volume 21 round 407's run k was sent on from there to a
+            # (not one on the way to a known cover: before volume 21 a run was sent on from there to a
             # place of its trail, 10.7 down among those that shot at it)
             if vit[2] < s.get("retreat_body", 1.0) - 0.2 and not s.get("retreat_cover"):
                 s["retreat_body"] = vit[2]
@@ -6681,7 +6831,7 @@ class Driver:
                         self.enemy(a[2]) and math.dist(a[3], pos) <= self.o["step_away"] for a in s.get("actors")
                         or ()):
                 # (still hit there by squads that cannot die, which are not fired at: on along the way, with no retreat
-                # for 500 ticks. Round 407's run k stood so before volume 17 for 500 ticks, until it was dead)
+                # for 500 ticks. A run stood so before volume 17 for 500 ticks, until it was dead)
                 self.log("%.1f s t%d: shield %.2f, still hit at %s by those that cannot die: on" % (
                     seconds, tick, vit[3], self.where(pos)))
                 for k in ("retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path", "return",
@@ -6690,7 +6840,7 @@ class Driver:
                 s["run_on"] = tick
                 return False
             # (standing at the retreat's end with nowhere further back, its body still falling and its bursts doing
-            # no harm: on along the way at a run. Round 407's run j had come down 2.0 off the floor its trail was on, so
+            # no harm: on along the way at a run. A run had come down 2.0 off the floor its trail was on, so
             # no place of that could be reached; it stood in the open on the way to volume 35 for 270 ticks, until it
             # was dead, two of the three that hit it 10 and 12 away)
             if "retreat_from" in s and tick - s["retreat_from"] >= 60 and tick - s.get("hit_at", -10000) <= 60 and \
@@ -6710,7 +6860,7 @@ class Driver:
     def rush(self, seconds, tick, pos, goal, gb):
         """Whether the unit is on the last stretch to a goal of RUSH, which it runs through without a fight or a
         way back: begun with 0.6 of the shield or more (from a retreat's end with all of it), for 900 ticks at most, and
-        not again for 100 after that (round 407's run l was cut off after 600, 0.5 before volume 31 with 0.77 of it).
+        not again for 100 after that (a run was cut off after 600, 0.5 before volume 31 with 0.77 of it).
         Also while a run from a retreat's end lasts (shield)."""
         s = self.s
         for k in ("rush", "rushed"):
@@ -6741,14 +6891,14 @@ class Driver:
                 if not any(in_way(q) for q in hard):
                     self.run_for(seconds, tick, pos, "%d of the gate's strong ones near and none in the way" % len(hard), 500)
                     return True
-        # (on foot in the third structure, with a few rounds left: round 411's run a was turned back five times by one
+        # (on foot in the third structure, with a few rounds left: a run was turned back five times by one
         # squad's guns before volume 64, 3,800 ticks within 6 of one place, and dead after them)
         if goal in RUSH_DRY[RUSH_DRY.index(1098):] and "rush" not in s and s.get("turned_back", {}).get(goal, 0) >= 3 and \
                 tick - s.get("rushed", -10000) >= 100 and (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.6:
             s["turned_back"][goal] = 1
             self.run_for(seconds, tick, pos, "turned back three times before volume %d" % goal, 900)
             return True
-        # (a run that is on lasts to 3 farther off, and through a sample without the box: round 407's run k began one at
+        # (a run that is on lasts to 3 farther off, and through a sample without the box: a run began one at
         # 9.8, was sent round something, and at 10.4 it was over)
         reach = RUSH.get(goal, 0.0) + (3.0 if "rush" in s else 0.0)
         there = goal in RUSH and (gb is None and "rush" in s or gb is not None and dxy(pos, centre(gb)) < reach and
@@ -6765,7 +6915,7 @@ class Driver:
             return False
         if there and self.o["take"] and (s.get("take") or self.calm(tick) and self.short() and
                                          self.arms(tick, pos, True)):
-            return False                    # (a weapon first: round 408's run d ran past volume 21's with 114 rounds)
+            return False                    # (a weapon first: a run ran past volume 21's with 114 rounds)
         if goal in RUSH_DRY and goal != 1065 and "rush" not in s and not self.dry():
             return False                    # (the last volume has nothing behind it to save rounds for)
         if not there or tick - s.get("rushed", -10000) < 100 or \
@@ -6776,7 +6926,7 @@ class Driver:
 
     def run_for(self, seconds, tick, pos, why, most=None):
         """A run along the way begins: the fight and the retreat are over; one from a retreat takes the way up at its
-        nearest place (round 407's run k set off from its cover at the place it had come to before, through a wall)."""
+        nearest place (a run set off from its cover at the place it had come to before, through a wall)."""
         s = self.s
         anew = most or s.get("retreat")
         s["rush"] = tick
@@ -6792,7 +6942,7 @@ class Driver:
 
     def returning(self, tick, pos, fw):
         """After a retreat: forward again along the places it went back by, to where the shield fell, and
-        only then the walk, its known way taken up at the nearest place (round 404's run c went 14 back
+        only then the walk, its known way taken up at the nearest place (a run went 14 back
         round two corners, then pushed at its way's next place through the walls and gave the way up). A
         place not reached after two pushes is skipped; at most 900 ticks. True while places are left."""
         s = self.s
@@ -6824,7 +6974,7 @@ class Driver:
     @staticmethod
     def skip_place(path, pos):
         """A place not reached is taken off the path; where it is up a stair or a walk the unit has come off
-        (0.3 or more over it), so are the path's others up there (round 406's run e pushed at five places of the
+        (0.3 or more over it), so are the path's others up there (a run pushed at five places of the
         stair to volume 17 in turn from the floor beside it, 100 ticks each, its shield full again)."""
         up = path.pop(0)[2] - pos[2] > 0.3
         if up:
@@ -6843,7 +6993,7 @@ class Driver:
                 tick, self.where(path[0]), self.where(pos)))
             self.skip_place(path, pos)
             s["retreat_stuck"] = 0
-        # (nor is one more than 1.0 above the unit, which fell off a ledge since: round 405's run n pushed at
+        # (nor is one more than 1.0 above the unit, which fell off a ledge since: a run pushed at
         # five such places for 600 ticks with its shield full again). A known cover's way may lead up a ramp
         while path and (dxy(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0 and not s.get("retreat_cover")):
             path.pop(0)
@@ -6939,7 +7089,7 @@ class Driver:
             s.pop("g21_at", None)
 
 
-# ---- beside a run: port/link.py's --sample-module (its round 339) loads this file once and calls
+# ---- beside a run: port/link.py's --sample-module loads this file once and calls
 # sample(view) after each sample; its words are the followed script, the log, the held lines and options
 
 WORDS = ("--script", "--log", "--held", "--opt")
@@ -6968,7 +7118,7 @@ def split_words(words):
 def quick_chains(sampler):
     """link.py's sampler works out every thread's call chain while the run stands still for a sample; with the
     graphics driver's 65 idle threads that is 0.06 s of work, 0.2 to 0.4 s on a busy machine, twice a second
-    (round 405: runs stood 40 per cent of their time). Only the first thread's (the game's own) is worked out
+    (runs stood 40 per cent of their time). Only the first thread's (the game's own) is worked out
     from here on. True when the sampler was one to change."""
     code = getattr(sampler, "code", None)
     whole = getattr(code, "call_chain", None)
@@ -6995,7 +7145,7 @@ class Beside:
         self.own, self.path = own, path
         self.log = open(own["--log"], "a", buffering=1)
         self.mtime, self.driver, self.made, self.failures = None, None, None, 0
-        self.wanted = None        # the watches of a file loaded again, to add to the run's (round 406)
+        self.wanted = None        # the watches of a file loaded again, to add to the run's
         self.held, self.lines = [], None
         if own["--held"] and os.path.exists(own["--held"]):
             with open(own["--held"]) as f:
@@ -7041,7 +7191,7 @@ class Beside:
 
     def grow(self, view):
         """A file loaded again may watch places the run did not begin with: they are added to the run's watch
-        list where link.py can (its round 341: view.watch(SPEC, ...), which passes over what is watched
+        list where link.py can (view.watch(SPEC, ...), which passes over what is watched
         already and returns the ones that cannot be read). With an older link.py they stay unread."""
         wanted, self.wanted = self.wanted, None
         if not wanted or not hasattr(view, "watch"):

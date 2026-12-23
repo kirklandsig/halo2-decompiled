@@ -851,6 +851,8 @@ c_postgame_statistics_list_4594a0::c_postgame_statistics_list_4594a0(bool value8
 {
 }
 
+c_class_1473c9 *__stdcall function_2b7223(s_screen_parameters *parameters);
+
 /* a player's choice asks for the player's gamertag card */
 // @retail 0x23403c
 void c_postgame_statistics_list::handle_item(s_controller_reference **controller, long *item)
@@ -885,7 +887,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		function_148893(&request, 1);
 		if (request.id.b | request.id.a)
 		{
-			function_149f49(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, 0x2b7223);
+			function_149f49(&message, 0, 0, 1 << (*controller)->controller_index, 3, 4, (long)function_2b7223);
 			message.callback(&message);
 		}
 	}

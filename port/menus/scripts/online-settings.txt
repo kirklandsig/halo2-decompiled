@@ -1,16 +1,16 @@
 # port/menus/scripts/online-settings.txt: a scripted gamepad (port/runtime's
 # format) for the online entry's other choice with the port's offline network
-# answers: lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
-# 105 and 150 s, once the title screen is up), then the online entry, whose
-# dialog offers the console's network settings; that choice launches the
-# console's network settings page, which the port cannot show (its runtime ends
-# the program for the dashboard), so the run ends there (--ends). Times
-# are seconds after the game's input start-up; each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one
-# of the game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md). The next press comes 12 s after it.
+# answers: the slow presses to the main menu (those of port/play's
+# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), then
+# the online entry, whose dialog offers the console's network settings; that
+# choice launches the console's network settings page, which the port cannot
+# show (its runtime ends the program for the dashboard), so the run ends there
+# (--ends). Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the screen
+# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
+# down for exactly one of the game's reads, so it moves the focus once at any
+# frame rate (the runner appends the taps to the followed script once the game
+# runs; port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 375 --ends dashboard:6
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

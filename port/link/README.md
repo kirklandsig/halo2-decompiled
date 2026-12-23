@@ -216,6 +216,11 @@ Where a strong and a weak definition of one name meet, the linkers keep the stro
 allocator's table of virtual functions is the port's, with every slot the game calls, and not the short one a game
 file emits. `duplicates.tsv` lists each such pair with what the program holds.
 
+A few functions exist twice: the port wrote its own, and the game's source has one too. The Linux program takes the
+game's, unless the game's file also calls a function nobody has written: the player would come to a stop there, so
+the port's stays until that file is whole. `replaced.tsv` names each such function and what the program holds. The
+Windows programs take the port's in either case.
+
 ### The game's C runtime calls
 
 The console linked its C library into the game. The port's compiler layer (`port/compat/`) gives the names whose
@@ -381,7 +386,8 @@ instead and the run goes on, so one run lists every missing function in the orde
 
 `undefined.tsv` lists every name an image lacks, by group: a game name whose file does not compile, one that has
 another signature, one without a source, a platform name, a runtime name, a compiler's helper. `platform-todo.tsv`
-is the platform's part of it. `python3 -c "import ast; print(ast.get_docstring(ast.parse(open('port/link.py').read())))"`
+is the platform's part of it, without the names the port's own code calls only where there is one.
+`python3 -c "import ast; print(ast.get_docstring(ast.parse(open('port/link.py').read())))"`
 prints the description of every file a link writes.
 
 ### The Windows image
@@ -596,7 +602,7 @@ what comes out. Its description at the top of the file says what each check does
 | calls and stand-ins | `through`, `stop`, `globals`, `objects`, `standin`, `standown`, `runtime` |
 | faults and their reports | `fault`, `chain`, `overflow`, `runline`, `traps`, `abort`, `threadstack`, `stacklimit` |
 | the end of a run | `exit`, `time`, `timeend`, `signalend`, `stopped`, `cleanup`, `output` |
-| names and records | `names`, `bridge`, `members`, `symbols`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
+| names and records | `names`, `bridge`, `members`, `symbols`, `unfinished`, `worklist`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
 | what is built, and with what | `reuse`, `refused`, `sources`, `source`, `leftout`, `portopt`, `nopic`, `hostfp`, `ownlibs`, `splitdebug`, `tools` |
 | the player's start | `early`, `data`, `windata`, `player` |
 | runs that are read | `sample`, `samplemod`, `chains`, `watchadd`, `bodies`, `progress`, `files`, `pad`, `settings` |

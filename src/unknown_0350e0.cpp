@@ -1950,9 +1950,15 @@ struct s_angle_pair
 
 PRIVATE __forceinline void direction_from_angle_pair(s_angle_pair const *angles, vector3f *direction)
 {
+#if GAME_BUILD
+    double cosine = cos(angles->elevation); /* unrounded, as on retail's float unit */
+    direction->i = (real)(cos(angles->heading) * cosine);
+    direction->j = (real)(sin(angles->heading) * cosine);
+#else
     real cosine = (real)cos(angles->elevation);
     direction->i = (real)cos(angles->heading) * cosine;
     direction->j = (real)sin(angles->heading) * cosine;
+#endif
     direction->k = (real)sin(angles->elevation);
 }
 

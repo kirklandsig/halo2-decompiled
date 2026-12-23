@@ -1,16 +1,16 @@
 # port/menus/scripts/game-split-screen-unplug.txt: a scripted gamepad
 # (port/runtime's format) that starts a split screen game with one player and
-# takes its gamepad out during the game (round 251): lane 3's slow presses to
-# the main menu, split screen, the sign-in and A on the lobby's start entry,
-# then in the game (steps counted from the level's start): start opens the
-# pause screen and B closes it; the first gamepad comes out (the game opens
-# its reconnect dialog, an OK dialog in channel 0, function_18f9be; in a
-# multiplayer game the game time goes on) and goes back in, and A closes the
-# dialog; a third gamepad goes in and presses start and A (a controller with
-# no player in the game); then the first player's end game, the post-game
-# statistics' B back to the lobby, and B out of the lobby, the sign-in and the
-# main menu's sign-out dialog. Each press in the game is a tap. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# takes its gamepad out during the game: the slow presses to the main menu,
+# split screen, the sign-in and A on the lobby's start entry, then in the game
+# (steps counted from the level's start): start opens the pause screen and B
+# closes it; the first gamepad comes out (the game opens its reconnect dialog,
+# an OK dialog in channel 0, function_18f9be; in a multiplayer game the game
+# time goes on) and goes back in, and A closes the dialog; a third gamepad goes
+# in and presses start and A (a controller with no player in the game); then
+# the first player's end game, the post-game statistics' B back to the lobby,
+# and B out of the lobby, the sign-in and the main menu's sign-out dialog. Each
+# press in the game is a tap. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 1000 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

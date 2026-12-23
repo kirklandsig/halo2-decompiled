@@ -112,6 +112,7 @@ headset. Without them you hear the others on the speakers and cannot talk.
 | `full_house_test.*` | Up to four copies with up to four players each, a game to its own end, and somebody who leaves. |
 | `stranger_test.py` | A stranger on the network against copies of the game. |
 | `menu_run.py`, `menu_fight.py` | Copies driven from the title through the game's own menus, and a player that fights. |
+| `menu_run_test.py` | Checks `menu_run.py --windows-desktop` with a small stand-in for Wine. |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
 Beside each family of calls those headers say what an answer must be and
@@ -754,6 +755,7 @@ Output goes to `build/port/TAG/`.
 | `system_link_game_test.py` | A game, below. | the link, the maps |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--away`, `--every`, `--map-seconds` and `--expect` set how. | the same; Linux |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the same |
+| `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy, the option is refused where it means nothing. | nothing |
 | `full_house_test.py` | Four copies with four players each. `--scene` says who leaves, and when; `--scene joins` has the clients join and leave a lobby again and again and counts the joins that hold. | the same |
 
 Run one whole-game test at a time on a busy machine: a copy whose frames
@@ -809,6 +811,8 @@ needs a run image with the native families:
     python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --taps \
         --env HALO2_PORT_XBE=EXECUTABLE --copy host=system-link-host-game-end \
         --copy client=system-link-join-game-end             # a game from the title to its end
+    python3 port/online/menu_run.py --tag T --drive-d DIR --windows --windows-desktop \
+        --copy host=system-link-host --copy client=system-link-join --taps   # Windows copies, each on a desktop of its own
 
 Its first comment has every plan, option and output file. In short:
 `system-link-host` and `system-link-join` meet in a lobby,
@@ -825,8 +829,12 @@ so many items down the lobby's lists. `--quit COPY` and
 `xbox-live-` plans sign in with an account (`--env
 PORT_ONLINE_ACCOUNTS=NAME`). `--profile` and `--profile-name` say which
 profile a copy takes, and `--root-from` starts each copy from another run's
-drives. `--windows` and `--windows-copy NAME` take the Windows image. Give
-`--taps` on a slow machine: a hold can fall between two reads of the
+drives. `--windows` and `--windows-copy NAME` take the Windows image. With
+`--windows-desktop [WxH]` each Windows copy starts on a desktop of Wine's own
+with no display driver, as `port/link.py --windows-desktop` starts one: the
+program's window can open there and nobody sees it, where Wine's ordinary
+desktop opens none on a machine with no display. Whether the program opens a
+window at all is the port's own setting, given with `--env`. Give `--taps` on a slow machine: a hold can fall between two reads of the
 gamepad. A copy's gamepad is the scripted one, so no window has to be in
 front.
 

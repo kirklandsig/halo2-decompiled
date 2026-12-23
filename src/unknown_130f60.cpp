@@ -162,9 +162,15 @@ struct s_fog_direction_tag
 real function_11ce20(vector3f const *a, vector3f const *b);
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *a)
 {
+#if GAME_BUILD
+	double pitch_cosine = cos(a->pitch); /* unrounded, as on retail's float unit */
+	out->i = (real)(cos(a->yaw) * pitch_cosine);
+	out->j = (real)(sin(a->yaw) * pitch_cosine);
+#else
 	real pitch_cosine = (real)cos(a->pitch);
 	out->i = (real)cos(a->yaw) * pitch_cosine;
 	out->j = (real)sin(a->yaw) * pitch_cosine;
+#endif
 	out->k = (real)sin(a->pitch);
 }
 __forceinline void fog_planar_opposite(vector3f *out, vector3f const *in)

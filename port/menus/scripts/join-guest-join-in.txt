@@ -4,20 +4,20 @@
 # in again (run with join-host-waits.txt, which hosts, at the same time:
 # python3 port/menus/run.py join-host-waits join-guest-join-in --parallel; this
 # copy is on base 51600 and names the host's, 51500; never with the other join
-# scripts, which take the same bases). Lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), the
-# online account choice, system link, the sign-in with one player and the games
-# list, where one down and A join the host's game (as join-guest.txt): its
-# lobby as a member. There the second gamepad's A (a controller not signed in)
-# opens its own profile choice (c_session_lobby_screen's v10, while the session
-# manager is before its game), which has no new-profile entry with a session
-# there (function_24a190), so its A signs the second player in on the member's
-# copy with a profile no player is using (the host's session: two members,
-# three players). Its B on the lobby signs it out (round 247 saw it sign the
-# guest's first player out instead; lobby-join-in.txt says why, and main has
-# the fix since 7645fd664), so the second gamepad's A opens its profile choice
-# again, its A signs it in again and its B out again. Then the first player's
-# B, with the host's copy still in, asks whether to leave (function_2511b6,
+# scripts, which take the same bases). The slow presses to the main menu (those
+# of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen
+# is up), the online account choice, system link, the sign-in with one player
+# and the games list, where one down and A join the host's game (as
+# join-guest.txt): its lobby as a member. There the second gamepad's A (a
+# controller not signed in) opens its own profile choice
+# (c_session_lobby_screen's v10, while the session manager is before its game),
+# which has no new-profile entry with a session there (function_24a190), so its
+# A signs the second player in on the member's copy with a profile no player is
+# using (the host's session: two members, three players). Its B on the lobby
+# signs it out (and not the guest's first player: lobby-join-in.txt says what
+# decides it), so the second gamepad's A opens its profile choice again, its A
+# signs it in again and its B out again. Then the first player's B, with the
+# host's copy still in, asks whether to leave (function_2511b6,
 # function_2512f8: two members, choice dialog 0x8b); up and A leave, and B goes
 # back out of the games list and the sign-in, B on the main menu opens the
 # sign-out dialog and B keeps the profile signed in. The host's B comes at 840

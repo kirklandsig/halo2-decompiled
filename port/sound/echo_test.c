@@ -8,7 +8,7 @@
 
    KIND is "noise", "rumble" (noise with little left over 35 Hz), "late" or
    "early" (one click, which the room gives back as its late field alone or as
-   its first reflection alone). The sound lasts six seconds, the click one.
+   its early reflections alone). The sound lasts six seconds, the click one.
    The device is on the test clock with the output and the channels the
    environment names and gets the game's work call every 10 ms. It prints
    ECHO (the sound's frames, the delays of the first reflection and of the

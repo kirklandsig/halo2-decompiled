@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""port/checks/test.py: the tests of port/checks. None needs the game's data
+and none starts the game.
+
+    python3 port/checks/test.py
+
+The pools. A small program is made of the game's own pool code
+(src/unknown_16b570.cpp) and its calls round a load (src/game_state_modules.cpp),
+built as port/checks/run.py builds the game's files, with checks.c in front
+of the pool functions as in the game's link. Each case of pools_test.cpp does
+one thing with a record or with a block, and the test reads what the checkers
+said: a finding where one is due, of the kind and in the function that are
+due, and none where the game does nothing wrong.
+
+The thread start. A program that starts a thread, linked with the port's
+thread start as the game is: it ends at once under the address checker, and
+runs with this folder's form of that file.
+
+The command. What run.py gives the compiler for each choice of checkers,
+how it reads the checkers' reports and how it sorts them against the list;
+and the list itself: each row names a function that is in the file it names.
+
+The faults mended. For each one, the game's own file built with the checker
+that found it, and the place run with the values that showed it
+(faults_test.cpp).
+
+Prints a line for each check; the exit status is 0 when every one passes.
+Needs clang with the checkers' 32-bit libraries and a 32-bit host C library."""
+
+import argparse
+import importlib.util
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CHECKS = ROOT / "port" / "checks"
+OUT = ROOT / "build" / "checks" / "test"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
+
+# the command port/link.py gives this folder's C files, and the link of its Linux programs
+HOST_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-mstackrealign", "-Iport/platform", "-msse2",
+           "-mfpmath=sse", "-fno-pic"]
+HOST_LINK = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
+POOL_SETTING = "HALO2_PORT_CHECKS_POOLS"
+CACHE_SETTING = "HALO2_PORT_CHECKS_CACHES"
+
+# a case of pools_test.cpp: the finding that is due (its kind and the function
+# it is in) or None, and what the case shows
+POOL_CASES = (
+    ("none", None, "a pool made and three records taken"),
+    ("free", ("use-after-poison", "port_checks_test_read"), "a read of a record that was given back"),
+    ("salt", None, "a free record's first bytes, which every walk of a pool reads"),
+    ("again", None, "a record given back, handed out again and filled whole"),
+    ("past", ("use-after-poison", "port_checks_test_fill"), "a write past a record's end into a free one"),
+    ("save", None, "the game's save of its whole state, free records too"),
+    ("saved", ("use-after-poison", "port_checks_test_read"), "a free record read after a save"),
+    ("written", None, "the game's other two writes of its whole state, to a saved game and for a player who joins"),
+    ("keep", ("use-after-poison", "port_checks_test_keep"), "the same copy of the whole state past the game's save"),
+    ("nested", ("use-after-poison", "port_checks_test_read"), "a save with a load inside it: nothing until its end, "
+     "then a free record read"),
+    ("load", None, "a record that the state loaded holds in use"),
+    ("loaded", ("use-after-poison", "port_checks_test_read"), "a record that the state loaded holds free"),
+    ("all", ("use-after-poison", "port_checks_test_read"), "a record read after the pool was emptied"),
+    ("off", None, "a free record read with the pools left unmarked (%s=0)" % POOL_SETTING),
+    ("other", None, "a free record of a pool outside the game's state"),
+    ("unnamed", None, "a free record when the game has not taken the state's memory"),
+    ("pages", ("use-after-poison", "port_checks_test_read"), "a free record of a pool in a block of the game's page "
+     "allocator"),
+    ("pages-state", None, "the same with the game state's pools alone marked (%s=state)" % POOL_SETTING,
+     {POOL_SETTING: "state"}),
+    ("pages-disposed", None, "a pool given up by the game's own call, and its block taken again and filled"),
+    ("pages-freed", None, "a pool whose block is given back with no word of the pool, taken again and filled"),
+    ("console", ("use-after-poison", "port_checks_test_read"), "a free record of a pool over the console's memory"),
+    ("console-handed", None, "the same memory filled by its next owner"),
+    ("cache", None, "an entry of a page cache, filled in the bytes its owner asked for"),
+    ("cache-sector", None, "the same filled to the end of its last 512 bytes, as the game reads an entry from a file"),
+    ("cache-past", ("use-after-poison", "port_checks_test_read"),
+     "a read of the byte behind a cache entry's last 512 bytes"),
+    ("cache-pages", None, "the same with a block's pages opened whole (%s=pages)" % CACHE_SETTING,
+     {CACHE_SETTING: "pages"}),
+    ("cache-free", ("use-after-poison", "port_checks_test_read"), "a read of a cache's page that no block has"),
+    ("cache-off", None, "the same with the caches left unmarked (%s=0)" % CACHE_SETTING, {CACHE_SETTING: "0"}),
+    ("cache-deleted", ("use-after-poison", "port_checks_test_read"), "a read of a cache entry that was thrown out"),
+    ("cache-flushed", ("use-after-poison", "port_checks_test_read"), "a read of an entry after the cache was emptied"),
+    ("cache-again", None, "an entry thrown out and its pages taken by a longer one, filled whole"),
+    ("cache-given-up", None, "a cache's memory given up and filled by its next owner"),
+    ("cache-handed", None, "a cache's memory handed to a new owner with no word from the cache"),
+    ("heap", ("heap-buffer-overflow", "port_checks_test_read"), "a read past a block of the host's allocator"),
+    ("freed", ("heap-use-after-free", "port_checks_test_read"), "a read of a block that was freed"),
+    ("returned", ("stack-use-after-return", "port_checks_test_read"), "a read of a variable of a function that returned"),
+    ("stack", ("stack-buffer-overflow", "port_checks_test_stack"), "a read past a variable on the stack"),
+    ("shift", ("shift", "port_checks_test_shift"), "a shift by more than the type's width"),
+    ("bounds", ("bounds", "port_checks_test_index"), "an index past the end of an array"),
+    ("overflow", ("overflow", "port_checks_test_sum"), "a signed sum that does not fit"),
+    ("divide", ("divide", "port_checks_test_quotient"), "a division by zero"),
+    ("bool", ("bool", "port_checks_test_bool"), "a bool that holds 2"),
+    ("float", ("float", "port_checks_test_whole"), "a float too large for a whole number"),
+    ("null", ("null", "port_checks_test_member"), "a member function called on a null pointer"),
+)
+# the cases whose program cannot go on after the report: the processor's own fault follows
+NO_RESULT = ("divide",)
+
+failed = []
+
+
+def check(ok, what, detail=""):
+    print("%s  %s%s" % ("ok  " if ok else "FAIL", what, "" if ok or not detail else ": " + detail))
+    if not ok:
+        failed.append(what)
+    return ok
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run(command, log, env=None, timeout=300):
+    args = [str(c) for c in command]
+    p = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, errors="replace", timeout=timeout,
+                       env=dict(os.environ, **(env or {})))
+    log.write(" ".join(args) + "\n" + p.stdout + p.stderr + "\n")
+    return p
+
+
+def must(command, log, env=None):
+    p = run(command, log, env)
+    if p.returncode:
+        raise RuntimeError("%s: exit %d\n%s" % (" ".join(str(c) for c in command[:3]), p.returncode,
+                                                (p.stdout + p.stderr)[-2000:]))
+    return p.stdout
+
+
+def game_command(probe):
+    """The compiler's command for a game file, as port/probe.py has it for the Linux build."""
+    args = argparse.Namespace(compiler="clang", cc="fastcall", std="gnu++11", target="msvc-elf",
+                              compat=str(ROOT / "port" / "compat"), platform=str(ROOT / "port" / "platform"),
+                              host_dirs=[], game_build=True)
+    cmd = probe.command(args, "-", OUT)
+    return [c for c in cmd[:-1] if c != "-fsyntax-only"] + ["-I" + str(ROOT / "src")]
+
+
+def checked_words(found):
+    """run.py's settings as the words they come to: the driver's for every
+    compiler call, those of them the link alone reads, and the game files' own."""
+    words = [w[1:] for w in (found["override"] or "#").split()[1:]]
+    game, args, i = [], found["link_args"], 0
+    while i < len(args):
+        if args[i] == "--game-opt":
+            game.append("-O" + args[i + 1])
+            i += 1
+        elif args[i].startswith("--flag="):
+            game.append(args[i][len("--flag="):])
+        elif args[i] == "--source":
+            i += 1
+        i += 1
+    return [w for w in words if not w.startswith("-Wl,")], [w for w in words if w.startswith("-Wl,")], game
+
+
+def link_copy(obj, log):
+    """An object as port/link.py's copies are: every at sign of a name a tilde
+    (the linker keeps the at sign for versions of a name)."""
+    names = {line.split()[-1] for line in must(["nm", obj], log).splitlines() if line.split()}
+    table = obj.with_suffix(".names")
+    table.write_text("".join("%s %s\n" % (n, n.replace("@", "~")) for n in sorted(names) if "@" in n))
+    copy = obj.with_name("link_" + obj.name)
+    must(["objcopy", "--redefine-syms=" + str(table), obj, copy], log)
+    return copy
+
+
+def test_pools(checks, probe, log):
+    found = checks.settings(address=True, undefined=list(checks.UNDEFINED_DEFAULT))
+    driver, link_words, game_words = checked_words(found)
+    game = game_command(probe) + driver + game_words
+    objects = []
+    for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "unknown_16b570.cpp",
+                   ROOT / "src" / "unknown_16b5d0.cpp", ROOT / "src" / "unknown_13d170.cpp",
+                   ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp"):
+        obj = OUT / (source.stem + ".o")
+        must(game + ["-c", "-o", obj, source], log)
+        objects.append(link_copy(obj, log))
+    # the compiler layer's own functions too: the page manager's file asks for the stack probe
+    for source in (CHECKS / "checks.c", CHECKS / "pools_test_host.c"):
+        obj = OUT / (source.stem + ".o")
+        must(HOST_CC + driver + ["-c", "-o", obj, source], log)
+        objects.append(link_copy(obj, log))
+    program = OUT / "pools_test"
+    must(HOST_LINK + driver + link_words + ["-o", program] + objects, log)
+    wraps = [w for w in link_words if w.startswith("-Wl,--wrap=")]
+    check(len(wraps) == len(checks.pool_names()) >= 21, "the link puts checks.c in front of %d of the game's functions"
+          % len(wraps))
+    for case in POOL_CASES:
+        name, due, what = case[:3]
+        setting = case[3] if len(case) > 3 else {POOL_SETTING: "0"} if name == "off" else None
+        p = run([program, name], log, env=setting, timeout=120)
+        got = [(f["kind"], f["function"]) for f in checks.findings(p.stdout + "\n" + p.stderr)]
+        went_on = ("case %s:" % name) in p.stdout
+        if due is None:
+            check(not got and went_on and p.returncode == 0, "pools: %s: no finding" % what,
+                  "found %s, exit %d" % (got, p.returncode))
+        else:
+            check(due in got and (went_on or name in NO_RESULT), "pools: %s: %s in %s%s" % (
+                what, due[0], due[1], "" if name in NO_RESULT else ", and the program goes on"),
+                "found %s, exit %d" % (got, p.returncode))
+    # with no checker the file is nothing: no name of its own in a plain link
+    plain = OUT / "checks_plain.o"
+    must(HOST_CC + ["-c", "-o", plain, CHECKS / "checks.c"], log)
+    names = [line for line in must(["nm", "--defined-only", "-g", plain], log).splitlines() if line.strip()]
+    check(not names, "checks.c built with no checker defines no name", ", ".join(names))
+
+
+# a fault mended: its number in faults_test.cpp, the checker's word that found it, the kind of
+# finding that must not come any more, and what it was
+FAULTS = (
+    (1, "bool", "bool", "a sound's count of pitch ranges read as a bool (src/unknown_124f90.cpp, function_126bd0)"),
+)
+
+
+def test_faults(checks, probe, log):
+    for number, word, kind, what in FAULTS:
+        found = checks.settings(undefined=[word])
+        driver, _, game_words = checked_words(found)
+        obj = OUT / ("fault_%d.o" % number)
+        must(game_command(probe) + driver + game_words + ["-DPORT_CHECKS_FAULT=%d" % number, "-c", "-o", obj,
+                                                          CHECKS / "faults_test.cpp"], log)
+        program = OUT / ("fault_%d" % number)
+        # the game's functions the place does not call are left without an address
+        must(HOST_LINK + driver + ["-Wl,--unresolved-symbols=ignore-all", "-o", program, link_copy(obj, log)], log)
+        p = run([program], log, timeout=60)
+        got = [f["kind"] for f in checks.findings(p.stdout + "\n" + p.stderr)]
+        check(p.returncode == 0 and kind not in got, "fault %d: %s: the console's result, and no %s finding" % (
+            number, what, kind), "exit %d, found %s" % (p.returncode, got))
+
+
+def test_thread(log):
+    results = {}
+    for form, source in (("the port's own", ROOT / "port" / "link" / "thread_start.c"),
+                         ("this folder's", CHECKS / "host" / "thread_start.c")):
+        stem = OUT / ("thread_" + form.split()[1].strip("'s"))
+        must(HOST_CC + ["-fsanitize=address", "-c", "-o", str(stem) + "_start.o", source], log)
+        must(HOST_CC + ["-fsanitize=address", "-c", "-o", str(stem) + "_main.o", CHECKS / "thread_test.c"], log)
+        must(HOST_LINK + ["-fsanitize=address", "-Wl,--wrap=pthread_create",
+                          "-Wl,--export-dynamic-symbol=pthread_create", "-o", stem, str(stem) + "_start.o",
+                          str(stem) + "_main.o"], log)
+        p = run([stem], log, env={"ASAN_OPTIONS": "detect_leaks=0"}, timeout=60)
+        results[form] = (p.returncode, p.stdout + p.stderr)
+    code, text = results["the port's own"]
+    check(code != 0 and "already joined thread" in text, "thread start: the port's own file under the address checker "
+          "ends the program at its first thread", "exit %d: %s" % (code, text[-200:]))
+    code, text = results["this folder's"]
+    check(code == 0 and "thread: 42" in text, "thread start: with this folder's form the thread runs and is joined",
+          "exit %d: %s" % (code, text[-200:]))
+
+
+UNDEFINED_REPORT = """src/unknown_000000.cpp:12:9: runtime error: index 9 out of bounds for type 'long[8]'
+    #0 0x813f966 in ?function_1000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+    #1 0x8140071 in ?update~c_thing~~UAEXXZ (/somewhere/image-run.elf+0x8140071) (BuildId: 00)
+    #2 0x8148d16 in main (/somewhere/image-run.elf+0x8148d16) (BuildId: 00)
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/unknown_000000.cpp:12:9
+src/unknown_000000.cpp:30:5: runtime error: load of value 255, which is not a valid value for type 'bool'
+    #0 0x813f966 in ?function_2000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:31:5: runtime error: load of value 2, which is not a valid value for type 'bool'
+    #0 0x813f966 in ?function_2000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:40:5: runtime error: 3e+09 is outside the range of representable values of type 'long'
+    #0 0x813f966 in ?function_3000~~YIJM~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:41:5: runtime error: 1e+20 is outside the range of representable values of type 'long'
+    #0 0x813f966 in ?function_3000~~YIJM~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+"""
+# values at odd addresses: three places of one game function (a load of a type
+# the checker prints with its other name too, a store, a field's address), a
+# member call in a second, an address alone in a third, a negative number
+# shifted in a fourth, and a load in a file of the port's own
+ODD_REPORT = """src/unknown_000000.cpp:50:5: runtime error: load of misaligned address 0x82d946e6 for type 'const dword' (aka 'const unsigned long'), which requires 4 byte alignment
+0x82d946e6: note: pointer points here
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:51:5: runtime error: store to misaligned address 0x82d946ea for type 'long', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:52:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:60:5: runtime error: member call on misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6100~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:60:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6100~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:70:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6200~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:80:5: runtime error: left shift of negative value -1
+    #0 0x813f966 in ?function_6300~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+port/runtime/files.c:90:5: runtime error: load of misaligned address 0x82d946e6 for type 'long', which requires 4 byte alignment
+    #0 0x813f966 in port_test_read (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+"""
+ADDRESS_REPORT = """==123==ERROR: AddressSanitizer: use-after-poison on address 0x80a92d18 at pc 0x080f8a43 bp 0xffaa0468 sp 0xffaa0040
+READ of size 64 at 0x80a92d18 thread T0
+    #0 0x80f8a42 in __asan_memcpy (/somewhere/image-run.elf+0x80f8a42) (BuildId: 00)
+    #1 0x8148c3c in ?function_4000~~YIXXZ (/somewhere/image-run.elf+0x8148c3c) (BuildId: 00)
+    #2 0x813ff9d in ?function_5000~~YIXXZ (/somewhere/image-run.elf+0x813ff9d) (BuildId: 00)
+
+Address 0x80a92d18 is a wild pointer inside of access range of size 0x00000040.
+SUMMARY: AddressSanitizer: use-after-poison (/somewhere/image-run.elf+0x80f8a42) in __asan_memcpy
+==123==ERROR: AddressSanitizer: use-after-poison on address 0x80a92d18 at pc 0x080f8a43 bp 0xffaa0468 sp 0xffaa0040
+READ of size 64 at 0x80a92d18 thread T0
+    #0 0x80f8a42 in __asan_memcpy (/somewhere/image-run.elf+0x80f8a42) (BuildId: 00)
+    #1 0x8148c3c in ?function_4000~~YIXXZ (/somewhere/image-run.elf+0x8148c3c) (BuildId: 00)
+
+SUMMARY: AddressSanitizer: use-after-poison (/somewhere/image-run.elf+0x80f8a42) in __asan_memcpy
+"""
+
+
+def test_command(checks):
+    none = checks.settings()
+    check(none["override"] is None and not none["link_args"] and not none["run"] and none["tag"] == "plain",
+          "command: with no checker nothing is given to the compiler, the link or the run")
+    address = checks.settings(address=True)
+    check("-fsanitize=address" in address["override"] and "--wrap=" in address["override"] and
+          "port/link/thread_start.c=port/checks/host/thread_start.c" in address["link_args"] and
+          "ASAN_OPTIONS" in address["run"] and "UBSAN_OPTIONS" not in address["run"] and address["tag"] == "ap",
+          "command: --address gives the address checker, the pools' names and the thread start's form")
+    check("--wrap=" not in checks.settings(address=True, pools=False)["override"],
+          "command: --no-pools leaves the pool functions as they are")
+    undefined = checks.settings(undefined=checks.undefined_words(""))
+    check("address" not in undefined["override"] and "alignment" not in undefined["override"] and
+          "array-bounds" in undefined["override"] and "--flag=-fno-wrapv" in undefined["link_args"] and
+          "--source" not in undefined["link_args"] and undefined["tag"] == "u",
+          "command: --undefined gives its default set, without the address checker's parts")
+    check(checks.undefined_words("bounds,alignment") == ["bounds", "alignment"] and
+          checks.settings(undefined=["bounds", "alignment"])["tag"] == "u-bounds-alignment",
+          "command: --undefined=LIST gives the list")
+    try:
+        checks.undefined_words("everything")
+        refused = False
+    except ValueError:
+        refused = True
+    check(refused, "command: a word --undefined does not know is refused")
+    # the reports
+    found = checks.findings(UNDEFINED_REPORT + ADDRESS_REPORT)
+    rows = [(f["checker"], f["kind"], f["function"], f["count"]) for f in found]
+    check(rows == [("undefined", "bounds", "function_1000", 1), ("undefined", "bool", "function_2000", 1),
+                   ("undefined", "bool", "function_2000", 1), ("undefined", "float", "function_3000", 1),
+                   ("undefined", "float", "function_3000", 1), ("address", "use-after-poison", "function_4000", 2)],
+          "reports: each place is one finding, named by the game's function below the checker's own", str(rows))
+    check(found[0]["callers"] == ["c_thing::update", "main"] and found[0]["where"] == "src/unknown_000000.cpp:12:9",
+          "reports: a finding has its place and its callers", str(found[0]))
+    known_file = OUT / "known_test.tsv"
+    known_file.write_text("# a comment\n"
+                          "undefined\tbounds\tsrc/unknown_000000.cpp\tfunction_1000\tconsole\tthe test's reason\n"
+                          "undefined\tbounds\tsrc/another.cpp\tfunction_1000\tconsole\tanother file's function\n"
+                          "address\tuse-after-poison\tsrc/unknown_000000.cpp\tfunction_9000\tharmless\tfor nothing\n")
+    known = checks.read_known(known_file)
+    new, listed, same, unused = checks.sort_findings(found, known)
+    check([f["function"] for f, _ in listed] == ["function_1000"] and listed[0][1]["class"] == "console",
+          "list: a row holds for its kind in its function of its file")
+    check(sorted((f["kind"], f["where"].split(":")[1]) for f, _ in same) == [("float", "40")],
+          "list: a float that fits 32 bits is the same on the console by its value",
+          str([(f["kind"], f["where"]) for f, _ in same]))
+    check(sorted((f["kind"], f["where"].split(":")[1] if ":" in f["where"] else "") for f in new) ==
+          [("bool", "30"), ("bool", "31"), ("float", "41"), ("use-after-poison", "")],
+          "list: a bool that holds neither 0 nor 1, odd or even, a float past 32 bits and a use of a free record "
+          "are new", str([(f["kind"], f["where"]) for f in new]))
+    # a place that is known and not mended: listed, named first, and no failure
+    known_file.write_text("undefined\tbounds\tsrc/unknown_000000.cpp\tfunction_1000\tconsole\tthe test's reason\n"
+                          "undefined\tbool\tsrc/unknown_000000.cpp\tfunction_2000\topen\tcopied, not only tested\n")
+    lines, still_new = checks.summary_lines(found, checks.read_known(known_file), 1)
+    check("2 of them open" in lines[0] and sum(1 for l in lines if l.startswith("  OPEN undefined bool")) == 2 and
+          not any(f["kind"] == "bool" for f in still_new),
+          "list: an open place is in the list, and the summary names it before the others", "\n".join(lines[:6]))
+    # values at odd addresses and negative numbers shifted: by function, not in the list
+    odd = checks.findings(ODD_REPORT)
+    table = dict((r["function"], r) for r in checks.table_by_function(odd))
+    check(sorted(table) == ["function_6000", "function_6100", "function_6200", "function_6300"],
+          "table: the game's functions with a value at an odd address or a negative number shifted, each once",
+          str(sorted(table)))
+    six = table.get("function_6000", {})
+    check((six.get("places"), six.get("value"), six.get("callee"), six.get("address"), six.get("stops")) ==
+          (3, 2, 0, 1, "yes") and "const dword (4)" in six.get("types", {}),
+          "table: a function that reads or writes a value at an odd address stops a processor that refuses it",
+          str(six))
+    check(table.get("function_6100", {}).get("stops") == "in the function called" and
+          table.get("function_6100", {}).get("callee") == 1 and
+          table.get("function_6200", {}).get("stops") == "no" and table.get("function_6300", {}).get("stops") == "no",
+          "table: a member call stops in the function called; an address alone and a shift stop nothing",
+          str([(k, v.get("stops")) for k, v in sorted(table.items())]))
+    odd_new = checks.sort_findings(odd, [])[0]
+    check([(f["kind"], f["file"]) for f in odd_new] == [("alignment", "port/runtime/files.c")],
+          "table: the same finding in a file of the port's own is sorted as any other, and is new",
+          str([(f["kind"], f.get("file")) for f in odd_new]))
+    check([(r["file"], r["function"]) for r in unused] == [("src/another.cpp", "function_1000"),
+                                                             ("src/unknown_000000.cpp", "function_9000")],
+          "list: a row nothing came for, and one for the same name in another file, are told apart")
+    for bad, why in (("undefined\tbounds\tsrc/a.cpp\tf\tconsole\n", "a row without its reason"),
+                     ("undefined\tbounds\tsrc/a.cpp\tf\tfine\tbecause\n", "a class that is none of the four")):
+        known_file.write_text(bad)
+        try:
+            checks.read_known(known_file)
+            refused = False
+        except ValueError:
+            refused = True
+        check(refused, "list: %s is refused" % why)
+    # the folder's own list: every row a place that is there
+    rows = checks.read_known(checks.KNOWN)
+    stale = []
+    for row in rows:
+        source = ROOT / row["file"]
+        name = row["function"].split("::")[-1]
+        if not source.is_file() or name not in source.read_text(errors="replace"):
+            stale.append("%s %s" % (row["file"], row["function"]))
+    check(not stale, "list: each of known.tsv's %d rows names a function that is in its file" % len(rows),
+          ", ".join(stale))
+    keys = [(r["checker"], r["kind"], r["file"], r["function"]) for r in rows]
+    check(len(keys) == len(set(keys)), "list: no place is in known.tsv twice")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.parse_args()
+    os.chdir(ROOT)
+    OUT.mkdir(parents=True, exist_ok=True)
+    test_settings.own(OUT / "root")
+    checks = load("port_checks_run", CHECKS / "run.py")
+    probe = load("port_checks_probe", ROOT / "port" / "probe.py")
+    with open(OUT / "test.log", "w") as log:
+        try:
+            test_command(checks)
+            test_thread(log)
+            test_pools(checks, probe, log)
+            test_faults(checks, probe, log)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            check(False, "the tests could be built and run", str(error))
+    print("%d checks failed" % len(failed) if failed else "all checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

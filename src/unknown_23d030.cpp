@@ -76,9 +76,15 @@ struct s_camera_state_23d030
 
 PRIVATE __forceinline void orbit_direction_23d790(s_camera_state_23d030 const *state, vector3f *direction)
 {
+#if GAME_BUILD
+	double cosine = cos(state->pitch); /* unrounded, as on retail's float unit */
+	direction->i = (real)(cos(state->yaw) * cosine);
+	direction->j = (real)(sin(state->yaw) * cosine);
+#else
 	real cosine = (real)cos(state->pitch);
 	direction->i = (real)cos(state->yaw) * cosine;
 	direction->j = (real)sin(state->yaw) * cosine;
+#endif
 	direction->k = (real)sin(state->pitch);
 }
 

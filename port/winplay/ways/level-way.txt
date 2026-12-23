@@ -4,14 +4,9 @@
 # structure. Every place is in the player's start frame, the one port/play's
 # notes use: x forward along the start's facing, y to its left, z up, from
 # the unit's centre at the start. The places are unit centres that runs
-# really stood at (round 341's one run up the stair, read from its watch
-# table; port/play's round 401 for the hold and the place to avoid, its
-# round 403 for the ways to volumes 9, 10 and 0 and the door's sign, and
-# its round 404's runs for the ways past the door, to volumes 45, 16, 46
-# and 2; its round 406's for the ways from 39 on), so each leg has been
-# walked in this order. Round 344 moved the
-# places where this harness's own walks had stopped, each to where its
-# walks that got past had stood.
+# really stood at, port/play's or this harness's, so each leg has been
+# walked in this order; where walks stopped, the places are where those
+# that got past had stood.
 
 level 52
 
@@ -20,7 +15,7 @@ level 52
 start 60.48 -9.18 7.37 -57.5
 
 # after volume 28's wait the script waits for a machine, which moves only
-# while the player stands in part of that box (port/play's round 401: at
+# while the player stands in part of that box (port/play: at
 # 10.25 4.45 to 10.74 4.64 it came down in 346 to 380 ticks, at 11.01 4.80
 # it stayed; this harness's runs: 5 places from 10.03 4.10 to 10.63 5.24
 # passed, 10.71 4.97 did not in 600 s)
@@ -34,12 +29,12 @@ way 12  16.30 9.95 -2.0  17.30 9.93 -2.0  18.10 9.93 -2.0  18.60 9.90 -2.1
 
 # volume 13's wait is a script global and the player in the box; a squad is
 # placed at its door as the global is set, and a player who comes soon after
-# is shot (port/play's round 401: 12 deaths in 14 approaches). So the walk
+# is shot (port/play: 12 deaths in 14 approaches). So the walk
 # waits where volume 12's wait passed, on the ramp, until global 21 is set
 # and global 19 too: the script that places the squads sets it once their
-# waves are over (port/play's round 403: 1,437 to 1,864 ticks after global
-# 21, and every run then walked into volume 13; global 37, the hold of
-# round 342, is only the reminders' flag, and 17 of 26 entries after it died)
+# waves are over (port/play: 1,437 to 1,864 ticks after global
+# 21, and every run then walked into volume 13; global 37
+# is only the reminders' flag, and 17 of 26 entries after it died)
 hold 13  global 21 not 0  global 19 not 0  most 900
 
 # to volume 13: down the ramp, over the low platform, off its far left side
@@ -53,8 +48,8 @@ way 13  28.00 1.30 -4.0  28.25 0.90 -4.0  27.75 0.65 -4.0
 # wall, along the strip of floor under the box and under the upper flight
 # to the stair's foot, up the lower flight, across the landing round the
 # end of the wall between the flights (0.7 past it: from the landing's
-# middle a push at the upper flight meets that wall's end; 5 walks of
-# round 343 stopped there) and up the upper flight (the strip and the
+# middle a push at the upper flight meets that wall's end; 5 walks
+# stopped there) and up the upper flight (the strip and the
 # upper flight lie over each other: the places' heights tell them apart).
 # The room's corner at 20.45 -3.90 of the first way is walled: round it
 way 7  26.80 0.65 -4.0  27.00 -0.10 -4.0  26.95 -1.25 -4.0  26.85 -2.20 -4.0
@@ -72,7 +67,7 @@ way 8  15.30 2.27 -2.0  13.60 2.12 -2.0  12.45 1.90 -2.0  10.85 1.60 -2.0
 way 8  9.17 1.29 -2.0  7.54 0.55 -2.0
 
 # after volume 8 the other script waits for volume 9, then volume 10, and
-# only then lets the level's structure change (port/play's round 403):
+# only then lets the level's structure change (port/play):
 # to volume 9, from volume 8 down to the low room's floor; volume 9 is a
 # tall box over the room's north end, and the way runs into it at its east
 # side (a straight walk at its middle meets a wall). The upper floor's edge
@@ -90,11 +85,10 @@ way 9  16.93 -6.10 -4.0
 way 10  16.93 -6.90 -4.0  17.00 -7.65 -4.0  17.90 -8.80 -4.0  17.95 -10.15 -4.0
 way 10  16.80 -10.50 -4.0  16.80 -12.06 -4.0  16.40 -13.30 -4.0
 
-# to volume 0 (the level's structure changes there; round 342's runs came
+# to volume 0 (the level's structure changes there; units came
 # 4.5 from its middle at the room's west wall and died there): from volume
 # 10 round the room's south end, east along its south side and north along
-# the far room's east side into the box (port/play's round 403, the first
-# run in). A rise 5 short of the box drains the unit's shield for as long
+# the far room's east side into the box (port/play's way). A rise 5 short of the box drains the unit's shield for as long
 # as it stands there: the search keeps off it
 way 0  16.00 -14.80 -4.0  15.97 -16.11 -4.0  16.94 -16.33 -4.0  17.76 -17.21 -4.0
 way 0  19.28 -17.04 -4.0  20.49 -17.40 -4.0  22.35 -17.40 -4.0  23.05 -17.65 -4.0
@@ -104,14 +98,13 @@ avoid 0  20.7 -13.9 1.6
 # after the structure changes and volume 15 (a box inside volume 0's), a
 # script places its squads behind a door that opens only while a unit
 # stands beside it, and waits until neither the player nor a group is in
-# volume 45 beyond it (port/play's round 403): the wait asks the player to
+# volume 45 beyond it (port/play): the wait asks the player to
 # be OUT of the box, and the way ends outside its west end. Up a ramp south
 # from the box's floor to a walk over it, east round the end of the second
 # ramp's rail at 25.15 -13.1 (a push from the walk's middle meets the rail
-# or slides up its west side: 5 walks of 5 of round 343, and 1 of 3 of
-# round 344's first), up it north to the landing beside the door, through it, a
+# or slides up its west side: 6 walks of 8), up it north to the landing beside the door, through it, a
 # few steps down the ramp beyond and off its east side to the floor
-# (port/play's round 404, run f), and east along the floor
+# (port/play's way), and east along the floor
 # (script 341's first squad can stay behind that door, its count never
 # falling, while the unit stands in volume 15: then on to the door)
 onward 15 45 40
@@ -124,7 +117,7 @@ way 45  37.20 -9.70 -4.0
 
 # once that script's waves are over it opens the wall south of there and
 # waits for volume 16, as the next room's script does: south, west through
-# a dip in the floor, south again and back east (port/play's round 404)
+# a dip in the floor, south again and back east (port/play)
 # (the wall at the 15th place goes only as script 341 ends, with a blast at
 # it that kills a unit beside it: the script sets global 31 just before.
 # Script 344 waits for volume 16 all along, so after a set back the answer
@@ -153,21 +146,20 @@ way 2  34.70 -38.60 -5.5  33.10 -38.75 -6.25  31.90 -39.00 -6.5  30.70 -39.00 -6
 way 2  29.50 -39.30 -6.5  28.00 -39.55 -6.5  26.40 -39.90 -6.5  24.90 -40.20 -6.5
 
 # past the door the scripts wait on volume 43: west along the same floor,
-# where the level's own units walked in round 344's reads (212 of them
-# between 23.5 -41.0 and 21.0 -42.0, all at -6.5; round 344's own way went
-# down to the strip south of it, whose west end is a face 0.5 high)
+# where the level's own units walked (212 of them
+# between 23.5 -41.0 and 21.0 -42.0, all at -6.5; the strip south of it is no way: its west end is a face 0.5 high)
 way 43  24.90 -40.20 -6.5  24.10 -41.00 -6.5  23.20 -41.45 -6.5  22.30 -41.75 -6.5
 way 43  21.50 -41.90 -6.5  20.90 -41.80 -6.5
 
 # then on volume 42, the landing 1.0 above that floor: up the slope at its
-# north end (walked by both C libraries in round 345's batch B; its foot at
-# 20.6 is climbed at y -41.8, and stops a unit at -41.95: round 346)
+# north end (walked with both C libraries; its foot at
+# 20.6 is climbed at y -41.8, and stops a unit at -41.95)
 way 42  20.90 -41.80 -6.5  20.20 -41.75 -6.3  18.90 -42.10 -5.7  17.80 -42.90 -5.5
 
 # then on volume 17, on the grated walkway 1.5 above the landing: up the stair
-# at the landing's SOUTH end, whose places a run of port/play's round 405
+# at the landing's SOUTH end, whose places a run of port/play's
 # walked to the top; then along the upper floor, where the level's own units
-# stood (walked from end to end in round 346; the corner at 16.5 -47.5 is a
+# stood (walked from end to end; the corner at 16.5 -47.5 is a
 # wall's, where 5 walks stood 5 to 12 s under fire while a place lay behind
 # it: the places go round it now). A straight line from the
 # stair's top falls off that floor's edge. The last place is inside the box:
@@ -176,8 +168,8 @@ way 42  20.90 -41.80 -6.5  20.20 -41.75 -6.3  18.90 -42.10 -5.7  17.80 -42.90 -5
 way 17  17.80 -42.90 -5.5  18.30 -42.60 -5.5  18.35 -43.60 -5.5  18.40 -44.60 -5.5
 way 17  18.60 -45.90 -5.5  18.60 -47.30 -5.5  19.60 -48.00 -5.5  19.30 -48.80 -5.5
 way 17  17.20 -49.30 -4.5  15.90 -49.40 -4.0  16.00 -47.70 -4.0  16.70 -46.95 -4.0
-# (round 348: by the second of two rows of weapon racks there, on the south
-# side of the way in, for its rounds: port/play's round 407 came by one with
+# (by the second of two rows of weapon racks there, on the south
+# side of the way in, for its rounds: port/play came by one with
 # 220. Before the opening, out of the next room's sight)
 way 17  18.60 -46.40 -4.0  19.20 -48.00 -4.0  19.65 -48.55 -4.0  19.20 -48.00 -4.0
 way 17  18.60 -46.40 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
@@ -187,10 +179,10 @@ way 17  18.60 -46.40 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
 # 10: a unit that stood there to fight was killed 31 s later, so it walks on
 # at once. The way leads through an opening at x 21.4 whose sides are at
 # about y -44.2 and -44.8 for the unit's centre (84 of 86 crossings read,
-# port/play's too): until round 347 this file's leg crossed it at -44.92,
-# behind its south side, and units stood there up to 63 s, or for good, until
-# a push to the side let them through (round 346 took it for a door). So: east through its middle, and only then south.
-# Two more ways end at a stop, tried in round 346: down the west walkway from
+# port/play's too): on a leg that crossed it at -44.92,
+# behind its south side, units stood there up to 63 s, or for good, until
+# a push to the side let them through. So: east through its middle, and only then south.
+# Two more ways end at a stop: down the west walkway from
 # 15.90 -49.40, held at 17.50 -52.85 by a door only a script opens, and from
 # there east by 18.90 -51.30, held at 20.40 -50.70
 way 41  21.70 -44.50 -4.0  22.15 -45.15 -4.0  22.50 -46.20 -4.0  23.15 -47.65 -4.0
@@ -203,15 +195,14 @@ onward 43 42 0
 onward 42 17 0
 
 # on over the volumes after 41, to the last one the level's scripts wait for
-# (40's planned like 41's, round 346, and walked to its end by one run; from
-# 39 on the places port/play's round 406 walked, taken from its unit's track
-# and thinned, round 347). 39 is on a platform 1.5 over 40's floor: the open
+# (40's planned like 41's, and walked to its end by one run; from
+# 39 on the places port/play walked, taken from its unit's track
+# and thinned). 39 is on a platform 1.5 over 40's floor: the open
 # stair on its east side ends at a landing 1.0 over that floor, which only a
 # crouched jump from the north reaches, begun 1.2 to 1.45 before it (from
 # further off it comes down under the landing), and only on its east part:
-# something stands on the west one that the mesh does not have (port/play's
-# round 407: at x 31.70 and less 0 of 7 came up; from x 31.90 since round
-# 348)
+# something stands on the west one that the mesh does not have (port/play:
+# at x 31.70 and less 0 of 7 came up; from x 31.90 all)
 way 40  25.23 -52.57 -4.0  25.66 -54.50 -4.0  27.07 -55.64 -4.0  28.48 -56.77 -4.0
 way 40  30.16 -57.85 -4.0  30.22 -58.12 -4.0
 way 39  31.90 -58.65 -4.0  31.90 -60.00 -3.05  31.50 -60.15 -3.0  31.20 -60.80 -2.95
@@ -224,7 +215,7 @@ way 18  23.35 -65.30 -2.0  21.60 -66.30 -2.0  20.45 -67.15 -2.0  19.65 -66.85 -2
 # (round the wall south of 18 on its west side, and over something low that
 # is not in the mesh, by a jump onto it, which came up from 1.07 and nearer
 # in every life and never from 1.12 or further off. A run-up place 0.2 nearer
-# did not help in round 348: the thing itself keeps the unit 0.2 short of
+# did not help: the thing itself keeps the unit 0.2 short of
 # it. The tries press the unit up to it, 0.05 to 0.1 each: up at the 3rd to 6th)
 way 24  17.85 -66.95 -2.0  17.80 -67.60 -2.0  18.55 -68.60 -1.15
 way 24  19.30 -68.70 -2.0
@@ -251,8 +242,8 @@ way 4  32.70 -70.45 -4.0  31.50 -70.80 -4.0  29.65 -71.65 -4.0  28.50 -72.90 -4.
 way 4  26.65 -73.20 -4.0  25.80 -72.60 -4.0  23.35 -73.40 -4.0  23.40 -74.45 -4.0
 way 4  23.65 -76.30 -4.0  23.30 -78.00 -4.0  22.75 -78.30 -4.0  21.20 -77.25 -4.0
 way 4  19.70 -77.60 -4.0  19.65 -79.35 -4.0  20.75 -80.05 -4.0
-# past 4 the structure is another one; port/play's round 406 walked on to
-# the floor 13.0 below the start (its round 407's known ways): west round a
+# past 4 the structure is another one; port/play walked on to
+# the floor 13.0 below the start (by its ways): west round a
 # wall to 29, down to the door before 21, which opens once a group of the
 # squads there is down to about a third, and out of its other side
 way 29  20.60 -80.60 -4.0  19.00 -81.60 -4.0  18.20 -82.20 -4.0  16.90 -81.65 -4.0
@@ -264,11 +255,11 @@ way 21  -3.00 -67.20 -13.0  -5.60 -67.60 -13.0  -7.70 -67.10 -13.0
 way 31  -8.70 -66.60 -13.0  -9.65 -65.80 -13.0  -10.60 -65.10 -13.4  -12.70 -65.30 -13.4
 # 31's box begins only out over the hall: the way to it leads on over the gap
 # of 5 that no floor joins, by an arm of the big gun in its middle, which is
-# part of a machine and so not in the mesh (planned by port/play's round 407
-# with that shape added; walked by round 347's run P). The arm moves: a unit
+# part of a machine and so not in the mesh (planned by port/play
+# with that shape added; walked by one run). The arm moves: a unit
 # out on it went down by 4.7 and came up again within 22 s, and one that
 # stays there is taken on. While the way ended after its first four places,
-# 23 from the box's middle, run P was killed there 3 times
+# 23 from the box's middle, a unit was killed there 3 times
 way 31  -13.80 -64.25 -13.4  -15.50 -63.40 -13.4  -16.70 -63.60 -12.8  -18.35 -62.65 -13.0
 way 31  -20.00 -61.70 -13.25  -21.75 -60.60 -12.7  -23.50 -59.50 -12.1  -25.25 -58.50 -11.55
 way 31  -27.00 -57.50 -11.0
@@ -294,8 +285,8 @@ onward 29 21 40
 onward 23 21 0
 onward 31 26 0
 
-# the ways that are run (round 345): the unit was set back in the open on
-# the way to volume 16 (14 of round 344's 31 set backs) and just past
+# the ways that are run: the unit was set back in the open on
+# the way to volume 16 (14 of 31 set backs) and just past
 # volume 2 (9), most while it stood for a fight or for its shield
 run 16
 run 2
@@ -314,14 +305,14 @@ run 4
 run 31
 run 26
 
-# places out of the enemies' sight (round 348), by which a retreat from
+# places out of the enemies' sight, by which a retreat from
 # inside the box (x from, to, y from, to, and the heights where a ramp needs
-# them) goes, to the last of them. port/play's round 407 found them on the
+# them) goes, to the last of them. port/play found them on the
 # level's collision mesh, from the places where the enemies had stood.
 # (Its five for 17's floor and two for 39's platform are left out: 17's place,
-# (17.75, -43.20), is seen from the room before it; runs V and X went there
-# with the shield low, were shot at from there and died, and three units of
-# run R that ran on from 17 came through 40.)
+# (17.75, -43.20), is seen from the room before it; units went there
+# with the shield low, were shot at from there and died, and three that
+# ran on from 17 came through 40.)
 # before the door to 21: up the ramp and round the corner at its head
 cover 21  3.5 12.6 -83.2 -70.5 -12.8 -3.4  11.10 -80.60 -4.0  13.20 -81.90 -4.0
 # before 31: the south corner of 21's room

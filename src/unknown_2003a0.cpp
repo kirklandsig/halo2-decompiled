@@ -2038,10 +2038,16 @@ void function_203360(long squad_index)
     s_squad_actor_iterator iterator;
     squad_actor_begin_inline(&iterator, squad_index);
     s_actor_datum *actor;
+#if GAME_BUILD
+    /* retail's count lives in one register through the loop; before the first actor it holds the squad's index */
+    word count = (word)squad_index;
+#endif
     while ((actor = squad_actor_next_inline(&iterator)) != NULL)
     {
         real health = 0.0f;
+#if !GAME_BUILD
         word count;  /* retail sets it only on the two paths below; an actor with neither adds the previous value */
+#endif
         if (actor->unit_index != NONE)
         {
             health = *(real *)(squad_transfer_object(actor->unit_index) + 0xec);

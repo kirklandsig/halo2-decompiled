@@ -4745,6 +4745,11 @@ void __stdcall function_eda70(long unit_index)
 
 					pause.type = 0x17;
 					*((bool *)&pause + 4) = false;
+#if GAME_BUILD
+					/* retail leaves the second flag unset, which holds the turret's animations when it is 1; the other
+					   senders of this request give false */
+					*((bool *)&pause + 5) = false;
+#endif
 					function_e9370(deployed_index, &pause);
 					function_1c1540(current->unknown12c, deployed_index);
 					function_b8540(weapon_index);

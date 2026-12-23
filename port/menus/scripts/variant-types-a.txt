@@ -1,11 +1,11 @@
 # port/menus/scripts/variant-types-a.txt: a scripted gamepad (port/runtime's
 # format) for the variant options of the second, third and fourth game types of
-# the settings' game types list (0x3c; round 242's variant-options.txt took the
-# first). Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60,
-# 105 and 150 s, once the title screen is up), then the settings and their game
-# variants; for each of the three types: A on it (its variant list, 0xf), a new
-# variant (A saves one with the offered name, start on the name keyboard opens
-# the variant editing screen, 0xb2), and the three entries of the editing
+# the settings' game types list (0x3c; variant-options.txt takes the first).
+# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), then the settings and their
+# game variants; for each of the three types: A on it (its variant list, 0xf),
+# a new variant (A saves one with the offered name, start on the name keyboard
+# opens the variant editing screen, 0xb2), and the three entries of the editing
 # screen whose category depends on the game type
 # (c_variant_editing_options_list::handle_item: the first, third and fourth;
 # each opens c_screen_45d140, screen 0xdd, and the runner reads the category)

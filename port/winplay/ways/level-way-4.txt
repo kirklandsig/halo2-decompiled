@@ -8,11 +8,10 @@ level 123
 start 0 0 0 0
 
 # the first wait is for volume 16, whose box is right under the roof the unit
-# is set down on, 10 lower, in a car that hangs there: the first unit walked to
-# and fro over it for 460 s (round 353). The way leads off the roof by its
+# is set down on, 10 lower, in a car that hangs there. The way leads off the roof by its
 # south ramp and round through the building to the west of it, up to the
-# building's east door, which opens by itself while the unit stands before it
-# (run T: 10 s after it came there); the level's scripts change to the other
+# building's east door, which opens by itself some 10 s after the unit has come before it;
+# the level's scripts change to the other
 # structure then, and the rest of the way is on that one
 way 16  120.3 3.1 75.3  118.9 4.5 75.3  117.5 5.9 75.3  116.1 7.3 75.3
 way 16  114.3 7.5 75.3  112.5 8.1 75.1  110.5 8.1 74.5  108.5 8.1 73.8
@@ -20,7 +19,7 @@ way 16  106.5 8.1 73.1  104.5 8.1 72.5  102.5 8.1 71.8  100.5 8.1 71.1
 way 16  98.5 8.1 70.5  96.7 7.5 70.3  96.1 6.5 70.3  96.5 5.1 70.3
 way 16  97.1 3.3 70.3  97.5 1.5 70.3  97.9 0.7 70.3  99.7 0.9 70.3
 way 16  100.7 1.2 70.3  102.1 0.3 70.3
-# on to the ramp up the sill that crosses the hall, by its foot (from its side it is a step of 0.5, which stopped run T),
+# on to the ramp up the sill that crosses the hall, by its foot (from its side it is a step of 0.5, which stops a unit),
 # and down through what hangs under the roof
 way 16  103.9 0.7 70.3  106.0 1.0 70.3  107.6 1.6 70.3  107.6 3.2 70.3
 way 16  107.8 4.5 70.3  109.4 4.5 70.8  111.4 4.5 71.8  113.3 4.4 71.8
@@ -29,19 +28,105 @@ way 16  115.3 3.3 71.8  115.7 2.9 70.3  117.7 2.9 70.3  119.7 2.9 70.1
 way 16  121.7 2.9 69.7  123.7 2.9 69.3  125.7 2.9 68.8  127.7 2.9 68.4
 way 16  129.5 2.9 68.0  131.5 2.9 67.5  133.5 2.9 67.1  135.7 2.8 66.6
 # the upper floor ends at x 136.8 over the open air, but for two beams 1 wide 2 below it, y 1 to 2 and -2 to -1: off its
-# edge straight along one of them (run V went across it and fell), then back under the floor
+# edge straight along one of them (a unit that went across it fell), then back under the floor
 way 16  136.1 1.5 66.4  138.2 1.5 64.3  135.3 1.5 64.3  133.3 1.5 64.8
 way 16  131.3 1.5 64.8  129.5 1.1 64.8  128.7 0.7 64.8  126.9 0.7 64.8
 way 16  125.5 2.1 64.8  123.9 2.9 64.8  122.1 2.9 64.8  121.5 1.5 64.8
 way 16  122.1 0.1 64.8
 
 # the second wait is for volume 17, the shaft under a lift whose platform is the car's own floor there. The unit stands on
-# the platform and uses the switch at its east edge; the one by the shaft's corner is tried after it. (Run V stood on the
-# platform for 170 s with the game's line on the screen, before the "use" line was made.)
+# the platform and uses the switch at its east edge; the one by the shaft's corner is tried after it.
 way 17  122.1 0.1 64.8  122.9 0.0 64.8
 use 17  123.65 0.0 65.1
 use 17  121.95 -1.5 65.1
-# volume 51, which another script waits for at the same time, lies at the foot of the same lift
-way 51  122.1 0.1 64.8  122.9 0.0 64.8
-use 51  123.65 0.0 65.1
-use 51  121.95 -1.5 65.1
+
+goals 16 17 48 51 54 58 59 62 64 65 66 67 69 71 74 80 121
+# (a script that changes the last rooms' light asks for these again and again)
+once 69 71 74
+# the beams under the roof, the lowest floor's shafts, and the two platforms a vehicle lands on
+edges 16 17 62 64 65 66 67 69 80 121
+avoid 64  150.7 -7.9 1.0
+avoid 66  138.4 -16.9 1.2
+# (and a run from a save made after them has not seen them pass: global 23 tells that they have)
+over 69  global 23 is 1
+over 71  global 23 is 1
+
+# at the lift's foot: over the rail on its south side to the room's floor, 2.3 lower, and to the room's east end. A great
+# machine stands there, and the room's later waves come only once it has left its place, which the switch beside it does.
+# Then back west to the door under the lift, which opens when the room is won
+way 48  122.95 0.0 42.7  123.7 -1.7 42.3  123.5 -2.5 42.3  125.3 -3.3 42.3
+way 48  128.3 -2.1 42.3  129.3 -2.9 42.35  129.9 -2.9 40.0  131.9 -3.7 40.0
+way 48  129.7 -1.9 40.0  130.3 0.3 40.2  133.3 0.3 40.4  136.3 0.3 40.6
+way 48  139.3 0.3 40.8  142.1 0.3 40.8  145.1 0.1 40.8  146.4 2.6 40.8
+way 48  147.5 5.0 40.8  147.6 6.0 40.8
+press 48  148.3 6.15 41.25
+way 48  147.5 5.0 40.8  146.4 2.6 40.8  145.1 0.1 40.8  142.1 0.3 40.8
+way 48  139.3 0.3 40.8  136.3 0.3 40.6  133.3 0.3 40.4  130.3 0.3 40.2
+way 48  126.9 0.1 40.0  125.5 0.1 40.0  124.1 0.1 39.82  123.1 0.1 39.32
+way 48  121.1 0.1 38.5
+# while that door is shut the unit fights from this place of the way. (None for 51: the door before it opens for whoever comes
+# near it, and a unit that kept back from it would wait for nothing)
+stay 48  130.3 0.3 40.2
+
+# the lower halls: a hall of pillars, a ramp hall, two stairs down round a shaft, and the lowest floor's three rooms
+way 51  121.1 0.1 38.5  118.5 -0.9 38.5  118.4 -3.2 38.5  119.1 -3.9 38.5
+way 51  118.9 -4.9 38.4  119.1 -6.9 37.4  119.3 -9.1 37.0  119.5 -9.9 37.0
+way 51  121.7 -9.9 36.35  124.0 -9.9 35.7  126.5 -9.9 35.5  126.9 -8.3 35.5
+way 51  127.3 -5.9 35.5
+way 54  127.3 -5.9 35.5  128.9 -5.3 35.5  129.9 -3.9 35.5  133.7 -3.5 35.5
+way 54  136.1 -3.3 35.5  137.5 -1.5 35.5  140.6 -0.8 35.5  143.7 -0.1 35.5
+way 54  147.1 0.1 35.5  149.1 0.1 35.5
+way 58  149.1 0.1 35.5  151.1 0.5 35.5  154.5 0.3 34.75  157.9 0.1 34.0
+way 58  157.9 3.0 34.0  157.9 5.9 34.0  158.9 7.3 34.0  155.5 8.1 33.7
+# no script waits for a volume after 58 until the level has changed to its other structure, which it does on the stairs
+# before 62: so on to 64 without a stand
+onward 58 59 0
+onward 59 62 0
+onward 62 64 0
+way 59  155.5 8.1 33.7  152.1 8.1 32.5  151.1 5.9 32.5  151.1 1.5 31.0
+way 62  151.1 1.5 31.0  151.4 -0.1 31.0  151.1 -2.9 30.78  151.1 -5.9 29.5
+way 62  152.1 -7.5 29.5  154.1 -7.9 29.0  158.5 -7.5 28.0
+way 64  158.5 -7.5 28.0  159.1 -3.5 27.03  158.5 0.1 26.5  156.5 0.7 26.5
+way 64  156.3 1.5 26.5  155.5 2.7 26.5  153.5 2.5 26.5  152.9 0.5 26.5
+way 64  150.3 0.7 26.5  149.9 0.1 26.5  148.1 0.1 26.5
+way 65  148.1 0.1 26.5  144.5 0.1 26.5  143.8 -2.2 26.5  143.8 -4.5 26.5
+way 65  143.8 -6.3 26.5
+way 66  143.8 -6.3 26.5  141.3 -8.1 26.5  138.4 -10.9 26.5  137.1 -11.9 26.5
+way 67  137.1 -11.9 26.5  134.5 -12.9 26.5  131.5 -12.9 26.5
+way 69  131.5 -12.9 26.5  131.5 -9.2 26.5  131.5 -5.5 26.5  130.9 -4.9 26.5
+way 71  130.9 -4.9 26.5  130.9 -3.7 26.5  131.5 -1.3 26.5  130.9 -0.1 26.5
+way 71  127.1 -0.1 26.5
+
+# up on the last room's gallery are two doors, on its north side and on its south, and the level opens one of them, by
+# chance: up to the north one first; one that stays shut sends the unit to the other, by the stairs' foot
+# (the choice is made some 20 s after 71, script global 23 tells it, and the gallery is in fire: not up there before it)
+after 74  global 23 is 1 most 120
+way 74  122.6 -8.5 28.0  122.5 -6.4 28.0  120.7 -4.8 27.95  120.5 -2.7 26.85
+way 74  123.1 0.1 26.5  120.5 2.7 26.85  120.7 4.8 27.95  122.5 6.4 28.0
+way 74  122.6 8.5 28.0  116.1 9.1 26.5  115.0 8.6 26.5  115.0 6.2 26.5
+way 74  115.1 3.0 26.5  115.1 0.0 26.5
+or 74 1  122.6 8.5 28.0  122.5 6.4 28.0  120.7 4.8 27.95  120.5 2.7 26.85
+or 74 1  123.1 -0.1 26.5  120.5 -2.7 26.85  120.7 -4.8 27.95  122.5 -6.4 28.0
+or 74 1  122.6 -8.5 28.0  116.1 -9.1 26.5  115.0 -8.6 26.5  115.0 -6.2 26.5
+or 74 1  115.1 -3.0 26.5  115.1 0.0 26.5
+
+# the last room keeps three vehicles that fly; its friends take the middle one, and the scripts ask for the unit in one of
+# the other two. Volume 80 is the air round the landing on the north side of the lake: it begins the landing's own waits,
+# which end by themselves after 9,400 of the game's ticks at the most. So the unit flies into it and back, round the east
+# side, clear of the level's walls and of the boxes that kill, and waits in the last room, where nobody shoots
+# The scripts ask for 80 only once somebody of the player's side sits in a vehicle
+onward 74 80 0
+way 80  115.1 0.0 26.5  116.8 0.0 26.5
+board 80  116.8 3.0 26.5  116.8 -3.0 26.5
+fly 80  100.0 0.0 28.0  80.0 20.0 36.0  55.0 60.0 48.0  40.0 95.0 58.0
+fly 80  26.0 125.0 60.0  40.0 95.0 58.0  55.0 60.0 48.0  80.0 20.0 36.0
+fly 80  100.0 0.0 28.0  114.6 0.0 27.4
+
+# script global 27 tells that the landing's waits are over: to it, out of the vehicle, and on foot to its door
+after 121 global 27 not 0 most 600
+board 121  114.6 0.0 26.5  116.8 3.0 26.5  116.8 -3.0 26.5
+fly 121  100.0 0.0 28.0  80.0 20.0 36.0  55.0 60.0 48.0  40.0 95.0 58.0
+fly 121  26.0 125.0 60.0  20.0 139.0 58.0  8.0 139.5 55.4
+# (the landing is a narrow place in the open, with enemies in the air: run into the door, 6 away, and not fought on)
+run 121
+way 121  6.5 138.6 53.9  3.6 139.6 53.9  0.0 138.4 53.9

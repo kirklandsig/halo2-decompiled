@@ -2065,9 +2065,15 @@ struct s_projectile_aim_angles
 
 static __forceinline void projectile_aim_direction_from_angles(vector3f *out, s_projectile_aim_angles const *angles)
 {
+#if GAME_BUILD
+	double cosine_pitch = cos(angles->pitch); /* unrounded, as on retail's float unit */
+	out->i = (real)(cos(angles->yaw) * cosine_pitch);
+	out->j = (real)(sin(angles->yaw) * cosine_pitch);
+#else
 	real cosine_pitch = (real)cos(angles->pitch);
 	out->i = (real)cos(angles->yaw) * cosine_pitch;
 	out->j = (real)sin(angles->yaw) * cosine_pitch;
+#endif
 	out->k = (real)sin(angles->pitch);
 }
 
