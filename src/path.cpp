@@ -6,6 +6,7 @@
 #include "unknown_20fe20.h"
 #include "unknown_0259a0.h"
 #include "vector_products.h"
+#include "dot_product_jki.h"
 #include <float.h>
 #include <string.h>
 
@@ -1364,15 +1365,6 @@ static inline real squared_length_ijk(vector3f const *v)
 	real sum = v->i * v->i;
 	sum += v->j * v->j;
 	sum += v->k * v->k;
-	return sum;
-}
-
-/* Dot product of two vectors, with the components summed in the order j, k, i. */
-static inline real dot3f_jki(vector3f const *a, vector3f const *b)
-{
-	real sum = a->j * b->j;
-	sum += a->k * b->k;
-	sum += a->i * b->i;
 	return sum;
 }
 
