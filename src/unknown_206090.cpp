@@ -1,8 +1,19 @@
 // @flags /O2 /Oi /arch:SSE /Gr
 /* UNKNOWN_206090.CPP: a vehicle's physics step: the forces of its anti-gravity points and its friction points */
 
+// score 877 (was 1387)
+// AC r807 on andrewnakas's body. Scale radius and height in place, reuse bank and tip,
+// read the component index in place and use physics_gravity_get and component_time_step.
+// vector3f_split_by_normal gives the unpowered slip and rolling components at 877 (896 without it).
+// The frame is 0x58c and the length is 6222 of 6238 bytes. The first reversed product is at 0x206524.
+// NOT kept at 197 in isolation. Changing shared vector math adds 179 parameter and local instances
+// on expansion. Four orders still differ at 0x206c03, 0x206d19, 0x2071bc and 0x207627.
+// NOT kept at 78 despite 565 matching instructions from entry. It changes shared math and writes
+// out the three velocity change products in place of a scale.
+
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "game_time_step.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "unknown_1cec30.h"
@@ -255,29 +266,27 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 		/* the lift at this point. The block is there for the match: `ray` must not be in scope where point_definition gets its
 		   value, else the loads through that pointer come in another order (0x28d, 0x292) */
 		{
-			real point_radius = point_definition->radius;
+			real radius = point_definition->radius;
 			real side = point->side;
-			real point_height = point_definition->height;
+			real height = point_definition->height;
 			real bank = PIN(definition->bank_scale * state->steering * 0.31830987f, -1.0f, 1.0f);
 			bank = (state->throttle >= 0.0f ? -1.0f : 1.0f) * bank;
 			real lean = 0.0f - state->lean * side;
-			real turn = (bank * bank) * (real)(bank != 0.0f ? (bank < 0.0f ? -1 : 1) : 0) * side;
-			real tip = ABSOLUTE(lean) > ABSOLUTE(turn) ? lean : turn;
-			real lift = tip > 0.0f ? real_pin(tip - 0.1f, 0.0f, 1.0f) : real_pin(tip + 0.1f, -1.0f, 0.0f);
-			real scale = definition->bank_lift * lift + 1.0f;
-			real radius = scale * point_radius;
-			real height = scale * point_height;
+			bank = (bank * bank) * (real)(bank != 0.0f ? (bank < 0.0f ? -1 : 1) : 0) * side;
+			real tip = ABSOLUTE(lean) > ABSOLUTE(bank) ? lean : bank;
+			tip = tip > 0.0f ? real_pin(tip - 0.1f, 0.0f, 1.0f) : real_pin(tip + 0.1f, -1.0f, 0.0f);
+			real scale = definition->bank_lift * tip + 1.0f;
+			radius *= scale;
+			height *= scale;
 			s_vehicle_ray ray;
 
 			vector3f_scale(g_4687bc, radius + height, &ray.vector);
 			ray.point = point->base.position;
 			if (point->active)
 			{
-				long component_index = object->component_index;
-
-				if (component_index != NONE)
+				if (object->component_index != NONE)
 				{
-					s_havok_component *world_component = havok_component_get(component_index);
+					s_havok_component *world_component = havok_component_get(object->component_index);
 
 					if (TEST_FIELD_BIT(world_component->flag5) && world_component->unknown9c &&
 						((c_bounded_query_world *)world_component->unknown9c)->function_182800(&ray, NONE))
@@ -315,12 +324,12 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 								tilt = (none - slope) / (none - full);
 						}
 						real compression = distance > 0.0f ? 1.0f - distance / height : 1.0f;
-						real force = (g_51e9c4->unknown0 * compression * compression - point_definition->damping * dot3f_kj_i(&point->base.velocity, &ray.normal)) *
+						real force = (physics_gravity_get() * compression * compression - point_definition->damping * dot3f_kj_i(&point->base.velocity, &ray.normal)) *
 							point->mass * point_definition->strength * state->mass * tilt;
 						if (point->wobble > 0.0f)
 						{
 							real phase = (((i + 1) / definition->point_count) * 0.10000002384185791f + 0.9f) *
-								g_510c54->game_time * g_510c54->rate * 0.3f + i * 42.0f;
+								g_510c54->game_time * component_time_step() * 0.3f + i * 42.0f;
 							force *= 1.0f - point->wobble * (function_17c900(8, phase) * 0.55f + 0.45f);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);
@@ -367,7 +376,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 				real normal_speed = dot3f(&contact->base.velocity, &contact->normal);
 				vector3f direction = *g_4687b0;
 
-				contact->load = (g_51e9c4->unknown0 / definition->ground_depth * contact->compression -
+				contact->load = (physics_gravity_get() / definition->ground_depth * contact->compression -
 					definition->ground_damping * normal_speed) * state->mass;
 				vector3f_scale(&contact->normal, contact->load, &contact->support);
 				long component_index = result->index;
@@ -388,7 +397,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 						push *= push;
 						push = MIN(push, MAX(8.0f, push_speed));
 						vector3f change;
-						vector3f_scale(&contact->normal, g_510c54->rate * push * -1.0f, &change);
+						vector3f_scale(&contact->normal, component_time_step() * push * -1.0f, &change);
 						other->rigid_body_linear_velocity_change(body_index, &change);
 					}
 				}
@@ -415,9 +424,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 					}
 					else
 					{
-						real rolling_speed = dot3f(&slide, &forward);
-						vector3f_scale(&forward, rolling_speed, &rolling);
-						vector3d_from_points3d((point3f const *)&rolling, (point3f const *)&slide, &slip);
+						vector3f_split_by_normal(&slide, &forward, &slip, &rolling);
 						contact->speed = (real)sqrt(length_sq3f(&rolling)) * (dot3f(&rolling, &forward) > 0.0f ? 1.0f : -1.0f);
 					}
 					real speed = magnitude3d(&slip);
@@ -440,7 +447,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *state, vector3f *linear,
 					}
 					else
 					{
-						vector3f_scale(motion, -(((real)sqrt(still_friction * 0.9f) * contact_definition->mass_fraction * g_510c54->rate * grip) * contact->load), &friction);
+						vector3f_scale(motion, -(((real)sqrt(still_friction * 0.9f) * contact_definition->mass_fraction * component_time_step() * grip) * contact->load), &friction);
 					}
 					if (sliding)
 						contact->sliding = true;
