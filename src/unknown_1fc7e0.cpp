@@ -298,7 +298,7 @@ void __stdcall function_1fc7e0(long actor_index)
 	long weapon_index = function_1e1f20(actor_index);
 	long secondary_weapon_index = function_1e1fd0(actor_index);
 	s_combat_weapon_entry *settings = NULL;
-	s_combat_weapon_data *weapon_definition = NULL;
+	s_combat_weapon_data *weapon_values = NULL;
 	s_combat_grenade_entry *grenade_settings = (s_combat_grenade_entry *)function_1e5380(actor_index);
 	s_combat_unit_view *unit = NULL;
 	short next_state = NONE;
@@ -322,7 +322,7 @@ void __stdcall function_1fc7e0(long actor_index)
 	{
 		s_combat_weapon_object_view *weapon = (s_combat_weapon_object_view *)combat_unit_get(weapon_index);
 
-		weapon_definition = (s_combat_weapon_data *)function_1fe0e0(actor_index);
+		weapon_values = (s_combat_weapon_data *)function_1fe0e0(actor_index);
 		settings = (s_combat_weapon_entry *)function_1e5280(actor_index, weapon->tag_index);
 		if (field_bit_test(weapon->flags, 1))
 			SET_FLAG(actor->unknown6fc, 0, true);
@@ -432,11 +432,11 @@ void __stdcall function_1fc7e0(long actor_index)
 				{
 				case 1:
 					function_1e9720(0x11, actor->team);
-					if (weapon_definition->barrel_count <= 0)
+					if (weapon_values->barrel_count <= 0)
 						allowed = false;
 					break;
 				case 2:
-					allowed = weapon_definition->barrel_count > 1;
+					allowed = weapon_values->barrel_count > 1;
 					break;
 				}
 				if (allowed && function_1fdbf0(actor_index, settings->type))
@@ -470,21 +470,21 @@ void __stdcall function_1fc7e0(long actor_index)
 				{
 					long prop_index = actor->target.prop_reference;
 					s_prop_datum *prop = prop_ref_get(prop_index);
-					s_type_5cfb45 *prop_state = function_25d690(prop);
-					s_type_f95cd3 *prop_view = function_25d740((s_prop_node *)prop);
+					s_type_5cfb45 *target_state = function_25d690(prop);
+					s_type_f95cd3 *target_view = function_25d740((s_prop_node *)prop);
 
 					actor->target_distance = prop->unknown28;
 					function_200110(actor_index, prop_index, &aim_position, &actor->aim_position);
 					tracked = true;
-					if (prop_view)
-						actor->visibility = prop_view->unknown06;
+					if (target_view)
+						actor->visibility = target_view->unknown06;
 					else if (actor->target_ticks % interval == 0)
 						actor->visibility = function_1c8df0(NONE, &actor->look_position, &aim_position, NONE, NONE, 0, false,
 							actor->unknown26c != NONE, true, NULL);
-					actor->unknown739 = prop_state->unknown69;
+					actor->unknown739 = target_state->unknown69;
 					actor->unknown73c = true;
-					if (prop_state->location.cluster_index != NONE)
-						actor->unknown73c = !TEST_FIELD_BIT(g_4e6948->active_clusters[prop_state->location.cluster_index >> 5] & (1 << (prop_state->location.cluster_index & 31)));
+					if (target_state->location.cluster_index != NONE)
+						actor->unknown73c = !TEST_FIELD_BIT(g_4e6948->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
 				}
 				else
 				{
@@ -552,9 +552,9 @@ void __stdcall function_1fc7e0(long actor_index)
 		{
 			fire = false;
 		}
-		if (fire && actor->target_type > 0 && tracked && weapon_definition->barrel_count > 0)
+		if (fire && actor->target_type > 0 && tracked && weapon_values->barrel_count > 0)
 		{
-			s_combat_barrel *barrel = weapon_definition->barrels;
+			s_combat_barrel *barrel = weapon_values->barrels;
 
 			if (barrel->projectile_definition_index != NONE)
 			{
@@ -668,9 +668,9 @@ void __stdcall function_1fc7e0(long actor_index)
 			function_210850(&actor->aim_base, &actor->aim_point_base);
 			if (actor->target_type == 1)
 			{
-				s_type_5cfb45 *prop_state = function_25d690(prop_ref_get(actor->target.prop_reference));
+				s_type_5cfb45 *target_state = function_25d690(prop_ref_get(actor->target.prop_reference));
 
-				excluded_object = prop_state->unknown40;
+				excluded_object = target_state->unknown40;
 				real tracking = function_1e9700(0xf) + values.field_4;
 
 				if (MIN(1.0f, tracking) > 0.0f && !actor->unknown73b)
@@ -688,7 +688,7 @@ void __stdcall function_1fc7e0(long actor_index)
 				{
 					vector3f lead;
 
-					vector3f_scale(&prop_state->velocity,
+					vector3f_scale(&target_state->velocity,
 						weapon_barrel_estimate_time_to_target(weapon_index, actor->second_barrel ? 1 : 0, actor->aim_distance), &lead);
 					point_offset_along_vector(&actor->aim_point_base, &lead, values.field_8, &actor->aim_point_base);
 				}
