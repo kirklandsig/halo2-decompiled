@@ -47,7 +47,7 @@ struct s_collision_vertex
 	long first_edge_index;
 };
 
-struct s_collision_bsp
+struct s_bsp_part
 {
 	byte unknown00[0x2c];
 	s_collision_surface *surfaces;
@@ -60,7 +60,7 @@ struct s_collision_bsp
 struct s_instanced_geometry_definition
 {
 	byte unknown00[0x70];
-	s_collision_bsp collision_part;
+	s_bsp_part collision_part;
 	byte unknownb0[0xc8 - 0xb0];
 };
 
@@ -74,7 +74,7 @@ struct s_instanced_geometry_instance
 struct s_structure_material
 {
 	byte unknown00[8];
-	short global_material_index;
+	short physics_material_index;
 	byte unknown0a[0x14 - 0xa];
 };
 
@@ -160,11 +160,11 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 
 	s_structure_bsp_view const *structure = (s_structure_bsp_view const *)g_4e0348;
 	transform4x3f const *matrix;
-	s_collision_bsp const *bsp;
+	s_bsp_part const *bsp;
 
 	if (index == NONE)
 	{
-		bsp = (s_collision_bsp const *)g_4e0340;
+		bsp = (s_bsp_part const *)g_4e0340;
 		matrix = NULL;
 	}
 	else
@@ -175,7 +175,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 
 	s_collision_surface const *first_surface = &bsp->surfaces[surface_index];
 	long material_index = first_surface->material_index;
-	s_global_material_view const *material = (s_global_material_view const *)global_material_get(structure->materials[first_surface->material_index].global_material_index);
+	s_global_material_view const *material = (s_global_material_view const *)global_material_get(structure->materials[first_surface->material_index].physics_material_index);
 
 	if (material->breakable_surface_tag_index == NONE)
 		return;
