@@ -494,7 +494,7 @@ static int port_stream_plan(void)
 			return 0;
 		}
 		read = &port_stream_reads[port_stream_read_count++];
-		read->first = base + port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset;
+		read->first = (BYTE const *)((DWORD)base + port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset);
 		read->stride = port_graphics.streams[stream][1];
 		read->reg = (unsigned char)r;
 		read->type = (unsigned char)type;

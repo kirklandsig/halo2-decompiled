@@ -15,7 +15,12 @@
      levels  so many levels, one after another, each drawn for some frames,
              and the first one again at the end. For each a line "level" with
              what was made and found, one "hash" of the picture and one
-             "memory" with the program's own in megabytes
+             "memory" with the program's own in megabytes. With "whole"
+             after the number no material is drawn with a small bitmap
+     quiet   a level drawn, and then presents alone until every pipeline has
+             gone
+     few     a level come and nothing drawn, with room for fewer pipelines
+             than were made for it: which ones go
      damage  a level's tables with one word after another changed: the walk
              through them ends every time, with the device's states as they
              were */
@@ -53,9 +58,13 @@ struct level_pass
 {
 	int layer, stipple;
 	unsigned uses, rank, surfaces;
+	int one_level;
+	unsigned chance;
 };
 extern "C" void __cdecl port_vulkan_level_counts(level_counts *out);
 extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
+extern "C" int __cdecl port_vulkan_state_stale(void);
+extern "C" int __cdecl port_vulkan_out_of_turn(void);
 extern "C" int __cdecl port_level_passes(int (__cdecl *pass)(level_pass const *, void *), void *context);
 
 static void *g_device;
@@ -492,7 +501,7 @@ static DWORD frame(int level, int small)
 	return hash;
 }
 
-static void levels_part(int levels)
+static void levels_part(int levels, int whole)
 {
 	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
 	DWORD first = 0;
@@ -518,11 +527,11 @@ static void levels_part(int levels)
 		for (int i = 0; i < FRAMES; i++)
 		{
 			if (i == 0 || i == SMALL)
-				hashes[i != 0] = frame(level, i == 0);
+				hashes[i != 0] = frame(level, i == 0 && !whole);
 			else
 			{
 				clear_all(0xff203040);
-				level_draw(level, i < SMALL);
+				level_draw(level, i < SMALL && !whole);
 				D3DDevice_Swap(0);
 			}
 		}
@@ -532,12 +541,12 @@ static void levels_part(int levels)
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
 			clear_all(0xff203040);
-			level_draw(level, i & 1);
+			level_draw(level, i & 1 && !whole);
 			D3DDevice_Swap(0);
 			usleep(5000);
 			port_vulkan_level_counts(&counts);
 		}
-		others += frame(level, 1) != hashes[0];
+		others += frame(level, !whole) != hashes[0];
 		others += frame(level, 0) != hashes[1];
 		if (n == 0)
 			first = hashes[0] ^ hashes[1];
@@ -554,6 +563,64 @@ static void levels_part(int levels)
 	TEST_CHECK("levels", "a shape's own pipeline draws what the open one drew before it", others == 0);
 }
 
+/* ---- quiet ---- */
+
+/* presents with nothing drawn between them, long enough for every pipeline
+   to go, the one the last draw was sent with too: the state kept as sent
+   must not name it afterwards (round 378) */
+static void quiet_part(void)
+{
+	enum { QUIET = 80 };
+	unsigned long before[5], after[5];
+	DWORD hash;
+	int stale = 0;
+	level_there(0);
+	clear_all(0xff000000);
+	D3DDevice_Swap(0);
+	level_there(build(0));
+	hash = frame(0, 0);
+	for (int i = 0; i < 4; i++)
+		stale += frame(0, 0) != hash;
+	TEST_CHECK("quiet", "a level's frame is the same each time", stale == 0);
+	/* (a frame nobody reads: a read of the picture makes the backend forget
+	   what it sent. Twice: one pipeline stays, and what it is the second
+	   time is not the one drawn with last) */
+	for (int turn = 0; turn < 2; turn++)
+	{
+		clear_all(0xff203040);
+		level_draw(0, 0);
+		D3DDevice_Swap(0);
+		port_vulkan_pipeline_counts(before);
+		for (int i = 0; i < QUIET; i++)
+		{
+			D3DDevice_Swap(0);
+			usleep(4000);                  /* (the host device draws the frame meanwhile) */
+			stale += port_vulkan_state_stale();
+		}
+		port_vulkan_pipeline_counts(after);
+		printf("quiet %lu %lu %lu %d\n", before[3], after[3], after[0] - before[0], stale);
+	}
+	TEST_CHECK("quiet", "the state sent last names no pipeline that is gone", stale == 0);
+	TEST_CHECK("quiet", "the level drawn again with pipelines made again has the picture it had", frame(0, 0) == hash);
+}
+
+/* a level nothing of which is drawn, and more made for it than there is
+   room for: the least likely go */
+static void few_part(void)
+{
+	unsigned long before[5], after[5];
+	level_there(0);
+	clear_all(0xff000000);
+	D3DDevice_Swap(0);
+	level_there(build(0));
+	clear_all(0xff000000);
+	port_vulkan_pipeline_counts(before);
+	for (int i = 0; i < 64; i++)
+		D3DDevice_Swap(0);
+	port_vulkan_pipeline_counts(after);
+	printf("few %lu %lu %d\n", before[4], after[4], port_vulkan_out_of_turn());
+}
+
 /* ---- damage ---- */
 
 static DWORD seed = 377;
@@ -565,9 +632,12 @@ static DWORD next(void)
 	return seed;
 }
 
-static unsigned told;
+static unsigned told, told_chance, told_early;
 static int __cdecl count_pass(level_pass const *pass, void *)
 {
+	/* (round 378: the likeliest first) */
+	told_early += told && pass->chance > told_chance;
+	told_chance = pass->chance;
 	told += pass->layer < 512;
 	return 1;
 }
@@ -589,6 +659,8 @@ static void damage_part(int tries)
 	   stages' parts with two, three with the stencil on, off, and on
 	   with the stipple */
 	TEST_CHECK("damage", "every way of every material is told of", sound == 17 + 4 * 2 + 3 * 3);
+	/* (the last are the first layer's with the stipple, which no run drew) */
+	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_chance == 0);
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
 	for (int i = 0; i < tries; i++)
@@ -642,7 +714,11 @@ int main(int count, char **words)
 	printf("backend %s\n", port_backend_name());
 	base = (DWORD)port_video_alloc(ROOM + 32, 4096);
 	if (!strcmp(part, "levels"))
-		levels_part(count > 2 ? atoi(words[2]) : 12);
+		levels_part(count > 2 ? atoi(words[2]) : 12, count > 3 && !strcmp(words[3], "whole"));
+	else if (!strcmp(part, "quiet"))
+		quiet_part();
+	else if (!strcmp(part, "few"))
+		few_part();
 	else if (!strcmp(part, "damage"))
 		damage_part(count > 2 ? atoi(words[2]) : 3000);
 	else

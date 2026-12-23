@@ -547,14 +547,25 @@ out from the level's own materials in the player's memory and makes them
 behind the loading screen, for four seconds at most
 (`HALO2_PORT_LEVEL_SHAPES`: the seconds, `0` none;
 `HALO2_PORT_LEVEL_SHAPES_MOST`: how many shapes at most, unset all of them
-on a graphics card and 128 where the processor draws). A pipeline not used
+on a graphics card and 120 where the processor draws). A pipeline not used
 for long is given back, so that a run through several levels does not grow
 (`HALO2_PORT_VULKAN_PIPELINES`: the most kept before those unused for 20
 seconds go, unset 1,024 on a card and 160 where the processor draws; after a
 comma other seconds; `0` keeps every one). And the counts that come round
 after days (the submissions' numbers, the vertical blanks, the visibility
 tests) do so without harm. The tests: steps 58 to 60. The section on round
-377, at the end.
+377, below.
+
+Since round 378 the passes the game draws with no material (the pictures of
+its menus and films, the glow, the fog, the sun, the scopes) have their
+shapes made too, on a computer's very first start: they are the game's own
+code, so the port knows them before anything is loaded
+(`HALO2_PORT_OWN_SHAPES`: `0` none of them, `1` those met in nearly every
+run, `2` all; unset, all on a graphics card and `1` where the processor
+draws). Where only a part of a level's shapes is made, the likeliest come
+first by a better rule. And a number or an address the device cannot hold
+no longer rests on what a compiler makes of it (lane 7's round 353). The
+tests: steps 61 to 63. The section on round 378, at the end.
 
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
@@ -1405,6 +1416,33 @@ is described in the section on round 354, below.
 60. (round 377) the same through the watching loader of step 54, with every
     submission held back as long as may be: no pipeline goes while a command
     not finished uses it.
+61. (round 378) the game's own passes. `own_test.cpp` draws with each of the
+    84 passes of `graphics_own.c`, its stages reading pictures of the kinds
+    the pass names. Eight runs: each picture is the software path's; every
+    pass's pipeline is made ahead, taken by its draw and none made at one
+    (with the switch at `0` all 84 are made at the draws); the 38 usual ones
+    are there with the processor's default; none of them goes for the
+    room's sake before it is drawn; and after every pipeline was given back,
+    a level's arrival brings those of levels back before they are drawn, on
+    a second start with a full list of shapes as well. With nothing given
+    back, an arrival costs no draw a pipeline, and pipelines that are there
+    when a level comes stay for its first draws.
+62. (round 378) in step 59's program: a second start, whose list has the
+    first level's shapes: they are given back while the other levels are
+    there, are made once more before its first frame when that level comes
+    again, and none of its draws needs an open one. Another second start has
+    only one of the two forms its materials are drawn in on its list: the
+    other finds the open shape made. A level
+    is drawn, then frames go by in which nothing is, until its pipelines are
+    given back, twice: after each of those presents the state the backend
+    remembers as sent last must not name a pipeline that is gone. A level's
+    passes come in the order of their chance to be drawn, and with room for
+    20 of its 34 the likeliest 20 stay. Step 61's
+    program runs through the watching loader of step 54 as well, with every
+    submission held back.
+63. (round 378) the host C programs once more on a build of the device that
+    stops at a number too large for the whole number it is turned into, and
+    at an address past the end of the address space.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -1456,7 +1494,8 @@ run: no Windows host ran the image this round.)
 | `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too; since round 351 an image kept for each shape of target over shared memory with the pixels carried from one to the next on the host device (the carry buffer), a target copied on the host device for a draw into it that reads it, and the rings in a part for each command buffer; since round 352 the depth buffer's words made on the host device for a draw that reads its memory as a colour texture (a compute shader), each texture's bytes compared at a draw with a copy kept from its last filling in place of their hash, the uniform buffer and the corners' buffer given to the vertex shader too, and the device's 64-bit integers in shaders turned on when it has them (`wide_integers` in the shader key); since round 353 a clear of some channels drawn through the drawing pipeline of its colour write mask, a shadow map's raw depths made from the depth image by the compute shader into a float image (`HALO2_PORT_VULKAN_SHADOW_RAW`, and `HALO2_PORT_VULKAN_CLEAR_SOME` for the clears: 0 the way through the memory), a change stamp for each image so that depths made at one draw serve the next while it is unchanged, the copies back counted by kind, and a parked depth image's words carried on the host device (`HALO2_PORT_VULKAN_DEPTH_CARRY`); since round 354 a pixel stage triangle written as three corners of 32 floats and a record of 64 (160 floats, was 288), with one over its area and one over each corner's w worked out once a triangle, its pipelines with no vertex input, and a wait for the software path's queued draws before the backend reads or writes the memory; since round 355 the depth attachment's read in order asked of the host device (`HALO2_PORT_VULKAN_DEPTH_READ=0`: not asked), the depth image's view of its depth part as binding 7, the pass with the colour image and the depth buffer's with the depth image as its second input attachment, and the shapes with the early depth test (`port_vk_depth_read_of`: on z or w, the pass with colour, the function, the stencil left as it was); since round 357 the shapes' and the pipelines' tables searched by each key's hash first (a key compared whole only with an entry of the same hash), the counts of the memory compared with the kept copies, and a texture's bytes compared once in each of the memory's epochs (`HALO2_PORT_VULKAN_TEXTURE_EPOCH`: 0 at every draw as before, `check` at every draw with the misses counted), the epoch moved on where the backend writes the memory; since round 359 a triangle's levels of detail on the flat stages alone behind a switch (`port_vulkan_flat_lods`; `HALO2_PORT_VULKAN_FLAT_LODS`: 1 so, unset or 0 on every stage as before, `check` both ways and compared); since round 360 a texture's image of bytes where each channel is a whole number over its divisor, every texel checked as it is written, with each stage's divisors in the uniforms (`port_vk_texture_divisors`, `port_vk_texels_to_bytes`), behind a switch (`HALO2_PORT_VULKAN_TEXTURE_BYTES=1`; unset or 0, four floats for every texture as before, the default), and on llvmpipe the instance at Vulkan 1.1 and the shaders' flat numbers from the subgroup's first lane (`port_vk_first_lane`, the shader key's `first_lane`; `HALO2_PORT_VULKAN_FIRST_LANE=0`: each lane's own, and the instance at 1.0, as before); since round 361 the first lane read only where the device's subgroup properties have the basic and ballot operations in the fragment stage (Vulkan 1.1's properties' second call, looked up by name), the subgroup's lanes kept for the notes, and the triangle loop's copy of the levels' planes made in line (`PORT_VK_COPY_INLINE`); since round 362 the memory each texture's kept copy was taken from (`kept_low`, `kept_high`), and the kept textures over some memory marked to be compared at their next draw (`port_vulkan_memory_marked`); since round 363 the window's copy buffers ask for host-visible, coherent and cached memory first (`port_vk_host_buffer_of`), host-visible and coherent memory when there is none; since round 364 the device's hook for memory the game hands on registered on both paths, before the backend's test, and the queued software draws on that memory drawn first (`port_raster_wait_memory`), and a triangle's three corners' steps in one call (`port_raster_snap_corners`), the corners' places on the step taken from those steps (`port_vk_from_step`), and the texture table's hint (`port_vk_texture_hints`, `HALO2_PORT_VULKAN_TEXTURE_HINT`); since round 365 the pixel stage's descriptor sets kept, one for each uniform slot of each part, and written again when the slot is (`port_vk_slot_sets`, `HALO2_PORT_VULKAN_SETS_KEPT`), where a set was made at every draw and the pool reset, and a draw's state commands recorded only where they change what the command buffer holds (`port_vk_kept_state`, `port_vk_state_forget`, `HALO2_PORT_VULKAN_STATE_KEPT`); since round 366 the triangle loop's levels' planes made first and not cleared (zeros written into the record only where none are made, `PORT_VK_ZERO_INLINE`), the depth plane worked out only where the levels' planes do not give it, and one over each corner's w and one over the area in one division of four lanes (`port_vk_four`), the record's bytes the same; since round 367 the draw's stages worked out once a draw (`port_vk_record_stages_of`), a triangle's planes of the coordinates over w made for the stages the shaders read alone (`port_vk_record_planes`: those a cube map or a dot-product read needs and the flat stages worked out at each pixel) with lane 2's four-lane steps in the same order, the record's copy of those stages alone, and the texture planes and levels left out of a draw with no stage on (`HALO2_PORT_VULKAN_RECORD_PLANES`: 0 lane 2's call and all four stages' copy as before, `check` both compared); since round 368 a triangle weighed through 1/w written into the corners' buffer in one pass from the SSE registers (`port_vk_record_wide`; the others one number at a time, `port_vk_record_one`), whether it reads past level 0 asked by its rho against the least that does (`port_vk_past_from`), the buffer's lines asked for six triangles ahead (`HALO2_PORT_VULKAN_RECORD_WIDE`: 0 one number at a time as before, `check` both compared), and of lane 2's planes only the stages their masks name copied; since round 371 the pixel stage's draw command is held back and the draws after it with the same state added to it (`port_vk_held_takes`, `HALO2_PORT_VULKAN_MERGE`: 0 each draw its own), and a visibility test's query and a frame's copy can be asked after without a wait; since round 372 each wait for everything counted by what asked for it (`port_vk_flush`'s cause), the visibility tests' queries in a ring read as they are finished, a test's count waiting for its own submission alone (`port_vulkan_queries_settle`), a texture let go once the draws that read it are finished (`port_vk_texture_settle`), and what a draw settles of its texture reads put into the shader's key (`port_vk_fixed_of`, `HALO2_PORT_VULKAN_FIXED_STATE`: 0 read from the uniform buffer as before), and the textures' images of fours (`port_vk_texels_to_fours`, `HALO2_PORT_VULKAN_TEXTURE_FOURS`: 0 four floats as before); since round 373 the stipple pattern in the pixel stage's uniforms, a triangle's record made from its places, and the shapes of the last run made ahead on a thread of their own; since round 374 an order between a pass and the commands around it, an image found by any byte of a texture or a lock (`port_vulkan_memory_range`), 64 bits for the draws' count, a second try for memory once the textures no draw needs are let go, the held pixels brought to memory before the backend goes off (`port_vk_go_off`), and room for 1,024 textures (`HALO2_PORT_VULKAN_TEXTURE_ROOM`) |
 | `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
 | `graphics_shapes.c` | the file of shapes kept from run to run (round 373; no game name of its own): opened, read, added to and mended; what a record holds is `graphics_vulkan.c`'s matter |
-| `graphics_level.c` | a level's shapes, worked out from its loaded materials (round 377; no game name of its own): it walks the materials in the console's memory and gives `graphics_vulkan.c` the state, the shaders and the vertex layouts each will be drawn with, before the level's first frame |
+| `graphics_level.c` | a level's shapes, worked out from its loaded materials (round 377; no game name of its own): it walks the materials in the console's memory and gives `graphics_vulkan.c` the state, the shaders and the vertex layouts each will be drawn with, before the level's first frame; since round 378 the likeliest to be drawn first |
+| `graphics_own.c` | the passes the game draws with no material (round 378; no game name of its own): 49 pixel programs, the fog's ramps put together by their steepness, and the 84 ways they are drawn, read from the game's own functions (each program names its function), given to `graphics_vulkan.c` as `graphics_level.c` gives a level's |
 | `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them; since round 354 the vertex shader reads its corner and its triangle's record from the corners' buffer by the vertex's number (no vertex inputs), and the weighing through 1/w takes one over the area and one over each corner's w from the buffer instead of working them out at every pixel; since round 355 the depth word worked out first and the early depth test (`port_depth_whole_ids`, `port_depth_test_ids`), and lane 2's four speed changes of its round 240 (the wide edge to a float in six steps, the texel bytes' conversion behind a branch, the corners read four floats at a time, the short paths for wrap and clamp); since round 359 a float taken to a whole number in whole-number steps on its bits (`port_whole`; `HALO2_PORT_VULKAN_WHOLE_BITS=0`: the host device's conversion, as before); since round 360 an image of bytes' channels each divided by the stage's divisor (`port_tap_bytes_ids`, the uniforms' vectors 50 to 53), and a cube map's texels through the same step; with the key's `first_lane` the triangle's flat numbers (input 8) read from the subgroup's first lane (SPIR-V 1.3's broadcast of the first lane, the module at version 1.3 with its two capabilities); since round 372 a number of the uniform buffer that the key's `fixed` words settle is a constant in the shader (`port_uniform_fixed`), the level of detail is left out where a stage has one level and one filter, whole numbers known to be in a range are taken from a float in 2 to 9 steps (`port_small`, `port_step_whole`, `port_places_ids`), and a filtered read of an image of fours takes its four texels from one fetch (`port_four_fetch_ids`); since round 373 the stipple pattern's holes |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350; the image-to-image copy since round 351; the compute pipeline, its dispatch, push constants and the memory barrier since round 352; the 32-bit float format, the red part's swizzle and the buffer-to-buffer copy since round 353; since round 355 the extension's two flags for the depth read in order; since round 360 the 1.1 version and the image of bytes' format; since round 361 the properties' second call's structure with the subgroups' properties chained to it, and its constants; since round 363 the cached memory kind |
 | `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks; since round 354 the busy test and a callback wait for the software path's queued draws first; since round 357 the busy test and a callback (after it runs) move the memory's epoch on |
@@ -1484,6 +1523,7 @@ run: no Windows host ran the image this round.)
 | `stipple_test.cpp` | the 32 by 32 stipple pattern's holes (round 373): random patterns on random draws, on both paths and with the backend's check (step 50) |
 | `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55); since round 376 the card lost and opened again, and the program stopped for seconds (step 56); since round 377 the counts that come round after days (step 58) |
 | `levels_test.cpp` | levels one after another (round 377, step 59): a made-up level's materials laid in the console's memory, its shapes made ahead and drawn, damaged materials passed over, and the program's memory level from one level to the next as pipelines are given back |
+| `own_test.cpp` | the game's own passes (round 378, step 61): each drawn on real pictures, on both paths, with its pipeline made ahead, given back and made again for a level |
 | `water_test.cpp` | the game's water (round 376): texture mode 6 and textures of pairs of signed bytes, on both paths and with the backend's check (step 57) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once; since round 364 the fourth frame (the frame file's) presented straight after its draws and read after the present, and the list from the streams reading every other kind of part into registers the game's program does not read (step 37) |
 | `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it; since round 352 the depth buffer's memory read as a 32-bit colour texture, and a texture written again between two draws of a frame; since round 353 a shadow map drawn again and read in two draws with no lock between, and a depth target's image parked for a colour target over its memory; since round 355 the count of the shapes with the early depth test at its end; since round 357 the wait before the texture written again (as the game waits), and the epoch's counts at its end; since round 360 frame 11, every format of the game's bitmaps (random texels, swizzled and linear, the blocks and the palette) through the point and the linear filter, and the count of the images of bytes at its end; since round 361 the subgroup's lanes printed beside the first lane; since round 362 a busy test on a texture, its memory written, and the two textures drawn again (step 35); since round 365 the counts of the descriptor sets made, taken again and the pools' resets, and of the state commands recorded and left out, at its end (step 38); since round 367 the counts of the record's planes at its end (step 40); since round 369 the queued copies' counts at its end (step 42) |
@@ -8748,7 +8788,10 @@ graphics card would have them:
 
 The runs with up to 400 made came before the last addition, the passes on a
 target without a depth buffer (23 to 38 shapes a level), and so did map I's
-with 128; the others have it.
+with 128; the others have it. (Round 378: the runs counted here as map I's
+were not all of one map: the lobby's list had moved on by the time some of
+them chose from it. Round 378's section tells each map by what the run
+loaded.)
 
 The time map B's draws spent making pipelines in its first 40 seconds went
 from 5.4 s to 0.5 s, with 3.5 s behind the loading screen before it (up to
@@ -8811,6 +8854,202 @@ fail:
 | a pipeline given back without asking whether it is still in use | step 60: the watch names it |
 
 **What is left.** The game's own fixed programs on a computer's very first
-start. A card's own time for a level's shapes. The order of a level's shapes
+start (done in round 378). A card's own time for a level's shapes. The order of a level's shapes
 where only a part is made: in map I the first 128 hold 57 of the 121 a run
 drew, and in the run with 128 made 27 of 70 were ready.
+
+### The game's own passes on a very first start, the likeliest shapes first, and a rule nobody checked (round 378)
+
+**What the game draws with no material.** Round 377 left 13 to 26 of a
+level's shapes to their draws on a computer's very first start: the
+pictures of the menus, the loading screen and the films, the glow and the
+blur over the whole picture, the fog, the sun and the lights' flares, the
+letters over the game, the scopes, a player seen through a wall. No
+material names them; each comes from a function of the game's own code that
+puts a pixel program together, sets the states and draws a rectangle or a
+few. So they are known before the game has loaded anything.
+`graphics_own.c` holds them as a table: 49 programs, 62 ways to draw with
+them, and the fog's ramp, which the game puts together by how steep it is,
+in 22 forms. The program is written without its constants, which belong to
+a draw and not to a shape; which kind of picture a stage reads, where the
+function takes it from its caller, was seen in whole-game runs.
+
+The device's states are set from a row as they are for a level's pass, the
+backend's own code makes the key from them, and they are put back. The list
+gets them at the first clear with a depth buffer, after the file's shapes
+(a second start has most from there) and before a level's, and the one
+thread makes them beside the game while it still reads its files. When a
+level comes, those it can draw go on the list again, before the level's own
+shapes, where they were given back since.
+
+- **Ranks.** 38 of the 84 were drawn on more maps than one; the others on
+  one alone, or they are known from the code alone. Where the processor
+  draws only the 38 are made (a pipeline costs 2.5 MB there), on a graphics
+  card all (`HALO2_PORT_OWN_SHAPES`).
+- **Kept.** The first form gave them back with the rest: in the menus those
+  of the levels lay unused, went after 20 seconds when the room was full,
+  and the next level made 9 to 14 of them at its draws again. Now they do
+  not go for the room's sake, only after ten minutes; and the number of a
+  level's shapes the processor makes went from 128 to 120, so that both fit
+  in the room of 160.
+- **Checked against runs.** In 34 logged runs, ten of earlier rounds and 24
+  of this one, every shape drawn without a material (65 different ones) is in
+  the table. The last five to come in were a light's rays, met 4,492 frames
+  into a level. What the table leaves out is known too:
+  the drawing of plain lines, two effects over the picture that no run has
+  met, and the passes whose states come from their callers.
+
+Counted on whole-game runs with an empty list, as on a computer's very first
+start, where the processor draws; one run for each of B, G and I, before this
+round and with all of it, the menus in each of them:
+
+| Map | The game's own shapes made at their draws: before, now | The materials' different shapes with a pipeline ready at their first draw: before, now |
+| --- | --- | --- |
+| A (the menus), three runs | 56 of 56, 1 of 53 | 57 of 80 (71%), 64 of 80 (80%) |
+| B (the first level) | 15 of 15, 0 of 16 | 27 of 52 (52%), 46 of 77 (60%) |
+| G (by the lobby) | 14 of 14, 1 of 13 | 23 of 49 (47%), 29 of 49 (59%) |
+| I (by the lobby) | 13 of 13, 1 of 13 | 19 of 52 (37%), 27 of 45 (60%) |
+
+(No two runs draw the same: a run of B, G and I each with nearly all of it had
+55%, 62% and 56%.)
+
+**Given back and wanted again.** Reading the list's code for this showed
+that round 377's giving back had left gaps, all of them after a while of
+playing or on a second start:
+
+- A shape of the file's list whose pipeline had been given back was found
+  there again, gone, when a level came or a draw asked for it. The draw's
+  request then went on the list a second time, behind the first, where
+  nothing ever looked. So a level played on a second start, left and come
+  back to, made every shape at its draws: 49 in step 62's program, 0 now.
+  An entry whose pipeline is gone is now made once more where it stands.
+- With a full list from the file, the game's own shapes had no room at the
+  start; a level's arrival now lists them with its own.
+- A draw that was still using the open shape when a level came lost its
+  request with the last level's list and made its pipeline itself. It asks
+  again now.
+- A pipeline that was still there when a level came, but unused for long,
+  went moments later, just before the level's first draw with it. A level's
+  arrival now counts as a use of every pipeline it may draw with.
+
+**What this computer has drawn before.** On a second start the kept list
+knows a level's shapes, but not whose they are. They were made at the start,
+lay unused in the menus, and with the room full they went after 20 seconds:
+in a run of map B 52 of them were made at their draws again. Now, when a level
+comes, each pass of its materials is compared with the list. The shapes there
+that a pass may come to are made once more, before all the others, as
+nothing is surer to be drawn. After them come the open shapes of the same
+passes, and then the rest in the order below, until there are 120. The open
+ones are needed too: the first form left them out where the list knew
+something of the pass, and in the menus' first frame 14 shapes that came in
+another form than the list's, with the small bitmaps the game draws with
+until the whole ones are read, were made at their draws. (The level's tables are gone through three times for it, 37 to 214
+ms together in the runs below, on a busy computer; with no list, once.)
+
+Counted on second starts, each with the list its first start left; one run
+each, with the menus in each of them:
+
+| Map | The materials' different shapes with a pipeline ready at their first draw |
+| --- | --- |
+| A (the menus), three runs | 78 of 79 (99%) |
+| B (the first level) | 43 of 51 (84%); without this 42 of 76 (55%) |
+| G (by the lobby) | 45 of 50 (90%) |
+| I (by the lobby) | 43 of 52 (83%) |
+
+The list is read only as far as the room, 160 shapes where the processor
+draws. Of map B's 14 made at a draw in that run, every form counted, 13
+stood behind that place, on a list of 175.
+
+**The likeliest first.** Where the processor draws, only a part of a
+level's shapes is made, so their order decides what helps. Until now a
+pass went by how far it is from the likeliest way of its layer, and by how
+many materials share it. Which of a material's facts tell whether a pass is
+drawn was counted on four maps, from the level's memory and the shapes the
+runs drew:
+
+- the layer, together with its stencil and its stipple: in some layers three
+  or four passes in ten are drawn, in others not one in fifty;
+- in the layer drawn with the light map, which of the pass's
+  implementations it is: the first (the level's own ground and walls) and
+  the third (the objects') are drawn often, the second and the fourth
+  seldom;
+- whether the pass turns the depth test off itself;
+- a lesser level of detail, or a second way through a program, seldom;
+- how many materials share a pass: next to nothing.
+
+`port_level_chance` makes a percentage of these, and the passes go by it,
+then as before. The different shapes a run drew that are among the first so
+many of the list, worked out from the same memory for both orders:
+
+| Map | Drawn by a run | First 60: before, now | First 120: before, now | First 160: before, now |
+| --- | --- | --- | --- | --- |
+| A (the menus) | 28 | 13, 16 | 20, 23 | 22, 26 |
+| B (the first level) | 71 | 24, 29 | 41, 40 | 44, 48 |
+| G (by the lobby) | 47 | 14, 22 | 25, 32 | 29, 37 |
+| I (by the lobby) | 47 | 13, 22 | 22, 30 | 22, 31 |
+| together | 193 | 64, 89 | 108, 125 | 117, 142 |
+
+The percentages come from the same four maps. Worked out from three of them
+and tried on the fourth, such rules hold about 120 of the 193 in the first
+120, not 125: a level not among the four gains less than the table shows.
+
+**The likeliest kept.** The runs showed a second loss: up to nine shapes a
+level that had been made ahead, the likeliest of all among them, were made
+again at their first draw some minutes in. With more pipelines than the room
+of 160 those unused for 20 seconds go, the longest unused first; a level's
+all came at the same moment, and of equals the first on the list went, which
+is the likeliest. Now of equals the least likely goes.
+
+**A rule nobody checked.** The backend remembers the state it sent last,
+the pipeline among it, and leaves out what is already set. When a pipeline
+is given back, a new one may get the same handle, so the state is forgotten
+then. Leaving that line out changed no test, and the reason is that it can
+change no picture: a pipeline goes only when the host device has finished
+with it, and a command buffer that is begun forgets the state as well. The
+line guards a rule that later changes could break. So the check asks for the
+rule itself (`port_vulkan_state_stale`): after each present, whether the
+state remembered names a pipeline that is gone. The first two forms of the
+test did not see the fault either: reading the picture back drops the state
+too, and the host device had not finished the frame. Now a level is drawn,
+nobody reads it, and 80 presents go by, twice (step 62).
+
+**Numbers C leaves open** (lane 7's round 353). A vertex program adds its
+address register to a constant's number, and that register can hold a
+number no whole one can: an infinity, or none at all. What C makes of such
+a one is the compiler's affair. Now any address that leads out of the
+constants from every one of them is one below them all
+(`port_address_step`, in the four places of lane 7's patch and in a fifth,
+the loop for constants with an address in the rows' code). And a stream's
+place is counted as a whole number, not as a pointer past the end of the
+address space. Step 63 runs the host programs on a build that stops at
+either.
+
+**The counters of round 372 told right.** `graphics.h` said of the two
+counters of texture reads by their level that together they are all reads.
+They are not: a read whose level cannot matter is in neither (lane 2's
+round 261 noticed).
+
+**What the tests notice.** Each of these was put in once, to see the test
+fail:
+
+| Change | What says so |
+| --- | --- |
+| the game's own passes given back for the room's sake | step 61: every one of the 38 made at its draw |
+| a level's arrival does not bring them back | step 61: 38 and 77 made at the second draws |
+| a shape of the list that is gone stays gone at an arrival | step 61: 38, 78 and 56 made at the second draws |
+| the game's own not listed at an arrival when the file filled the room | step 61: 26 made at the second draws |
+| what the list knows of a level not made for it | step 62: 49 shapes of the level come again drawn with an open one first |
+| no open shape made for a pass the list knows | step 62: 21 made at the draws |
+| a level's arrival not counted as a use | step 61: 84 made at the draws after it |
+| a draw's request put on the list a second time | step 62: 49 made at the draws of the level come again |
+| of a level's shapes the first on the list given back first | step 62: of 34 the 20 least likely stay |
+| the state sent last kept when a pipeline goes | step 62: 40 and 81 presents name one that is gone |
+| the address register turned into a whole number as before | step 63: two of the programs stop |
+| a stream's place counted as a pointer | step 63: the limits' program stops |
+
+**What is left.** The shapes of a level's materials past the first 120 where
+the processor draws. A kept list longer than the room: what stands behind the
+first 160 is not known to a level's arrival. The water's texture mode and the
+alpha kill's other colour checks in the shader wait for lane 2's rounds in the
+same tree, and `graphics_memory.c`'s extra part for lane 12's. A card's own
+time for all of this: no computer here has one.

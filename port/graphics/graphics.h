@@ -1126,8 +1126,12 @@ struct port_pixel_counts
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
 	unsigned long mip_weighed;          /* pixels read from two levels weighed (the linear mip filter) */
-	unsigned long lookups_minified;     /* cube map and dot-product reads under the minifying filter (in memory) */
-	unsigned long lookups_past_level0;  /* and those of them past level 0 */
+	/* cube map and dot-product reads under the minifying filter (in
+	   memory), and those of them past level 0. A read whose level cannot
+	   matter (no level but the first read, one filter near and far) is in
+	   neither, on any path, where the software path works no level out for
+	   it (lane 2's round 261) */
+	unsigned long lookups_minified, lookups_past_level0;
 	unsigned long cube_faces_flat;      /* draws with a cube map where a flat texture is read (its first face) */
 	/* round 343: draws with a flat texture where a cube map is read (as
 	   every face), with a volume where a flat texture is read (its first
@@ -1831,22 +1835,53 @@ struct port_vulkan_level_counts
 	unsigned long unused;        /* made for an earlier level and given back undrawn */
 };
 void port_vulkan_level_counts(struct port_vulkan_level_counts *out);
+/* round 378: the shapes of the game's own passes (graphics_own.c): put on
+   the list at the start, made, taken by a draw */
+void port_vulkan_own_counts(unsigned long counts[3]);
 /* round 377: pipelines given back after a draw, given back undrawn, made
    again after they went; those there now that a draw used, and those made
    ahead that none has asked for yet */
 void port_vulkan_pipeline_counts(unsigned long counts[5]);
+/* whether the state sent last names a pipeline that was given back: never (round 378) */
+int port_vulkan_state_stale(void);
+/* of a level's shapes no draw took yet, those there though a likelier one was given back: none (round 378) */
+int port_vulkan_out_of_turn(void);
 
 /* ---- a level's materials (graphics_level.c, round 377) ---- */
 
 /* one different pass of the loaded materials: the layer the game draws it
    in, how many passes come to it, how far it is from the likeliest way (0),
-   the stages that read what the game has drawn (a bit each), and whether it
-   is drawn through a stipple pattern with holes */
+   the stages that read what the game has drawn (a bit each), whether it
+   is drawn through a stipple pattern with holes, and whether each of its
+   textures is known to have one level alone (round 378: a level's bitmaps
+   are not) */
 struct port_level_pass
 {
 	int layer, stipple;
 	unsigned uses, rank, surfaces;
+	int one_level;
+	unsigned chance;                     /* of a hundred, how many like it are drawn (port_level_chance); 0 for the game's own */
 };
+/* the device's states that a pass is set in, kept and put back */
+struct port_level_saved
+{
+	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][32];
+	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
+	D3DPIXELSHADERDEF program;
+	int has_program;
+};
+void port_level_save(struct port_level_saved *saved);
+void port_level_restore(struct port_level_saved const *saved);
+void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES]);
+/* round 378 (graphics_own.c): the same for the passes the game's own code
+   draws, which no material names: those of the menus, of the levels, or
+   both (when), up to a rank (0 drawn in nearly every run, 1 the rest);
+   their layer is PORT_LEVEL_OWN. How many */
+#define PORT_OWN_MENUS 1
+#define PORT_OWN_LEVELS 2
+#define PORT_OWN_ALWAYS 3
+#define PORT_LEVEL_OWN (-1)
+int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context);
 /* 0 no level is there, 1 the one of the call before, 2 a new one */
 int port_level_arrived(void);
 /* calls pass for each different pass, the likeliest first, with the
@@ -1863,6 +1898,8 @@ void port_level_counts_of(struct port_level_counts *out);
    record read, those the last run used first; one this run uses for the
    first time; closed (port_shapes_end_file: no more added) */
 int port_shapes_open(size_t size, int room);
+/* whether a list is wanted at all (HALO2_PORT_SHAPES is not 0) */
+int port_shapes_wanted(void);
 void const *port_shapes_at(int i);
 void port_shapes_add(void const *record);
 void port_shapes_end_file(void);

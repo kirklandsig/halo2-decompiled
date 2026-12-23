@@ -67,6 +67,8 @@ struct port_level_entry
 	unsigned char layer, surfaces;       /* the stages that read what the game has drawn, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
+	unsigned char kind;                  /* the first of the pass's implementations that comes to it (round 378) */
+	unsigned char flat;                  /* its own states turn the depth test off */
 	unsigned uses, order;                /* the passes that come to it, and the first one's place */
 };
 
@@ -355,6 +357,8 @@ static void port_level_keep(struct port_level_entry const *e)
 			had->uses++;
 			if (e->rank < had->rank)
 				had->rank = e->rank;
+			if (e->kind < had->kind)
+				had->kind = e->kind;
 			return;
 		}
 		slot = (slot + 1) % PORT_LEVEL_SLOTS;
@@ -375,7 +379,7 @@ static void port_level_keep(struct port_level_entry const *e)
    material: the material's own bitmaps; layout and its range: which of
    them goes to which of the pass's places */
 static void port_level_implementation(struct port_level_table bitmaps, struct port_level_table layout,
-	struct port_level_range places, DWORD tables, DWORD record_at, int layer, int rank, int way, unsigned const kinds[2])
+	struct port_level_range places, DWORD tables, DWORD record_at, int kind, int layer, int rank, int way, unsigned const kinds[2])
 {
 	unsigned char const *t = port_level_at(tables, 0x38), *record = port_level_at(record_at, 0x132), *b;
 	struct port_level_range range;
@@ -389,6 +393,15 @@ static void port_level_implementation(struct port_level_table bitmaps, struct po
 	e.tables = tables;
 	e.layer = (unsigned char)layer;
 	e.rank = (unsigned char)rank;
+	e.kind = (unsigned char)(kind < 255 ? kind : 255);
+	range = port_level_range_of(record + 2);
+	for (i = 0; i < range.count; i++)
+	{
+		if (!(b = port_level_entry_of(port_level_table_of(t + 0x10), range.first + i, 5)))
+			return;
+		if (b[0] == D3DRS_ZENABLE)
+			e.flat = !port_level_dword(b + 1);
+	}
 	range = port_level_range_of(record);
 	for (i = 0; i < range.count; i++)
 	{
@@ -433,7 +446,7 @@ static void port_level_implementation(struct port_level_table bitmaps, struct po
 	}
 	for (i = 1; i < 4 && !way; i++)
 		if (more & 1u << i)
-			port_level_implementation(bitmaps, layout, places, tables, record_at, layer, rank + 1, (int)i, kinds);
+			port_level_implementation(bitmaps, layout, places, tables, record_at, kind, layer, rank + 1, (int)i, kinds);
 	/* the program: whole in the record, or put together from parts, each
 	   of which has several ways; the material names two of them, and the
 	   rest are the lights' and the objects' (function_34060) */
@@ -541,7 +554,7 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 						break;
 					port_level_told.passes++;
 					port_level_implementation(bitmaps, port_level_table_of(t + 0x20), port_level_range_of(at), tables,
-						records.at + i * 0x132, (int)layer, lod != 0, 0, kinds);
+						records.at + i * 0x132, (int)i, (int)layer, lod != 0, 0, kinds);
 				}
 			}
 		}
@@ -700,9 +713,59 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 	return layer == 15 ? 3 : 1;
 }
 
+/* Which passes a draw is likely for (round 378). Of all a level's shapes
+   only one in ten or so is ever drawn, and where the host device is the
+   processor the likeliest 120 are all that is made (graphics_vulkan.c). So
+   for each kind of pass this is how many of a hundred were drawn, counted
+   over the runs of rounds 377 and 378 on four maps. What tells most is the
+   layer and what the layer's drawing adds to a pass; then, for the layer
+   that is drawn with the light map (3), which of the pass's
+   implementations it is (the first is the level's own ground and walls,
+   the third the objects'; the second and the fourth are drawn seldom),
+   whether the pass turns the depth test off itself (then the first
+   layer never marks the stencil), and whether it is a lesser level of
+   detail's, a bitmap's second way or a part nobody names (the entry's
+   rank). How many materials share a pass says next to nothing: only the
+   order among passes as likely as each other. */
+static unsigned port_level_chance(struct port_level_entry const *e, struct port_level_way const *way)
+{
+	int usual = !way->stencil && !way->stipple && !way->flat, second = e->rank != 0;
+	switch (e->layer)
+	{
+	case 1:
+		if (way->stipple)
+			return 0;
+		if (way->stencil)
+			return e->flat ? 0 : second ? 10 : 31;
+		return second ? 10 : e->flat ? 24 : 19;
+	case 3:
+		if (!way->stencil)
+			return second ? 1 : 5;
+		if (way->stipple)
+			return second ? 3 : 4;
+		if (second)
+			return e->kind == 2 ? 16 : 6;
+		return e->kind == 0 ? 41 : e->kind == 2 ? 28 : 10;
+	case 15:
+		return way->flat ? 1 : way->stencil ? 9 : second ? 5 : 20;
+	case 2: case 7: case 8:
+		return second ? 10 : 35;
+	case 10:
+		return way->flat ? 30 : 12;
+	case 11: case 16: case 17:
+		return second ? 5 : 13;
+	case 12:
+		return second ? 1 : 3;
+	default:
+		/* (never drawn in those runs, but few enough to say little) */
+		return usual && !second ? 4 : 2;
+	}
+}
+
 struct port_level_turn
 {
 	unsigned entry;
+	unsigned chance;
 	unsigned uses, order;
 	struct port_level_way way;
 };
@@ -710,6 +773,8 @@ struct port_level_turn
 static int port_level_turns(void const *a, void const *b)
 {
 	struct port_level_turn const *x = a, *y = b;
+	if (x->chance != y->chance)
+		return x->chance > y->chance ? -1 : 1;
 	if (x->way.rank != y->way.rank)
 		return x->way.rank < y->way.rank ? -1 : 1;
 	if (x->uses != y->uses)
@@ -718,6 +783,31 @@ static int port_level_turns(void const *a, void const *b)
 }
 
 /* ---- the calls ---- */
+
+void port_level_save(struct port_level_saved *saved)
+{
+	memcpy(saved->render, D3D__RenderState, sizeof(saved->render));
+	memcpy(saved->stages, D3D__TextureState, sizeof(saved->stages));
+	memcpy(saved->textures, port_graphics.textures, sizeof(saved->textures));
+	saved->program = port_graphics.pixel_shader_program;
+	saved->has_program = port_graphics.has_pixel_shader_program;
+}
+
+void port_level_restore(struct port_level_saved const *saved)
+{
+	memcpy(D3D__RenderState, saved->render, sizeof(saved->render));
+	memcpy(D3D__TextureState, saved->stages, sizeof(saved->stages));
+	memcpy(port_graphics.textures, saved->textures, sizeof(saved->textures));
+	port_graphics.pixel_shader_program = saved->program;
+	port_graphics.has_pixel_shader_program = saved->has_program;
+}
+
+/* (for own_test.cpp) the program and the textures the device has now */
+void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES])
+{
+	*program = port_graphics.pixel_shader_program;
+	memcpy(textures, port_graphics.textures, sizeof(port_graphics.textures));
+}
 
 int port_level_arrived(void)
 {
@@ -742,13 +832,7 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
 	struct port_level_turn *turns = NULL;
-	struct port_level_saved
-	{
-		DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][32];
-		struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
-		D3DPIXELSHADERDEF program;
-		int has_program;
-	} *saved;
+	struct port_level_saved *saved;
 	unsigned count = 0, i, k;
 	memset(&port_level_told, 0, sizeof(port_level_told));
 	saved = malloc(sizeof(*saved));
@@ -794,17 +878,14 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 			turns[count].uses = port_level_entries[i].uses;
 			turns[count].order = port_level_entries[i].order;
 			turns[count].way = ways[k];
+			turns[count].chance = port_level_chance(&port_level_entries[i], &ways[k]);
 			turns[count].way.rank = (unsigned char)(ways[k].rank + port_level_entries[i].rank);
 			/* (further from the likeliest way than any draw seen) */
 			count += turns[count].way.rank < 4;
 		}
 	}
 	qsort(turns, count, sizeof(*turns), port_level_turns);
-	memcpy(saved->render, D3D__RenderState, sizeof(saved->render));
-	memcpy(saved->stages, D3D__TextureState, sizeof(saved->stages));
-	memcpy(saved->textures, port_graphics.textures, sizeof(saved->textures));
-	saved->program = port_graphics.pixel_shader_program;
-	saved->has_program = port_graphics.has_pixel_shader_program;
+	port_level_save(saved);
 	for (i = 0; i < count; i++)
 	{
 		struct port_level_entry const *e = &port_level_entries[turns[i].entry];
@@ -837,17 +918,14 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 		told.layer = e->layer;
 		told.uses = e->uses;
 		told.rank = turns[i].way.rank;
+		told.chance = turns[i].chance;
 		told.surfaces = e->surfaces;
 		told.stipple = turns[i].way.stipple;
 		port_level_told.told++;
 		if (!pass(&told, context))
 			break;
 	}
-	memcpy(D3D__RenderState, saved->render, sizeof(saved->render));
-	memcpy(D3D__TextureState, saved->stages, sizeof(saved->stages));
-	memcpy(port_graphics.textures, saved->textures, sizeof(saved->textures));
-	port_graphics.pixel_shader_program = saved->program;
-	port_graphics.has_pixel_shader_program = saved->has_program;
+	port_level_restore(saved);
 out:
 	port_level_told.different = port_level_count;
 	free(turns);

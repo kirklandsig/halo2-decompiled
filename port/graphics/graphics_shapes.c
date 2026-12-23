@@ -69,12 +69,18 @@ static uint32_t port_shapes_hash(uint32_t run, void const *record, size_t size)
 	return hash;
 }
 
+int port_shapes_wanted(void)
+{
+	char const *value = getenv("HALO2_PORT_SHAPES");
+	return !(value && value[0] == '0' && !value[1]);
+}
+
 /* the file's name; 0 for no list */
 static int port_shapes_named(void)
 {
 	char const *value = getenv("HALO2_PORT_SHAPES"), *folder = "";
 	int length = -1;
-	if (value && value[0] == '0' && !value[1])
+	if (!port_shapes_wanted())
 		return 0;
 	if (value && *value)
 		length = snprintf(port_shapes_path, sizeof(port_shapes_path), "%s", value);

@@ -218,6 +218,14 @@ void port_program_counts(unsigned long *runs, unsigned long *faults)
 	*faults = port_program_faults;
 }
 
+/* the whole number a vertex program's address adds to a constant's: one
+   that a long cannot hold (an infinity, no number), or any that leads out
+   of the constants from every one of them, is one below them all */
+static __inline long port_address_step(float address)
+{
+	return address > -256.0f && address < 256.0f ? (long)port_floorf(address) : -256;
+}
+
 static DWORD port_field(DWORD word, int bit, int bits)
 {
 	return (word >> bit) & ((1u << bits) - 1u);
@@ -345,7 +353,7 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		/* temporary 12 is the position output */
 		memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		if (indexed)
-			constant_index += (long)port_floorf(address);
+			constant_index += port_address_step(address);
 		constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 			port_graphics.vertex_constants[constant_index] : NULL;
 		{
@@ -622,7 +630,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		constant_index = step->constant_index;
 		if (step->indexed)
-			constant_index += (long)port_floorf(address);
+			constant_index += port_address_step(address);
 		{
 			static float const zero[4];
 			constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
@@ -1110,7 +1118,7 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 				float const *lane[4];
 				for (l = 0; l < 4; l++)
 				{
-					long constant_index = step->constant_index + (long)port_floorf(address[g][l]);
+					long constant_index = step->constant_index + port_address_step(address[g][l]);
 					lane[l] = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 						port_graphics.vertex_constants[constant_index] : none;
 				}
@@ -1542,7 +1550,7 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
 				__m128 x, y, z, w;
 				for (l = 0; l < 4; l++)
 				{
-					long constant_index = s->constant_index + (long)port_floorf(address[g][l]);
+					long constant_index = s->constant_index + port_address_step(address[g][l]);
 					lane[l] = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 						port_graphics.vertex_constants[constant_index] : none;
 				}
@@ -2162,7 +2170,7 @@ static void port_row_code_indexed(__m128 *group, int constant)
 	_mm_storeu_ps(address, group[PORT_ROW_ADDRESS * PORT_PROGRAM_GROUPS]);
 	for (l = 0; l < 4; l++)
 	{
-		long const index = constant + (long)port_floorf(address[l]);
+		long const index = constant + port_address_step(address[l]);
 		lane[l] = index >= 0 && index < PORT_VERTEX_CONSTANTS ? port_graphics.vertex_constants[index] : none;
 	}
 	x = _mm_loadu_ps(lane[0]), y = _mm_loadu_ps(lane[1]);

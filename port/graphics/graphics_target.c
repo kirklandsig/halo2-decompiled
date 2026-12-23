@@ -2368,6 +2368,13 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"\t%lu, %lu, %lu, %lu; %lu\n", shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]);
 		}
 		{
+			/* round 378 */
+			unsigned long own[3];
+			port_vulkan_own_counts(own);
+			PORT_NOTE(file, "shapes of the game's own passes on the list, made ahead, taken by a draw\t%lu, %lu, %lu\n", own[0],
+				own[1], own[2]);
+		}
+		{
 			/* round 377 */
 			struct port_vulkan_level_counts level;
 			struct port_level_counts read;
