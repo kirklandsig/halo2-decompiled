@@ -2314,6 +2314,62 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
 // throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
 // testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
+// M3 lane GB r204 (20 compiled fast trials across 2 batches with all 28 matched peers in this file checked
+// every run, 0 caveats; control 153 at 661/658 B, +0x16, al=90, mk=51): from-scratch single-exit rewrite from
+// retail's listing in 0x12ccf0's plain style (`if (!(bitmap->flags & 0x200)) result = bitmap->texture; else`,
+// retail `else if (result && !(bitmap->flags & 0x80)) wait = false;`, `if (restricted) priority = 2`, fallback
+// `for` loop calling `0x12c990(..., false, false, false, 2, &waited, &failed)`, and `failed = true` after the
+// default switch) scores 220 with `0x12c960` setting its result ahead of its build call (669/658 B, +0xe,
+// al=122, mk=63, all 28 peers MATCH), 191 with main's `0x12c960` (664/658 B, +0xe, al=126, mk=58, all 28 peers
+// MATCH), and 216 keeping the early `0x200` return (665 B, +0xe). Cause of first differing row (+0xe on the
+// rewrite, +0x16 on main): `result` stays uncoloured in memory (8 memory refs), so its home packs ahead of
+// `wait` (moving `wait` from +0x4 to +0x8 on the rewrite) and `bitmap` takes ESI (for `0x12c820`'s argument)
+// instead of EBP; after `0x12c990`, `g_4e6464->time` takes EBX instead of a zero register and the inlined loop
+// masks the block index once. Untried forms on the rewrite (all 28 peers MATCH unless noted): dropping `local_4`
+// with a plain resident read in `0x12c990`'s `else if` 219 (668 B), + swapping `0x12c990`'s wait and request
+// parameters and dropping `local_2` 219, + a 2-caller inline bias-scale helper shared with `0x12ccf0` 219,
+// direct entry array indexing in `0x12c990`'s `else if` 219, non-duplicated nested `g_4e6470 > 0` throttle 219,
+// moving `if (failed)` outside `else` 219; marking both `0x12cb10` and `0x12c990` `inline`, `while` or
+// `do-while` fallback loops, unsigned `level` in `0x12c990` and the loop, and a named `use_shared` bool all tie
+// 220 (669 B); unsigned `dword block_indices[3]` ties 220 while breaking `0x12ccf0` (40); removing
+// `_ReadWriteBarrier()` from `0x12c990` ties 220 while breaking `0x12c990` (18). On main's 153 base: marking
+// both `0x12cb10` and `0x12c990` `inline` with `local_4` dropped in `0x12c990`'s `else if` 151 (660/658 B, -2
+// under keep bar, all 28 peers MATCH); dropping `local_2`/`local_4` with direct entry indexing and loop
+// priority 2 151 (all 28 peers MATCH); swapping the operands of `wait &=` with `local_4` dropped 151 (al=94,
+// mk=55, all 28 peers MATCH); unsigned `dword block_indices[3]` 153 (breaks `0x12ccf0` 40). Note on `0x12c600`:
+// `0x12ce00` does not call `0x12c600` (which is byte-matched at 59 bytes with no loops or inline helpers, so its
+// cost is fixed); `0x12ce00`'s actual split call/expand callees (`0x12c960` and `0x12c990`) already match
+// retail's call-vs-expand choices at every site. Main score 153 (kept), rewrite best 191 (with main's `0x12c960`,
+// 216/220 with pre-build `0x12c960`; first diff +0xe from uncoloured `result` home packing ahead of `wait` and
+// `bitmap` in ESI). Body unchanged at 153.
+// M3 lane GB r205 (36 compiled fast trials across 4 batches with all 27 matched peers in this file checked every run,
+// 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): carried over the partial form (`0x12c960` result set
+// ahead of its build call, `shared` local assigned to `result` in both arms of nested `if (g_4e6470 > 0)` with
+// duplicated byte wait clear, and `failed = true` after the default switch) at 65 (656/658 B, +0x38, all 27 peers
+// MATCH; NOT kept: duplicated `result = shared` and byte wait clear arms). Cause of its first differing row (+0x38):
+// the duplicated `result = shared` adds one reference to `result` so its spill home packs at +0x8 ahead of `restricted`
+// at +0xc (retail puts `restricted` at +0x8 and `result` at +0xc); after `0x12c990`, `g_4e6464->time` takes EBX inside
+// the fallback loop (forming a 7-register clique that blocks a zero register in EBX), CSE folds the two `& 0xffff`
+// masks into one, and the default switch loads straight into ESI instead of retail's `mov eax; mov esi, eax`. On that
+// 65 base (all 27 peers MATCH unless noted): renaming `restricted`, `while`/`do-while` fallback loops, loop priority 2,
+// dropping `local_4` with plain or `volatile` resident, a physical-block pointer or inline block getter in `0x12c990`,
+// marking `0x12c990` `inline`, initialising `waited`, testing `result` in the byte wait clear, per-case returning
+// default helper, mixed read in `0x12c990`, explicit null/false tests, wait cleared before `result` in loop, F665
+// locked-wait guard, shifted bool flags, and `!result && wait` all tie 65 (656 B); declaring `restricted` ahead of
+// `result` 115 (658 B, +0x35); `switch (g_4e6474)` 69 (656 B, +0x97, fixes the +0x8/+0xc slot order by adding a fifth
+// `restricted` ref); flat `if/else` with `result = shared` in both arms 151 (661 B); split `g_4e6474 == 0` / `else if
+// == 1` 164 (672 B, +0x97, fixes slot order); `!loaded` first 98 (661 B); uninitialised `priority` with `else 2` 113;
+// `0x12c960` unchanged 106 (658 B); AC788 limit 110 (672 B); `(word)local_4` entry mask 80 (breaks `0x12c990`); manual
+// mixed-read loop 336 (breaks `0x12c450`); local default variable, single-return default helper, cross-file default
+// helper (defined in `unknown_0158f0.cpp`), no second early return, and per-case default returns 218/218/218/220/225
+// (drop `result` from ESI). Moving `result = shared` once after the throttle block snaps +0x8/+0xc to retail's exact
+// slots (+0x00..+0xcd verbatim, exact 658/658 B; NOT kept: moved store): nested `if (g_4e6470 > 0)` 78 (658 B, +0xcd;
+// + cross-file default helper 76 at 654 B, +0xcd, reproducing retail's exact `mov eax; pop edi; mov esi, eax` switch
+// tail on all three cases; without `0x12c960` pre-build 162), flat or non-duplicated `!restricted` 122 each (658 B,
+// +0xcd; without `0x12c960` pre-build 161), split `g_4e6474` + cross-file default helper 169 (670 B, +0x97). Keeping
+// `result = shared` once before `if (g_4e6470 > 0)` scores 224 (671 B, +0xe) and clean split `g_4e6474` 221 (686 B).
+// Main score 153 (kept), partial-lead best 65 (78/76 single-store moved; first diff +0x38 on 65 from `result`/`restricted`
+// slot swap, +0xcd on 78 from moved `result = shared`, +0x18f from missing post-call EBX zero). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
