@@ -372,7 +372,7 @@ listed after it.
 
 | Contributor | Merged pull requests | Work |
 | --- | ---: | --- |
-| [@andrewnakas](https://github.com/andrewnakas) | 356 | the hardest functions of the game and Havok, the compiler's rules, tools |
+| [@andrewnakas](https://github.com/andrewnakas) | 359 | the hardest functions of the game and Havok, the compiler's rules, tools |
 | [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
 | [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
 | [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
@@ -409,8 +409,9 @@ entry is the first one below.
     them 0x1fc7e0 (1338), 0x7e210 (791), 0x10b850 (748), 0x184440 (471),
     0xc1d90 (290) and 0x4ac30 (245). Earlier ones include 0x10cf80, 0x2234e0,
     0x10c880, 0x508d0, 0x195ed0, 0x1ea5b0, 0x4c690, 0xca0b0, 0x21a100 and
-    0x1e34e0. The maintainers' lanes have taken up the approach: 0x38450 (822)
-    and 0x195a40 (265) are their first matches with it.
+    0x1e34e0. The maintainers' lanes have taken up the approach: 0x38450 (822),
+    0x37260 (486), 0x195a40 (265) and 0x36b50 (249) are their first matches
+    with it.
   - **Matches that stay.** 0x22850 and 0x2d140 used to come and go with
     unrelated changes elsewhere in the program; both now match wherever they
     are placed.

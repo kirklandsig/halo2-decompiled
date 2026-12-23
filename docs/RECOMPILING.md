@@ -516,19 +516,20 @@ Roughly in order of how much of the game each item brings into the image:
 
 1. **Retail's remaining read-only tables.** 3 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet (`0x2ed770`, `0x2ed7b0` and `0x3127d0`, on 2026-12-23). Building a table means giving its class the members retail's table
-   lists, in retail's order, so the compiler emits the same table at the same
-   size. Codex lane B finished its pass on 2026-12-11: the 9 left then were in five
-   tables (four in the physics library, one game class) whose classes sat in
-   contributors' finished files or waited on a maintainer's decision, so each
-   needs its owner first; a single table or class is a good claim. The open tables, with their entries, class files and
-   owners, are listed in
+   yet (`0x2ed770`, `0x2ed7b0` and `0x3127d0`, on 2026-12-23). Building a table
+   means giving its class the members retail's table lists, in retail's order,
+   so the compiler emits the same table at the same size. Codex lane B finished
+   its pass on 2026-12-11: the 9 left then were in five tables (four in the
+   physics library, one game class) whose classes sat in contributors' finished
+   files or waited on a maintainer's decision, so each needs its owner first; a
+   single table or class is a good claim. The open tables, with their entries,
+   class files and owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
    `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951),
    `0x412c08` + `0x412c28` (#1953), `0x455e00` (batch 567, #1974) and
-   `0x455dc8` + `0x455eb8` (#1981) and the keyed list `0x412b60` +
-   `0x412b80` (batch 581, #2011) are done.
+   `0x455dc8` + `0x455eb8` (#1981) and the keyed list `0x412b60` + `0x412b80`
+   (batch 581, #2011) are done.
 2. **Starting values.** 1 global differs from retail (see
    [The globals](#the-globals)). The 7 that are zero where retail's value is
    not are the physics library's license data, which stays out on purpose. Each
