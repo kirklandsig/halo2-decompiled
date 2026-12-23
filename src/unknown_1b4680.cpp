@@ -264,9 +264,7 @@ long __stdcall function_1b47b0(long actor_index, s_slot *slot)
 						function_25d020(actor_index, node->object_index, NONE, actor->prop_index, target->unknown04, target_index);
 						if (view)
 						{
-#pragma inline_depth(0)
 							s_prop_view_fields *target_view = (s_prop_view_fields *)function_25d740((s_prop_node *)target);
-#pragma inline_depth()
 
 							if (target_view)
 								view->unknown18 = target_view->unknown18;

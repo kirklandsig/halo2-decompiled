@@ -17,6 +17,7 @@
 #include <float.h>
 #include "unknown_26c380.h"
 #include "vector2f_products.h"
+#include "vector_products.h"
 #include "vector2f_normalize.h"
 
 struct s_slot_entry_list;
@@ -65,9 +66,7 @@ bool function_1f5110(long actor_index, point2f const *direction, real distance,
         if (vertical_distance > 0.0f)
         {
             point3f origin;
-            origin.x = 0.5f * (actor->position.x + *(real volatile *)((byte *)actor + 0x22c));
-            origin.y = 0.5f * (actor->position.y + *(real volatile *)((byte *)actor + 0x230));
-            origin.z = 0.5f * (actor->position.z + *(real volatile *)((byte *)actor + 0x234));
+            point3f_midpoint((point3f const *)((byte *)actor + 0x22c), &actor->position, &origin);
             horizontal.i = direction->x * distance;
             horizontal.j = direction->y * distance;
             horizontal.k = 0.0f;

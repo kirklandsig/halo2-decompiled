@@ -121,9 +121,6 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 	}
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
-
 PRIVATE real const volatile g_45dc5c = 0.2f;
 extern real const g_45dbc0;
 
@@ -133,39 +130,34 @@ void function_188cd0(void)
 	if (g_55e4d0[g_4e9ae8->engine_index])
 	{
 		long local_0 = function_2197f0(0.0f);
-		_ReadWriteBarrier();
 		long const &value = local_0;
 		function_221980("", value, 1.0f);
 		local_0 = function_2197f0(g_45dc5c);
-		_ReadWriteBarrier();
 		function_221980("ambient_nature", local_0, 1.0f);
 		local_0 = function_2197f0(g_45dc5c);
-		_ReadWriteBarrier();
 		function_221980("ambient_machinery", local_0, 1.0f);
 		local_0 = function_2197f0(g_45dc5c);
-		_ReadWriteBarrier();
 		function_221980("ambient_computers", local_0, 1.0f);
 	}
 }
 
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x188d60
 void function_188d60(void)
 {
 	if (g_55e4d0[g_4e9ae8->engine_index])
 	{
 		long local_0 = function_2197f0(0.0f);
-		_ReadWriteBarrier();
 		long const &value = local_0;
 		function_221980("", value, 0.0f);
 		local_0 = function_2197f0(g_45dbc0);
 		_ReadWriteBarrier();
 		function_221980("", local_0, 2.0f);
 		local_0 = function_2197f0(g_45dbc0);
-		_ReadWriteBarrier();
 		function_221980("scripted_dialog_player", local_0, 0.0f);
 	}
 }
-
 #pragma function(_ReadWriteBarrier)
 
 /* inline: retail's one caller (0x18cbc0, two sites) treats this call as clobbering ECX and xmm0 (it keeps its object in
