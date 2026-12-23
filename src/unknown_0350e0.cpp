@@ -1,4 +1,5 @@
 #include "filter_storage.h"
+#include "placement_table.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
 #include "material_records_storage.h"
@@ -3258,7 +3259,7 @@ void function_41640(void)
         (t_41640_fill)function_4e0d0, (t_41640_fill)function_4e0d0 };
     t_41640_draw draw[6] = { function_4e260, function_4ebd0, function_4ebd0,
         function_4ede0, function_4efa0, draw_placement_type_5 };
-    byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+    byte *table = placement_table_get();
     if (!g_4ba025) return;
     byte *definitions = (byte *)g_4e0350;
     union
