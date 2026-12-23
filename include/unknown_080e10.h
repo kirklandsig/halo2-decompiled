@@ -37,6 +37,12 @@ static __forceinline __int64 function_80e13(void)
 	return local_0;
 }
 
+/* the step between two attempts: retail calls 0x12c600 from every retry loop
+   but 0x146e30's, where its text stands in place (texture_cache_update.h) */
+#ifndef PHYSICAL_MEMORY_UPDATE
+#define PHYSICAL_MEMORY_UPDATE function_12c600
+#endif
+
 /* at most maximum_pumps calls of function_12c600 between the attempts, then
    until timeout seconds have passed since the first */
 static __forceinline long function_80e14(long size, long user_data, long update, long release,
@@ -58,7 +64,7 @@ static __forceinline long function_80e14(long size, long user_data, long update,
 					if (pumps < maximum_pumps)
 					{
 						pumps++;
-						function_12c600();
+						PHYSICAL_MEMORY_UPDATE();
 					}
 					else
 					{

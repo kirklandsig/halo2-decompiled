@@ -1429,39 +1429,9 @@ void voice_update_local_properties(long controller_index)
 	}
 }
 
-struct s_surface_description
-{
- long type;
- byte unknown04[0x5e4 - 4];
- long field5e4;
- byte unknown5e8[4];
- long field5ec;
- long field5f0;
- long field5f4;
- byte unknown5f8[4];
- long field5fc;
- byte unknown600[0x14];
-};
-struct s_game_variant_globals
-{
- dword unknown0;
- dword flags;
- word count;
- word state;
- /* the rest of the pending message request (include/pending_messages.h,
-    0x2c-byte prefix) that the online file calls read and write */
- long unknown0c;
- long unknown10;
- long values[3];
- long pending_index;
- void *data;
- long size;
- long capacity;
-};
-extern s_surface_description g_551ae8[16];
-extern s_game_variant_globals g_47d8f4;
+#include "game_variants.h"
+
 long game_variant_get_map_status(long index);
-bool function_1934f0(s_surface_description *variant);
 bool function_73a10(long player, long group_index, long field, long *value);
 struct s_cached_player_identity;
 struct s_cached_player_source;
@@ -1478,10 +1448,7 @@ void __stdcall function_65530(long user_index)
  {
   if (game_variant_get_map_status(i) == 1)
   {
-   s_surface_description *variant = 0;
-   if (i >= 0 && i < 16 && g_47d8f4.count && (g_47d8f4.flags & 2) &&
-    function_1934f0(&g_551ae8[i]))
-    variant = &g_551ae8[i];
+   s_surface_description *variant = matchmaking_hopper_at(i);
    if (variant && (variant->type == 5 || variant->type == 2 || variant->type == 4))
    {
     if (!function_73a10(i, user_index, 1, &levels[i]))
@@ -1523,7 +1490,6 @@ void __stdcall function_65530(long user_index)
 struct s_message_identities;
 struct s_message_identity;
 bool function_7ed20(const s_message_identities *message, s_message_identity *common, bool *missing, bool *different);
-s_surface_description *function_192e60(long index);
 long function_193250(s_surface_description *variant);
 
 struct s_66050
@@ -1599,7 +1565,7 @@ long function_66050(c_class_58d20 *session, long variant_index)
   }
  }
  for (long i = 0; i < 16; i++)
-  if ((mask & (1 << i)) && (signed char)local_0->field_10d4[i].propertiesa8[0x81] < variant->field5e4)
+  if ((mask & (1 << i)) && (signed char)local_0->field_10d4[i].propertiesa8[0x81] < variant->field_5e4)
   {
    result = 15;
    goto local_66050;
@@ -1615,9 +1581,9 @@ long function_66050(c_class_58d20 *session, long variant_index)
  if (type > 3)
  {
   if (type != 4)
-   minimum = variant->field5f0;
+   minimum = variant->height;
   else
-   minimum = variant->field5fc;
+   minimum = variant->field_5fc;
  }
  else
   minimum = 1;
@@ -1638,11 +1604,11 @@ long function_66050(c_class_58d20 *session, long variant_index)
   long required;
   switch (variant->type)
   {
-  case 1: required = variant->field5f0; break;
-  case 2: required = variant->field5f0; break;
-  case 3: required = variant->field5ec * variant->field5f4; break;
-  case 4: required = variant->field5ec * variant->field5f4; break;
-  case 5: required = variant->field5ec * variant->field5f4; break;
+  case 1: required = variant->height; break;
+  case 2: required = variant->height; break;
+  case 3: required = variant->width * variant->depth; break;
+  case 4: required = variant->width * variant->depth; break;
+  case 5: required = variant->width * variant->depth; break;
   default: __assume(0);
   }
   if (current < required)

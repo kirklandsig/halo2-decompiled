@@ -295,16 +295,6 @@ void function_12c530(void)
 	g_4e6488 = 4;
 }
 
-// @retail 0x12c5b0
-void function_12c5b0(void)
-{
-	if (++g_4e6488 == 0)
-	{
-		function_12c530();
-	}
-	physical_memory_new_frame(g_4e6464);
-}
-
 // @retail 0x12d160
 byte __stdcall texture_cache_entry_state(long datum_index)
 {
