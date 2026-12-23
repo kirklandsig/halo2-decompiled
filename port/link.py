@@ -533,8 +533,17 @@ KINDS = ("platform layer", "C library", "SSE", "keyword", "inline assembly",
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
 
 
+SHORT_LINE = 118
+SAID_MOST = [None]             # --short: the most characters of a line said while the link goes
+
+
+def said(text, most):
+    """A line as say prints it: whole, or its first MOST characters."""
+    return text if most is None or len(text) <= most else text[:most - 4].rstrip() + " ..."
+
+
 def say(*a):
-    print(*a, flush=True)
+    print(said(" ".join(str(x) for x in a), SAID_MOST[0]), flush=True)
 
 
 # ---------------------------------------------------------------- commands
@@ -1349,7 +1358,7 @@ def source_built(port_file, scratch):
     return ["-iquote", os.path.dirname(port_file) or "."], other
 
 
-def build_port_sources(args, compile_cmd, objdir):
+def build_port_sources(args, compile_cmd, objdir, compiles=None):
     """The port's own code (its C runtime, the platform layer's
     implementations, the start-up), compiled into objects that join the
     link, so the names they define are no longer missing. C files are built
@@ -1365,7 +1374,9 @@ def build_port_sources(args, compile_cmd, objdir):
     own command and object name; its result names the form
     ("built_from"). They are compiled args.jobs at once; with --reuse an
     object is kept by the Windows objects' rule (reusable, by the record
-    beside it), and its result says so ("reused")."""
+    beside it), and its result says so ("reused"). compiles: the Compiles
+    of the link, shared with the game's files; the largest files go first
+    (two of the graphics device's take 5 to 10 s each)."""
     files = port_link_files()
     scratch = getattr(args, "scratch_sources", None) or {}
     pdir = objdir / "port"
@@ -1438,7 +1449,15 @@ def build_port_sources(args, compile_cmd, objdir):
         return dict(res, status="failed", error=msg, where="%s:%d" % (f, ln) if f else "",
                     log=os.path.relpath(log, ROOT))
 
-    return list(kept_or_built(plan, keep, build, getattr(args, "jobs", 0) or 1))
+    return list(kept_or_built(plan, keep, build, getattr(args, "jobs", 0) or 1, compiles,
+                              lambda job: file_size(job[3])))
+
+
+def file_size(path):
+    try:
+        return (ROOT / path).stat().st_size
+    except OSError:
+        return 0
 
 
 def scratch_lines(port_results):
@@ -1566,20 +1585,68 @@ INCLUDE_NAMED_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 REUSE_TAG_WORD = "<tag>"            # the tag's folder in a command as --reuse compares it
 
 
-def kept_or_built(items, keep, build, jobs):
+class Compiles:
+    """The compiles of one link, at most JOBS at once whichever pool asks
+    for them: the port's files are compiled beside the game's.
+    First come, first served: with a plain semaphore the thread that ends a
+    compile takes the room again before one that waits for it wakes, and
+    the second pool waited for the end of the first. As a context: once it
+    is left by an exception (Ctrl+C), none starts any more, so that a pool
+    still going ends with the compiles it has out."""
+
+    def __init__(self, jobs):
+        self.room, self.stopped = max(1, jobs), False
+        self.line, self.changed = collections.deque(), threading.Condition()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, value, trace):
+        self.stopped = kind is not None
+
+    def run(self, build, item):
+        me = object()
+        with self.changed:
+            self.line.append(me)
+            while not self.room or self.line[0] is not me:
+                self.changed.wait()
+            self.line.popleft()
+            self.room -= 1
+            self.changed.notify_all()
+        try:
+            if self.stopped:
+                raise concurrent.futures.CancelledError("the link was stopped")
+            return build(item)
+        finally:
+            with self.changed:
+                self.room += 1
+                self.changed.notify_all()
+
+
+def kept_or_built(items, keep, build, jobs, compiles=None, size=None):
     """The results of items, in their order: keep(item), what an earlier
     build left for it, or, where that is None, build(item). The keep
     questions are asked first and on the calling thread alone; only what
     has to be built goes to the pool of jobs threads. (Asked in the pool
     they take many times as long: each is a few reads and a comparison, and
     the interpreter runs one thread at a time, so after every read a thread
-    waits for its turn again.)"""
+    waits for its turn again.) compiles: the Compiles these share their
+    room with. size: size(item) says how long an item may take, and the
+    longest are begun first, so the pool does not end on one of them."""
     items = list(items)
     got = [keep(x) for x in items]
+    left = [i for i, g in enumerate(got) if g is None]
+    if size is not None:
+        left.sort(key=lambda i: -size(items[i]))
     with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
-        built = ex.map(build, [x for x, g in zip(items, got) if g is None])
-        for g in got:
-            yield next(built) if g is None else g
+        out = dict((i, ex.submit(build, items[i]) if compiles is None else
+                    ex.submit(compiles.run, build, items[i])) for i in left)
+        try:
+            for i, g in enumerate(got):
+                yield out.pop(i).result() if g is None else g
+        finally:
+            for f in out.values():
+                f.cancel()
 
 
 # the last line of the log of a file its compiler refuses for what the source
@@ -2352,6 +2419,38 @@ class SourceIndex:
             part.write_text(json.dumps({"link.py": by, "files": now}))
             os.replace(part, record)
         return self
+
+    @staticmethod
+    def scan_beside(record):
+        """scan in a process of its own, which leaves the file record: the
+        source is read while the compilers run (6 s of a first link in which
+        nothing else went on). beside_done takes the process given here."""
+        pid = os.fork()
+        if pid:
+            return pid
+        status = 1
+        try:
+            SourceIndex().scan(record)
+            status = 0
+        finally:
+            os._exit(status)
+
+    @staticmethod
+    def record_counts(record):
+        """Whether this link.py wrote the record (its first words say who)."""
+        try:
+            with open(record) as f:
+                return f.read(80).startswith('{"link.py": "%s"' % hashlib.sha1(Path(__file__).read_bytes()).hexdigest())
+        except OSError:
+            return False
+
+    @staticmethod
+    def beside_done(pid):
+        """Waits for scan_beside's process: whether its record is there."""
+        try:
+            return os.waitpid(pid, 0)[1] == 0
+        except OSError:
+            return False
 
     @staticmethod
     def read_record(record, by):
@@ -5976,6 +6075,16 @@ def read_watches(read_mem, watches):
     return vals
 
 
+def watched_row(read_mem, watches):
+    """read_watches' values, or None when the run's process has ended under
+    the sample: none of the watched names' own places can be read, which a
+    living image's always can. Such a row would stand as the last values."""
+    vals = read_watches(read_mem, watches)
+    if all(v is None for v in vals) and not any(read_mem(addr, 1) for spec, addr, steps, kind in watches):
+        return None
+    return vals
+
+
 def watch_text(value, kind):
     """A watched value as watch.tsv writes it: a whole number in hex, a
     float or double as a decimal number (several in a row with spaces)."""
@@ -6263,7 +6372,9 @@ class Sampler(WatchList):
             if self.bodies is not None:
                 self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
             if self.watches:
-                self.watched.append((seconds, read_watches(read_mem, self.watches)))
+                vals = watched_row(read_mem, self.watches)
+                if vals is not None:
+                    self.watched.append((seconds, vals))
             if mem is not None:
                 mem.close()
         finally:
@@ -9403,7 +9514,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             forget(obj)
         return src, obj, kind, p
 
-    port_done = list(kept_or_built(jobs, port_keep, port_one, args.jobs))
+    port_done = list(kept_or_built(jobs, port_keep, port_one, args.jobs, None, lambda job: file_size(job[0])))
     port_kind, port_objects = {}, []
     failed = {}                                  # {source: (where, the compiler's first error)}
     for src, obj, kind, p in port_done:
@@ -10188,7 +10299,9 @@ class WindowsSampler(WatchList):
         if self.bodies is not None:
             self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
         if self.watches:
-            self.watched.append((seconds, read_watches(read_mem, self.watches)))
+            vals = watched_row(read_mem, self.watches)
+            if vals is not None:
+                self.watched.append((seconds, vals))
         picture = None
         if self.frame_file is not None:
             try:
@@ -11819,7 +11932,8 @@ def linux_names(args, compile_cmd, out, built, port_built, tables, host, jobs):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", default="link", help="output folder under build/port (default: link)")
-    ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (default: 8)")
+    ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (default: 8; 0: one for each "
+                                                        "processor)")
     ap.add_argument("--files", nargs="+", default=["src/*.cpp"],
                     help="source files or globs, relative to the repository (default: src/*.cpp)")
     ap.add_argument("--compiler", choices=("gcc", "clang"), default="gcc")
@@ -11890,6 +12004,13 @@ def main():
                     help="list the loops of the game's objects that only another thread's write, or "
                          "nothing at all, can end (loops.tsv, by port/link/loops.py); with --compare, the "
                          "waits whose read this build's compiler folded and the endless loops it dropped")
+    ap.add_argument("--short", action="store_true",
+                    help="for a player's start: no line longer than %d characters while the link goes, and after a run "
+                         "one line that names the report (summary.txt in the tag's folder) in place of the whole; a "
+                         "link that fails or runs nothing still prints it" % SHORT_LINE)
+    ap.add_argument("--no-loops", action="store_true",
+                    help="leave that list out with --game-opt too: it takes 10 to 20 s after a build's first run and "
+                         "tells a player nothing")
     ap.add_argument("--reach", action="store_true",
                     help="clang only: list the variables that code reads or writes past the end of through their "
                          "address, also in functions other files define (reach.tsv, by port/link/reach.py; about "
@@ -11966,8 +12087,8 @@ def main():
                          "frame, and may end the report early on a thread whose stack ends sooner)" % STACK_WORDS)
     ap.add_argument("--stack-limit", type=int, default=None, metavar="KB",
                     help="with --run: the run's stack limit in KB (the host's soft stack limit, for the run "
-                         "alone; at least %d): the main thread's stack grows no further, and the C library "
-                         "gives that size to each thread started without one of its own. A game run whose "
+                         "alone; at least %d): the main thread's stack grows no further (a thread started "
+                         "without a size of its own has 2 MB either way). A game run whose "
                          "main thread goes deeper ends at a stack overflow, to see its report: the port "
                          "runtime's line, then the run image's (run.txt's overflow rows)" % STACK_LIMIT_LEAST)
     ap.add_argument("--no-global-stand-ins", action="store_true",
@@ -12238,6 +12359,12 @@ def main():
             sys.exit("--windows-desktop %s: the desktop's size is WIDTHxHEIGHT in pixels, for example %s" % (
                 args.windows_desktop, WINDOWS_DESKTOP_SIZE))
 
+    if args.loops and args.no_loops:
+        sys.exit("--loops and --no-loops exclude each other")
+    if args.jobs < 1:
+        args.jobs = os.cpu_count() or 1
+    SAID_MOST[0] = SHORT_LINE if args.short else None
+
     t0 = time.time()
     probe = load_probe()
     if args.target is None:
@@ -12290,20 +12417,37 @@ def main():
         say("no files match"); return 1
     say("port link: %d files, %s (flags: %s), tag %s" % (len(files), args.compiler, flag_source, args.tag))
 
+    started = False                 # whether the run image was started (--run)
+    # with nothing of an earlier link here, the source's names are read in a
+    # process beside the compilers (begun before the first thread), and the
+    # port's own files are compiled beside the game's
+    scanning = None if args.reuse and SourceIndex.record_counts(out / SOURCE_RECORD) else \
+        SourceIndex.scan_beside(out / SOURCE_RECORD)
     keep_one, build_one = game_compile(objdir, syntax_cmd, compile_cmd, args.reuse)
-    results = []
-    for i, r in enumerate(kept_or_built(files, keep_one, build_one, args.jobs), 1):
-        results.append(r)
-        if i % 200 == 0:
-            say("  %d/%d compiled" % (i, len(files)))
+    results, port_beside = [], None
+    with concurrent.futures.ThreadPoolExecutor(1) as beside, Compiles(args.jobs) as compiles:
+        for i, r in enumerate(kept_or_built(files, keep_one, build_one, args.jobs, compiles), 1):
+            results.append(r)
+            if port_beside is None and r["status"] == "built" and not r.get("reused") and is_elf(ROOT / r["object"]):
+                port_beside = beside.submit(build_port_sources, args, compile_cmd, objdir, compiles)
+            if i % 200 == 0 and not r.get("reused"):
+                say("  %d/%d compiled, %.0f s" % (i, len(files), time.time() - t0))
+        if port_beside is not None:
+            port_beside.result()
     t_compile = time.time() - t0
+    if port_beside is not None:
+        say("  %d/%d compiled and the port's own files, %.0f s; now the names, then the link" % (
+            len(files), len(files), t_compile))
+    elif all(r.get("reused") for r in results):
+        say("  %d files as an earlier build left them, %.0f s" % (len(files), t_compile))
     built = [r for r in results if r["status"] == "built"]
     codegen = [r for r in results if r["status"] == "codegen"]
     probe_fail = [r for r in results if r["status"] == "probe"]
 
     # where the game's names are defined, read from the source text
-    index = SourceIndex().scan(out / SOURCE_RECORD, args.reuse)
-    if index.kept_files:
+    read = scanning is not None and SourceIndex.beside_done(scanning)
+    index = SourceIndex().scan(out / SOURCE_RECORD, args.reuse or read)
+    if index.kept_files and not read:
         say("source text: %d of %d files as an earlier build read them (--reuse)" % (
             index.kept_files, len(index.includes)))
     host = Host()
@@ -12345,8 +12489,8 @@ def main():
     # the port's own code joins the link
     # (ELF hosts only: the runtime is built for the host's ABI, so it joins
     # no link of another object format)
-    port_results = build_port_sources(args, compile_cmd, objdir) \
-        if built and is_elf(ROOT / built[0]["object"]) else []
+    port_results = port_beside.result() if port_beside is not None else \
+        build_port_sources(args, compile_cmd, objdir) if built and is_elf(ROOT / built[0]["object"]) else []
     port_built = [r for r in port_results if r["status"] == "built"]
     if port_results:
         nkept = sum(1 for r in port_built if r.get("reused"))
@@ -13216,6 +13360,8 @@ def main():
             # them, and link.py still ends with INTERRUPT_STATUS
             notes = InterruptNotes()
             census = {"table": thread_table(rimage)}
+            say("  the program is linked and starts now, %.0f s" % (time.time() - t0))
+            started = True
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
                                            stamps=stamps, counters=counters, ended=ended, notes=notes,
@@ -13725,7 +13871,7 @@ def main():
 
     # the loops nothing inside them can end
     loop_lines, loops_found = [], None
-    if args.loops or args.game_opt:
+    if args.loops or args.game_opt and not args.no_loops:
         if built and is_elf(ROOT / built[0]["object"]):
             loops_found, gave_up = loop_rows([(r["file"], r["object"]) for r in built], out, args.jobs,
                                              args.reuse)
@@ -14069,9 +14215,14 @@ def main():
                                                 "calls": counters["counts"][i] if counters and
                                                 counters.get("counts") else None})
                                         for i, r in enumerate(runtime_rows))}, f, indent=1)
-    sys.stdout.write(summary)
-    return INTERRUPT_STATUS if interrupted else LEFT_OUT_STATUS if left_out_fails else \
-        MISSING_STATUS if missing_fails else APART_STATUS if apart_fails else 0
+    fails = LEFT_OUT_STATUS if left_out_fails else MISSING_STATUS if missing_fails else \
+        APART_STATUS if apart_fails else 0
+    if args.short and started and not fails:
+        say("port link: the program has ended; the link's whole report (%d lines) is in %s" % (
+            len(lines), os.path.relpath(out / "summary.txt", ROOT)))
+    else:
+        sys.stdout.write(summary)
+    return INTERRUPT_STATUS if interrupted else fails
 
 
 if __name__ == "__main__":

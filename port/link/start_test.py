@@ -16,6 +16,9 @@ The cases of the end (each names what the program must print, in order, and how 
 - an exit-time function that calls exit itself: the ones left still run;
 - an exit-time function that never comes back: a second Ctrl+C ends the program at once.
 
+And one of the threads' stacks: a thread that names no size gets 2 MB of the program's addresses, not the
+limit's 8 MB, and one that names a size gets that.
+
 The cases of the gamepad: the entries of a script that must be left out (a time or a hold that is not a
 number, is infinite, below nothing or past a day, or has more text behind it; a button of no such name; a
 65th entry), the order of the ones that stay, and that waiting takes no processor time.
@@ -43,6 +46,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 OUT = ROOT / "build" / "port" / "start-test"
 
 GAME = r"""
@@ -111,6 +116,36 @@ static void *caller(void *data)
 	exit(7);
 	return 0;
 }
+/* the size of the calling thread's stack, once a part of it is used */
+static void *measured(void *data)
+{
+	pthread_attr_t own;
+	size_t size = 0;
+	char used[200000], text[80];
+	memset(used, 1, sizeof(used));
+	__asm__ __volatile__("" : : "r"(used) : "memory");
+	if (pthread_getattr_np(pthread_self(), &own) == 0)
+	{
+		pthread_attr_getstacksize(&own, &size);
+		pthread_attr_destroy(&own);
+	}
+	snprintf(text, sizeof(text), "stack %s %lu KB\n", (const char *)data, (unsigned long)size >> 10);
+	say(text);
+	return 0;
+}
+static void stacks(void)
+{
+	pthread_attr_t named;
+	pthread_t thread;
+	pthread_attr_init(&named);
+	pthread_attr_setstacksize(&named, 512u << 10);
+	if (pthread_create(&thread, &named, measured, "named") == 0)
+		pthread_join(thread, 0);
+	pthread_attr_destroy(&named);
+	/* (second: the C library gives an ended thread's stack to the next one it is large enough for) */
+	if (pthread_create(&thread, 0, measured, "unnamed") == 0)
+		pthread_join(thread, 0);
+}
 void port_test_game(void)
 {
 	int i;
@@ -122,6 +157,8 @@ void port_test_game(void)
 	printf("held in the stream\n");
 	if (is("return"))
 		return;
+	if (is("stacks"))
+		stacks();
 	if (is("limit") || is("exit in limit") || is("return in limit"))
 		kill(getpid(), SIGUSR1);
 	else if (is("interrupt") || is("exit in interrupt"))
@@ -194,6 +231,10 @@ ENDS = (
     ("second interrupt", SLOW[:1] + ["second"], -signal.SIGINT),
 )
 END_LINES = set(SLOW + LAST + ["second"])
+
+# KB of stack: of a thread that names no size, of one that names 512; the C library may add its guard
+STACKS = (("unnamed", 2048), ("named", 512))
+STACK_SLACK = 64
 
 LATE = ["a-button@%d" % (1000 + i) for i in range(64)]
 # case: the script, the entries left out, the presses in their order
@@ -287,8 +328,8 @@ def windows_case(port, out, name):
 
 
 def start(image, env):
-    """Runs a program with no display and the default signal actions."""
-    keep = dict((k, v) for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY"))
+    """Runs a program with no display, none of the caller's settings of the port's and the default signal actions."""
+    keep = dict((k, v) for k, v in test_settings.fresh().items() if k not in ("DISPLAY", "WAYLAND_DISPLAY"))
     began = time.monotonic()
     try:
         p = subprocess.run([str(image)], cwd=image.parent, env=dict(keep, **env), capture_output=True, text=True,
@@ -313,6 +354,16 @@ def end_case(images, case):
     if name == "second interrupt" and took > 15:
         faults.append("took %.0f s to end" % took)
     return "end: " + name, faults
+
+
+def stacks_case(images):
+    """The sizes, with the terminal's limit as most systems set it (8 MB)."""
+    got, _, err, _ = start(images["end"], {"PORT_TEST_CASE": "stacks"})
+    said = dict((name, int(size)) for name, size in re.findall(r"^stack (\S+) (\d+) KB$", err, re.M))
+    faults = [] if got == 7 else ["ended with %s, expected 7" % got]
+    faults += ["a thread's stack (%s size) is %s KB, expected %d" % (name, said.get(name), size)
+               for name, size in STACKS if not size <= said.get(name, 0) <= size + STACK_SLACK]
+    return "threads: a stack of 2 MB unless a thread names its size", faults
 
 
 def pad_case(images, case):
@@ -340,6 +391,7 @@ def main():
                     help="the copy of the port folder whose four files are checked (default: this one)")
     ap.add_argument("--out", type=Path, default=OUT, help="where the products go")
     args = ap.parse_args()
+    test_settings.own(ROOT / "build" / "port" / "start-test-root")
     port, out = args.port.resolve(), args.out.resolve()
     images = build(port, out)
     if images is None:
@@ -347,8 +399,9 @@ def main():
     failed = 0
     # the cases sleep for most of their time
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        runs = [pool.submit(end_case, images, c) for c in ENDS] + [pool.submit(pad_case, images, c) for c in PADS] + \
-            [pool.submit(windows_case, port, out, n) for n in ("time_limit", "thread_start", "pad")]
+        runs = [pool.submit(end_case, images, c) for c in ENDS] + [pool.submit(stacks_case, images)] + \
+            [pool.submit(pad_case, images, c) for c in PADS] + [
+                pool.submit(windows_case, port, out, n) for n in ("time_limit", "thread_start", "pad")]
         for run in runs:
             name, faults = run.result()
             failed += bool(faults)

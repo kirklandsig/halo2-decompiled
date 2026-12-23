@@ -2295,7 +2295,7 @@ def run_stipple_test(objs, log, report):
             report.append("the stipple's holes (%s, %s): NOT RUN: the software path draws none yet, so the two would "
                           "differ" % (STIPPLE_TEST, mode))
             continue
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "4"
         if mode != "headless":
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -2351,7 +2351,7 @@ def run_water_test(objs, log, report):
         return 1
 
     def one(mode):
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "4"
         if mode != "headless":
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -2431,7 +2431,7 @@ def run_watch_test(objs, log, report):
         """(name, words, None for the headless device or the watch's settings) -> status, output lines, the watch's
         faults, its totals"""
         name, words, watch = job
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith(("HALO2_PORT_", "WATCH_")))
+        env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("WATCH_"))
         env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
         kept = folder / ("%s.log" % name)
         if kept.exists():
@@ -2587,7 +2587,7 @@ def run_shapes_test(objs, log, report):
     for path in lists.values():
         if path.exists():
             path.unlink()
-    clean = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+    clean = test_settings.fresh()
     clean.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="4",
                  HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
                  # (round 377: the whole list made, none of it given back: more shapes than the software device keeps)
@@ -2644,7 +2644,7 @@ def run_levels_test(objs, log, report):
 
     def one(job):
         tag, words, settings = job
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
         env.setdefault("LP_NUM_THREADS", "2")
         if settings is not None:
@@ -2767,7 +2767,7 @@ def run_faults_test(objs, log, report):
 
     def one(job):
         mode, part = job
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "8"
         if mode == "vulkan":
             env["HALO2_PORT_GRAPHICS"] = "vulkan"

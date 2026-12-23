@@ -82,6 +82,15 @@
    PORT_LINK_THREAD_ROWS threads; port_link_thread_rows_taken counts
    every one.
 
+   The stacks' size. A
+   thread started with no attributes gets 2 MB of stack here. The C
+   library would give it the limit of the terminal the game was started
+   from, 8 MB on most systems, all of it taken from the 4 GB of addresses
+   a 32-bit program has, and the software graphics driver starts a thread
+   for each processor. Measured in six running games: 21 to 24 such
+   threads, none of which had used more than 64 KB. A thread whose
+   attributes are given keeps what they say.
+
    Only for a Linux host: the port's Windows start-up keeps room for its
    crash report on each thread the host layer starts
    (port/runtime/windows/start.c), so on Windows this file is empty and
@@ -221,9 +230,19 @@ static int port_link_thread_create(int library, pthread_t *thread, const pthread
 {
 	port_link_create real = port_link_real_create();
 	struct port_link_thread_start *start;
+	pthread_attr_t kept;
 	int result;
 	if (!real)
 		return EAGAIN;
+	/* 2 MB for a thread that names no size (above); one more round through
+	   here, now with attributes */
+	if (!attributes && pthread_attr_init(&kept) == 0)
+	{
+		pthread_attr_setstacksize(&kept, 2u << 20);
+		result = port_link_thread_create(library, thread, &kept, routine, argument);
+		pthread_attr_destroy(&kept);
+		return result;
+	}
 	start = malloc(sizeof(*start));
 	if (!start)
 		return real(thread, attributes, routine, argument);

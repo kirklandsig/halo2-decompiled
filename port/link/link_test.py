@@ -5740,6 +5740,15 @@ def check_sources(link, out):
             compare(what, 0)
             if record.read_text() != whole:
                 fails.append("%s was not written again" % what)
+        # read in a process of its own, beside a first link's compilers
+        record.write_text(whole.replace('"link.py": "', '"link.py": "0', 1))
+        others = link.SourceIndex.record_counts(record)
+        record.unlink()
+        if others or link.SourceIndex.record_counts(record) or \
+                not link.SourceIndex.beside_done(link.SourceIndex.scan_beside(record)) or \
+                not link.SourceIndex.record_counts(record) or record.read_text() != whole:
+            fails.append("the record of a process of its own is not the same, or counts when it must not")
+        compare("read in a process of its own", len(INDEX_TREE))
     finally:
         link.ROOT = root
     # the order, and who does what: the questions here, one after another
@@ -5758,6 +5767,46 @@ def check_sources(link, out):
             asked != [(n, here) for n in range(10)] or sorted(n for n, t in made) != [0, 3, 6, 9] or \
             any(t == here for n, t in made):
         fails.append("kept_or_built: %s; asked %s; built %s" % (got, asked, made))
+    # the longest first; two pools that share one link's room; none begun once the link is stopped
+    begun, now, most, guard = [], [0], [0], threading.Lock()
+
+    def sized(n):
+        with guard:
+            begun.append(n)
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.01)
+        with guard:
+            now[0] -= 1
+        return n
+    got = list(link.kept_or_built([3, 1, 4, 5, 9], lambda n: None, sized, 1, None, lambda n: n))
+    if got != [3, 1, 4, 5, 9] or begun != [9, 5, 4, 3, 1] or most != [1]:
+        fails.append("kept_or_built with sizes: %s, begun %s, %d at once" % (got, begun, most[0]))
+    del begun[:]
+    most[0], compiles = 0, link.Compiles(2)
+    with concurrent.futures.ThreadPoolExecutor(1) as other:
+        beside = other.submit(lambda: list(link.kept_or_built(range(100, 110), lambda n: None, sized, 2, compiles)))
+        got = list(link.kept_or_built(range(10), lambda n: None, sized, 2, compiles)) + beside.result()
+    if got != list(range(10)) + list(range(100, 110)) or most != [2]:
+        fails.append("two pools with room for 2: %s, %d at once" % (got, most[0]))
+    if sum(1 for n in begun[:12] if n >= 100) < 4:
+        fails.append("the second pool waits for the end of the first: %s" % begun)
+    del begun[:]
+    try:
+        with link.Compiles(1) as compiles:
+            for n in link.kept_or_built(range(50), lambda n: None, sized, 1, compiles):
+                raise KeyboardInterrupt
+    except KeyboardInterrupt:
+        pass
+    if len(begun) > 3 or not compiles.stopped:
+        fails.append("a stopped link went on to %d compiles" % len(begun))
+    # a reader of the source in a process of its own that fails is not taken for done
+    if link.SourceIndex.beside_done(os.fork() or os._exit(1)):
+        fails.append("a reader that failed counts as done")
+    # --short: a line cut where it is too long, and only there
+    if [link.said("a" * n, 10) for n in (9, 10, 11)] != ["a" * 9, "a" * 10, "a" * 6 + " ..."] or \
+            link.said("a" * 500, None) != "a" * 500:
+        fails.append("said: %s" % [link.said("a" * n, 10) for n in (9, 10, 11)])
     # COFF objects' names, many at a time and one at a time
     nm, said = link.find_tool("llvm-nm"), "no llvm-nm: the COFF objects' names not checked"
     folder = d / "coff: objects"
@@ -6541,6 +6590,13 @@ def check_watch_growth(link, out, image, unlink):
         if again != {"port_test_absent": why["port_test_absent"]} or added.read_text().count("port_test_absent") != 2 \
                 or len(sampler.watches) != len(want) or len(sampler.watch_bad) != 2:
             bad.append("given again: %s, %s" % (again, added.read_text()[-200:]))
+        # a sample that finds the program ended leaves no row of nothing behind the last values
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        rows, sampler.module = len(sampler.watched), None
+        sampler.take(gone.pid, 99.0, False)
+        if len(sampler.watched) != rows:
+            bad.append("a sample of an ended program left the row %s" % (sampler.watched[-1],))
         if bad:
             fails.append("the 'deep' run (exit %s): %s" % (status, "; ".join(bad)[:1800]))
         said.append("the test program's run: 1 watch at its start and 7 more by the file and by view.watch, each read "
@@ -6568,6 +6624,8 @@ def check_watch_growth(link, out, image, unlink):
         child.wait()
         reader.join(5)
         reader.stop()
+        # a sample that comes as the program ends leaves no row of nothing behind the last values
+        sampler.take(lambda place, size: None, 99.0)
         values = [v for s, v in sampler.watched]
         note, lines = link.write_samples(gdir, sampler, lambda a: "0x%x" % a, lambda f: True)
         if not values or len(values[0]) != 1 or values[-1] != [3, 0xabcd, 0xabcd] or not sampler.delta or \

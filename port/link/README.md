@@ -28,7 +28,7 @@ to 104), with 8 files compiled at once:
 | --- | --- | --- |
 | the source (`git clone --depth 1`) | 4 s here, a download of 13 MB | 64 MB |
 | the check of the tools | 1 s | none |
-| the first start with the one command: the build, then the game | about a minute and a half to the window | 105 MB for the build |
+| the first start with the one command: the build, then the game | half a minute to a minute to the window | 105 MB for the build |
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, up to about 1 GB in play |
 | each later start | about 10 s to the window | none |
 | the folder for a Windows PC, after that | 2 minutes | 40 MB, and 6 MB in the folder |
@@ -434,10 +434,41 @@ What was wrong, missing or slower than it had to be, and mended in that round:
 - A start with nothing to build asked the compiler for 141 files' record places
   again before the game, and read every object's loops again after it. With
   `--reuse` both answers are kept while nothing they come from is another.
-  (Tried and left out: the port's own files compiled beside the game's in place of
-  after them. With eight jobs it gained 1 to 2 s of 47 to 60.)
 - The files alone, with no `.git` (the ZIP download), build the same program: 114 s
   with 6 files at once.
+
+**Where a first start's time goes (round 358).** Every line of the one command
+with its second, in a fresh copy, nothing shown and no sound, on 32 threads under
+a load of 60 to 75. Each link was timed twice, alone; the rows are the 58 s
+start's and the 28 s one's:
+
+| Stretch | Before | Now |
+| --- | --- | --- |
+| the checks of the host and the data | 1 s | 1 s |
+| the game's 1,830 files | 24 s, 8 at once | 12 s, one for each processor |
+| the source text read for the names | 6 s with nothing else going on | in those 12 s, in a process of its own |
+| the port's 83 files | 12 s, the last 6 on two large ones | in those 12 s and 4 more, the largest first |
+| the units kept whole, the names, the records | 10 s | 9 s |
+| the link, then the window | 3 s | 3 s |
+| **to the window** | **58 and 66 s** | **28 and 31 s** |
+| after the game's end, the list of the loops | 17 to 19 s | not made |
+| a later start, to the window | 8.4 s (round 357) | 8.0 s |
+| a first start on a quiet machine (load 8 and 13) | 48 s | 24 s |
+
+With 8 files at once, as `port/link.py` does when nobody says otherwise, the new
+link takes 52 s to the window. Two pools that share one count of compiles need a
+queue: with a plain semaphore the thread that ended a compile took the room again
+before a waiting one woke, so the port's files still came after all of the
+game's (`Compiles`; round 357 tried that and gained 1 to 2 s).
+
+What the terminal shows meanwhile: how many files are compiled and for how many
+seconds, a line when only the names and the link are left, and one when the
+program starts. The lines between are for the port's makers and up to 2,600
+characters long. `--short` cuts them at 118, and after a run that worked it names
+the report's file in place of printing it. A link that fails prints it whole.
+`--jobs 0` compiles one file for each processor. `--no-loops` leaves the list of
+the loops out of an optimised build. The one command gives the link these three
+as soon as `port/window/demo.py` passes them on (a patch for its lane).
 
 Checked before in round 346 (2026-12-22) as in round 320: a copy of the
 repository's files with no `build` folder, a home folder of its own, no
@@ -1734,7 +1765,7 @@ long run.
 The compile command is the probe's (`port/probe.py`'s `command()`, with its
 defaults: gnu++11, the fastcall default and the whole game's build,
 `GAME_BUILD=1`, for clang), with `-c -o` in place of `-fsyntax-only`. Options: `--tag` (output folder under `build/port/`),
-`--jobs` (default 8), `--files`, `--compiler gcc|clang`, `--target` (a
+`--jobs` (default 8; 0: one for each processor), `--files`, `--compiler gcc|clang`, `--target` (a
 target port/probe.py names, or a triple), `--std` and `--cc` (passed to the
 probe's command), `--host-headers`, `--port-flags` (adds `-fcheck-new
 -fno-rtti -fno-exceptions` where the probe's command lacks them, as GCC's
@@ -1753,9 +1784,9 @@ run takes it too, "The Windows run's drives" above),
 `files.tsv`), `--stack-words N` (how many stack words a fault report lists,
 default 64), `--stack-limit KB` (round 334: the run's soft stack limit, set
 for the run alone, at least 64; the main thread's stack grows no further and
-the C library's threads started without a size of their own get that
-size, so a game run that goes deeper ends at a stack overflow and its
-report shows: "A stack overflow", below), `--press`, `--pad-script`, `--sample`, `--watch`, `--watch-file` and `--frame` (above),
+so a game run that goes deeper ends at a stack overflow and its
+report shows: "A stack overflow", below; the threads started without a size
+of their own had that size too until round 358, and have 2 MB since), `--press`, `--pad-script`, `--sample`, `--watch`, `--watch-file` and `--frame` (above),
 `--keep-run-files`, `--count-calls` (a counting entry in front of each C
 runtime call of the game's objects; with `--run`, how often the game made
 each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C files, the
@@ -1831,7 +1862,7 @@ What it writes under `build/port/<tag>/`:
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
 | `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
-| `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
+| `loops.tsv` | with `--loops` or `--game-opt` (not with `--no-loops`): the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
 | `signatures.tsv` | with `--reach`: the functions a caller passes or is answered another way than the definition says, and the globals a file declares larger than they are defined, each row held to `port/link/names_known.tsv` (below, "One name, two meanings") |
 | `dbg/` | GCC's link: what the debug information of each file says of its globals' types (`type-clashes.tsv`'s source), with a record of the command, for the next link with `--reuse` (round 345) |
@@ -1936,7 +1967,9 @@ WORDS give the devices' counters and the game's sound work calls, in both
 files (the Windows file's since round 326). The counts by the second are
 in `progress.tsv` beside it. `--watch` values are in `watch.tsv`, with one
 column for each spec in the order given (those added while the run went,
-round 341, after them in the order they came, empty until then). The script threads are in
+round 341, after them in the order they came, empty until then). A sample
+that finds the program ended leaves no row there (round 358: before, a row of
+nothing could stand as the last values). The script threads are in
 `scripts.tsv`, as deep as `--script-depth` (default 8), and the bodies
 `--script-body` asks for in `script-bodies.txt` (round 329). With
 `--sample` the Windows run writes the same files in `windows/` since round
@@ -2332,9 +2365,9 @@ game found none of its own files, which the port does not supply (below).
   `--stack-limit KB` sets the run's soft stack limit (in the started
   process only, before the image runs, so the C library and the runtime
   read it at the start as they would read a shell's): the main thread's
-  stack grows no further, and the C library gives that size to the
-  threads started without a size of their own (the runtime gives the
-  game's threads 1 MB or more). The game's main thread is shallow: with no limit
+  stack grows no further. (Until round 358 the C library gave that size
+  to the threads started without a size of their own too; they have 2 MB
+  now, below. The runtime gives the game's threads 1 MB or more.) The game's main thread is shallow: with no limit
   its stack mapping (`/proc`'s `VmStk`, which grows to the deepest page
   touched) is 136 KB at the start, 160 KB two seconds in and 164 KB at the
   first level's start, the deepest point through the second level. The
@@ -2413,6 +2446,18 @@ game found none of its own files, which the port does not supply (below).
   (exit 99), and the counters read 2 threads (the test's and the time
   limit's) and 2 given a stack; without the file and the wrap, and with
   `HALO2_PORT_FAULT_STACK=0`, it ends by SIGSEGV with nothing written.
+
+  **The threads' stacks (round 358, from the window lane's round 354).**
+  A thread started with no attributes gets 2 MB of stack from
+  `thread_start.c`. Before, the C library gave it the limit of the
+  terminal the game was started from, 8 MB on most systems, and takes
+  every stack whole from the 4 GB of addresses a 32-bit program has. The
+  software graphics driver starts a thread for each processor it uses, so
+  six running games had 21 to 24 such threads, up to 190 MB of addresses;
+  none of those threads had used more than 64 KB of its stack. A thread
+  that names its size keeps it (the game's own, the gamepads', the time
+  limit's). `start_test.py`'s `threads` case holds both; without the
+  change it reads 8,192 KB.
 
   **A host library's own threads (round 336).** A library the image
   loads at run time (the graphics driver, the sound server's client)
@@ -4870,6 +4915,31 @@ a time, under the sound's lock; with them out a split-screen game ran at about 1
 ticks a second. The first of the two level runs had them in.
 
 ## Current numbers (2026-12-23, 1,830 game files)
+
+Round 358 (main a8b2ef73b, no define): 1,830, 1,826 and 336 objects; 214, 253
+and 483 names undefined, the same ones at the start and the end (round 357 had
+188, 227 and 458: the port's newer files on main ask the system for more); 0
+platform names; the one weak override; the "one name" lists, `--reach` and the
+names inside a record 0 new and 0 gone; 33 names joined to 4 records, all at
+their place in every image. Both Windows images lack no name (9,610,240 and
+9,610,752 bytes). The program is 11,058,516 bytes unoptimised, 7,271,856 with
+`--game-opt 2 --port-opt 3`. The runs end with **0 fix-up moves at 0 places**.
+
+New: the one command's first start takes half the time to its window once
+`port/window/demo.py` passes the new settings on ("Where a first start's time
+goes", above). A thread started without attributes has 2 MB of stack ("The
+threads' stacks", above). `watch.tsv` has no empty last row any more.
+
+The longer runs went two at a time, under a load of 56 to 97, and at the end
+beside this round's other tests, so their frames are not to be compared. The data
+runs (150 s) presented 917 and 983 frames at the start, 829 and 956 at the end.
+The level runs (420 s, 8 drawing threads) had 2,369 and 961 frames and had begun
+map C by 201.9 and 192.2 s. That difference is the load's: the start's build and
+the end's then played the same script side by side (150 s), twice, the second
+time started in the other order, and drew 501 and 500 frames under a load of 70
+to 83, 267 and 261 under 83 to 127. The census: 38 threads in the runs with the
+software drawing, 31 in the level runs. The Windows runs: 30 s with samples,
+1,686 and 1,527 frames; 60 s with the game's data, 453 and 346 frames.
 
 Round 357 (main b72d2c539, no define): 1,830, 1,826 and 336 objects; 188, 227
 and 458 names undefined, the same ones at the start and the end; 0 platform

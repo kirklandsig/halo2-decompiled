@@ -23,6 +23,8 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 sys.dont_write_bytecode = True
 import evening  # noqa: E402
 import pads     # noqa: E402
@@ -229,6 +231,7 @@ def person(folder):
 
 def main():
     folder = pathlib.Path(tempfile.mkdtemp(prefix="evening-test-", dir=str((ROOT / "build")) if (ROOT / "build").is_dir() else None))
+    test_settings.own(folder / "root")
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + person(folder)
     finally:
