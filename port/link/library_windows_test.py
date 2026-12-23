@@ -4,7 +4,7 @@
 port/library/test.py builds the library's four families (the movie decoder's calls, the compression, the
 network page allocator and the physics start-up loader) and their fixtures for the Linux host and runs
 them. This script builds the same files as Windows programs and runs the same checks under Wine, so a
-file of the library that has a Windows form of its own (port/library/startup.c since round 324) is held
+file of the library that has a Windows form of its own (port/library/startup.c) is held
 to the same cases on both builds:
 
 - the library's C files with the probe's command for the port's C files on Windows (WINDOWS_PORT_CC),
@@ -17,7 +17,7 @@ to the same cases on both builds:
 - the compiler layer's runtime, the runtime's host layer (host_windows.c) and the port's Windows start-up
   with the part for the C library DLL;
 - the library's, the runtime's and the compiler layer's C commands with the port's floating point, as
-  port/link.py's Windows step builds them since round 330 (its with_host_fp: -msse2 -mfpmath=sse unless a
+  port/link.py's Windows step builds them (its with_host_fp: -msse2 -mfpmath=sse unless a
   command names its own; --host-fp folder keeps each owner's command as it is). The start-up is the
   probe's own build (windows_start_objects), whose files compile to the same instructions either way;
 - import libraries made from the export lists of a folder of 32-bit Windows DLLs, and lld-link with the
@@ -32,11 +32,13 @@ Three things differ from the Linux build, each for the object format's sake:
 - A name both a library file and a fixture's file define (the page allocator's table of virtual
   functions, which the game's file emits weak on Linux) is the library's: the link keeps the first
   definition (/FORCE:MULTIPLE), the library's objects come first, and any other pair fails the family.
-- The page fixture counts the calls of the game's scalar delete (since main's Codex lane B round 641):
+- The page fixture counts the calls of the game's scalar delete:
   port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
-  a Microsoft name. So the link's copies of the objects are renamed to the same effect (round 327,
-  wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
-  the real one calls the name.
+  a Microsoft name. So the link's copies of the objects are renamed to the same effect
+  (wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
+  the real one calls the name. LLVM's object copier does it, from the package the Windows link's other
+  tools come from, or else the system's: that one reads a Windows object on some systems and not on
+  others.
 
 The movie, compression and page allocator fixtures print one line for each check and DONE at the end:
 a family passes when its program ends with status 0, DONE is its last line and no line says FAIL. The
@@ -63,12 +65,13 @@ import os
 import re
 import runpy
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 OUT = ROOT / "build" / "port" / "library-windows"
 LIBRARY = "port/library"
 # what a fixture's link needs besides the library's files and the game's callers: port/library/test.py's
@@ -89,12 +92,17 @@ STARTUP_UNITS = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_
 # copies of the objects are renamed to the same effect (wrap_copies): (the name, the observer, the
 # observer's name for the real one), as a Windows object names them
 WRAPPED = {"pages": (None, "_observe_page_delete", "_real_page_delete")}
+# the object copiers wrap_copies tries, in this order (link.py's find_tool: also by a versioned name)
+COPIERS = ("llvm-objcopy", "objcopy")
 # the library's files are held to the warnings port/library/test.py holds them to on Linux
 STRICT = ["-Wall", "-Wextra", "-Werror"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 # the loader fixture's call that ends a failed run, and the older C library DLL's call of the same kind
 FIXTURE_END = ("__Exit", "__exit")
 RUN_SECONDS = 90
+# the one setting of the caller's these tests take: a player's executable, named for the loader's last case, which
+# is read there alone
+KEPT_SETTING = "HALO2_PORT_XBE"
 # names a Windows object gives the compiler's own constants (a string's bytes, a number's), which an ELF
 # object keeps private: they are not names the file defines for the game
 COMPILER_CONSTANTS = ("??_C@", "__real@", "__xmm@", "__ymm@")
@@ -161,6 +169,7 @@ def main():
                          "adds -msse2 -mfpmath=sse to each C command that names no -mfpmath of its own; "
                          "'folder' keeps each owner's command as it is")
     args = ap.parse_args()
+    test_settings.own(OUT / "host", keep=(KEPT_SETTING,))
     wanted_families = [f for f in families if f in (args.family or families)]
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -202,6 +211,9 @@ def main():
     class NotBuilt(Exception):
         pass
 
+    class NoCopier(NotBuilt):
+        """a tool is missing, not a check failed: exit status 2"""
+
     def build(what, cmd, source, obj, again=None):
         """source built to obj with cmd, or with again when cmd fails; the command that worked"""
         used = cmd
@@ -221,14 +233,32 @@ def main():
         """The family's objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does:
         in a copy of each object that calls the name and does not define it, the fixture's own apart,
         the call goes to the fixture's observer; in a copy of the fixture, the observer's call of the
-        real one goes to the name. The fixture's own calls of the name stay the real one's. Returns
-        (the objects, a line on what was done); NotBuilt when objcopy cannot rename them."""
+        real one goes to the name. The fixture's own calls of the name stay the real one's. The copies are
+        made with the first of the object copiers here (LLVM's, then the system's) that can rename a name
+        in one of these objects. Returns (the objects, a line on what was done); NoCopier when none can."""
         name, observer, real = WRAPPED[family]
         name = name or getattr(library_test, "MICROSOFT_SCALAR_DELETE", None)
-        tool = shutil.which("objcopy")
-        if not name or not tool:
-            raise NotBuilt("objcopy cannot wrap the watched call in a Windows object (%s)" % (
-                "no objcopy" if not tool else "port/library/test.py names no scalar delete"))
+        if not name:
+            raise NotBuilt("port/library/test.py names no scalar delete for the fixture to watch")
+        tool, refused = None, []
+        for candidate in COPIERS:
+            path = link.find_tool(candidate)
+            trial = OUT / ("%s_trial.obj" % fixture.stem)
+            trial.unlink(missing_ok=True)
+            if not path:
+                refused.append("%s is not installed" % candidate)
+                continue
+            p = run([path, "--redefine-sym", "%s=%s" % (real, name), fixture, trial])
+            if p.returncode == 0 and trial.exists() and name in names(trial, "--undefined-only") \
+                    and real not in names(trial, "--undefined-only"):
+                tool = path
+                break
+            refused.append("%s: %s" % (path, p.stderr.strip()[-300:] or "the copy still calls %s" % real))
+        (OUT / ("%s_trial.obj" % fixture.stem)).unlink(missing_ok=True)
+        if not tool:
+            raise NoCopier("no object copier here can rename a name in a Windows object (%s); llvm-objcopy can, "
+                           "from the package the Windows link's other tools come from (llvm on Debian and Ubuntu)"
+                           % "; ".join(refused))
         done, callers = [], []
         for obj in objects:
             renames = []
@@ -243,12 +273,12 @@ def main():
             copy = OUT / ("%s_wrapped.obj" % obj.stem)
             p = run([tool] + renames + [obj, copy])
             if p.returncode != 0 or not copy.exists():
-                raise NotBuilt("objcopy cannot wrap the watched call in a Windows object: %s" % p.stderr.strip()[-300:])
+                raise NotBuilt("%s renamed no name in %s: %s" % (tool, obj.name, p.stderr.strip()[-300:]))
             done.append(copy)
         if not callers:
             raise NotBuilt("no object of the family calls %s, which its fixture watches" % name)
-        return done, "%s wrapped for the fixture in %d objects (%s), as the Linux link's --wrap" % (
-            name, len(callers), ", ".join(callers))
+        return done, "%s wrapped for the fixture in %d objects (%s) with %s, as the Linux link's --wrap" % (
+            name, len(callers), ", ".join(callers), os.path.basename(tool))
 
     # the objects every family's link has: the host layer, the compiler layer's runtime, the start-up
     try:
@@ -370,7 +400,7 @@ def main():
             built[family], how = build_family(family)
         except NotBuilt as error:
             report.append("%s, Windows: NOT BUILT: %s" % (family, error))
-            status = 2 if str(error).startswith("objcopy cannot") and status == 0 else 1
+            status = 2 if isinstance(error, NoCopier) and status == 0 else 1
             continue
         report.append("%s, Windows: built with no warnings (%s); linked with %s"
                       % (family, how, ", ".join("%s.dll" % l for l in wanted)))
@@ -384,7 +414,6 @@ def main():
         return done(status or 2)
     tmp = OUT / "tmp"
     tmp.mkdir(exist_ok=True)
-    (OUT / "host").mkdir(exist_ok=True)
     total = 0
     for family in wanted_families:
         for library, image in sorted(built.get(family, {}).items()):
@@ -406,7 +435,7 @@ def main():
             else:
                 # the fixture's own lines: one for each check, DONE at the end
                 env = dict(os.environ, WINEDEBUG="-all", HALO2_PORT_ROOT=windows_path(OUT / "host"))
-                for name in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_XBE", "HALO2_PORT_DRIVE_D"):
+                for name in ("DISPLAY", "WAYLAND_DISPLAY", KEPT_SETTING):
                     env.pop(name, None)
                 try:
                     p = subprocess.run([wine, str(image)], cwd=OUT, env=env, capture_output=True, text=True,

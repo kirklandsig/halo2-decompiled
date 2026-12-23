@@ -11,7 +11,7 @@
    the test program, with its two calls exported under the system library's
    names); built without, it is the test.
 
-   The test runs in one of eleven ways, by HALO2_PORT_TEST_MODE (test.py sets
+   The test runs in one of twelve ways, by HALO2_PORT_TEST_MODE (test.py sets
    the variables of each):
    - (unset) the stand-in library: gamepads found at the start and later,
      every button, trigger and stick as the game reads it, the motor
@@ -22,6 +22,14 @@
      port and the library is never loaded;
    - "system": no stand-in; the backend loads the system's own library and
      the test passes on whatever gamepads the host has (usually none);
+   - "taps": the game reads a few times a second, as in slow frames, and a
+     button is pressed for 50 ms between two reads: the next read has it,
+     the one after it has not. So with a library that answers at once, with
+     one that takes 100 ms to say that a number has no gamepad, and with one
+     that takes 100 ms for each motor speed. With quick frames every read is
+     the gamepad as it is, and empty numbers are asked about once a second
+     through it all. Then main returns with a motor running and the library
+     slow: the runtime's stop at exit is heard, the program ends with 0;
    - "crash" and "timed": a stand-in gamepad's motors running, then the
      program ends: by a crash, which the start-up's crash report ends with
      status 3 and no exit-time function, or by the start-up's time limit
@@ -123,6 +131,10 @@ fake_gamepad port_fake_gamepads[4];
 /* set by the test in its "crash", "timed" and "overflow" ways: called
    after each motor speed the library is sent */
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
+/* set by the test in its "taps" way: called where a library may take a
+   while, before it says that a number has no gamepad (motors 0) and before
+   it takes motor speeds (1) */
+void (__cdecl *port_fake_slow_hook)(int motors);
 
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
 {
@@ -131,7 +143,11 @@ unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *st
 	fake_gamepad &pad = port_fake_gamepads[number];
 	__atomic_add_fetch(&pad.state_calls, 1, __ATOMIC_SEQ_CST);
 	if (!pad.plugged_in)
+	{
+		if (port_fake_slow_hook)
+			port_fake_slow_hook(0);
 		return FAKE_NOT_CONNECTED;
+	}
 	/* the packet number never changes: the backend must not need it */
 	state->packet = 0;
 	state->buttons = pad.buttons;
@@ -149,6 +165,8 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 	if (number >= 4 || !port_fake_gamepads[number].plugged_in)
 		return FAKE_NOT_CONNECTED;
 	fake_gamepad &pad = port_fake_gamepads[number];
+	if (port_fake_slow_hook)
+		port_fake_slow_hook(1);
 	pad.motor_left = motors->left;
 	pad.motor_right = motors->right;
 	__atomic_add_fetch(&pad.motor_calls, 1, __ATOMIC_SEQ_CST);
@@ -413,9 +431,8 @@ static void check_stack_room(const char *guarantee_what, const char *guard_what)
 
 static volatile int g_overflow_never;
 /* set by the main thread once its own check of the thread's start is
-   written: until then the thread that overflows waits (round 290: in
-   round 290's first measurement the ucrtbase.dll run lost that line, the
-   program ending before the main thread wrote it) */
+   written: until then the thread that overflows waits, or the
+   program may end before the main thread has written it */
 static volatile long g_overflow_go;
 
 /* each call keeps 1,000 bytes of variables and uses its callee's result
@@ -496,6 +513,115 @@ static int run_way_out(const char *mode, void *library)
 	TEST_CHECK("port_windows_gamepads_motors_off", "the program ends before the test does", false);
 	printf("done with failures\n");
 	return 1;
+}
+
+/* ---- short presses between two of the game's reads ---- */
+
+/* what the stand-in library's slow answers take, in milliseconds: for a
+   number with no gamepad, and for motor speeds */
+static volatile long g_slow_empty, g_slow_motors;
+
+static void __cdecl slow_library(int motors)
+{
+	long wait = motors ? g_slow_motors : g_slow_empty;
+	if (wait)
+		Sleep((DWORD)wait);
+}
+
+enum { TAPS = 20, TAP_NUMBER = 2 };
+
+/* TAPS presses of 50 ms (start and A together), each between two reads
+   some 300 ms apart, at another place in the search's second each time;
+   how many the next read had, and the one after it no more */
+static int taps_kept(HANDLE pad, bool rumbles)
+{
+	static XINPUT_FEEDBACK feedback;
+	int kept = 0;
+	for (int i = 0; i < TAPS; i++)
+	{
+		read_state(pad);
+		if (rumbles)
+			rumble(pad, (WORD)(1000 + i), (WORD)(2000 + i), &feedback);
+		Sleep((DWORD)(30 + i * 37 % 100));
+		set_buttons(TAP_NUMBER, FAKE_START | FAKE_A);
+		Sleep(50);
+		set_buttons(TAP_NUMBER, 0);
+		Sleep((DWORD)(150 - i * 37 % 100));
+		bool pressed = read_state(pad) && buttons_are(0x10, 0, 0xff);
+		bool over = read_state(pad) && buttons_are(0, -1, 0);
+		kept += pressed && over;
+	}
+	return kept;
+}
+
+static int run_taps(void *library)
+{
+	DWORD seen_in, seen_out, start = GetTickCount();
+	static XINPUT_FEEDBACK feedback;
+	typedef void (__cdecl *slow_hook)(int motors);
+	slow_hook *slow = (slow_hook *)GetProcAddress(library, "port_fake_slow_hook");
+	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	TEST_CHECK("XInitDevices", "the stand-in library has its two hooks", slow != NULL && hook != NULL);
+	if (!slow || !hook)
+	{
+		printf("done with failures\n");
+		return 1;
+	}
+	*slow = slow_library;
+	g_fake[TAP_NUMBER].plugged_in = 1;
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "opens the gamepad's port", seen_in == 1 && pad != NULL);
+
+	/* quick frames: every read is the gamepad as it is at that moment, a
+	   press neither longer nor shorter than it was */
+	bool same = true;
+	for (int i = 0; i < 200; i++)
+	{
+		bool down = i % 7 < 3;
+		set_buttons(TAP_NUMBER, down ? FAKE_START | FAKE_A : 0);
+		same = same && read_state(pad) && (down ? buttons_are(0x10, 0, 0xff) : buttons_are(0, -1, 0));
+		Sleep(5);
+	}
+	set_buttons(TAP_NUMBER, 0);
+	TEST_CHECK("XInputGetState", "with quick frames every read is the gamepad as it is at that moment", same);
+
+	/* (a busy host may keep the backend's thread from running for a whole
+	   press: one of the twenty may go) */
+	int quick = taps_kept(pad, false);
+	g_slow_empty = 100;
+	int empty = taps_kept(pad, false);
+	g_slow_empty = 0;
+	g_slow_motors = 100;
+	int motors = taps_kept(pad, true);
+	g_slow_motors = 0;
+	printf("NOTE presses of 50 ms between two reads, of %d: %d kept; %d with a library slow about empty numbers; "
+		"%d with one slow about motors\n", (int)TAPS, quick, empty, motors);
+	TEST_CHECK("XInputGetState", "a press that begins and ends between two reads is in the next one, once", quick >= TAPS - 1);
+	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms to say a number has no gamepad", empty >= TAPS - 1);
+	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms for motor speeds", motors >= TAPS - 1);
+
+	long seconds = (long)((GetTickCount() - start) / 1000);
+	long asks = 0;
+	for (int i = 0; i < 4; i++)
+		if (i != TAP_NUMBER && g_fake[i].state_calls > asks)
+			asks = g_fake[i].state_calls;
+	printf("NOTE in %ld s: %ld asks for an empty number\n", seconds, asks);
+	TEST_CHECK("XGetDeviceChanges", "an empty number is asked about once a second at most through it all",
+		asks >= 2 && asks <= seconds + 2);
+
+	/* the end while the library is slow with both: main returns, and the
+	   runtime's stop at exit is the library's last call */
+	rumble(pad, 3000, 6000, &feedback);
+	TEST_CHECK("XInputSetState", "the gamepad's motors run", motors_reach(TAP_NUMBER, 3000, 6000));
+	g_slow_empty = 100;
+	g_slow_motors = 100;
+	Sleep(1100);
+	g_way_out = "main returns while the library is slow: the stop at exit is heard";
+	_flushall();
+	*hook = way_out_heard;
+	return test_failures != 0;
 }
 
 /* ---- the console's events: the start-up's handler stops the motors ---- */
@@ -628,6 +754,8 @@ int main()
 	if (mode && (test_same(mode, "crash") || test_same(mode, "timed") || test_same(mode, "overflow") ||
 		test_same(mode, "overflow-thread")))
 		return run_way_out(mode, library);
+	if (mode && test_same(mode, "taps"))
+		return run_taps(library);
 	if (mode && (test_same(mode, "interrupt-twice") || test_same(mode, "close")))
 		return run_console_event(test_same(mode, "interrupt-twice"), library);
 

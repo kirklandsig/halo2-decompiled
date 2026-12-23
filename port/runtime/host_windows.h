@@ -93,6 +93,7 @@ int __cdecl atoi(const char *text);
 int __cdecl abs(int value);
 void __cdecl qsort(void *items, size_t count, size_t size, int(__cdecl *compare)(const void *, const void *));
 void __cdecl exit(int status);
+void __cdecl _exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
 int __cdecl atexit(void(__cdecl *routine)(void));
@@ -183,6 +184,13 @@ int *__cdecl _errno(void);
    of stderr differs between C libraries) */
 int __cdecl _write(int handle, const void *data, unsigned int size);
 void port_host_error_text(const char *text);
+/* The lines to the standard error held back while the log's middle is taken
+   out (player.c), as flockfile does it on Linux: 1 when they are, 0 when
+   another thread had them for two seconds. Every text for stderr above waits
+   for it, as long at most, so nothing that stopped in the middle of a line
+   can stop the next one for good */
+int port_host_errors_hold(void);
+void port_host_errors_free(void);
 
 /* ---- files ---- */
 
@@ -234,12 +242,21 @@ int port_host_ftruncate(int handle, long long size);
    it is let go: 1 with its lock, 0 when another has it now, -1 when it
    cannot be locked. For as long as the lock is held the folder has one more
    file, port~saves.lock, which goes with it, however the program ends */
-int port_host_folder_lock(const char *folder, intptr_t *lock);
-void port_host_folder_unlock(intptr_t lock);
+int port_host_folder_take(const char *folder, intptr_t *lock);
+void port_host_folder_let_go(intptr_t lock);
+/* what a folder is, whatever name it is given: 0, or -1 when the system
+   does not say */
+int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
    elsewhere (drives.c) */
 void port_host_console_say(const char *line);
+/* a text in a message window, with the game's name as its title. Texts wait
+   for each other, so one window is there at a time. SECONDS 0: the call
+   returns at once and the window comes a moment later, so a program that
+   ends straight after shows none; else it returns when the player has
+   closed the window, or after so many seconds (player.c) */
+void port_host_message(const char *text, int seconds);
 /* whether the standard error goes to the file of this name in the
    program's own folder, as a start file sends it: then two descriptors, one
    that writes bytes as they are where the standard error's next line would
@@ -500,6 +517,12 @@ uintptr_t port_host_highest_address(void);
 /* the language the user's Windows speaks, as a locale's two letters; NULL
    for one the console's settings do not have */
 const char *port_host_language(void);
+/* the folder in which Windows has this user's programs keep their own files,
+   as the system itself says it, whatever the environment has: 0, or -1 where
+   it names none; and the folder the program is in. Both with no backslash at
+   the end, -1 too when the name does not fit */
+int port_host_user_folder(char *folder, size_t size);
+int port_host_program_folder(char *folder, size_t size);
 
 /* memory that can be seen at more than one address (for host_memory.h's
    twin views): a block of the page file's memory, size bytes, zero-filled

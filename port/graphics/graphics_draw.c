@@ -86,6 +86,7 @@ static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
+	port_visibility_drawing();
 	port_draw_passed = port_frames_fewer && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
 }
 
@@ -494,7 +495,7 @@ static int port_stream_plan(void)
 			return 0;
 		}
 		read = &port_stream_reads[port_stream_read_count++];
-		read->first = base + port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset;
+		read->first = (BYTE const *)((DWORD)base + port_graphics.streams[stream][2] + (DWORD)port_inline_table[r].offset);
 		read->stride = port_graphics.streams[stream][1];
 		read->reg = (unsigned char)r;
 		read->type = (unsigned char)type;
@@ -1008,7 +1009,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 	else if (method >= 0x1940 && method < 0x1980)
 	{
-		DWORD slot = (method - 0x1940) / 4, k;
+		/* (the sixteen words from 0x1940 on, so the low bits are the slot:
+		   less 0x1940 the compiler would name a place 21,316 bytes before
+		   the device's state) */
+		DWORD slot = method / 4 & 15, k;
 		for (k = 0; k < 4; k++)
 			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
 		if (slot == 0)
@@ -1307,7 +1311,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 					return;
 				}
 				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
 				{
 					port_stream_reuse_different++;
 					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
@@ -1340,7 +1344,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 					return;
 				}
 				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
 				{
 					port_stream_reuse_different++;
 					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "

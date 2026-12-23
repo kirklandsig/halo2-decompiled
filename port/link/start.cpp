@@ -24,36 +24,36 @@
    ends the process, port_link_end writes out the C library's streams.
 
    The time limit. port/link.py ends a timed run with a signal, which the
-   stand-ins' handler reports; since round 319 the handler then hands the
+   stand-ins' handler reports; the handler then hands the
    run's end to port/link/time_limit.c, whose thread calls exit, so a timed
    run ends this way too: the port's exit-time functions run (the sound
    device's output drains and closes), then port_link_end. main starts that
    thread (port_link_time_ready) once port_link_end is registered, so a
-   time limit before then ends the run at the handler, as before. A weak
+   time limit before then ends the run at the handler. A weak
    name: an image without time_limit.c (a test's) links and starts none.
    Only in an ELF object: the port's Windows start-up has its own time
    limit.
 
-   A signal from outside (round 331): Ctrl+C, a termination request or the
+   A signal from outside: Ctrl+C, a termination request or the
    terminal's hang-up, each taken by time_limit.c's handler where its
    action is still the default when main starts, ends the run through
    exit the same way; port_link_end then ends the process by that same
    signal (time_limit.c's port_link_signal_end, also weak), so whoever
-   started the run sees the signal's end as before, after the port's
-   exit-time functions have run.
+   started the run sees the signal's end, after the port's exit-time
+   functions have run.
 
-   One end (round 250): time_limit.c defines the image's exit, which lets
+   One end: time_limit.c defines the image's exit, which lets
    the first thread that calls it end the run and holds any other there.
    So main ends in a call of exit, not in a return: after a return the C
    library's start-up calls its own exit, past that one.
 
-   The threads' table (round 337): main writes the main thread's row into
+   The threads' table: main writes the main thread's row into
    port/link/thread_start.c's table first (port_link_thread_main, weak:
    an image without that file writes none), after the static
    constructors, so the row says whether the runtime's constructor gave
    the main thread its alternate stack.
 
-   The SSE fix-up's count (round 338): at the end of a run port_link_end
+   The SSE fix-up's count: at the end of a run port_link_end
    writes how many of the game's aligned moves the port runtime's fix-up
    made unaligned in the whole run, and at how many places, one line on
    the standard error (port_sse_fixup_moves, weak: an image without the

@@ -630,6 +630,21 @@ static __forceinline real random_real_28580(void)
 }
 
 
+/* a point at random. Retail steps the seed twice before it reads either
+   result, so both coordinates are the second draw; a compiler that reads
+   each result as it is drawn gives each coordinate its own. */
+#if GAME_BUILD
+static __forceinline void point2f_set_random_28580(point2f *point)
+{
+    random_next_28580(&g_4e7408->seed);
+    real both = random_real_28580();
+    point->x = both;
+    point->y = both;
+}
+#else
+#define point2f_set_random_28580(point) point2f_set(point, random_real_28580(), random_real_28580())
+#endif
+
 static __forceinline real random_real_range_28580(real lower, real upper)
 {
     real random = random_real_28580();
@@ -785,10 +800,10 @@ void function_27aa0(void)
     if (!state->initialized)
     {
         memset(state, 0, sizeof(*state));
-        point2f_set(&state->points[0], random_real_28580(), random_real_28580());
-        point2f_set(&state->points[1], random_real_28580(), random_real_28580());
-        point2f_set(&state->points[2], random_real_28580(), random_real_28580());
-        point2f_set(&state->points[3], random_real_28580(), random_real_28580());
+        point2f_set_random_28580(&state->points[0]);
+        point2f_set_random_28580(&state->points[1]);
+        point2f_set_random_28580(&state->points[2]);
+        point2f_set_random_28580(&state->points[3]);
         *previous = *(transform4x3f *)g_48568c;
         state->initialized = true;
     }
@@ -831,9 +846,9 @@ void function_27aa0(void)
     if (crossing < 0.0f)
     {
         long wrapped = (*ring + 3) % 4;
-        point2f_set(&state->points[wrapped], random_real_28580(), random_real_28580());
+        point2f_set_random_28580(&state->points[wrapped]);
     }
-    else if (crossing > 0.0f) point2f_set(&state->points[*ring], random_real_28580(), random_real_28580());
+    else if (crossing > 0.0f) point2f_set_random_28580(&state->points[*ring]);
     if (state->phase < 0.0f || state->phase >= 1.0f) return;
     long i = 0;
     real offsets[4] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };

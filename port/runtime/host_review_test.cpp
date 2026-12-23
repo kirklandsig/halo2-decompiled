@@ -1,6 +1,6 @@
 /* port/runtime/host_review_test.cpp: tests of the host layer's edges, from
    a review of files.c, handles.c, clock_threads.c, times.c, paths.c and
-   errors.c (round 349): a handle closed while another thread is in a call
+   errors.c: a handle closed while another thread is in a call
    on it, a stale handle, two threads closing one handle, reads and writes
    at and past the end, waits with no time and with a little, a thread
    ending while others wait on it, the odd forms of a path, and memory in

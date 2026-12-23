@@ -21,7 +21,7 @@ link does without those options.
 
 The ways out. The link runs in a session of its own, so the terminal's
 Ctrl+C reaches this script alone, which hands it on the way the link
-takes it: port/link.py since lane 7's round 322 starts the game with the
+takes it: port/link.py starts the game with the
 interrupt ignored and ends the run itself at one, as at its time limit,
 so the interrupt goes to the link (a second one ends the run at once);
 with an older link it goes to the running game (which ends as it does
@@ -59,18 +59,17 @@ What it sets for the run, and nothing else of the port's switches:
         kernel's sound library, on Windows the system's wave output; or one
         of them by name) and HALO2_PORT_SOUND_QUEUE_MS (--sound-queue; by
         default the largest queue the tree's sound takes, at most 1000 ms
-        where the sound device renders on its own clock, as lane 11's
-        measures of the first level on a busy host advise, else at most
+        where the sound device renders on its own clock, as measures
+        of the first level on a busy host advise, else at most
         2000 ms: without the clock the game hands its sound over in bursts
         while its frames are slow, and a smaller queue loses most of it;
         port/sound/README.md, "Host outputs: timing"). Where the tree's
         host output says its own default is measured for the whole game
-        (the name whole_game_queue_ms in port/sound/host_output.c, lane
-        11's round 260), the queue is left unset and the output takes its
+        (the name whole_game_queue_ms in port/sound/host_output.c), the queue is left unset and the output takes its
         default, on Linux and in a run of the Windows image alike (the
         link's --windows or --windows-run after --, or --sound windows:
-        lane 11's round 261 ran the Windows image under Wine through the
-        default with no dry spell). Its wave file switch taken out (the
+        the Windows image runs under Wine through the default with no dry
+        spell). Its wave file switch taken out (the
         file would take the sound's place)
     without --sound: the sound's switches taken out, so the sound stays off
     HALO2_PORT_XBE with --xbe (below; else the environment's passes through)
@@ -144,7 +143,7 @@ The graphics device hands each presented frame to the window itself
 call of port_window_present in port/graphics), there is nothing to show:
 demo.py then refuses to run, and its dry run says so.
 
-Whether the window opens (round 345; README.md, "Whether the window
+Whether the window opens (README.md, "Whether the window
 opened"). The game is a 32-bit x86 program, so its window needs the host
 window library's 32-bit form, which many 64-bit desktops lack. Before the
 build demo.py looks for it the way the system's loader would (the folders
@@ -163,15 +162,14 @@ with what to do; it then ends with status 4. The Windows program's window
 (the link's --windows-run after --) is read the same way, before the Linux
 program's where both run.
 
-The console kept between runs (round 346; README.md, "Kept between
+The console kept between runs (README.md, "Kept between
 runs"). The console's writable drives (HALO2_PORT_ROOT: the game's cache
 partitions, the player's profile and settings, saved games) are kept in
 build/port/window-drives, so the next run starts where the last one left
 off: the game's first-start work (its cache filled from the data) is not
 done again, and the profile, settings and campaign's saves are there.
 --root DIR keeps them in another folder; --fresh starts a blank console
-in the link's own run folder and empties it after the run (as every run
-before round 346 did). While a run goes it holds the system's advisory
+in the link's own run folder and empties it after the run. While a run goes it holds the system's advisory
 lock on the folder, and a second run on the same folder is refused before
 anything is built (exit 2). The start's lines and the dry run say what
 the folder holds (drives, files, bytes on disk), and so does a line after
@@ -179,7 +177,7 @@ the run. A game that still runs on the folder with no demo.py holding it
 (one that outlived its demo.py) is found by its settings, and a new run is
 refused the same way. The Windows program's run uses the same folder.
 
-The Windows program (round 348). With the link's --windows --windows-run N
+The Windows program. With the link's --windows --windows-run N
 after --, the Windows program runs under Wine for N seconds, and the Linux
 one, built all the same, runs after it only when --seconds is given
 (README.md, "The Windows program under Wine"). --windows-folder DIR runs
@@ -188,7 +186,7 @@ nothing: it builds the Windows program and puts it in DIR with a start file
 PC, where the data's folder is dragged onto the start file (README.md, "On
 a Windows PC").
 
-What draws the game (round 347; README.md, "Which graphics card draws").
+What draws the game (README.md, "Which graphics card draws").
 The game is a 32-bit x86 program, so it can draw on a graphics card only
 through the 32-bit form of the card's Vulkan driver, which many 64-bit
 desktops lack; without it the game runs all the same, drawn by the
@@ -207,17 +205,17 @@ none of the devices is refused (exit 2), since the game would fall back to
 its slowest path. --cards lists the devices and stops. After the run the
 game's own line on it is printed from the log.
 
-What is wrong with the data's folder (lane 7's rounds 346 and 347). The
+What is wrong with the data's folder. The
 game looks at the folder as it starts and writes a line for each thing
 that is wrong with it (port/link/data_folder.c: a map file missing or cut
 short, no fonts), "port link: game data: ...". The link prints them in
 this terminal as they come, so a player with a black picture sees why, and
 demo.py says them again after the run. On a Windows PC the start file has
 the program look at the folder and end (HALO2_PORT_DATA_CHECK), and prints
-its lines before it starts the game (round 349); it prints them again after
+its lines before it starts the game; it prints them again after
 the game, with the graphics device's line. A folder that is none, may not
 be opened, is the maps folder itself or has no maps folder in it is refused
-here, before anything is built, with the reason (round 349).
+here, before anything is built, with the reason.
 """
 
 import argparse
@@ -235,7 +233,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "window"
 TAG = "window-demo"
 # how the link builds the program: the game's files and the port's own
-# optimised, unless --unoptimised (lane 7's round 346: the game's own code
+# optimised, unless --unoptimised (the game's own code
 # then takes about two thirds of its time in the first level;
 # port/link/README.md, "What the optimised game is worth"). The link's own
 # options after -- come last, so one of these given there counts
@@ -308,7 +306,7 @@ WINDOW_STATE_FILE = "window-state.txt"
 WINDOW_STATE_RE = re.compile(r"^(open|none): (.*)$")
 NO_WINDOW_STATUS = 4
 # the link's options that run the Windows program under Wine (it runs before
-# the Linux one; since lane 7's rounds 339 and 340 the link hands it the
+# the Linux one; the link hands it the
 # window's files and the console's drives as it hands them to the Linux
 # program, port/link.py's WINDOWS_PATH_SETTINGS and run_root), the seconds
 # it goes without a number, and whether it goes on a desktop of Wine's own
@@ -316,7 +314,7 @@ NO_WINDOW_STATUS = 4
 WINDOWS_RUN_OPTION = "--windows-run"
 WINDOWS_RUN_SECONDS = 30.0
 WINDOWS_DESKTOP_OPTION = "--windows-desktop"
-# round 346 (README.md, "Kept between runs"): the console's writable drives
+# README.md, "Kept between runs": the console's writable drives
 # (the runtime's HALO2_PORT_ROOT: a folder for each drive the game writes,
 # with its cache partitions, the player's profile and settings, and saved
 # games) kept between runs, in this folder of the tree's build folder
@@ -334,7 +332,7 @@ WINDOWS_DESKTOP_OPTION = "--windows-desktop"
 KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
 ROOT_SETTING = "HALO2_PORT_ROOT"
 GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
-# round 348 (README.md, "On a Windows PC"): demo.py --windows-folder DIR
+# README.md, "On a Windows PC": demo.py --windows-folder DIR
 # builds the port's Windows program and puts it in DIR with a start file,
 # which a player copies to a Windows PC and starts there with the folder of
 # their data. The start file (a batch file: nothing to install) sets what
@@ -347,7 +345,7 @@ GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 WINDOWS_LIBRARY = "msvcrt"
 WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY
 WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
-# rounds 351 and 352 (lane 12's rounds 305 to 308): the check a player starts first on the PC, put into the folder,
+# the check a player starts first on the PC, put into the folder,
 # with the list of what to look at by eye, by the program that makes it
 WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
 WINDOWS_CHECK_PROGRAM = "check-pc.exe"
@@ -444,8 +442,8 @@ echo What is wrong with the folder of the game's files:
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
 if defined PAGE chcp %PAGE% > nul
 echo.
-echo The game can start all the same, without what is missing. To put it right
-echo first, close this window.
+echo The game starts all the same when you press a key, but it stays black or stops
+echo where it needs what is missing. To put it right first, close this window.
 pause
 echo.
 goto play
@@ -461,6 +459,10 @@ pause
 echo.
 :play
 if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
+rem What is wrong with the folder has been said above, so the program shows no message
+rem window for it; and with no window to open it says why and ends, with status 4
+set "HALO2_PORT_DATA_SAID=1"
+if not defined HALO2_PORT_WINDOW_NEEDED set "HALO2_PORT_WINDOW_NEEDED=1"
 echo The game starts; its window opens in a moment. Close the game's window to end
 echo it, not this text window, which belongs to the game and would end it at once.
 echo In a game, press Escape first and leave by the last line of the menu that opens.
@@ -497,6 +499,7 @@ if defined WHY echo The game cannot run on this PC as it is now:
 if defined WHY "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt"
 if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder.
 if "%STATUS%"=="2" if not defined WHY goto done
+if "%STATUS%"=="4" echo The game's window could not be opened, so the game ended. The reason stands above.
 if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
 if "%STATUS%"=="3" "%SystemRoot%\\System32\\find.exe" "@CRASH_LINE@" < "%HERE%\\log.txt"
 set "WORDS="
@@ -509,7 +512,7 @@ if "%STATUS%"=="-1073740940" set "WORDS=its memory was damaged, by itself or by 
 if "%STATUS%"=="-1073740791" set "WORDS=a library it uses, often the graphics card's driver, found a fault and stopped it"
 if "%STATUS%"=="5" if not exist "%HERE%\\window.txt" set "WORDS=Windows or a virus scanner did not let it run"
 if defined WORDS echo Windows ended the game with status %STATUS%: %WORDS%.
-if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
+if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" if not "%STATUS%"=="4" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
 if not "%STATUS%"=="3" goto help
 "%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
 if errorlevel 1 goto help
@@ -562,6 +565,21 @@ exit /b %STATUS%
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
 WINDOWS_CLOSED = 0xC000013A - (1 << 32)
+# what a player must know of a level's opening scene (lane 1's measurements):
+# it is in the Windows guide, and a run prints it under the controls
+OPENING_SCENE = [
+    "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
+    "skips it, Escape (start) does not, and only once the game has copied the next level",
+    "into its cache: that takes from under a minute to three and a half minutes at the",
+    "first start. Later starts have the copy already."]
+# the first steps in the game and the way out of it, printed above that (the
+# Windows guide has its own, longer)
+FIRST_STEPS = [
+    "At the game's title press Escape (start). Then the arrow keys move, Enter chooses and",
+    "Backspace goes back. A new profile's name is picked on the screen's own keyboard, not",
+    "typed; Escape there takes the name offered. To leave a game press Escape and take the",
+    "last line of the menu that opens. The main menu has no line that ends the program:",
+    "close the window there."]
 WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
 ==============================
 
@@ -588,6 +606,8 @@ copy for a few seconds, then the game's. At the game's title press Escape
 profile's name is picked on the screen's own keyboard, not typed; Escape there
 takes the name offered.
 
+@OPENING@
+
 3. To leave: in a game press Escape, go down to the last line of the menu that
 opens and press Enter. The game asks once more, with the way back chosen: up,
 then Enter. After a game on a split screen its results come first, then its
@@ -602,7 +622,10 @@ Without it the menus work, and the game stops as the level begins.
 
 The game's profile, settings, saved games and its cache of the maps are kept
 in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
-folder to start from nothing.
+folder to start from nothing. You can move this whole folder elsewhere, and the
+game goes on as it was. If you unpack a newer version of the port into another
+folder, move "drives" from here beside the new play.cmd first: without it the
+new one has no profile and no saved games.
 
 The picture: the port is a 32-bit program and draws with the graphics card
 through its Vulkan driver, which the card's current driver from its maker
@@ -643,7 +666,7 @@ none: "a fixed place of the program was taken as it started". Something else had
 put itself where the game needs its memory, so the game started again by itself
 and got it.
 '''
-# round 347 (README.md, "Which graphics card draws"): the program that
+# README.md, "Which graphics card draws": the program that
 # lists the graphics devices a 32-bit program gets, how it is built (the
 # port's clang command for the 32-bit Linux host), where, how long it may
 # take (it loads the host's drivers), and the graphics device's own setting
@@ -700,9 +723,10 @@ DATA_LINE = "port link: game data: "
 # (port/runtime/memory.c; exit status 2)
 CRASH_LINE = "port windows: the program crashed"
 CANNOT_RUN = "the game cannot run"
-# the end of the game's own lines on its music when this PC has no decoder
-# for it, or one that does not take it (port/sound/music.c)
-MUSIC_LINE = "the music is silent"
+# the game's own lines on its music when this PC has no decoder for it, or
+# one that does not take it (port/sound/music.c: "the game's music is
+# silent: ..." and "..., the music is silent")
+MUSIC_LINE = "music is silent"
 # the game's own lines on what is wrong with the folders it writes in, or
 # with a disk that fails while it runs (port/runtime/drives.c)
 DRIVES_LINE = "port runtime: drives: "
@@ -714,22 +738,21 @@ SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
 # read (port/sound/host_output.c), and the most demo.py asks for by default
 QUEUE_LIMITS = (10, 2000)
 QUEUE_DEFAULT_MOST = 2000
-# the sound device's own clock (port/sound/mixer.c, lane 11's round 254):
+# the sound device's own clock (port/sound/mixer.c):
 # while a host output plays, the device renders every 10 ms whatever the
 # game's frame time, so the queue need only cover the host's own hold-ups;
-# lane 11 measured the first level on a busy host through 1000 ms with no
+# the first level on a busy host went through 1000 ms with no
 # gap (200 ms: 246 short ones). Without the clock the game hands its sound
 # over once a frame, and the queue must outlast its longest frame: 2000 ms.
 # The setting at 0 turns the clock off
 SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
-# the host output's own default queue measured for the whole game (lane
-# 11's round 260): where port/sound/host_output.c names it, a run leaves
+# the host output's own default queue measured for the whole game: where port/sound/host_output.c names it, a run leaves
 # HALO2_PORT_SOUND_QUEUE_MS unset and the output takes its default (200 ms
 # there: on Linux 1,500 s and twice 1,800 s of the first level with no dry
 # spell). The Windows image takes it too: its one dry spell of a
 # millisecond or two in 1,500 s under Wine came from the test's stand-in
-# device running fast, and with that fixed (lane 11's round 261) it ran
+# device running fast, and with that fixed it ran
 # the level 1,500 s through the default with none
 WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
 WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
@@ -739,6 +762,10 @@ RENDERERS = ("auto", "accelerated", "software", "surface")
 FILTERS = ("nearest", "linear", "sharp")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
+# how long a run goes on without --seconds: a game that is played until its
+# player ends it (the link asks for a number, so a day); one that nobody
+# sees an hour, so that a forgotten one ends
+PLAYED_SECONDS, UNSEEN_SECONDS = 86400.0, 3600.0
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
 # the window's own keys, after the gamepad's (they never reach the game)
 WINDOW_KEYS = [
@@ -1273,6 +1300,16 @@ def build_options(args):
     return [] if args.unoptimised else list(OPTIMISED)
 
 
+def players_options(args):
+    """the link's options for a player's start (port/link.py, round 358): a
+    compile for each processor, no list of the loops after the run (10 to
+    20 s at a first start), and short lines with the report's place in
+    place of the report. An option given after -- counts instead, and
+    whoever gives one is shown the whole report"""
+    given = [word.split("=", 1)[0] for word in args.link]
+    return ["--jobs", "0"] + ([] if "--loops" in given else ["--no-loops"]) + ([] if given else ["--short"])
+
+
 def build_said(args):
     """the same in words, for the start's lines; an option of the two
     given after -- is named, since it is the one that counts"""
@@ -1299,6 +1336,7 @@ def windows_texts(settings):
         "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
         "(or make this folder with demo.py's --sound)."
     guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound)
+    guide = guide.replace("@OPENING@", "\n".join(OPENING_SCENE))
     guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
         "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
     return tuple(text.replace("@XBE@", XBE_NAME).replace("\n", "\r\n") for text in (start, guide))
@@ -1353,7 +1391,7 @@ def make_windows_folder(args, sound):
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
-        build_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
+        build_options(args) + players_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
@@ -1889,8 +1927,8 @@ def running_game(link_pid, out):
 
 def ignores_interrupt(pid):
     """whether the process ignores the interrupt signal (the ignored
-    signals' mask in /proc/PID/status): port/link.py since lane 7's round
-    322 starts the game so and ends the run itself at an interrupt"""
+    signals' mask in /proc/PID/status): port/link.py
+    starts the game so and ends the run itself at an interrupt"""
     try:
         with open("/proc/%d/status" % pid) as f:
             for line in f:
@@ -1905,7 +1943,7 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
     """runs the link in a session of its own and waits for it. An
     interrupt, hang-up or termination signal to this script ends the
     running game the way the link takes it: where the game ignores the
-    interrupt (the link's own way since lane 7's round 322), it goes to
+    interrupt (the link's own way), it goes to
     the link, which ends the run as at its time limit, and at a second
     signal ends it at once (the report is written either way); where the
     game does not, it goes to the game as an interrupt (the end the
@@ -2138,10 +2176,10 @@ def main():
     ap.add_argument("--scale", default="auto", metavar="N",
                     help="the window is the frame's size times N, a whole number from 1 to 16 (default auto: the "
                          "largest that fits the display's free room)")
-    ap.add_argument("--seconds", type=float, default=None, help="the run is stopped after this long (default 3600; "
-                    "with the link's %s after --, which runs the Windows program under Wine for its own time, the "
-                    "Linux program is built but run only when --seconds is given, after the Windows one)" %
-                    WINDOWS_RUN_OPTION)
+    ap.add_argument("--seconds", type=float, default=None, help="the run is stopped after this long (default: a "
+                    "day, so until you end it; an hour with a --driver that shows nothing; with the link's %s after "
+                    "--, which runs the Windows program under Wine for its own time, the Linux program is built but "
+                    "run only when --seconds is given, after the Windows one)" % WINDOWS_RUN_OPTION)
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--card", metavar="NAME", help="the graphics device to draw on, by a part of its name (--cards "
@@ -2246,7 +2284,8 @@ def main():
     # it, then the Linux one (alone by default; after the Windows one only
     # with --seconds)
     windows_seconds = windows_run_asked(args.link)
-    linux_seconds = args.seconds if args.seconds is not None else 3600.0 if windows_seconds is None else None
+    longest = UNSEEN_SECONDS if args.driver in SILENT_DRIVERS else PLAYED_SECONDS
+    linux_seconds = args.seconds if args.seconds is not None else longest if windows_seconds is None else None
     images = (["windows"] if windows_seconds is not None else []) + (["linux"] if linux_seconds is not None else [])
     # the console's drives: kept between runs (KEPT_DRIVES, or --root's
     # folder), or a blank console with --fresh
@@ -2369,8 +2408,8 @@ def main():
         still = games_on(drives)
         if still:
             print("demo.py: a game of an earlier run still runs on the console's drives in %s (%s), so nothing was "
-                  "built or started: two games would write the same files. It ends by itself at its run's time limit; "
-                  "wait for that, or give --root DIR for another folder, or --fresh for a blank console" % (
+                  "built or started: two games would write the same files. Close its window (without one it ends at "
+                  "its run's time limit), or give --root DIR for another folder, or --fresh for a blank console" % (
                       drives, processes_text(still)), file=sys.stderr)
             return 2
     drives_before = drives_summary(drives) if drives is not None else None
@@ -2382,7 +2421,7 @@ def main():
     env.update(settings)
 
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"]
-    command += build_options(args)
+    command += build_options(args) + players_options(args)
     if drives is not None:
         command += ["--port-root", str(drives), "--keep-run-files"]
     for name, _ in standing:
@@ -2442,6 +2481,7 @@ def main():
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
+    print("\n".join(FIRST_STEPS + OPENING_SCENE))
     if args.dry_run:
         return 0
 

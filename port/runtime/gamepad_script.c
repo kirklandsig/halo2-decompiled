@@ -144,14 +144,14 @@
    sees the screen it waits for. A program that appends again and again
    cannot know which of its lines are read together, and a +TIME at the
    start of one lot then counts from the last line of the lot before, late
-   by all the times in it: "now" and "now+TIME" count from the read itself
-   (lane 3's request, round 311), so each lot begins with one and goes on
+   by all the times in it: "now" and "now+TIME" count from the read itself,
+   so each lot begins with one and goes on
    with +TIME. "now mark" makes the same of a level: "level" on the next
    line is the next one to begin after the read. An added line is made at
    its own time, whatever the lines before it still wait for, but those
    lines are made at theirs too, on top of the added ones; "now drop"
-   first drops them, so the program takes the pad over from that moment
-   (lane 3's round 401 request). The followed script never ends.
+   first drops them, so the program takes the pad over from that moment.
+   The followed script never ends.
 
    A line the script cannot read is reported on the standard error with
    its number and left out; the rest still runs. Each step is written to
@@ -746,7 +746,7 @@ unsigned char *volatile port_script_game_time __asm__("?g_510c54@@3PAUs_game_tim
    tick count that goes back into these ticks is a level begun again (a
    state saved at the level's start restored: the play after an opening
    scene). The one such save seen in the whole game was made at its
-   level's tick 1 (round 294's two runs: the count back to 1 from 6,416);
+   level's tick 1 (the count back to 1 from 6,416);
    a save made at a level's ticks 2 to 4 would be counted or not by the
    look's timing without these ticks. */
 #define PORT_SCRIPT_LEVEL_START_TICKS 30

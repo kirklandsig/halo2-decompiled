@@ -29,6 +29,7 @@ extern "C" unsigned int __cdecl host_fread(void *data, unsigned int size, unsign
 extern "C" int __cdecl host_fclose(void *file) __asm__("fclose");
 extern "C" int __cdecl host_pipe(int fds[2]) __asm__("pipe");
 extern "C" int __cdecl host_write(int fd, const void *data, unsigned int size) __asm__("write");
+extern "C" int __cdecl host_close(int fd) __asm__("close");
 extern "C" int __cdecl host_fflush(void *file) __asm__("fflush");
 extern "C" char *__cdecl host_getenv(const char *name) __asm__("getenv");
 extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
@@ -39,7 +40,7 @@ extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanosecon
 typedef void (__cdecl *host_handler)(int number);
 extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __asm__("signal");
 
-/* round 346: the calling thread's counts so far of the host's clock reads
+/* the calling thread's counts so far of the host's clock reads
    and lock takings, from every object of the program (window_test_calls.c,
    the calls wrapped by the linker: test.py) */
 extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
@@ -754,6 +755,8 @@ static void mode_fullscreen()
 	push_window(LIBRARY_FOCUS_LOST);
 	push_window(LIBRARY_FOCUS_GAINED);
 	present(320, 200, 10);
+	/* (the game's last read had Enter down, further up) */
+	TEST_CHECK("fullscreen", "with the focus lost nothing is held", read_pad(g_pad) && nothing_held());
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
 		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
@@ -1248,8 +1251,8 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
-/* the renderer's device lost for a while (round 301 of the runtime's lane;
-   the library behind window_test_lost.c, which makes it fail): the frames
+/* the renderer's device lost for a while
+   (the library behind window_test_lost.c, which makes it fail): the frames
    it fails are left out, and it draws again; only one that fails for
    seconds while the window has the focus is given up */
 extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
@@ -1634,6 +1637,45 @@ static void mode_input()
 	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
 		"read", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	TEST_CHECK("keyboard", "and let go at the read after that", read_pad(g_pad) && nothing_held());
+	/* two presses between two reads */
+	{
+		char found[8];
+		for (int i = 0; i < 2; i++)
+		{
+			push_key(KEY_W, true);
+			push_key(KEY_W, false);
+			push_key(KEY_Q, true);
+			push_key(KEY_Q, false);
+			push_button(1, true);
+			push_button(1, false);
+		}
+		for (int i = 0; i < 5; i++)
+			found[i] = !read_pad(g_pad) ? '?' : nothing_held() ? '.' :
+				g_state.Gamepad.sThumbLY == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+		TEST_CHECK("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
+			"presses, with a read between them that has all three let go",
+			found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		push_key(KEY_Q, true);
+		read_pad(g_pad);
+		bool held = analog_is(0, 255, 0, 0, 0, 0, 0, 0);
+		for (int i = 0; i < 4; i++)
+		{
+			/* the key's repeats while it is held, as a system may send them */
+			push_key(KEY_Q, true);
+			present_test_frame();
+			held = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) && held;
+		}
+		TEST_CHECK("keyboard", "a key that is held is down at every read", held);
+		push_key(KEY_Q, false);
+		push_key(KEY_Q, true);
+		found[0] = read_pad(g_pad) && nothing_held() ? '.' : '?';
+		found[1] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
+		found[2] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
+		TEST_CHECK("keyboard", "let go and pressed again between two reads it is let go for one read, and then held",
+			found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		push_key(KEY_Q, false);
+		TEST_CHECK("keyboard", "and let go when it is", read_pad(g_pad) && nothing_held());
+	}
 
 	/* the mouse */
 	push_button(1, true);
@@ -1813,7 +1855,7 @@ static void mode_script(bool input_first)
 }
 
 /* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT) beside
-   the runtime's scripted gamepad (round 343, README.md "A scripted keyboard
+   the runtime's scripted gamepad (README.md "A scripted keyboard
    and mouse"). test.py writes two scripts of the same steps on the game's
    reads: the gamepad's presses for port 0, and for the window's port 1 the
    keys and mouse buttons the default map gives each of them. The first
@@ -2045,7 +2087,7 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* The walk key (round 344, README.md "The map"): the map's own element
+/* The walk key (README.md "The map"): the map's own element
    `walk`, a key that while held makes the left stick's keys push it part
    of the way, HALO2_PORT_WINDOW_WALK of the travel the game sees past its
    dead zone (half by default; left shift in the default map). The keys go
@@ -2273,6 +2315,75 @@ static void mode_beside()
 	push_key(KEY_Q, false);
 }
 
+/* HALO2_PORT_WINDOW_PLAYER=first: the keyboard and the first gamepad are one
+   player, whichever came first; the gamepad pulled out is asked for as ever,
+   and a key answers */
+static void mode_beside_first()
+{
+	start_input();
+	Sleep(50);
+	if (!open_window_and_pad(0))
+		return;
+	int fds[2];
+	host_pipe(fds);
+	TEST_CHECK("beside-first", "a gamepad that comes gets the keyboard's port", port_evdev_attach(fds[0]) == 0);
+	push_key(KEY_Q, true);
+	send_pad_event(fds[1], 1, 0x130, 1); /* its A down */
+	send_pad_event(fds[1], 0, 0, 0);     /* the report */
+	bool seen = false;
+	for (int i = 0; i < 2000 && !seen; i++)
+	{
+		seen = read_pad(g_pad) && analog_is(255, 255, 0, 0, 0, 0, 0, 0);
+		if (!seen)
+			Sleep(1);
+	}
+	TEST_CHECK("beside-first", "the game reads the gamepad's A and the keyboard's Q from the one port", seen);
+	push_key(KEY_Q, false);
+	TEST_CHECK("beside-first", "a key let go leaves the gamepad's button held", read_pad(g_pad) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	/* the gamepad says something new between any two reads: the window
+	   still knows that the game has read what the window gave */
+	push_wheel(1);
+	bool notch[4];
+	for (int i = 0; i < 4; i++)
+	{
+		notch[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+		send_pad_event(fds[1], 1, 0x131, 1 - i % 2); /* its B down, up */
+		send_pad_event(fds[1], 0, 0, 0);
+		Sleep(60);
+	}
+	TEST_CHECK("beside-first", "a notch of the wheel is Y for two reads, whatever the gamepad does between them",
+		notch[0] && notch[1] && !notch[2] && !notch[3]);
+	DWORD insertions = 0, removals = 0;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	host_close(fds[1]);
+	for (int i = 0; i < 2000 && removals == 0; i++)
+	{
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		if (removals == 0)
+			Sleep(1);
+	}
+	TEST_CHECK("beside-first", "the gamepad pulled out empties the port, so the game asks for it",
+		removals == 1 && !read_pad(g_pad));
+	/* a desk that was bumped is no answer to the game's question */
+	host_usleep(30000);
+	push_motion(-3, 0);
+	present_test_frame();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("beside-first", "the mouse moved without a button leaves the port empty", insertions == 0 && !read_pad(g_pad));
+	host_usleep(30000);              /* (its speed is over at the next sample) */
+	present_test_frame();
+	XInputClose(g_pad);
+	push_key(KEY_Q, true);
+	present_test_frame();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("beside-first", "a key plugs the port in again, and the game reads it", insertions == 1 && g_pad != 0 &&
+		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+	push_key(KEY_Q, false);
+	TEST_CHECK("beside-first", "and reads it let go", read_pad(g_pad) && nothing_held());
+}
+
 /* the window's own cost: frames of the game's size presented one after
    another and the port read many times, each timed from outside the call
    and by the window's own account (port_window_read_status), which a frame
@@ -2308,7 +2419,7 @@ static void mode_cost()
 		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
 	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
 		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
-	/* round 341: the showing's parts (the frame's copy, the drawing, the
+	/* the showing's parts (the frame's copy, the drawing, the
 	   hand-over) lie inside the showing, the copy is never nothing */
 	double copy = (after.copy_microseconds - before.copy_microseconds) * 1e-6;
 	double draw = (after.draw_microseconds - before.draw_microseconds) * 1e-6;
@@ -2354,7 +2465,7 @@ static void mode_cost()
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
 }
 
-/* round 342: where the events' time goes (README.md "Where the events'
+/* where the events' time goes (README.md "Where the events'
    time goes"). The game's rhythm, a frame and then a read of the window's
    port, nothing waiting; then events of each kind pushed into the
    library's own queue and taken at a read, and again at a frame; with
@@ -2362,7 +2473,7 @@ static void mode_cost()
    title is set. The window's account by where the events were taken and
    by part must lie inside its own times for them, count every taking and
    each message by its kind, and leave the answers as they were: the state
-   each read gives is the input mode's. Round 346: the parts are read in
+   each read gives is the input mode's. The parts are read in
    nanoseconds (window.h, event_part_nanoseconds): the whole microseconds
    are cut from running sums, so one read's handling of a few events, under
    a microsecond, could leave them unchanged (a check below failed so in
@@ -2499,11 +2610,10 @@ static void mode_events()
 	/* the title's cut (README.md "Where the events' time goes"): in a
 	   pause with answers every 20 ms the rates of 0.0 frames a second after
 	   the first are the title's text already, so they are given without
-	   asking the library, which keeps the same title. Round 346: the
+	   asking the library, which keeps the same title. The
 	   pause's first rate may still count the frames before it, and when
 	   those took about a rate's second it can read as the title already
-	   does (55.0 twice): the loop then stopped on a rate that was not 0.0
-	   (2 of 40 runs of round 345's build here). So it waits for the
+	   does (55.0 twice), a rate that is not 0.0. So it waits for the
 	   pause's first rate of 0.0 and then for one more */
 	port_window_read_status(&a);
 	double began = host_seconds(HOST_CLOCK_STEADY);
@@ -2532,7 +2642,7 @@ static void mode_events()
 		test_same(kept, b.title));
 }
 
-/* round 341: every presented picture byte for byte (README.md "The
+/* every presented picture byte for byte (README.md "The
    window's own cost"). Frames of noise, their fourth bytes noise too,
    rows with room after them or none, both formats, presented at the
    window's first size (HALO2_PORT_WINDOW_SCALE, test.py runs 1, 2 and 3),
@@ -3010,7 +3120,7 @@ static void mode_signal(int number)
 	TEST_CHECK("signals", "the signal ended the program", false);
 }
 
-/* round 346 (lane 4's round 365): with no window open, an answer reads
+/* with no window open, an answer reads
    only the window's flag: the calls' counts on this thread (the host's
    clock and its lock, window_test_calls.c) over many answers, none taking
    the events, stay as they were. No time is measured */
@@ -3119,7 +3229,7 @@ static void mode_answer()
 	unsigned long handed = status.frames + status.undrawn - (updates == 1 ? status.title_frames : 0);
 	long first_rate = -1;
 	answers = status.answers;
-	/* round 343: how long the window went unanswered, as the window counts
+	/* how long the window went unanswered, as the window counts
 	   it (the stretches between two takings of its events), beside this
 	   test's own longest turn of the loop */
 	unsigned long halves = status.unanswered_half_seconds;
@@ -3161,7 +3271,44 @@ static void mode_answer()
 	TEST_CHECK("answer", "and the title's rate given again within it, at no frame a second",
 		status.title_updates > updates && status.title_frames == 0 && zero);
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
-	/* round 343: 0.7 s with no frame, read or answer: one stretch of half
+	/* what is pressed and let go early in a frame of
+	   1.2 s, whose answers take the events some twenty times and hand the
+	   state over at each once the reads have been quiet for half a second */
+	push_window(LIBRARY_FOCUS_GAINED);
+	present_test_frame();
+	read_pad(g_pad);
+	push_key(KEY_W, true);
+	push_key(KEY_W, false);
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	push_button(1, true);
+	push_button(1, false);
+	push_wheel(1);
+	push_wheel(1);
+	push_motion(300, 0);
+	began = host_seconds(HOST_CLOCK_STEADY);
+	while (host_seconds(HOST_CLOCK_STEADY) - began < 1.2)
+	{
+		port_window_answer();
+		host_usleep(20000);
+	}
+	bool wheel[6];
+	bool tapped = read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[1] == 255 &&
+		g_state.Gamepad.bAnalogButtons[7] == 255;
+	bool turned = g_state.Gamepad.sThumbRX > 9000;
+	wheel[0] = g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: all "
+		"three at the game's next read", tapped);
+	TEST_CHECK("answer", "and the mouse's motion of the whole frame", turned);
+	bool gone = read_pad(g_pad) && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.bAnalogButtons[1] == 0 &&
+		g_state.Gamepad.bAnalogButtons[7] == 0;
+	wheel[1] = g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "the read after that has the three let go", gone);
+	for (int i = 2; i < 6; i++)
+		wheel[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "two notches of the wheel in the frame are two presses of two reads each",
+		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
+	/* 0.7 s with no frame, read or answer: one stretch of half
 	   a second or more, counted at the next taking */
 	port_window_read_status(&status);
 	halves = status.unanswered_half_seconds;
@@ -3182,7 +3329,7 @@ static void mode_answer()
 		"hidden", closing == 1 && g_interrupts == 1 && status.state == PORT_WINDOW_CLOSED && status.hidden_at_close == 1);
 	host_usleep(60000);
 	TEST_CHECK("answer", "after the close an answer does nothing (0)", port_window_answer() == 0);
-	TEST_CHECK("answer", "after the close 1000 answers read no clock and take no lock (round 346)",
+	TEST_CHECK("answer", "after the close 1000 answers read no clock and take no lock",
 		answers_free(1000));
 	host_signal(2, before);
 }
@@ -3200,7 +3347,7 @@ static void mode_without(const char *why)
 	TEST_CHECK("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
 	TEST_CHECK("fallback", "the test counts this thread's clock reads and lock takings (a status read moves them)",
 		calls_counted());
-	TEST_CHECK("fallback", "with no window 1000 answers read no clock and take no lock (round 346)",
+	TEST_CHECK("fallback", "with no window 1000 answers read no clock and take no lock",
 		answers_free(1000));
 	DWORD insertions = 0, removals = 0;
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
@@ -3219,7 +3366,7 @@ static void mode_off()
 	host_usleep(20000);
 	TEST_CHECK("fallback", "without the switch port_window_answer does nothing (0), and loads nothing",
 		port_window_answer() == 0 && port_window_wanted() == 0);
-	TEST_CHECK("fallback", "without the switch 1000 answers read no clock and take no lock (round 346)",
+	TEST_CHECK("fallback", "without the switch 1000 answers read no clock and take no lock",
 		calls_counted() && answers_free(1000));
 	TEST_CHECK("fallback", "without the switch the window library is not loaded", !library_mapped());
 }
@@ -3290,6 +3437,8 @@ int main(int argc, char **argv)
 			mode_map();
 		else if (test_same(mode, "map-file"))
 			mode_map_file();
+		else if (test_same(mode, "beside-first"))
+			mode_beside_first();
 		else if (test_same(mode, "beside"))
 			mode_beside();
 		else if (test_same(mode, "cost"))
