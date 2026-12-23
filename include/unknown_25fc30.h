@@ -152,7 +152,8 @@ struct s_type_967e20
 	byte unknown669[3];
 	vector3f unknown66c;
 	real unknown678;
-	byte unknown67c[4];
+	bool can_stop;
+	byte unknown67d[3];
 	real unknown680;
 	long unknown684;
 	long unknown688;
