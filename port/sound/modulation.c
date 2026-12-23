@@ -43,7 +43,7 @@ unsigned sound_modulate(LPDIRECTSOUNDSTREAM s, unsigned count)
     if (pitch->dwDelta && pitch->lPitchModulation) {
         double wave = oscillator(pitch, s->age - s->lfo_start[1], &count);
         double depth = fmax(-128, fmin(127, pitch->lPitchModulation));
-        s->player.step = sound_rate(&s->format, s->pitch + wave * depth * 32);
+        s->player.step = sound_rate(s->pitch + wave * depth * 32);
     }
     s->cutoff_shift = 0;
     s->amplitude = 1;
