@@ -1073,7 +1073,7 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 	ear->frames++;
 }
 
-/* ---- the speakers (online_host.h, round 250) ----
+/* ---- the speakers (online_host.h) ----
    Each talker's frames that carry speech are decoded with a decoder of
    the talker's own and fed to the sound device's voice source, which
    plays them only while the game has the talker on (port 4's priority; a
@@ -1461,8 +1461,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
 
 /* how many of a datagram's first bytes the trace shows: 16, so a short
-   message shows whole (a channel's close, 12 bytes, ends with its reason:
-   round 248) */
+   message shows whole (a channel's close, 12 bytes, ends with its reason) */
 #define PORT_NET_TRACE_BYTES 16
 
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,

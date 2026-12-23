@@ -1,6 +1,6 @@
 /* port/online/menu_pad.c: a gamepad that a script outside the program
    presses while the program runs, for menu_run.py's runs of the whole game
-   through its menus (round 245). The runtime's scripted gamepad
+   through its menus. The runtime's scripted gamepad
    (port/runtime/gamepad_script.c) reads its whole script at the start, so
    its presses come at fixed times; a copy that the host's load slows down
    then gets a press before its screen is there. Here the presses come when
@@ -15,12 +15,12 @@
        tap BUTTON             down for one of the game's reads of the
                               gamepad (two for an analog button), then up
                               for one more before the next line
-       tap BUTTON BUTTON ...  (up to four, round 248) each down in turn
+       tap BUTTON BUTTON ...  (up to four) each down in turn
                               for its reads, the next one going down at
                               the very read the one before it is let go;
                               then up for one more read
        steer READS [BUTTON ...] [left X Y] [right X Y]
-                              (round 268) the whole gamepad at once, for a
+                              the whole gamepad at once, for a
                               player in a map: the buttons named are down
                               and the sticks stand at X and Y (-1 to 1, up
                               and right positive) from the game's next read
@@ -31,7 +31,7 @@
                               copy's memory shows can write one a frame,
                               and a player whose script stops writing
                               stands still
-       end                    (round 263) the program ends itself, the way
+       end                    the program ends itself, the way
                               the host's Ctrl+C ends it (the runtime's
                               port_host_interrupt): for a copy that the
                               script outside must not signal (a Windows
@@ -44,14 +44,14 @@
    buttons is for a move and a choice together: the system link browser
    takes its focus back to the first item whenever its list of games
    changes, which at slow frames often came in the three reads between a
-   dpad tap and the A tap of the next line (round 248). A tap counts the
+   dpad tap and the A tap of the next line. A tap counts the
    game's reads through the runtime's before-read call (the hook a
    backend uses that reads its devices when asked), so it is taken only
    with HALO2_PORT_GAMEPADS=0, where no device backend needs that call;
    otherwise, or when the game does not read the gamepad for 30 s, a tap
    is a 0.1 s press. With HALO2_PORT_GAMEPADS=0 the reads are counted
    from the start (menu_pad_reads; menu_run.py reads it for the copy's
-   frame times, round 248).
+   frame times).
 
    BUTTON is one of the game's own button names (its text parser's list,
    the order the runtime's input follows): a-button, b-button, x-button,
@@ -72,7 +72,7 @@
    runtime's port_host_fault_stack (port/runtime/host_faults.h): on Linux
    that gives it an alternate signal stack, so a stack overflow on it is
    reported as on the game's threads; on Windows the host layer's thread
-   start keeps the room already (round 263). */
+   start keeps the room already. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -164,7 +164,7 @@ static volatile int menu_pad_tap_next;  /* the next one to go down */
 static volatile unsigned long menu_pad_reads; /* the game's reads of the port */
 static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot */
 
-/* a steer line's state (round 268): written by this file's thread, taken
+/* a steer line's state: written by this file's thread, taken
    up by the game's at its next read, both under the lock */
 struct menu_pad_steer_state
 {
@@ -505,7 +505,7 @@ static void *menu_pad_thread(void *unused)
 	for (;;)
 	{
 		FILE *f;
-		/* the reads are counted from the start (round 248: menu_run.py
+		/* the reads are counted from the start (menu_run.py
 		   reads menu_pad_reads, one a frame, for the copy's frame times);
 		   set again each time, as the runtime's start of its device
 		   backends may set the calls after this thread has begun */

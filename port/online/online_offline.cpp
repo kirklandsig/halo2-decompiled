@@ -388,7 +388,7 @@ void port_note_call(const void *function, const char *name, const void *frame)
 
 #ifdef PORT_ONLINE_NATIVE
 /* the same record for the online service calls online_native.cpp answers
-   natively (the accounts and sign-in, round 247), so the record and the
+   natively (the accounts and sign-in), so the record and the
    trace show every online service call past start-up as before; a C name,
    called with the host's convention */
 extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame)
@@ -425,7 +425,7 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
 
 /* The accounts and sign-in (XOnlineLogon, XOnlineLogonTaskGetResults,
    XOnlineGetUsers, XOnlineTaskContinue and XOnlineTaskClose) are
-   online_native.cpp's with the switch on (round 247): the same answers
+   online_native.cpp's with the switch on: the same answers
    while the port has no accounts, and a sign-in task that ends without a
    service for an account it has. */
 #ifndef PORT_ONLINE_NATIVE

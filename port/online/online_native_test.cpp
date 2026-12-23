@@ -49,7 +49,7 @@ void __attribute__((cdecl)) port_test_remove(const char *name);
 int __attribute__((cdecl)) port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing);
 int __attribute__((cdecl)) port_test_overflow_run(void);
 /* the tests' stand-in for the sound device's voice source
-   (voice_speakers_test_stand_in.c, round 250): what the host side asked
+   (voice_speakers_test_stand_in.c): what the host side asked
    of the speakers */
 struct port_test_speakers
 {
@@ -322,7 +322,7 @@ static void streams(void)
 	   select would not wait for it (the socket is readable from the end
 	   of the stream on), so each try is a real pause apart: up to 2 s.
 	   Under Wine with the sends back to back the reset came after the
-	   last try in one run of four (round 262). */
+	   last try in one run of four. */
 	int sent = 0;
 	for (int i = 0; i < 100 && sent != -1; i++)
 	{
@@ -479,7 +479,7 @@ static void startup(void)
 	check(XOnlineGetLogonUsers() == NULL, "past its start-up the online service still answers offline");
 }
 
-/* the accounts and sign-in (round 247): PORT_ONLINE_ACCOUNTS, the account
+/* the accounts and sign-in: PORT_ONLINE_ACCOUNTS, the account
    list as online_get_users 0x6c800 reads it, and a sign-in task as
    function_6c8b0 0x6c8b0 starts it and function_6c2a0 0x6c2a0 drives it */
 static void accounts(void)
@@ -533,6 +533,20 @@ static void accounts(void)
 	check(XOnlineGetLogonUsers() == NULL, "nobody is signed in");
 	check(XOnlineTaskClose(task) == S_OK && FAILED(XOnlineTaskContinue(task)) && FAILED(XOnlineLogonTaskGetResults(task)),
 		"closed (function_6b640): the task is gone");
+
+	/* the tables' ends: 4 sign-in tasks and 16 accounts */
+	XONLINETASK_HANDLE tasks[5];
+	bool all = true;
+	for (int i = 0; i < 4; i++)
+		all = XOnlineLogon(four, services, 2, NULL, &tasks[i]) == S_OK && tasks[i] && all;
+	check(all, "4 sign-ins at once");
+	check(FAILED(XOnlineLogon(four, services, 2, NULL, &tasks[4])) && tasks[4] == NULL, "a 5th is refused, with no task");
+	for (int i = 0; i < 4; i++)
+		XOnlineTaskClose(tasks[i]);
+	check(XOnlineLogon(four, services, 2, NULL, &task) == S_OK && XOnlineTaskClose(task) == S_OK, "closed, they leave room");
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", "a1,a2,a3,a4,a5,a6,a7,a8,a9,b1,b2,b3,b4,b5,b6,b7,b8");
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 16 && strcmp(users[15].szGamertag, "b7") == 0,
+		"accounts: 16 of 17 names, all the game's list holds");
 	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
 	check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "the setting removed: no accounts again");
 }
@@ -725,6 +739,55 @@ static void qos(void)
 	check(XNetQosRelease(service) == 0 && XNetQosRelease(service_again) == 0 && XNetQosRelease(service) != 0,
 		"both released, each once");
 
+	/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
+	   game's own pool of handles (function_07b3e0 0x7b3e0); 64 targets a
+	   lookup. One past each is refused, and room given back is used again */
+	XNKID listened[9];
+	bool all = true;
+	for (int i = 0; i < 9; i++)
+	{
+		memset(&listened[i], 0x60 + i, sizeof(listened[i]));
+		if (i < 8)
+			all = all && XNetQosListen(&listened[i], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0;
+	}
+	check(all, "8 listeners");
+	check(XNetQosListen(&listened[8], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) != 0, "a 9th is refused");
+	check(XNetQosListen(&listened[3], NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0 &&
+		XNetQosListen(&listened[8], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "one stopped, and the 9th listens");
+	all = true;
+	for (int i = 0; i < 9; i++)
+		all = (XNetQosListen(&listened[i], NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0) == (i != 3) && all;
+	check(all, "every listener stopped");
+	static XNQOS *lookups[33];
+	const XNKID *nobody[1] = { &stranger };
+	all = true;
+	for (int i = 0; i < 32; i++)
+		all = XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[i]) == 0 && lookups[i] && all;
+	check(all, "32 lookups at once");
+	check(XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[32]) != 0 && !lookups[32],
+		"a 33rd is refused, with no result");
+	check(XNetQosRelease(lookups[5]) == 0 &&
+		XNetQosLookup(1, addresses, nobody, keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[5]) == 0, "one released, and the next has room");
+	all = true;
+	for (int i = 0; i < 32; i++)
+		all = XNetQosRelease(lookups[i]) == 0 && all;
+	check(all, "every lookup released");
+	static const XNADDR *many_addresses[65];
+	static const XNKID *many_kids[65];
+	static const XNKEY *many_keys[65];
+	for (int i = 0; i < 65; i++)
+	{
+		many_addresses[i] = &own;
+		many_kids[i] = &stranger;
+		many_keys[i] = &key;
+	}
+	XNQOS *many = NULL;
+	check(XNetQosLookup(65, many_addresses, many_kids, many_keys, 0, 0, 0, 1, 16384, 0, 0, &many) != 0 && !many,
+		"65 targets in a lookup are refused");
+	check(XNetQosLookup(64, many_addresses, many_kids, many_keys, 0, 0, 0, 20, 16384, 0, 0, &many) == 0 && many &&
+		many->cxnqos == 64 && many->axnqosinfo[63].cProbesXmit == 16, "64 are not; of 20 probes to each, 16 are sent");
+	check(XNetQosRelease(many) == 0, "and the lookup is released");
+
 	/* clean-up completes what is pending */
 	XNQOS *pending = NULL;
 	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
@@ -845,8 +908,7 @@ static void peers(void)
 	test_socket_address any = test_ipv4(0, 1000);
 	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
 
-	/* a port another socket holds (lane 3's round 391: a copy that got only
-	   some of its ports printed nothing): the bind fails with the host's own
+	/* a port another socket holds: the bind fails with the host's own
 	   reason, which function_b4ed0 0xb4ed0 reads and drops, and the port
 	   prints one error line for it */
 	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
@@ -1557,7 +1619,7 @@ static void voice_mail(XHVEngine *engine)
 		"voice mail: the part played went to the speakers, and nothing after the stop");
 
 	/* on the speakers, a message's frames go to the speakers' voice as the
-	   talker PORT_VOICE_MAIL_EAR + the port, which starts on (round 250):
+	   talker PORT_VOICE_MAIL_EAR + the port, which starts on:
 	   the scripted headset's frames carry no speech and are not fed; a
 	   message of speech is, decoded */
 	{
@@ -1736,7 +1798,7 @@ static void voice(void)
 	check(SUCCEEDED(engine->SetVoiceMask(0, &mask)) && SUCCEEDED(engine->SetMixBinMapping(five, 0, NULL)) &&
 		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
 
-	/* the speakers, port 4 (round 250): the game turns a talker on them
+	/* the speakers, port 4: the game turns a talker on them
 	   with priority 0 and off with -1, and gives the talker's mix bins for
 	   them (function_57eb0 0x57eb0, function_58590 0x58590); the host side
 	   passes both on to the sound device's voice source and feeds it the
@@ -2256,8 +2318,8 @@ static void link_down(void)
 	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
 }
 
-/* a run of build_test.py's with the stand-in's PORT_TEST_SERVER_OVERFLOW
-   (round 263): the headset on the server, whose recording or playing
+/* a run of build_test.py's with the stand-in's PORT_TEST_SERVER_OVERFLOW:
+   the headset on the server, whose recording or playing
    stream runs its thread's stack out at its first block. The runtime's
    report and the fault's own end of the process are what the script
    looks for; a run that comes back from here failed */

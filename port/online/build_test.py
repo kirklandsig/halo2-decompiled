@@ -4,23 +4,23 @@
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
 (online_native.cpp as a game file; online_host.c, voice_codec.c and
-voice_sound.c as host code; all with PORT_ONLINE_NATIVE), and run both tests: the offline one checks that every
-family not yet native still answers offline, and online_native_test.cpp
-drives the native families on the loopback interface. The native programs
-link the runtime's file with the fault calls too (RUNTIME_FAULTS: the
-sound headset's threads ask it for their alternate signal stack), and
-the native test is then run twice more, each time with one of the
-headset's two threads made to run its stack out (the test's stand-in for
-the sound library does it): the run must write the runtime's line for a
-stack overflow on a thread that is not the main one, and then end by the
-fault itself (round 263). That is a POSIX host's part: a Windows program
-has the call from the runtime's host layer, whose thread start keeps the
-room for the start-up's crash report.
+voice_sound.c as host code; all with PORT_ONLINE_NATIVE), and run both
+tests: the offline one checks that every family not yet native still
+answers offline, and online_native_test.cpp drives the native families on
+the loopback interface. The native programs link the runtime's file with
+the fault calls too (RUNTIME_FAULTS: the sound headset's threads ask it
+for their alternate signal stack), and the native test is then run twice
+more, each time with one of the headset's two threads made to run its
+stack out (the test's stand-in for the sound library does it): the run
+must write the runtime's line for a stack overflow on a thread that is not
+the main one, and then end by the fault itself. That is a POSIX host's
+part: a Windows program has the call from the runtime's host layer, whose
+thread start keeps the room for the start-up's crash report.
 
 The compile command is port/probe.py's command() (object code at -O1 in
 place of the syntax check), so the stand-ins see the same compiler layer and
 platform headers as every game file. Without a port/probe.py in the tree, it
-falls back to the probe's GCC command as the round prompts give it.
+falls back to a GCC command like the probe's.
 
 Usage, from any directory:
 
@@ -32,12 +32,15 @@ Usage, from any directory:
                                                           #   another checkout (a scratch tree)
     python3 port/online/build_test.py --native            # the native families as well
 
-What it writes under <tree>/build/port/<tag>/ (default tag: online-test):
-the objects, the test programs, build.log (every command and its output)
-and defined.txt (the external names the game-side objects define, as the
-linker sees them: online_offline.o, and online_native.o with --native;
-native-defined.txt lists online_native.o's alone). Exit status: 0 when
-every step succeeds and every check passes.
+What it writes under <tree>/build/port/<tag>/ (default tag: online-test,
+online-test-native or online-test-windows, with the compiler or the
+Windows C library after it when that is not the default one, so that two
+kinds can be built in one tree at the same time): the objects, the test
+programs, build.log (every command and its output) and defined.txt (the
+external names the game-side objects define, as the linker sees them:
+online_offline.o, and online_native.o with --native; native-defined.txt
+lists online_native.o's alone). Exit status: 0 when every step succeeds
+and every check passes.
 
 With --windows (and clang) the native families are built as a Windows
 program instead: the game-side files for the probe's msvc target, the host
@@ -86,7 +89,7 @@ HOST_SOURCES = ("online_host.c", "online_host_windows.c", "voice_codec.c", "voic
                 "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # --windows: what a real Windows PC does and Wine does not show, a program
-# of its own over the host's parts (round 301 of the runtime's lane)
+# of its own over the host's parts
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
@@ -95,8 +98,8 @@ NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 
 # The runtime's file with the fault calls on a POSIX host (its fix-up of
 # aligned SSE moves and port_host_fault_stack; read, not changed), which
-# the native programs link since voice_sound.c's threads call it (round
-# 263); it needs the C library and the threads' only. On Windows the call
+# the native programs link since voice_sound.c's threads call it;
+# it needs the C library and the threads' only. On Windows the call
 # is the host layer's (WINDOWS_HOST_LAYER below).
 RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
 # the stand-in sound library's setting that runs a stream's thread's stack
@@ -127,7 +130,7 @@ WINDOWS_WAVE_EXPORTS = {
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
 }
 # the runtime's host layer, which gives the host files C's and POSIX's names
-# on Windows (lane 4's file; read, not changed)
+# on Windows (read, not changed)
 WINDOWS_HOST_LAYER = "port/runtime/host_windows.c"
 # how long a test may run under Wine before the port's start-up ends it
 WINDOWS_SECONDS = 600
@@ -412,8 +415,9 @@ def main():
     ap.add_argument("--tree", default=os.path.normpath(os.path.join(HERE, "..", "..")),
                     help="the checkout whose port/probe.py, port/compat and port/platform "
                          "are used (default: this script's own)")
-    ap.add_argument("--tag", default="online-test",
-                    help="output folder under <tree>/build/port (default: online-test)")
+    ap.add_argument("--tag", default=None,
+                    help="output folder under <tree>/build/port (default: one for each kind of "
+                         "build, online-test, online-test-native or online-test-windows)")
     ap.add_argument("--compiler", choices=("clang", "gcc"), default="clang")
     ap.add_argument("--target", default="msvc-elf",
                     help="clang's target, one port/probe.py names; msvc-elf or linux, since "
@@ -458,6 +462,12 @@ def main():
         if args.cc == "fastcall":
             sys.exit("--cc fastcall needs --compiler clang")
         args.cc = "cdecl"
+    if args.tag is None:
+        args.tag = "online-test" + ("-windows" if args.windows else "-native" if args.native else "")
+        if args.compiler != "clang":
+            args.tag += "-" + args.compiler
+        if args.windows and args.windows_library != "msvcrt":
+            args.tag += "-" + args.windows_library
     probe = load_probe(tree)
     out = os.path.join(tree, "build", "port", args.tag)
     os.makedirs(out, exist_ok=True)

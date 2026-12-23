@@ -2,7 +2,7 @@
    link, the title address, the socket calls, the secure network layer's
    keys, addresses and connections, and the quality-of-service probes
    between machines, plus the online service's start-up, the accounts
-   and sign-in (round 247), and the voice engine with its voice mail (at
+   and sign-in, and the voice engine with its voice mail (at
    the end of the file). The game side of
    the port's own networking: built as a game file is built, so each
    definition has the declaration and decorated name the game's objects
@@ -256,7 +256,7 @@ DWORD port_loopback(void)
 
    Any machine that has read a session's key off the network can send
    datagrams under it with any console address as the sender's, so what a
-   datagram says is not believed further than this (round 249 of lane 15):
+   datagram says is not believed further than this:
    - With 40 associations a new peer takes the place of the one unused
      longest among those only a datagram made, which the game never asked
      for (by its console address, or by connecting to it). One the game
@@ -525,7 +525,7 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 }
 
 /* The host broadcasts an answer of about 1 KB to every search it reads
-   (function_093fa0 0x93fa0), and one datagram has room for 90 searches,
+   (function_093fa0 0x93fa0), and one datagram has room for 99 searches,
    so a stranger could fill the whole network with answers. A searching
    machine asks every 1.5 seconds (function_b2ea0 0xb2ea0): 20 answers a
    second are enough for twice as many as a session holds. */
@@ -1202,7 +1202,7 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    lookup's own rate upstream and the rate the target set downstream (the
    game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
    online service's probe, reaches no one: its result is complete at once,
-   with its one target not contacted (round 249; see the function). */
+   with its one target not contacted (see the function). */
 
 namespace
 {
@@ -1657,7 +1657,7 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    call would leave the handle at NONE, and function_2bb04e would start
    the probe again the next frame, every frame: nothing in the game counts
    the tries or limits their time, so the sign-in screen would wait for
-   good (round 248's run S5). So the port answers the way a probe that
+   good. So the port answers the way a probe that
    reached no one ends: a result for one target, complete and not
    contacted, nothing pending. The game then counts the probe as done,
    finds no measurement in it (qos_target_result 0x7b7b0 needs the
@@ -1667,8 +1667,8 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    0x24b869). One call a sign-in. No sign-in in the port reaches status 1
    today (the sign-in task below ends in status 4; offline none starts),
    so the game does not call this yet; online_native_test.cpp checks the
-   answer, and round 249's scratch runs (port/online/README.md) show the
-   game going on with it.
+   answer, and a build with a made-up sign-in that reaches status 1 showed
+   the game going on with it.
    Without a free result slot the call fails (1), as XNetQosLookup's
    does. */
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
@@ -1812,7 +1812,7 @@ HRESULT __stdcall XOnlineCleanup(void)
 	return S_OK;
 }
 
-/* ---- accounts and sign-in (round 247) -----------------------------------
+/* ---- accounts and sign-in -----------------------------------
    The machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    online_host.h); without it there are none and every answer here is the
    offline one (online_offline.cpp's, which leaves these five out with the
@@ -2136,7 +2136,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
      marks, function_53750 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
-   - The speakers are port 4 (round 250): the game turns a talker on them
+   - The speakers are port 4: the game turns a talker on them
      with playback priority 0 and off with -1, and gives the talker's mix
      bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
      engine passes both to the host side (port_voice_speakers_enable,

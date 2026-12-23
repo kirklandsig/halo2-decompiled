@@ -2,7 +2,7 @@
 """port/online/menu_run.py: copies of the whole game, each with the port's
 own start-up (port/link.py's run image), driven through the game's menus by
 a scripted gamepad, on the loopback network, with the online service trace
-on (round 245).
+on.
 
 Each copy is the image port/link.py --run would run, started here so that
 two or more run side by side: its own console drives (a folder of its own
@@ -32,9 +32,9 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   presses asked of menu_pad.c;
 - <copy>/session.txt and results.txt: the session's owner state each time
   it changed, and the results as the game keeps them while the results
-  screen is shown (round 267);
+  screen is shown;
 - <copy>/fight.txt: with --fight, each score as it changed and how the
-  round ended (round 268);
+  round ended;
 - summary.txt: for each copy, how it ended (the stop, with the fault's
   place and its frame chain named from the image's symbols), the screens
   it showed, the presses, and the online service calls in the order the
@@ -77,7 +77,7 @@ The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
 summary; --until-cached SLOTS ends the run once every copy holds a finished
 copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). The summary
-gives each copy's frame times (FrameTimes, round 248), over the run, each
+gives each copy's frame times (FrameTimes), over the run, each
 minute and each join; --end-after-join SECONDS ends the run that long
 after a copy's join step has ended. --last-stay
 SECONDS changes the last wait of every plan; --taps makes every press a
@@ -86,7 +86,7 @@ see. A TERM or INT signal to the
 runner ends the run as the time limit does (the copies report where they
 were, the summary is written and the drives deleted unless --keep).
 
-A plan takes the title's list of profiles as it finds it (round 264; the
+A plan takes the title's list of profiles as it finds it (the
 plans' "profile" step, PLANS below): on a new drive the list has only
 "create new profile", and the name screen that follows takes the name the
 game offers; on a drive a run kept (--root-from without --root-files, or
@@ -99,7 +99,7 @@ kept takes a saved profile even when the focus starts on "create new
 profile" (drives seeded with u/ and without the preferences), and stops a
 plan only when the drive has none.
 
-The step reads the list from the copy's memory (round 265: ProfileList):
+The step reads the list from the copy's memory (ProfileList):
 its items in order, the profile each stands for (its name, and the
 account it remembers), and the item in focus. It moves the focus onto
 the item it wants with one dpad tap at a time, each checked in memory
@@ -118,17 +118,17 @@ first.
 A saved profile that remembers an account, with the console's automatic
 sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
 PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
-answer, that sign-in ends in the network problems dialog (round 265). The
+answer, that sign-in ends in the network problems dialog. The
 game tries its automatic sign-in once a run (function_24ab0c sets
 g_51ec90, which nothing clears; function_24aae8 then answers no). So when
 the plan goes on to the main menu (its next step is the list of
 accounts), the step answers the dialog with Cancel, where its focus
 starts, presses START on the title and takes the same profile again: the
 list of accounts follows, and the plan's next step answers it with "Don't
-sign in" (round 266). A plan that stays after the profile step
+sign in". A plan that stays after the profile step
 (title-profile) keeps the dialog on the screen, as before.
 
-A system link game to its end (round 267): the plans
+A system link game to its end: the plans
 system-link-host-game-end and system-link-join-game-end (GAME_PLANS).
 The host makes a game, waits for every joining copy, starts the game
 from the lobby, and after --game-seconds in the map ends it as a player
@@ -156,10 +156,9 @@ follows for the leader, and any other is asked whether to leave, answers
 with B and waits.
 With --games N the copies that stay go on: whichever of them leads the
 session (read from its memory: Session, the test function_592f0 makes)
-starts each next game from the lobby and ends it, and the others follow
-(round 268).
+starts each next game from the lobby and ends it, and the others follow.
 
-A game ended by its own rules (--fight, round 268): nobody opens a pause
+A game ended by its own rules (--fight): nobody opens a pause
 screen. Once a copy is in the map its player walks to the others and
 fights them (menu_fight.py, through the pad file's steer lines) until the
 game ends it: one player has the score to win, or the time limit has
@@ -171,11 +170,11 @@ options hold, every score as it changed, and how the round ended.
 A drive with more saved profiles than the title's list has items (four:
 "create new profile" and three profiles) scrolls: a move down from the
 last item shows the next profile there, with the focus still on the last
-item. The profile step follows that since round 267 (it waits for the
+item. The profile step follows that (it waits for the
 item in focus to stand for another profile, not for the focus to change
 its place), so --profile-name finds a profile that is not shown at first.
 
-With --windows (round 263) the copies are Windows programs, run under
+With --windows the copies are Windows programs, run under
 Wine: the tag's Windows image (port/link.py --windows builds it beside the
 run image: windows/image-msvcrt.exe, or image-ucrtbase.exe with
 --windows-library ucrtbase), in a prefix that needs no update (the probe's
@@ -455,7 +454,7 @@ class Screens:
         return None if found is None else tuple(sorted(found))
 
 
-# The title's list of profiles in a copy's memory (round 265): the list's
+# The title's list of profiles in a copy's memory: the list's
 # items in its order, the profile each one stands for, and the item in
 # focus. The offsets are those of the matched classes as the port's clang
 # lays them out (Microsoft's layout, which is the console's), measured
@@ -483,7 +482,7 @@ WINDOW_FOCUS = 0x34               # c_window_channel::focus (function_148d91)
 MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
     [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
 NONE_WORD = 0xffffffff
-# The list of accounts (c_gamertag_select_screen, round 266), measured the
+# The list of accounts (c_gamertag_select_screen), measured the
 # same way: its list (c_gamertag_select_list, a c_class_1474e8 like the
 # profile list's) is the first member after c_screen_with_menu, and each
 # datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
@@ -608,7 +607,7 @@ class ProfileList:
 
 
 class AccountList(ProfileList):
-    """The list of accounts (c_gamertag_select_screen, round 266) as a
+    """The list of accounts (c_gamertag_select_screen) as a
     copy's memory holds it: its items in order, each "Don't sign in", an
     account (by its gamertag) or the new account item, and the item in
     focus, read as ProfileList reads the list of profiles."""
@@ -664,7 +663,7 @@ class AccountList(ProfileList):
             ("" if view["focus"] is not None else "; the focus not read")
 
 
-# The multiplayer pause screen's list and the choice dialog (round 267),
+# The multiplayer pause screen's list and the choice dialog,
 # measured the same way. The pause screen (c_mp_pause_game_screen, which
 # the window manager opens for START in a multiplayer game) has its list
 # (c_mp_pause_game_list) as its first member after c_screen_with_menu; the
@@ -707,8 +706,7 @@ LOBBY_SCREEN = "c_session_lobby_screen"
 
 
 class PauseList(ProfileList):
-    """The multiplayer pause screen's list (c_mp_pause_game_screen, round
-    267) as a copy's memory holds it: the items its widgets show, in
+    """The multiplayer pause screen's list (c_mp_pause_game_screen) as a copy's memory holds it: the items its widgets show, in
     order, each by the game's own item number, and the item in focus."""
 
     def read(self, copy):
@@ -765,7 +763,7 @@ class PauseList(ProfileList):
 
 
 class ChoiceDialog(ProfileList):
-    """A choice dialog (c_dialog_choice_screen, round 267) as a copy's
+    """A choice dialog (c_dialog_choice_screen) as a copy's
     memory holds it: the dialog's number, the choice its definition puts
     the focus on, its two items in order (each the choice it stands for,
     0 the first and 1 the second) and the item in focus."""
@@ -823,7 +821,7 @@ class ChoiceDialog(ProfileList):
 
 class ResultsScreen(ProfileList):
     """Whether the results screen a copy shows is the lobby's review of
-    the last game (round 267): c_postgame_statistics_screen's flag, set
+    the last game: c_postgame_statistics_screen's flag, set
     for screen 0xb9. True or False, or None when the copy shows no
     results screen or it cannot be read."""
 
@@ -843,14 +841,14 @@ class ResultsScreen(ProfileList):
 
 
 # The session manager's owner state (g_527330, s_session_states: the
-# initialized byte, then the state at +4), read with the screens (round
-# 267): 1 the pre-game state (the lobby), 2 the game's start, 3 in the
+# initialized byte, then the state at +4), read with the screens:
+# 1 the pre-game state (the lobby), 2 the game's start, 3 in the
 # game, 4 the post-game state (the results), 5 joining. Each change goes
 # to <copy>/session.txt and the summary, and the copy's history gets the
 # mark "=state N" with the time the state began, for the plans' steps.
 SESSION_MANAGER = "g_527330"
 SESSION_STATE = 4                 # s_session_states::state
-# whether the copy leads its session (round 268), as function_592f0 decides
+# whether the copy leads its session, as function_592f0 decides
 # it: the session (s_session_states::session_a) is live (its state over 2,
 # to 8) and its own member is the leader's. A change goes to
 # <copy>/session.txt and the summary; while the copy leads, its history has
@@ -933,7 +931,7 @@ class Session:
         return "no session manager" if state is None else "%d %s" % (state, SESSION_NAMES.get(state, ""))
 
 
-# The results the post-game statistics screen shows (round 267), as the
+# The results the post-game statistics screen shows, as the
 # game keeps them for it (function_232d77 fills them from the game's
 # results): the number of players (g_51ec08), the game's type (g_50224c)
 # and a row for each player (g_55caf0, s_postgame_player, 0x114 bytes):
@@ -1033,16 +1031,16 @@ class Results:
 #       with a message), A answers the message and the plan makes its main
 #       menu choice and the steps after it again, then joins again; the
 #       plan stops at the JOIN_FAILURES-th failed join (--join-failures; 1
-#       leaves the first failed join as it is, so the failure shows: round
-#       247).
+#       leaves the first failed join as it is, so the failure
+#       shows).
 #   ("stay", SECONDS): wait
 #   ("after", "*", MARK, SECONDS): the same for every other copy whose plan
-#       has a join step (round 267: a host with several clients)
+#       has a join step (a host with several clients)
 #   ("in-game", SECONDS): the copy has been in the game for SECONDS (None:
 #       --game-seconds): its session's owner state 3 (Session) and no
-#       screen shown (round 267)
+#       screen shown
 #   ("end-game",): the session's leader ends the game for everyone from the
-#       multiplayer pause screen (round 267, Planner.end_game_step): a tap
+#       multiplayer pause screen (Planner.end_game_step): a tap
 #       of START, the pause list read from the copy's memory (PauseList)
 #       and the focus moved onto its end game item a checked tap at a
 #       time, A, then the choice dialog read the same way (ChoiceDialog):
@@ -1051,7 +1049,7 @@ class Results:
 #       function_19a1bd). No press is made in a game on a list that could
 #       not be read: the pause list's first item quits the game.
 #   ("quit-game",): the copy quits the running game from its pause list
-#       (--quit COPY, round 267): the end-game step's way with the list's
+#       (--quit COPY): the end-game step's way with the list's
 #       first item, quit, and the dialog mp_pause_game_list_choose_quit
 #       asks with (one of DIALOG_QUIT), whose first choice is
 #       mp_pause_game_quit_confirmed. The step ends when the copy's
@@ -1061,10 +1059,10 @@ class Results:
 #       (c_postgame_statistics_screen) shown for SECONDS, then a tap of B:
 #       for the session's leader that is the way back to the lobby
 #       (handle_back: function_19a942); the step ends with the lobby shown
-#       and the session's owner state 1 (round 267)
+#       and the session's owner state 1
 #   ("end-if-leader",): the end-game step on a copy that may or may not
 #       lead the session (a copy that stays when the host quits a running
-#       game, round 267: with two or more left the game goes on and one
+#       game: with two or more left the game goes on and one
 #       of them leads). START and the pause list read as there; with the
 #       end game item in the list the copy leads and ends the game; with
 #       none, B closes the pause screen and the step ends. When the game
@@ -1072,29 +1070,29 @@ class Results:
 #       to do.
 #   ("results-any", SECONDS): the same on a machine that may or may not
 #       lead the session (the copies that stay when the host quits a
-#       running game, round 267): B after SECONDS; the lobby follows for
+#       running game): B after SECONDS; the lobby follows for
 #       the session's leader; any other machine is asked whether to leave
 #       (dialog 0x98), which the step reads and answers with B, the
 #       dialog's second choice, and then waits for the leader's way back
 #   ("fight",): once in the map, the copy's player walks to the others and
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
 #       rules; the step ends with the results shown and the session's owner
-#       state 4 (--fight, round 268, Planner.fight_step)
+#       state 4 (--fight, Planner.fight_step)
 #   ("start-if-leader", SECONDS): in the lobby a game came back to, on a
 #       copy that may or may not lead the session (one that stayed when the
 #       host quit): the copy whose memory says it leads taps A on the
 #       lobby's first item SECONDS after the lobby came back, any other
 #       waits; the step ends on each with the session in the next game
-#       (round 268, Planner.start_if_leader_step)
+#       (Planner.start_if_leader_step)
 #   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
-#       owner state STATE (a client's view of the game's end, round 267)
+#       owner state STATE (a client's view of the game's end)
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
 #       START, the pause list read from the copy's memory and noted, then
 #       a tap of B, which closes the pause screen
 #       (c_mp_pause_game_list_item::v10); nothing is chosen (--pause-look:
-#       what a joining copy's pause list holds, round 267)
+#       what a joining copy's pause list holds)
 #   ("leave-results", SECONDS): a joining copy leaves from the results
-#       (--leave COPY, round 267): the results shown for SECONDS, a tap of
+#       (--leave COPY): the results shown for SECONDS, a tap of
 #       B, which for a machine that does not lead asks with choice dialog
 #       0x98; the dialog read from the copy's memory, the focus moved onto
 #       its first choice, A; the step ends when the copy's session has
@@ -1106,18 +1104,18 @@ class Results:
 #       function_2510aa, while the results have players), the screen read
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
-#       (--review, round 267)
+#       (--review)
 #   ("accounts", WANT, BUTTON, HOLD): the list of accounts
-#       (c_gamertag_select_screen, round 266): "Don't sign in" (WANT None)
+#       (c_gamertag_select_screen): "Don't sign in" (WANT None)
 #       or the machine's WANTth account, the focus moved onto it a checked
 #       tap at a time (AccountList), then BUTTON as a press (Planner.accounts_step)
 #   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
-#       new drive or on one a run kept (round 264). The game puts "create
+#       new drive or on one a run kept. The game puts "create
 #       new profile" first and the drive's saved profiles after it, with
 #       its own cached "Default" profile among them (function_24a190,
 #       function_215900's sorted list), and the focus on the profile the
 #       global preferences name as the gamepad's last (function_249fcc; on
-#       the first item when there is none). Round 265: the step reads the
+#       the first item when there is none). The step reads the
 #       list from the copy's memory (ProfileList) and moves the focus onto
 #       the item it wants first (--profile-name, --profile new and kept),
 #       a dpad tap at a time, each checked in memory. The step presses A
@@ -1173,8 +1171,7 @@ TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
     ("expect", "c_network_squad_browser_screen", 2),
 ]
-# the Xbox Live item with the first of the port's accounts (round 247:
-# PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+# the Xbox Live item with the first of the port's accounts (PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
 TO_SIGN_IN = TO_MAIN_MENU + [
     ("menu", 1),                                                 # Xbox Live
     ("accounts", 1, "a-button", 2),                              # the list of accounts: the first account
@@ -1202,25 +1199,25 @@ PLANS = {
         ("stay", 60),
     ],
     # the title's list of profiles and the main menu after it, then the run
-    # ends (round 265: drives with several profiles, made one run at a time)
+    # ends (drives with several profiles, made one run at a time)
     "main-menu": TO_MAIN_MENU + [
         ("stay", 5),
     ],
     # the title's list of profiles alone, and whatever the game opens after
-    # it for 60 s (round 265: a profile that remembers an account, with the
+    # it for 60 s (a profile that remembers an account, with the
     # console's automatic sign-in on, goes to the sign-in at once)
     "title-profile": [
         ("press", "c_press_start_screen", "start-button", 3),
         ("profile",),
         ("stay", 60),
     ],
-    # the sign-in and what the game makes of its end (round 248, with the
+    # the sign-in and what the game makes of its end (with the
     # presence cache whole: the network problems dialog)
     "xbox-live-sign-in": TO_SIGN_IN + [
         ("stay", 90),
     ],
     # the sign-in, then the game's failure dialog ("network problems": the
-    # troubleshooter or cancel, round 248) answered with its second item,
+    # troubleshooter or cancel) answered with its second item,
     # where the focus starts
     "xbox-live-sign-in-cancel": TO_SIGN_IN + [
         ("press", "c_dialog_choice_screen", "a-button", 2),          # cancel
@@ -1232,8 +1229,8 @@ PLANS = {
         ("press", "c_dialog_choice_screen", "a-button", 2),          # start the troubleshooter
         ("stay", 90),
     ],
-    # a sign-in that ends connected (only with answers no service gives
-    # here: round 248's scratch runs), then A on the profile screen that
+    # a sign-in that ends connected (only with answers that no
+    # service gives here), then A on the profile screen that
     # follows it ("press A to continue")
     "xbox-live-sign-in-continue": TO_SIGN_IN + [
         ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
@@ -1242,7 +1239,7 @@ PLANS = {
 }
 
 
-# A system link game from the menus to its end (round 267): the host
+# A system link game from the menus to its end: the host
 # starts the game from the lobby, ends it from the pause screen after
 # --game-seconds in the map, and takes the session back to the lobby from
 # the results; a client joins and watches the same. Each plan is a head,
@@ -1306,7 +1303,7 @@ class Planner:
         self.moving_button = None  # and its button
         self.profile_item = None   # the item A was pressed on, as the list read then
         self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
-        self.profile_auto_dialog = None  # round 266: when the automatic sign-in's dialog was answered with Cancel
+        self.profile_auto_dialog = None  # when the automatic sign-in's dialog was answered with Cancel
         self.profile_retaken = False    # and the step took the profile again from the title's list
         self.read_accounts = None  # () -> the list of accounts as the copy's memory holds it (AccountList.read)
         self.accounts = None       # an "accounts" step's move under way: [time, taps, focus before, button]
@@ -1561,7 +1558,7 @@ class Planner:
         if phase == "moving":
             # a dpad tap in the list: wait until the focus the copy's memory holds has moved, then read again
             view = self.read_list() if PROFILE_LIST in screens else None
-            # (round 267: or until the item in focus stands for another profile: with more profiles
+            # (or until the item in focus stands for another profile: with more profiles
             # than the list's four items, a move down from the last item scrolls the list, and the
             # focus stays on the last item, which then shows the next profile)
             if view is not None and view["focus"] is not None and \
@@ -1622,7 +1619,7 @@ class Planner:
                 self.profile = ["named", screens, t, 1]
             elif any(n in screens for n in PROFILE_DIALOGS) and any(
                     PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= at):
-                # the online task screen came between A and the dialog (round 265): the game took the
+                # the online task screen came between A and the dialog: the game took the
                 # profile and signed it in at once with the account it remembers (function_24a30e, the
                 # console's automatic sign-in on: function_24ab0c), and the dialog is that sign-in's end
                 if PROFILE_WANT == "new":
@@ -1635,10 +1632,10 @@ class Planner:
                     return
                 after = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
                 if after is not None and after[0] == "accounts" and not self.profile_retaken:
-                    # round 266: the plan goes on to the main menu, which this sign-in cannot reach
+                    # the plan goes on to the main menu, which this sign-in cannot reach
                     # here (no service answers). The game tries its automatic sign-in once a run:
                     # function_24ab0c sets g_51ec90, which nothing clears, and function_24aae8 then
-                    # answers no. So Cancel on the dialog (its focus starts there, round 248), START
+                    # answers no. So Cancel on the dialog (its focus starts there), START
                     # on the title, and the same profile again: now the list of accounts follows
                     # (function_24b4a9), and the plan's next step answers it ("Don't sign in")
                     self.profile_auto_dialog = t
@@ -1698,7 +1695,7 @@ class Planner:
             else:
                 self.profile = ["title", screens, at, count]
         elif phase == "signin-cancel":
-            # Cancel on the automatic sign-in's dialog (round 266): the title again, or the list
+            # Cancel on the automatic sign-in's dialog: the title again, or the list
             if any(n in screens for n in PROFILE_DIALOGS):
                 self.profile = ["signin-cancel", screens, at, count]
             elif PROFILE_LIST in screens:
@@ -1733,7 +1730,7 @@ class Planner:
         self.profile = ["chosen", screens, t, 1]
 
     def accounts_step(self, t, screens, settled, want):
-        """("accounts", WANT, "a-button", HOLD), round 266: the list of
+        """("accounts", WANT, "a-button", HOLD): the list of
         accounts (c_gamertag_select_screen), read from the copy's memory
         (AccountList); the focus moved onto the item wanted a checked dpad
         tap at a time, then A, and the plan goes on when the screens
@@ -1823,7 +1820,7 @@ class Planner:
         self.note(t, "tap %s (%s)" % (buttons, why))
 
     def in_game_step(self, t, screens, history, seconds):
-        """("in-game", SECONDS), round 267: the copy has been in the game
+        """("in-game", SECONDS): the copy has been in the game
         for SECONDS: its session's owner state is 3 (the in-game state,
         which Session reads) and it shows no screen (the lobby stays up
         while the map loads). When the results come up first (the game
@@ -1853,7 +1850,7 @@ class Planner:
             self.index += 1
 
     def fight_step(self, t, screens, history):
-        """("fight",), round 268: the copy's player walks to the others and
+        """("fight",): the copy's player walks to the others and
         fights them (menu_fight.py's Fighter, which the runner's own thread
         for the copy moves on each frame) until the game ends by its rules:
         the score to win, or the time limit. The fighter presses nothing
@@ -1879,7 +1876,7 @@ class Planner:
             fighter.begin(t)
 
     def start_if_leader_step(self, t, screens, history, seconds, settled):
-        """("start-if-leader", SECONDS), round 268: in the lobby a game came
+        """("start-if-leader", SECONDS): in the lobby a game came
         back to, on a copy that may or may not lead the session (one that
         stayed when the host quit). The copy whose memory says it leads
         (Session: function_592f0's test) taps A on the lobby's first item
@@ -1918,7 +1915,7 @@ class Planner:
             self.starting = [t, self.starting[1] + 1]
 
     def end_game_step(self, t, screens, history=None, quit=False, if_leader=False):
-        """("end-game",), round 267: the session's leader ends the game for
+        """("end-game",): the session's leader ends the game for
         everyone, as a player does: START opens the multiplayer pause
         screen (window_manager_handle_multiplayer_event), whose list has
         the end game item for the leader (c_mp_pause_game_list's
@@ -2138,7 +2135,7 @@ class Planner:
                 self.index += 1
 
     def results_step(self, t, screens, history, seconds, any_machine=False):
-        """("results", SECONDS), round 267: the post-game statistics screen
+        """("results", SECONDS): the post-game statistics screen
         (c_postgame_statistics_screen) shown for SECONDS, then a tap of B.
         For the session's leader B there is the way back to the lobby
         (handle_back: function_592f0, then function_19a942); for any other
@@ -2226,7 +2223,7 @@ class Planner:
             self.results = [t, count + 1]
 
     def pause_look_step(self, t, screens, history, seconds):
-        """("pause-look", SECONDS), round 267: what the copy's pause list
+        """("pause-look", SECONDS): what the copy's pause list
         holds. In the game (owner state 3, no screen) for SECONDS more: a
         tap of START, the pause list read from the copy's memory and
         noted, then a tap of B, which closes the pause screen and chooses
@@ -2295,7 +2292,7 @@ class Planner:
                 self.look = ["closing", t, count + 1]
 
     def leave_results_step(self, t, screens, history, seconds):
-        """("leave-results", SECONDS), round 267: a machine that does not
+        """("leave-results", SECONDS): a machine that does not
         lead the session leaves from the results. B on the post-game
         statistics screen asks such a machine whether to leave (handle_back:
         choice dialog 0x98, whose first choice is function_233786:
@@ -2385,7 +2382,7 @@ class Planner:
                 self.halt()
 
     def review_step(self, t, screens, history, seconds, settled):
-        """("review", SECONDS), round 267: the lobby's review of the last
+        """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
         opens the post-game statistics again as screen 0xb9
         (c_session_lobby_screen::v10, button 5: function_2510aa, when the
@@ -2504,7 +2501,7 @@ class Planner:
             if not settled or browser not in screens or lobby in screens:
                 return
             # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
-            # browser's list has no time to change in between (round 248: with two taps, three
+            # browser's list has no time to change in between (with two taps, three
             # reads apart, the focus was often back on the first item when A came)
             with open(self.pad_file, "a") as f:
                 f.write("tap dpad-down a-button\n")
@@ -2521,8 +2518,7 @@ class Planner:
                 return
             if lobby not in screens:
                 if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
-                    # the join failed: the game went back to the main menu with a message (round 246,
-                    # g4: the key given up 13 s after the host had made the client's address)
+                    # the join failed: the game went back to the main menu with a message
                     self.join_failures += 1
                     self.join_windows.append((at, t, "failed"))
                     if self.join_failures >= JOIN_FAILURES:
@@ -2636,7 +2632,7 @@ class Watch:
 
 # ---------------------------------------------------------------- frame times
 
-# The copy's frames (round 248): menu_pad.c counts the game's reads of its
+# The copy's frames: menu_pad.c counts the game's reads of its
 # gamepad (menu_pad_reads), which the game makes once a frame (its input
 # update, XInputGetState for the port); the runner reads the count with the
 # screens, once a second, and the summary gives the seconds a frame over the
@@ -2759,7 +2755,7 @@ class Copy:
         self.lines = []           # (seconds, line) of the standard error
         self.proc = None
         self.lead_log = []        # (seconds, whether the copy leads its session), each change (Session)
-        self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan (round 268)
+        self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan
         self.frames = 0
         self.frame_seen = None
         self.status = None
@@ -2770,7 +2766,7 @@ class Copy:
         self.base = None          # where the Windows image is mapped in the copy's process
         self.asked_end = False    # --windows: the pad's "end" line has been written
         self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
-        self.profiles_start = None  # and each one's name and remembered account (profile_accounts, round 266)
+        self.profiles_start = None  # and each one's name and remembered account (profile_accounts)
         self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
         self.results_log = []     # (seconds, the results as the game keeps them) while the results screen is shown (Results)
         self.results_shown = False
@@ -2846,7 +2842,7 @@ class Copy:
 SAVE_NAME_FILE = "savename.port"    # port/runtime: each save is a folder of the drive, its display name in this file
 
 
-# the game's profile file in a save folder (round 266): it begins with the
+# the game's profile file in a save folder: it begins with the
 # profile's settings, the name at +0x8 and the account it remembers at
 # +0x48 (function_190001 writes it: the gamertag when a sign-in ends
 # connected, an empty name when the profile is signed in with no account)
@@ -2981,7 +2977,7 @@ def fight_log(copy):
 
 
 def summarise_fight(copy):
-    """The fights of a copy's games (round 268): the limits the game's
+    """The fights of a copy's games: the limits the game's
     options hold, each score as it changed, and how each game ended."""
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
@@ -3111,7 +3107,7 @@ def summarise(copy, names, seconds):
                 else "a new one, made at the title (the name screen)", when,
                 "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
     if copy.profiles_start is not None:
-        # round 266: what the game's own profile files say at the end (a profile signed in with no
+        # what the game's own profile files say at the end (a profile signed in with no
         # account forgets the one it remembered: function_190001 with an empty name)
         end = profile_accounts(os.path.join(copy.folder, "root"))
         before = dict(copy.profiles_start)
@@ -3148,7 +3144,7 @@ def summarise(copy, names, seconds):
             " <- ".join(names.where(a - 1 - copy.moved()) for a in key[1]) or "?"))
     errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
     if errors:
-        out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
+        out.append("  the port's error lines (a port the copy could not bind): %d" % len(errors))
         for t, l in errors:
             out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
     return out
@@ -3392,7 +3388,7 @@ def main():
                            ("results-any", RESULTS_SECONDS + QUIT_STAGGER * k)]
                     plan = head + [("in-game", 0), ("after", quitters[0], "=left", QUIT_AFTER + QUIT_STAGGER * k),
                                    ("end-if-leader",)] + end
-                    # the games after it (round 268): started from the lobby by the copy that leads now, and
+                    # the games after it: started from the lobby by the copy that leads now, and
                     # ended by it, or fought to their end
                     for _ in range(args.games - 1):
                         plan += [("start-if-leader", LEADER_SECONDS)]

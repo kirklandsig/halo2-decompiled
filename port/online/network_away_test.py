@@ -70,6 +70,29 @@ def sh(command, inside=None):
         sys.exit("network away test: %s: %s" % (command, p.stderr.strip()))
 
 
+def build(args, work, test, source="system_link_game_test.cpp"):
+    """The program, from link.py's whole-game link (system_link_test.py's
+    build_program), in work, which is made afresh; None when it is not built."""
+    log = []
+
+    def step(name, command, **more):
+        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
+                           errors="replace", **more)
+        log.append("$ " + " ".join(command) + "\n" + p.stdout + p.stderr)
+        if p.returncode:
+            print("%s: exit %d" % (name, p.returncode))
+        return p
+
+    program = load("online_system_link_test", "system_link_test.py").build_program(
+        args.tag, args.jobs, args.reuse, source, work, step, [])
+    os.makedirs(work, exist_ok=True)
+    with open(os.path.join(work, "build.log"), "w") as f:
+        f.write("\n".join(log))
+    if program is None:
+        print("%s: FAIL (not built)" % test)
+    return program
+
+
 def text_of(folder):
     with open(os.path.join(folder, "output.txt"), errors="replace") as f:
         return f.read()
@@ -204,22 +227,8 @@ def main():
     work = os.path.join(ROOT, "build", "port", args.tag, args.name)
     if args.built:
         return play(args, args.built, work)
-    log = []
-
-    def step(name, command, **more):
-        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                           errors="replace", **more)
-        log.append("$ " + " ".join(command) + "\n" + p.stdout + p.stderr)
-        if p.returncode:
-            print("%s: exit %d" % (name, p.returncode))
-        return p
-
-    program = load("online_system_link_test", "system_link_test.py").build_program(
-        args.tag, args.jobs, args.reuse, "system_link_game_test.cpp", work, step, [])
-    with open(os.path.join(work, "build.log"), "w") as f:
-        f.write("\n".join(log))
+    program = build(args, work, "network away test")
     if program is None:
-        print("network away test: FAIL (not built)")
         return 1
     status = subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program] +
                             sys.argv[1:]).returncode

@@ -17,7 +17,7 @@ Steps:
 3. They are linked with link.py's run-image command, in place of the port's
    start-up object (port/link/start.cpp, whose main calls the game's main):
    the same objects, the same stand-ins for the names the image lacks.
-4. Five copies run, three at a time at most (round 249 of lane 15: all at
+4. Five copies run, three at a time at most (all at
    once before), every one on 127.0.0.1 with a port base of its own: a
    host and a client whose broadcasts reach each other
    (PORT_ONLINE_LINK_BASES names the other's base) and a client alone,

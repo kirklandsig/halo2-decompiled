@@ -184,7 +184,7 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 void PORT_NET_CALL port_net_reload(void);
 
 /* The accounts on this machine, for the online service's account list
-   (round 247; online_native.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
+   (online_native.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
    is a list of gamertags separated by commas, each 1 to 15 characters of
    letters, digits and spaces (the user record holds 16 bytes for it, its
    end included); a name that does not read so is left out, and so is any
@@ -237,8 +237,8 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 /* the host's steady clock, in milliseconds (it wraps) */
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
 
-/* The online service trace, for a run of the whole game through its menus
-   (round 245). With PORT_ONLINE_TRACE set (to anything but empty or "0"),
+/* The online service trace, for a run of the whole game through its menus.
+   With PORT_ONLINE_TRACE set (to anything but empty or "0"),
    each online service call the stand-ins record (online_offline.cpp's
    PORT_CALLED) and the native start-up and clean-up of the online service
    (online_native.cpp) write one line on the standard error:
@@ -260,7 +260,7 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
 void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
 
 /* The datagram trace, for finding where a join or a session's traffic
-   stops (round 247). With PORT_ONLINE_TRACE_PACKETS set (to anything but
+   stops. With PORT_ONLINE_TRACE_PACKETS set (to anything but
    empty or "0"), every datagram the port sends or reads through
    port_net_send_frame and port_net_receive_frame writes one line on the
    standard error, and so does every one the native layer then drops
@@ -274,8 +274,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    the host's socket number; KIND the header's kind (plain, secure,
    qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
    header; PORT the host's port (the game port plus the base of the copy
-   at that end); HEAD the first 16 of the game's bytes in hex (8 before
-   round 248); MS the time since the first line of either trace.
+   at that end); HEAD the first 16 of the game's bytes in hex; MS the time since the first line of either trace.
    A send that fails says so after the length. Without the setting nothing
    is written. */
 #define PORT_NET_TRACE_SEND 0
@@ -392,7 +391,7 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
    reach), and "first" is that frame's number */
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
 
-/* the speakers (round 250): the engine's port 4, which the game turns on
+/* the speakers: the engine's port 4, which the game turns on
    for a talker with playback priority 0 and off with -1, and gives the
    talker's mix bins for (function_57eb0 0x57eb0, function_58590 0x58590,
    function_583c0). The host side passes both on to the sound device's
@@ -409,7 +408,7 @@ void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on);
 /* the frames fed to the speakers for a talker (0 to 15, or
    PORT_VOICE_MAIL_EAR and the 3 after it), for the tests */
 unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker);
-/* for the tests (round 251): whether the game has a talker (0 to 15) on
+/* for the tests: whether the game has a talker (0 to 15) on
    the speakers, by its last word on port 4's priority (a voice mail
    talker is always on), and the samples the voice source holds of the
    talker and has not played yet (sound_voice_held): they go down only
@@ -418,7 +417,7 @@ int PORT_NET_CALL port_voice_speakers_on(unsigned int talker);
 unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int talker);
 /* the last mix bins the game gave a talker (0 to 15) for the speakers:
    how many pairs, and the first PORT_VOICE_SPEAKER_BINS of them (each a
-   bin and a volume in hundredths of a decibel); 0 before any (round 251) */
+   bin and a volume in hundredths of a decibel); 0 before any */
 #define PORT_VOICE_SPEAKER_BINS 8
 unsigned int PORT_NET_CALL port_voice_speakers_bins(unsigned int talker, unsigned int *bins, int *volumes);
 

@@ -10,7 +10,7 @@
    port starts itself does: on Linux that gives the thread an alternate
    signal stack, so a stack overflow on it is reported instead of ending
    the run with nothing written; on Windows the host layer's thread start
-   keeps the room already, and the call does nothing (round 263). A
+   keeps the room already, and the call does nothing. A
    program that links this file therefore links the runtime's file with
    that call too (on Linux its fix-up of aligned SSE moves, on Windows
    its host layer).
