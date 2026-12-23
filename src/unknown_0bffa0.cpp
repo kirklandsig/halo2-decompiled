@@ -16,6 +16,7 @@
 #include "normalize3d.h"
 #include "vector_products.h"
 #include "projection_outline.h"
+#include "object_queries.h"
 
 /* Light pool queries and the shapes copied from definitions and placements. */
 s_record_pool *g_4e030c;
@@ -161,7 +162,17 @@ struct s_light_ab
 	point3f fade_centre;
 	real fade_radius;
 	point3f location_point;
-	byte unknown44[0x84 - 0x44];
+	s_location location;
+	long owner_index;
+	long name;
+	short marker_index;
+	byte unknown56[2];
+	long parent_index;
+	short parent_node_index;
+	byte unknown5e[2];
+	point3f attach_position;
+	vector3f attach_forward;
+	vector3f attach_up;
 	s_light_frame_ab frame;
 	byte unknownc8[0xd4 - 0xc8];
 	vector3f colour_a;
@@ -1162,7 +1173,6 @@ void __stdcall function_c3260(long light_index, bool clear_object_flag)
     record_pool_release(g_4e030c, light_index);
 }
 
-#include "object_queries.h"
 #include "object_markers.h"
 #include "matrix_transform.h"
 #include "slot_handler.h"
@@ -1175,94 +1185,84 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius, lo
 void function_11bed0(s_location *location, point3f const *point);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
-// score 2 (was 2): exact in the reduced (--fast) image; in the full image the two reloads after the
-// marker call (light_index from its stack home into EBP, the definition spill into EBX) come out in
-// the other order, a scheduling tie that the contents of other files flip. Round 76 (m3 lane 10):
-// the light and definition through typed record fields 234 fast (1032 bytes: the weapon-marker byte
-// test becomes a dword shift-and-test); the same with that test written in the if 156 (1007 bytes);
-// the one-use weapon-marker bool removed alone 156 (1007); the marker declared in the else arm 8
-// fast (the forward load moves ahead of the position copy); the parameter-address local declared
-// before the marker 2 plain (the same tie).
-// M3 lane 16 r181 (each fast MATCH unless marked, then plain): the flags read declared ahead of the definition 2; the
-// marker aggregate declared after the flags 2; the weapon-marker bool ahead of the marker-name call 2 (same code); the
-// definition local renamed to sort after `light` 2; 0xc28b0's argument read through the parameter-address local 151
-// fast, 153 plain (1013 bytes). The reduced image's CAVEAT names callee 0x16a8e0 as building differently there.
+/* brings a light to the marker of its owner or to the node of its parent, then finds its sphere's location and puts it
+   into the cluster partition.
+   Three pieces are there so that it matches wherever the linker puts its symbols, and retail does not show them: the owner
+   and the flags are references that stand ahead of the definition, the marker index is compared as a word, and
+   absolute_index, position and location have names of their own */
 // @retail 0xc2d00
 void __stdcall function_c2d00(long light_index)
 {
     s_object_marker marker;
-    long const *light_reference = &light_index;
-    byte *light = g_4e030c->data + (*light_reference & 0xffff) * 0x110;
-    byte *definition = g_4e3b44[*(long *)(light + 4) & 0xffff].bytes;
-    word flags = *(word *)(light + 2);
+    long absolute_index = light_index & 0xffff;
+    s_light_ab *light = &((s_light_ab *)g_4e030c->data)[absolute_index];
+    long const &owner_index = light->owner_index;
+    word &flags = light->flags;
+    byte *definition = g_4e3b44[light->tag_index & 0xffff].bytes;
     if (!(flags & 2))
         return;
     if (flags & 4)
-        function_c0840((point3f *)(light + 0x84), (point3f *)(light + 0x90),
-            (point3f *)(light + 0xa0), (real *)(light + 0x9c));
-    short marker_index = *(short *)(light + 0x54);
-    if (marker_index != NONE)
+        function_c0840(&light->frame.position, &light->frame.endpoint, &light->frame.field_1c_3, &light->frame.clip_distance);
+    word marker_index = light->marker_index;
+    if (marker_index != (word)NONE)
     {
-        long marker_name = function_b8c40(*(long *)(light + 0x4c), marker_index);
+        long marker_name = function_b8c40(owner_index, marker_index);
         bool uses_weapon_marker = (definition[0] & 0x20) != 0;
         if (uses_weapon_marker &&
-            first_person_weapon_get_marker(*(long *)(light + 0x4c), marker_name,
-                (point3f *)(light + 0x84), (vector3f *)(light + 0xac), (vector3f *)(light + 0xb8)))
+            first_person_weapon_get_marker(owner_index, marker_name, &light->frame.position, &light->frame.forward, &light->frame.up))
         {
-            point_add_scaled_c35a0((point3f *)(light + 0x84), (vector3f *)(light + 0xac), 1.0f, (point3f *)(light + 0x90));
+            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
         else
         {
-            function_b8d30(*(long *)(light + 0x4c), marker_name, &marker, 1, false);
-            point3f *position = (point3f *)(light + 0x84);
+            function_b8d30(owner_index, marker_name, &marker, 1, false);
+            point3f *position = &light->frame.position;
             *position = marker.matrix.position;
-            *(vector3f *)(light + 0xac) = marker.matrix.forward;
-            *(vector3f *)(light + 0xb8) = marker.matrix.up;
-            point_add_scaled_c35a0((point3f *)(light + 0x84), (vector3f *)(light + 0xac), 1.0f, (point3f *)(light + 0x90));
+            light->frame.forward = marker.matrix.forward;
+            light->frame.up = marker.matrix.up;
+            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
     }
     else
     {
-        long parent_index = *(long *)(light + 0x58);
+        long parent_index = light->parent_index;
         if (parent_index != NONE)
         {
             s_slot_object_view *object = object_get(parent_index);
-            transform4x3f *matrix = object_node_matrix(object, *(short *)(light + 0x5c));
-            transform4x3f_apply_point(matrix, (point3f *)(light + 0x60), (point3f *)(light + 0x84));
-            matrix_transform_vector(matrix, (vector3f *)(light + 0x6c), (vector3f *)(light + 0xac));
-            matrix_transform_vector(matrix, (vector3f *)(light + 0x78), (vector3f *)(light + 0xb8));
-            point_add_scaled_c35a0((point3f *)(light + 0x84), (vector3f *)(light + 0xac), 1.0f, (point3f *)(light + 0x90));
+            transform4x3f *matrix = object_node_matrix(object, light->parent_node_index);
+            transform4x3f_apply_point(matrix, &light->attach_position, &light->frame.position);
+            matrix_transform_vector(matrix, &light->attach_forward, &light->frame.forward);
+            matrix_transform_vector(matrix, &light->attach_up, &light->frame.up);
+            point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
     }
     function_c28b0(light_index);
-    if (!(light[2] & 8) && *(short *)(light + 0x48) == NONE &&
-        (*(long *)definition & 0x8000) && *(real *)(light + 0x24) > 0.0f)
+    if (!(flags & 8) && light->location.cluster_index == NONE &&
+        (*(long *)definition & 0x8000) && light->radius > 0.0f)
     {
         real distance;
-        function_16a8e0(0xd800001, (point3f *)(light + 0x18), *(real *)(light + 0x24),
-            light_index, NONE, (point3f *)(light + 0x18), &distance);
-        *(point3f *)(light + 0x38) = *(point3f *)(light + 0x18);
+        function_16a8e0(0xd800001, &light->centre, light->radius, light_index, NONE, &light->centre, &distance);
+        light->location_point = light->centre;
     }
-    s_location *location = (s_location *)(light + 0x44);
-    function_11bed0(location, (point3f *)(light + 0x38));
-    if (*(short *)(light + 0x48) == NONE && (!(light[2] & 1) || (*(long *)definition & 8)))
+    s_location *location = &light->location;
+    function_11bed0(location, &light->location_point);
+    if (light->location.cluster_index == NONE && (!(flags & 1) || (*(long *)definition & 8)))
     {
-        long owner_index = *(long *)(light + 0x4c);
         if (owner_index != NONE)
             object_get_root_location(owner_index, location);
         else
         {
-            long parent_index = *(long *)(light + 0x58);
+            long parent_index = light->parent_index;
             if (parent_index != NONE)
                 object_get_root_location(parent_index, location);
             else
-                function_11bed0(location, (point3f *)(light + 0x18));
+                function_11bed0(location, &light->centre);
         }
     }
     bool overflow;
-    function_1cac60(NULL, &g_4e0310_partition, light_index, (long *)(light + 0x10), (point3f *)(light + 0x18),
-        *(real *)(light + 0x24), (s_partition_location *)location, 0, NULL, &overflow);
-    light[2] |= 8;
+    function_1cac60(NULL, &g_4e0310_partition, light_index, &light->first_cluster_reference, &light->centre,
+        light->radius, (s_partition_location *)location, 0, NULL, &overflow);
+    flags |= 8;
 }
 
 #include "data_array.h"

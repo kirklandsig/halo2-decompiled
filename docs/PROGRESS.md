@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11319 functions match
+
+```
+matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2312: `0xc2d00` holds its match in every layout (#2312): it was the last of the functions whose match came and went with unrelated changes elsewhere in the image. The light's record has named fields now in place of 52 raw offsets; the few spellings that are there only for the match are named in the source.
+
+## 2026-12-23: 11319 functions match
+
+```
+matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2310, #2311: `0x1995a0` matches (#2310): the open-source compression library's function that it calls is in the tree as source now, with the library's authors and license named in the file, so the compiler sees that its arguments travel in registers. One more function of that library matches with it, `0x2cbbf0`. The way was found by slickwarren (#1842), who stays the commit's author. `0x12ce00` matches (#2311): the texture of a bitmap, or a stand-in; the search over its three levels stands in the function itself, and two tested getters read the cache as the console's code does. Its neighbour `0x12c990` no longer needs a compiler barrier and three volatile reads.
+
+## 2026-12-23: 11317 functions match
+
+```
+matched 11317 of 11326 game functions (2758583 of 2786206 bytes, 99.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+10 new matches, none lost:
+- @andrewnakas's #2274, #2275, #2286, #2287, #2288, #2289, #2290, #2292, #2294: ten of the hardest functions match, each written anew from retail's listing: the damage to a unit's parts `0xd7b80` (#2290), the biped's movement `0xdc5c0` (#2289) and dead body `0xe0ef0` (#2294), the vehicles `0xe24f0`, `0xefde0` and `0x1e55d0` (#2287) and the flying ones `0xf4800` (#2286), the projectile's step `0xf8eb0` (#2274) and collision `0xfaa60` (#2292), and the player's melee and action update `0x14f820` (#2288). `0x24cf66` and `0x185be0` hold their matches in every layout of the image (#2275). `0xb7430`'s file no longer needs its own inlining level, and `0xccd20` has a file of its own with one.
+
+## 2026-12-23: 11307 functions match
+
+```
+matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2308, #2309: `0x54590` matches in all 64 states of the symbol table, where it held in 37 before (#2308): the players of a session's membership are read as one record through a shared accessor, in place of raw offsets in eight functions. Two tests for NULL that leave no code are there for the match, and the source says so. Four matched functions, `0x1d4880`, `0x18a600`, `0x18a6c0` and `0x18a750`, no longer need a compiler barrier (#2309): the first uses its file's own material test, the others the shared flag setter.
+
 ## 2026-12-23: 11306 functions match
 
 ```
