@@ -126,6 +126,7 @@ builds the Windows program on Linux and puts five files in DIR, to copy to the P
 | `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
 | `check-pc.exe` | started first: what this PC lacks for the game |
 | `by-hand.txt` | what to look at by eye |
+| `recomplauncher.json` | how RecompLauncher installs and starts the folder |
 
 There, drag the folder that holds `maps` onto `play.cmd`, or put the files beside
 `maps` and start `play.cmd` with a double click. Every level also needs your copy of
@@ -147,6 +148,13 @@ data.
   `,`, `;`, `=`, `!` and brackets). Typed at a prompt such a name needs quotation
   marks. It cannot start from a folder whose own name has a variable's name between
   two percent signs.
+
+`recomplauncher.json` beside it (kept at the top of this repository) tells
+[RecompLauncher](https://recomplauncher.com) how to install the folder: it takes the
+player's disc image or folder into `game`, starts `play.cmd` on that with the drives in
+the launcher's own data folder, and backs up the saves (`u:`) and the preferences. With
+`RECOMPLAUNCHER` set, `play.cmd` waits for no key. The file is checked against the
+launcher's published format; nobody has started the port from the launcher yet.
 
 `demo.py ... -- --windows --windows-run N` runs the Windows program here under Wine
 for N seconds (with `--windows-desktop` on a desktop of Wine's own that shows
