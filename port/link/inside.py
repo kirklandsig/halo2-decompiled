@@ -1,0 +1,762 @@
+#!/usr/bin/env python3
+"""Names that lie inside another object, for port/link.py.
+
+The game's source names a global by its retail address (g_4e6950). Where one
+file defines a record at that address and another file defines a variable of
+its own at an address inside the record (g_4e6978, 0x28 bytes on), the game
+has one piece of memory and a link of the two objects has two: what is
+written through the record is never seen through the name. This module finds
+every such pair by the names' addresses and the objects' own sizes (plan),
+says which of them are one record, and makes the name a place in the record
+(join): in copies of the objects, the file that defined the name now refers
+to it, and the file that defines the record defines the name too, at the
+record's address plus the difference.
+
+It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
+Linux and the Windows image are treated alike and no tool's options matter.
+A record named without an address (g_frame_storage) has one all the same
+where a file defines a name with an address as a field of it ("#define
+g_48574c (g_frame_storage.field_14c.value)"): the compiler says how far into
+the record the field lies (field_text, field_places), so the record begins
+that much before the name's address (bases_of).
+port/link/README.md ("Names inside another object") says how a record is
+told from an array declared too long, and what is done with start values;
+port/link/inside_known.tsv is the list as it was last read through.
+"""
+
+import collections
+import re
+import struct
+
+# g_<address>, and g_<word>_<address> where the address can be the object's
+# (named_address); as the objects spell it: plain (a C name, or a C++ one in
+# a Linux-named object, whose own C++ names are _ZL<length>name) or
+# ?name@@3<type> (a C++ name in a Microsoft-named one)
+IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
+# a name with an address defined as something else: a field of a record, mostly
+FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_(?:[a-z]+_)*[0-9a-f]{6})[ \t]+(?=\S)", re.M)
+FIELD_PLACE_RE = re.compile(r"^_?port_place_(\d+)$")
+FIELD_LINES = "port_places"                  # the file name the generated lines give the compiler's messages
+ADDRESS_RE = re.compile(r"^g_((?:[a-z]+_)*)([0-9a-f]{6})$")
+
+DATA_LETTERS = set("BDRCVWGSubdrgs")         # nm's letters for a variable (link.py's read_symbols)
+OWN_LETTERS = set("bdrgs")                   # a file's own (static)
+UNDEFINED_LETTERS = set("Uwv")
+
+JOINED, APART, CONSTANT, CANNOT = "joined", "apart", "constant", "cannot be joined"
+
+KNOWN_FILE = "port/link/inside_known.tsv"
+
+Row = collections.namedtuple("Row", "name ident size record record_name at record_size verdict why homes record_home "
+                                    "carry align state")
+
+
+# ------------------------------------------------------------- the objects
+
+class Elf:
+    """A 32-bit little-endian ELF object that can be changed: a definition
+    made a reference (undefine), a name added at a place (define), a
+    section's bytes written (write) or its alignment raised (align)."""
+
+    def __init__(self, data):
+        if data[:7] != b"\x7fELF\x01\x01\x01":
+            raise ValueError("not a 32-bit ELF object")
+        self.data = bytearray(data)
+        self.shoff, = struct.unpack_from("<I", data, 32)
+        width, count, self.shstrndx = struct.unpack_from("<HHH", data, 46)
+        if width != 40 or not count:
+            raise ValueError("no section table this can read")
+        self.heads = [list(struct.unpack_from("<10I", data, self.shoff + 40 * i)) for i in range(count)]
+        tables = [i for i, h in enumerate(self.heads) if h[1] == 2]
+        if len(tables) != 1 or any(h[1] == 18 for h in self.heads):
+            raise ValueError("no symbol table this can read")
+        self.table = tables[0]
+        h = self.heads[self.table]
+        self.strings = h[6]
+        self.symbols = [list(e) for e in struct.iter_unpack("<IIIBBH", data[h[4]:h[4] + h[5]])]
+        self.named = {}
+        for i, e in enumerate(self.symbols):
+            if e[0] and e[3] & 15 not in (3, 4):
+                name = self.text(self.strings, e[0])
+                # a global name before a file's own of the same spelling
+                if name not in self.named or e[3] >> 4:
+                    self.named[name] = i
+        self.added = []                     # the symbols to write at the table's end
+        self.new_text = {}                  # {a string table's section: its new bytes}
+
+    def text(self, table, off):
+        at = self.heads[table][4] + off
+        return self.data[at:self.data.index(b"\0", at)].decode("utf-8", "replace")
+
+    def place(self, name):
+        """(section, offset in it) of a definition; None when the object has
+        none of that name in a section."""
+        i = self.named.get(name)
+        if i is None:
+            return None
+        e = self.symbols[i]
+        return (e[5], e[1]) if 0 < e[5] < len(self.heads) else None
+
+    def one_strong(self, name):
+        i = self.named.get(name)
+        return i is not None and self.symbols[i][3] >> 4 == 1 and self.place(name) is not None and \
+            not self.heads[self.place(name)[0]][2] & 0x200          # not of a group a link keeps one copy of
+
+    def constant(self, name):
+        """Whether the definition is in a section nothing may write, once the
+        addresses in it are set (.data.rel.ro)."""
+        at = self.place(name)
+        return at is not None and (not self.heads[at[0]][2] & 1 or self.text(
+            self.shstrndx, self.heads[at[0]][0]).startswith(".data.rel.ro"))
+
+    def alignment(self, name):
+        sec, value = self.place(name)
+        most = max(1, self.heads[sec][8])
+        return most if not value else min(most, value & -value)
+
+    def bytes_at(self, sec, at, size):
+        h = self.heads[sec]
+        if h[1] == 8:
+            return bytes(size)
+        return bytes(self.data[h[4] + at:h[4] + min(at + size, h[5])]).ljust(size, b"\0")
+
+    def references(self, sec, at, size):
+        """{offset from at: (what it refers to, the addend)} for a section's
+        bytes."""
+        got = {}
+        for h in self.heads:
+            if h[1] not in (4, 9) or h[7] != sec:
+                continue
+            step = 12 if h[1] == 4 else 8
+            for k in range(h[5] // step):
+                off, info = struct.unpack_from("<II", self.data, h[4] + step * k)
+                if not at <= off < at + size:
+                    continue
+                add = struct.unpack_from("<i", self.data, h[4] + step * k + 8)[0] if step == 12 else \
+                    struct.unpack("<i", self.bytes_at(sec, off, 4))[0]
+                e = self.symbols[info >> 8]
+                if e[3] >> 4 == 0:                              # the file's own: named by its section
+                    got[off - at] = ("the file's own %s" % self.text(self.shstrndx, self.heads[e[5]][0])
+                                     if e[5] < len(self.heads) else "?", e[1] + add)
+                else:
+                    got[off - at] = (self.text(self.strings, e[0]), add)
+        return got
+
+    def holder(self, section, at):
+        """(the global that holds byte at of a section, how far into it), or
+        None (a file's own variable)."""
+        for name, i in self.named.items():
+            e = self.symbols[i]
+            if e[3] >> 4 and 0 < e[5] < len(self.heads) and e[1] <= at < e[1] + e[2] and \
+                    self.text(self.shstrndx, self.heads[e[5]][0]) == section:
+                return name, at - e[1]
+        return None
+
+    def held(self, name, size):
+        """A definition's start value: (its bytes, references)."""
+        sec, value = self.place(name)
+        return self.bytes_at(sec, value, size), self.references(sec, value, size)
+
+    def _end(self, more, step=16):
+        self.data += bytes(-len(self.data) % step)
+        at = len(self.data)
+        self.data += more
+        return at
+
+    def _string(self, table, text):
+        if table not in self.new_text:
+            h = self.heads[table]
+            self.new_text[table] = bytearray(self.data[h[4]:h[4] + h[5]])
+        at = len(self.new_text[table])
+        self.new_text[table] += text.encode() + b"\0"
+        return at
+
+    def undefine(self, name):
+        e = self.symbols[self.named[name]]
+        e[1], e[2], e[3], e[5] = 0, 0, 0x10, 0                  # a global name with no place and no kind
+
+    def define(self, name, record, off, size):
+        sec, value = self.place(record)
+        i = self.named.get(name)
+        if i is not None and self.symbols[i][3] >> 4:
+            # the file refers to the name itself: that entry gets the place
+            e = self.symbols[i]
+            e[1], e[2], e[3], e[4], e[5] = value + off, size, 0x11, 0, sec
+        else:
+            self.added.append([self._string(self.strings, name), value + off, size, 0x11, 0, sec])
+
+    def write(self, record, off, raw):
+        sec, value = self.place(record)
+        h = self.heads[sec]
+        if h[1] == 8:                                           # a section with no bytes yet (.bss)
+            h[4], h[1] = self._end(bytes(h[5])), 1
+            h[0] = self._string(self.shstrndx, ".data")
+        self.data[h[4] + value + off:h[4] + value + off + len(raw)] = raw
+
+    def align(self, record, alignment):
+        sec, value = self.place(record)
+        if value % alignment:
+            return False
+        self.heads[sec][8] = max(self.heads[sec][8], alignment)
+        return True
+
+    def bytes(self):
+        for table, text in self.new_text.items():
+            self.heads[table][4], self.heads[table][5] = self._end(text, 4), len(text)
+        self.new_text = {}
+        h = self.heads[self.table]
+        raw = b"".join(struct.pack("<IIIBBH", *e) for e in self.symbols + self.added)
+        h[4], h[5] = self._end(raw), len(raw)
+        for i, h in enumerate(self.heads):
+            struct.pack_into("<10I", self.data, self.shoff + 40 * i, *h)
+        return bytes(self.data)
+
+
+class Coff:
+    """A 32-bit COFF object with the same changes (Elf). Its names carry no
+    size, so what is joined is decided from the ELF objects."""
+
+    def __init__(self, data):
+        machine, count, _, table, symbols, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
+        if machine != 0x14c or not table:
+            raise ValueError("not a 32-bit COFF object")
+        self.data = bytearray(data)
+        self.first = 20 + optional
+        self.heads = [list(struct.unpack_from("<8sIIIIIIHHI", data, self.first + 40 * i)) for i in range(count)]
+        end = table + 18 * symbols
+        self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
+        self.entries = [bytearray(data[table + 18 * i:table + 18 * i + 18]) for i in range(symbols)]
+        self.named = {}
+        i = 0
+        while i < symbols:
+            e = self.entries[i]
+            if e[16] == 2:                                      # an external name
+                self.named[self.text(e)] = i
+            i += 1 + e[17]
+
+    def text(self, e):
+        if e[:4] == b"\0\0\0\0":
+            at, = struct.unpack_from("<I", e, 4)
+            return self.strings[at:self.strings.index(b"\0", at)].decode("utf-8", "replace")
+        return bytes(e[:8]).rstrip(b"\0").decode("utf-8", "replace")
+
+    def place(self, name):
+        i = self.named.get(name)
+        if i is None:
+            return None
+        value, sec = struct.unpack_from("<Ih", self.entries[i], 8)
+        return (sec, value) if sec > 0 else None
+
+    def one_strong(self, name):
+        at = self.place(name)
+        return at is not None and not self.heads[at[0] - 1][9] & 0x1000         # not one of several copies
+
+    def _end(self, more, step=4):
+        self.data += bytes(-len(self.data) % step)
+        at = len(self.data)
+        self.data += more
+        return at
+
+    def undefine(self, name):
+        i = self.named[name]
+        sec, _ = self.place(name)
+        # a definition a link keeps one copy of leads its section: with the
+        # name gone the section is an ordinary one that nothing refers to
+        self.heads[sec - 1][9] &= ~0x1000
+        struct.pack_into("<Ih", self.entries[i], 8, 0, 0)
+
+    def define(self, name, record, off, size):
+        sec, value = self.place(record)
+        i = self.named.get(name)
+        if i is not None:
+            struct.pack_into("<Ih", self.entries[i], 8, value + off, sec)
+            return
+        raw = name.encode()
+        if len(raw) > 8:
+            raw = struct.pack("<II", 0, len(self.strings))
+            self.strings += name.encode() + b"\0"
+        self.entries.append(bytearray(struct.pack("<8sIhHBB", raw, value + off, sec, 0, 2, 0)))
+
+    def write(self, record, off, raw):
+        sec, value = self.place(record)
+        h = self.heads[sec - 1]
+        if h[9] & 0x80:                                         # no bytes yet
+            h[0], h[9] = b".data", h[9] & ~0x80 | 0x40
+            h[4] = self._end(bytes(h[3]))
+        self.data[h[4] + value + off:h[4] + value + off + len(raw)] = raw
+
+    def align(self, record, alignment):
+        sec, value = self.place(record)
+        if value % alignment:
+            return False
+        h = self.heads[sec - 1]
+        if (h[9] >> 20 & 15) < alignment.bit_length():
+            h[9] = h[9] & ~(15 << 20) | alignment.bit_length() << 20
+        return True
+
+    def bytes(self):
+        struct.pack_into("<I", self.strings, 0, len(self.strings))
+        at = self._end(b"".join(bytes(e) for e in self.entries) + bytes(self.strings))
+        struct.pack_into("<II", self.data, 8, at, len(self.entries))
+        for i, h in enumerate(self.heads):
+            struct.pack_into("<8sIIIIIIHHI", self.data, self.first + 40 * i, *h)
+        return bytes(self.data)
+
+
+# ------------------------------------------- code that needs an alignment
+
+# the instructions whose place in memory has to be a multiple of 16: the
+# aligned moves, and what takes all four numbers of a register from memory
+ALIGNED_RE = re.compile(
+    r"v?movap[sd]|v?movdqa|v?movnt(?:p[sd]|dqa?)|(?:add|sub|mul|div|min|max|sqrt|rcp|rsqrt|and|andn|or|xor|shuf|unpck[lh]|"
+    r"cmp\w*|hadd|hsub|addsub|blendv?|dp|round)p[sd]|cvt(?:t?p[sd]2dq|dq2ps|pd2ps)|movs[lh]dup|"
+    r"p(?!ush|op|ause|refetch|insr|extr|mov)\w+")
+OPERAND_RE = re.compile(r"\((%\w+)?(?:,(%\w+)(?:,\d)?)?\)")
+
+
+def aligned_use(listing, name):
+    """What in a disassembly (AT&T form, with its relocations) may need the
+    alignment of the global called name, in words: an instruction of
+    ALIGNED_RE that names it, or one through a register that may hold its
+    address (never the stack's). "" when there is none."""
+    code, through = "", ""
+    for line in listing.splitlines():
+        parts = line.split("\t")
+        if "R_386_" in line:
+            if code and line.split()[-1].split("+")[0] == name:
+                return "its file's code needs its alignment (16: %s)" % code
+            code = ""                                           # another object's place, or this one's plain use
+            continue
+        if code and "(" in code:
+            through = through or code
+        code = ""
+        said = parts[1].split(None, 1) if len(parts) > 1 else []
+        if len(said) != 2 or not ALIGNED_RE.fullmatch(said[0]) or "%xmm" not in said[1]:
+            continue
+        at = OPERAND_RE.search(said[1])
+        if at and at.group(1) in ("%esp", "%ebp") or not at and not re.search(r"(?:^|,)-?0x[0-9a-f]+(?:,|$)", said[1]):
+            continue
+        code = " ".join(parts[1].split())
+    if code and "(" in code:
+        through = through or code
+    return "its file's code may need its alignment (16: %s, through a register)" % through if through else ""
+
+
+# ------------------------------------------- names defined as a field
+
+def field_names(text):
+    """The names with an address that a file's text defines as something
+    else, in its order."""
+    return list(collections.OrderedDict.fromkeys(FIELD_RE.findall(text)))
+
+
+def field_text(include, names, refused=()):
+    """A C++ file that asks the compiler where the names lie: each one's
+    address as a constant of its own, port_place_<n>, whose relocation says
+    the object and how far into it. A name the included file has not defined
+    here (it stands in a branch this build leaves out) is passed over.
+    refused: the numbers of those the compiler refused, once each time; after
+    the first the name itself is taken for the address (a pointer made from
+    one), after the second it is left out (a value, a bit field)."""
+    lines = ['#include "%s"' % include]
+    for n, name in enumerate(names):
+        times = list(refused).count(n)
+        if times < 2:
+            lines += ["#ifdef %s" % name, '#line %d "%s"' % (n + 1, FIELD_LINES),
+                      'extern "C" char const *const port_place_%d = (char const *)%s(%s);' % (
+                          n, "" if times else "&", name), "#endif"]
+    return "\n".join(lines) + "\n"
+
+
+def field_errors(text):
+    """The numbers of the names the compiler refused, from its messages (GCC
+    puts the error at the definition and names this place in a note)."""
+    return set(int(n) - 1 for n in re.findall(
+        r"^%s:(\d+):(?:\d+:)? (?:(?:fatal )?error|note: in expansion of macro)" % FIELD_LINES, text, re.M))
+
+
+def field_places(obj, names):
+    """[(name, the object it lies in, how far into it)] from the compiled
+    field_text (an Elf). A name whose place the compiler could not work out
+    before the program starts has no relocation, and is left out; so is one
+    in a variable of the file's own."""
+    out = []
+    for symbol in obj.named:
+        m = FIELD_PLACE_RE.match(symbol)
+        if not m or not obj.place(symbol):
+            continue
+        ref = obj.references(*(obj.place(symbol) + (4,))).get(0)
+        if ref and ref[0].startswith("the file's own"):
+            ref = obj.holder(ref[0][len("the file's own "):], ref[1])       # GCC names its section
+        if ref:
+            out.append((names[int(m.group(1))], ref[0], ref[1]))
+    return sorted(out)
+
+
+def bases_of(places):
+    """Where the records begin that names are defined as fields of: places
+    [(file, name, object, offset)] -> ({object: address} for each object
+    whose own name gives no address and whose fields agree on one,
+    faults: a line for each name that lies elsewhere than its address says)."""
+    starts = collections.defaultdict(lambda: collections.defaultdict(list))
+    for file, name, record, off in places:
+        starts[record][int(ADDRESS_RE.match(name).group(2), 16) - off].append((name, off, file))
+    bases, faults = {}, []
+    for record in sorted(starts):
+        got, plain = starts[record], plain_of(record)
+        m = ADDRESS_RE.match(plain)
+        own = int(m.group(2), 16) if m else None
+        if own is not None and m.group(1) and own not in got:
+            own = None                                  # a number of another kind behind a word
+        votes = dict((b, len(set(n for n, _, _ in v))) for b, v in got.items())
+        best = own if own is not None else max(sorted(votes), key=votes.get)
+        if own is None and list(votes.values()).count(votes[best]) == 1:
+            bases[record] = best
+        for base in sorted(got):
+            if base != best:
+                # (a name with a word before its number may mean no address by it)
+                faults += ["%s is defined as %s+0x%x (%s), which is %06x where %s begins at %06x" % (
+                    n, plain, off, file, best + off, plain, best) for n, off, file in sorted(set(got[base]))
+                    if not ADDRESS_RE.match(n).group(1)]
+    return bases, faults
+
+
+# ---------------------------------------------------------------- the list
+
+def plain_of(name):
+    """A global's plain name as the source has it, from an object's name."""
+    m = re.match(r"^(?:\?(\w+)@@3|_ZL?\d+(\w+)$)", name)
+    return (m.group(1) or m.group(2)) if m else name
+
+
+def ident_of(name):
+    """The plain name of a global as an object spells it, or None."""
+    m = IDENT_RE.match(name)
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def named_address(ident, alignment=None):
+    """The retail address a name gives, or None. A name with a word before
+    the number (g_storage_4e8c38) may carry a number of another kind: it is
+    an address only where the object could lie there, at a multiple of four
+    when its object asks for four or more."""
+    m = ADDRESS_RE.match(ident)
+    if not m:
+        return None
+    a = int(m.group(2), 16)
+    if m.group(1) and a % min(alignment or 1, 4):
+        return None
+    return a
+
+
+def read_known(text):
+    """inside_known.tsv: {(record, name or '*'): (verdict, the record's size,
+    the name's offset or None, why)}."""
+    lines = [l for l in text.splitlines() if l.strip() and not l.startswith("#")]
+    known = {}
+    for line in lines[1:]:
+        c = line.split("\t")
+        known[(c[1], c[3])] = (c[0], int(c[2]), int(c[4], 16) if c[4] != "-" else None, c[5] if len(c) > 5 else "")
+    return known
+
+
+def words(size):
+    """The pieces a start value is compared by: (offset, bytes)."""
+    return [(i, min(4, size - i)) for i in range(0, size, 4)]
+
+
+def compare_starts(inner, record, off, size):
+    """A name's start value held to the record's bytes there; inner, record:
+    (bytes, references). Returns (what to write into the record [(offset in
+    it, bytes)], notes, faults)."""
+    carry, notes, faults = [], [], []
+    for i, n in words(size):
+        a, b = inner[0][i:i + n], record[0][off + i:off + i + n]
+        ra = dict((k - i, v) for k, v in inner[1].items() if i <= k < i + n)
+        rb = dict((k - off - i, v) for k, v in record[1].items() if off + i <= k < off + i + n)
+        if not any(a) and not ra:
+            continue                                    # the name has none here: the record's stands
+        if ra or rb:
+            if ra and rb:
+                if ra != rb:
+                    notes.append("+0x%x is the address of %s in the name's file and of %s in the record's, which "
+                                 "is kept" % (i, ", ".join(v[0] for v in ra.values()),
+                                              ", ".join(v[0] for v in rb.values())))
+            elif ra:
+                faults.append("its start value at +0x%x is an address (%s) that the record's own start value lacks" % (
+                    i, ", ".join(v[0] for v in ra.values())))
+            else:
+                faults.append("its start value at +0x%x is a number, the record's there an address (%s)" % (
+                    i, ", ".join(v[0] for v in rb.values())))
+        elif not any(b):
+            carry.append((off + i, a))
+        elif a != b:
+            faults.append("its start value at +0x%x (%s) is not the record's there (%s)" % (i, a.hex(), b.hex()))
+    return carry, notes, faults
+
+
+def last_held(held):
+    """The byte after the last one a start value sets."""
+    raw, refs = held
+    return max([len(raw.rstrip(b"\0"))] + [at + 4 for at in refs])
+
+
+class Thing:
+    """One global of the objects: every definition of one name, or one
+    file's own variable."""
+
+    def __init__(self, name, ident, own):
+        self.name, self.ident, self.own = name, ident, own
+        self.address, self.size, self.homes, self.letters = None, 0, [], set()
+
+
+def things_of(tables, load, bases=None):
+    """[Thing] for every global whose name gives an address, defined or only
+    referred to, by address; and for each of bases {name: address}, the
+    records whose fields' names give it (bases_of)."""
+    bases = bases or {}
+    got = {}
+    for key, syms in tables.items():
+        for name, letter, size in syms:
+            if letter not in DATA_LETTERS and letter not in UNDEFINED_LETTERS or \
+                    "g_" not in name[:8] and name not in bases:
+                continue
+            ident = ident_of(name) if name not in bases else plain_of(name)
+            if not ident or name not in bases and not ADDRESS_RE.match(ident):
+                continue
+            own = key if letter in OWN_LETTERS else None
+            t = got.get((name, own))
+            if t is None:
+                t = got[(name, own)] = Thing(name, ident, own)
+            if letter in DATA_LETTERS:
+                t.homes.append(key)
+                t.letters.add(letter)
+                t.size = max(t.size, size or 0)
+    out = []
+    for t in got.values():
+        if t.name in bases:
+            t.address = bases[t.name]
+            out.append(t)
+            continue
+        align = None
+        if ADDRESS_RE.match(t.ident).group(1) and t.homes:
+            obj = load(t.homes[0])
+            align = obj.alignment(t.name) if obj and obj.place(t.name) else None
+        t.address = named_address(t.ident, align)
+        if t.address is not None:
+            out.append(t)
+    return sorted(out, key=lambda t: (t.address, -t.size, t.name))
+
+
+def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
+    """Every pair of a name and an object it lies inside: [Row].
+
+    tables: {object: [(name, nm letter, size)]}; load(object): its Elf, or
+    None; offsets(objects, names): {name: the farthest constant offset the
+    objects' code adds to it}; is_array(plain name): whether the source
+    declares it an array; known: read_known's list, whose verdict stands for
+    a pair it has (so an optimised build, whose code names other places,
+    joins the same names), or None; bases: bases_of's, or None; aligned(object,
+    name): what in the object's code needs the name's alignment, in words
+    (aligned_use), or None (then a name that has one is not joined).
+
+    A row's verdict: joined; apart (the object is no record there, or its
+    declared length is wrong); constant (nothing may write one of the two,
+    so two copies serve as well as one); cannot be joined (with why)."""
+    things = things_of(tables, load, bases)
+    pairs, astride = [], collections.defaultdict(list)
+    for i, r in enumerate(things):
+        for t in things[i + 1:]:
+            if t.address >= r.address + r.size:
+                break
+            if t.address == r.address or not r.homes:
+                continue
+            pairs.append((t, r))
+            if t.address + t.size > r.address + r.size:
+                astride[r].append(t)
+    if not pairs:
+        return []
+    records = set(r for t, r in pairs)
+    names = set(r.name for r in records)
+    users = [k for k, syms in tables.items() if any(n in names for n, _, _ in syms)]
+    far = offsets(users, sorted(names))
+
+    def held(t):
+        obj = load(t.homes[0]) if t.homes else None
+        return obj.held(t.name, t.size) if obj is not None and obj.place(t.name) else (bytes(t.size), {})
+
+    def constant(t):
+        obj = load(t.homes[0]) if t.homes else None
+        return obj is not None and obj.constant(t.name)
+
+    def rule(t, r, off):
+        """(verdict, why) by the objects alone."""
+        if constant(r) or constant(t):
+            which = "the object" if constant(r) else "the name"
+            if astride[r]:
+                return CONSTANT, "%s is read only; declared longer than it is" % which
+            carry, notes, faults = compare_starts(held(t), held(r), off, t.size)
+            if carry or faults:
+                return CONSTANT, "%s is read only, and the START VALUES DIFFER: %s" % (which, "; ".join(
+                    faults or ["the object's is zero at +0x%x" % carry[0][0]]))
+            return CONSTANT, "%s is read only, the start values the same" % which
+        if astride[r]:
+            s = astride[r][0]
+            return APART, "declared too long: %s begins inside it and ends %d bytes past its end" % (
+                s.ident, s.address + s.size - r.address - r.size)
+        reached, start = far.get(r.name, 0), last_held(held(r))
+        array = is_array(r.ident)
+        if reached > off or reached == off and not array:
+            return JOINED, "the game's code names the record's byte 0x%x" % reached
+        if start > off:
+            return JOINED, "the record's own start value fills it to byte 0x%x" % start
+        return APART, "not used as one record: the game's code names no place in it past byte 0x%x%s" % (
+            reached, ", its start value ends at byte 0x%x" % start if start else "")
+
+    rows = []
+    for t, r in pairs:
+        off = t.address - r.address
+        verdict, why = rule(t, r, off)
+        state = ""
+        if known is not None and verdict != CONSTANT:
+            k = known.get((r.ident, t.ident)) or known.get((r.ident, "*"))
+            if k is None or k[1] != r.size or k[2] not in (None, off):
+                state = "new"
+            elif k[0] != verdict:
+                state = "listed as %s, the rule says %s" % (k[0], verdict)
+                verdict, why = k[0], "listed in %s: %s" % (KNOWN_FILE, k[3])
+        rows.append([t, r, off, verdict, why, state])
+
+    # a name inside a record that is itself inside another goes to the
+    # outermost one that takes it
+    taken = dict()
+    for t, r, off, verdict, why, state in rows:
+        if verdict == JOINED and t not in taken:
+            taken[t] = r                                # rows come outermost first
+
+    def holders(t):
+        while t in taken:
+            t = taken[t]
+            yield t
+    out = []
+    for t, r, off, verdict, why, state in rows:
+        carry, align = [], 1
+        home = r.homes[0] if r.homes else None
+        if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t)):
+            verdict, why = JOINED, "with %s, which holds both" % taken[t].ident if verdict == JOINED else \
+                "through %s, which is joined to it" % taken[t].ident
+            home = None                                 # nothing more to do for this pair
+        elif verdict == JOINED:
+            top, more = r, off
+            while top in taken:
+                more += top.address - taken[top].address
+                top = taken[top]
+            obj = load(top.homes[0])
+            faults, notes = [], []
+            if t.own or top.own:
+                faults.append("%s is a file's own variable" % (t.ident if t.own else top.ident))
+            elif len(top.homes) != 1 or obj is None or not obj.one_strong(top.name):
+                faults.append("%s has no one definition to take it (%d)" % (top.ident, len(top.homes)))
+            else:
+                for key in t.homes:
+                    at = load(key)
+                    if at is None or not at.place(t.name):
+                        faults.append("its definition in %s cannot be read" % key)
+                        continue
+                    c, n, f = compare_starts(at.held(t.name, t.size), obj.held(top.name, top.size), more, t.size)
+                    carry += [x for x in c if x not in carry]
+                    notes += n
+                    faults += f
+                    align = max(align, at.alignment(t.name))
+                # a file may use a table of its own with instructions that
+                # need 16 bytes of alignment (a compiler gives more, but no
+                # instruction the port is built with needs more); none of
+                # them fits in less than 16 bytes. A pair the known list has
+                # is looked at in the file's code, a new one is said
+                align = min(align, 16) if t.size >= 16 else 1
+                if align == 16 and more % align:
+                    if aligned is None or known is None or state == "new":
+                        uses = ["its file may count on its alignment (16)"]
+                    else:
+                        uses = [u for u in (aligned(key, t.name) for key in t.homes) if u]
+                        if not uses:
+                            notes.append("its file's code has no instruction that needs its alignment")
+                    faults += ["%s, which byte 0x%x of %s has not" % (u, more, top.ident) for u in uses]
+                    align = 1
+                elif align == 16 and obj.place(top.name)[1] % align:
+                    faults.append("%s lies in its object where its alignment (%d) cannot be given" % (top.ident, align))
+            if faults:
+                verdict, why = CANNOT, "; ".join(faults)
+            else:
+                why = "; ".join([why] + notes + (["its start value written into the record"] if carry else []))
+            r, off, home = top, more, top.homes[0]
+        out.append(Row(t.name, t.ident, t.size, r.ident, r.name, off, r.size, verdict, why, tuple(t.homes), home,
+                       tuple(carry), align, state))
+    return out
+
+
+def gone(rows, known):
+    """The known list's rows, (record, name), that no pair answers any more."""
+    have = set((r.record, r.ident) for r in rows) | set((r.record, "*") for r in rows)
+    return [k for k in sorted(known) if k not in have]
+
+
+def to_join(rows):
+    return [r for r in rows if r.verdict == JOINED and r.record_home is not None]
+
+
+def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
+    """The joined rows' objects changed: copies {object: path of the copy the
+    link takes}; read(path) and write(object, path, bytes) -> the new path;
+    spell(name): the name as the copies have it. Returns {object: its new
+    path}. Raises ValueError (with the object) where one cannot be read."""
+    rows = to_join(rows)
+    keys = sorted(set(k for r in rows for k in r.homes + (r.record_home,)))
+    objs = {}
+    for k in keys:
+        try:
+            objs[k] = load(read(copies[k]))
+        except (ValueError, IndexError, struct.error) as e:
+            raise ValueError("%s: %s" % (copies[k], e))
+    for r in rows:
+        for k in r.homes:
+            if not objs[k].place(spell(r.name)):
+                raise ValueError("%s does not define %s" % (copies[k], r.name))
+            objs[k].undefine(spell(r.name))
+    for r in rows:
+        obj, record = objs[r.record_home], spell(r.record_name)
+        if not obj.one_strong(record):
+            raise ValueError("%s does not define %s once" % (copies[r.record_home], r.record_name))
+        if r.align >= 16 and not obj.align(record, r.align):
+            raise ValueError("%s: %s cannot be given %d bytes of alignment" % (
+                copies[r.record_home], r.record_name, r.align))
+        for off, raw in r.carry:
+            obj.write(record, off, raw)
+        # (a name no file defines has no size: one byte, so that nm lists it)
+        obj.define(spell(r.name), record, r.at, r.size or 1)
+    return dict((k, write(k, copies[k], objs[k].bytes())) for k in keys)
+
+
+def joined_tables(rows, tables):
+    """tables as the joined copies have them: the name's own files refer to
+    it, the record's file defines it. Changed in place."""
+    letter = {}
+    for r in to_join(rows):
+        if r.record_home not in letter:
+            letter[r.record_home] = dict((n, t) for n, t, s in tables[r.record_home])
+        for k in r.homes:
+            tables[k] = [(n, "U", None) if n == r.name else (n, t, s) for n, t, s in tables[k]]
+        tables[r.record_home] = [x for x in tables[r.record_home] if x[0] != r.name] + [
+            (r.name, letter[r.record_home].get(r.record_name, "B"), r.size)]
+
+
+def misplaced(rows, addresses):
+    """The joined names an image does not have at their place in the record:
+    [(name, record, offset, where it is)]; addresses: {name: address}."""
+    wrong = []
+    for r in to_join(rows):
+        a, b = addresses.get(r.name), addresses.get(r.record_name)
+        if a is None or b is None or a - b != r.at:
+            wrong.append((r.ident, r.record, r.at, "not in the image" if a is None or b is None else
+                          "at %+d" % (a - b)))
+    return wrong

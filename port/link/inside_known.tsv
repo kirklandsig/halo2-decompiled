@@ -1,0 +1,46 @@
+# port/link/inside_known.tsv: the globals whose retail address lies inside another object of the game's source, when the
+# list was last read through (port/link/inside.py; port/link/README.md, "Names inside another object"). port/link.py
+# decides each pair by its rule and says which ones this list lacks; for a pair that is listed the list's word stands, so
+# every build (another compiler, an optimised one) joins the same names, and a line says when the rule by itself would
+# now decide otherwise. A link of the whole game also names each row that nothing in the source answers any more.
+# A row: verdict (joined: one record, the name becomes a place in it; apart: the object is an array or a class declared
+# longer than it is, or no record there); the object (record); its size in the link's objects; the name ('*': every name
+# inside it); its offset ('-' for '*'); why. A row whose size or offset no longer fits is not used: the pair is new.
+# When the game's source corrects one, delete its row; add a row only for a pair read through and explained.
+verdict	record	bytes	name	at	why
+joined	async_globals	9632	*	-	the background jobs' record, whose handles the end of the drawing closes by names of their own
+joined	g_4670ec	20	g_4670fc	0x10	the shader program table's one entry ends with this number, its start value the same; the fade writes it by its own name
+joined	g_4677c8	240	g_467840	0x78	entry 30 of the unit requests' table, its start value the same address
+joined	g_4679b0	200	g_4679c0	0x10	the unit type's definition: the callbacks in its middle, written out in both; one empty callback has two names
+joined	g_4679b0	200	g_467a20	0x70	the unit type's definition: one callback, the same function in both
+joined	g_4679b0	200	g_467a2c	0x7c	the unit type's definition: one callback, the same function in both
+joined	g_4679c0	116	g_467a20	0x60	goes with g_4679c0 into g_4679b0
+joined	g_4679c0	116	g_467a2c	0x6c	goes with g_4679c0 into g_4679b0
+joined	g_47f0d0	32	g_47f0e0	0x10	the sound decoder: set through the record in one file and by this name in another
+joined	g_4b6280	20	g_4b6290	0x10	the cache record's state: one flag, set through the record and cleared by this name
+joined	g_4b6280	20	g_4b6291	0x11	the cache record's state: its second flag
+joined	g_4d8ea8	36	g_4d8eb0	0x8	the system link's record, cleared as one: its gateway
+joined	g_4e61b8	432	g_4e6364	0x1ac	the input devices' record, cleared as one: the memory units, written through the record
+joined	g_4e6950	128	g_4e6978	0x28	the head-up display's record, cleared and written as one
+joined	g_4e6950	128	g_4e697c	0x2c	the head-up display's record, cleared and written as one
+joined	g_4e6950	128	g_4e69c0	0x70	the head-up display's record: the four users' values, written through the record and read by this name
+joined	g_4e9188	224	g_4e9194	0xc	the movie player's record: an open movie's picture
+joined	g_4f55dc	16	g_4f55df	0x3	sixteen flags read by place in several files and set by index in one
+joined	g_4f55dc	16	g_4f55e4	0x8	sixteen flags read by place in several files and set by index in one
+joined	g_4f55dc	16	g_4f55e6	0xa	sixteen flags read by place in several files and set by index in one
+joined	g_509450	28920	g_online_round_state	0x70c4	cleared whole from the record's start in two places, which the rule cannot see
+joined	g_51ea18	444	g_51ebc8	0x1b0	the players' gamepad settings, cleared as one: the time of the last press, before two more of its fields
+joined	g_546a8c	2944	g_transaction_storage	0x30	the upload's connection: the state of the upload in it, filled in by its own name and sent from the record
+joined	g_frame_storage	664	g_48575c	0x15c	the drawing's frame: a flag of its filter, read by this name
+joined	g_material_records_storage	30840	g_depth_groups_storage	0x73f4	the depth groups and their count, cleared through the record and read by this name
+joined	g_reset_storage	8772	*	-	the drawing's state: values other files name, in the gaps the record leaves for them; one of the gaps is written through it
+joined	global_preferences_globals	1032	*	-	the preferences: marked as changed through the record and looked at by this name, and two values the screens keep
+apart	g_415448	64	*	-	declared longer than the object; left apart
+apart	g_47e9d0	112	*	-	declared one field (4 bytes) too long: its last start value is the next object's first
+apart	g_4b9a04	680	*	-	declared with five views; the game has four, and other objects begin after them
+apart	g_4c5018	1704	*	-	cleared as one and never used by a place in it; g_4c5038 inside it is itself declared too long, so it cannot be a place there
+apart	g_4c5038	13268	*	-	declared with 255 matrices; the next object begins after 32
+apart	g_4c5700	4096	*	-	declared with 256 entries; g_4c62f8 begins inside it
+apart	g_4c62f8	10312	*	-	declared 0x3c0 bytes too long: the game uses 16 numbers of its last table, and the next object begins after them
+apart	g_509344	256	*	-	a text of eight bytes declared 256 long: the game's code names no place past its byte 7
+apart	g_54e8e0	50944	*	-	declared with 16 player slots; the game has 4, and g_551aa0 begins after them
