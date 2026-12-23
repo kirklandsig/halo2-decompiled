@@ -964,8 +964,7 @@ void function_1e5bb0(s_biped_physics_output *arg_0, void *arg_1, void *arg_2, re
     vector3f const *arg_23, vector3f const *arg_24, long arg_25);
 void function_1e6360(s_biped_physics_output *arg_0, real arg_1, long arg_2, real arg_3);
 void function_1e5af0(void *arg_1, vector3f const *arg_3, vector3f const *arg_2, s_biped_physics_output *arg_0);
-void function_1e6120(s_biped_physics_output *arg_0, void *arg_1, real arg_2, bool arg_3, bool arg_4,
-    bool arg_5, real arg_6);
+void function_1e6120(s_biped_physics_output *arg_0, void *arg_1, bool arg_3, bool arg_4, bool arg_5, real arg_2, real arg_6);
 void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped_physics_output *arg_2);
 
 #include "object_velocities.h"
@@ -1021,8 +1020,7 @@ bool __stdcall function_118700(long arg_0)
             function_1e5af0(local_9, &local_0->forward, &local_0->up, (s_biped_physics_output *)&local_3);
         }
         else
-            function_1e6120((s_biped_physics_output *)&local_3, local_9, 0.0f, false, false,
-                TEST_FIELD_BIT(local_0->flags.flag6), 0.0f);
+            function_1e6120((s_biped_physics_output *)&local_3, local_9, false, false, TEST_FIELD_BIT(local_0->flags.flag6), 0.0f, 0.0f);
         s_118701 local_11;
         function_1e55d0((s_biped_physics_move *)&local_11, local_9, (s_biped_physics_output *)&local_3);
         if ((bool)((*(dword *)local_8 >> 4) & 1))
