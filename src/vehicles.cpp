@@ -1272,7 +1272,7 @@ struct s_vehicle_structure_bsp
 };
 
 /* the vehicle's tag definition (the fields 0xefde0 reads) */
-struct s_vehicle_definition
+struct s_vehicle_tag_record
 {
 	byte unknown000[0x1ec];
 	dword flags;
@@ -1406,7 +1406,7 @@ bool __stdcall function_efde0(long vehicle_index)
 {
 	s_vehicle_physics_state state;
 	s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
-	s_vehicle_definition const *definition = (s_vehicle_definition const *)VEHICLE_DEFINITION_GET(vehicle);
+	s_vehicle_tag_record const *definition = (s_vehicle_tag_record const *)VEHICLE_DEFINITION_GET(vehicle);
 	bool stopped = function_f1320(vehicle_index);
 	bool changed = false;
 	word flags_c0 = vehicle->flags_c0;
@@ -1591,10 +1591,10 @@ bool __stdcall function_efde0(long vehicle_index)
 
 			bool fast = fabs(vehicle->speed) >= definition->unknown214;
 			bool alternate = TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit5);
-			bool update_lights = alternate ? fast != TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit1) :
+			bool lights_change = alternate ? fast != TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit1) :
 				fast != TEST_FIELD_BIT(VEHICLE_WORD_BITS(vehicle->flags348)->bit0);
 
-			if (update_lights)
+			if (lights_change)
 			{
 				dword mask = fast ? 0xffffffff : 0;
 
