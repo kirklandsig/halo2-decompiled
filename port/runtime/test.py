@@ -2665,7 +2665,8 @@ def run_windows(args):
         return done(status)
     wine_env = test_environment(WINEDEBUG="-all")
     if c.returncode == 0 and control.exists():
-        _, control_code = run_under_wine([wine, str(control)], log, out / "control.out", env=wine_env, timeout=600)
+        _, control_code = run_under_wine([wine, str(control)], log, out / "control.out",
+                                         env=dict(wine_env, HALO2_PORT_ROOT="Z:" + str(out / "root")), timeout=600)
         report.append("control under Wine: without the runtime the game's Sleep is %s"
                       % ("Windows's import stub, and the address check sees it" if control_code == 0 else
                          "not a stub the check sees (exit %s)" % control_code))
@@ -3271,6 +3272,10 @@ def run_windows(args):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "port"))
+    import test_settings
+    # (a double click on the Windows program names no root)
+    test_settings.own(ROOT / "build" / "port" / "runtime-root", rootless=("image-test.exe", "check-test.exe"))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--family", help="run only this family's test (its name or file)")
     ap.add_argument("--compat", default="port/compat",

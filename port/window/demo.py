@@ -444,8 +444,8 @@ echo What is wrong with the folder of the game's files:
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
 if defined PAGE chcp %PAGE% > nul
 echo.
-echo The game can start all the same, without what is missing. To put it right
-echo first, close this window.
+echo The game starts all the same when you press a key, but it stays black or stops
+echo where it needs what is missing. To put it right first, close this window.
 pause
 echo.
 goto play
@@ -461,6 +461,10 @@ pause
 echo.
 :play
 if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
+rem What is wrong with the folder has been said above, so the program shows no message
+rem window for it; and with no window to open it says why and ends, with status 4
+set "HALO2_PORT_DATA_SAID=1"
+if not defined HALO2_PORT_WINDOW_NEEDED set "HALO2_PORT_WINDOW_NEEDED=1"
 echo The game starts; its window opens in a moment. Close the game's window to end
 echo it, not this text window, which belongs to the game and would end it at once.
 echo In a game, press Escape first and leave by the last line of the menu that opens.
@@ -497,6 +501,7 @@ if defined WHY echo The game cannot run on this PC as it is now:
 if defined WHY "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt"
 if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder.
 if "%STATUS%"=="2" if not defined WHY goto done
+if "%STATUS%"=="4" echo The game's window could not be opened, so the game ended. The reason stands above.
 if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
 if "%STATUS%"=="3" "%SystemRoot%\\System32\\find.exe" "@CRASH_LINE@" < "%HERE%\\log.txt"
 set "WORDS="
@@ -509,7 +514,7 @@ if "%STATUS%"=="-1073740940" set "WORDS=its memory was damaged, by itself or by 
 if "%STATUS%"=="-1073740791" set "WORDS=a library it uses, often the graphics card's driver, found a fault and stopped it"
 if "%STATUS%"=="5" if not exist "%HERE%\\window.txt" set "WORDS=Windows or a virus scanner did not let it run"
 if defined WORDS echo Windows ended the game with status %STATUS%: %WORDS%.
-if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
+if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" if not "%STATUS%"=="4" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
 if not "%STATUS%"=="3" goto help
 "%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
 if errorlevel 1 goto help
@@ -619,7 +624,10 @@ Without it the menus work, and the game stops as the level begins.
 
 The game's profile, settings, saved games and its cache of the maps are kept
 in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
-folder to start from nothing.
+folder to start from nothing. You can move this whole folder elsewhere, and the
+game goes on as it was. If you unpack a newer version of the port into another
+folder, move "drives" from here beside the new play.cmd first: without it the
+new one has no profile and no saved games.
 
 The picture: the port is a 32-bit program and draws with the graphics card
 through its Vulkan driver, which the card's current driver from its maker

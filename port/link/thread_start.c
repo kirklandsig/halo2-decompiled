@@ -13,7 +13,7 @@
    pthread_create (the graphics device's, the sound output's, the online
    folder's), and the host code is asked to call it first in each.
 
-   The port's own threads (round 335). This file does that for all of them
+   The port's own threads. This file does that for all of them
    at once, in the link: port/link.py links its Linux images with the
    linker's wrap of pthread_create when this file's object is in the link,
    so every call of it in the port's objects (and the game's, should one
@@ -24,7 +24,7 @@
    thread that asks for one itself) changes nothing, and
    HALO2_PORT_FAULT_STACK=0 still gives none.
 
-   A host library's threads (round 336). A library the image loads (the
+   A host library's threads. A library the image loads (the
    graphics driver, the sound server's client) starts threads inside
    itself, and its calls are not the link's to wrap. They are the dynamic
    loader's to place, though: this file also defines pthread_create
@@ -34,7 +34,7 @@
    library's thread start comes here too and goes through the same
    beginning, counted apart. A thread of a host library runs the port's
    code where the library calls back into it, and the library's own code
-   otherwise; either way a stack overflow or fault there is now reported
+   otherwise; either way a stack overflow or fault there is reported
    as on any other thread.
 
    Both entries start the thread with the C library's own pthread_create,
@@ -47,23 +47,23 @@
    When the small record that carries the routine cannot be had, the
    thread is started as asked, with no alternate stack. port_host_fault_stack
    is a weak name here, so an image without the runtime (link_test.py's
-   own small links) starts its threads as before.
+   own small links) starts its threads without one.
 
-   The fault signals (round 337). A handler runs on a thread only when
+   The fault signals. A handler runs on a thread only when
    the thread lets the fault's signal in: the kernel ends the process by
    a fault signal the faulting thread blocks, with the default action and
-   no handler, alternate stack or not (round 335's measurement). The host
+   no handler, alternate stack or not. The host
    Vulkan device starts its threads with a bus error's, an illegal
-   instruction's and an arithmetic fault's signals blocked (measured: 65
-   of its 66 threads in a run with the game's data; the bad address's is
-   left in), so such a fault there ended the run with nothing written.
+   instruction's and an arithmetic fault's signals blocked (the bad
+   address's is left in), so such a fault there would end the run with
+   nothing written.
    The beginning lets the four fault signals in (a bad address, a bus
    error, an illegal instruction, an arithmetic fault) before it runs the
    routine, on every thread it starts; the rest of the mask stays the
    starter's. Letting them in changes nothing else: a fault on a thread
    that blocks its signal never goes on either.
 
-   The threads' table (round 337). Each thread the beginning starts is
+   The threads' table. Each thread the beginning starts is
    written into a table (port_link_thread_rows: its kernel id, whose it
    is, whether the runtime gave it the alternate stack, whether its fault
    signals were let in), and port/link/start.cpp's main writes the main
@@ -82,9 +82,8 @@
    PORT_LINK_THREAD_ROWS threads; port_link_thread_rows_taken counts
    every one.
 
-   The stacks' size. A
-   thread started with no attributes gets 2 MB of stack here. The C
-   library would give it the limit of the terminal the game was started
+   The stacks' size. A thread started with no attributes gets 2 MB of
+   stack here. The C library would give it the limit of the terminal the game was started
    from, 8 MB on most systems, all of it taken from the 4 GB of addresses
    a 32-bit program has, and the software graphics driver starts a thread
    for each processor. Measured in six running games: 21 to 24 such

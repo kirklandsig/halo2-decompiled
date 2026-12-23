@@ -8,6 +8,7 @@ extern char *g_46fbf0;
 
 extern "C" char *__cdecl getenv(char const *);
 extern "C" void __cdecl _Exit(int);
+extern "C" int __cdecl port_startup_values_missing(void);
 
 /* A game error immediately fails the fixture without emitting its message. */
 void __cdecl function_2d97d0(char const *)
@@ -74,8 +75,16 @@ int main(int argc, char **argv)
 {
     if (argc != 2)
         return 1;
-    if (argv[1][0] != 'r')
-        return fixture_matches(argv[1][0] == 'v') ? 0 : 1;
+    /* v: the values are there; digits: they are not, for one of these reasons */
+    int why = port_startup_values_missing();
+    if (argv[1][0] == 'v')
+        return fixture_matches(true) && !why ? 0 : 1;
+    if (argv[1][0] != 'r') {
+        bool wanted = false;
+        for (char const *p = argv[1]; *p; ++p)
+            wanted |= why && *p == '0' + why;
+        return fixture_matches(false) && wanted ? 0 : 1;
+    }
     if (!g_46fbf0)
         return 1;
 

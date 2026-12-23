@@ -26,19 +26,17 @@
    threads keep running while the exit-time functions run, as they do when
    a thread of the game's calls exit (the dashboard launch).
 
-   The handler ends the process at once, with no exit-time function, as
-   before this file, when port_link_time_end returns 0: before main has
+   The handler ends the process at once, with no exit-time function, when port_link_time_end returns 0: before main has
    started the thread (a time limit during the static constructors), when
    the thread could not be started, or for a second time signal. link.py
    kills a run that has not ended a few seconds after its signal (an
    exit-time function that does not finish) and says so.
 
-   The signals that end a run from outside (round 331, lane 12's request):
-   the terminal's interrupt (Ctrl+C), a termination request and the
+   The signals that end a run from outside: the terminal's interrupt (Ctrl+C), a termination request and the
    terminal's hang-up end a process by the system's default action, at
-   once, with no exit-time function, so the sound device's close, the
-   frame writer's last frame, the Vulkan backend's stop and the
-   recorder's file were skipped. Once main has started the thread,
+   once, with no exit-time function, which would skip the sound device's
+   close, the frame writer's last frame, the Vulkan backend's stop and the
+   recorder's file. Once main has started the thread,
    port_link_time_ready gives each of the three whose action is still the
    default this file's handler, which ends the run the same way: it
    writes the signal's number to the pipe, and the thread calls exit. The
@@ -49,7 +47,7 @@
    Once the exit-time functions have run, port/link/start.cpp's end of a
    run calls port_link_signal_end, which ends the process by the same
    signal, its action the default, so whoever started the run sees what
-   it saw before (a shell's 130 after Ctrl+C). A signal whose action is
+   a program without this file shows (a shell's 130 after Ctrl+C). A signal whose action is
    not the default when main starts is left as it is: one a handler
    already takes (in the run image the stand-ins' handler takes the
    termination request, which is link.py's TIME_SIGNAL), and one ignored
@@ -61,21 +59,21 @@
    process and runs a handler the program has set, so with this file the
    close ends the run through exit too.
 
-   One thread ends the run (round 250). The threads that can call exit are
+   One thread ends the run. The threads that can call exit are
    this file's, the game's (the dashboard launch) and the main thread (a
    return from the game's main), and more than one may at once: a time
    limit or a Ctrl+C while the run already ends by itself, or the game's
    dashboard launch while this file's thread ends it. The C library hands
    each such caller the next exit-time function of the one list: the second
-   caller got start.cpp's end of a run while the first was still inside the
-   sound device's close, and ended the process under it, with the second
+   caller would get start.cpp's end of a run while the first is still inside
+   the sound device's close, and end the process under it, with the second
    one's status. So this file defines exit for the image: the first thread
    that calls it goes on to the C library's own, and any other waits there
    for the process to end, as the port's Windows start-up has it
    (port/runtime/windows/start.c). A signal from outside that comes while
    the run ends by itself is kept: the run ends by it once the exit-time
    functions have run. An exit-time function that never finishes is left to
-   link.py's kill and to the second Ctrl+C, as before. port/link/start.cpp's
+   link.py's kill and to the second Ctrl+C. port/link/start.cpp's
    main calls exit instead of returning, so a return from the game's main
    comes here too.
 
@@ -100,7 +98,7 @@
 #include "../runtime/host_faults.h"
 
 /* weak: an image without the port runtime (port/link/link_test.py's small
-   links) starts the thread as before */
+   links) starts the thread without one */
 #pragma weak port_host_fault_stack
 
 /* the exit status of a run the time limit ended (link.py's TIME_STATUS) */
@@ -122,7 +120,7 @@ static const int port_link_end_signals[] = { SIGINT, SIGTERM, SIGHUP };
 #define PORT_LINK_END_SIGNALS ((int)(sizeof(port_link_end_signals) / sizeof(port_link_end_signals[0])))
 static volatile sig_atomic_t port_link_signal_taken[PORT_LINK_END_SIGNALS];
 
-/* the signals of a fault, which the thread lets in (round 335): the
+/* the signals of a fault, which the thread lets in: the
    exit-time functions run on it, and the kernel ends the process with no
    handler at all (no line of the runtime's, no report of the run image's)
    for a fault whose signal the faulting thread blocks */

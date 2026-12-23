@@ -522,6 +522,9 @@ def play_checks(shell):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "port"))
+    import test_settings
+    test_settings.own(ROOT / "build" / "port" / "pc-check-linux-root", rootless=("halo2-port",))
     chosen = [(i, case) for i, case in enumerate(CASES) if not sys.argv[1:] or i == 0 or case[0] in sys.argv[1:]]
     shells = [shell for shell in SHELLS if shutil.which(shell)]
     if OUT.exists():

@@ -713,6 +713,9 @@ def test(args):
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "port"))
+    import test_settings
+    test_settings.own(ROOT / "build" / "port" / "pc-check-root", rootless=(PROGRAM,))
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("folder", nargs="?", help="the folder check-pc.exe and by-hand.txt are put into")
     ap.add_argument("--test", action="store_true", help="build it for both C libraries and run it under Wine")

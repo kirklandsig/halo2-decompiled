@@ -4,7 +4,7 @@
 port/library/test.py builds the library's four families (the movie decoder's calls, the compression, the
 network page allocator and the physics start-up loader) and their fixtures for the Linux host and runs
 them. This script builds the same files as Windows programs and runs the same checks under Wine, so a
-file of the library that has a Windows form of its own (port/library/startup.c since round 324) is held
+file of the library that has a Windows form of its own (port/library/startup.c) is held
 to the same cases on both builds:
 
 - the library's C files with the probe's command for the port's C files on Windows (WINDOWS_PORT_CC),
@@ -17,7 +17,7 @@ to the same cases on both builds:
 - the compiler layer's runtime, the runtime's host layer (host_windows.c) and the port's Windows start-up
   with the part for the C library DLL;
 - the library's, the runtime's and the compiler layer's C commands with the port's floating point, as
-  port/link.py's Windows step builds them since round 330 (its with_host_fp: -msse2 -mfpmath=sse unless a
+  port/link.py's Windows step builds them (its with_host_fp: -msse2 -mfpmath=sse unless a
   command names its own; --host-fp folder keeps each owner's command as it is). The start-up is the
   probe's own build (windows_start_objects), whose files compile to the same instructions either way;
 - import libraries made from the export lists of a folder of 32-bit Windows DLLs, and lld-link with the
@@ -32,13 +32,13 @@ Three things differ from the Linux build, each for the object format's sake:
 - A name both a library file and a fixture's file define (the page allocator's table of virtual
   functions, which the game's file emits weak on Linux) is the library's: the link keeps the first
   definition (/FORCE:MULTIPLE), the library's objects come first, and any other pair fails the family.
-- The page fixture counts the calls of the game's scalar delete (since main's Codex lane B round 641):
+- The page fixture counts the calls of the game's scalar delete:
   port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
-  a Microsoft name. So the link's copies of the objects are renamed to the same effect (round 327,
-  wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
+  a Microsoft name. So the link's copies of the objects are renamed to the same effect
+  (wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
   the real one calls the name. LLVM's object copier does it, from the package the Windows link's other
   tools come from, or else the system's: that one reads a Windows object on some systems and not on
-  others (round 355).
+  others.
 
 The movie, compression and page allocator fixtures print one line for each check and DONE at the end:
 a family passes when its program ends with status 0, DONE is its last line and no line says FAIL. The

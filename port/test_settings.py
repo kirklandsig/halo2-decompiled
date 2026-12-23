@@ -71,15 +71,19 @@ def fresh(windows=False, **settings):
     return dict(dict(without(), **{ROOT_SETTING: root}), **settings)
 
 
-def own(root, keep=()):
+def own(root, keep=(), rootless=()):
     """takes the caller's settings out of this script's environment, all but
     those keep names, makes root and names it, and has every start of a
-    program checked from here on. The folder, as a path"""
+    program checked from here on. rootless: the file names of programs whose
+    start with no root is what the test is about, and which then use another
+    folder than the player's (the drives beside check-pc.exe; the test's own
+    HOME). The folder, as a path"""
     root = pathlib.Path(root).resolve()
     for name in set(os.environ) - set(without(keep=keep)):
         del os.environ[name]
     root.mkdir(parents=True, exist_ok=True)
     os.environ[ROOT_SETTING] = str(root)
+    _rootless.update(name.lower() for name in rootless)
     if not _checked:
         _checked.append(True)
         sys.addaudithook(_check)
@@ -87,6 +91,7 @@ def own(root, keep=()):
 
 
 _checked = []
+_rootless = set()
 
 
 def _is_program(path):
@@ -140,6 +145,8 @@ def _check(event, details):
         return
     if environment is not None:
         environment = {os.fsdecode(name): os.fsdecode(value) for name, value in environment.items()}
+    if started.name.lower() in _rootless and not (os.environ if environment is None else environment).get(ROOT_SETTING):
+        return
     wrong = fault(environment)
     if wrong:
         raise NoRoot("%s is started with %s: it would use the player's own folder (port/test_settings.py)" % (

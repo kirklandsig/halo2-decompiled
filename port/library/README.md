@@ -69,7 +69,7 @@ The backing page interface also has two library calls. Its constructor at 0x329d
 
 ## Physics start-up
 
-The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
+The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`; the case of that name's letters does not matter, as in the runtime's names. Without the values the menus work and the game stops as the first level or match begins. So the loader keeps why it has none (no such file, one that does not open, or one it cannot read), `port_startup_values_missing()` answers it, and `port/link/data_folder.c` tells the player at the start, in a message window where nobody reads a terminal. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
 
 ## Tests
 

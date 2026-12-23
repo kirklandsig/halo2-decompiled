@@ -10,6 +10,9 @@ unresolved symbols allowed, and write under build/port/<tag>/:
   results.json                  every file's status and first error
   source-index.json             what was read in each source file's text, for
                                 the next link with --reuse
+  start.json                    what the run image was made of (the command,
+                                the tools and every file, by size and time),
+                                for the next start with nothing changed
   codegen-fail.txt              files the probe accepts that do not compile
                                 to an object, with the first error
   undefined.tsv                 every symbol the image still lacks, the
@@ -277,22 +280,24 @@ signal's report the run ends through exit (port/link/time_limit.c), so the
 exit-time functions registered after main started run (the sound device's
 output among them), and run.txt says how it ended (exit 5, or killed when it
 was still going 10 s later; a fault in an exit-time function is reported, as
-time_limit.c's thread lets its own faults' signals in since round 335). Every
+time_limit.c's thread lets its own faults' signals in). Every
 thread the port's code starts gets the port runtime's alternate signal stack
-(port/link/thread_start.c and the linker's wrap of the thread start, round
-335), so a stack overflow there is reported as on the main thread; so does
+(port/link/thread_start.c and the linker's wrap of the thread start),
+so a stack overflow there is reported as on the main thread; so does
 every thread a host library starts inside itself (the same file's own
 definition of the thread start, which the dynamic loader gives the
-libraries; round 336); the run counts both kinds with the devices' counters
-(progress.tsv). Since round 337 that beginning lets the fault signals in
+libraries); the run counts both kinds with the devices' counters
+(progress.tsv). That beginning also lets the fault signals in
 (the host Vulkan device starts its threads with three of them blocked, and
 a fault signal a thread blocks ends the process with no handler run), and at
 the time limit run.txt says thread by thread whose each is, whether it has
 the alternate stack and which fault signals it blocks (the threads' table
 the beginning writes, read with /proc: thread_census; a thread with no row
 was started past the image's thread start, as the C library's own are).
-Ctrl+C during
-the run ends it the same way (the
+A player's start (--reuse --run, and no option that looks into the run)
+that finds nothing changed since the tag's last link (start.json) starts the
+image at once and goes through its own steps beside it; --relink links again
+all the same. Ctrl+C during the run ends it the same way (the
 run itself ignores the terminal's interrupt, which only link.py takes): the
 report of where it was, run.txt and run.log, the run's folder emptied, then
 the link's lists and summary, and link.py exits with status 130; a second
@@ -301,10 +306,11 @@ written the interrupt is noted, never raised (InterruptNotes), so one that
 comes as the run ends by itself, or while its report is written, changes
 nothing in the report: the run's own end is reported, and link.py still
 exits with 130. A run image started by anything else (a player's terminal)
-takes Ctrl+C, a termination request and a hang-up itself (round 331,
-port/link/time_limit.c): it ends through exit, then by the same signal. The run's console drives are a fresh run/root/ under
+takes Ctrl+C, a termination request and a hang-up itself
+(port/link/time_limit.c): it ends through exit, then by the same signal.
+The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
-another, for the Windows run too since round 340), so the start-up's files
+another, for the Windows run too), so the start-up's files
 stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
 folders the run made (its cache partitions, saved games and preferences,
@@ -322,26 +328,26 @@ game time, and the frame's picture (samples.tsv, scripts.tsv; a script
 thread's expression to --script-depth levels of calls); with --watch, values
 reached through pointers, offsets and indexes read from other watched
 values or from expressions of their own, as whole numbers, floats or
-doubles (watch.tsv), and with --watch-file (round 341) those a file names,
-one a line, which may grow while the run goes; with --sample-command
-(round 338), a program of the caller's called after each sample, the run
+doubles (watch.tsv), and with --watch-file those a file names,
+one a line, which may grow while the run goes; with --sample-command,
+a program of the caller's called after each sample, the run
 going on again, with the run's process id, the sample's seconds and number
-and the game time; with --sample-module (round 339), a Python file of the
+and the game time; with --sample-module, a Python file of the
 caller's whose sample(view) is called then with what the sample read (the
 watched values, the script threads, each thread's place) and the lines the
 run's two streams wrote since the last call, and which can add watches;
 the run stands still only while it is copied, and the call chains are
-worked out once it goes on (round 343), those --sample-chains asks for. A
+worked out once it goes on, those --sample-chains asks for. A
 fault's report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
 frame rows). The fault handler runs on a thread's alternate signal stack
 where the thread has one (the port runtime gives its threads one), and a
 stack overflow's report reads the stack's words from the page past the
-missing one (round 333), so a stack overflow is reported whole. The port
+missing one, so a stack overflow is reported whole. The port
 runtime's own line for a stack overflow, which comes first, goes to
 run.txt's overflow rows, and names the report's fault a stack overflow
 even below the stack pointer (a large frame's probe); --stack-limit KB
-sets the run's stack limit, to see it in a game run (round 334).
+sets the run's stack limit, to see it in a game run.
 --stand-in NAME gives a game global that nothing in the
 source sets a value before the game's main runs (port/link/stand_ins.cpp,
 one block a name; the names it offers are read from that file), so a run
@@ -349,8 +355,7 @@ passes the point where the game first uses it while the game source's
 question stays open; the game's objects are the same with or without it.
 A stand-in whose global the game source fills itself in the link (a
 start-up registration that takes its address) is left out, and said, so
-the game's own block is made (round 332: stop 8's stand-in was retired
-once the game's own record was on main). A name the file does not offer
+the game's own block is made. A name the file does not offer
 is left out, and said, where the game source fills its global in either
 build, and refused where it fills it in none.
 
@@ -372,24 +377,24 @@ the Linux run is then left out. With --sample the Windows run is sampled
 too, read from its Wine process while it goes, never stopped: the game
 time, the script threads, the --watch values (by the image's map) and the
 picture, in windows/; and each thread's place and call chain where the
-start-up answers a request for them (round 336, lane 12's round 293: each
+start-up answers a request for them (each
 sample makes the file HALO2_PORT_WINDOWS_PLACES_FILE names, and the
 start-up writes every thread's place, each held still in turn for its own
 read, and removes the file; a start-up that reads no such setting answers
-nothing, and the samples read no thread's place, as before). A crash's
+nothing, and the samples read no thread's place). A crash's
 report names the thread that crashed first among the threads' places the
 start-up then writes. The Windows program's streams
 are kept whole in its run folder (windows/run/stdout.txt, stderr.txt);
-windows/run.log keeps the last RUN_LOG_KEEP characters of each (round 328:
-no second copy beside it, which round 327 wrote), and its first line and
-run.txt's log row name each stream it cut with its whole file (round 331).
+windows/run.log keeps the last RUN_LOG_KEEP characters of each, and
+its first line and run.txt's log row name each stream it cut with its whole
+file.
 
 --reuse keeps an object (and with --windows a Windows object) whose
 command, the object's own path left out, is this run's and which is newer
 than its source, the source files it includes by name, and every header:
 so a new tag can start from a copy of another tag's obj/ (and windows/obj/,
 windows/keep/, windows/port/). The port's own objects (obj/port/) are kept
-by the same rule (round 343; until then every link built them again). The
+by the same rule. The
 port's own code joins every link: each port/<folder>/*.c and *.cpp (tests
 left out); a file one folder deeper (port/<folder>/<sub>/) stays out of the
 image.
@@ -405,12 +410,12 @@ image is not linked, and link.py exits with status 3 after its lists.
 compiler layer's file and the runtime's own are needed by every Windows
 image, whatever the flag. Files left out by rule are listed too and fail
 nothing. A Windows image that lacks a name one of the port's own files
-refers to fails its step too (round 338): each such name on a line of its
+refers to fails its step too: each such name on a line of its
 own, no Windows run, link.py's status 4; --allow-missing lets it go on.
 
 --source PORTFILE=FILE builds FILE in PORTFILE's place in the Linux link
 and its run (--windows-source does the same for the Windows image, the
-start-up's files among them since round 338): a scratch form of a port
+start-up's files among them): a scratch form of a port
 file, linked and run without changing the tree.
 FILE takes PORTFILE's command and object name, with PORTFILE's folder on
 the include path so its folder's headers stay in reach; the summary, the
@@ -451,8 +456,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 
 # The probe's command, used when this worktree has no port/probe.py that
-# exposes it. Copied from port/probe.py at commit 604ef0e15 (branch
-# port-first-layers); it is the same command as the round 295 probe.
+# exposes it: a copy of port/probe.py's.
 FALLBACK_GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                       "-fms-extensions", "-fshort-wchar", "-malign-double",
                       "-fpermissive", "-w", "-fmax-errors=50"]
@@ -467,8 +471,8 @@ FALLBACK_SHIM_HEADERS = ("xtl.h", "xonline.h", "xhv.h")
 PORT_CODEGEN_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions"]
 
 # What a GCC link adds to the probe's command when it builds the game's
-# objects (and the port's C++ files, which are built as a game file is),
-# since round 319: the port's code generation flags above, which the clang
+# objects (and the port's C++ files, which are built as a game file is):
+# the port's code generation flags above, which the clang
 # targets' command already has (port/probe.py's CLANG_COMMON), and no stack
 # protector, which the host's GCC may turn on by default and the console's
 # compiler never had. The game uses no exception, no run-time type
@@ -487,12 +491,14 @@ GCC_OBJECT_FLAGS = PORT_CODEGEN_FLAGS + ["-fno-stack-protector"]
 # "An optimised game build"): memory read through a pointer of another type;
 # signed numbers that wrap round; a null pointer read or offset before it is
 # tested; a function that ends without its result; an endless loop written
-# on purpose; a number too large for an int converted to one; and a loop
-# that waits for another thread by reading plain memory again, whose read
-# clang's optimiser otherwise folds on a path with no call. None of the GCC
+# on purpose; and a loop that waits for another thread by reading plain
+# memory again, whose read clang's optimiser otherwise folds on a path with
+# no call. -fno-strict-float-cast-overflow is left out on purpose: it turns
+# a number too large for its type into the type's largest, and the console's
+# conversion keeps the number's low bits. None of the GCC
 # flags tried keeps that read (port/link/README.md), so a GCC build has the
 # game's one such wait endless, and --loops shows it; GCC is not the port's
-# compiler. The last flag (round 334) is not the source's: it keeps a frame
+# compiler. The last flag is not the source's: it keeps a frame
 # pointer in every function, as the unoptimised build does, so a fault
 # report's frame pointer chain and the port runtime's callers (a stack
 # overflow's line, the SSE fix-up's) name the callers in an optimised run
@@ -500,7 +506,7 @@ GCC_OBJECT_FLAGS = PORT_CODEGEN_FLAGS + ["-fno-stack-protector"]
 # ends at once.
 GAME_OPT_FLAGS = {
     "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
-              "-fno-finite-loops", "-fno-strict-float-cast-overflow",
+              "-fno-finite-loops",
               "-mllvm", "-enable-load-in-loop-pre=false", "-fno-omit-frame-pointer"],
     "gcc": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-finite-loops",
             "-fno-omit-frame-pointer"],
@@ -543,7 +549,8 @@ def said(text, most):
 
 
 def say(*a):
-    print(said(" ".join(str(x) for x in a), SAID_MOST[0]), flush=True)
+    if SAID_MOST[0] != 0:       # 0: the program runs already, and its player has no use for the link's steps
+        print(said(" ".join(str(x) for x in a), SAID_MOST[0]), flush=True)
 
 
 # ---------------------------------------------------------------- commands
@@ -711,8 +718,8 @@ def stand_in_defines(args, src):
     return ["-D" + STAND_IN_PREFIX + n for n in getattr(args, "stand_in", None) or ()]
 
 
-# The game source's own answer to a stand-in's question (round 331, lane
-# 8's request; port/window/demo.py's own_answers is the rule): a start-up
+# The game source's own answer to a stand-in's question
+# (port/window/demo.py's own_answers is the same rule): a start-up
 # registration whose record holds the global's address, the kind
 # src/unknown_2d7540.cpp's GAME_BUILD block links into the physics
 # library's list of services (a create function, the next record, the
@@ -720,24 +727,22 @@ def stand_in_defines(args, src):
 # only into an empty global, and a stand-in fills the global before the
 # game's main runs, so with both the game's start-up makes no object of its
 # own: the menus run on the stand-in's, until the game tears its services
-# down and makes them again (function_2d7dd0 sets each global back to
-# zero; round 333's runs: at the first level's load, 192 s in).
+# down and makes them again, at the first level's load (function_2d7dd0
+# sets each global back to zero).
 # Found by the global's address taken in a game file (src/*.cpp,
 # include/*.h): not in a comment or a string, not a logical and, not a
 # field's address through it (&g->field), not a longer name; and only in
 # code this link compiles (not inside '#if 0', nor inside '#if GAME_BUILD'
 # in a link without it, nor inside '#if !GAME_BUILD' in one with it), in a
-# source file of this link or in any header. Round 331 kept such a
-# stand-in and said so; since round 332, with the solver workspace's
-# record on main (batch 672) and stop 8's stand-in retired from
-# port/link/stand_ins.cpp, link.py leaves it out of the link and says so,
-# before it builds, in the run's notes and in run.txt (stand_in_choice).
+# source file of this link or in any header. link.py leaves such a
+# stand-in out of the link and says so, before it builds, in the run's
+# notes and in run.txt (stand_in_choice).
 # A name the file does not offer (a retired stand-in) is not refused where
-# the game source fills its global itself in either build (other lanes'
-# scripts pass --stand-in g_484b38 by default, and link on): it is left
+# the game source fills its global itself in either build (scripts
+# that pass --stand-in g_484b38 by default link on): it is left
 # out, in a link where the game does not fill it too (a GCC link has no
 # GAME_BUILD), with words that say so; one the game fills in no build is
-# refused before anything is built, as before.
+# refused before anything is built.
 OWN_ANSWER_SOURCES = (("src", "*.cpp"), ("include", "*.h"))
 SOURCE_TOKENS_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 
@@ -935,6 +940,19 @@ def is_port_test(rel):
 # call against the declaration the game is compiled with.
 PORT_C_FLAGS = ["-std=c99", "-O1", "-w", "-mstackrealign", "-Iport/platform"]
 
+# The Linux image is linked at a fixed address (-no-pie). A compiler for a
+# Linux host builds code that may lie anywhere unless it is told not to: it
+# reaches a variable through a table and keeps a register for that, one of
+# the seven a 32-bit program has.
+NO_PIC_FLAG = "-fno-pic"
+PIC_WORD = re.compile(r"-f(no-)?(pic|PIC|pie|PIE)")
+
+
+def with_no_pic(cmd):
+    """A port C command for the Linux image with NO_PIC_FLAG at its end,
+    unless it says itself which kind of code it wants."""
+    return list(cmd) if any(PIC_WORD.fullmatch(f) for f in cmd) else list(cmd) + [NO_PIC_FLAG]
+
 
 @functools.lru_cache(maxsize=None)
 def folder_c_words(folder):
@@ -967,8 +985,8 @@ def folder_c_words(folder):
 
 def folder_c_command(folder):
     """The C command a port folder gives its own host code, read (not run)
-    from a RUNTIME_CC list in one of the folder's Python files (lane 4's
-    port/runtime test names the compiler and flags its runtime is built
+    from a RUNTIME_CC list in one of the folder's Python files (port/runtime's
+    test names the compiler and flags its runtime is built
     with): its compiler (gcc or clang) and target, its flags without
     warnings; None when the folder names none. The folder's own compiler is
     kept whatever --compiler says, since its code may use what only that
@@ -987,20 +1005,18 @@ def with_port_opt(cmd, level):
     return [f for f in cmd if not re.fullmatch(r"-O[0-3sz]?", f)] + ["-O" + level]
 
 
-# The port's own C files do their floating point in SSE2 registers (round
-# 328 on Linux, round 330 on Windows; lane 11's question for its sound
-# device, measured on the device's voice path and on whole-game runs,
-# port/link/README.md, "The port's C files in SSE2"): -msse2 -mfpmath=sse
+# The port's own C files do their floating point in SSE2 registers, on Linux
+# and on Windows (port/link/README.md, "The port's C files in SSE2"): -msse2
+# -mfpmath=sse
 # is added to each command unless the command names an -mfpmath of its own
 # or turns SSE off (the owner's choice is kept). clang's i686 targets, the
 # Windows one too, pick a processor with no SSE, so without these a port C
 # file's float and double arithmetic is x87's. On Windows the probe's
 # WINDOWS_PORT_CC names -msse2 (its files compile to the same instructions
-# either way), but until lane 12's round 285 the runtime's WINDOWS_CC, the
-# start-up's command and the compiler layer's did not: link.py's Windows
-# step built those on the x87 (windows_port_c_commands). The game's files
-# keep the probe's command. --host-fp folder builds each port C file with
-# its owner's command as it is, as before round 328.
+# either way); the runtime's WINDOWS_CC, the start-up's command and the
+# compiler layer's get the flags here where they lack them
+# (windows_port_c_commands). The game's files keep the probe's command.
+# --host-fp folder builds each port C file with its owner's command as it is.
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 
@@ -1013,8 +1029,8 @@ def with_host_fp(cmd, mode):
     folder's command and PORT_C_FLAGS have it. That realigns the frame but
     not the arguments, which clang still takes for 16-byte aligned: a
     function the game calls with 16 bytes of arguments or more reads them
-    one by one, as port/link/game_runtime.c's PORT_GAME_READ does since
-    round 338. Windows code needs nothing: clang realigns the stack for
+    one by one, as port/link/game_runtime.c's PORT_GAME_READ does.
+    Windows code needs nothing: clang realigns the stack for
     the Microsoft ABI's 4-byte alignment.)"""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
@@ -1239,7 +1255,7 @@ def reach_report(args, built, compile_cmd, port_built, out, image, unlink):
         return "variables reached past their end: not looked for (%s)" % note
     drows = reach_demangled(rows)
     known = read_reach_known()
-    # (the port's files count too since round 340, under the name reach.py
+    # (the port's files count too, under the name reach.py
     # was given: a listed variable of one that no row names any more is said
     # to be gone, as a game file's is)
     words, state = reach_against_known(drows, known, set(r["file"] for r in built) | set(
@@ -1347,11 +1363,10 @@ def source_built(port_file, scratch):
     --source form when it has one) after the flags that keep port_file's
     own folder's headers in reach of a form that lies elsewhere: in reach
     of its quoted includes only (-iquote), which is where the compiler
-    looks for the file itself. Until round 339 the folder was a plain
-    include path, which also put it in front of the host's headers: a form
-    of the compiler layer's own C file (port/compat, whose headers are
-    named as the C library's) then read those in the host's place and did
-    not compile."""
+    looks for the file itself. A plain include path would put the folder
+    in front of the host's headers too, and a form of the compiler layer's
+    own C file (port/compat, whose headers are named as the C library's)
+    would read those in the host's place and not compile."""
     other = scratch.get(port_file)
     if other is None:
         return [], port_file
@@ -1398,7 +1413,7 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
             # probe's command)
             cmd = with_port_opt(c_flags[folder], getattr(args, "port_opt", None))
             # --host-fp: SSE2 arithmetic unless the folder names its own
-            cmd = with_host_fp(cmd, getattr(args, "host_fp", "sse"))
+            cmd = with_no_pic(with_host_fp(cmd, getattr(args, "host_fp", "sse")))
             if host_member_call(args):
                 cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
             cmd = cmd + game_runtime_defines(args, src) + list(getattr(args, "port_flag", None) or ())
@@ -2154,8 +2169,8 @@ def link_tools(args, probe):
     if microsoft_names(args):
         # not only for the lists: keep_inline finds the inline-only
         # functions other files call by their demangled names, so without
-        # it no keep unit is made, the image lacks every such function (63
-        # on main, round 320's fresh copy) and a run stops at the first
+        # it no keep unit is made, the image lacks every such function
+        # (more than 60) and a run stops at the first
         add("llvm-undname", "reads the Microsoft names: the keep units of inline-only functions are found by "
             "them, and the lists write them readably")
     if args.compiler == "gcc" and not getattr(args, "no_types", False):
@@ -3856,7 +3871,7 @@ FAULT_SIGNALS = (11, 7, 4, 8, 6)   # segmentation, bus error, illegal instructio
 ABORT_SIGNAL = 6                   # the run stopped itself (abort): the port runtime's refusals, a
                                    # host library's own checks
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
-# Then, since round 319, the handler has port/link/time_limit.c's thread end
+# Then the handler has port/link/time_limit.c's thread end
 # the run through exit, so the exit-time functions registered after main
 # started run (the sound device's output, the gamepad's motors), with this
 # status, the one the port's Windows start-up gives its own time limit
@@ -3865,7 +3880,7 @@ TIME_SIGNAL = 15                   # sent at the run's time limit: the handler r
 TIME_STATUS = 5
 TIME_GRACE = 10
 TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)
-# A signal from outside (round 331): the interrupt (Ctrl+C), a termination
+# A signal from outside: the interrupt (Ctrl+C), a termination
 # request or the terminal's hang-up, where its action is still the default
 # when main starts, goes to time_limit.c's handler, whose thread says so
 # (SIGNAL_END_LINE_RE) and ends the run through exit; start.cpp's end of a
@@ -3892,20 +3907,17 @@ RUN_WAIT_STEP = 0.25               # run_image_wait looks for the run's end and 
 LEFT_OUT_STATUS = 3
 LEFT_OUT_FLAG = "--allow-left-out"
 # A Windows image that lacks a name one of the port's own files refers to
-# (round 338, lane 6's request: two images on main fe77423b9 linked with a
-# thread-local variable's names missing, exited 0, and faulted at its first
-# read). Each such name gets a line of its own under its image's line, and
-# unless --allow-missing the Windows step fails: the Windows run is not
-# made, and link.py exits with this status after its lists (Ctrl+C's and
+# links without a word and faults where it first uses the name. So each
+# such name gets a line of its own under its image's line, and unless
+# --allow-missing the Windows step fails: the Windows run is not made, and link.py exits with this status after its lists (Ctrl+C's and
 # a left-out file's statuses come first). A name only game objects refer
-# to fails nothing: the run gives it a stand-in, as before.
+# to fails nothing: the run gives it a stand-in.
 MISSING_STATUS = 4
 MISSING_FLAG = "--allow-missing"
 # A global whose retail address lies inside another object that the game uses
-# as one record is made a place in that record (round 350, lane 3's round 408
-# finding: the head-up display's record is written by one file and read by
-# three others under names of their own; port/link/inside.py). One that has to
-# be joined and cannot be, or that an image does not have at its place, fails
+# as one record is made a place in that record (one file writes the record,
+# another reads a part of it under a name of its own; port/link/inside.py).
+# One that has to be joined and cannot be, or that an image does not have at its place, fails
 # the step as a left-out file does, with this status (after the others'),
 # unless --allow-apart.
 APART_STATUS = 6
@@ -3931,8 +3943,8 @@ REGISTERS_RE = re.compile(r"port link: registers " +
 # the port runtime's own stop (port/compat/msvc_runtime.c): a release it
 # refuses, with the address it was given and the return address of the call
 RUNTIME_STOP_RE = re.compile(r"port runtime: ([\w ]+?) of 0x([0-9A-Fa-f]{8}), called from 0x([0-9A-Fa-f]{8})")
-# the port runtime's line for a stack overflow (port/runtime/sse_fixup.c,
-# lane 12's round 290): the thread, the faulting instruction, the address,
+# the port runtime's line for a stack overflow (port/runtime/sse_fixup.c):
+# the thread, the faulting instruction, the address,
 # the stack pointer, the thread's stack's ends as the runtime kept them (or
 # that it kept none) and the callers by the frame pointer chain. It comes
 # before the run image's own report, whose handler runs next on the same
@@ -4019,7 +4031,7 @@ def has_memory_operand(insn):
 
 def stack_overflow_at(sig, addr, err, trap, esp):
     """Whether a fault report is a stack overflow's by the handler's own
-    rule (STANDINS_HEAD, round 333) and one case more: a page fault (signal 11 or 7, trap 14)
+    rule (STANDINS_HEAD) and one case more: a page fault (signal 11 or 7, trap 14)
     at a page that is not there (error bit 0 clear) whose address lies in
     the page of the word below the stack pointer (which a push or a call
     writes before the stack pointer moves) or above it, within FRAME_SPAN
@@ -4050,7 +4062,7 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
     before (the port runtime's refusal with its addresses named, or its
     last line). overflow: the stack pointer, for a stack overflow's fault
     (stack_overflow_at). runtime: the port runtime's line for this fault
-    (a runtime_overflows row, lane 12's round 290), when it wrote one: the
+    (a runtime_overflows row), when it wrote one: the
     fault is a stack overflow by the runtime's rule too (its address in the
     thread's stack or at most 64 KB below it), which also takes a fault
     below the stack pointer (a large frame's probe, page by page, before
@@ -4152,7 +4164,7 @@ def fault_description(names, errs, f, at_zero=0):
         elif before:
             said = "its last words before the signal: %r" % before[-1][:200]
     overflow = regs.get("esp") if stack_overflow_at(sig, addr, ferr, ftrap, regs.get("esp")) else None
-    # the port runtime's line for this fault (lane 12's round 290): the same
+    # the port runtime's line for this fault: the same
     # instruction and address, before the report
     runtime = None
     if sig in (7, 11) and addr is not None:
@@ -4301,7 +4313,7 @@ port_link_fault_report:
 	movl	$port_link_regs_end - port_link_regs, %edx
 	int	$0x80
 # then the interrupted stack's top words, for the code addresses among them.
-# A stack overflow (round 333, lane 12's round 290 request): a page fault at
+# A stack overflow: a page fault at
 # a page that is not there (trap 14, error bit 0 clear) whose address lies
 # in the stack pointer's page or above it, within @SPAN@ bytes: that page
 # and the ones below it are missing, so reading from the stack pointer would
@@ -4409,10 +4421,10 @@ port_link_install:
 	.long	port_link_install
 	.data
 # the faults' action: the handler with its information (4), on the thread's
-# alternate signal stack where it has one (0x08000000; round 333, lane 12's
-# round 290 request: the port runtime gives each of its threads one, and a
+# alternate signal stack where it has one (0x08000000: the port runtime
+# gives each of its threads one, and a
 # stack overflow leaves no room for the handler on the stack that overflowed;
-# a thread with none runs the handler on its own stack, as before)
+# a thread with none runs the handler on its own stack)
 port_link_action:
 	.long	port_link_fault, 0x08000004, 0, 0, 0
 # the time limit's: the same handler, information, and the interrupted system
@@ -4755,21 +4767,21 @@ PROGRESS_FIELDS = (
 )
 PROGRESS_INTERVAL = 0.1
 
-# An alternate signal stack for every thread the port's code starts (round
-# 335; port/link/thread_start.c): with the file's entry in the link, the host
+# An alternate signal stack for every thread the port's code starts
+# (port/link/thread_start.c): with the file's entry in the link, the host
 # links (image-host.elf, image-run.elf) wrap the C library's thread start,
 # so each such call goes through the entry, which asks the port runtime for
 # the thread's alternate stack (port_host_fault_stack) before the thread's
 # own routine runs: a stack overflow there is then reported, as on the main
 # thread and the runtime's own threads, where it ended the process with
 # nothing written before. An object's reference to the linker's name for
-# the library's own start (THREAD_REAL; round 335's file had one) is counted
-# as the start's own (undefined.tsv's runtime group). The entry counts the threads it started
+# the library's own start (THREAD_REAL) is counted as the start's own
+# (undefined.tsv's runtime group). The entry counts the threads it started
 # and those the runtime gave a stack; a run reads both with the devices'
 # counters (progress.tsv, THREAD_LABELS). A link without the file wraps
 # nothing.
 #
-# The threads a host library starts inside itself (round 336): the same
+# The threads a host library starts inside itself: the same
 # file defines the thread start's own name too (THREAD_WRAP), and an
 # image's definition of a name comes before every library's when the
 # dynamic loader looks a library's reference up, so a library's thread
@@ -4810,7 +4822,7 @@ def image_exports(image, name):
     return any(l.split()[-1].split("@")[0] == name for l in p.stdout.splitlines() if l.split())
 
 
-# The threads' table (round 337): port/link/thread_start.c writes a row
+# The threads' table: port/link/thread_start.c writes a row
 # (THREAD_ROW: the thread's kernel id, then THREAD_BITS) for each thread
 # its beginning starts, and port/link/start.cpp's main one for the main
 # thread; THREAD_TABLE_TAKEN counts every row, also those past the table's
@@ -5233,8 +5245,7 @@ def stop_and_snapshot(pid, snap):
 # stop: its tracer would take it, so a thread that is running then gives no
 # place.
 SAMPLE_STACK_BYTES = 8192
-# The call chains are worked out once the run goes on again (round 343, lane
-# 3's round 405 request), from each thread's stack as it was copied while
+# The call chains are worked out once the run goes on again, from each thread's stack as it was copied while
 # the run stood still: SAMPLE_STACK_BYTES, which are searched for the
 # chain's start, and for a chain that goes on past them the rest of the
 # stack, up to its mapping's end or SAMPLE_STACK_COPY bytes. --sample-chains
@@ -5242,7 +5253,7 @@ SAMPLE_STACK_BYTES = 8192
 # and its stack is not copied.
 SAMPLE_STACK_COPY = 0x100000
 SAMPLE_CHAINS = ("all", "main", "none")
-# --sample-command (round 338, lane 3's round 401 request): a program link.py
+# --sample-command: a program link.py
 # calls after each Linux sample, once the run goes on again, with the run's
 # process id, the sample's seconds, its number and the game time read (or
 # '-') as its last four arguments; link.py waits for it (the next sample
@@ -5250,7 +5261,7 @@ SAMPLE_CHAINS = ("all", "main", "none")
 # it. Its output goes to sample-command.log beside run.txt.
 SAMPLE_COMMAND_SECONDS = 60
 SAMPLE_COMMAND_LOG = "sample-command.log"
-# --sample-module (round 339, lane 3's round 402 request): a Python file of
+# --sample-module: a Python file of
 # the caller's, loaded once before anything is built, whose sample(view)
 # link.py calls after each Linux sample, once the run goes on again, on the
 # thread that takes the samples (so the next sample and the progress reads
@@ -5349,7 +5360,7 @@ class ImageCode:
         addresses are taken whose call goes to the function the frame
         before is in ('call'), or goes through a register or memory
         ('indirect', perhaps stale). Between two links of the chain the
-        same is done for a direct call alone (round 336): a function built
+        same is done for a direct call alone: a function built
         with optimisation that saves the frame pointer register beside its
         return address starts a link whose next link is the game function
         further out, and the frames between them (the port's functions it
@@ -5938,7 +5949,7 @@ def watch_globals(image, specs, names=None, have=()):
     """--watch's specs resolved in the image: [(spec, address, steps,
     kind)] in the order given, the specs it cannot place, and {spec: why}.
     have: the watches (this function's own rows) these ones join at the end
-    of the list, whose labels they may use as indexes (round 341: a list
+    of the list, whose labels they may use as indexes (a list
     that grows while the run goes).
     The globals' addresses are the image's symbol table's (nm), or names'
     ({plain name: address}; the Windows run's, from its map) when given.
@@ -6098,7 +6109,7 @@ def watch_text(value, kind):
 
 
 class WatchFile(object):
-    """--watch-file (round 341, lane 3's round 404 request): a file of
+    """--watch-file: a file of
     watches, one a line in --watch's own form (what follows a # is a
     comment), read again before a sample when it has changed, so a line
     added while the run goes is watched from that sample on. A last line
@@ -6856,6 +6867,118 @@ class StreamLines(threading.Thread):
         return b"".join(self.chunks)
 
 
+def stream_readers(proc, t0):
+    """The started readers of a run's standard output and error."""
+    streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
+    streams[1].each = say_data_line
+    for s in streams:
+        s.start()
+    return streams
+
+
+# ------------------------------------------- a start with nothing changed
+
+# What the last link of a tag left for the next start: the key of
+# everything the image was made of (start_key), the image's size and time,
+# and the report's words on the links. A player's start (--reuse --run)
+# whose key is the same starts the image at once, and link.py's own
+# steps (the objects held to their sources, the names, the report) go on
+# beside the game. --relink links again all the same.
+START_RECORD = "start.json"
+# a start with any option but these goes the long way: the others look into
+# the run or shape the image in ways the key does not hold
+START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "no_loops", "short", "reuse", "run",
+                 "port_root", "keep_run_files", "relink")
+START_SHAPE = ("compiler", "target", "game_opt", "port_opt")       # of those, what the image depends on
+START_SUFFIXES = (".c", ".cpp", ".h", ".inl", ".py", ".tsv", "")
+
+
+def start_key(asked, defaults, compile_cmd, root=None):
+    """The digest of what a run image is made of: the compile command, the
+    options that shape it, the compiler's and the linker's own files, and
+    the name, size and change time of every source file, header, script and
+    list under src/, include/ and port/. None for a link whose options are
+    not a player's start (asked and defaults: the options by name)."""
+    if any(name in defaults and value != defaults[name] for name, value in asked.items()
+           if name not in START_OPTIONS) or \
+            not asked.get("reuse") or asked.get("run") is None:
+        return None
+    root = Path(root) if root is not None else ROOT
+    made_of = [json.dumps([list(compile_cmd), [asked.get(name) for name in START_SHAPE]])]
+    for tool in ("clang", "clang++", gnu_ld(), "objcopy"):
+        path = os.path.realpath(shutil.which(tool) or tool) if tool else ""
+        made_of.append("%s\t%s" % (path, file_mark(path)))
+    for top in ("src", "include", "port"):
+        for folder, folders, names in os.walk(root / top):
+            folders[:] = sorted(f for f in folders if f != "__pycache__")
+            for name in sorted(names):
+                if os.path.splitext(name)[1] in START_SUFFIXES:
+                    path = os.path.join(folder, name)
+                    made_of.append("%s\t%s" % (os.path.relpath(path, root), file_mark(path)))
+    return hashlib.sha256("\n".join(made_of).encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def file_mark(path):
+    """[size, change time in ns] of a file; None when there is none."""
+    try:
+        s = os.stat(path)
+    except OSError:
+        return None
+    return [s.st_size, s.st_mtime_ns]
+
+
+class EarlyRun(object):
+    """A run image started before link.py's own steps: its process, its
+    start, its folder, its drives (run_root's answer), its interrupt notes,
+    the readers of its streams, and the record of the link that made it."""
+
+    def __init__(self, args, out, image, kept):
+        self.kept = kept
+        self.rdir = out / "run"
+        if self.rdir.exists():
+            shutil.rmtree(self.rdir)
+        self.rdir.mkdir()
+        self.root = run_root(args.port_root, self.rdir)
+        self.notes = InterruptNotes()
+        try:
+            self.proc = started_image([str(image)], self.rdir, {"HALO2_PORT_ROOT": str(self.root[0])})
+        except BaseException:
+            self.notes.close()
+            raise
+        self.t0 = time.time()
+        self.streams = stream_readers(self.proc, self.t0)
+
+    def end(self):
+        """Ends the program when link.py stops before it: as at the time
+        limit, through exit, and killed if that takes too long."""
+        if self.proc.poll() is not None:
+            return
+        self.proc.send_signal(TIME_SIGNAL)
+        try:
+            self.proc.wait(TIME_GRACE)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+
+
+EARLY = []                      # this link's EarlyRun, for the end of link.py
+
+
+def early_start(args, out, key):
+    """The EarlyRun of the image the tag's last link left, or None when
+    that is not made of what is here now (or does not start)."""
+    image = out / "image-run.elf"
+    try:
+        kept = json.loads((out / START_RECORD).read_text())
+        if key is None or kept["key"] != key or kept["image"] != file_mark(image) or not (out / "image.elf").exists():
+            return None
+        say("  nothing has changed since the last start: the program starts now")
+        EARLY.append(EarlyRun(args, out, image, kept))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return EARLY[-1]
+
+
 def time_end_note(ended, errs, where=None):
     """How a run stopped at the time limit ended after the signal
     (run_image's ended, the run's standard error errs), in words: through
@@ -6865,7 +6988,7 @@ def time_end_note(ended, errs, where=None):
     handler with no exit-time function, or killed; a fault after the exit
     began (the run image's report of it, and the runtime's stack overflow
     line before it, where: names an address), or a signal that ended the
-    run then with nothing written (round 335); None when the run did not
+    run then with nothing written; None when the run did not
     reach the time limit."""
     if not ended:
         return None
@@ -6888,7 +7011,7 @@ def time_end_note(ended, errs, where=None):
     later = list(FAULT_RE.finditer(errs, tl.end())) if tl else []
     if later:
         # the exit-time functions run on time_limit.c's thread, which lets
-        # the signals of its own faults in since round 335
+        # the signals of its own faults in
         g = later[0]
         over = runtime_overflows(errs[tl.end():g.start()])
         return "its exit began, then a fault ended it: the run image reported signal %d in %s (address 0x%s)%s, " \
@@ -6910,7 +7033,8 @@ def time_end_note(ended, errs, where=None):
 
 
 def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
-              sampler=None, stamps=None, counters=None, ended=None, notes=None, stack_limit=None, census=None):
+              sampler=None, stamps=None, counters=None, ended=None, notes=None, stack_limit=None, census=None,
+              early=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
@@ -6954,7 +7078,8 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     hard limit), so the C library reads it at its start as it would read
     the shell's; None leaves link.py's own. census: a dict that gets
     thread_census's result at the time limit, read with the threads before
-    the signal (its "table": thread_table's, or None)."""
+    the signal (its "table": thread_table's, or None). early: the EarlyRun
+    that started the image already; the limit counts from its start."""
     cmd = [str(image)] + list(extra)
     limit = None
     if stack_limit is not None:
@@ -6972,19 +7097,15 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
         notes = InterruptNotes()
     passed_on = False
     try:
-        held = hold_interrupt()
         try:
-            proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, env=dict(ENV, **(env or {})),
-                                    stdin=subprocess.DEVNULL, preexec_fn=limit_stack if limit else None)
+            proc = early.proc if early is not None else \
+                started_image(cmd, cwd, env, limit_stack if limit else None)
         except OSError as e:
             return None, "", str(e)
-        finally:
-            release_interrupt(held)
         finished = False
         try:
             result = run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters,
-                                    ended, notes, census)
+                                    ended, notes, census, early)
             finished = True
         finally:
             if not finished and proc.poll() is None:
@@ -7002,6 +7123,17 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
             notes.close()
             if passed_on:
                 raise KeyboardInterrupt
+
+
+def started_image(cmd, cwd, env, first=None):
+    """The started process of a run image, which ignores the terminal's
+    interrupt (run_image); first: called in it before the image."""
+    held = hold_interrupt()
+    try:
+        return subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                env=dict(ENV, **(env or {})), stdin=subprocess.DEVNULL, preexec_fn=first)
+    finally:
+        release_interrupt(held)
 
 
 class InterruptNotes(object):
@@ -7122,21 +7254,20 @@ def kill_run(proc, traced):
 
 
 def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended, notes=None,
-                   census=None):
+                   census=None, early=None):
     """run_image's wait for its started run, and its end at the time limit
     or at Ctrl+C. The wait goes in steps of RUN_WAIT_STEP and reads notes
     (InterruptNotes) between them, so no interrupt is raised inside a wait:
     at the run's own end its status and output are whole whatever came at
-    that moment, and a Ctrl+C noted then stays in notes for the caller."""
-    t0 = time.time()
+    that moment, and a Ctrl+C noted then stays in notes for the caller.
+    early: the EarlyRun, whose start the times count from and whose streams
+    are read already."""
+    t0 = early.t0 if early is not None else time.time()
     if sampler is not None:
         sampler.last = t0           # the first sample one interval after the start
-    streams = None
-    if stamps is not None:
-        streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
-        streams[1].each = say_data_line
-        for s in streams:
-            s.start()
+    streams = early.streams if early is not None else None
+    if stamps is not None and streams is None:
+        streams = stream_readers(proc, t0)
     if sampler is not None and getattr(sampler, "module", None):
         # --sample-module: the file sees the streams as they come, and its
         # begin is called before the reader that takes the samples starts
@@ -7180,7 +7311,7 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
             # a handler that is not the notes' raised it (the caller's own)
             pressed.append(time.time())
             return None
-    got = wait(seconds)
+    got = wait(seconds if early is None or seconds is None else max(RUN_WAIT_STEP, seconds - (time.time() - t0)))
     timed_out = got is None
     if timed_out:
         if pressed and ended is not None:
@@ -7397,13 +7528,12 @@ WINDOWS_RUN_STREAMS = (("the program's standard output", "run/stdout.txt"),
 
 
 def windows_log_cut(outs, errs, wine_errs=None):
-    """windows/run.log's words for the streams longer than it keeps (round
-    331, lane 12's request: a long standard error lost its first lines
-    there, the start-up's line for the main thread at its time limit among
-    them): each stream cut, its length, and the file in the run folder
+    """windows/run.log's words for the streams longer than it keeps (the
+    start-up's line for the main thread at its time limit may be in the
+    part cut): each stream cut, its length, and the file in the run folder
     that keeps it whole; "" when every stream fits. windows/run.log's
     first line and run.txt's "log" row say it; the log's headings stay as
-    they are (a harness reads the whole streams by them, round 328)."""
+    they are (a harness reads the whole streams by them)."""
     cut = ["%s (%d characters, %d lines; the whole of it in windows/%s)" % (label, len(text), text.count("\n"), name)
            for (label, name), text in zip(WINDOWS_RUN_STREAMS, (outs, errs, wine_errs))
            if text is not None and len(text) > RUN_LOG_KEEP]
@@ -7418,7 +7548,7 @@ def windows_run_log(outs, errs, wine_errs=None):
     headings, the form a harness reads the run folder's whole streams by
     (windows/run/stdout.txt, stderr.txt, wine-stderr.txt: the program's
     bytes as it wrote them, carriage returns kept). No stream is written a
-    second time beside run.log (round 328)."""
+    second time beside run.log."""
     tail = "\n--- Wine's own standard error\n%s\n" % log_tail(wine_errs) if wine_errs is not None else ""
     return "--- standard output\n%s\n--- standard error\n%s\n%s" % (log_tail(outs), log_tail(errs), tail)
 
@@ -7429,9 +7559,7 @@ def run_root(port_root, rdir):
     own folder, made when it is not there; the names it held before the
     run (run_made_folders leaves those alone); and how the run's report
     names it (a --port-root folder outside the tree by the option alone).
-    The Linux run and the Windows run both take it from here (round 340,
-    lane 8's request: the Windows run made a folder of its own whatever
-    --port-root said)."""
+    The Linux run and the Windows run both take it from here."""
     root = Path(port_root).resolve() if port_root else rdir / "root"
     root.mkdir(parents=True, exist_ok=True)
     shown = os.path.relpath(root, ROOT) if str(root).startswith(str(ROOT) + os.sep) else "--port-root"
@@ -7474,8 +7602,7 @@ def log_tail(text):
 
 def write_log(path, head, rest):
     """Writes a run's log: head, link.py's own words, in UTF-8 (a folder
-    --port-root names may have letters of any alphabet: round 343, lane
-    12's round 299 request), then rest, whose streams have one character a
+    --port-root names may have letters of any alphabet), then rest, whose streams have one character a
     byte, as the bytes the run wrote."""
     Path(path).write_bytes(head.encode("utf-8", "surrogateescape") + rest.encode("latin-1", "backslashreplace"))
 
@@ -7545,10 +7672,10 @@ def remove_run_files(proot, before, extra=()):
 
 
 PAD_LINE_RE = re.compile(r"^port link: pad: (.*)$", re.M)
-# port/link/start.cpp's line at the end of a run (round 338): the port
+# port/link/start.cpp's line at the end of a run: the port
 # runtime's SSE fix-up's moves in the whole run and the places it made them
 FIXUP_END_RE = re.compile(r"^port link: sse fix-up: (\d+) moves made unaligned in the run, at (\d+) places?$", re.M)
-# port/link/data_folder.c's lines at the start (round 346): what is wrong
+# port/link/data_folder.c's lines at the start: what is wrong
 # with the folder of the game's data
 DATA_LINE_RE = re.compile(r"^port link: game data: (.*)$", re.M)
 DATA_LINE_START = b"port link: game data: "
@@ -7659,8 +7786,7 @@ def asm_string(s):
 
 # The note every object of the link carries: its code needs no executable
 # stack. GNU ld gives a program an executable stack when one object lacks
-# the note, and until round 342 the generated stand-ins were the only one
-# of the link's objects without it.
+# the note, so the generated stand-ins carry it too.
 STACK_NOTE = '\t.section\t.note.GNU-stack,"",@progbits\n'
 
 
@@ -8717,10 +8843,9 @@ def object_flags(args, compile_cmd):
 # ------------------------------------------------------------ the Windows image
 
 # lld-link's flags for the port's Windows image. port/probe.py keeps the
-# list (its WINDOWS_LINK_FLAGS, on main since lane 12's round 266), and the
+# list (its WINDOWS_LINK_FLAGS), and the
 # Windows mode reads it from there (windows_link_flags); this copy, made from
-# port/README.md's "What a Windows build of the port needs" at commit
-# b031f437f, is used only by a tree whose probe has no list yet. The entry
+# port/README.md's "What a Windows build of the port needs", is used only by a tree whose probe has no list yet. The entry
 # point's name comes from port/runtime/test.py (WINDOWS_ENTRY).
 WINDOWS_LINK_FLAGS = ["/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/NODEFAULTLIB", "/SAFESEH:NO",
                       "/LARGEADDRESSAWARE", "/STACK:8388608", "/DEMANGLE:NO"]
@@ -8749,10 +8874,10 @@ WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windo
 # one given as a host path as a path on Wine's drive Z: (windows_run_env),
 # as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
 # player's executable, which the port's loader reads in place. The window's
-# scripted keys and its library (lane 8's round 344 request, round 338):
+# scripted keys and its library:
 # a library named without a '/' (SDL2.dll, system) is left as it is. The
 # window's state file, which the window writes at its first frame, and its
-# key map file (lane 8's round 345 request, round 339)
+# key map file
 WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE",
                          "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOW_STATE_FILE",
                          "HALO2_PORT_WINDOW_MAP_FILE", "HALO2_PORT_WINDOW_KEY_SCRIPT",
@@ -8821,9 +8946,8 @@ WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 
                               r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
 # the exceptions the start-up's crash filter treats on their own
 # (port/runtime/windows/start.c: an access violation's address read or
-# written; a stack overflow, whose report lane 12's round 287 writes from a
-# thread of its own, with status 3, where Wine used to end the program with
-# status 1 and no line), in words for the crash's row (round 332)
+# written; a stack overflow, whose report a thread of its own writes, with
+# status 3), in words for the crash's row
 WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
 
 
@@ -8837,7 +8961,7 @@ def windows_exception_words(code):
         return ""
 # the Windows start-up's lines at its time limit (port/runtime/windows/
 # start.c): the main thread's place with the callers it found on its stack;
-# and, from lane 12's round 284 on, every thread's place: a line before
+# and every thread's place: a line before
 # them (their count, the stack words each gives), a line a thread (its id,
 # whether it is the main thread, its instruction and stack pointers, its
 # stack's top and its words from the stack pointer up; or that it could not
@@ -8848,8 +8972,7 @@ WINDOWS_MAIN_PLACE_RE = re.compile(r"^port windows: the main thread at (?:0x([0-
                                    r"0x([0-9a-f]{8})\)(?:; stack: ((?:0x[0-9a-f]{8} ?)+))?|(an unknown place .*))$",
                                    re.M)
 # the line before the places: when they are written (at the time limit; at
-# a crash, "the crash", once the start-up writes them there too: round 334's
-# request to lane 12), their count and the stack words a thread
+# a crash, "the crash"), their count and the stack words a thread
 WINDOWS_PLACES_HEAD_RE = re.compile(r"^port windows: the threads at (the time limit|the crash): (\d+) .*?up to (\d+) "
                                     r"stack words each.*$", re.M)
 WINDOWS_PLACES_END_RE = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$", re.M)
@@ -8862,7 +8985,7 @@ WINDOWS_PLACE_RE = re.compile(
     r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
 WINDOWS_PLACE_FRAMES = 24           # the image's return addresses a thread's row gives, as the Linux run's
 WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
-# the threads' places on request (round 336; lane 12's round 293): with
+# the threads' places on request: with
 # WINDOWS_PLACES_FILE_SETTING naming a file, a thread of the start-up's own
 # looks for that file; when it is there it writes every other thread's
 # place in the time limit's lines, under a line of its own that counts the
@@ -8871,7 +8994,7 @@ WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up'
 # the threads' places with no process stopped from here. A request is
 # waited for WINDOWS_REQUEST_WAIT seconds, and each one that gets no answer
 # in time doubles the next one's wait, up to WINDOWS_REQUEST_LONGEST (a busy
-# machine's start-up can take longer than the first wait: round 341); after
+# machine's start-up can take longer than the first wait); after
 # WINDOWS_REQUEST_TRIES requests with no answer, not even a late one, no
 # more are made (a start-up that reads no such setting).
 WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
@@ -8934,8 +9057,8 @@ def windows_request_lists(text, mark=None):
 def windows_thread_places(text, rows, keys, dem, code):
     """run.txt's rows and the summary's words for the threads' places the
     Windows start-up writes at its time limit (WINDOWS_PLACE_RE and the
-    lines around it; at a crash too once it writes them there, its line
-    before them saying "at the crash", round 334), or, from a start-up that writes only the main
+    lines around it; at a crash too, its line before them saying "at the
+    crash"), or, from a start-up that writes only the main
     thread's line, for that line: a 'thread' row a thread, as the Linux run
     writes its threads at its time limit (its id, '(main)' after the main
     thread's; where it was, by the image's map, or outside the image; the
@@ -8990,7 +9113,7 @@ def windows_thread_places(text, rows, keys, dem, code):
     lines = [l for l in text.split("\n") if l.startswith("port windows: thread ")]
     out, main_note, crashed_note = [], None, None
     # at a crash the first line is the thread that crashed, as the exception
-    # left it (lane 12's round 293)
+    # left it
     at_crash = bool(heads) and heads[0][0] == "the crash"
     if places or heads or ends or failed or lines:
         for k, m in enumerate(places):
@@ -9074,14 +9197,14 @@ def windows_owners(probe):
 
 
 # clang makes pow(2, x) a call of exp2 wherever it can see the 2, and
-# msvcrt.dll has no exp2: one such line in one port file left the image for
-# that C library without a name (round 348, graphics_pixel.c). With this flag
+# msvcrt.dll has no exp2: one such line in one port file leaves the image for
+# that C library a name short. With this flag
 # a call of pow stays one, in every port C file of the Windows build.
 WINDOWS_C_LIBRARY_FLAGS = ["-fno-builtin-pow"]
 
 
 def windows_port_c_commands(args, probe, rt, layer_obj):
-    """The Windows build's commands for the port's own C files (round 330),
+    """The Windows build's commands for the port's own C files,
     each with the port's floating point (with_host_fp: SSE2 unless the
     command names its own; --host-fp folder leaves each as its owner wrote
     it): {"layer": the compiler layer's whole command (the probe's
@@ -9089,8 +9212,8 @@ def windows_port_c_commands(args, probe, rt, layer_obj):
     the runtime's Windows files and the start-up (port/runtime/test.py's
     WINDOWS_CC, warnings off), "port": every other port C file (the probe's
     WINDOWS_PORT_CC)}. The step adds --port-opt and --define where it uses
-    them. Before round 330 the first two were built on the x87 on main
-    (clang's i686-pc-windows-msvc has no SSE unless asked); the third's
+    them. The first two need the flags (clang's i686-pc-windows-msvc has no
+    SSE unless asked); the third's
     files compile to the same instructions with or without the flags it
     lacks (-mfpmath=sse beside its -msse2). The runtime's and the others',
     which call the C library, also get WINDOWS_C_LIBRARY_FLAGS at their
@@ -9291,8 +9414,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
       it lacks a C or POSIX header, and the port's C++ files as game
       objects; a file that builds neither way has no Windows build yet;
       the C commands with the port's floating point, SSE2 unless the
-      owner's command names its own (--host-fp, windows_port_c_commands;
-      since round 330);
+      owner's command names its own (--host-fp, windows_port_c_commands);
     - the port's Windows start-up (test.py's WINDOWS_START and the part for
       the C library DLL, WINDOWS_START_LIBRARY), the entry WINDOWS_ENTRY;
     - import libraries from the export lists of a folder of 32-bit Windows
@@ -9314,7 +9436,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     stand-ins, run.log and run.txt. Returns the summary's lines."""
     rt, lacking = windows_owners(probe)
     if rt is None:
-        return ["windows link: not made: this tree lacks %s (lane 12's Windows recipe, port/README.md)"
+        return ["windows link: not made: this tree lacks %s (the Windows recipe, port/README.md)"
                 % ", ".join(lacking)]
     tools = probe.windows_tools()
     if not tools:
@@ -9587,7 +9709,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     for key, name in [("start", rt.WINDOWS_START)] + sorted(rt.WINDOWS_START_LIBRARY.items()):
         src = name if name.startswith("port/") else "port/runtime/" + name
         obj = win / ("start_" + key + ".obj")
-        # --windows-source may name these too (round 338, lane 6's question)
+        # --windows-source may name these too
         if wrun(wcc["runtime"] + source_args(src) + ["-o", str(obj)]).returncode != 0:
             (win / "link.log").write_text("\n".join(log))
             return ["windows link: not made: the start-up's %s does not compile (windows/link.log)" % src]
@@ -9847,7 +9969,7 @@ def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
     windows/work-call/ under their own file names, with the call pointed at
     the entry (llvm-objcopy --redefine-sym); the entry adds one to the
     counter and jumps on to that name. ({}, [], why not) when it cannot be
-    done: the images are then linked as before."""
+    done: the images are then linked without the count."""
     work = work or sound_work_call()
     if not work:
         return {}, [], "not counted (no function of %s has %s's call as its whole body)" % (
@@ -10071,7 +10193,7 @@ class WindowsCode(ImageCode):
     (image: its code sections' bytes, pe_reader) it also reads the code at
     an address of the running image, which is what ImageCode's call_before
     and call_chain need to tell a return address on a thread's stack from
-    another word (round 336: the threads' places a sample asks for); with
+    another word (the threads' places a sample asks for); with
     no file it reads nothing, and a chain is empty."""
 
     def __init__(self, rows, delta=0, image=None, owner=None):
@@ -10098,7 +10220,7 @@ class WindowsCode(ImageCode):
 
 class WindowsPlaceRequests:
     """The threads' places of a running Windows program, asked of its
-    start-up (round 336; WINDOWS_PLACES_FILE_SETTING, lane 12's round 293).
+    start-up (WINDOWS_PLACES_FILE_SETTING).
     begin() makes the request's file; answer() then says how the request
     stands: None while the file is still there and the wait (`wait`
     seconds) is not over, the answer's list (windows_request_lists' form)
@@ -10185,7 +10307,7 @@ class WindowsPlaceRequests:
         if self.said:
             self.off = "the start-up answers no more (%s)" % self.said[-1][len("port windows: "):]
         elif not self.answered and not self.late and self.asked >= WINDOWS_REQUEST_TRIES:
-            self.off = "the start-up answered none of the first %d (one before lane 12's round 293 reads no %s)" % (
+            self.off = "the start-up answered none of the first %d (an older one reads no %s)" % (
                 self.asked, WINDOWS_PLACES_FILE_SETTING)
         return False
 
@@ -10217,7 +10339,7 @@ class WindowsSampler(WatchList):
     globals are the image's map's (windows_globals), moved to where Wine
     put the image (at). The process is never stopped (a Wine process is
     never stopped from here), so one sample's values are read a moment
-    apart. With requests (a WindowsPlaceRequests, round 336) each sample
+    apart. With requests (a WindowsPlaceRequests) each sample
     also asks the start-up for every thread's place (take makes the
     request; poll, which the reader calls between its reads, takes the
     answer when it has come, so no read waits for it), and a sample whose
@@ -10557,13 +10679,12 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     root, root_before, root_show = run_root(args.port_root, rdir)
     seconds = max(1, int(args.windows_run))
     # Wine turns a path's letters by the locale's character set: with "C" a
-    # folder named outside ASCII cannot be opened (round 343, lane 12's
-    # round 299 request)
+    # folder named outside ASCII cannot be opened
     env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C.UTF-8", HALO2_PORT_ROOT="Z:" + str(root),
                HALO2_PORT_WINDOWS_SECONDS=str(seconds))
     # each thread's stack words at the time limit: as many as the Linux run
     # reads (THREAD_STACK_BYTES), unless the environment asks for its own
-    # (a start-up before lane 12's round 284 reads no such setting)
+    # (an older start-up reads no such setting)
     env.setdefault(WINDOWS_STACK_WORDS_SETTING, str(THREAD_STACK_BYTES // 4))
     script = pad_script(args.press)
     if args.pad_script:
@@ -10790,7 +10911,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         if sampler.samples:
             def game_code(fn):
                 # a game file's object or a keep unit's, by the map's owner
-                # (none known: every name counts, as before round 336)
+                # (none known: every name counts)
                 o = fn[2] or ""
                 return not o or (o.endswith(".obj") and ":" not in o and not o.startswith(WINDOWS_PORT_OBJECTS))
             snote, slines = write_samples(win, sampler, sampler.where, game_code)
@@ -10991,7 +11112,8 @@ def past_places(built, path, jobs):
     compiled, and past.tsv when it finds one."""
     past = load_past()
     files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
-    places, total, unread = past.outside(files, jobs)
+    # the port's C files are always optimised (their folders' commands)
+    places, total, unread = past.outside(files, jobs, [o for o, f in files.items() if f.endswith(".c")])
     if path.exists():
         path.unlink()
     lines = ["places past a variable's end: %s of the %d places the objects name in a variable%s" % (
@@ -11329,7 +11451,7 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
 # virtual functions the port writes under its Microsoft name gets the
 # Itanium table the game's objects name, one jump a slot through the
 # port's (linux_names).
-# The other way round (round 323): a C++ function the port's own code calls
+# The other way round: a C++ function the port's own code calls
 # by its Microsoft name that no object of the link defines, while the
 # game's objects call the same function under its Itanium name: the page
 # allocator of port/library releases an object the game allocated with
@@ -11957,7 +12079,7 @@ def main():
                          "code, not what compiles")
     ap.add_argument("--gcc-probe-flags", action="store_true",
                     help="GCC: build the objects with the probe's command alone, without the flags a GCC "
-                         "link adds for its objects (GCC_OBJECT_FLAGS: %s; since round 319)" %
+                         "link adds for its objects (GCC_OBJECT_FLAGS: %s)" %
                          " ".join(GCC_OBJECT_FLAGS))
     ap.add_argument("--compare", metavar="TAG",
                     help="compare with an earlier run's build/port/TAG: files that now build or no "
@@ -11990,11 +12112,11 @@ def main():
                          "--port-flag=-fsanitize=undefined): a program that checks the port's code "
                          "while the game's files keep theirs, and --flag's opposite")
     ap.add_argument("--host-fp", choices=["sse", "folder"], default="sse",
-                    help="the floating point of the port's own C files, on Linux and (since round "
-                         "330) in the Windows build: 'sse' (the default) adds -msse2 -mfpmath=sse to "
+                    help="the floating point of the port's own C files, on Linux and in the "
+                         "Windows build: 'sse' (the default) adds -msse2 -mfpmath=sse to "
                          "each command unless it names an -mfpmath of its own; 'folder' keeps each "
                          "owner's command as it is (x87 arithmetic in a command that names no SSE "
-                         "flag, as before round 328). The game's files keep the probe's command")
+                         "flag). The game's files keep the probe's command")
     ap.add_argument("--game-opt", choices=["1", "2", "3", "s"], metavar="LEVEL",
                     help="build the game's files (and the port's C++ files) at -O<LEVEL>, with the flags "
                          "that take away what the compiler would assume and the game's source does not keep "
@@ -12008,6 +12130,9 @@ def main():
                     help="for a player's start: no line longer than %d characters while the link goes, and after a run "
                          "one line that names the report (summary.txt in the tag's folder) in place of the whole; a "
                          "link that fails or runs nothing still prints it" % SHORT_LINE)
+    ap.add_argument("--relink", action="store_true",
+                    help="with --reuse --run: link the program again also when nothing it is made of has changed "
+                         "since the tag's last link, which otherwise starts at once, with link.py's own steps beside it")
     ap.add_argument("--no-loops", action="store_true",
                     help="leave that list out with --game-opt too: it takes 10 to 20 s after a build's first run and "
                          "tells a player nothing")
@@ -12070,7 +12195,7 @@ def main():
                     help="link Microsoft-named objects as they are (to measure what the renamed link "
                          "fixes: GNU ld then makes '?f@a@@...' and '?f@b@@...' one symbol '?f')")
     ap.add_argument("--port-root", metavar="DIR", default=None,
-                    help="with --run, --windows-run or both (since round 340): the folder the run's "
+                    help="with --run, --windows-run or both: the folder the run's "
                          "console drives map to (the platform runtime's HALO2_PORT_ROOT; default: a fresh "
                          "run/root under the tag's folder, windows/run/root for the Windows run, so the "
                          "start-up's files, cache partitions, saved games and preferences, stay out of the "
@@ -12204,7 +12329,7 @@ def main():
                     help="with --windows: FILE built in PORTFILE's place in the Windows image (a scratch "
                          "form of a port file, measured without changing it; repeatable). The start-up's "
                          "files (port/runtime/windows/start.c and its part for each C library DLL) may be "
-                         "named too since round 338; port/probe.py's own Windows builds (its "
+                         "named too; port/probe.py's own Windows builds (its "
                          "windows_start_objects) and port/runtime/test.py's still take the tree's files")
     ap.add_argument(MISSING_FLAG, action="store_true",
                     help="with --windows: go on when a Windows image lacks a name one of the port's own "
@@ -12231,8 +12356,8 @@ def main():
                          "place in it (port/link/inside.py; inside.tsv says why). Without it the images are "
                          "not linked for a run and link.py exits with %d after its lists" % APART_STATUS)
     ap.add_argument("--no-join", action="store_true",
-                    help="leave every global with memory of its own, those inside another object's record too, as "
-                         "links did until round 350 (for a comparison: the game reads zeros there)")
+                    help="leave every global with memory of its own, those inside another object's record "
+                         "too (for a comparison: the game reads zeros there)")
     ap.add_argument(LEFT_OUT_FLAG, action="store_true",
                     help="go on when a port file does not compile and is left out of a link. Without it "
                          "such a file fails the step: the run image is not linked or run, with --windows "
@@ -12250,7 +12375,7 @@ def main():
                          "registration that takes its address) the stand-in is left out, so the game's own "
                          "block is made, and link.py says so before it builds and in the run's notes; a "
                          "name the file does not offer is left out the same way where the game fills its "
-                         "global in either build (stop 8's g_484b38, retired in round 332), and refused "
+                         "global in either build (g_484b38, which older scripts name), and refused "
                          "where it fills it in none"
                          % (", ".join(stand_ins_offered()) or "none"))
     ap.add_argument("--count-calls", action="store_true",
@@ -12361,6 +12486,7 @@ def main():
 
     if args.loops and args.no_loops:
         sys.exit("--loops and --no-loops exclude each other")
+    asked = dict(vars(args))
     if args.jobs < 1:
         args.jobs = os.cpu_count() or 1
     SAID_MOST[0] = SHORT_LINE if args.short else None
@@ -12390,7 +12516,7 @@ def main():
         sys.exit("--game-build and --no-game-build exclude each other")
     syntax_cmd, flag_source = game_command(args, probe)
     # a stand-in whose global the game source fills itself in this link:
-    # left out (round 332), and said before anything is built; so is a
+    # left out, and said before anything is built; so is a
     # retired one (not offered) whose global the game fills only in the
     # other build or in a file this link does not build
     game_build = game_build_defined(syntax_cmd)
@@ -12418,6 +12544,15 @@ def main():
     say("port link: %d files, %s (flags: %s), tag %s" % (len(files), args.compiler, flag_source, args.tag))
 
     started = False                 # whether the run image was started (--run)
+    # nothing changed since the last link: the program starts now, and the
+    # steps below find what they found then
+    image_key = start_key(asked, dict((a.dest, a.default) for a in ap._actions), compile_cmd)
+    early = early_start(args, out, image_key) if not args.relink else None
+    if early is not None:
+        started = True
+        SAID_MOST[0] = 0
+    else:
+        (out / START_RECORD).unlink(missing_ok=True)
     # with nothing of an earlier link here, the source's names are read in a
     # process beside the compilers (begun before the first thread), and the
     # port's own files are compiled beside the game's
@@ -12492,6 +12627,13 @@ def main():
     port_results = port_beside.result() if port_beside is not None else \
         build_port_sources(args, compile_cmd, objdir) if built and is_elf(ROOT / built[0]["object"]) else []
     port_built = [r for r in port_results if r["status"] == "built"]
+    if early is not None:
+        other = [r["file"] for r in results + port_results if r["status"] == "built" and not r.get("reused")]
+        if other:
+            # the key held and an object did not: the next start links again
+            (out / START_RECORD).unlink(missing_ok=True)
+            print("port link: %d files were built again beside the program that runs (%s): it is the last link's; start it "
+                  "again for the new one" % (len(other), ", ".join(other[:3])), flush=True)
     if port_results:
         nkept = sum(1 for r in port_built if r.get("reused"))
         say("port sources: %d built of %d%s%s (%s)" % (len(port_built), len(port_results),
@@ -12721,7 +12863,9 @@ def main():
         # platform runtime's path mapping by one, so paths.c must be linked)
         rsp = out / "objects.rsp"
         rsp.write_text("\n".join(os.path.relpath(o, ROOT) for o in link_objects) + "\n")
-        if linker:
+        if early is not None:
+            link_note, link_ok = early.kept["link_note"], True
+        elif linker:
             lcmd = [linker, "-m", "elf_i386", "--unresolved-symbols=ignore-all",
                     "--allow-multiple-definition", "--noinhibit-exec", "-o", os.path.relpath(image, ROOT),
                     "@" + os.path.relpath(rsp, ROOT)]
@@ -12756,7 +12900,9 @@ def main():
     host_missing = None
     thread_wrap = thread_wrap_on(tables)
     thread_library = thread_library_on(tables)
-    if objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
+    if early is not None:
+        host_note, host_missing = early.kept["host_note"], set()
+    elif objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
         himage = out / "image-host.elf"
         if args.compiler == "gcc":
             drv = ["g++", "-m32"]
@@ -13260,11 +13406,15 @@ def main():
         stand_obj = out / "stand-ins.o"
         asm = (["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
             ["-c", "-o", os.path.relpath(stand_obj, ROOT), os.path.relpath(stand, ROOT)]
-        p = run(asm)
         rimage = out / "image-run.elf"
-        if rimage.exists():
-            rimage.unlink()
-        if p.returncode != 0:
+        if early is None:
+            p = run(asm)
+            if rimage.exists():
+                rimage.unlink()
+        if early is not None:
+            run_note, debug_note = early.kept["run_note"], early.kept["debug_note"]
+            run_note += "; started at once, as the last link of the same files left it (--relink links it again)"
+        elif p.returncode != 0:
             run_note = "the stand-ins do not assemble: " + first_error(p.stderr)[2]
         else:
             i = hcmd.index("-o")
@@ -13287,18 +13437,24 @@ def main():
                     if args.run_through else "", len(gstand), len(left))
             if asks is not None:
                 run_note += "; it asks the system for %s" % (", ".join(asks) or "no library")
+            if image_key is not None and link_ok and p.returncode == 0 and rimage.exists() and \
+                    not (host_missing or left or funcs or gstand or args.stand_in):
+                (out / START_RECORD).write_text(json.dumps(dict(
+                    key=image_key, image=file_mark(rimage), link_note=link_note, host_note=host_note, run_note=run_note,
+                    debug_note=debug_note)) + "\n")
         if args.run is not None and rimage.exists() and interrupted:
             run_note += "; not run: Ctrl+C ended %s first" % ", ".join(interrupted)
         elif args.run is not None and rimage.exists():
             rdir = out / "run"
-            if rdir.exists():
-                shutil.rmtree(rdir)
-            rdir.mkdir()
+            if early is None:
+                if rdir.exists():
+                    shutil.rmtree(rdir)
+                rdir.mkdir()
             # the console drives (the platform runtime's paths: HALO2_PORT_ROOT)
             # go to a fresh folder of the run's own unless --port-root names one:
             # the start-up makes its cache partitions, save buffers and
             # preferences there (about 1.5 GB nominal, sparse)
-            proot, proot_before, proot_show = run_root(args.port_root, rdir)
+            proot, proot_before, proot_show = early.root if early is not None else run_root(args.port_root, rdir)
             renv = {"HALO2_PORT_ROOT": str(proot)}
             script = pad_script(args.press)
             rscript = None
@@ -13322,7 +13478,7 @@ def main():
                 renv["HALO2_PORT_FRAME_FILE"] = str(frame_file)
                 if args.frame > 0:
                     renv["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
-            t_run = time.time()
+            t_run = early.t0 if early is not None else time.time()
             snaps = []
             late_note = ""
             trace = None
@@ -13358,15 +13514,18 @@ def main():
             # at the moment the run ends by itself, or while the report is
             # written and the run's folder emptied, it changes nothing in
             # them, and link.py still ends with INTERRUPT_STATUS
-            notes = InterruptNotes()
+            notes = early.notes if early is not None else InterruptNotes()
             census = {"table": thread_table(rimage)}
-            say("  the program is linked and starts now, %.0f s" % (time.time() - t0))
-            started = True
+            if early is None:
+                say("  the program is linked and starts now, %.0f s" % (time.time() - t0))
+                started = True
+            else:
+                SAID_MOST[0] = SHORT_LINE if args.short else None
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
                                            stamps=stamps, counters=counters, ended=ended, notes=notes,
                                            stack_limit=args.stack_limit * 1024 if args.stack_limit else None,
-                                           census=census)
+                                           census=census, early=early)
             at_end = notes.take()
             if args.stack_limit:
                 # the run's stack limit (--stack-limit), in run.txt and the summary
@@ -13405,7 +13564,7 @@ def main():
             for c in calls:
                 run_lines.append(("missing", c.group(1), c.group(2), c.group(3),
                                   where(int(c.group(4), 16) - 1) if c.group(4) else ""))
-            # the port runtime's stack overflow lines (lane 12's round 290),
+            # the port runtime's stack overflow lines,
             # each with its callers named
             rover = runtime_overflows(errs)
             for o in rover:
@@ -13834,8 +13993,8 @@ def main():
     # kept, so a link that took the weak one would show. Not a function: a
     # name whose strong definition is code (a C function's name has no
     # parameter list to tell it by) is a weak fallback the strong function
-    # replaces, as the port's own files mean it to (round 333: port/graphics'
-    # port_raster_finish, read as data before)
+    # replaces, as the port's own files mean it to (port/graphics'
+    # port_raster_finish)
     for name, ds in weak.items():
         if name in strong and len(strong[name]) == 1 and name not in strong_code and \
                 not dem.get(name, name).endswith(")"):
@@ -13911,7 +14070,7 @@ def main():
             old_group = dict((r[2], r[0]) for r in old_rows if len(r) > 2)
             new_group = dict((r[2], r[0]) for r in rows)
             # whether game objects name each one: the earlier list's last
-            # column, or (a list from before round 318) its referencing files
+            # column, or (an older list, without that column) its referencing files
             old_game = set(r[2] for r in old_rows if len(r) > 4 and (
                 r[7] != NAMED_BY_PORT if len(r) > 7 else
                 any(f.strip().startswith("src/") for f in r[4].split(","))))
@@ -14236,3 +14395,6 @@ if __name__ == "__main__":
             sys.exit("port/link.py: stopped: the program %s is not installed (or not on the PATH); "
                      "--check-tools with the same options lists what this link needs" % e.filename)
         raise
+    finally:
+        for one in EARLY:
+            one.end()
