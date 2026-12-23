@@ -21,6 +21,7 @@ file.
 | `ways/level-way.txt` | the kept ways through the level after the second (`--level-way`) |
 | `ways/level-way-2.txt` | the kept ways through the level after that one, given beside it (round 349) |
 | `ways/level-way-3.txt` | the fifth level's order of volumes, and its ways where the planner's do not lead through (round 352) |
+| `ways/level-way-4.txt` | the sixth level's first two ways: from the roof the unit is set down on to its first wait, in what hangs under it, and on to the lift there and its switch (round 353) |
 | `scripts/look-walk.txt` | walk.txt's steps in a round of 20 s (the view up 3 s, down 3 s, forward 8 s) |
 | `scripts/walk.txt` | a second gamepad script for `--then`: what the pad does once a campaign level has given the player the controls (the view up and down, then forward, a turn, forward); sticks only |
 
@@ -74,7 +75,8 @@ lld-link) and Wine:
                                                   # from the save before volume 2 (no --script, no --difficulty)
     python3 port/winplay/run.py ... --level-way port/winplay/ways/level-way.txt \
         --level-way port/winplay/ways/level-way-2.txt \
-        --level-way port/winplay/ways/level-way-3.txt --name two   # and on through the two levels after it
+        --level-way port/winplay/ways/level-way-3.txt \
+        --level-way port/winplay/ways/level-way-4.txt --name two   # and on through the levels after it
                                                   # (from a save there: that level's file first)
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
@@ -1063,6 +1065,9 @@ a comment, and each line is one of:
 - `leap V  X Y Z  [RUN]`: the leg to this place of the way to volume V is a run
   from the place before it with a plain jump after RUN of it, 1.2 when left out
   (round 352, below);
+- `deck V X0 Y0 Z0 X1 Y1 Z1` and `deck V post|down|call|roof|off|face|foot  X Y Z ...`:
+  the box and the places of the fight on board of the object that carries
+  volume V, in the frame of the node it is on (round 353, below);
 - `cover V X0 X1 Y0 Y1 [Z0 Z1]  X Y Z ...`: a retreat from inside the box
   goes by these places to the last, out of the enemies' sight (round 348,
   below);
@@ -1072,7 +1077,9 @@ a comment, and each line is one of:
   place of it while a door across the rest of the way is shut (round 349,
   below);
 - `look V  X Y Z`: while an `after` line keeps the wait for V back, a
-  standing unit's view rests on this place (round 349, below).
+  standing unit's view rests on this place (round 349, below);
+- `use V  X Y Z`: a switch that sets going what carries the unit on toward
+  volume V (round 353, below).
 
 A way file that changes while a run goes on is read again before the next
 wait is gone for (round 345), so a way learnt from one run can be given to
@@ -1293,7 +1300,13 @@ then the furthest one the unit has come to; a push that failed is
 followed by plain ones until one gains. No retreat begins there, and a
 fight only while the walk is stuck with an enemy within 2.0. The run
 begins with a full shield: the unit stands at its first place until then,
-30 s at most, unless an enemy is within 6.5 (9.0 before round 348). Since
+30 s at most, unless an enemy is within 6.5 (9.0 before round 348). Found
+there with less than 0.45 it goes back for its shield first, once a way
+(round 353): run U's fights ended for the retreat's turn in the same moment
+as volume 70's wait passed and the way to 0 began, and it ran with 0.17 to
+0.24 and was lost three times. A place to rest at is no such start. No real
+run has gone back by this rule yet: run X began the same way with 0.21, had
+less than 4.0 of its track behind it, ran, and came through. Since
 round 348 the ways to 34 and 35 are walked, not run: 34 is a lock that
 shuts, and an enemy with a shield in it kills with one stroke (runs X and Y
 from full health, run M of round 347 with it 0.3 away), and past it the way
@@ -1373,7 +1386,10 @@ quit (below) goes back to its newest checkpoint. The harness uses it now when th
 is stuck: it has dropped 2.0 or more off a way, and none was planned up again in 12 s;
 or it has not got on for 240 s, with a wait to go for or a script to stand for. Getting on
 is a new place, a wait passed, a script that goes on, a fight, a weapon fetched, a retreat,
-a hold of the way file or a wait it says is too early. Three times in a row from one checkpoint at
+a hold of the way file or a wait it says is too early. New places count 60 times between two of the others, so that a unit
+that wanders does not go on for ever; the places of a way it walks count beside them since round 353, each once, by how many are left.
+Before that a unit that had walked 208 places of the fourth level's way to volume 84, which has no wait on it, was sent back
+from 38 places before its end: its 60 were used up 75 places on, 240 s before. Three times in a row from one checkpoint at
 most; then the unit is let be, as before. No copy of the save is kept, no life counts as lost, and
 the report gives each: when, why, and when the unit went on. `--no-go-back` leaves it out.
 A drop with a wait passed after it led on, and is forgotten: the third level's own way ends in one,
@@ -1417,7 +1433,94 @@ is a wait like any other while its middle has moved less than 1.0 in 2 s (it swa
 it moves; a row tells each change of the two, with where the middle is, how far from the
 unit and how much higher or lower. During the walk to it the box is read anew, and the walk ends when it has moved
 2.5 from where the walk began. One whose object is not in the level, or that cannot be read, is left alone as
-before. The planner's mesh has no moving object, so a box over nothing but the object itself has no planned way.
+before. The level's own mesh has no moving object, so a box over nothing but the object itself has no planned way
+from outside it.
+
+**The planner sees the object that carries a box (round 353).** The rounds of round 352's fights on the fifth level's object
+went into its walls: the planner judges by the level's mesh whether a line to an enemy is free, and the object is not in it. The
+harness now sends the object's and its definition's place in memory with a question (`on`), and the planner reads the
+collision surfaces of each of the object's nodes out of the game as it reads the level's: the region, the variant the object has now,
+the mesh for each node. A line is tried in every node's own frame, so nothing has to be laid out anew while the object moves or
+turns; the floors one can stand on are laid out in the level's frame where the object is then, and once more when it has
+moved by more than 0.1. A way from one of its floors to another is found so as well.
+
+**The fight on board (`deck V ...`, round 353).** A way file can give the places of an object that carries volume V, in the frame of
+the node that carries it, so they hold wherever it stands: `deck V x0 y0 z0 x1 y1 z1` is the box of what counts as on board, and
+`deck V post|down|call|roof|off|hide|face|foot x y z ...` are places of the unit's centre. A deck needs its box, `post` and `down`. The harness reads
+where the object is five times a second. Once the unit is in the box and its height there has stood still for 0.3 s, the walk is
+over and this has the unit:
+
+- it goes to the *post* (the last of its places), a place that the enemies can come to only one at a time, and fights
+  from there: an enemy counts only when the planner says that the line to it is free, or when it is very near. There is no
+  retreat on board, no backing away, no rest, and no weapon that bursts in hand while the other one has rounds
+  (three units had gone off an edge by such steps). A grenade goes no nearer than 4.5;
+- pushed more than 1.1 off the post it goes back to it; with the shield low and just hit it goes up to the *roof* on the side with
+  fewer enemies, waits there for the shield, and comes down by `off`. When that way leads within 2.5 of one of the crew and
+  the unit is at the post, it goes by `hide` behind one of the two pillars at the head of the floor instead: of 32 places an enemy
+  can stand on up there one or two see a unit there (read from the object's own surfaces). Run K went up between the last two
+  of the crew, 0.9 and 1.2 from it, with its body whole and its shield at 0.44, and was gone at once. A place of a line more than 0.9 under the unit is
+  stepped down to by a push of at least 6 reads and no jump: run G stood 70 s at the roof's front lip, 0.3 from the
+  place under it, with pushes of 1 and 2 reads and jumps that came down where they began;
+- after 9 s with no enemy, when some of the crew are left on the lower floor, it goes to the places of `call` and throws
+  a grenade (or fires a shot) at `foot`, three times at most when nobody comes up, and only then goes `down`. With a wait
+  for the volume open it goes down in any case, no further than into the volume, and up again to the post as soon as the wait has
+  passed;
+- with the shield low and just hit on the slope or below, it goes up to the post at once, with no fight on the way;
+- when nobody is left on board and no wait is there, the walk has the unit again after 40 s;
+- a weapon is loaded at the post when it is under 0.7 of its most, and changed for one that lies near when rounds are short: it is
+  walked to until it is taken, let be after 8 pushes, or the unit is hit, and only then the post is gone back to. K and L had
+  gone to and fro between the two, a push toward the weapon and three or four back, for the better part of a minute a weapon.
+- a line is joined at its nearest place that is no more than 0.75 over the unit, and at the one after that only by a unit within
+  0.6 of the leg between them. Run S, hurt under the roof, joined the way there at its last place, 1.3 over it, and jumped
+  at that for 7 s in the sight of three.
+
+For the first seconds after a set back no unit counts as on board: the first read can be one of before it. K and M, just lost
+there, were taken to be on board still, and a push to the post walked them off the gallery beside the checkpoint, a second life each.
+
+A unit that is still on a `rest` place beside the object fights from there. Each time on board is a line of the report: when, the crew
+at the start, how often at the post, on the roof, down, up again hurt, calls and throws, and how it ended. The post, the call and the
+roof are taken from port/play's fight on the same object (lane 3's rounds 411 and 412).
+
+The places were checked against the object's own surfaces (34 meshes, 4,126 surfaces, read in place from the user's own copy of
+the level): each has its floor 0.35 under it. The same surfaces say what can be seen from where. The lower floor makes 123 cells
+of half a unit. From none of the stands on the upper floor, on the roof over it, or on the ledge beside the object can one of them be seen; only
+the slope's head sees the slope's foot, 12 cells. So nobody below can be fought from above, and nobody below sees a unit
+up there. Volume 85 begins on the slope, 0.6 above its foot, where 14 cells see the unit; on the open floor 1.1 further in it is 24.
+
+**A switch on the way (`use V`, round 353).** The sixth level's second wait is for volume 17, a shaft under a lift. Run V stood on the
+lift's platform for 170 s and looked for a way round, with the game's own line on the screen telling it which button to hold.
+A `use` line gives the switch's place. With the way to the volume at its end and the switch within 1.6 (and 1.0 in height)
+the unit turns to it, steps up to 0.7 of it, holds the action button for 10 reads and stands 5 s for what comes; after four presses
+the next switch in reach is tried, and after the last one the wait's other steps have 60 s. In the game (run Y) the
+first press did it: pressed at 166.5 s, in the shaft at 168.8, the wait passed at 172.6.
+
+**A stand in which nobody is found has an end (round 353).** A script that waits for a squad's end holds the walk, and the clock that sends
+a stuck unit back to the checkpoint did not run then, since a story may ask for a long fight. One run stood 230 s so with nobody it could go for. Now the time in
+which no enemy is seen, gone for or hit is counted while such a wait is open. After 60 s the search for enemies reaches three times
+as far, and after 150 s the unit goes back to the checkpoint, with the script that waits in the report's row.
+
+**The clock at a door that a group keeps shut (round 353).** The 240 s clock went off beside a shut door while the group that keeps it
+shut was still being fought. It stands still now while the way is held at a shut door and either enemies are within reach there or a script
+waits for the living, each time 45 s from the last sign of it, and 900 s at one door at most.
+
+**A way file checked without a game (round 353).** `python3 port/winplay/plan.py --check port/winplay/ways/level-way-3.txt --data
+FOLDER` reads the user's own copy of the level in place (by port/play's reader of a level's file) and prints numbers only: which legs of each
+way cannot be walked on the level's own floors, and which of the weapons that the level lays out lie within 3.0 of a way,
+with how near the way passes. It takes 11 to 40 s for a file. A jump, a leap, and a leg over a machine or an object are told as legs that cannot be walked, and
+should be. It also names each place with no floor under it, and each with none 0.25 to one of its sides: at the gallery's
+corner before the fifth level's great object a place lay 0.1 past the edge, and units fell there three times (runs G and I); last
+round's had cut the same corner and come round it. The way turns inside the corner now. The game gives a unit the rounds of a lying weapon of a kind it holds when the two middles are
+within the unit's radius and 0.3 (`function_150e30`, `src/unknown_1502e0.cpp`), 0.66 for the player's. The fifth level's
+ways had passed nine such weapons 1.1 to 2.2 off, and units came to its last fight with next to nothing; they lead within 0.36 to 0.54 of them now.
+
+**The largest free piece of addresses (round 353).** Lane 8's port/longrun found that a long game can run out of 32-bit addresses
+before it runs out of memory. Once a minute the harness reads the list of the game process's mapped pieces from the host, and writes to the run folder's
+`room.tsv` how much is held below 4 GB and how large the largest free piece is; the report has a line with
+the first, the last and the lowest. It counts as port/longrun does.
+
+**Vehicles near the way (round 353).** The report lists each vehicle that came within 40 of the unit, once: where it stood, its kind as a number,
+who sits in it, whether it is a wreck, closed to the player, carried, or turned over, its speed, and the last volume passed. That is
+to know where a vehicle could be had at all.
 
 **A wait it is too early for (`after V`, round 345).** From the structure
 change on script 344 waits for volume 16, while script 341 still has its
@@ -1471,6 +1574,9 @@ begins between such a box and the next way with an enemy further than 2.0,
 for 20 s at most, and the reads that show a wait gone are counted while a
 push is under way too: a fight of 51 s had kept 43's wait, long gone, from
 being noticed, and the unit stood in it on the stair until it was dead.
+A wait can also pass before any read shows the unit in its box, and its script end with
+it: then the way on is begun as the wait is seen gone (round 353: a run stood 80 s beside
+the road past volume 104 where its file says to go back).
 
 **A jump on a way (`jump V`, round 347).** The ways to 39 and 24 each
 have a step up of 0.9 to 1.2 onto a landing. A plain jump of the player's
@@ -1777,7 +1883,36 @@ way that is run: within 6.0 and 9.0 long). What lies where, and with how many
 rounds, is read from the running game, so no place is written down. Then the
 way it broke off goes on from the place it was left at, back by the fetch's own.
 One of a kind the unit carries gives its rounds as the unit walks over it, and
-is not changed for. Each is gone for once in a life.
+is not changed for. Each is gone for once in a life. One within 4.0 is gone for with
+the shield low too (round 353): a unit with 43 rounds left had gone by a rifle with
+60 beside its way, its shield at 0.52, and met the next enemies with those. And it needs
+16 more than the held one with least, not 60: the next unit, with 26 and 18, went by the
+same rifle. An enemy within 9.0 that the fight has not begun with keeps a unit
+with a whole shield from the weapons further off only: five units stood with 18 and 48 rounds 0.4
+from two rifles with 36 each, and leapt to the last fight without them, its crew 8 to 11 away below. The
+two lie beside each other, so whoever takes the one has the other's rounds as well. One that the way
+itself passes within 1.0 in its next 8 places is gone for from there: run R set off for those two from 3.4 away, by
+a way that cut the corner between the gallery and the ledge, and fell.
+
+**What lies free (round 353).** The answer took a weapon for one that lies about when
+no object held it. The game lets a player take one that a machine or a crate holds as well
+(object types 7 and 11, `function_150e30`, `src/unknown_1502e0.cpp`), and so does the answer now. An item a unit keeps but has not in its hand is held by no object
+either: the game hides it, and marks it by the first of the item's own flags, and its
+pick-up leaves such an item out. So the answer also counted every second weapon other units
+carry, whose place moves with its keeper, walked after them, and pressed the action
+button over them for nothing (four presses at one with 108 rounds, 0.26 over the unit's
+centre, in run G). It reads the flag now and leaves those be. Round 352 left the question
+open why the game refused 24 of the 29 weapons its run F fetched and 7 of run I's 11:
+this rule can be the answer for many of them. The flag was not kept then, but the height was
+for seven fetches of rounds 352 and 353: the three at a weapon on the floor (0.18 to 0.35
+under the unit's centre) took it, the four at one higher up did not.
+
+**A weapon that heats (round 353).** A weapon with a charge heats as it fires, and at its definition's
+most the game shuts it until it has cooled (`src/weapons.cpp`). With the trigger held on, one gave
+12 rounds in a second and then none for 3 to 8 s: 95 rounds in 35 s with an enemy in view
+in run M, 69 in 41 s in O, 273 in 79 s in C, and an enemy whose shield 12 rounds had taken was gone again
+before the next. The answer reads the heat with each push of the aim now: at 0.6 of the most, or shut,
+the trigger is let go, and it is held again at 0.25.
 
 **An enemy whose shield is down (round 348)** goes first, whatever is
 nearer (but one within 1.1), when it is within 6.0; and it is finished
@@ -1998,7 +2133,10 @@ stage before it. `--level-way` may be given more than once, a file for each
 level (each with its `level` line, no two for the same one); the file whose
 count of trigger volumes is the level's is taken up as the level begins,
 with its own start frame, and the report's rows say so. The rows also tell
-where each goal's box is, in the file's frame.
+where each goal's box is, in the file's frame. A goal whose box holds the unit, that no
+script asks for while one asks for a later goal, counts as done (round 353: a unit had come into
+89 after an enemy before the scripts asked for it; that wait passed between two reads,
+and the unit stood there with 85, the goal after it, asked for).
 
 **Ways asked for before a unit walks them (round 349).** With `--plan-ways`
 a file `plan-now` in the run's folder asks the planner of the going run for
@@ -2576,7 +2714,9 @@ scratch folder, write what a build and a run write:
   empty, the unit walks up to the enemy and strikes it; one that a blow
   takes nothing from is struck once and then fired at (round 348); no enemy near, a
   weapon that lies 4.9 away gone to and taken; one that no hold takes let
-  be after 2, and the walk goes on;
+  be after 2, and the walk goes on; one in another unit's keeping neither gone to nor pressed
+  over, one a machine or a crate holds counted as lying free, and the trigger let go and held again by the
+  weapon's heat (round 353);
 - a weapon with a charge (`level_charge`, round 352): one with three quarters left counts
   as 60 rounds and is taken; one with a magazine and no round, one used up, and one of a
   kind held already (its own, or one its definition names) are not, nor one no player may take;
@@ -2591,12 +2731,39 @@ scratch folder, write what a build and a run write:
   as the object's node is, comes out as reckoned by hand; it is not gone for while the
   object moves, is gone for from 41 s, left when the object goes on at 55 s, and passed at 85 s once it
   stands again; one whose object is not in the level is left alone;
+- the surfaces of an object that moves (`plan_carried`, round 353): a wall of it lies between two places while it stands there and
+  not once it has gone on, nor for a question that does not name it; its floor is laid out where it stands and again
+  once it has moved; an object with no collision model has none;
+- the check of a way file (`way_file_check`, round 353), with no level read: the legs a planner finds no way for or one much longer,
+  the weapons near a way with the leg that passes nearest, the places at or past a floor's edge, and a file's own frame turned
+  to the world's;
+- the fight on board (`level_on_board`, round 353): a stand-in object turned round, with one enemy below. The unit goes to the
+  post and not down; an enemy no line reaches is not fired at; a shot down the slope brings it up and it is beaten; then down until
+  the wait has passed, up again, and on with the walk. Hurt, it goes to the roof until it is whole; without the lines
+  it goes straight down; a weapon that bursts is changed for the other; a place under an edge close by is
+  stepped down to by a long push with no jump, one on the unit's own floor by a short one; a weapon gone for there comes
+  before the walk back to the post, unless the unit is hit; hurt with one of the crew beside the way to the roof it goes
+  behind the wall; the way to the roof is joined at a place the unit can come up to;
+- a switch (`level_use`, round 353): a stand-in lift whose switch the unit steps up to, looks at from a view turned up, and holds the button
+  at; it is carried down and the wait passes. Without the `use` line it is not down in 120 s; of two switches the first does
+  nothing and the second is used after four presses; one out of reach is left alone;
+- a stand in which nobody is found, and a shut door with a group at it (`level_nobody`, round 353): the search three times as
+  far after 60 s, the checkpoint after 150 s, three times at most; a fight, a hit or a way to an enemy begins the count
+  again; a script that waits for anything else has none; the clock stands still at the door while the group is there, for
+  900 s, and not at a door with nobody at it; a way of 150 places with no wait on it is walked to its end in 600 s, one of them round
+  a thing in its way, and the clock goes off 240 s after that (before the change at 476 s, on the way);
+- the addresses (`address_room`, round 353): this process's own list read, a row a minute, the lowest in the report, no row
+  for a process that is gone;
+- vehicles near the way (`level_vehicles`, round 353): each once, as first read, with who sits in it, a wreck and a closed one
+  told apart, and none that is further off;
 - a weapon fetched (`level_fetch`, round 351): one 9.2 away with 180 rounds gone
   for by a planned way with 100 left, and taken; from a way file's way too,
   which is then walked to its end; one of the unit's own kind emptied by walking
   over it and not changed for; none with rounds enough, for one with few, or
   with no way to it; no push at a nearer weapon while the way to one is walked, and
   8 pushes at one that is never come to, however often it is gone for (round 352);
+  with the shield low one 3.8 away, and none 4.5 away, and one 3.0 away with 16 more
+  than the least but none with 15, and none that the way passes close by further on (round 353);
 - away from an enemy with a shield (`level_backing`, round 345): an enemy
   with a full shield that walks at the unit and kills it with one stroke
   at 0.6: the unit backs away, fires and lives, the enemy never nearer
@@ -2625,7 +2792,8 @@ scratch folder, write what a build and a run write:
   again from there (round 347); and with the box on a floor that is 2.0
   down as the unit comes onto it and up 15 s later, with a wall at its end
   until then, the way on is joined there and walked off it (without the
-  flat join, or with the heights still compared, the unit stays on it);
+  flat join, or with the heights still compared, the unit stays on it); begun too when the wait
+  passes with the unit never seen in the box and the script ends with it (round 353);
 - a way that is run (`level_run`, round 345): the fight's level with an
   enemy nothing reaches beside the way: several places in one push, no
   fight and no retreat on it, every place reached; the same way walked
@@ -2679,6 +2847,8 @@ scratch folder, write what a build and a run write:
   own, in their order, any one of a group, a structure among them by its row;
   the file whose level it is taken up as the level begins, with its frame;
   no stand, and no later goal, while the next one is too early; a line that is no goals line and two files for one level refused;
+  a goal no script asks for passed over for a later one where its box holds the unit, and
+  waited for where it does not (round 353);
 - enemies hunted while a wait is too early (`level_early_hunt`, round 349): one
   out of the straight pushes' reach is gone for by a planned way, walked to
   its end, and again each 60 s;
@@ -2716,7 +2886,8 @@ scratch folder, write what a build and a run write:
   the retreat before a weapon on the floor; a unit pushed off its way not walked
   back to where it was left, and its way given up when it is far (round 349);
   a unit with its shield low and no place to go back to fights on, and stands still with
-  that rule left out (round 352);
+  that rule left out (round 352); a run that is to begin with the shield low goes back first, once, and one that has
+  begun does not (round 353);
 - a push's length (`steps_in_ticks`, round 348): reads given as 2 ticks each
   while frames come faster than that, and left as they are else;
 - the run-up of a jump on a way (`level_leap`, round 347): a landing only
@@ -2878,7 +3049,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 352, 2026-12-15 to 23)
+## How far a run gets (rounds 328 to 353, 2026-12-15 to 23)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -5166,9 +5337,95 @@ from a save is in play at about 145 s.
   game will not give are gone, but the units run dry all the same: C had no round left at 16, D
   none from 9 on, G 28 at 16 and none at 17, F none from 16 to 73. Taken up were 12 of the 30
   weapons gone to beside the way in A and 3 of its 4 fetched, 5 of 29 fetched in F, 4 of 11 in all in I, and one or
-  two in C, D and G. Why the game refuses the others is not read yet; each press is noted now
-  with how far off the weapon lay and what the unit held.
+  two in C, D and G. Why the game refuses the others was not read then; each press is noted since
+  with how far off the weapon lay and what the unit held (round 353 found a cause: "What lies
+  free", above).
 - No run crashed, hung or was ended by a signal of the host.
+
+**Round 353: the fight on the fifth level's object seen by the planner, weapons that really
+lie free, and the sixth level begun.** Main's own images (617b9cef1), both C libraries, one
+frame in 11 drawn, the software backend, easy, no window and no sound. The load at their starts was 62 to 99 on
+the 32 processors for A to S, 31 and falling for T, and 10 to 18 for U to Y. The harness changed between the runs, so they are not repeats. D and E
+began in the fifth level by a scratch image, to make a save there; the later ones began from saves, on
+main's own image. Each number is the run second the unit was first in the box; a run from a save is in
+play at about 145 s.
+
+| Run | Begun from | Volumes (run seconds) | Lives lost | Back to the checkpoint | End |
+| --- | --- | --- | --- | --- | --- |
+| A, `msvcrt`, and B, `ucrtbase` | the fourth level's start, by mistake | 79 (341 and 339) | 0 | 0 | ended by hand: the wrong level |
+| C, `msvcrt` | start-up, one harness from beginning to end | the third level whole, 27 (942) to 22 (2,865), no life lost; the fourth from 3,355: 79 (3,501), 67, 16, 18, 23, 29, 37, 41, 47 (4,396), 50, 51 (5,000), 53, 84 (5,814), 63, 69, **62 (8,398), 64 (8,517), 65 (8,636); the fifth level from 8,640** | 1, in the fourth level (4,762) | 5: once after a drop off the way to 26 (2,668), four times by the clock's fault below (5,572, 6,373, 7,051, 7,780) | its time limit, 9,000 s, on the fifth level's first bridge |
+| D, `msvcrt` | the fifth level's start | 81 (320), 3 (360), 4 (379), 5 (417), 6 (446), 7 (489), 11 (651), 13 (705), 16 (1,051), 17 (1,233), 73 (1,330), 71 (1,373), 69 (1,397) | 1 | 0 | ended by hand at 1,418 s |
+| E, `ucrtbase` | the same | 81 (321), 3 (367), 4 (386), 5 (412), 7 (455), 8 (504), 9 (563), 11 (613), 13 (674), 16 (864), 17 (1,076), 73 (1,167), 71 (1,187), 69 (1,236), 70 (1,322), **0 (1,361), 20 (1,365)** | 0 | 0 | ended by hand at 1,394 s, its save kept |
+| F, `msvcrt` | E's save, before 70 | 70 (176), 0 (222), 20 (228), 90 (452), then nearly at 24 with no round left | 0 | 0 | ended by hand at 518 s |
+| G, `ucrtbase` | E's save | 70 (162), 0 (204), 20 (209), 90 (347), 24 (430), 25 (472), 104 (531), **31 (711), 61 (772)**, 89, on the object (1,361) | 1, a fall in the gallery | 0 | ended by hand at 1,520 s: stuck at the roof's front lip |
+| H, `msvcrt` | E's save | 70 (153), 0 (229), 20 (235), 90 (307), **24 (394), 25 (438), 104 (485)** | 1, before 70 | 0 | ended by hand at 602 s |
+| I, `msvcrt` | a save of G in 89 | none | 2, falls at the gallery's corner (167 and 190) | 0 | ended by hand at 202 s |
+| K, `msvcrt` | the same | on the object (208), 85 (414) | 1 there, at 709, two of the second crew left | 0 | ended by hand at 718 s |
+| L, `ucrtbase` | the same | on the object (210), 85 (452) | 1 there, at 575, with no round left | 0 | ended by hand at 601 s |
+| M, `ucrtbase` | the same | on the object (207), 85 (284) | 1 there, at 498, three of the second crew left, and 1 off the gallery right after | 0 | ended by hand at 565 s |
+| N, `msvcrt` | the same | on the object (214) | 0 | 0 | ended by hand at 270 s, for a newer harness |
+| O, `msvcrt` | the same | on the object (209), **85 (310), the last fight won at its first try (515), the sixth level (608)** | 0 | 0 | in the sixth level: its opening scenes to 871, its first wait (volume 16, under the roof it stands on) from 981; its save kept at 1,173; ended by hand at 1,385 s |
+| R, `ucrtbase` | the same | none | 1, a fall on the way to a rifle (199) | 0 | ended by hand at 255 s |
+| S, `ucrtbase` | the same | on the object (216), lost there; on it again (400), **85 (525), the last fight won in its second life (739), the sixth level (830)** | 1 there, at 326 | 0 | ended by hand in the sixth level's opening scenes |
+| T, `msvcrt` | O's save, the sixth level's start | none; through the building's door (203), 230 s before the hall's sill | 0 | 0 | ended by hand at 507 s, for a corrected way |
+| U, `msvcrt` | E's save, on a quiet machine | 70 (four times) | 4, all between 70 and 0 (181, 251, 302, 365) | 0 | ended by hand at 367 s, for the rule about a run begun hurt |
+| V, `msvcrt` | O's save, the sixth level's start | **16 (541)**; then 170 s on the lift's platform with its switch unused | 1, a fall off the car's far end (384) | 0 | ended by hand at 801 s, its save kept |
+| X, `msvcrt` | E's save, on a quiet machine | 70 (162), 0 (233), 20 (251), 90 (357), **24 (1,290)**, 25 (1,326), 104 (1,373), 31 (1,607), 33 (1,618), 61 (1,678), 89 (1,819), lost on the object and on it again (2,047), 85 (2,161), **the last fight won in its second life there (2,864)** | 6: five between 90 and 24 (443, 677, 910, 1,051, 1,163), one on the object (1,949) | 0 | its time limit, 3,000 s, in the level's closing scenes |
+| Y, `msvcrt` | V's save, the last harness | **17 (169), by the lift** | 4 at the lift's foot (736, 1,180, 1,635, 2,128) | 0 | its time limit, 2,400 s, before a shut door on the way to 48 |
+
+- **The fifth level's last fight is won, and the sixth level begins (O, `msvcrt`).** On the object at 209 s at the first jump,
+  once up to the roof (shield 0.44, whole again 11 s later), the first crew of six gone at 271, a rifle with 73 rounds
+  taken up from the deck, down into 85 and up again (310), six calls down the slope, once behind the wall
+  (shield 0.44, two of the crew by the way to the roof), the last two gone at 515; the body was never under 1.00.
+  The closing scenes ran, and at 608 s a level of 123 trigger volumes began, which no run of this folder had
+  seen. S won it too (`ucrtbase`), in its second life there: lost once at 326 with a part of
+  the first crew left, on board again at 400, that crew gone at 471 with its body down to 0.17, a rifle with 75 rounds from
+  the deck, 85 at 525, a grenade call and once behind the wall, three more weapons taken up there, the last two gone at 739; the
+  same level began at 830 s. X won it as well (`msvcrt`, the last harness), in its second life there, after walking all the way from 70: 85 at 2,161,
+  the last one, who stayed below, struck down at 2,864, script 263 at its end 2 s later.
+- **There are two crews.** With 85's wait passed script 263 places five more on the lower floor and waits for them too. The game
+  makes no checkpoint between the two: whoever is lost goes back to the one in the gallery, and both have to be beaten in one life.
+  K, L, M and O beat the first crew without a life lost, S in its second (G and N were ended by hand in that fight, alive), and lived 295, 123, 214 and
+  205 s after 85's wait passed, O and S (214) to the end; round 352's seven had lived 4 to 102 s.
+- **What each run was lost by, and what changed for the next:** G stood at the roof's front lip (the step down by a long
+  push); K and L walked to and fro between a weapon and the post, and ran dry (a weapon is walked to until it is taken); K, its body whole, went up to
+  the roof between the last two of the crew (behind the wall instead: O's shield came back there); K and M were walked off
+  the gallery by a read of before the set back (no unit counts as on board for 4 s after one); R fell on a short cut to a
+  rifle that the way leads by (gone for from the way's nearest place); S, hurt in its second life, joined the way to the roof at its last
+  place, 1.3 over it, and jumped at it for 7 s in the sight of three (a line is joined at a place the unit can come up to).
+- **The road from 90 to 31, where round 352 lost five lives on foot,** is still not safe. G went all of it without a life lost (G: 90 at 347 s, 24 at 430, 25 at 472, 104 at 531, 31 at 711, its body untouched)
+  and H came to 104 (body down to 0.31 before 24), but X, on the quiet machine, lost five lives between 90 and 24, its shield gone
+  each time by about two thirds of the way; its sixth try came through with its body at 0.23. From 24 to 31 nobody lost one. F had no round left when it was ended beside 24. What changed: the way to 90 begins where units come out of 20 and
+  passes a rifle with 60 rounds and a weapon with 24, the road to 24 is run, and the unit stands beside 25 until 31 is asked for.
+  No vehicle was driven. The level lays out eight, none of them between 90 and 31; the runs
+  saw two empty ones of one kind on the shore before 90, at (226.6 174.0) and (214.2 175.3), and past 90 only
+  one with a driver in it.
+- **What the level lays out.** Its ways pass a rifle with 60 rounds, a long-range weapon with 24 and three grenades at (228 206); along the gallery
+  to 89 and 85 rifles with 36 at (438.2 71.6) and (431.7 68.2) and two at (429.5 34.0); and on the ledge by the object two more and two weapons
+  of 12. Round 352's ways went by them 1.1 to 2.2 off, where the game gives nothing. The level's file has two numbers for each;
+  the running game has the first of them and no more (60, 36 and 12 read of three kinds).
+- **The gallery's corner before the object** cost three falls (G once, I twice) until the way turned inside it; K to O and Q to S came
+  round it at the first try.
+- **One sitting (C): from start-up into the fifth level in 9,000 s,** on one harness from beginning to end: the profile, the opening
+  scenes, the first two levels, the third level with its last fight, the whole fourth level, and 360 s of the fifth. One life was lost, before volume 51.
+  Round 352's longest got to the fifth level's volume 16 in 7,200 s; C lost some 2,200 s to the fault that follows.
+- **The 240 s clock sent C back four times from good walks,** three of them toward volume 62. It counted at most 60 new places since the last wait that
+  passed, and the fourth level has ways of 194 and 246 places without one. A way's own places count now, each once. C ran
+  on the harness it began with, to the end, so the mended clock has been in the later runs and the tests, not in a whole sitting.
+- **The game runs as fast as the machine lets it, the harness does not.** At a load of 60 to 95 it made 16 to 25 steps a second, on a quiet
+  machine 30, so enemies did half as much again between two of the harness's steps. From 70 to 0 F and G lost nothing at 21, U four
+  lives of four at 30. From 90 to 24 G and H came through at the first try at 24 and 29; X lost five lives there at 30. O's
+  first crew was beaten at 23, S's second at 30, X's second at 15, with other lanes' work back on the machine.
+- **The sixth level.** The unit is set down on a roof, right over its first wait, volume 16, which is in what hangs under that roof. T, U and V showed the way
+  round: off the roof by its south ramp, through the building to a door that opens by itself after 10 s, over the hall's
+  sill by its ramp's foot, down inside, off the upper floor's end along a beam 1 wide, and back underneath. V passed 16 at
+  541 s. Y used the lift's switch, passed 17 at 173 s and fought at the lift's foot. A door there with a red sign stayed shut to it. It lost four lives while it searched for another way:
+  the first by a fall, the others with body and shield whole at the last read, so most likely by falls too.
+- **Addresses:** in every run of the whole game 1,157 MB were held below 4 GB from the first read on, and the largest free piece was 1,777 MB
+  at its lowest and at its last: this harness's runs come nowhere near the end of them.
+- **Pictures:** no black floor on the fifth level's bridge, in its tunnel, on the second structure's ground and water, in the gallery or
+  on the object, none in the third level to its last fight, and none in the sixth level's opening scenes, on its roof, in the building and the hall, or at the lift's foot.
+- No run of the 25 crashed, hung or was ended by a signal of the host.
 
 **What does not work yet, and whose it is:**
 
@@ -5336,9 +5593,15 @@ from a save is in play at about 145 s.
 - *The level after that, the campaign's fifth* (the harness): walked by the planner's own
   ways past volume 17 in round 351, and in round 352, with `ways/level-way-3.txt`, to its last fight with both C
   libraries: 73, 71, 69, 70, the change of structure in volume 0, 20, 90, 24, 25, 104, 31, 61, 89, and 85 on the
-  great object that stands beside the gallery there. Volume 100, where round 351 stood, needs nothing done. Left:
-  the fight on that object. Script 263 waits, after 85, until the last of the crew is dead, and the
-  level ends some steps later. A set back there goes to the checkpoint in 89, 40 s of walk before it.
+  great object that stands beside the gallery there. Volume 100, where round 351 stood, needs nothing done.
+  Round 353: the fight on that object is won and the level ends, with both C libraries (O, S and X). Script 263 waits, before 85 and after it, until the last of
+  a crew is dead: there are two, and the second is placed once 85 has passed. A set back there goes to the checkpoint in the gallery,
+  40 s of walk before the object, whichever of the two was fought. X went from the
+  save before 70 to the level's end in one run, on this round's last harness but for the `use` line. Left: the level in one run from its start; the road from 90 to 24, where X lost
+  five lives before it came through (G and H lost none there); and a vehicle for that road, which is walked.
+- *The level after that, the campaign's sixth* (the harness): reached in round 353, 123 trigger volumes. Its opening scenes are
+  played to their end. `ways/level-way-4.txt` leads from the roof to volume 16 (V) and by the lift to 17 (Y). Left: a door with a red sign, shut to Y in all its
+  five lives, on the way to volume 48. What opens it is not known yet.
 - *The level's last fight* (the harness): won in round 348 (above), by the
   first slot's weapon loaded, the trigger held, an enemy whose shield is
   down finished first, the place out of sight by the lift's lower end, and
@@ -5350,7 +5613,7 @@ from a save is in play at about 145 s.
   Round 351: from a save of a run begun at start-up it is won with both C libraries,
   each time in the second life there: V and W (`ucrtbase`), Z (`msvcrt`); W and Z, with
   the aim by the look itself, took 84 and 81 s for it. Round 352: won in one run from
-  start-up (A, `msvcrt`), in its first life there.
+  start-up (A, `msvcrt`), in its first life there. Round 353: again (C, `msvcrt`), in its first life there.
 - *A run from a save before volume 45* (the harness): done in round 347. It
   has not seen volume 15 pass, so the way on from there (`onward 15 45 40`)
   did not begin, and run U of round 346 stood for script 341's squad to its
@@ -5477,8 +5740,9 @@ both, and the fifth is played from its opening scene past its volume 17 with way
 harness plans itself. Round 352's file leads them, with both, through that level's second
 structure and onto the object its last fight is on, and with each C library one run has gone from start-up through the
 third level's last fight into the fourth; one of them went on into the fifth.
-Left before it: the player's unit kept alive past volume 2; the fight on
-the fifth level's great object; the
+Round 353 wins the fight on that object, with both, and the sixth level begins and is walked past its volume 17.
+Left before it: the player's unit kept alive past volume 2; the fifth level's road from 90 to 24
+without a life lost; the shut door before the sixth level's volume 48; the
 search itself, which still does not find the stair from the platform;
 `--answer-revert` in a real revert; and the look tests' other branch
 should it come.
