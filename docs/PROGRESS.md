@@ -2,6 +2,76 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11305 functions match
+
+```
+matched 11305 of 11326 game functions (2727325 of 2786206 bytes, 97.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 705 (#2307): `0x47930` and `0x185be0` match.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2304: `0x41640` matched or not with the layout of the whole image; by its author's count it now matches in all 64 symbol table states instead of 37 (#2304: six functions read the structure bsp's table of placed objects through one shared tested getter, `include/placement_table.h`). The getter's test is there for the match; retail shows none.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 704 (#2302): `0x36b50` and `0x37260` match.
+
+## 2026-12-23: 11301 functions match
+
+```
+matched 11301 of 11326 game functions (2719107 of 2786206 bytes, 97.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2298, #2300, #2301: `0x1fb510` (#2298: a second release call in the other case's arm, as retail's register order shows), `0x146a20` (#2300: the start-up allocator's memory is built in place right behind its header) and `0x1ba8c0` (#2301: one shared tested getter takes the place of a barrier and three `volatile` forms, also in three matched functions beside it) match.
+
+## 2026-12-23: 11298 functions match
+
+```
+matched 11298 of 11326 game functions (2718283 of 2786206 bytes, 97.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 703 (#2299): `0x195a40` match.
+
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2717183 of 2786206 bytes, 97.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2297: `0x21fa80` (534 to 0, 1,901 bytes, a playing sound channel's update) matches, written from the listing; two of its callees became members of the settings record they fill, and its file no longer needs its own floating-point switch.
+
+## 2026-12-23: 11296 functions match
+
+```
+matched 11296 of 11326 game functions (2715282 of 2786206 bytes, 97.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x54590` and `0x185be0` lost for now (two layout flippers whose matches come and go; their source is unchanged; accepted):
+- @andrewnakas's #2293, #2296: `0x297d30` (4 to 0, 924 bytes, an idle actor's look away from a wall) matches, and the matchmaking hopper's record has one definition instead of two (names only); `0x54590` and `0x185be0`, two functions that come and go with unrelated layout, are lost for now.
+
 ## 2026-12-23: 11297 functions match
 
 ```
