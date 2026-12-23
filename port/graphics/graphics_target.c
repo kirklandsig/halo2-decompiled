@@ -2562,6 +2562,12 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"\t%lu, %lu, %lu, %lu; %lu\n", shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]);
 		}
 		{
+			unsigned long code[3];
+			port_vulkan_code_counts(code);
+			PORT_NOTE(file, "the driver's finished code: bytes this run began with, bytes written last, times written\t%lu, "
+				"%lu, %lu\n", code[0], code[1], code[2]);
+		}
+		{
 			/* round 378 */
 			unsigned long own[3];
 			port_vulkan_own_counts(own);

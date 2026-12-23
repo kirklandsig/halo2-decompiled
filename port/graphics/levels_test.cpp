@@ -225,10 +225,10 @@ static void material_step(int level, int m, int step, DWORD out[4])
 }
 
 /* a material's bitmap, and how its stage reads it: the filters (the
-   smaller one's, the larger one's, the one between levels) and the address
-   mode */
-struct stage_kind { int bitmap; DWORD smaller, larger, between, address; };
-static stage_kind const kinds[4] = { { 0, 1, 1, 0, 3 }, { 1, 1, 1, 0, 1 }, { 1, 2, 2, 2, 1 }, { 1, 2, 1, 1, 1 } };
+   smaller one's, the larger one's, the one between levels), the address
+   mode, and the most reads along a slant (filter 3 takes them) */
+struct stage_kind { int bitmap; DWORD smaller, larger, between, address, most; };
+static stage_kind const kinds[4] = { { 0, 1, 1, 0, 3, 0 }, { 1, 1, 1, 0, 1, 0 }, { 1, 3, 2, 2, 1, 4 }, { 1, 2, 1, 1, 1, 0 } };
 
 /* the last of the materials have their programs put together from parts,
    a step each: the first part is named by the material, the second has two
@@ -375,6 +375,7 @@ static DWORD build(int level)
 		table_at(tables + 0x18, 1, stages);
 		place(stages)[0] = (BYTE)(kind.smaller << 4);
 		place(stages)[1] = (BYTE)(kind.larger | kind.between << 4);
+		place(stages)[3] = (BYTE)kind.most;
 		place(stages)[4] = place(stages)[5] = place(stages)[6] = (BYTE)kind.address;
 		word_at(record, range_of(0, 1));
 		word_at(record + 2, range_of(0, count));
@@ -484,6 +485,7 @@ static void material_draw(int level, int m, int way, int cell, int small)
 	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, kind.between);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
+	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, kind.most);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	material_program(level, m, way, &program);

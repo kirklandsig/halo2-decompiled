@@ -6,7 +6,7 @@
 # The port's graphics
 
 `port/graphics/` is the native code behind every graphics call the game
-makes: 91 names (85 calls and 6 data words) that the game's objects refer to,
+makes: 89 names (83 calls and 6 data words) that the game's objects refer to,
 from creating the device to presenting a frame. The game's source is not
 changed for it; the device answers each call as the console's would, as far
 as the game can tell.
@@ -69,6 +69,7 @@ Contents:
 | `graphics_vulkan.c` | the Vulkan backend: the host device, images, textures, pipelines, submissions, the shapes made ahead, a lost card |
 | `graphics_shader.c` | the backend's shaders, written as SPIR-V words from a draw's shape |
 | `graphics_shapes.c` | the file of shapes kept from run to run |
+| `graphics_code.c` | the driver's finished code kept from run to run: a file, or a folder of the driver's own |
 | `graphics_level.c` | a level's shapes, worked out from its loaded materials |
 | `graphics_own.c` | the shapes of the passes the game draws with no material |
 | `graphics_frames.c` | which presented frames are drawn |
@@ -235,6 +236,15 @@ every face, a volume gives its first slice.
 **Levels of detail.** One number a triangle and stage where the corners' w are
 the same, one at each pixel where they are not.
 
+**Several reads along a slant.** A floor seen at a low angle shrinks much more
+along one way of the screen than along the other. One read must take the level
+that suits the greater shrink, and the floor blurs. For some textures the game
+allows up to four reads a pixel (flat ones, with its smoothest filter): as many
+as the longer change of the place is times the shorter one, rounded up, laid
+evenly along the longer, each from the level that suits the shorter, and the
+pixel gets their mean. How many a stage may take is one number of its sampler
+(`port_sampler_spread`), so both paths take the same.
+
 **The pixel programs** are the game's register combiner words: up to eight
 stages and a final one. Constants come from the program's own record or from
 render states set after it, and the later wins; the game uses both ways.
@@ -365,6 +375,11 @@ a uniform slot of 1,024 bytes.
   unchanged.
 - **A shader must be right.** `llvmpipe` does not refuse a malformed one; it
   ends the program.
+- **Reads along a slant are branches, not a loop.** As a loop with a number of
+  turns of each pixel's own, two such stages in one shader now and then gave
+  whole blocks of eight pixels a wrong place on `llvmpipe`, though the shader
+  was a valid one. Written out, one read inside the other, every pixel is right;
+  it takes the driver twice as long to compile.
 - **Texture reads: open and settled shapes.** How each stage's levels are read
   depends on the bitmap's state: the game draws with a small copy, one level
   alone, until it has read the whole. A *settled* shape has it written into the
@@ -517,6 +532,34 @@ And all that a level may draw with counts as used when it comes, so it is all
 equally old. Of those the ones never drawn go first, the least likely before
 the rest, and what has drawn before stays longest.
 
+### The driver's finished code, kept from start to start
+
+A shape made ahead still has to be compiled by the driver, and the first time
+on a computer that is most of the work. `graphics_code.c` keeps what the driver
+made of them, in the port's own folder where that is there already.
+`HALO2_PORT_DRIVER_CODE=0` turns all of it off. There are two places, and a
+driver uses the one or the other:
+
+- **`driver-code.bin`**: the bytes of the interface's cache object, which every
+  pipeline is made with. They are asked of the driver and written on a thread of
+  their own, 20 seconds after a pipeline was made and when the device goes. The
+  file holds 32 MB at most; an object that has outgrown it is begun anew at the
+  next start.
+- **`driver-code/`**: the drivers of the Mesa project (on Linux nearly every one
+  but Nvidia's, and `llvmpipe`) give that object nothing. They keep their code
+  in a folder of files, by default one for all programs together, where other
+  programs' code pushes the game's out. The device names them a folder of the
+  game's own before the driver is loaded, of 256 MB at most, and only when the
+  player has set nothing about that store. Not on Windows, where no such driver
+  is met.
+
+A driver handed bytes that are not its own may end the program. So the file's
+go only to the card, the driver and the driver's version that made them, whole
+and unchanged by a hash over all of them. A file that fails any of this is
+deleted without a word: all it could have saved is time. A new one is written
+beside the old one and then takes its name, so a run that is stopped, or a full
+disk, leaves the old one.
+
 ## A card that is lost, hangs or is short of memory
 
 A driver that is updated, a PC that slept, a card that hung: each makes the
@@ -528,7 +571,7 @@ again.
 | **lost** | the software path draws the rest of that frame, which is not shown; at its present all that was the card's goes and the same card is asked for again, then after 1, 2, 4, 8 seconds and every 15, on a thread of its own, as asking takes a driver's time |
 | another card is there | it may draw after ten seconds; the first is still asked for, and takes over when it is back. The processor's own driver never stands in for a card: that is what the software path is for |
 | lost five times, each within a minute of its opening | given up: something the port asks for brings it down |
-| **no answer** for `HALO2_PORT_VULKAN_WAIT` seconds | as lost, but nothing it had is waited for or let go, since its driver may still work on it. The second time in a run is the last, and the first where the processor draws, as what it held stays in the program's addresses |
+| **no answer** for `HALO2_PORT_VULKAN_WAIT` seconds | as lost, but nothing it had is waited for or let go, since its driver may still work on it. The second time in a run is the last, and the first where the processor draws, as what it held stays in the program's addresses, or where its driver does not give a thread of the port back |
 | **short of memory** | first the unread textures go, then other kinds of memory are tried, then all goes and the card is opened again two seconds later |
 
 A long wait is not mistaken for a hang: a piece of a wait that took longer than
@@ -618,6 +661,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_RASTER_HALF` | `1`: the software path works out every second row of the scene and gives it to the row below too; the menus, text and display keep every row |
 | `HALO2_PORT_RASTER_THREADS` | the software path's drawing threads, up to 32 (unset: by the processors) |
 | `HALO2_PORT_SHAPES` | the file of shapes; `0` none; unset: `shapes.bin` in the port's own folder, where that folder is there |
+| `HALO2_PORT_DRIVER_CODE` | `0`: the driver's finished code is not kept in the port's folder, neither the file nor the folder; one that is there is neither read nor deleted |
 | `HALO2_PORT_LEVEL_SHAPES` | the seconds a level may wait for its shapes (unset 4); `0`: none are made for it (the game's own passes have the setting two lines down) |
 | `HALO2_PORT_LEVEL_SHAPES_MOST` | how many of a level's shapes are made (unset: all on a card, 120 where the processor draws) |
 | `HALO2_PORT_OWN_SHAPES` | the game's own passes: `0` none, `1` the usual 38, `2` all 84 (unset: `2` on a card, else `1`) |
@@ -707,7 +751,7 @@ pictures and depth words.
 | Step | What runs | What it shows |
 | --- | --- | --- |
 | names | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to |
-| calls | `device_test.cpp` | each of the 91 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
+| calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
 | host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes |
 | numbers C leaves open | the same six, on a build that stops at them | no number too large for its whole number, no address past the end |
@@ -718,7 +762,9 @@ pictures and depth words.
 | stipple | `stipple_test.cpp` | random patterns, with depth, stencil and counts |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
 | water | `water_test.cpp` | texture mode 6 against its rule |
+| reads along a slant | `spread_test.cpp`, seven runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned |
 | shapes kept | `pixel_test.cpp` three times | no list, then the list it left; no draw makes a pipeline the second time |
+| the driver's code kept | `host/code_test.c`; `levels_test.cpp` under the watch, about thirty runs | a file with any byte turned, cut off, of another card or driver, or a full disk; a driver that takes 40 ms a pipeline, first starts against second ones in turns; a run killed as it writes; the driver's own folder, and a player's word on it left alone |
 | levels | `levels_test.cpp`, twenty-one runs | made-up levels: every shape there before the first frame, memory level from the third on, damaged tables, a second start, a list cut short, open shapes alone |
 | the game's own passes | `own_test.cpp`, eleven runs | all 84 drawn, made ahead, given back and made again, also beside a file that is longer than the room |
 | time and memory | `room_test.cpp` under the watch, about thirty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level |
@@ -756,7 +802,9 @@ the only kind of host this was run on; a graphics card's numbers are not known.
 | a drawn frame of the menus or a level | about 170 ms of processor time over all threads, most of it the driver's pixels |
 | the main thread's part of it, on a level of 570 draws and 30,000 triangles | 25 to 30 ms |
 | a vertex through the vertex stage and out | about 70 ns, 83 with colours for two sides |
-| a pipeline made | about 30 ms; its first draw up to 0.5 s more, the first time on a computer (the driver keeps that code on disk) |
+| a pipeline made | about 30 ms; its first draw up to 0.5 s more where the driver has no code of it from an earlier start |
+| the same with five times the computer's work going on beside the game: what it stood still for each shape drawn for the first time | 1.4 s; with the driver's code kept 0.05 s |
+| the driver's code for the menus and the first campaign level | about 5 MB in its own folder |
 | a pipeline kept | 2.5 MB of the program's addresses, 5 once it has drawn |
 | open shapes alone, against settled ones | 2 to 6% more processor time a frame |
 | a level's shapes, before its first frame | up to 4 s behind the loading screen, less when the file knows it |
@@ -787,9 +835,12 @@ could see.
 - a driver that never returns from a call on the game's own thread cannot be
   helped from inside the program;
 - where the processor draws, a shape past a level's likeliest 120 that this
-  computer has not drawn before is made at its first draw;
-- a level's materials say nothing of a surface read in an unusual way or a
-  stipple on a layer that has none elsewhere, so a few shapes are still missed;
+  computer has not drawn before is made at its first draw: some twenty to
+  thirty on a map's first visit, most of them an object that fades out or a
+  pass few objects ever show;
+- a level's materials say nothing of a surface read in an unusual way, a
+  stipple on a layer that has none elsewhere, or a pass whose last sum the game
+  doubles or quadruples as it draws it, so about ten more are missed;
 - the rings have no parts for the two command buffers unless asked
   (`HALO2_PORT_VULKAN_RING_PARTS`), as it brought nothing where the processor
   draws; a card may gain from it;

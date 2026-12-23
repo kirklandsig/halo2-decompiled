@@ -1009,7 +1009,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 	else if (method >= 0x1940 && method < 0x1980)
 	{
-		DWORD slot = (method - 0x1940) / 4, k;
+		/* (the sixteen words from 0x1940 on, so the low bits are the slot:
+		   less 0x1940 the compiler would name a place 21,316 bytes before
+		   the device's state) */
+		DWORD slot = method / 4 & 15, k;
 		for (k = 0; k < 4; k++)
 			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
 		if (slot == 0)

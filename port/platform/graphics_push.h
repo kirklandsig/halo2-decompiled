@@ -127,7 +127,6 @@ extern "C" {
 DWORD *WINAPI D3DDevice_MakeSpace(void);
 DWORD *WINAPI D3DDevice_BeginPush(DWORD count);
 void WINAPI D3DDevice_SetRenderState_Simple(DWORD method, DWORD value);
-void WINAPI D3DDevice_SetVertexShaderConstantNotInline(int address, void const *data, DWORD count);
 void WINAPI D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address);
 
 /* inline in the game's build */

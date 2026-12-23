@@ -108,6 +108,7 @@ PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40, 48)
 PORT_VULKAN_SIZE(VkRenderPassBeginInfo, 48, 48)
 PORT_VULKAN_SIZE(VkSubmitInfo, 36, 36)
 PORT_VULKAN_SIZE(VkShaderModuleCreateInfo, 20, 20)
+PORT_VULKAN_SIZE(VkPipelineCacheCreateInfo, 20, 20)
 PORT_VULKAN_SIZE(VkPipelineShaderStageCreateInfo, 32, 32)
 PORT_VULKAN_SIZE(VkPipelineVertexInputStateCreateInfo, 28, 28)
 PORT_VULKAN_SIZE(VkPipelineRasterizationStateCreateInfo, 52, 52)
@@ -499,6 +500,9 @@ static int port_vulkan_load(void)
 	static int loaded;
 	if (loaded)
 		return 1;
+	/* (its drivers read their settings when it loads them) */
+	if (!port_vulkan_library)
+		port_code_folder();
 	if (!port_vulkan_library)
 		port_vulkan_library = dlopen(PORT_VULKAN_LOADER, RTLD_NOW | RTLD_LOCAL);
 	if (!port_vulkan_library)
@@ -720,6 +724,7 @@ static void port_vk_pass_order(VkRenderPassCreateInfo *info, VkSubpassDependency
 }
 
 static void port_vulkan_stop(void);
+static void port_vk_code_open(void);
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection);
 
 /* set unless HALO2_PORT_VULKAN_HOST_WEIGHING asks for the host device's
@@ -925,6 +930,7 @@ static int port_vulkan_start_one(void)
 	if (!port_vk_blend_reads && vkCreateDevice(port_vk_physical, &device_info, NULL, &port_vk_device) != VK_SUCCESS)
 		return port_vulkan_fail("the Vulkan device could not be opened");
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
+	port_vk_code_open();
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
 	memset(&pool_info, 0, sizeof(pool_info));
 	pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -1430,7 +1436,8 @@ static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void 
 #define PORT_VK_LET_GO_CALLS(X) \
 	X(vkDestroyCommandPool) X(vkDestroyImageView) X(vkDestroyImage) X(vkFreeMemory) X(vkDestroyFramebuffer) X(vkDestroyBuffer) \
 	X(vkDestroyPipeline) X(vkDestroyPipelineLayout) X(vkDestroyShaderModule) X(vkDestroySampler) X(vkDestroyDescriptorPool) \
-	X(vkDestroyDescriptorSetLayout) X(vkDestroyQueryPool) X(vkDestroyRenderPass) X(vkDestroyFence)
+	X(vkDestroyDescriptorSetLayout) X(vkDestroyQueryPool) X(vkDestroyRenderPass) X(vkDestroyFence) \
+	X(vkDestroyPipelineCache)
 static void port_vk_leave_all(int leave)
 {
 #define X(name) \
@@ -3524,6 +3531,207 @@ static int port_vk_drawing_ready(void)
 	return 1;
 }
 
+/* ---- the driver's finished code, kept for the next start ----
+
+   Every pipeline is asked for with the interface's cache object. The driver
+   looks there first and puts what it had to compile there, and the bytes it
+   gives for the object at the end of this run are what the next one's
+   object begins with (graphics_code.c has the file, and which bytes are
+   given back at all). So a second start waits for no compiler, whichever
+   shapes are made ahead and whichever are not.
+
+   The bytes are asked for and written on a thread of their own, some
+   seconds after a pipeline was made and once more when the device goes:
+   asking for them may take the driver a while, and they are megabytes. The
+   thread is begun by the first pipeline after which the object holds more
+   than its head. The driver that draws on the processor keeps its code in a
+   folder of its own and gives the object nothing (port_code_folder), so
+   there no thread is begun and no file written.
+
+   The interface lets the object be used by several threads at once. */
+#ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
+#define PORT_VK_CODE_REST 20000          /* milliseconds from a pipeline to the writing of its code */
+#endif
+#define PORT_VK_CODE_TRIES 16            /* the pipelines after which an object without a word is looked at again */
+static VkPipelineCache port_vk_code;
+static struct port_code_card port_vk_code_card;
+static pthread_mutex_t port_vk_code_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_vk_code_signal = PTHREAD_COND_INITIALIZER;
+static pthread_t port_vk_code_thread;
+static int port_vk_code_runs;            /* the thread: 0 none, 1 begun, 2 there is none to be had; */
+static int port_vk_code_ends;            /* it is to end: 1 with what is not written yet, 2 without */
+static int port_vk_code_alive;
+static unsigned long port_vk_code_made, port_vk_code_kept;   /* pipelines made, and of them those whose code is written */
+static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
+/* for the notes: the bytes this run began with, those written last, how often */
+static unsigned long port_vk_code_counts[3];
+
+void port_vulkan_code_counts(unsigned long counts[3])
+{
+	pthread_mutex_lock(&port_vk_code_lock);
+	memcpy(counts, port_vk_code_counts, sizeof(port_vk_code_counts));
+	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+static void port_vk_code_open(void)
+{
+	static port_vk_physical_device_properties properties;
+	VkPipelineCacheCreateInfo info;
+	void *bytes;
+	size_t size;
+	port_vk_code = VK_NULL_HANDLE;
+	if (!port_code_wanted())
+		return;
+	memset(&properties, 0, sizeof(properties));
+	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
+	port_vk_code_card.vendor = properties.vendorID;
+	port_vk_code_card.device = properties.deviceID;
+	port_vk_code_card.driver = properties.driverVersion;
+	memcpy(port_vk_code_card.mark, properties.pipelineCacheUUID, sizeof(port_vk_code_card.mark));
+	bytes = port_code_read(&port_vk_code_card, &size);
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+	info.initialDataSize = size;
+	info.pInitialData = bytes;
+	if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
+	{
+		/* (the driver has no use for them, or no memory: from nothing) */
+		info.initialDataSize = size = 0;
+		info.pInitialData = NULL;
+		if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
+			port_vk_code = VK_NULL_HANDLE;
+	}
+	free(bytes);
+	port_vk_code_counts[0] = (unsigned long)size;
+	port_vk_code_made = port_vk_code_kept = 0;
+	port_vk_code_size = size;
+	port_vk_code_runs = port_vk_code_ends = 0;
+}
+
+/* the object's bytes to the file. An object only grows, by what earlier
+   versions of the port and other settings asked for too: when it has come past
+   the file's most the file goes, and the next start begins from nothing with
+   what it needs itself. Should that alone be too much, as much is kept as
+   there is room for: the interface says that this is whole for the driver
+   too */
+static void port_vk_code_write(void)
+{
+	size_t size = 0;
+	void *bytes;
+	VkResult got;
+	if (vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) != VK_SUCCESS || !size)
+		return;
+	/* (as many as before: every pipeline since was found there) */
+	if (size == port_vk_code_size)
+		return;
+	port_vk_code_size = size;
+	if (size > PORT_CODE_BYTES && port_vk_code_counts[0])
+	{
+		port_code_forget();
+		return;
+	}
+	/* (some room more: another thread may be adding to it) */
+	size = size + size / 16 < PORT_CODE_BYTES ? size + size / 16 : PORT_CODE_BYTES;
+	bytes = malloc(size);
+	if (!bytes)
+		return;
+	got = vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, bytes);
+	if ((got == VK_SUCCESS || got == VK_INCOMPLETE) && port_code_write(&port_vk_code_card, bytes, size))
+	{
+		pthread_mutex_lock(&port_vk_code_lock);
+		port_vk_code_counts[1] = (unsigned long)size;
+		port_vk_code_counts[2]++;
+		pthread_mutex_unlock(&port_vk_code_lock);
+	}
+	free(bytes);
+}
+
+static void *port_vk_code_main(void *unused)
+{
+	(void)unused;
+	pthread_mutex_lock(&port_vk_code_lock);
+	for (;;)
+	{
+		struct timespec until;
+		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_kept)
+			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
+		/* (the others that a level brings come right behind the first) */
+		clock_gettime(CLOCK_MONOTONIC, &until);
+		until.tv_sec += PORT_VK_CODE_REST / 1000;
+		until.tv_nsec += PORT_VK_CODE_REST % 1000 * 1000000;
+		if (until.tv_nsec >= 1000000000)
+		{
+			until.tv_nsec -= 1000000000;
+			until.tv_sec++;
+		}
+		while (!port_vk_code_ends &&
+			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
+		{
+		}
+		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_kept)
+			break;
+		port_vk_code_kept = port_vk_code_made;
+		pthread_mutex_unlock(&port_vk_code_lock);
+		port_vk_code_write();
+		pthread_mutex_lock(&port_vk_code_lock);
+	}
+	pthread_mutex_unlock(&port_vk_code_lock);
+	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+/* a pipeline was made with the object (any thread) */
+static void port_vk_code_more(void)
+{
+	size_t size = 0;
+	if (!port_vk_code)
+		return;
+	pthread_mutex_lock(&port_vk_code_lock);
+	if (!port_vk_code_ends)
+	{
+		port_vk_code_made++;
+		if (!port_vk_code_runs && port_vk_code_made <= PORT_VK_CODE_TRIES &&
+			vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) == VK_SUCCESS &&
+			size > PORT_CODE_DRIVER_HEAD)
+		{
+			port_vk_code_alive = 1;
+			port_vk_code_runs = pthread_create(&port_vk_code_thread, NULL, port_vk_code_main, NULL) == 0 ? 1 : 2;
+		}
+		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_kept + 1)
+			pthread_cond_signal(&port_vk_code_signal);
+	}
+	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+/* the device goes: what is not written yet is written, but not what a device
+   that was lost or hangs has to say; one that hangs may keep the thread, which
+   is then left where it is, as those that make shapes (port_vk_shapes_stop) */
+static void port_vk_code_close(void)
+{
+	pthread_mutex_lock(&port_vk_code_lock);
+	port_vk_code_ends = port_vk_lost || port_vk_hung ? 2 : 1;
+	pthread_cond_signal(&port_vk_code_signal);
+	pthread_mutex_unlock(&port_vk_code_lock);
+	if (port_vk_code_runs == 1)
+	{
+		struct timespec const rest = { 0, 5000000 };
+		int i;
+		for (i = 0; port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE) && i < 400; i++)
+			nanosleep(&rest, NULL);
+		if (port_vk_hung && __atomic_load_n(&port_vk_code_alive, __ATOMIC_ACQUIRE))
+		{
+			port_vk_hung = 2;
+			pthread_detach(port_vk_code_thread);
+		}
+		else
+			pthread_join(port_vk_code_thread, NULL);
+	}
+	port_vk_code_runs = 0;
+	if (port_vk_code)
+		vkDestroyPipelineCache(port_vk_device, port_vk_code, NULL);
+	port_vk_code = VK_NULL_HANDLE;
+}
+
 /* a pipeline: the two shaders, the layout, the number of four-float
    vectors each corner has (each an input at its own location, in order),
    the blend and the colour parts written (the device's bits: red 1, green
@@ -3627,7 +3835,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 	info.layout = layout;
 	info.renderPass = pass;
 	info.basePipelineIndex = -1;
-	made = vkCreateGraphicsPipelines(port_vk_device, VK_NULL_HANDLE, 1, &info, NULL, out);
+	made = vkCreateGraphicsPipelines(port_vk_device, port_vk_code, 1, &info, NULL, out);
 	if (made != VK_SUCCESS)
 	{
 		*out = VK_NULL_HANDLE;
@@ -3636,6 +3844,7 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 			__atomic_store_n(&port_vk_make_lost, 1, __ATOMIC_RELAXED);
 		return 0;
 	}
+	port_vk_code_more();
 	return 1;
 }
 
@@ -3876,11 +4085,21 @@ static int port_vk_fixed_power(DWORD size)
 	return !(size & (size - 1)) && size < 65536;
 }
 
+/* a flat texture read at the stage's own coordinates: the most reads a
+   pixel takes along its slant (graphics_pixel.c's port_pixel_spreads) */
+static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
+{
+	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
+}
+
 static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours)
 {
 	int cube = mode == 3 || mode == 11 || mode == 12, volume = mode == 2 && !shadow;
 	float numbers[8];
-	DWORD fixed = PORT_FIXED_SET;
+	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
+	if (!port_vk_fixed_state)
+		return fixed;
+	fixed |= PORT_FIXED_SET;
 	port_stage_lod_numbers(s, numbers);
 	if (s->mag_filter == D3DTEXF_LINEAR)
 		fixed |= PORT_FIXED_MAG_LINEAR;
@@ -5319,7 +5538,7 @@ static int port_vk_dc_ready(void)
 	pipeline_info.stage.pName = "main";
 	pipeline_info.layout = port_vk_dc_layout;
 	pipeline_info.basePipelineIndex = -1;
-	if (vkCreateComputePipelines(port_vk_device, VK_NULL_HANDLE, 1, &pipeline_info, NULL, &port_vk_dc_pipeline) !=
+	if (vkCreateComputePipelines(port_vk_device, port_vk_code, 1, &pipeline_info, NULL, &port_vk_dc_pipeline) !=
 		VK_SUCCESS)
 		return 0;
 	memset(&pool_size, 0, sizeof(pool_size));
@@ -8397,6 +8616,9 @@ static int port_vk_triangle_lods(struct port_pixel_state const *pixel, float con
    unmade): the other stages' places in it are read by no shader, and
    where a triangle has no planes at all none is written (before, zeros).
    The draw's other numbers are as before; the frames are the same.
+   A stage that takes several reads along the slant has its planes on any
+   triangle (the needs have it), and a draw with one never goes to that call,
+   which the software path gives such stages by another way.
    HALO2_PORT_VULKAN_RECORD_PLANES: unset or 1 so; 0, lane 2's call, and
    zeros in the record where no planes are read, as before round 367;
    check, both, and the stages, the needs, the plane of 1/w and each stage
@@ -8436,6 +8658,7 @@ void port_vulkan_record_plane_counts(unsigned long long counts[6])
 struct port_vk_record_stages
 {
 	DWORD on, flat_on, needs;
+	DWORD spreads;                /* those of the needs that take several reads along the slant, on any triangle */
 	int depth_on_w;
 	/* the draw's counts (port_vk_record_plane_counts' first three), added
 	   to the file's at the draw's end: a triangle's three adds of 64 bits
@@ -8451,14 +8674,17 @@ static void port_vk_record_stages_of(struct port_pixel_state const *pixel, struc
 	DWORD stage;
 	out->on = 0;
 	out->flat_on = 0;
+	out->spreads = 0;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (pixel->samplers[stage].on)
 		{
 			out->on |= 1u << stage;
+			if (port_vk_spread_of(&pixel->samplers[stage], pixel->texture_modes[stage]) > 1)
+				out->spreads |= 1u << stage;
 			if (!port_pixel_mode_looks_up(pixel->texture_modes[stage]))
 				out->flat_on |= 1u << stage;
 		}
-	out->needs = port_pixel_lookup_needs(pixel->texture_modes, out->on);
+	out->needs = port_pixel_lookup_needs(pixel->texture_modes, out->on) | out->spreads;
 	out->depth_on_w = pixel->depth == 2;
 	out->tally[0] = out->tally[1] = out->tally[2] = 0;
 }
@@ -8555,6 +8781,10 @@ static int port_vk_record_planes_made(struct port_triangle const *triangle, stru
 	}
 	return 1;
 whole:
+	/* (that call knows of no stage that takes several reads: the numbers
+	   stay as they are) */
+	if (draw->spreads)
+		return 1;
 	port_vk_record_plane_counts[3]++;
 	*made = 15u;
 	return port_triangle_lod_planes(triangle, pixel, planes);
@@ -8566,6 +8796,8 @@ static int port_vk_record_planes(struct port_triangle const *triangle, struct po
 	struct port_vk_record_stages *draw, int mode, struct port_lod_planes *planes, DWORD *made)
 {
 	int got;
+	if (draw->spreads)
+		mode = 1;
 	if (mode == 0)
 	{
 		*made = 15u;
@@ -9574,8 +9806,6 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 			continue;
 		if (s->format == PORT_SHADOW_FORMAT && !record.shape.shadow_functions[stage])
 			return 0;                    /* the software path's */
-		if (!port_vk_fixed_state)
-			continue;
 		if (s->format != PORT_SHADOW_FORMAT)
 			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texture_divisors(s, divisors);
 		record.shape.fixed[stage] = port_vk_fixed_of(s, mode, record.shape.shadow_functions[stage] != 0, bytes == 4,
@@ -10176,10 +10406,9 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 			reason = no_border ? PORT_VKP_BORDER : PORT_VKP_OTHER;
 			goto out;
 		}
-		if (port_vk_fixed_state)
-			wanted.fixed[stage] = port_vk_fixed_of(&pixel->samplers[stage], mode, shape->shadow_functions[stage] != 0,
-				port_vk_texture_of_bytes(textures[stage]), textures[stage]->texel_bytes == PORT_VK_FOURS ?
-				textures[stage]->divisors : NULL);
+		wanted.fixed[stage] = port_vk_fixed_of(&pixel->samplers[stage], mode, shape->shadow_functions[stage] != 0,
+			port_vk_texture_of_bytes(textures[stage]), textures[stage]->texel_bytes == PORT_VK_FOURS ?
+			textures[stage]->divisors : NULL);
 	}
 	shader = port_vk_shader_of(&wanted);
 	if (shader < 0 || !port_vk_shaders[shader].made)
@@ -11461,6 +11690,7 @@ static void port_vk_release(void)
 		/* the shapes' thread first: it makes pipelines with the passes and
 		   layouts below */
 		port_vk_shapes_stop();
+		port_vk_code_close();
 		port_vk_level_done = 0;          /* (the level's shapes again on the next device) */
 		{
 			char const *what;

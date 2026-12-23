@@ -810,6 +810,7 @@ struct port_sampler
 	float lod_bias;
 	int mip_reads;
 	DWORD mip_levels;
+	DWORD spread;                /* the most reads along the slant (port_sampler_spread) */
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
@@ -1235,6 +1236,20 @@ struct port_target
    compare (the drawing backend's image of a depth texture: its shaders
    compare each texel themselves) */
 #define PORT_SHADOW_RAW 0x10000u
+
+/* the most reads a pixel takes of a flat texture along the longer side of
+   what it covers, 1 to 4: the stage's largest count (D3DTSS_MAXANISOTROPY)
+   under the anisotropic filter, 1 under any other. graphics_pixel.c fills
+   the sampler, and may leave the count in the word of the shadow compare,
+   which means nothing for a texture that is no depth texture */
+#define PORT_SPREAD_READS 4
+static inline DWORD port_sampler_spread(struct port_sampler const *s)
+{
+	DWORD most = s->spread;
+	if (!most && s->format != PORT_SHADOW_FORMAT && s->shadow_function <= PORT_SPREAD_READS)
+		most = s->shadow_function;
+	return most > PORT_SPREAD_READS ? PORT_SPREAD_READS : most > 1 ? most : 1;
+}
 /* a depth word: the depth in the top 24 bits, the stencil in the low 8 */
 #define PORT_DEPTH_MAX 0xffffffu
 #define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
@@ -1737,6 +1752,11 @@ struct port_shader_key
    each of the shapes that settle them does (graphics_vulkan.c,
    port_vk_open_shape) */
 #define PORT_FIXED_LEVELS_OPEN 0x4000000u
+/* the most reads along the slant, less one, two bits (port_sampler_spread):
+   a material's own, so an open shape has it too, and a shape whose other
+   numbers are the uniform buffer's */
+#define PORT_FIXED_SPREAD 27
+#define PORT_FIXED_SPREAD_OF(fixed) (((fixed) >> PORT_FIXED_SPREAD & 3u) + 1u)
 #define PORT_FIXED_LEVELS (PORT_FIXED_MIP_LINEAR | PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_NO_BIAS | \
 	PORT_FIXED_ONE_LEVEL)
 /* the steps a stored depth word read back may lie from its own value:
@@ -1834,6 +1854,9 @@ unsigned long port_vulkan_stipple_draws(void);
    the list, made ahead by its thread, of them taken by a draw, waited for
    by one, and pipelines a draw made itself */
 void port_vulkan_shapes_counts(unsigned long counts[5]);
+/* the driver's code: the bytes this run began with, those written last, how
+   often */
+void port_vulkan_code_counts(unsigned long counts[3]);
 /* round 377: a level's shapes worked out from the materials the game has
    loaded for it and made before its first frame (graphics_vulkan.c). The
    device calls it at a clear and at a present; it looks at three pointers
@@ -1936,6 +1959,30 @@ void const *port_shapes_at(int i);
 void port_shapes_add(void const *record);
 void port_shapes_end_file(void);
 void port_shapes_close(void);
+/* graphics_code.c: the driver's finished code, kept from start to start. The
+   card and driver it is for, as the interface gives them */
+struct port_code_card
+{
+	uint32_t vendor, device, driver;
+	uint8_t mark[16];                    /* the driver's own, another one with each of its versions */
+};
+/* the driver's own head of its bytes: its length, its version (1), the
+   card's maker and number, the driver's mark */
+#define PORT_CODE_DRIVER_HEAD 32
+#define PORT_CODE_FILE "driver-code.bin"
+#ifndef PORT_CODE_BYTES                  /* (a test's build has less) */
+#define PORT_CODE_BYTES (32u << 20)      /* the most of the driver's bytes kept in the file */
+#endif
+#define PORT_CODE_FOLDER "driver-code"
+#define PORT_CODE_FOLDER_MOST "256M"     /* and of its own folder, as the driver takes it */
+/* whether any is kept at all (HALO2_PORT_DRIVER_CODE is not 0) */
+int port_code_wanted(void);
+/* the driver's own folder in the port's: called before the loader is opened */
+void port_code_folder(void);
+int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
+void *port_code_read(struct port_code_card const *card, size_t *size);
+int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);
+void port_code_forget(void);
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the check: the software path drew the same draw in memory, within the

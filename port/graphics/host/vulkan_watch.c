@@ -57,6 +57,13 @@
        WATCH_SEEN=n          with WATCH_KINDS: a fourth kind of memory, the
                              card's own that the processor writes too, room
                              for n MB (round 380)
+       WATCH_CODE=ms         the driver compiles: a pipeline takes that much
+                             longer, unless its code is in the cache object it
+                             is asked for with. The object's bytes are the
+                             codes' marks; bytes given that are not this
+                             device's or not whole, and bytes asked for on the
+                             thread that draws, are reported. A line CODE has
+                             the pipelines compiled and those found
        WATCH_IMAGES_ANY=1    with WATCH_KINDS: an image may lie in the
                              processor's memory too, as most cards allow
    The program can ask of it while it runs (watch_ask) and have calls fail
@@ -76,6 +83,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <time.h>
@@ -110,6 +118,13 @@ static unsigned long hits, max_live, live, total_allocs, submits_n;
 static double live_mb, max_mb, live_seen;
 static long seen_buffers;            /* buffers put into the fourth kind of memory */
 
+/* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
+   the first device was given, and how often they were asked for */
+static unsigned long compiled, found, code_given, code_asked;
+static VkPhysicalDevice open_card, made_card;    /* the open device's, and the last one's */
+static pthread_t drawing;            /* the thread of the last submission */
+static int has_drawn;
+
 static struct { char text[200]; unsigned long count; } reports[256];
 static int report_count;
 
@@ -124,6 +139,8 @@ static void write_log(void)
 		fprintf(f, "REPORT %lu x %s\n", reports[i].count, reports[i].text);
 	fprintf(f, "TOTAL reports %d, submissions %lu, allocations live at most %lu (%.0f MB), made %lu, failed calls %lu\n",
 		report_count, submits_n, max_live, max_mb, total_allocs, hits);
+	if (getenv("WATCH_CODE"))
+		fprintf(f, "CODE compiled %lu, found %lu, bytes given %lu, asked for %lu times\n", compiled, found, code_given, code_asked);
 	fclose(f);
 }
 
@@ -274,9 +291,9 @@ __attribute__((constructor)) static void start(void)
 __attribute__((destructor)) static void finish(void);
 
 /* ---- objects ---- */
-enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES, SAMPLER };
+enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES, SAMPLER, CODE };
 static char const *const kind_names[] = { "", "image", "view", "buffer", "memory", "framebuffer", "pass", "pipeline", "set", "set pool",
-	"module", "fence", "command buffer", "query pool", "sampler" };
+	"module", "fence", "command buffer", "query pool", "sampler", "cache object" };
 
 struct access
 {
@@ -314,6 +331,7 @@ struct object
 	int has_in, has_out;
 	/* modules, pipelines, sets */
 	uint32_t bindings;
+	uint64_t words;              /* a module's, hashed */
 	int blends, depth_test;
 	struct slot slots[8];
 	uint64_t pool;
@@ -782,6 +800,7 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
 		return -3;
 	r = r_vkCreateDevice(REAL(p), i, a, d);
+	made_card = p;
 	return r;
 }
 static VkDevice open_device;         /* the one that a queue was asked of */
@@ -818,7 +837,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 		for (o = table[i]; o; o = o->next)
 			left[o->kind]++;
 	/* (the sets go with their pool, the command buffers with theirs) */
-	for (kind = 1; kind <= SAMPLER; kind++)
+	for (kind = 1; kind <= CODE; kind++)
 		if (left[kind] && kind != SET && kind != COMMANDS)
 			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
 	/* another device's may have the same names */
@@ -834,6 +853,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 			forget_all();                    /* (left where it was: another device's may have the same names) */
 		hangs = 0;
 		open_device = d;
+		open_card = made_card;
 		devices_n++;
 		device_submits = 0;
 		is_lost = 0;
@@ -896,6 +916,8 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	VkResult r = 0;
 	struct object *f;
 	FAIL(vkQueueSubmit);
+	drawing = pthread_self();
+	has_drawn = 1;
 	if (n && ++device_submits == lost_at("WATCH_LOST"))
 		lose();
 	LOST();
@@ -1623,6 +1645,180 @@ EXPORT void vkCmdCopyBuffer(VkCommandBuffer c, VkBuffer a, VkBuffer b, uint32_t 
 }
 
 /* ---- shaders and pipelines ---- */
+static uint64_t marked(uint64_t mark, void const *bytes, size_t count)
+{
+	unsigned char const *at = bytes;
+	for (; count; count--, at++)
+		mark = (mark ^ *at) * 0x100000001b3ull;
+	return mark;
+}
+
+/* WATCH_CODE: the cache objects of a driver that compiles. An object's bytes:
+   the head the interface asks for, then for each pipeline its mark, the mark
+   once more with every bit turned, and as many bytes made from it as make 256 */
+enum { CODE_HEAD = 32, CODE_BYTES = 256, CODES = 4096 };
+struct codes { int count; uint64_t marks[CODES]; };
+static void code_head(unsigned char out[CODE_HEAD])
+{
+	static port_vk_physical_device_properties p;
+	uint32_t const words[4] = { CODE_HEAD, 1, 0, 0 };
+	vkGetPhysicalDeviceProperties(open_card, &p);
+	memcpy(out, words, 8);
+	memcpy(out + 8, &p.vendorID, 4);
+	memcpy(out + 12, &p.deviceID, 4);
+	memcpy(out + 16, p.pipelineCacheUUID, 16);
+}
+static void code_of(uint64_t mark, unsigned char out[CODE_BYTES])
+{
+	uint64_t const turned = ~mark;
+	int k;
+	memcpy(out, &mark, 8);
+	memcpy(out + 8, &turned, 8);
+	for (k = 16; k < CODE_BYTES; k++)
+		out[k] = (unsigned char)(mark >> k % 8 * 8) ^ (unsigned char)(k * 7);
+}
+static int code_in(struct codes const *c, uint64_t mark)
+{
+	int k;
+	for (k = 0; k < c->count; k++)
+		if (c->marks[k] == mark)
+			return 1;
+	return 0;
+}
+EXPORT VkResult vkCreatePipelineCache(VkDevice d, const VkPipelineCacheCreateInfo *i, const void *a, VkPipelineCache *c)
+{
+	unsigned char const *bytes = i->pInitialData;
+	unsigned char want[CODE_BYTES];
+	struct codes *codes;
+	size_t at;
+	VkResult r;
+	FAIL(vkCreatePipelineCache);
+	if (!getenv("WATCH_CODE"))
+	{
+		r = r_vkCreatePipelineCache(d, i, a, c);
+		if (!r)
+		{
+			pthread_mutex_lock(&lock);
+			make(CODE, *c);
+			pthread_mutex_unlock(&lock);
+		}
+		return r;
+	}
+	pthread_mutex_lock(&lock);
+	codes = calloc(1, sizeof(*codes));
+	if (devices_n == 1)
+		code_given = (unsigned long)i->initialDataSize;
+	if (i->initialDataSize)
+	{
+		code_head(want);
+		if (i->initialDataSize < CODE_HEAD || memcmp(bytes, want, CODE_HEAD) || (i->initialDataSize - CODE_HEAD) % CODE_BYTES)
+			report("a driver given code that is not its own, or not whole");
+		else
+			for (at = CODE_HEAD; at < i->initialDataSize && codes->count < CODES; at += CODE_BYTES)
+			{
+				uint64_t mark;
+				memcpy(&mark, bytes + at, 8);
+				code_of(mark, want);
+				if (memcmp(want, bytes + at, CODE_BYTES))
+					report("a driver given damaged code");
+				codes->marks[codes->count++] = mark;
+			}
+	}
+	*c = (uint64_t)(uintptr_t)codes;
+	make(CODE, *c);
+	pthread_mutex_unlock(&lock);
+	return 0;
+}
+EXPORT void vkDestroyPipelineCache(VkDevice d, VkPipelineCache c, const void *a)
+{
+	if (!c)
+		return;
+	if (!getenv("WATCH_CODE"))
+	{
+		drop(CODE, c);
+		r_vkDestroyPipelineCache(d, c, a);
+		return;
+	}
+	if (__atomic_load_n(&inside_driver, __ATOMIC_SEQ_CST))
+		report("a cache object let go while a pipeline is made");
+	pthread_mutex_lock(&lock);
+	drop(CODE, c);
+	free((void *)(uintptr_t)c);
+	pthread_mutex_unlock(&lock);
+}
+EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *size, void *out)
+{
+	struct codes const *codes = (struct codes const *)(uintptr_t)c;
+	unsigned char *bytes = out;
+	size_t whole, at = CODE_HEAD;
+	int k;
+	FAIL(vkGetPipelineCacheData);
+	if (is_lost && out)
+		report("the finished code asked of a lost device");
+	if (out && has_drawn && pthread_equal(pthread_self(), drawing))
+		report("the finished code asked for on the thread that draws");
+	if (!getenv("WATCH_CODE"))
+		return r_vkGetPipelineCacheData(d, c, size, out);
+	if (out)
+		slow("vkGetPipelineCacheData");
+	pthread_mutex_lock(&lock);
+	code_asked += out != NULL;
+	whole = CODE_HEAD + (size_t)codes->count * CODE_BYTES;
+	if (!out)
+	{
+		*size = whole;
+		pthread_mutex_unlock(&lock);
+		return 0;
+	}
+	if (*size < CODE_HEAD)
+		*size = 0;
+	else
+	{
+		code_head(bytes);
+		for (k = 0; k < codes->count && at + CODE_BYTES <= *size; k++, at += CODE_BYTES)
+			code_of(codes->marks[k], bytes + at);
+		*size = at;
+	}
+	pthread_mutex_unlock(&lock);
+	return *size < whole ? VK_INCOMPLETE : 0;
+}
+/* a pipeline of a driver that compiles: its rest, or its code in the object */
+static void compile(VkPipelineCache c, const VkGraphicsPipelineCreateInfo *i)
+{
+	struct codes *codes = (struct codes *)(uintptr_t)c;
+	char const *ms = getenv("WATCH_CODE");
+	uint64_t mark = 0xcbf29ce484222325ull;
+	struct object *m;
+	uint32_t k;
+	int there;
+	if (!ms)
+		return;
+	pthread_mutex_lock(&lock);
+	for (k = 0; k < i->stageCount; k++)
+		if ((m = find(MODULE, i->pStages[k].module)))
+			mark = marked(mark, &m->words, sizeof(m->words));
+	if (i->pColorBlendState && i->pColorBlendState->attachmentCount)
+		mark = marked(mark, i->pColorBlendState->pAttachments, sizeof(*i->pColorBlendState->pAttachments));
+	if (i->pDepthStencilState)
+		mark = marked(mark, (char const *)i->pDepthStencilState + offsetof(VkPipelineDepthStencilStateCreateInfo, flags),
+			sizeof(VkPipelineDepthStencilStateCreateInfo) - offsetof(VkPipelineDepthStencilStateCreateInfo, flags));
+	there = codes && code_in(codes, mark);
+	if (there)
+		found++;
+	else
+		compiled++;
+	pthread_mutex_unlock(&lock);
+	if (!there)
+	{
+		struct timespec rest = { atol(ms) / 1000, atol(ms) % 1000 * 1000000 };
+		while (nanosleep(&rest, &rest))
+			;
+		pthread_mutex_lock(&lock);
+		if (codes && !code_in(codes, mark) && codes->count < CODES)
+			codes->marks[codes->count++] = mark;
+		pthread_mutex_unlock(&lock);
+	}
+}
 EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo *i, const void *a, VkShaderModule *m)
 {
 	VkResult r;
@@ -1634,6 +1830,7 @@ EXPORT VkResult vkCreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo 
 		return r;
 	pthread_mutex_lock(&lock);
 	o = make(MODULE, *m);
+	o->words = marked(0xcbf29ce484222325ull, i->pCode, i->codeSize);
 	for (k = 5; k < i->codeSize / 4;)
 	{
 		uint32_t n = i->pCode[k] >> 16, op = i->pCode[k] & 0xffff;
@@ -1679,7 +1876,8 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	FAIL(vkCreateGraphicsPipelines);
 	__atomic_add_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	slow("vkCreateGraphicsPipelines");
-	r = r_vkCreateGraphicsPipelines(d, c, n, i, a, p);
+	compile(c, i);
+	r = r_vkCreateGraphicsPipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
 	__atomic_sub_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
@@ -1703,7 +1901,7 @@ EXPORT VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t
 	VkResult r;
 	struct object *m;
 	FAIL(vkCreateComputePipelines);
-	r = r_vkCreateComputePipelines(d, c, n, i, a, p);
+	r = r_vkCreateComputePipelines(d, getenv("WATCH_CODE") ? VK_NULL_HANDLE : c, n, i, a, p);
 	if (r)
 		return r;
 	pthread_mutex_lock(&lock);

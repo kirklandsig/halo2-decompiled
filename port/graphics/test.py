@@ -150,12 +150,25 @@ WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
 WATER_CHECKS = 3
 WATER_FRAMES = 7        # the rule's and the six random ones
+# textures seen at a slant, read several times along it (spread_test.cpp):
+# the software path, the same with one read, the backend, and the backend
+# with its check: as it is, with the levels' numbers settled in the shaders,
+# and with all of a stage's numbers from the uniform buffer
+SPREAD_TEST = "spread_test.cpp"
+SPREAD_MODES = {"headless": {}, "one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}, "vulkan": {}, "vulkan-check": {},
+                "vulkan-check-settled": {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
+                "vulkan-check-uniform": {"HALO2_PORT_VULKAN_FIXED_STATE": "0"},
+                "vulkan-check-one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}}
+SPREAD_FRAMES = 6
 
 # round 373: the list of shapes kept from run to run (graphics_shapes.c),
 # one more host C test: its file whole, cut off, damaged and of another
 # kind, and random runs against a model
 HOST_TESTS.append("host/shapes_test.c")
 HOST_TEST_LINES["host/shapes_test.c"] = ("shapes", "random runs ", "the shapes kept from run to run")
+# the driver's finished code in the port's own folder (graphics_code.c)
+HOST_TESTS.append("host/code_test.c")
+HOST_TEST_LINES["host/code_test.c"] = ("code", "code tries ", "the driver's code kept from run to run")
 
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
@@ -260,6 +273,14 @@ WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=40", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK
 # the same program for a level that comes again after WATCH_BACK of its materials were drawn: the most of its shapes made
 WATCH_BACK, WATCH_BACK_MOST, WATCH_BACK_FEW = 10, 32, 8
 WATCH_BACK_KINDS = (("campaign", 0), ("shared", 1), ("menus", 2))
+# the driver's code kept (graphics_code.c): how long the stand-in's driver
+# compiles a pipeline, the head of an object's bytes, and a file's most in
+# the build that holds few codes
+CODE_FILE = "driver-code.bin"
+CODE_FOLDER = "driver-code"
+CODE_MS = 40
+CODE_HEAD = 32
+CODE_MOST = CODE_HEAD + 12 * 256
 # round 379: the backend when time passes and when the card's memory runs short (room_test.cpp, lane 15's reading of
 # the backend, its round 254), with a clock the program can move on: a run's part and the watch's settings. "small" has
 # room for all but WATCH_SHORT of the megabytes "small-enough" took at most
@@ -350,7 +371,8 @@ GAME_TESTS = {"game_graphics_test.cpp": ["src/unknown_0158f0.cpp", "src/unknown_
 # list: the port's link reads it (port/link.py, folder_c_command).
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-mstackrealign", "-msse2", "-mfpmath=sse", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-Wall", "-Wextra", "-Wno-unused-parameter",
-              "-Iport/platform"]
+              # (every program with these files is linked with -no-pie: a register more for the code, 1.4 to 1.8% less of it run)
+              "-fno-pic", "-Iport/platform"]
 
 # the runtime's files the device calls: the block of memory seen at two
 # addresses (port/runtime/host_memory.h; graphics_memory.c maps the video
@@ -1015,6 +1037,7 @@ def run_host_test(test, objs, log, tag=""):
         env.pop(name, None)
     env["HALO2_PORT_SHAPES"] = "0"
     env["SHAPES_TEST_FILE"] = str(OUT / ("shapes-host%s.bin" % tag))
+    env["CODE_TEST_FOLDER"] = str(OUT / ("code-host%s" % tag))
     try:
         p = run([str(exe)], log, timeout=300, env=env)
         output, status = p.stdout, p.returncode
@@ -2251,7 +2274,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 # (round 349: and not the times, which differ from run to run)
                 return [line for line in notes.read_text().splitlines()
                         if not line.startswith("draws shared between the drawing threads") and
-                        not line.startswith("time:")] if notes.exists() else None
+                        not line.startswith("time:") and
+                        # (how long the program was held back goes by the machine's load)
+                        "the blanks held back" not in line] if notes.exists() else None
             threaded, alone = counted(files["headless"]), counted(files["headless-one-thread"])
             agree = threaded is not None and threaded == alone
             report.append("frame notes (%s): with four drawing threads and with one, %s" % (
@@ -2551,6 +2576,57 @@ def run_sides_test(objs, log, report):
     return 1 if wrong else 0
 
 
+def run_spread_test(objs, log, report):
+    """spread_test.cpp in each of SPREAD_MODES; returns 0 when no frame of a run with the check differed and every run
+    makes the headless device's pictures, or those of one read where it asks for one"""
+    status, pictures = 0, {}
+    exe = build_test(SPREAD_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % SPREAD_TEST)
+        return 1
+
+    def one(mode):
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if mode.startswith("vulkan"):
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        if mode.startswith("vulkan-check"):
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        env.update(SPREAD_MODES[mode])
+        return run_built(exe, log, env=env, tag=mode)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(one, SPREAD_MODES))
+    for mode, result in zip(SPREAD_MODES, results):
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if mode.startswith("vulkan") and not backend.startswith("vulkan"):
+            report.append("reads along the slant (%s, %s): NOT RUN: no Vulkan here" % (SPREAD_TEST, mode))
+            continue
+        pictures[mode] = [line.split()[2] for line in lines if re.match(r"spread \d+ [0-9a-f]{8}$", line)]
+        counts = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines if line.startswith("frames checked ")),
+                      [0, 0, 0])
+        if not (len(pictures[mode]) == SPREAD_FRAMES and result["status"] == 0 and result["done"]):
+            status = 1
+            report.append("  FAIL spread (%s): %d pictures, exit %s" % (mode, len(pictures[mode]), result["status"]))
+        if mode.startswith("vulkan-check") and (counts[0] < SPREAD_FRAMES or counts[1] or not counts[2]):
+            status = 1
+            report.append("  FAIL spread (%s): frames compared %d, different %d, draws on the backend %d" % (
+                mode, counts[0], counts[1], counts[2]))
+        if pictures[mode] != pictures["one-read" if "one-read" in mode else "headless"]:
+            status = 1
+            report.append("  FAIL spread (%s): not the software path's pictures" % mode)
+    # (a tree whose graphics_pixel.c has no such reads draws the two alike)
+    several = sum(a != b for a, b in zip(pictures["headless"], pictures["one-read"]))
+    report.append("reads along the slant (%s): %d runs, %d pictures each, %s; %s" % (
+        SPREAD_TEST, len(results), SPREAD_FRAMES, "the same on both paths" if not status else "NOT the same on both paths",
+        "%d of them others than with one read" % several if several else "the software path takes one read here, and so does the "
+        "backend"))
+    if several not in (0, SPREAD_FRAMES):
+        status = 1
+    return status
+
+
 def run_water_test(objs, log, report):
     """water_test.cpp in each of WATER_MODES, at the same time; returns 0 when its checks pass, the three make the same
     pictures and no frame of the run with the check differed"""
@@ -2668,6 +2744,238 @@ def run_room_test(objs, log, report):
     report.append("time and too little memory (%s, %s): %d runs, %d checks pass, %d wrong" % (
         ROOM_TEST, WATCH_FILE, len(got), good, len(wrong)))
     report.extend("  FAIL room: %s" % line for line in wrong)
+    return 1 if wrong else 0
+
+
+def run_code_test(objs, log, report):
+    """the driver's finished code kept from one start to the next (graphics_code.c, graphics_vulkan.c): levels_test.cpp
+    and watch_test.cpp on a stand-in for a driver that compiles and keeps its code in the interface's object, and on the
+    driver that draws on the processor, which keeps a folder of its own. Each chain of runs has a root of its own.
+    Returns 0 when each second start finds what the first compiled and draws the same, and what is damaged, foreign, too
+    much or not wanted costs nothing but the compiling"""
+    folder = build_watch("code", log, report)
+    if folder is None:
+        return 1
+    # (a build that writes soon after a pipeline, and one whose file holds few codes)
+    def build(job):
+        name, test, flags, files = job
+        for n in files:
+            if run(RUNTIME_CC + flags + ["-c", str((GRAPHICS / (n + ".c")).relative_to(ROOT)), "-o",
+                                         str(OUT / ("%s_%s.o" % (name, n)))], log).returncode:
+                return None
+        parts = [str(OUT / ("%s_%s" % (name, pathlib.Path(o).name))) if pathlib.Path(o).stem in files else str(o) for o in objs]
+        exe = OUT / name
+        p = run(LINK + [str(OUT / (test + ".o"))] + parts + LINK_LIBS + ["-o", str(exe)], log)
+        return exe if p.returncode == 0 else None
+    if any(build_test(test + ".cpp", objs, log) is None for test in ("levels_test", "watch_test")):
+        report.append("the driver's code kept: did not build")
+        return 1
+    both = ["graphics_vulkan", "graphics_code"]
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        plain, soon, few = pool.map(build, (("code_plain", "levels_test", [], []),
+                                            ("code_soon", "levels_test", ["-DPORT_VK_CODE_REST=100"], both),
+                                            ("code_few", "levels_test", ["-DPORT_CODE_BYTES=%du" % CODE_MOST], both)))
+        again = build(("code_again", "watch_test", ["-DPORT_VK_CODE_REST=100"], both))
+    if not (plain and soon and few and again):
+        report.append("the driver's code kept: did not build")
+        return 1
+
+    wrong, runs = [], []
+
+    def go(root, name, exe=plain, words=("levels", 2), watch=True, until=None, **more):
+        """one run: its picture lines, the watch's faults, and compiled, found, bytes given, times asked"""
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith(("HALO2_PORT_", "WATCH_", "MESA_", "XDG_")))
+        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0", HALO2_PORT_ROOT=str(root))
+        env.setdefault("LP_NUM_THREADS", "2")
+        # (the store of the host's own driver, where the port names none)
+        env["XDG_CACHE_HOME"] = str(folder / "store")
+        kept = folder / ("%s.log" % name)
+        kept.unlink(missing_ok=True)
+        if watch:
+            env.update(WATCH_LOG=str(kept), WATCH_CODE=str(CODE_MS), MESA_SHADER_CACHE_MAX_SIZE="1G")
+            env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        env.update(more)
+        if "WATCH_CARDS" not in more:
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        began, status = time.monotonic(), None
+        with open(folder / ("%s.out" % name), "w+", errors="replace") as out, \
+                subprocess.Popen([str(exe)] + [str(w) for w in words], cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env=env) as p:
+            while p.poll() is None and time.monotonic() - began < 240:
+                if until is not None and until.exists():
+                    p.kill()
+                    status = "killed"
+                    break
+                time.sleep(0.005)
+            if p.poll() is None:
+                p.kill()
+                status = status or "timeout"
+            status = status or p.wait()
+            out.seek(0)
+            lines = out.read().splitlines()
+        took = time.monotonic() - began
+        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
+        code = next(([int(n) for n in re.findall(r"\d+", line)] for line in found if line.startswith("CODE ")), [0, 0, 0, 0])
+        if status != 0 and until is None:
+            wrong.append("%s: ended with %s" % (name, status))
+        wrong.extend("%s: %s" % (name, line) for line in found if line.startswith("REPORT "))
+        wrong.extend("%s: %s" % (name, line) for line in lines if line.startswith("FAIL"))
+        runs.append(name)
+        return {"hashes": [line for line in lines if line.startswith("hash ")], "code": code, "took": took, "lines": lines,
+                "status": status}
+
+    def root(name, make=True):
+        path = folder / ("root-" + name)
+        shutil.rmtree(path, ignore_errors=True)
+        if make:
+            path.mkdir(parents=True)
+        return path
+
+    def check(good, what):
+        if not good:
+            wrong.append(what)
+
+    def first_of(name, got):
+        check(got["code"][0] > 0 and got["code"][2] == 0, "%s: a first start that compiled nothing or was given code: %s" % (
+            name, got["code"]))
+
+    def second_of(name, got, first):
+        """nothing compiled, and the picture the same"""
+        check(got["code"][0] == 0 and got["code"][1] >= first["code"][0] and got["code"][2] > CODE_HEAD,
+              "%s: a second start that compiled what the first had: %s after %s" % (name, got["code"], first["code"]))
+        check(got["hashes"] and got["hashes"] == first["hashes"], "%s: another picture" % name)
+
+    def turns():
+        """first and second starts in turns: the time each took"""
+        times, home = ([], []), root("turns")
+        for turn in range(3):
+            (home / CODE_FILE).unlink(missing_ok=True)
+            first = go(home, "first-%d" % turn)
+            second = go(home, "second-%d" % turn)
+            first_of("turns", first)
+            second_of("turns", second, first)
+            times[0].append(first["took"])
+            times[1].append(second["took"])
+        check(sorted(os.listdir(home)) == [CODE_FILE], "turns: left in the port's folder: %s" % os.listdir(home))
+        return first["code"][0], times
+
+    def off():
+        home = root("off")
+        got = [go(home, "off-%d" % n, HALO2_PORT_DRIVER_CODE="0") for n in range(2)]
+        check(all(g["code"][0] > 0 and not g["code"][2] and not g["code"][3] for g in got) and not os.listdir(home),
+              "off: code kept all the same: %s, %s" % ([g["code"] for g in got], os.listdir(home)))
+        nowhere = root("nowhere", make=False)
+        got = go(nowhere, "nowhere")
+        check(got["code"][0] > 0 and not nowhere.exists(), "nowhere: a folder made for the code")
+
+    def damaged():
+        home = root("damaged")
+        first = go(home, "whole")
+        kept = (home / CODE_FILE).read_bytes() if (home / CODE_FILE).exists() else b""
+        check(kept, "damaged: no file after the first start")
+        if not kept:
+            return
+        half = len(kept) // 2
+        for name, bytes_ in (("turned", kept[:half] + bytes([kept[half] ^ 1]) + kept[half + 1:]), ("cut", kept[:half]),
+                             ("other", b"something else"), ("empty", b"")):
+            (home / CODE_FILE).write_bytes(bytes_)
+            got = go(home, "damaged-" + name)
+            first_of("damaged-" + name, got)
+            check(got["hashes"] == first["hashes"], "damaged-%s: another picture" % name)
+            check(not any("code" in line for line in got["lines"] if line.startswith("graphics:")), "damaged-%s: a word to "
+                  "the player: %s" % (name, [line for line in got["lines"] if line.startswith("graphics:")]))
+        second_of("damaged", go(home, "mended"), first)
+
+    def cards():
+        home = root("cards")
+        first = go(home, "card", WATCH_CARDS="discrete")
+        first_of("cards", first)
+        other = go(home, "card-other", WATCH_CARDS="second")
+        first_of("cards, another one", other)
+        second_of("cards", go(home, "card-again", WATCH_CARDS="second"), other)
+
+    def killed():
+        """stopped by force once its code was written: what is there is whole"""
+        home = root("killed")
+        got = go(home, "killed", soon, until=home / CODE_FILE)
+        check(got["status"] == "killed", "killed: no code written while the program ran")
+        got = go(home, "killed-next")
+        check(got["code"][1] > 0 and got["code"][2] > CODE_HEAD, "killed: nothing of it found: %s" % got["code"])
+
+    def most():
+        home = root("most")
+        for turn, name in enumerate(("most-first", "most-second", "most-third")):
+            got = go(home, name, few)
+            size = (home / CODE_FILE).stat().st_size if (home / CODE_FILE).exists() else 0
+            check(size <= CODE_MOST + 100, "%s: a file of %d bytes" % (name, size))
+            check((got["code"][2] > 0) == (turn == 1) and (size > 0) == (turn != 1), "%s: not begun anew when it was too much: "
+                  "%s, %d bytes" % (name, got["code"], size))
+
+    def slow():
+        """the driver takes long over its bytes: the program's end waits for them, no frame does"""
+        home = root("slow")
+        first_of("slow", go(home, "slow", WATCH_SLOW="vkGetPipelineCacheData:1500"))
+        check((home / CODE_FILE).exists(), "slow: nothing written")
+
+    def lost():
+        # (the last: the device stops answering while the driver is asked for its bytes, and that thread stays with it. It is
+        # a first start, as nothing is asked of a driver that compiled nothing. Each rests a frame while there is no device:
+        # without that the frames can be over before the card is asked for again)
+        for name, words, setting in (("lost", "1 1 1 50", {"WATCH_LOST": "6"}),
+                                     ("hangs", "1 1 1 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3"}),
+                                     ("hangs-asked", "1 0 0 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3",
+                                                                  "WATCH_SLOW": "vkGetPipelineCacheData:60000"})):
+            home, asked = root(name), name == "hangs-asked"
+            if not asked:
+                go(home, name + "-before", again, ("again",), WATCH_CARDS="discrete")
+                check((home / CODE_FILE).exists(), "%s: no code written before" % name)
+            got = go(home, name, again, ["again"] + words.split(), WATCH_CARDS="discrete", **setting)
+            check(got["code"][0] > 0 and got["took"] < 40 if asked else got["code"][2] > CODE_HEAD, "%s: %s, %.0f s" % (
+                  name, "nothing compiled, or the driver waited for" if asked else "no code given to the first device",
+                  got["took"]))
+            # (the log says it when a thread was in the driver, so when the driver was asked)
+            check(any("keeps a thread of the port" in line for line in got["lines"]) == asked,
+                  "%s: the log on a thread left in the driver: %s" % (name, got["lines"][:6]))
+
+    def store():
+        """the driver on the processor: its own folder in the port's"""
+        home, place = root("store"), root("store") / CODE_FOLDER
+        files = lambda: sorted(p for p in place.rglob("*") if p.is_file() and p.name != "index")   # noqa: E731
+        first = go(home, "store-first", watch=False)
+        if "backend vulkan" not in "\n".join(first["lines"]):
+            return False
+        there = files()
+        check(there, "store: the driver put nothing into the folder")
+        second = go(home, "store-second", watch=False)
+        check(files() == there and second["hashes"] == first["hashes"], "store: a second start compiled again (%d files, then "
+              "%d), or drew another picture" % (len(there), len(files())))
+        for k, path in enumerate(there):
+            bytes_ = path.read_bytes()
+            path.write_bytes(bytes_[:len(bytes_) // 2] if k % 3 == 0 else b"x" * len(bytes_) if k % 3 == 1 else
+                             bytes_[:-9] + b"damaged!!")
+        got = go(home, "store-damaged", watch=False)
+        check(got["hashes"] == first["hashes"], "store: another picture from a damaged folder")
+        for name, words in (("off", {"HALO2_PORT_DRIVER_CODE": "0"}), ("own", {"MESA_SHADER_CACHE_DIR": str(folder / "mine")})):
+            away = root("store-" + name)
+            go(away, "store-" + name, watch=False, **words)
+            check(not (away / CODE_FOLDER).exists(), "store: a folder made with the word %s" % words)
+        check((folder / "mine").exists(), "store: the player's own folder was not used")
+        return len(there)
+    with concurrent.futures.ThreadPoolExecutor(5) as pool:
+        others = [pool.submit(chain) for chain in (store, off, damaged, cards, killed, most, slow, lost)]
+        for other in others:
+            other.result()
+    kept = others[0].result()
+    if kept is False:
+        report.append("the driver's code kept: NOT RUN: no Vulkan here")
+        return 0
+    # (alone: the times are compared)
+    codes, times = turns()
+    report.append("the driver's code kept from start to start (levels_test.cpp, watch_test.cpp, %s): %d runs, %d wrong; a driver "
+                  "that takes %d ms a pipeline compiled %d at a first start and none at the second: %s s, then %s; the driver on "
+                  "the processor kept %d files" % (WATCH_FILE, len(runs), len(wrong), CODE_MS, codes,
+                                                   ", ".join("%.1f" % t for t in times[0]), ", ".join("%.1f" % t for t in times[1]),
+                                                   kept))
+    report.extend("  FAIL code: %s" % line for line in wrong)
     return 1 if wrong else 0
 
 
@@ -3671,6 +3979,11 @@ def main():
     global COMPAT
     COMPAT = args.compat.rstrip("/")
     OUT.mkdir(parents=True, exist_ok=True)
+    # nothing here may read or write the player's own folder: a run that names none of its own finds none there. And
+    # the driver keeps its finished code where it always does, in the one store of all of the computer's programs (a
+    # word of the caller's on that store is enough for the device to leave it alone: graphics_code.c)
+    os.environ["XDG_DATA_HOME"] = str(OUT / "home")
+    os.environ.setdefault("MESA_SHADER_CACHE_MAX_SIZE", "1G")
     log = []
     ok, objs = build_device(log)
     if not ok:
@@ -3779,6 +4092,8 @@ def main():
         status = 1
     if run_sides_test(objs, log, report):
         status = 1
+    if run_spread_test(objs, log, report):
+        status = 1
     if run_water_test(objs, log, report):
         status = 1
     if run_shapes_test(objs, log, report):
@@ -3790,6 +4105,8 @@ def main():
     if run_room_test(objs, log, report):
         status = 1
     if run_watch_test(objs, log, report):
+        status = 1
+    if run_code_test(objs, log, report):
         status = 1
     if run_outside_test(objs, log, report):
         status = 1

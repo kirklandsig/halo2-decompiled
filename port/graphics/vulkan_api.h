@@ -54,6 +54,7 @@ typedef uint32_t VkBool32;
 
 #define VK_SUCCESS 0
 #define VK_TIMEOUT 2
+#define VK_INCOMPLETE 5
 #define VK_ERROR_OUT_OF_HOST_MEMORY (-1)
 #define VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)
 #define VK_ERROR_DEVICE_LOST (-4)
@@ -77,6 +78,7 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO 14
 #define VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO 15
 #define VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO 16
+#define VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO 17
 #define VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO 18
 #define VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO 19
 #define VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO 20
@@ -671,6 +673,15 @@ typedef struct VkRenderPassBeginInfo
 /* ---- pipelines (the drawing backend's one pipeline: window positions
    and colours in, colours out) ---- */
 
+typedef struct VkPipelineCacheCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	size_t initialDataSize;
+	const void *pInitialData;
+} VkPipelineCacheCreateInfo;
+
 typedef struct VkShaderModuleCreateInfo
 {
 	uint32_t sType;
@@ -1217,6 +1228,9 @@ typedef struct VkMemoryBarrier
 	X(vkCreateGraphicsPipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkGraphicsPipelineCreateInfo *, \
 		const void *, VkPipeline *)) \
 	X(vkDestroyPipeline, void, (VkDevice, VkPipeline, const void *)) \
+	X(vkCreatePipelineCache, VkResult, (VkDevice, const VkPipelineCacheCreateInfo *, const void *, VkPipelineCache *)) \
+	X(vkDestroyPipelineCache, void, (VkDevice, VkPipelineCache, const void *)) \
+	X(vkGetPipelineCacheData, VkResult, (VkDevice, VkPipelineCache, size_t *, void *)) \
 	X(vkCmdBindPipeline, void, (VkCommandBuffer, uint32_t, VkPipeline)) \
 	X(vkCmdBindVertexBuffers, void, (VkCommandBuffer, uint32_t, uint32_t, const VkBuffer *, const VkDeviceSize *)) \
 	X(vkCmdSetViewport, void, (VkCommandBuffer, uint32_t, uint32_t, const VkViewport *)) \

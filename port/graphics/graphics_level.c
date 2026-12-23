@@ -662,6 +662,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 			s[D3DTSS_MIPFILTER] = b[1] >> 4;
 			s[D3DTSS_MIPMAPLODBIAS] = port_level_dword(b + 0x14);
 			s[D3DTSS_MAXMIPLEVEL] = b[3] >> 4;
+			s[D3DTSS_MAXANISOTROPY] = b[3] & 15;
 			s[D3DTSS_COLORSIGN] = port_level_dword(b + 0x10);
 			s[D3DTSS_ALPHAKILL] = b[2] & 15;
 			s[D3DTSS_BORDERCOLOR] = port_level_dword(b + 8);
