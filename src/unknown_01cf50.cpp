@@ -4561,7 +4561,14 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 202 (was 207): every state goes through function_0222d0, the blend group is an if/else-if chain and each of
+// score 193 (was 202): mode now dispatches through a switch (case 0 and default), the last combiner arm is written out
+// in full as an else-if/else pair, and only two member pixel-program binds remain (one in case 0 and one after the
+// combiner chain in default, tail-duplicated by the compiler into all four nonzero arms). Exact 1392/1392 B (plain
+// check confirmed, 0 lost), with the entire combiner and five-bind tail (+0x301..+0x56d) matching retail byte-for-byte.
+// Left: at +0x135 format still uses a single branch (retail checks 0 then 1 in a three-way switch with identical 0 and
+// 2/default arms) and the 4/5 arm's blend-op state still expands as a 13th function_0222d0 expansion where retail stops
+// at 12.
+// Before that, 202 (was 207): every state goes through function_0222d0, the blend group is an if/else-if chain and each of
 // the five arms binds the program itself. The 0x30 frame and 1392 bytes agree, but at +0x135 format still has one
 // test where retail checks zero then one. Retail leaves six state calls out of line and expands five program binds
 // into one common tail; here five state calls stay out of line (the 4/5 arm's blend op expands), only the zero arm's
@@ -4964,6 +4971,35 @@ void function_48010(real const *color);
 // submission 251 (two device updates), in the two-texture program 221. Share the first
 // alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
 // second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
+// M3 lane GA r203 (69 compiled untried fast trials across 8 batches + 2 plain full-image checks, all 12 matched peers
+// 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 plus
+// layout flippers 0x185be0, 0x1c4590 and 0x24cf66 MATCH, 0 caveats on 0x47930; baseline 202 at 1392/1392 B, +0x135):
+// KEPT 202 -> 193 (-9, plain confirmed at exact 1392/1392 B, +0x135, 0 lost): keeping main's format guard without
+// copied format arms, using switch (mode) with case 0 and default, writing the mode == 2 and final combiner arms out in
+// full, and placing two calls to the member pixel-program setter (one in case 0 and one after the combiner chain in
+// default); all five pixel-program binds and combiner arms from +0x301 to the return match retail byte-for-byte (with
+// 1 in EDX and the descriptor address immediate). Ablations on 193: if (!mode) 246 (1336 B); nested last combiner arm
+// 258 (1328 B); five member binds 204 (1392 B); switch (format) case 1/default without copied arms 215 (+0x139);
+// if (format == 1) first 217; switch (mode) case 0 and case 1..8 without default 204 (1402 B), with unreachable default
+// 193 (1392 B); main's five C binds with flat last arm 207 (1392 B). Byte-match diagnosis (NOT kept: copied format arms
+// and diagnostic inline-depth pragmas): carrying over the three-way switch (format) (case 1, default, case 0; or case
+// 0, case 1, case 2, unreachable default) with five member binds scores 150 (1399 B, +0x21e), and with two member binds
+// (one in case 0, one after the combiner chain) scores 158 in both fast and plain checks (1409/1392 B, +0x21e), matching
+// every single instruction of retail except the single 13th expansion of function_0222d0 (the 4/5 arm's blend-op state);
+// with two C binds and no pragma it scores 183 (1419 B, only 1 bind expands). Limiting function_0222d0 to retail's 12
+// expansions via diagnostic inline-depth pragmas on the six retail-called state sites (NOT kept) with five member binds
+// scores 99 (1392 B: seven descriptor references promote the descriptor address into EDX and bump 1 to ESI), while with
+// TWO pixel-program binds (either the member setter or the C setter) BOTH MATCH 0x47930 BYTE-FOR-BYTE (0 diffs, 13/13
+// peers, 111 verified, 0 differ; nested last arm or a single post-switch bind regresses to 166 at 1333 B because 1
+// loses register promotion). Probing the 13th function_0222d0 expansion (all stayed at 13 expansions unless noted): five
+// C binds with only 9 state expansions still expands only 3/5 binds (stops at depth-4 mode 2/else); wrapping the head
+// vertex-data, stipple, shader-slot, vertex-descriptor, commit and bind calls in file-local inline helpers 183 (1419 B,
+// still 13 state expansions); using member calls for all head setters, writing the 12 identity matrix stores separately,
+// if/else texture-mode store, +40/+100 dead stores, -70 B shrunk body, +1 vertex-data call, and range-guarded mode
+// checks all stayed at 13 expansions (158); adding one extra function_0222d0 call inside 0x47930 (even an unexpanded
+// alpha-test call at the end, 19 total) drops expanded state sites from 13 to 11 or 12, showing a per-caller/per-callee
+// cap; editing function_0222d0 (unsigned index cast breaks 0x37a60, inline keyword ties at 13, sign check breaks
+// 0x222d0, swapped store order breaks 7 peers) did not move 13 to 12.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -4980,27 +5016,31 @@ void function_47930(word flags, long format, long mode)
         D3DDevice_SetStipple(function_1c290(1.0f));
         g_4b8494 = 1.0f;
     }
-    if (!(format == 1)) {
-        function_1c590((s_shader_cache *)g_51f0f0,
-            *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
+    if (!(format == 1))
+    {
+        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
         function_1ccb0(39);
-    } else {
-        function_1c590((s_shader_cache *)g_51f0f0,
-            *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x24), 0);
+    }
+    else
+    {
+        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x24), 0);
         function_1ccb0(40);
         real identity[12] = { 1.0f, 0.0f, 0.0f, 0.0f,
             0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
         D3DDevice_SetVertexShaderConstant(78, identity, 3);
     }
     function_1c710(g_51f0f0);
-    if (!(mode)) {
+    switch (mode)
+    {
+    case 0:
         function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
         function_0222d0(D3DRS_ALPHATESTENABLE, 0);
         memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSCombinerCount = 1;
         g_484f68.PSFinalCombinerInputsABCD = 0x20;
-        D3DDevice_SetPixelShaderProgram(&g_484f68);
-    } else {
+        D3DDevice::SetPixelShaderProgram(&g_484f68);
+        break;
+    default:
         if (mode == 1 || mode == 2 || mode == 3)
         {
             function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
@@ -5033,7 +5073,6 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSRGBOutputs[2] = 0x45;
             g_484f68.PSFinalCombinerInputsABCD = 0x50f0004;
             g_484f68.PSFinalCombinerInputsEFG = 0xc0d1400;
-            D3DDevice_SetPixelShaderProgram(&g_484f68);
         }
         else if (mode == 3 || mode == 5 || mode == 8)
         {
@@ -5058,28 +5097,27 @@ void function_47930(word flags, long format, long mode)
                 g_484f68.PSAlphaOutputs[1] = 0xd0;
             g_484f68.PSFinalCombinerInputsABCD = 0xd;
             g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
-            D3DDevice_SetPixelShaderProgram(&g_484f68);
+        }
+        else if (mode == 2)
+        {
+            g_484f68.PSCombinerCount = 1;
+            g_484f68.PSAlphaInputs[0] = 0x15180000;
+            g_484f68.PSAlphaOutputs[0] = 0xc0;
+            g_484f68.PSFinalCombinerInputsABCD = 5;
+            g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
         }
         else
         {
-            g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-            g_484f68.PSAlphaInputs[0] = 0x15180000;
             g_484f68.PSCombinerCount = 1;
-            if (mode == 2)
-            {
-                g_484f68.PSAlphaOutputs[0] = 0xc0;
-                g_484f68.PSFinalCombinerInputsABCD = 5;
-                D3DDevice_SetPixelShaderProgram(&g_484f68);
-            }
-            else
-            {
-                g_484f68.PSRGBOutputs[0] = 0xc0;
-                g_484f68.PSAlphaOutputs[0] = 0xc0;
-                g_484f68.PSRGBInputs[0] = 0x5080000;
-                g_484f68.PSFinalCombinerInputsABCD = 0xc;
-                D3DDevice_SetPixelShaderProgram(&g_484f68);
-            }
+            g_484f68.PSRGBInputs[0] = 0x5080000;
+            g_484f68.PSRGBOutputs[0] = 0xc0;
+            g_484f68.PSAlphaInputs[0] = 0x15180000;
+            g_484f68.PSAlphaOutputs[0] = 0xc0;
+            g_484f68.PSFinalCombinerInputsABCD = 0xc;
+            g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
         }
+        D3DDevice::SetPixelShaderProgram(&g_484f68);
+        break;
     }
 }
 
