@@ -349,6 +349,10 @@ WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
 # with the list of what to look at by eye, by the program that makes it
 WINDOWS_CHECK = ROOT / "port" / "runtime" / "pc_check.py"
 WINDOWS_CHECK_PROGRAM = "check-pc.exe"
+# RecompLauncher's file about the port (where the player's copy goes, what to
+# start, which folders are saves): it reads the one beside the start file, and
+# starts that with RECOMPLAUNCHER set, where nobody can press a key
+WINDOWS_LAUNCHER = ROOT / "recomplauncher.json"
 WINDOWS_START_TEXT = '''@echo off
 rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
 rem Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -444,7 +448,7 @@ if defined PAGE chcp %PAGE% > nul
 echo.
 echo The game starts all the same when you press a key, but it stays black or stops
 echo where it needs what is missing. To put it right first, close this window.
-pause
+if not defined RECOMPLAUNCHER pause
 echo.
 goto play
 :drives
@@ -455,7 +459,7 @@ if errorlevel 1 goto play
 echo.
 echo Read the line above first. To put that right before the game starts, close this
 echo window.
-pause
+if not defined RECOMPLAUNCHER pause
 echo.
 :play
 if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
@@ -556,7 +560,7 @@ set "STATUS=2"
 :done
 if defined PAGE chcp %PAGE% > nul
 echo.
-pause
+if not defined RECOMPLAUNCHER pause
 rem what stands behind a sign ^& in a dropped folder's name would be started as a
 rem command after this file; this ends the command interpreter with it
 if defined DROPPED exit %STATUS%
@@ -1414,6 +1418,7 @@ def make_windows_folder(args, sound):
         shutil.copyfile(str(image), str(folder / WINDOWS_IMAGE))
         (folder / WINDOWS_START).write_bytes(start.encode("ascii"))
         (folder / WINDOWS_GUIDE).write_bytes(guide.encode("ascii"))
+        shutil.copyfile(str(WINDOWS_LAUNCHER), str(folder / WINDOWS_LAUNCHER.name))
     except OSError as e:
         print("demo.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
         return 1
