@@ -901,6 +901,8 @@ def whole_run_to_the_limit():
         pad = [p for p in report["summary"]["gamepad"] if "line" in p]
         assert len(pad) == 2 and pad[0]["note"] == steps[0]["note"] and pad[0]["what"] == "start-button down", pad
         assert pad[0]["run second"] <= pad[1]["run second"]
+        assert all(p["run second"] <= p["read second"] + 1e-6 for p in pad) and \
+            "by the runtime's clock; the harness read these notes" in text, pad
         assert any("stand-in: g_example" in s["text"] for s in report["summary"]["said"])
         # the drives' counts, then the scratch folders gone
         drives = dict((d["drive"], d) for d in report["summary"]["drives"])
@@ -1743,7 +1745,9 @@ def watched_run():
         fwd, look = by[1]["per spec"], by[3]["per spec"]
         assert fwd["g_render_view_storage:f32x3"]["moved"] == 1 and \
             0.5 < fwd["g_render_view_storage:f32x3"]["median"] < 2.0, fwd
-        assert look["g_render_view_storage:f32x3"]["moved"] == 0 and \
+        # (on a busy machine a read taken as the forward step ends can fall into this one: 0.05 of ground, round 352)
+        still = look["g_render_view_storage:f32x3"]
+        assert (still["moved"] == 0 or still["most"] < 0.1 * fwd["g_render_view_storage:f32x3"]["median"]) and \
             look["g_render_view_storage+0xc:f32x3"]["up"] == 1, look
         assert "Watched values" in text and "not in the image's map: g_no_such_global" in text, text
         table = os.path.join(stage.out, "watched", "watch.tsv")
@@ -2868,7 +2872,7 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scri
     d.state, d.set_at = "done", 0.0
     v = run.VolumeAnswer(dict(VOLUME_COLS))
     v.state = "another level"
-    watcher = LevelWatcher(w)
+    watcher = getattr(w, "watcher_class", LevelWatcher)(w)
     scripts = (BackScripts if hasattr(w, "game_time") else LevelScripts)(w, scripts_every)
     lv = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, scripts, watcher,
                          cell=run.LEVEL_CELL if cell is None else cell,
@@ -4131,6 +4135,95 @@ def level_leap():
         any("was not up" in r and "again from place 2" in r for r in rows), (w.leaps, n, rows[-6:])
     return "up at %.1f s from %s; %d tries again from a run-up too near" % (
         got["right"][0].landed, got["right"][0].leaps, n["leaps again"])
+
+
+class GapWorld(WallWorld):
+    """WallWorld with a gap in the floor from x 3.0 to 3.9 (round 352): it
+    is crossed only by a jump begun from 2.4 to 3.0 with at least 0.3 run
+    before it in the same push, and not crouched; any other walk into it
+    falls 3. The landing takes the stick's push away."""
+
+    def __init__(self, *args, **world):
+        WallWorld.__init__(self, *args, **world)
+        self.base, self.hops, self.air, self.leaps, self.falls, self.landed = self.eye[2], {}, False, [], 0, None
+
+    def play(self, now, steps):
+        for s in steps:
+            if s[1] == "press" and s[2][0] == "a-button":
+                self.hops[s[0]] = (self.unit()[0], any(q[1] == "press" and q[2][0] == "left-thumb" for q in steps))
+        return WallWorld.play(self, now, steps)
+
+    def settle(self):
+        WallWorld.settle(self)
+        x = self.eye[0]
+        if self.held and self.held_line in self.hops:
+            frm, crouched = self.hops.pop(self.held_line)
+            self.leaps.append((round(frm, 2), round(x, 2)))
+            self.air = not crouched and 2.4 <= x <= 3.0 and x - frm >= 0.3
+        if 3.0 < x < 3.9:
+            if not self.air and self.eye[2] == self.base:
+                self.falls += 1
+            self.eye[2] = self.base if self.air else self.base - 3.0
+        else:
+            self.eye[2] = self.base
+            if x >= 3.9 and self.landed is None:
+                self.landed = self.t
+                self.air, self.sticks["left"] = False, (0.0, 0.0)
+
+
+class SlowGapWorld(GapWorld):
+    """GapWorld in which a fall takes a while, and the unit stays over the
+    gap in it: it is at the far side's height for some reads."""
+
+    def settle(self):
+        GapWorld.settle(self)
+        if self.eye[2] < self.base or getattr(self, "down", 0.0):
+            self.down = min(3.0, getattr(self, "down", 0.0) + (0.2 if self.sticks["left"] == (0.0, 0.0) else 0.0))
+            self.eye[0], self.eye[2] = min(max(self.eye[0], 3.4), 3.8), self.base - self.down
+
+
+@check
+def level_leap_run():
+    """A leap (round 352): a gap that only a plain jump with a run before it
+    crosses. With the file's `leap` line the place before it is come to as
+    before a crouched jump, the unit runs the line's distance, jumps and
+    holds the stick to the landing; with a `jump` line in its place it falls
+    each time. A way file's line is read with the distance and without."""
+    boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), 0xffff)}
+    base = {"ways": {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]}, "holds": {}, "avoid": {},
+            "level": None, "start": None, "file": "a way", "runs": [9]}
+    w, a = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
+                           ways=dict(base, leaps={9: [([4.3, 0.0, 0.0], 0.6)]}))
+    rows = [r["what"] for r in a.level.rows]
+    assert w.passed and not w.falls and len(w.leaps) == 1 and any("a run of " in r and "and a jump" in r for r in rows), (
+        w.passed, w.falls, w.leaps, [r for r in rows if "way" in r][-12:])
+    # a landing short of its place: the rest is walked, not leapt, and nothing leads back over the gap
+    far = {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.9, 0.0, 0.0], [5.5, 0.0, 0.0]]}
+    s, e = level_world_run(limit=120.0, boxes=boxes, waits=(9,), kind=GapWorld,
+                           ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.6)]}))
+    n = e.level.summary()["way file"]["walked"][0]
+    assert s.passed and not s.falls and len(s.leaps) == 1 and n["leaps landed"] == 1, (s.passed, s.falls, s.leaps, n)
+    # a fall past the landing's height, short of it, is no landing (the rule left out: it is taken for one)
+    keep, landed = run.WAY_LEAP_WAIT, []
+    try:
+        for wait in (keep, 0.0):
+            run.WAY_LEAP_WAIT = wait
+            _, f = level_world_run(limit=60.0, boxes=boxes, waits=(9,), kind=SlowGapWorld,
+                                   ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.0)]}))
+            landed.append(sum(n.get("leaps landed", 0) for n in f.level.summary()["way file"]["walked"]))
+    finally:
+        run.WAY_LEAP_WAIT = keep
+    assert landed[0] == 0 and landed[1] >= 1, landed
+    c, b = level_world_run(limit=60.0, boxes=boxes, waits=(9,), kind=GapWorld, ways=dict(base, jumps={9: [[4.3, 0.0, 0.0]]}))
+    assert not c.passed and c.falls >= 1 and any("was not up" in r["what"] for r in b.level.rows), (c.passed, c.falls)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "way.txt")
+        with open(path, "w") as f:
+            f.write("level 30\nway 9  1 0 0  2.1 0 0  4.3 0 0  5.5 0 0\nleap 9  4.3 0 0  0.6\nleap 9: 5.5 0 0\n")
+        got = run.read_ways(path)["leaps"]
+    assert got == {9: [([4.3, 0.0, 0.0], 0.6), ([5.5, 0.0, 0.0], run.WAY_LEAP_RUN)]}, got
+    return "over at %.1f s, jumped at %.2f after a run from %.2f; %d falls with a crouched jump from standing" % (
+        w.landed, w.leaps[0][1], w.leaps[0][0], c.falls)
 
 
 class ThingWorld(WallWorld):
@@ -5911,6 +6004,75 @@ def level_arms():
 
 
 @check
+def level_charge():
+    """Round 352: a weapon with a charge has no rounds and no magazine: what
+    is left of its charge counts as rounds, so it is taken up when it lies
+    near and the unit has next to nothing, fires, and is empty once the
+    charge is gone. One with a magazine and no round, or with nothing left,
+    is not gone to, nor is one of a kind held already or one that no player
+    may take."""
+    class ChargeWatcher(ArmsWatcher):
+        """ArmsWatcher whose lying weapon (12) has a charge: its loaded
+        rounds stand for it. MAGAZINES: how many its definition has."""
+        magazines, same, like, flags = 0, None, -1, 0
+
+        def record(self, step, handle):
+            assert step == "!" and handle in (0x000c0012, 0x000d0010, 0x000e0014), (step, handle)
+            return 0x7000000 if handle == 0x000c0012 else 0x7001000
+
+        def read_at(self, address, size):
+            w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+            if address == 0x7000000 + run.WEAPON_DEFINITION_MAGAZINES:
+                return struct.pack("<i", self.magazines)
+            if address == 0x7001000 + run.WEAPON_DEFINITION_MAGAZINES:
+                return struct.pack("<i", 1)
+            if address in (0x7000000 + run.WEAPON_DEFINITION_FLAGS, 0x7001000 + run.WEAPON_DEFINITION_FLAGS):
+                return struct.pack("<I", self.flags if address < 0x7001000 else 1)
+            if address in (0x7000000 + run.WEAPON_DEFINITION_LIKE, 0x7001000 + run.WEAPON_DEFINITION_LIKE):
+                return struct.pack("<i", self.like if address < 0x7001000 else -1)
+            held = next((x[1] for x in w.held_weapons if x[0] == 12), w.lying[1] if w.lying else None)
+            if idx == 12 and held is not None and at in (run.WEAPON_ROUNDS, run.WEAPON_USED, 0):
+                return struct.pack("<2h", 0, 0) if at == run.WEAPON_ROUNDS else struct.pack("<i", 0x000c0012) if at == 0 \
+                    else struct.pack("<f", 1.0 - sum(held) / float(run.WEAPON_CHARGE_ROUNDS))
+            if at in (run.WEAPON_USED, 0) and 10 <= idx <= 11:
+                return struct.pack("<i", 0x000c0012 if idx == self.same else 0x000e0014 if idx == 10 else 0x000d0010) \
+                    if at == 0 else struct.pack("<f", 0.0)
+            return ArmsWatcher.read_at(self, address, size)
+
+    def go(left=60, magazines=0, same=None, like=-1, flags=2, **world):
+        ChargeWatcher.magazines, ChargeWatcher.same, ChargeWatcher.like, ChargeWatcher.flags = magazines, same, like, flags
+        w, lv = fire_world_run(watcher=ChargeWatcher, kind=ArmsWorld, foe_until=1e9, fight=True,
+                               lying=[[2.0, 4.5, 1.0], [left, 0]], **dict({"rounds": ((2, 0), (1, 0))}, **world))
+        return w, lv, lv.summary()["vitality"]["arms"]["weapons gone to"]
+    w, lv, t = go(foe=(30.0, 30.0, 1.0), magazines=1)
+    assert not t and w.lying is not None, t         # (an empty weapon with a magazine, and the held ones empty too)
+    w2, lv2, t2 = go(foe=(30.0, 30.0, 1.0), left=0)
+    assert not t2 and w2.lying is not None, t2
+    w3, lv3, t3 = go(foe=(30.0, 30.0, 1.0))
+    assert t3 and t3[0]["taken"] and t3[0]["rounds"] == 60 and w3.lying is None and \
+        [p[0] for p in w3.passed] == [9, 12] and any(x["index"] == 12 and x["loaded"] == 60 for x in lv3.arms["held"]), (
+            t3, w3.passed, lv3.arms)
+    # one of a kind the unit has beside the weapon it would give up: the game gives no second one, so it is left; one of
+    # the kind it would give up is changed for it
+    w4, lv4, t4 = go(foe=(30.0, 30.0, 1.0), same=10)
+    w5, lv5, t5 = go(foe=(30.0, 30.0, 1.0), same=11)
+    assert not t4 and w4.lying is not None and [p[0] for p in w4.passed] == [9, 12] and t5 and t5[0]["taken"], (t4, t5, w4.passed)
+    # the same for one whose definition names the held one's as its kind
+    w6, _, t6 = go(foe=(30.0, 30.0, 1.0), like=0x000e0014)
+    _, _, t7 = go(foe=(30.0, 30.0, 1.0), like=0x000d0010)
+    assert not t6 and w6.lying is not None and t7 and t7[0]["taken"], (t6, t7)
+    # one that no player may take is left, and counted
+    w8, lv8, t8 = go(foe=(30.0, 30.0, 1.0), flags=run.WEAPON_BARRED | 2)
+    left = [x.summary()["vitality"]["arms"]["weapons no player may take"] for x in (lv8, lv3)]
+    assert not t8 and w8.lying is not None and left == [[60], []] and [p[0] for p in w8.passed] == [9, 12], (t8, left, w8.passed)
+    weapon = {"index": 12, "loaded": 0, "spare": 0, "slot": 0}
+    assert lv3.empty(weapon) and not lv3.empty(dict(weapon, loaded=1))
+    return "one with 3 quarters of its charge counted as %d rounds and taken at %.0f s; one with a magazine and no round, " \
+        "one used up, one of a kind held already (its own, or one its definition names) and one no player may take, left" % (
+            t3[0]["rounds"], t3[0]["taken"])
+
+
+@check
 def level_fetch():
     """Round 351: a weapon with many more rounds that lies further off is
     fetched by a planned way while the unit still has some, and the way
@@ -5965,7 +6127,7 @@ def level_fetch():
         sorted(x[0] for x in w.held_weapons) == [10, 12] and [p[0] for p in w.passed] == [9, 12], (
             asked, got, w.held_weapons, w.passed)
     text = "\n".join(run.level_text(dict(lv.summary(), rows=lv.rows)))
-    assert "a weapon with 180 rounds" in text and "the weapon is taken, at" in text, text
+    assert "a weapon with 180 rounds" in text and "; the button held 0." in text and "the weapon is taken, at" in text, text
     # from a way file's way: broken off, and taken up again from the place it was left at
     line = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
         9: [[1.0, 0.4, 0.0], [2.0, 1.0, 0.0], [3.0, 2.0, 0.0]],
@@ -5981,6 +6143,20 @@ def level_fetch():
     assert not go(rounds=((40, 60), (60, 30)))[0] and not go(lying=(20, 20))[0]
     asked4, w4, lv4, got4 = go(whole=False)
     assert len(asked4) == 1 and not got4 and w4.lying and [p[0] for p in w4.passed] == [9, 12], (asked4, got4, w4.passed)
+    # round 352: while a planned way to one weapon is walked no push goes to another that lies nearer, and the pushes at
+    # one that cannot be come to are counted over all the times it is gone for
+    pushes, (w5, lv5) = [], (w4, lv4)
+    lv5._push = lambda *a, **k: pushes.append(a[5])
+    lv5.arms = {"held": [{"index": 10, "loaded": 2, "spare": 0, "slot": 0}, {"index": 11, "loaded": 0, "spare": 0, "slot": 1}]}
+    lv5.with_rounds, lv5.retreat, lv5.fetch, lv5.kept, lv5.arm, lv5.arms_left = {10, 11}, None, {"walk": {"at": 0}}, None, None, {}
+    lv5.arms_pushed = {}
+    r5 = {"unit centre": [2.0, 6.0, 1.0], "direction": [1.0, 0.0, 0.0]}
+    assert w5.lying and not lv5.arm_step(None, None, 0.0, 500.0, r5) and not pushes, pushes
+    lv5.fetch = None
+    for k in range(3 * run.LEVEL_ARMS_PUSHES):
+        lv5.arm_step(None, None, 0.0, 500.0 + k, r5)
+        lv5.arm = None                      # (as another step does that takes the unit in between)
+    assert pushes == ["walk"] * run.LEVEL_ARMS_PUSHES, pushes
     return "one %.1f away with %d rounds taken at %.0f s of a walk begun with %d; the way broken off walked to its end; one of its " \
         "own kind: its rounds alone" % (got[0]["away"], got[0]["rounds"], got[0]["taken"], got[0]["had"])
 
@@ -6077,7 +6253,7 @@ def level_last_fight():
     view = type("View", (), {"inverted": False, "frame_time": 0.05})()
     here = {"unit centre": [0.0, 0.0, 1.0], "point": [0.0, 0.0, 1.6], "direction": [1.0, 0.0, 0.0], "second": 10.0}
 
-    def stood(shield, seconds, body=1.0, away=4.5, full=0.2, magazine=None, sees=None):
+    def stood(shield, seconds, body=1.0, away=4.5, full=0.2, magazine=None, sees=None, back=False):
         lv6, pushes = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, BackScripts(w, 2.0),
                                       FightWatcher(w)), []
         lv6._push = lambda *args, **kw: pushes.append(args[7])
@@ -6093,12 +6269,21 @@ def level_last_fight():
             if sees is not None:
                 lv6.sight[4] = {"sees": sees, "at": float(t), "seen": float(t) if sees else -1e9}
             lv6.others[0]["body"] -= 0.03  # (each burst tells: one that does not is let be)
-            lv6.fight_step(view, None, float(t), float(t), here)
+            if not lv6.fight_step(view, None, float(t), float(t), here) and back:
+                lv6.retreat_step(view, None, float(t), float(t), here)
         return pushes, [f["ended"] for f in lv6.fights], lv6
     down, ended, lv6 = stood(0.0, 4)
     assert len(down) >= 3 and ended == [None] and lv6.finishes == 1, (down, ended)
     up, ended, _ = stood(0.8, 4)
     assert not up and ended and all("the retreat's turn" in e for e in ended), (up, ended)
+    # (round 352: no place to go back to: the fight goes on, where it had ended each second and the unit stood)
+    held, ended, _ = stood(0.8, 14, back=True)
+    keep, run.LEVEL_RETREAT_NONE = run.LEVEL_RETREAT_NONE, 0.0
+    try:
+        stands, each, _ = stood(0.8, 14, back=True)
+    finally:
+        run.LEVEL_RETREAT_NONE = keep
+    assert len(held) >= 8 and len(ended) <= 3 and not stands and len(each) >= 12, (held, ended, stands, each)
     long, ended, _ = stood(0.0, 12)
     assert any(e and "the retreat's turn" in e for e in ended) and len(long) < 12, (long, ended)
     weak, ended, _ = stood(0.0, 4, body=0.3)
@@ -7071,6 +7256,35 @@ def level_plan():
         [round(x, 2) for x in q] for q in p2.requests[1]["avoid"]] == [[2.0, 0.3, 0.6 + run.THING_ROUND]], p2.requests
     assert any("on that leg stands object 70 of type 11, 0.60 about" in r["what"] for r in a2.level.rows) and \
         [n["held by"][0][:2] for n in a2.level.kept_notes if n.get("held by")] == [[11, 70]], a2.level.kept_notes
+    # one that comes with pushes before it that gained nothing (round 352, those of a weapon's fetch): it is walked at
+    # once, with no search and no straight push in between
+    answer, levels = Stub.answer, []
+
+    def late(self, number):
+        for lv in levels:
+            lv.blocked = lv.no_gain = 99
+        return answer(self, number)
+
+    def go6():
+        begin = run.LevelAnswer.__init__            # (with_stub's own)
+
+        def noted(self, *args, **kw):
+            begin(self, *args, **kw)
+            levels.append(self)
+        run.LevelAnswer.__init__ = noted
+        try:
+            return level_world_run(limit=400.0, boxes=boxes, waits=(9,), kind=WallWorld, walls=walls, cell=1.0)
+        finally:
+            run.LevelAnswer.__init__ = begin
+    Stub.answer = late
+    try:
+        p7, w7, a7 = with_stub([{"way": round_}], go6)
+    finally:
+        Stub.answer = answer
+    told7 = [r["what"] for r in a7.level.rows]
+    after = told7[[k for k, x in enumerate(told7) if x.startswith("a planned way to volume 9")][0] + 1]
+    assert [q[0] for q in w7.passed] == [9] and len(p7.requests) == 1 and not a7.level.searches and \
+        "forward" not in after, (w7.passed, len(p7.requests), a7.level.searches, after)
     # to a place of the file's way too far off to join (its nearest 6.3 away), and on by it
     ways = os.path.join(scratch(), "way.txt")
     try:
@@ -7512,6 +7726,320 @@ def level_saves():
 
 
 @check
+def level_endless():
+    """Round 352: a wait whose condition can only give false (a script's
+    look-out that goes round for ever) is no wait to go for, however near its
+    volume; the others are answered as before, and the report tells of it."""
+    call = lambda n, *a: ("call", n, None, list(a))
+    yes, no = ("value", run.LEVEL_BOOLEAN, 0xffffff01), ("value", run.LEVEL_BOOLEAN, 0xffffff00)
+    inside = call(33, ("value", 7, 20), call(28))
+    out = call(21, call(0, call(2, inside, call(571, yes), call(571, no)), no), ("value", 7, 60))
+    for expr, want in ((out, True), (call(21, call(0, no, inside), ("value", 7, 15)), False), (call(21, inside), False),
+                       (call(21, call(5, inside, no)), True), (call(21, call(6, inside, no)), False), (call(0, no), False),
+                       (call(21, no), True), (call(21), False), (("global", 41), False), (None, False), (("...",), False)):
+        assert run.never_ends(expr) == want, (expr, want)
+
+    class LookOut(LevelWorld):
+        reads_of_threads = 0
+
+        def threads(self):
+            self.reads_of_threads += 1
+            # (one read in five finds the thread inside what it waits for)
+            frame = (33, inside, 0, [33, 2, 0, 21, 0]) if self.reads_of_threads % 5 == 0 else (21, out, 5, [21, 0])
+            return [(0x00770003, 77, frame[0], frame[1], frame[2], frame[3])] + LevelWorld.threads(self)
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff),
+             20: ((0.5, 0.0, 0.8), 0.0, (4.0, 4.0, 4.0), 0xffff)}
+    w, a = level_world_run(kind=LookOut, boxes=boxes)
+    s = a.level.summary()
+    assert [p[0] for p in w.passed] == [9, 12] and [h["index"] for h in s["hops"]] == [9, 12] and \
+        s["endless"] == {"77": [20]}, (w.passed, s["hops"], s["endless"])
+    text = "\n".join(run.level_text(dict(s, rows=a.level.rows)))
+    assert "script 77's wait on volume 20 never passes" in text, text
+    return "11 conditions told apart; volume 20 beside the start left out, 9 and 12 passed at %.0f and %.0f s" % (
+        w.passed[0][1], w.passed[1][1])
+
+
+@check
+def level_look_walk():
+    """Round 352: a walk steered by the look's own record. Where a picture
+    comes only each 0.8 s, a push is judged as soon as it is over and not two
+    pictures later, with the camera still behind; and a view turned since the
+    last picture does not send the unit the wrong way. Without the record, or
+    with --camera-walk, the walk is the camera's as before."""
+    class LateWorld(LevelWorld):
+        """LevelWorld whose camera is a picture's, one each LATE seconds; at
+        TURNED seconds the view is turned by 90 degrees between two."""
+        late, record = 0.8, True
+        picture, turned = None, 31.0
+
+        def read(self):
+            LevelWorld.read(self)
+            if self.turned is not None and self.t >= self.turned:
+                self.turned, self.yaw = None, run.off(0.0, self.yaw + 90.0)
+            if self.picture is None or self.t - self.picture[0] >= self.late - 1e-6:
+                self.picture = (self.t, LevelWorld.values(self)[:2])
+
+        def values(self):
+            got = list(LevelWorld.values(self))
+            got[0], got[1] = [list(q) for q in self.picture[1]]
+            return got
+    boxes = {9: ((9.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    value, begin = LevelWatcher.value, run.LevelAnswer.__init__
+
+    def looked(self, spec):
+        if spec[0] == run.LOOK_FACING:
+            return [self.world.math.radians(self.world.yaw), self.world.math.radians(self.world.pitch)] \
+                if self.world.record else None
+        return value(self, spec)
+
+    def go(record=True, look=True):
+        def noted(self, *a, **k):
+            begin(self, *a, **k)
+            self.look_walk = look
+        LateWorld.record = record
+        LevelWatcher.value, run.LevelAnswer.__init__ = looked, noted
+        frame = DeviceWorld.FRAME
+        try:
+            DeviceWorld.FRAME = 0.1
+            w, a = level_world_run(kind=LateWorld, boxes=boxes, limit=400.0, walk=0.2)
+        finally:
+            DeviceWorld.FRAME, LevelWatcher.value, run.LevelAnswer.__init__ = frame, value, begin
+        a.level.summary()
+        return w, a.level
+    w, lv = go()
+    w2, lv2 = go(record=False)
+    w3, lv3 = go(look=False)
+    took = [x.passed[1][1] - 20.0 for x in (w, w2, w3)]
+    assert [p[0] for p in w.passed] == [9, 12] and lv.by_look and not lv2.by_look and not lv3.by_look and \
+        took[1] == took[2] and took[0] < 0.85 * took[1], (took, w.passed, w2.passed, w3.passed)
+    # nobody near: several places of a way in one push, though it is not one that is run
+    def told(record):
+        LateWorld.record, LateWorld.turned = record, None
+        LevelWatcher.value = looked
+        try:
+            w, lv = fire_world_run(watcher=UnitWatcher, kind=type("LateFire", (FireWorld,), {"record": record}), foe_until=0.0, walk=0.2,
+                                   ways={"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {},
+                                         "avoid": {}, "ways": {12: [[3.0 - k, 2.0 + 0.5 * k, 0.0] for k in range(1, 9)]}})
+        finally:
+            LevelWatcher.value = value
+        assert [p[0] for p in w.passed] == [9, 12], w.passed
+        return w.passed[1][1], sum(1 for r in lv.rows if "in one push" in r["what"])
+    (at, chained), (at2, chained2) = told(True), told(False)
+    assert chained and not chained2 and at < at2, (at, chained, at2, chained2)
+    assert run.turned_to([0.6, 0.0, 0.8], 90.0)[2] == 0.8 and abs(run.turned_to([0.6, 0.0, 0.8], 90.0)[1] - 0.6) < 1e-9
+    return "both volumes in %.0f s by the look, %.0f s by the camera, a picture each 0.8 s; %d pushes over several places " \
+        "with nobody near" % (took[0], took[1], chained)
+
+
+@check
+def level_search_to_way():
+    """Round 352: a unit that stood too far from the way file's way to join
+    it searches; once the search brings it to that way the search ends and
+    the way is walked, twice for one wait at most."""
+    walls = [((1.5, -2.0), (1.5, 3.0)), ((1.5, 3.0), (-2.0, 3.0)), ((1.5, -2.0), (-2.0, -2.0))]
+    boxes = {9: ((12.0, 0.5, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    # (its nearest place 6.3 from the start, round the pocket's corner)
+    line = [[3.0, -5.6, 0.0], [5.0, -5.6, 0.0], [7.0, -4.0, 0.0], [9.0, -2.0, 0.0], [11.0, -0.5, 0.0], [12.0, 0.5, 0.0]]
+
+    def go(path):
+        return level_world_run(limit=2400.0, boxes=boxes, waits=(9,), kind=WallWorld, walls=walls, cell=1.0, ways={
+            "level": None, "start": (0.0, 0.0, 1.0, 0.0), "ways": {9: path}, "holds": {}, "avoid": {}, "file": "stand-in"})
+    w, a = go(line)
+    s = a.level.summary()
+    assert [q[0] for q in w.passed] == [9] and [x["ended"] for x in s["searches"]] == ["the way file's way was come to"] and \
+        s["way file"]["walked"][-1]["joined"] and s["way file"]["walked"][-1]["reached"] >= 2, (
+            w.passed, s["searches"], s["way file"]["walked"])
+    # a way whose places lead into a wall: joined again twice, then the search is left to find its own
+    w2, a2 = go([[-2.6, 0.5, 0.0], [-1.0, 0.5, 0.0], [12.0, 0.5, 0.0]])
+    s2 = a2.level.summary()
+    joins = [x for x in s2["searches"] if x["ended"] == "the way file's way was come to"]
+    assert len(joins) <= run.SEARCH_JOINS and [q[0] for q in w2.passed] == [9], (s2["searches"], w2.passed)
+    # a goal taken out of the file while it is searched for is given up, and the wait for the next one gone for
+    with scratch_folder() as d:
+        path = os.path.join(d, "way.txt")
+
+        def write(goals):
+            with open(path, "w") as f:
+                f.write("level 30\nstart 0 0 1 0\ngoals %s\n" % goals)
+        write("9 7")
+
+        class Rewritten(WallWorld):
+            done = None
+
+            def read(self):
+                if self.done is None and self.t >= 120.0:
+                    self.done = self.t
+                    write("7")
+                WallWorld.read(self)
+        shut = [((10.0, -2.0), (10.0, 3.0)), ((10.0, 3.0), (14.0, 3.0)), ((14.0, 3.0), (14.0, -2.0)), ((14.0, -2.0), (10.0, -2.0))]
+        _, a3 = level_world_run(limit=300.0, boxes={**boxes, 7: ((4.0, 6.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, waits=(9,),
+                                also=(42, 7), kind=Rewritten, walls=shut, cell=1.0, ways=run.read_ways(path))
+        s3 = a3.level.summary()
+        assert [h["index"] for h in s3["hops"]] == [9, 7] and s3["searches"][0]["ended"] == "the volume is no goal any more" and \
+            120.0 <= s3["searches"][0]["to"] <= 123.0, (s3["hops"], s3["searches"])
+    return "searched %.0f s, then %d places of the way, in the box at %.0f s; a way into a wall joined %d times in a search; " \
+        "a goal taken out given up %.1f s after" % (
+            s["searches"][0]["to"] - s["searches"][0]["from"], s["way file"]["walked"][-1]["reached"], w.passed[0][1],
+            len(joins), s3["searches"][0]["to"] - 120.0)
+
+
+@check
+def level_carried():
+    """Round 352: a box placed on an object is where the object's node has it
+    now, as the game works it out; it is gone for only while it stands, the
+    walk to it ends when it moves off, and one whose object is not in the
+    level is left alone as before."""
+    import struct
+    names, tags, scenario = 0x10000, 0x20000, 0x30000
+    volumes, model, nodes, thing, definition = 0x40000, 0x50000, 0x60000, 0x70000, 0x80000
+
+    class CarrierWatcher(LevelWatcher):
+        """Volume 9's box in the frame of node 1 of object 7, which the level names 102."""
+        base = run.IMAGE_BASE
+
+        def __init__(self, world):
+            LevelWatcher.__init__(self, world)
+            self.addresses = {"g_4de2d0": 0x1000, "g_4e3b44": 0x1004, "g_4e0350": 0x1008}
+
+        def object_address(self, handle):
+            return thing if handle & 0xffff == 7 else None
+
+        def read_at(self, address, size):
+            w = self.world
+            known = {0x1000: ("<I", names), 0x1004: ("<I", tags), 0x1008: ("<I", scenario),
+                     scenario + 0x10c: ("<I", volumes), volumes + 0x44 * 9 + 8: ("<i", 0x1234),
+                     names + 4 * 102: ("<i", 0x120007), names + 4 * 103: ("<i", -1),
+                     thing: ("<I", 0xe1230005), thing + 0x116: ("<h", 0x200),
+                     tags + 16 * 5 + 8: ("<I", definition), definition + 0x38: ("<i", 0x770006),
+                     tags + 16 * 6 + 8: ("<I", model), model + 0x78: ("<i", 2), model + 0x7c: ("<I", nodes),
+                     nodes: ("<i", 0x99), nodes + 0x5c: ("<i", 0x1234)}
+            if address in known:
+                raw = struct.pack(*known[address])
+                return raw if len(raw) == size else None
+            if address == thing + 0x200 + 0x34 and size == 0x34:
+                # half the size again, turned a quarter to the left
+                return struct.pack("<13f", 1.5, 0, 1, 0, -1, 0, 0, 0, 0, 1, *w.carrier())
+            return None
+
+    class CarrierWorld(LevelWorld):
+        """The object goes along x, stands from 40 to 55 s, goes on, and
+        stands for good from 70 s."""
+        watcher_class = CarrierWatcher
+
+        def carrier(self):
+            t = self.t
+            return [52.0 - min(t, 40.0) - (0.6 * (min(t, 70.0) - 55.0) if t > 55.0 else 0.0), 1.0, 0.0]
+
+        def inside_box(self, k):
+            if k != 9:
+                return LevelWorld.inside_box(self, k)
+            x, y, _ = self.carrier()
+            u = self.unit()
+            return abs(u[0] - x - 0.25) < 0.5 and abs(u[1] - y + 0.25) < 0.5
+
+    # its middle 0.25 to each side of the node (the game scales the box's place, not its extents)
+    carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w, a = level_world_run(kind=CarrierWorld, boxes=carried, waits=(9, 12), limit=260.0)
+    gone, b = level_world_run(kind=CarrierWorld, boxes={9: carried[9][:3] + (103,), 12: carried[12]}, waits=(9, 12),
+                              limit=80.0)
+    told = [r["what"] for r in a.level.rows]
+    first = [r for r in a.level.rows if "is carried by object 7" in r["what"]]
+    assert [r["what"].endswith("it stands") for r in first][:4] == [False, True, False, True], [r["what"] for r in first]
+    assert [t for t in told if "moved off with object 7: the walk to it ends" in t], told[:60]
+    assert [k for k, _ in w.passed] == [9, 12] and w.passed[0][1] > 70.0, w.passed
+    alone = [r["what"] for r in b.level.rows if "placed on an object (its object name 103): left alone" in r["what"]]
+    assert alone and not gone.passed, (alone, gone.passed)
+    box = run.carried_box(CarrierWatcher(w), 9, {"volume object": 102, "volume position": [1.0, 0.0, 0.0],
+                                                 "volume forward": [1.0, 0.0, 0.0], "volume up": [0.0, 0.0, 1.0]})
+    at = w.carrier()
+    assert [round(c, 4) for c in box["volume position"]] == [round(at[0], 4), round(at[1] + 1.5, 4), 0.0] and \
+        box["volume forward"] == [0.0, 1.0, 0.0] and box["volume up"] == [0.0, 0.0, 1.0] and \
+        box["carried by"] == 7, box
+    return "stood from %.0f, moved off, stood again; passed at %.0f s; one with no object left alone" % (
+        [r["run second"] for r in first if r["what"].endswith("it stands")][0], w.passed[0][1])
+
+
+@check
+def level_go_back():
+    """Round 352: a unit that fell off a way to a floor no way leads up from,
+    or that does not get on, goes back to the level's own checkpoint by the
+    game's save and quit, counted in the report with no set back and no copy;
+    three times in a row from one checkpoint at most; not with --no-go-back."""
+    class PitWorld(SaveWorld):
+        """SaveWorld with a pit across the way from 9 to 12: the unit falls
+        into it FALLS times, 9 deep, and only the checkpoint, where 9 was
+        passed, gets it out."""
+        falls, deep, fell, save = 1, 9.0, 0, None
+
+        def read(self):
+            was = list(self.eye)
+            left = self.left_at is not None
+            SaveWorld.read(self)
+            if self.passed and self.save is None:
+                self.save = list(self.eye), self.game_time()
+            if left and self.left_at is None:
+                self.eye, self.base = list(self.save[0]), self.t - self.save[1] / 30.0
+            elif self.pit(was):
+                if not self.pit(self.eye):
+                    self.eye = was
+            elif self.fell < self.falls and self.passed and run.flat(self.eye, (0.0, 4.0)) <= 0.8:
+                self.fell += 1
+                self.eye[2] -= self.deep
+
+        def pit(self, q):
+            return q[2] < 0.0 and run.flat(q, (0.0, 4.0)) <= 1.2
+
+    def go(limit=400.0, on=True, **world):
+        copies, begin = [], run.LevelAnswer.__init__
+
+        def noted(self, *a, **k):
+            begin(self, *a, **k)
+            self.stuck_on, self.keep_saves = on, lambda v: copies.append(v) or ("stand-in", 1)
+        run.LevelAnswer.__init__ = noted
+        for k, v in dict({"falls": 1, "deep": 9.0}, **world).items():
+            setattr(PitWorld, k, v)
+        try:
+            w, a = level_world_run(limit=limit, kind=PitWorld, cell=0.0, ways={
+                "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {},
+                "ways": {12: [[2.0, 3.0, 0.0], [1.0, 3.5, 0.0], [0.0, 4.0, 0.0], [-1.0, 4.0, 0.0], [-2.0, 4.0, 0.0]]}},
+                boxes={9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                       12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)})
+        finally:
+            run.LevelAnswer.__init__ = begin
+        return w, a.level, a.level.summary(), copies
+    w, lv, s, copies = go()
+    back = [n for n in s["saves"] if n.get("back")]
+    assert w.fell == 1 and [p[0] for p in w.passed][-1] == 12 and len(back) == 1 and "dropped" in back[0]["back"] and \
+        not s["set back"] and not copies and back[0]["kept as"] is None, (w.fell, w.passed, back, s["set back"], copies)
+    text = "\n".join(run.level_text(dict(s, rows=lv.rows)))
+    assert "back to the level's own checkpoint, stuck: 1 time" in text and "no way leads up again" in text, text
+    # a hole that is no fall (0.5 deep), left by nothing but the checkpoint: the clock finds it
+    w2, _, s2, _ = go(deep=1.7, limit=600.0)
+    back2 = [n for n in s2["saves"] if n.get("back")]
+    assert [p[0] for p in w2.passed][-1] == 12 and len(back2) == 1 and "did not get on" in back2[0]["back"], (w2.passed, back2)
+    w3, _, s3, _ = go(falls=99, limit=700.0)
+    assert len([n for n in s3["saves"] if n.get("back")]) == run.STUCK_BACKS and w3.fell >= run.STUCK_BACKS and \
+        [p[0] for p in w3.passed] == [9], (s3["saves"], w3.fell, w3.passed)
+    w4, _, s4, _ = go(on=False)
+    assert not s4["saves"] and [p[0] for p in w4.passed] == [9], (s4["saves"], w4.passed)
+    # a drop with a wait passed after it led on: forgotten, not gone back for (the third level's last way ends in one)
+    fell = {"second": 0.0, "height": 9.0, "volume": 12}
+    lv.stuck_on, lv.saving, lv.stuck_tries, lv.kept, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0
+    lv.hop = lv.hop or {}
+    for passed, want in ((len(lv.passed), True), (len(lv.passed) - 1, False)):
+        lv.dropped = dict(fell, passed=passed)
+        why = lv.stuck({"unit centre": [0.0, 0.0, 0.0]}, 100.0)
+        assert ("dropped 9.0" in why) if want else (why is None and lv.dropped is None), (passed, why, lv.dropped)
+    # in a stand, its wait passed, a fall is gone back for too, but the clock alone is not
+    lv.hop, lv.stand_for, lv.dropped = None, [40, 90.0], dict(fell, passed=len(lv.passed))
+    assert "dropped 9.0" in lv.stuck({"unit centre": [0.0, 0.0, 0.0]}, 100.0)
+    lv.dropped = None
+    assert lv.stuck({"unit centre": [0.0, 0.0, 9.0]}, 1000.0) is None
+    return "fell at %.0f s, on again at %.0f s, 12 passed at %.0f s; a hole found by the clock at %.0f s; %d times at most" % (
+        back[0]["run second"], back[0]["went on at"], w.passed[-1][1], back2[0]["run second"], run.STUCK_BACKS)
+
+
+@check
 def pad_step_forms():
     """The runtime's step notes in each form the harness reads (round
     336, lane 12's relay): a step timed in seconds, one timed in reads, and
@@ -7525,7 +8053,7 @@ def pad_step_forms():
                  head + "(line 7, read 4: a-button down"):
         assert not run.PAD_STEP_RE.match(text), text
     lines = [(10.0, head + "(line 7, tick 300 of level 2): a-button down"),
-             (11.0, head + "(line 7, level 2, its tick 300): a-button up")]
+             (11.0, head.replace("12.50", "13.50") + "(line 7, level 2, its tick 300): a-button up")]
     assert run.presses(lines, 5.0) == [(5.0, 6.0, 7)] and run.first_down(lines, 5.0) == 5.0
     return "4 forms read, 3 other lines left"
 
@@ -8115,12 +8643,21 @@ def title_times():
     # the presses of a run's lines (a button's down with its next up; one
     # still down at the end has no up), and the frames drawn while one
     # was down
-    lines += [(130.0, "port runtime: gamepad script: 30.00 s (line 10): a-button down"),
-              (131.0, "port runtime: gamepad script: 31.00 s (line 11): left-trigger down 0.50"),
-              (133.0, "port runtime: gamepad script: 33.00 s (line 10): a-button up"),
-              (140.0, "port runtime: gamepad script: 40.00 s (line 12): start-button down")]
-    assert run.presses(lines, 100.0) == [(20.5, 23.5, 9), (30.0, 33.0, 10), (31.0, None, 11), (40.0, None, 12)], \
+    lines += [(130.6, "port runtime: gamepad script: 30.00 s (line 10): a-button down"),
+              (131.9, "port runtime: gamepad script: 31.00 s (line 11): left-trigger down 0.50"),
+              (133.5, "port runtime: gamepad script: 33.00 s (line 10): a-button up"),
+              (140.7, "port runtime: gamepad script: 40.00 s (line 12): start-button down")]
+    # each at the runtime's own second, however late its note was read
+    # (round 352): the soonest read ones give where that clock began
+    assert [round(x, 3) for x in run.pad_seconds(lines).values()] == [120.5, 123.5, 130.5, 131.5, 133.5, 140.5] and \
+        not run.pad_seconds(lines[:1])
+    assert run.presses(lines, 100.0) == [(20.5, 23.5, 9), (30.5, 33.5, 10), (31.5, None, 11), (40.5, None, 12)], \
         run.presses(lines, 100.0)
+    # two clocks that go apart, 0.1 s in 1,000: a step is counted from the notes near it, whatever a late one says
+    apart = [(100.0 + 1.0001 * t + (4.0 if t == 500 else 0.05 * (t % 3)), "port runtime: gamepad script: %.2f s (line 9): "
+              "left stick 0.00 1.00" % t) for t in range(0, 3000, 7)] + [(3500.0, "another line")]
+    off = [got - (100.0 + 1.0001 * t) for t, got in zip(range(0, 3000, 7), run.pad_seconds(apart).values())]
+    assert -0.031 <= min(off) and max(off) <= 0.001, (min(off), max(off))
     notes = [(19.0, 136), (21.0, 137), (23.6, 138), (26.0, 139), (34.0, 140)]
     assert run.frames_while_down(notes, 20.5, 23.5) == 2, "a frame noted just after the release counts"
     assert run.frames_while_down(notes, 20.5, 23.5, not_before=23.0) == 1
