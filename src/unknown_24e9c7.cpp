@@ -9,21 +9,7 @@ struct s_float_rect;
 struct s_widget_quad_2b11;
 void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 	long arg_2, long arg_3, long arg_4);
-extern real g_4e69c0[4];
-
-
-struct s_4e6950
-{
-	color3f field_0;
-	point3f field_c;
-	real value18;
-	real value1c;
-	real value20;
-	real value24;
-	byte unknown28[0x70 - 0x28];
-	real user_values[4];
-};
-extern s_4e6950 g_4e6950;
+#include "interface_draw_inputs.h"
 
 /* the hud globals' marker kinds (+0x408) */
 struct s_24e9c7_kind

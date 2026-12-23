@@ -349,7 +349,6 @@ void saved_game_storage_update();
 long function_2170e0(long file_index);
 void online_mutelist_reset(long controller_index);
 void function_190d4b(long index);
-extern bool g_551ae4;
 
 /* updates the saved game storage, then the profile file each signed in
    slot holds */

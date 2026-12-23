@@ -36,7 +36,8 @@ void function_2184a0(dword device_changes)
 }
 s_game_options_view *g_4e6948;
 s_game_time_globals *g_510c54;
-s_player_slot g_54e8e0[16];
+#undef g_54e8e0   /* globals.h: the record has the name of its start */
+s_player_slots_storage g_54e8e0;
 
 static s_game_options_view g_options;
 static s_game_time_globals g_time;

@@ -4173,6 +4173,40 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // code each); the old end's fade duration read in the conversion instead of a local 543 (2500 B), also with the stop
 // arm's 543. The release test stored as the result and then tested 632 (2518 B, retail's length, but the aligned
 // rows are no closer). Body unchanged at 495.
+// M3 lane 13 r261 (fast screens with 0x21b070, 0x21aeb0, 0x21cf80, 0x21b940, 0x21bd00, 0x21be20, 0x18a7b0, 0x21d630,
+// 0x21a050 and 0x21a080, all MATCH each run; control 495 at 2504/2518 B, aligned 250, register-masked 146).
+// Re-measured: the alternate bit read inside the definition guard 656 (2488 B, first difference +0x1c; the entry is
+// then retail's row for row up to the creation call, with 1 held in EBX). New forms: the next-state walk (table
+// walk, next-state store and the pending impulse start) in one file-local inline that returns the next sound 736
+// (2430 B); that with the alternate bit read inside the definition guard 751 (2414 B); the walk inline with the
+// three alternate-state tests through one inline bool 739 (2422 B); the in-guard bit with both 757 (2406 B); the
+// in-guard bit with the inline bool for the three tests and no walk inline 690 (2480 B, register-masked 126).
+// Reading, with registers and stack offsets masked: the in-guard form differs from retail in the creation compare
+// (retail compares ahead of the index and created stores), the source pointer (retail loads it into EDX and copies
+// it to ESI for the record copy, the pool base holding ESI), the gains clear (retail stores a zeroed register at
+// four direct offsets), the start arm's state store (retail stores 0 and reads the byte back), the alternate
+// compares (retail compares two bytes after `setne`), the interleaved impulse bits, and the track loop's roles
+// (retail: track in EBP, the track definition in a frame home and in EDX inside the walk). Putting the walk in an
+// inline makes the function 74 bytes shorter and does not move the track into EBP. NOT kept (every form is above
+// 495). Body unchanged at 495.
+// AC804. Main 495. The listing rewrite with the existing fade and pending test scored
+// 716 at 2518 bytes, first +0x2 (frame 0x38 and an extra call to 0x21a050). Success path
+// first 708, keeping the original pending test 680, outgoing handle checked only inside
+// the fade 680, original ending block 729. The two counted gain passes let function_126df0
+// expand the old-end fade to function_12a810 and stores. On main both passes unroll at
+// 767, energy or accumulation alone 775/724 leave the call, both do loops on the rewrite
+// 788. Shared ordinal 767, short ordinals 524, original clear or long clear loop 633/680.
+// Request inside the definition guard 727. Embedded source at each use 631, reassign the
+// source parameter 633 or 498 on main, optional input 719. New listener or track section
+// alone 659/762, exchange the mask setters 751/616. The word setter after mixing keeps
+// both loops indexed at 656, camera lookup alone 727, earlier request 498, direct clear
+// back on the listener rewrite 730. Best 495 with word_flags_set on the class, both gain
+// passes as long for loops and the guarded old-end function_126df0. Same bytes as main,
+// BL still loads before saving EBP at +0x4. NOT kept: tie. Without the old-end guard
+// 593, preserve decision or optional input before the class store 640/722. With the guard
+// the early decision gives retail's +0x54 distance and +0x60 bound at 539 but leaves the
+// definition in EBP. Request under the definition guard 789, opening reference carried
+// through the find 539, also sharing the alternate ending 540, creation as status 814.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
