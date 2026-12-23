@@ -1448,7 +1448,7 @@ void __stdcall function_65530(long user_index)
  {
   if (game_variant_get_map_status(i) == 1)
   {
-   s_surface_description *variant = game_variant_get(i);
+   s_surface_description *variant = matchmaking_hopper_at(i);
    if (variant && (variant->type == 5 || variant->type == 2 || variant->type == 4))
    {
     if (!function_73a10(i, user_index, 1, &levels[i]))

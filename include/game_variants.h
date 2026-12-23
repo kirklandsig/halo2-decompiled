@@ -74,7 +74,7 @@ static inline bool game_variant_valid(long index)
 
 /* the text of 0x192e60: 0x65530, 0x74aa0 (three times), 0x75790 and 0x7e210 (inside the text of 0x63220) expand this
    lookup, while all other code calls function_192e60 (src/unknown_192e60.cpp) */
-static inline s_surface_description *game_variant_get(long index)
+static inline s_surface_description *matchmaking_hopper_at(long index)
 {
 	s_surface_description *result = NULL;
 

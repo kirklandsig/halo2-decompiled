@@ -1001,7 +1001,7 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 	long result = value;
 	if (value != NONE)
 	{
-		s_surface_description *variant = game_variant_get(variant_index);
+		s_surface_description *variant = matchmaking_hopper_at(variant_index);
 		if (variant_index)
 		{
 			long highest = session_summary_get_machine_highest_value(summary, ratings->groups[player_index]);

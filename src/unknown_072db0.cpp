@@ -285,7 +285,7 @@ bool __stdcall function_75790(dword identifier, long *index)
 	bool result = false;
 	for (long i = 0; i < 16 && !result; i++)
 	{
-		s_surface_description *variant = game_variant_get(i);
+		s_surface_description *variant = matchmaking_hopper_at(i);
 		if (variant && variant->field_8 == identifier)
 		{
 			*index = i;
@@ -1549,7 +1549,7 @@ void function_074aa0(void)
 					}
 					for (dword player = 0; player < 16; player++)
 					{
-						s_surface_description *variant = game_variant_get(player);
+						s_surface_description *variant = matchmaking_hopper_at(player);
 						if (variant)
 						{
 							if (variant->type != 5 || has_team)
@@ -1593,7 +1593,7 @@ void function_074aa0(void)
 						due = true;
 					if (due)
 					{
-						s_surface_description *variant = game_variant_get(player);
+						s_surface_description *variant = matchmaking_hopper_at(player);
 						if (variant)
 						{
 							XUID identity;
@@ -1685,7 +1685,7 @@ void function_074aa0(void)
 							{
 								if (group->players[player].state == 2 || group->players[player].state == 5)
 								{
-									s_surface_description *variant = game_variant_get(player);
+									s_surface_description *variant = matchmaking_hopper_at(player);
 									if (variant)
 									{
 										long received = 0;
