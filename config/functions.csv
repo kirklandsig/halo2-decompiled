@@ -4108,7 +4108,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0012cc10,151,game,speed,a16 pad,,,0016b840 003314b0,src/unknown_12c0d0.cpp,matched
 0012ccb0,54,game,speed,a16 pad,,,,src/unknown_12c0d0.cpp,matched
 0012ccf0,260,game,speed,a16 pad,,,0012c960 0012ccb0,src/unknown_12c0d0.cpp,matched
-0012ce00,658,game,speed,a16 pad,,,0012c820 0012c990 0012cb10 0012ccb0,src/unknown_12c0d0.cpp,todo
+0012ce00,658,game,speed,a16 pad,,,0012c820 0012c990 0012cb10 0012ccb0,src/unknown_12c0d0.cpp,matched
 0012d0a0,186,game,speed,a16 pad,,,0013d2b0 0016ba40 003fac30,src/unknown_12c0d0.cpp,matched
 0012d160,51,game,speed,a16 pad,,,,src/unknown_12c0d0.cpp,matched
 0012d1a0,83,game,speed,a16 pad,,,003fb710,src/unknown_12c0d0.cpp,matched
@@ -5769,7 +5769,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00199520,28,game,speed,a16 pad,,,,src/game_state_modules.cpp,matched
 00199540,28,game,speed,a16 pad,,,,src/game_state_modules.cpp,matched
 00199560,51,game,speed,a16 pad,,,,src/unknown_199560.cpp,matched
-001995a0,407,game,speed,a16 pad,,,0012c600 0012d2f0 0012d520 0018e250 00223bb0 002cb510 002d2084 003fac30,src/unknown_199560.cpp,todo
+001995a0,407,game,speed,a16 pad,,,0012c600 0012d2f0 0012d520 0018e250 00223bb0 002cb510 002d2084 003fac30,src/unknown_199560.cpp,matched
 00199740,319,game,speed,a16 pad,,,0012c600 0012d2f0 0012d520 0018e250 00199560 00223bb0 002cb5b0 002d2084 003fac30,src/unknown_199740.cpp,matched
 0019987f,20,game,size,packed,,,00059280,src/unknown_19987f.cpp,matched
 00199893,10,game,size,packed,,,0019b304,src/unknown_19987f.cpp,matched
@@ -11334,14 +11334,14 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002cb470,50,game,unknown,a16,,,0022edb8 002365e0 00253b1a,src/unknown_2c4e9c.cpp,matched
 002cb4a2,64,game,size,packed,,,0014800c 00153850,src/unknown_2c4e9c.cpp,matched
 002cb4e2,38,game,size,packed,,,0022e391 0024c447,src/unknown_2c4e9c.cpp,matched
-002cb510,157,other:library,speed,a16 pad,,,002cb640 002cb960 002cbbf0,,todo
+002cb510,157,other:library,speed,a16 pad,,,002cb640 002cb960 002cbbf0,src/unknown_2cb510.cpp,todo
 002cb5b0,134,other:library,speed,a16 pad,,,002cc890 002cc8d0 002cc9d0,src/unknown_2cb5b0.cpp,matched
 002cb640,519,other:library,speed,a16 pad,,,002cb850 002cbbf0,,todo
 002cb850,104,other:library,speed,a16 pad,,,002cbd00 002ccdc0,,todo
 002cb8c0,39,xdk:d3dx,speed,a16 pad,,,,,todo
 002cb8f0,99,xdk:d3dx,speed,a16 pad,,,,,todo
 002cb960,651,xdk:d3dx,speed,a16 pad,,,002cb8c0 002cb8f0 002cdce0 002cdd80,,todo
-002cbbf0,155,xdk:d3dx,speed,a16 pad,,,,,todo
+002cbbf0,155,xdk:d3dx,speed,a16 pad,,,,src/unknown_2cb510.cpp,matched
 002cbc90,109,xdk:d3dx,speed,a16 pad,,,002ce7b0,,todo
 002cbd00,135,xdk:d3dx,speed,a16 pad,,,,,todo
 002cbd90,359,xdk:d3dx,speed,a16 pad,,,,,todo
