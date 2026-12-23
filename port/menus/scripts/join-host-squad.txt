@@ -23,23 +23,23 @@
 # source gives it (port/menus/README.md). A d-pad move is a tap: down for
 # exactly one of the game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 860 --tag menus-c --online-loopback 51500,51600,51700
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
-319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
-580   press b-button 8        # system link lobby [0xe]: B with three copies in: the squad leader screen
-605   press b-button 8        # squad leader [0xb1]: B closes it (back to the lobby)
-630   press b-button 8        # system link lobby [0xe]: B opens the squad leader screen again
-655   press a-button 8        # squad leader [0xb1]: A on its first entry makes that player's copy the leader
-700   press b-button 8        # system link lobby [0xe]: B asks whether to leave (a member now: the dialog)
-725   tap dpad-up             # dialog, leave [0x7]: focus up to the first choice (leave)
-737   press a-button 8        # dialog, leave [0x7]: A leaves the lobby
-762   press b-button 8        # system link games [0xd]: B back to the sign-in
+319   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
+580   press b-button 8        # system link lobby [0xe 1/2]: B with three copies in: the squad leader screen
+605   press b-button 8        # squad leader [0xb1 1/3]: B closes it (back to the lobby)
+630   press b-button 8        # system link lobby [0xe 1/2]: B opens the squad leader screen again
+655   press a-button 8        # squad leader [0xb1 1/3]: A on its first entry makes that player's copy the leader
+700   press b-button 8        # system link lobby [0xe 0/?]: B asks whether to leave (a member now: the dialog)
+725   tap dpad-up             # dialog, leave [0x7 2/2]: focus up to the first choice (leave)
+737   press a-button 8        # dialog, leave [0x7 1/2]: A leaves the lobby
+762   press b-button 8        # system link games [0xd 1/?]: B back to the sign-in
 787   press b-button 8        # sign-in [0x1e]: B back to the main menu
-812   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-837   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+812   press b-button 8        # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
+837   press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in

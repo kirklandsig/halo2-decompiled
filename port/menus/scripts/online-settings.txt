@@ -4,20 +4,18 @@
 # 105 and 150 s, once the title screen is up), then the online entry, whose
 # dialog offers the console's network settings; that choice launches the
 # console's network settings page, which the port cannot show (its runtime ends
-# the program for the dashboard), so the run shows how the port leaves. Times
+# the program for the dashboard), so the run ends there (--ends). Times
 # are seconds after the game's input start-up; each step's comment names the
 # screen the press is meant for and, in brackets, the screen id the game source
 # gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one
 # of the game's reads, so it moves the focus once at any frame rate (the runner
 # appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.
-# menus: --seconds 375
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-down           # main menu [0x6]: focus to the second entry (online)
-222   press a-button 8        # main menu [0x6]: A on the online entry
-247   tap dpad-up             # dialog, network settings [0x7]: focus to the other choice (the network settings)
-259   press a-button 8        # dialog, network settings [0x7]: A on the focused choice
-284   press b-button 8        # spare B [any]: closes the dialog if it is still open
-309   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+# menus: --seconds 375 --ends dashboard:6
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry (online)
+222   press a-button 8        # main menu [0x6 2/5]: A on the online entry
+247   tap dpad-up             # dialog, network settings [0x7 2/2]: focus to the other choice (the network settings)
+259   press a-button 8        # dialog, network settings [0x7 1/2]: A on the focused choice
