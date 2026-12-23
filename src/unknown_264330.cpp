@@ -36,7 +36,7 @@ long function_10f5f0(long object_index);
 real function_10f690(long object_index, real *duration);
 long function_1469f0(real seconds);
 long function_25d770(long actor_index, long object_index);
-bool function_2651e0(long object_index, short *volatile output_index);
+bool function_2651e0(long object_index, short *output_index);
 bool function_1a8220(long index, short a, short b, long unknown, short c, short d, short e);
 bool __stdcall function_25d020(long actor_index, long object_index, long type,
 	long prop_index, long a, long b);
@@ -982,7 +982,7 @@ bool __stdcall function_265550(long actor_index, long prop_ref_index)
 
 
 
-bool function_2651e0(long object_index, short *volatile output_index);
+bool function_2651e0(long object_index, short *output_index);
 
 // @retail 0x265290
 bool __stdcall function_265290(long actor_index, long prop_ref_index)

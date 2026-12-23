@@ -46,7 +46,10 @@ public:
 	long m_route_count;
 	s_link_route m_routes[16];
 	long m_unknown224;
-	s_network_statistics m_statistics[4];
+	s_network_statistics m_payload_sent;
+	s_network_statistics m_payload_received;
+	s_network_statistics m_wire_sent;
+	s_network_statistics m_wire_received;
 };
 
 void network_link_close_connections(c_class_93590 *link);

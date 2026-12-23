@@ -62,8 +62,6 @@ struct s_291746
 	s_291740 *field_244;
 };
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x291740
 void function_291740(short arg_0, long arg_1)
 {
@@ -75,12 +73,10 @@ void function_291740(short arg_0, long arg_1)
 		break;
 	default:
 		g_50242c = arg_1;
-		_ReadWriteBarrier();
 		function_2093d0(local_0->field_1bc[local_1->field_4c].field_24, false);
 		break;
 	}
 }
-#pragma function(_ReadWriteBarrier)
 
 bool __stdcall function_2912c0(s_ai_trigger_condition *condition, long squad_group_index, bool *result);
 bool function_290f60(s_ai_trigger_condition *condition, long squad_index, bool *result);
@@ -267,14 +263,7 @@ short function_290cd0(short index, long squad_index, long squad_group_index, sho
 			}
 			if (ticks)
 			{
-				real scaled = g_510c54->field_2_3 * group->delay;
-				long rounded;
-				__asm
-				{
-					fld scaled
-					fistp rounded
-				}
-				*ticks = (short)rounded;
+				*ticks = (short)real_to_long(g_510c54->field_2_3 * group->delay);
 			}
 		}
 	}

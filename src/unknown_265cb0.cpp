@@ -617,16 +617,14 @@ PRIVATE __forceinline s_type_f95cd3 *actor_tracked_prop_view(long prop_index)
 // @retail 0x265c30
 void function_265c30(long prop_index, long actor_index, bool active)
 {
-	long const volatile *actor_reference = &actor_index;
-	bool const *active_reference = &active;
 	s_type_f95cd3 *view = actor_tracked_prop_view(prop_index);
 	if (view)
 	{
-		if (*active_reference)
+		if (active)
 			view->unknown50 = g_510c54->game_time;
 		else
 			view->unknown50 = NONE;
-		*(real *)((byte *)view + 0x3c) = function_265d30(*actor_reference, prop_index);
+		*(real *)((byte *)view + 0x3c) = function_265d30(actor_index, prop_index);
 	}
 }
 
@@ -940,7 +938,7 @@ bool function_267840(long actor_index, long prop_index, vector3f *direction)
 	s_prop_datum *node = prop_ref_get(prop_index);
 	s_type_76cf92 *prop = prop_get(node->prop_index);
 	s_type_5cfb45 *state = function_25d690(node);
-	volatile bool result = false;
+	bool result = false;
 	if (!prop->unknown22)
 	{
 		if (prop->unknown25)
@@ -954,10 +952,7 @@ bool function_267840(long actor_index, long prop_index, vector3f *direction)
 				else
 				{
 					long now = g_510c54->game_time;
-					real ticks = (real)g_510c54->field_2_3 * 2.5f;
-					long rounded;
-					__asm { fld ticks }
-					__asm { fistp rounded }
+					long rounded = real_to_long((real)g_510c54->field_2_3 * 2.5f);
 					long elapsed = now - player->unknown0c;
 					result = false;
 					if (elapsed < rounded) result = true;
@@ -1018,7 +1013,7 @@ struct s_equipped_object_view
 // @retail 0x2675f0
 bool function_2675f0(long object_index)
 {
-	s_equipped_object_view *object = (s_equipped_object_view *)((s_object_header_view *)((s_record_pool volatile *)g_4e0300)->data)[object_index & 0xffff].object;
+	s_equipped_object_view *object = (s_equipped_object_view *)object_get(object_index);
 	long held_index = NONE;
 	short selected = object->selected;
 	if (selected != NONE)
@@ -1054,14 +1049,6 @@ struct s_node_view;
 s_node_view *function_26be30(s_iterator *iterator);
 void function_1f86a0(long actor_index);
 void function_262800(long actor_index, s_reference reference, bool unknown);
-
-PRIVATE __forceinline long round_tick_count(real ticks)
-{
-	long result;
-	__asm { fld ticks }
-	__asm { fistp result }
-	return result;
-}
 
 long function_146650(void);
 
@@ -1232,9 +1219,9 @@ void function_267c50(long actor_index)
 	}
 	real decay;
 	if (*(real *)(data + 0x3d4) > *(real *)(data + 0x3d8))
-		decay = expf(-0.6931471824645996f / round_tick_count((real)g_510c54->field_2_3 * 0.25f));
+		decay = expf(-0.6931471824645996f / real_to_long((real)g_510c54->field_2_3 * 0.25f));
 	else
-		decay = expf(-0.6931471824645996f / round_tick_count((real)g_510c54->field_2_3));
+		decay = expf(-0.6931471824645996f / real_to_long((real)g_510c54->field_2_3));
 	real difference = *(real *)(data + 0x3d4) - *(real *)(data + 0x3d8);
 	real blend = 1.0f - decay;
 	*(real *)(data + 0x3d8) += difference * blend;
@@ -1285,7 +1272,7 @@ void function_267c50(long actor_index)
 							long player_index = object_get(node->object_index)->player_index;
 							s_ai_player *player;
 							if (player_index != NONE && (player = ai_player_get(player_index)) != NULL)
-								active = function_146650() - player->unknown0c < round_tick_count((real)g_510c54->field_2_3 * 2.5f);
+								active = function_146650() - player->unknown0c < real_to_long((real)g_510c54->field_2_3 * 2.5f);
 						}
 						if (prop_get(node->prop_index)->unknown25 && active)
 						{
@@ -1322,14 +1309,14 @@ void function_267c50(long actor_index)
 		{
 			function_262800(actor_index, *(s_reference *)(data + 0x418), true);
 			function_1f86a0(actor_index);
-			*(short *)(data + 0x3e2) = (short)round_tick_count((real)g_510c54->field_2_3);
+			*(short *)(data + 0x3e2) = (short)real_to_long((real)g_510c54->field_2_3);
 		}
 		else if (*(short *)(data + 0x3e2) > 0)
 			--*(short *)(data + 0x3e2);
 		else
 			*(bool *)(data + 0x3dd) = false;
 		if (nearby_player || moving_toward)
-			*(short *)(data + 0x3e0) = (short)round_tick_count((real)g_510c54->field_2_3 * 1.5f);
+			*(short *)(data + 0x3e0) = (short)real_to_long((real)g_510c54->field_2_3 * 1.5f);
 		else if (*(short *)(data + 0x3e0) > 0)
 			--*(short *)(data + 0x3e0);
 		else
@@ -1495,7 +1482,7 @@ struct s_prop_object_link
 
 /* The optional output pointer stays on the stack until the scan is complete. */
 // @retail 0x2651e0
-bool function_2651e0(long object_index, short *volatile output_index)
+bool function_2651e0(long object_index, short *output_index)
 {
 	s_prop_object_links_view *object = (s_prop_object_links_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 	bool result = false;
@@ -1652,7 +1639,7 @@ static __forceinline void announce_player_unit(short type, long actor_index, sho
 
 static inline long rounded_wait_in_ticks(real seconds)
 {
-	return round_tick_count((real)g_510c54->field_2_3 * seconds);
+	return real_to_long((real)g_510c54->field_2_3 * seconds);
 }
 
 static inline bool any_slot_chosen(s_actor_view const *actor)

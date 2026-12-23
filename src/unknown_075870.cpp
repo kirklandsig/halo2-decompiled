@@ -5,6 +5,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_075870.h"
+#include "slot_handler.h"
 #include "unknown_059ad0.h"
 #include "unknown_0662e0.h"
 #include "unknown_0259d0.h"
@@ -444,16 +445,7 @@ long network_observer_channel_connect_status(s_network_observer *observer, long 
 long network_observer_scaled_size(s_network_observer *observer, bool flag, real scale)
 {
 	long count = flag ? observer->configuration->value10c : observer->configuration->value108;
-	long result;
-
-	/* rounds as the x87 does (unknown_0259d0's fld/fistp idiom) */
-	scale = (real)(count * 8 + 0x168) * scale;
-	__asm
-	{
-		fld scale
-		fistp result
-	}
-	return result;
+	return real_to_long((real)(count * 8 + 0x168) * scale);
 }
 
 /* the message gateway's outgoing packet (unknown_07b330.cpp) */
@@ -1336,7 +1328,6 @@ void function_79600(s_network_observer *observer, long index, long budget, long 
 void function_79d90(s_network_observer *observer, long index);
 void function_7a110(s_network_observer *observer, long index);
 
-#include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
 static __forceinline long observer_round(real value)
@@ -2247,14 +2238,6 @@ void function_78ac0(s_network_observer *observer)
 // @retail 0x81440
 s_network_observer::s_network_observer()
 {
-	for (long i = 0; i < MAXIMUM_OBSERVER_CHANNELS; i++)
-	{
-		network_statistics_clear_rates(&channels[i].statistics_sent);
-		network_statistics_clear_rates(&channels[i].statistics_received);
-		*(long *)channels[i].samples250 = 0;
-		*(long *)channels[i].samples360 = 0;
-	}
-	network_statistics_clear_rates(&statistics_sent);
 	unknown04 = 0;
 	unknown0c = 0;
 	memset(owners, 0, sizeof(owners));

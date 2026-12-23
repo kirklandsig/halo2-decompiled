@@ -22,7 +22,7 @@ bool function_11ac30(long vehicle_index, long label, long list_index);
 void function_11ade0(long unit_index, long vehicle_index, long label);
 void function_11af10(long unit_index, long label);
 void function_11af90(long unit_index, short mode);
-short function_11b0c0(long vehicle_index, long filter_range, long volatile list_index);
+short function_11b0c0(long vehicle_index, long filter_range, long list_index);
 short function_11b2b0(long vehicle_index, long filter_range);
 void function_11b350(void);
 void function_11b3e0(long unit_index, bool flag);

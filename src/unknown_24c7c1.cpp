@@ -13,6 +13,7 @@
 #include "unknown_030290.h"
 #include "unknown_13927e.h"
 #include "screen_widgets.h"
+#include "interface_rectangle.h"
 
 /* retail calls the pow intrinsic (_CIpow) even though this file is size-optimised */
 #pragma intrinsic(pow)
@@ -481,21 +482,17 @@ bool __stdcall function_24cedf(real *vertices, long parameter)
 
 	if (scale > 0.0f)
 	{
-		real center_x = (vertices[0] + vertices[10]) * 0.5f;
-		real center_y = (vertices[1] + vertices[11]) * 0.5f;
+		s_interface_quad_vertex *quad = (s_interface_quad_vertex *)vertices;
+		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
+		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
 
 		for (long i = 0; i < 4; i++)
 		{
-			real *vertex = vertices + i * 5;
-
-			real local_0 = *(real const volatile *)vertex - center_x;
-			real local_1 = *(real const volatile *)(vertex + 1) - center_y;
-			local_0 *= scale;
-			local_0 *= 0.5f;
-			vertex[0] = *(real const volatile *)vertex + local_0;
-			local_1 *= scale;
-			local_1 *= 0.5f;
-			vertex[1] = *(real const volatile *)(vertex + 1) + local_1;
+			point2f delta;
+			delta.x = (quad[i].position.x - center_x) * scale * 0.5f;
+			delta.y = (quad[i].position.y - center_y) * scale * 0.5f;
+			quad[i].position.x += delta.x;
+			quad[i].position.y += delta.y;
 		}
 	}
 

@@ -836,13 +836,12 @@ void c_campaign_options_list::v3()
 			s_screen_parameters parameters;
 			c_campaign_options_screen *screen;
 
-			long difficulty = *(short volatile *)&header.difficulty;
+			long difficulty = header.difficulty;
 			long level = header.level;
 			g_54e7c0 = 1;
 			g_54e7c4 = level;
 			function_148d42(difficulty);
-			/* retail stores this flag before it reads user_flags, and fills field_c just before the call */
-			*(bool volatile *)&g_54e7cc = true;
+			g_54d598.m1234 = true;
 			parameters.field_c = 0;
 			function_149f49((s_message *)&parameters, 0, 0, user_flags, 5, 4, (long)function_2b1467);
 			screen = (c_campaign_options_screen *)parameters.load(&parameters);
@@ -3296,7 +3295,7 @@ void c_playlist_listing_screen::v3()
 		{
 			long candidate = item->index;
 			bool valid = candidate != NONE;
-			volatile long index = candidate;
+			long index = candidate;
 
 			if (valid)
 			{
@@ -5071,9 +5070,9 @@ void c_potential_squad_leader_player_list::v20(c_class_1a2c81 *widget, long inde
 	{
 		s_squad_leader_datum *datum = &((s_squad_leader_datum *)data->data)[widget_item(widget)->value70 & 0xffff];
 
-		if (function_19a951(*(long volatile *)&datum->player_index))
+		if (function_19a951(datum->player_index))
 		{
-			word *name = (word *)function_19aaa5(*(long volatile *)&datum->player_index);
+			word *name = (word *)function_19aaa5(datum->player_index);
 
 			text->function_22f52e()->set_text(name);
 		}
@@ -5626,7 +5625,7 @@ void __stdcall function_2395dc(XONLINE_FRIEND *friend_, long controller_index, l
 // @retail 0x2b8497
 void c_potential_squad_leader_player_list::handle_item(s_controller_reference **controller, long *item)
 {
-    s_list_item_value volatile *entry = (s_list_item_value *)record_pool_lookup(data, *item);
+    s_list_item_value *entry = (s_list_item_value *)record_pool_lookup(data, *item);
     if (entry && function_19a951(entry->value))
     {
         if (!function_19a179(entry->value))

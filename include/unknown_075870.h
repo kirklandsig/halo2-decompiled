@@ -37,6 +37,12 @@ struct s_network_observer_owner
 /* one channel to a remote machine (0x528 bytes) */
 struct s_network_observer_channel
 {
+	s_network_observer_channel()
+	{
+		*(long *)samples250 = 0;
+		*(long *)samples360 = 0;
+	}
+
 	long state;
 	long time;
 	byte flags;
