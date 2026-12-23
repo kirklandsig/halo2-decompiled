@@ -4809,6 +4809,7 @@ def measure(args, log):
         processing += [compile_one(game, SOUND / "parameters_test.cpp", "test_", log),
                        compile_one(game, SOUND / "velocity_test.cpp", "test_", log),
                        game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log),
+                       game_support(game, "sound_level_constants", log),
                        startup_constants(game, log)]
     objects = link_objects(list(dict.fromkeys([*native, *runtime, observe, *tests.values(), *support,
                                                *processing])), nm, log)
