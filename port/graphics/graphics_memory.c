@@ -86,48 +86,40 @@ static void port_video_map_first_alone(void)
 		port_video_cached = PORT_VIDEO_FIRST;
 }
 
+/* mapped when the program starts, after the runtime's start-up function
+   (priority 101) has every fixed place, and before the game's constructors
+   and its large VirtualAllocs can take the addresses. On both hosts
+   something else may sit in a place as a program starts (the C library on
+   Linux; a library or another program's part on Windows): the runtime then
+   has started the program again before this runs (port/runtime/memory.c,
+   places_windows.c), and says so when no start helped */
 #ifdef __linux__
 
-/* the host's address randomisation can put the C library or the loader
-   inside the 0xf3145000 window (a 32-bit process's libraries land
-   anywhere from about 0xf0000000 up; one run in twenty in round 332's
-   samples). Then the program runs itself again, once, with randomisation
-   off for that run, where the libraries sit above 0xf4000000. Called
-   before main and before anything is written to the console. */
-static void port_video_run_again(char **argv, char **envp)
-{
-	int persona = personality(0xffffffff);
-	if (persona == -1 || (persona & ADDR_NO_RANDOMIZE) || !argv)
-		return;
-	if (personality((unsigned long)persona | ADDR_NO_RANDOMIZE) == -1)
-		return;
-	fflush(NULL);
-	execve("/proc/self/exe", argv, envp);
-	personality((unsigned long)persona);  /* the run goes on without the view */
-}
+/* the runtime's from lane 12's round 309 on. In a tree with an older one it
+   is 0, and the new start is made here as before: once, with the host's
+   address randomisation off, where the libraries sit above 0xf4000000 (one
+   start in ten needs it). This and what goes by it can go once every tree
+   has that round */
+extern int PORT_HOST_CALL port_host_places_again(const char **holder) __attribute__((weak));
 
-/* mapped when the program starts, after the runtime has reserved the
-   game's own range (its start-up function has priority 101) and before
-   the game's constructors and its large VirtualAllocs can take the
-   addresses; the Linux C library passes a start-up function the
-   program's arguments and environment */
 __attribute__((constructor(102))) static void port_video_map(int argc, char **argv, char **envp)
 {
 	int result = port_video_map_views();
+	int persona = result == PORT_HOST_TWIN_TAKEN && !port_host_places_again && argv ? personality(0xffffffff) : -1;
 	(void)argc;
-	if (result == PORT_HOST_TWIN_TAKEN)
-		port_video_run_again(argv, envp);
+	if (persona != -1 && !(persona & ADDR_NO_RANDOMIZE) &&
+		personality((unsigned long)persona | ADDR_NO_RANDOMIZE) != -1)
+	{
+		fflush(NULL);
+		execve("/proc/self/exe", argv, envp);
+		personality((unsigned long)persona); /* the run goes on without the view */
+	}
 	if (result != 0)
 		port_video_map_first_alone();
 }
 
 #else
 
-/* on any other host (Windows): a program's load address is fixed when it
-   is linked, so nothing of the host's is at the two addresses and no
-   second run is needed; a start-up function gets no arguments there. The
-   same priority: after the runtime's reservation, whose last part the
-   block takes over (host_memory.h), and before the game's constructors */
 __attribute__((constructor(102))) static void port_video_map(void)
 {
 	if (port_video_map_views() != 0)

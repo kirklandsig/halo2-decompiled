@@ -6,8 +6,10 @@
    "n:\sgf" in saved_game_storage.cpp). The port puts each drive in its own
    folder under one host folder, chosen at run time:
 
-   - the root: $HALO2_PORT_ROOT, else $XDG_DATA_HOME/halo2-port, else
-     $HOME/.local/share/halo2-port;
+   - the root: $HALO2_PORT_ROOT, else $XDG_DATA_HOME/halo2-port (a whole
+     path: the desktops' convention has a relative one ignored), else
+     $HOME/.local/share/halo2-port, with the home the system's list of
+     users gives where the variable is missing;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
      (d:) can stay where it is;
@@ -33,18 +35,75 @@
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <pthread.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 #endif
 
 #include "runtime.h"
 
+char port_path_drive(const char *path)
+{
+	if (path && ((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z')) && path[1] == ':')
+		return (char)(path[0] | 0x20);
+	return 'd';
+}
+
+#ifndef _WIN32
+/* the player's home: $HOME, else what the system's list of users says (a
+   program started by the system itself has no HOME). Asked for once */
+static char port_home[512];
+static pthread_once_t port_home_once = PTHREAD_ONCE_INIT;
+
+static void port_home_ask(void)
+{
+	char words[1024];
+	struct passwd user, *found = NULL;
+	if (getpwuid_r(getuid(), &user, words, sizeof(words), &found) == 0 && found && found->pw_dir && found->pw_dir[0] == '/')
+		snprintf(port_home, sizeof(port_home), "%s", found->pw_dir);
+	else
+		strcpy(port_home, ".");
+}
+
+static const char *port_home_folder(void)
+{
+	const char *home = getenv("HOME");
+	if (home && *home)
+		return home;
+	pthread_once(&port_home_once, port_home_ask);
+	return port_home;
+}
+#endif
+
+int port_root_folder(char *folder, size_t size)
+{
+	const char *value = getenv("HALO2_PORT_ROOT");
+	int length;
+	if (value && *value)
+		length = snprintf(folder, size, "%s", value);
+#ifdef _WIN32
+	/* the user's local application data, as Windows programs keep theirs */
+	else if ((value = getenv("LOCALAPPDATA")) != NULL && *value)
+		length = snprintf(folder, size, "%s/halo2-port", value);
+	else
+		length = snprintf(folder, size, "halo2-port");
+#else
+	else if ((value = getenv("XDG_DATA_HOME")) != NULL && *value == '/')
+		length = snprintf(folder, size, "%s/halo2-port", value);
+	else
+		length = snprintf(folder, size, "%s/.local/share/halo2-port", port_home_folder());
+#endif
+	return length < 0 || (size_t)length >= size ? -1 : 0;
+}
+
 /* the host folder for a drive letter (lower case), without a trailing slash */
-static int port_drive_folder(char letter, char *folder, size_t size)
+int port_drive_folder(char letter, char *folder, size_t size)
 {
 	char name[32];
 	const char *value;
@@ -53,20 +112,13 @@ static int port_drive_folder(char letter, char *folder, size_t size)
 	value = getenv(name);
 	if (value && *value)
 		length = snprintf(folder, size, "%s", value);
-	else if ((value = getenv("HALO2_PORT_ROOT")) != NULL && *value)
-		length = snprintf(folder, size, "%s/%c", value, letter);
-#ifdef _WIN32
-	/* the user's local application data, as Windows programs keep theirs */
-	else if ((value = getenv("LOCALAPPDATA")) != NULL && *value)
-		length = snprintf(folder, size, "%s/halo2-port/%c", value, letter);
+	else if (port_root_folder(folder, size) != 0)
+		return -1;
 	else
-		length = snprintf(folder, size, "halo2-port/%c", letter);
-#else
-	else if ((value = getenv("XDG_DATA_HOME")) != NULL && *value)
-		length = snprintf(folder, size, "%s/halo2-port/%c", value, letter);
-	else
-		length = snprintf(folder, size, "%s/.local/share/halo2-port/%c", getenv("HOME") ? getenv("HOME") : ".", letter);
-#endif
+	{
+		length = (int)strlen(folder);
+		length += snprintf(folder + length, size - (size_t)length, "/%c", letter);
+	}
 	if (length < 0 || (size_t)length >= size)
 		return -1;
 #ifdef _WIN32
@@ -86,7 +138,7 @@ static int port_drive_folder(char letter, char *folder, size_t size)
 }
 
 /* makes a folder and the folders above it */
-static void port_make_folders(const char *folder)
+void port_make_folders(const char *folder)
 {
 	char path[1024];
 	size_t i;
@@ -138,21 +190,19 @@ static int port_path_fails(DWORD error, int host_error)
 
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
-	char letter = 'd';
+	char letter;
 	const char *rest = console_path;
 	size_t length, drive_length;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
 	if (!*console_path)
 		return port_path_fails(ERROR_PATH_NOT_FOUND, ENOENT);
-	if (((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z')) && rest[1] == ':')
-	{
-		letter = (char)(rest[0] | 0x20);
+	letter = port_path_drive(rest);
+	if ((rest[0] | 0x20) == letter && rest[1] == ':')
 		rest += 2;
-	}
 	if (port_drive_folder(letter, host_path, size) != 0)
 		return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-	port_make_folders(host_path);
+	port_drive_make(letter, host_path); /* the first time only (drives.c) */
 	drive_length = length = strlen(host_path);
 	while (*rest)
 	{
