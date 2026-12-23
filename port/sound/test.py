@@ -354,18 +354,32 @@ def environment_cases():
     return signals
 
 
+COMBS = ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203))
+
+
+def late_level(lengths, decay):
+    """What an ear's late field is turned down by: the late level names the whole echo's loudness, which is the first
+    pass and what its four combs give back after it, whatever the DECAY time (in seconds) is."""
+    kept = [.001 ** (2 * delay / (48000 * decay)) for delay in lengths]
+    return (1 + sum(k / (1 - k) for k in kept) / 16) ** -.5
+
+
 def room_cases():
     impulse = [0] * 96
     impulse[48] = 12000
     signals = {"early_wet": stereo(impulse)}
     # With equal decay in both bands and zero diffusion each comb has a
-    # geometric impulse train. Sum those trains without running delay lines.
+    # geometric impulse train. Sum those trains without running delay lines:
+    # the click once, whole, then a quarter of each comb's, the last turned
+    # over (reverb.c, take_ahead).
     sides = []
-    for lengths in ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203)):
+    for lengths in COMBS:
         channel = [0.] * 24576
-        for delay in lengths:
-            for i in range(96, len(channel), delay):
-                channel[i] += 3000 * .001 ** ((i - 96) / (48000 * .2))
+        first = 12000 * late_level(lengths, .2)
+        channel[96] = first
+        for delay, turned in zip(lengths, (1, 1, 1, -1)):
+            for i in range(96 + delay, len(channel), delay):
+                channel[i] += turned * first / 4 * .001 ** ((i - 96) / (48000 * .2))
         sides.append(map(round, channel))
     signals["comb_tail"] = list(zip(*sides))
     signals["diffuse_tail"] = None
@@ -4398,8 +4412,9 @@ def check_diffusion(name, samples):
     count = 24000 if name == "diffuse_tail" else 192
     if len(samples) != count or any(frame != (0, 0) for frame in samples[:96]):
         raise RuntimeError(f"{name}: late onset differs")
-    first = round(12000 * (.8 * .7) ** 2)
-    if samples[96] != (first, first):
+    # (at density .4 the combs are shorter by .45 * .4 of their length)
+    first = [round(12000 * (.8 * .7) ** 2 * late_level([round(.82 * delay) for delay in lengths], .6)) for lengths in COMBS]
+    if any(abs(got - due) > 1 for got, due in zip(samples[96], first)):
         raise RuntimeError(f"{name}: expected the two series all-passes at the first arrival")
     if count == 24000:
         energy = [sum(l*l + r*r for l, r in samples[i:i+4000]) for i in (2000, 10000, 18000)]
@@ -4688,6 +4703,88 @@ def deep_checks(host, nm, objects, device_objects, env, log):
         failed.append(str(error)[-2000:])
     lines = [f"under {DEEP_HZ} Hz: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
     lines += [f"FAIL under {DEEP_HZ} Hz: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# The rooms' echo beside the level set for it (reverb.c, echo_test.c). The
+# late level names the whole loudness of the late field: noise must come back
+# at that level from the speakers in front and from those behind, however long
+# the decay time is. The echo behind is another than the one in front, so on
+# two speakers, where it is folded in at 0.7071, both together are 1.8 dB
+# louder than the front alone (one echo from both would be 4.6 dB louder), and
+# a click comes back from behind a little later. Six speakers give the front
+# and the rear pair apart, and the sound itself on the centre speaker.
+ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
+ECHO_LEVEL_DB = 0.3         # the most the echo may be off its level (it is within 0.05 dB)
+ECHO_FOLDED_DB = (1.4, 2.2) # both together over the front alone, on two speakers
+ECHO_RUMBLE_DB = 4.0        # the most a rumble under 35 Hz may come back over its level, after three seconds' decay
+ECHO_LATER = {"early": 389, "late": 571}    # the frames by which the rear begins after the front
+
+
+def echo_power(words, channels, speakers):
+    """The mean power of SPEAKERS from the second second on, when the room is full."""
+    first = 96000 * channels
+    return sum(sum(v * v for v in words[first + c::channels]) for c in speakers) / len(speakers) / (len(words) / channels - 96000)
+
+
+def echo_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "echo"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "echo_test.c", "echo_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "echo_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+
+        def echo(channels, kind, decay_ms):
+            wave = out / f"{kind}{decay_ms}-{channels}.wav"
+            result = capture("echo_test", [kind, str(decay_ms)], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels)), log)
+            words = array.array("h", wave.read_bytes()[68 if channels == 6 else 44:] if wave.exists() else b"")
+            wave.unlink(missing_ok=True)
+            found = re.search(r"^ECHO (\d+) (\d+) (\d+)$", result.stdout, re.M)
+            if not found or len(words) != int(found[1]) * channels:
+                raise RuntimeError(f"echo_test {kind} {decay_ms}: {len(words)} words; {result.stdout[-500:]}")
+            return words, {"early": int(found[2]), "late": int(found[3])}
+
+        def check(label, problems):
+            (failed if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
+
+        def decibels(power, beside):
+            return 10 * math.log10(power / beside)
+
+        for decay_ms in ECHO_DECAYS_MS:
+            six, _ = echo(6, "noise", decay_ms)
+            two, _ = echo(2, "noise", decay_ms)
+            given, front, rear = (echo_power(six, 6, speakers) for speakers in ((2,), (0, 1), (4, 5)))
+            levels = {"in front": decibels(front, given), "behind": decibels(rear, given)}
+            folded = decibels(echo_power(two, 2, (0, 1)), front)
+            problems = [f"{where} it is {level:+.2f} dB off its level" for where, level in levels.items()
+                        if abs(level) > ECHO_LEVEL_DB]
+            if not ECHO_FOLDED_DB[0] <= folded <= ECHO_FOLDED_DB[1]:
+                problems.append(f"not {ECHO_FOLDED_DB[0]} to {ECHO_FOLDED_DB[1]} dB")
+            check(f"a decay of {decay_ms / 1000:g} s: noise comes back at {levels['in front']:+.2f} dB of the level set "
+                  f"in front and {levels['behind']:+.2f} behind, both on two speakers {folded:+.2f} dB over the front "
+                  f"alone", problems)
+        six, _ = echo(6, "rumble", 3000)
+        level = decibels(echo_power(six, 6, (0, 1)), echo_power(six, 6, (2,)))
+        check(f"a decay of 3 s: a rumble under 35 Hz comes back at {level:+.2f} dB",
+              [f"over {ECHO_RUMBLE_DB} dB"] if level > ECHO_RUMBLE_DB else [])
+        for kind, later in ECHO_LATER.items():
+            words, delays = echo(6, kind, 1500)
+            starts = [next((i for i, v in enumerate(words[c::6]) if v), None) for c in range(6)]
+            due = [delays[kind], delays[kind], 0, None, delays[kind] + later, delays[kind] + later]
+            check(f"a click's {'first reflection' if kind == 'early' else 'late field'} comes {later / 48:.1f} ms later "
+                  f"behind than in front", [f"the speakers begin at {starts}, not {due}"] if starts != due else [])
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"the rooms' echo: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL the rooms' echo: " + f for f in failed]
     return lines, len(passed), not failed
 
 
@@ -5074,6 +5171,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and deep_ok
+        lines, count, echo_ok = echo_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and echo_ok
         lines, count, music_ok = music_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

@@ -542,9 +542,12 @@ static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
     *head = b;
 }
 
-/* The two groups of four are the driver's front and rear room returns.
-   A stopped or muted return is still a configured output. */
-void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames)
+/* Each room has four returns: front left, front right, rear left and rear
+   right, in the order the driver gives them the speakers' bins 6 to 9
+   (function_21e4b0). The rear two take the room's echo for behind. A stopped
+   or muted return is still a configured output. */
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet,
+                       const struct sound_pair *wet_behind, unsigned frames)
 {
     unsigned base = 15 + 4 * group;
     int configured = 0;
@@ -556,7 +559,8 @@ void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound
         if (receives(b, bin)) {
             double level = headroom(sound_device.headroom[bin]);
             struct path_gain gain = plain_gain((struct sound_pair){level, level});
-            add_bus(b, wet, wet, frames, &gain, (bin - base) % 2 ? right_channel : left_channel);
+            const struct sound_pair *echo = bin - base < 2 ? wet : wet_behind;
+            add_bus(b, echo, echo, frames, &gain, (bin - base) % 2 ? right_channel : left_channel);
         }
     }
     if (!configured)

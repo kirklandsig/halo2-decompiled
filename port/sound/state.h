@@ -246,7 +246,8 @@ void sound_room_set(struct sound_image *image, DWORD effect);
 void sound_room_reset(struct sound_image *image);
 double sound_room_rolloff(unsigned group);
 void sound_room_mix(struct sound_mix *mix, unsigned frames);
-void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames);
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet,
+                       const struct sound_pair *wet_behind, unsigned frames);
 void sound_bus_mix(struct sound_mix *mix, unsigned frames);
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_mix *mix, unsigned frames);
 void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, unsigned frames);
