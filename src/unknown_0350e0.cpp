@@ -2344,6 +2344,7 @@ void function_4a7c0(s_cached_input_list *state, s_cached_input const *inputs, lo
 
 struct s_unknown_13bf00;
 extern s_unknown_13bf00 *g_510c50;
+bool function_13cb40(void);
 
 static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 {
@@ -2352,696 +2353,15 @@ static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 	*b = temporary;
 }
 
-static void clamp_cached_input(s_cached_input_entry *entry)
-{
-	real *maximum = (real *)&entry->input.data[3];
-	entry->initial = entry->initial < 0.0f ? 0.0f : entry->initial > *maximum ? *maximum : entry->initial;
-}
-
-// score 245 (was 266): The 0x30 frame and 1324-byte length (420/420 insns) agree, first diff +0x33.
-// Both decay and growth loops now index state->entries[i] uniformly with clamp_cached_input, restoring
-// step in XMM2, retail's growth loop head and clamp reloads, and exact 1324-byte length. Prefix and
-// list still exchange EDX and EBP, the two index slots differ, pass 3 still uses the moving end pointer,
-// decay's unrolled base sits one entry low, and the decay remainder / growth sum still use XMM3.
-// MiniMax G (11-20): no new form, no lower score (317): the body is retail's 1324 bytes and only the register plan differs - retail keeps the state pointer in ebp and the swap counter in edx (homes [esp + 0x10] and [esp + 0x14]) while this build takes ebp for the counter and edx for the state, with the two homes swapped.
-// MiniMax A (11-20): no new form, no lower score (317): the prefix and state registers and the ordinal homes
-// Earlier at 266 (was 317): The 0x30 frame agrees. The exit span first differs at +0x15, with
-// 1326 bytes against 1324. Prefix and list still exchange EDX and EBP and the two index
-// slots differ. The creation scan now keeps the accepted count in EBX across the swaps
-// and compares the two record pointers. Retail compares the indices with the scan in EBP.
-// The first unrolled decay copy and the elapsed reloads in growth still differ.
-// Earlier at 317 (was 317): EBP and EDX hold the prefix and state in reverse order, with swapped ordinal homes.
-// MiniMax E (11-16): no new form, no lower score (317): our body is exactly retail's 1324 bytes and the whole difference is the register allocation - retail keeps the state pointer in ebp and the swap counter in edx with their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state with the homes swapped.
-// MiniMax S (11-14): no new form, no lower score (317): the permuter's search over this body (29 tries, 304 s, reduced image and full image) found nothing below the baseline's 317; retail zeroes edx and keeps the block's base in ebp where this build zeroes ebp and keeps it in edx, and the two read the stack slots in the other order, so the frame's shape and the register plan have to change together.
-// MiniMax B (11-13): no new form, no lower score (317): retail zeroes edx and keeps the block's base in ebp where this build zeroes ebp and keeps it in edx, and the two then read the stack slots in the other order; the frame's shape and the register plan have to change together.
-// MiniMax G (11-12): no new form, no lower score (317); both builds spill the counter and the entries
-// base to stack homes, so only the two registers differ (retail: the counter in edx and the base in ebp;
-// ours the other way round), and the base is a load of state->entries rather than a local, so declaring
-// the locals in another order cannot move it.
-// MiniMax H (11-14): no new form, no lower score (317): retail keeps the admission counter in edx and the entries
-// base in ebp where this build keeps the counter in ebp and the base in edx, and the two stack homes are the other
-// way round; the permuter's search (18 tries, 308 s) reached 316 with the first block nested, one point short of
-// the keep bar.
-// MiniMax D (11-14, run 90): no new form, no lower score (317): the names and the declaration order do not move the
-// first/i slots here, and what is left is the frame's homes, which the compile-only copy reproduces as they stand;
-// re-measured at 317 (1324 bytes, as retail's).
-// MiniMax R (11-16): no new form, no lower score (317): retail keeps the admission counter in edx and the entries base in ebp where this build keeps them the other way round, and the two read their stack homes in the other order, so the frame's shape and the register plan have to change together; the names and the declaration order cannot move the first/i slots.
-// r136 lane 7: names and declaration order do not move the first/i slots here (compile-only
-// screen); `first` declared after `found` 358; decay entry pointer before the `initial` pointer 377 (1343 bytes);
-// decay without the `initial` pointer 417 (1259 bytes); growth `entry->initial += entry->elapsed;` 317; an
-// `entries = state->entries` base local for every access 317.
-// MiniMax H (11-06): no new form, no lower score.
-// The four passes, both sorts, the decay and growth loops and the output copy all agree with retail; what
-// is left is register allocation. Retail keeps the admission counter in edx and the entries base in ebp,
-// while we keep the counter in ebp and the base in edx, and the two stack homes follow: retail stores the
-// counter at [esp+0x10] and the base at [esp+0x14], we store them the other way round.
-// Earlier 317 (was 317): the logic was walked against retail block by block (0x4ac30-0x4b159) and
-// agrees: the four passes (pairs to the front, first flagged entry, drop of just-created flagged entries, duplicate
-// key removal), both sorts (modes 1 and 2), the decay loop, the growth loop and the output copy. What is left is
-// register allocation. Retail keeps `first` in edx and the state in ebp for the first three loops and reloads `first`
-// from [esp+0x10] into ebp as loop 3's counter (0x4ad43); here `first` stays in ebp, the state is in edx and the
-// counter lives in memory, which adds a few instructions and shifts everything after it. The decay loop's unrolled
-// body is rotated one entry (base entry-0xc, first copy at +0x24) where retail's base is the first copy's `initial`
-// field; its copies 2-4 match retail. Gains this round: the last (growth) loop is a counted do/while (retail ends
-// it with dec ecx/jne, not a pointer compare), and the decay loop declares a pointer to `initial` before the
-// entry pointer (377 -> 317 with the same bytes length as retail). Earlier: `initial` is a real, compare operand
-// order, one-expression clamp. Tried: index loop `i < limit` for the growth loop (715, unrolled), pointer
-// compare for the decay loop (367, divides by 36), decay loop as `--i >= limit`, `i = count; i > limit` with
-// entries[i - 1] (349), a second pointer decremented alongside i (375), entry derived from `initial` (369),
-// declaration order of first/last/requested/found/i (317-319), per-loop `long i` (317), an `entries` alias (317),
-// a copy of `first` for the later calls (370), found set before/after the swap (360/318). Without the
-// "last >= i" forms 390; "limit <= i" stops the unrolling (802).
-// Round 487: persistent-count / ordinal / paired / complete role names 317 each; no separate found flag 436;
-// prefix count initialized before admission 331; separate named phase ordinals 317; retained-only removal
-// cursor advancement 318. All eight executable forms restored; frame 0x30 agrees, early prefix/state
-// register roles and the two counter homes remain exchanged. Earlier scores were 405 and 424.
-// Round 36: a compile-only build reproduces this listing (aligned 131 against retail); `first` takes EBP in all 60
-// random combinations of declaration order, loop tests, flag order, per-loop counters, an entries alias and the
-// clamp spelling, in renames, and even with its address taken (diagnostic), so the EBP/EDX choice is not a spelling.
-// M3 lane 5 r332 (fast screen; the hand-gate recipe rebuilt at 2, 1324 B, +0x205). The two reloads after pass 4's
-// swap tie in the scheduler (2+1 and the load bonus each) and come out in piece order: the state's piece across
-// the swap is #59, `first`'s #49. The freed low numbers (3, 1, 9, 8, 5) go to two constants split ahead of the
-// state, one of them the 0x24 stride (four pieces), then the state takes 60, 59, 55 and `first` 49, 48; the state
-// needs a number below 49 (two more early-dropped candidates, or two fewer stride pieces). On the 2 base: `found`
-// declared first 247; `i` declared first 2 (same code); `requested` declared first 5; the decay guard without its
-// implied count test 227; pass 4's or pass 3's `--last` as its own statement 2 each (same code); the output loop's
-// index renamed 2 (same code); `-step` for `0.0f - step` 2 (same code). Body unchanged.
-// Retail's growth loop computes `elapsed + step`, stores it and re-reads elapsed for `initial + elapsed`; a pointer to
-// `initial` there (the decay loop's form) gives the first half (harness 123) but 369 for real (1336 bytes).
-// Real (fast): `i < last` in the first loop 321; found set before ++first 318; found declared first 355; the
-// second loop as a search with the swap after it 365.
-// J238: Actual paired/fallback admission scan cursors and stable-count subsets
-// 320/403/437/425/437/411/411; complete graph with matched-sort inline declaration 392, declaration
-// alone on original body 339. All restored. Frame 0x30 agrees; prefix/state and ordinal homes and
-// rotated decay base remain.
-// Round 308: native flag/key/real-maximum physical views, seven subsets 317 each; complete physical view
-// Round 308: with direct maximum clamp 316 (below the keep gate). Self-aliasing memcpy swap excluded. Original physical type,
-// Round 308: helpers and body restored; prefix/state roles and decay base remain.
-// P272: Alias-safe full-record memmove capture/first-publication/second-publication subsets in the existing shared swap, then all with inline declaration: 481/484/509/499/510/509/463/463.
-// Original executable source restored; frame 0x30 agrees; prefix/state registers, ordinal homes and decay base remain.
-// F329: Output cursor, direct decay initial field and duplicate-scan cursor in seven
-// subsets: 370/417/442/422/425/505/504; complete graph plus output source cursor 505.
-// All restored; frame 0x30, prefix/state ranks and ordinal homes remain.
-// DL247: Standard alias-safe swap with swap/clamp inline and completed clamp result:
-// 568/568/568/568/600/600/600/600; original swap with independent helper inline
-// subsets 317/317/317, completed result alone/with either/both 404/404/404/404.
-// All restored; state/prefix homes and rotated decay base remain.
-// DH299: Native nonnegative prefix and explicit post-swap tail decrements in both
-// removal passes, seven subsets, then complete graph with byte found: 317 each.
-// Original body restored; frame 0x30, prefix/state and ordinal homes plus decay rotation remain.
-// DH301: Original requested parameter retained with a genuine clamped-limit local;
-// branch/conditional clamp, safe entry parameter-copy and bounded unsigned-prefix
-// combinations: 377/321/435/321/377/321/435/321. Complete original body restored; frame 0x30
-// and retail length agree, prefix/state and ordinal homes plus decay rotation remain.
-// P279: Requested-copy/found-initialization/uninitialized-tail declaration admission at entry,
-// subsets 1/2/4/3/5/6/7: 413/335/317/413/413/335/413; all with the existing swap
-// scratch declaration separated from assignment 413. Original complete source restored;
-// frame 0x30 agrees, prefix/state and ordinal homes plus the rotated decay base remain.
-// Round 64 (fast): a copy of `first` for the sorts 370; the third pass through state->entries[i] with no entry pointer 318;
-// `--last` as its own statement in the third pass 317, in the fourth pass 317; first swap through the flags pointer 375;
-// `entries[first++]` in the second pass 317; `first = i + 1` 442. `first` stays in EBP in all of them.
-// DH337: Actual elapsed bindings in decay/growth and maximum-clamp field subsets
-// 366/371/317/369/366/371/369; complete elapsed-pointer graph 369. Original helper
-// and body restored; state/prefix/ordinal homes and first decay-copy rotation remain.
-// Y569: Actual two-use duplicate key, symmetric computed elapsed results and long found
-// domains, seven subsets, then complete byte found graph:
-// 315/376/330/374/328/389/387/374. NOT kept: two-point key gain below gate; elapsed forms enlarge; complete original body restored;
-// prefix/state and ordinal homes plus first decay-copy rotation remain.
-// Y571: Creation-removal cursor, admitted creation/duplicate tail bindings, seven subsets
-// 440/317/317/440/440/317/440; complete graph with loop-entry tail addresses 440.
-// NOT kept: cursor shortens to 1289 bytes and frame 0x2c; one-use tail bindings miss equality.
-// Original body restored; prefix/state and ordinal homes plus decay rotation remain.
-// Y573: Nested admission, found last-use scope and immutable request; seven subsets and complete
-// while scan: 317/317/317/317/317/317/317/317. NOT kept: all tie; native prefix/state and ordinal
-// homes remain. Original complete body and helpers restored.
-// Y575: Creation/duplicate/decay rejection continues, seven subsets, then negative-first
-// growth: 317/317/317/317/317/317/317/367. NOT kept: ties or regression; native prefix/state
-// and ordinal homes persist. Original full body, helpers, count reads and swaps restored.
-// Y577: Indexed paired/fallback receivers and duplicate element reference, seven subsets,
-// then complete graph with creation reference: 375/396/317/399/375/396/399/399. NOT kept: no equality;
-// original full body restored. Native state/prefix and ordinal homes plus decay rotation remain.
-// Y593: Original inclusive-tail missing-pair state, bool/byte/short/long with for/while
-// first scan: 320/320/327/326/320/320/327/326. NOT kept: all regress at native length;
-// original positive found state, full body and helpers restored; prefix/state homes remain.
-// F387: One-past retained-tail boundary with found in bool/byte/short/long, then
-// complemented missing state in those domains: 389/389/397/399/389/389/395/397.
-// NOT kept: all regress at native length; prefix/state and ordinal homes remain. Original body restored.
-// F390: Fallback zero-prefix scan start, fixed first-entry destination and completed prefix one,
-// seven subsets then natural while fallback: 396/331/385/448/374/340/409/409. NOT kept:
-// all regress; several shorten to 1273-1310/1324. Original complete body restored; native
-// prefix/state and removal-ordinal homes plus decay rotation remain, both controls stable.
-// F390: Existing four-use swap first/second/both actual-record references with default/ordinary
-// expansion, complete forced expansion and complete clamp reference input: eight at 317. Original
-// alias-safe copies, pointer contracts, helpers and whole body restored; frame 0x30, native
-// prefix/state and ordinal homes plus decay rotation remain.
-// F392: Distinct-entry admission in the existing four-use swap with standard capture/publication copy subsets, then original assignments: 407/407/407/407/407/407/407/407.
-// NOT kept: no exact match. Original alias-safe assignment helper and full body restored; native state/prefix/ordinal homes remain unresolved.
-// J259: Paired-entry result feeds prefix/found/both through bool and byte: 439/438/448/439/438/448; complete short/long results 449/442.
-// NOT kept: no eligible native repair; opening executable source restored. Single-consumer forms grow frame 0x30 to 0x34; shared forms retain 0x30 but grow length and regress. Original admission, alias-safe swaps, counts and full body restored; native state/prefix/ordinal homes and decay-copy base remain.
-// J261: Bounded prefix short/word 418/418 (frame 0x2c), signed-byte/byte 379/379 (native frame and extent);
-// signed tail short/byte 435/426; positive growth remainder short/word 347/363. Short growth first differs at
-// +0x33 but still regresses. Every form regresses; all controls preserved and original types restored.
-// NOT kept: no eligible native repair; opening executable source restored. Native state/prefix and ordinal
-// homes plus the decay-copy base remain unresolved.
-// R221 (lane 3; whole-file harness, exact 317): loop 1 through an entry pointer 375 (1342); `i < last` in loop 1 321;
-// a `count` local for the entry tests 370 (1338); `requested` declared first 319; `first == 0` for the found flag 436.
-// R221 also: the clamp compare written `state->count < limit` 319.
-// Round 64 (lane 15, fast): an index declared in each loop 317; `last` declared before `first` 318; `requested` and
-// the clamp before `first`/`last` 416 (1305 bytes); swap helper `__forceinline` 317, clamp helper 317, both 317.
-// Round 73 (m3 lane 13, fast; aligned | register-masked counts, base 81 | 59): `first` competes with loop 3's index for
-// EBP and wins by one reference; when it loses, the state takes EBP in loops 1-2, `first` EDX, the index EBP in loop 3,
-// as in retail. Diagnostics, reverted (they change what the code does): an extra unconditional use of the index in loop 3
-// gives retail's registers and both stack homes with only its own two instructions extra (57 | 46); loop 2, 3 or 4
-// started from 0 instead of `first` flips the registers too (loop 2: homes as retail; loops 3 and 4: homes still
-// exchanged; loop 4 form 274); loop 1's increment removed flips; a call passing 0, loop 2's swap target as entries[0],
-// or an extra index use in loop 2 does not. Forms tried, none flips: loop 1's flags read through the state at each use
-// 370; loop 3 without the entry local 318, both 369; loop 2's `&state->entries[first++]` 317 (same code); one index
-// declared at function scope and used by the output loop too 370; loop 3's swap from `&state->entries[i]` 368, from
-// `&state->entries[i--]` 367, with `--last` as its own statement 317; loop 3 tested `i <= last` 367; its guard as
-// `requested < state->count` 370; early `continue` 317; `--i` ahead of the swap 355 (flips, but the index then lives in
-// memory, 424 instructions); a while form 317; the index set ahead of the first sort call, the call passing either
-// variable 317 each (same code); the zero store through the state 317; the entry local declared inside the test 367;
-// the created test through the state 375. Next: a natural form that adds one use of loop 3's index or drops one
-// `i = first` without changing the instructions.
-// MiniMax E (11-09): no new form, no lower score (317); retail's empty-entry exit jumps three bytes further into the function than ours (retail +0x4cf, ours +0x4cc).
-// R229 (m3 lane 3, fast): decay `*initial += entry->elapsed;` 317 and `*initial = *initial + entry->elapsed;` 317 (same code: the
-// first unrolled decay copy keeps its own load of `initial` either way); growth `entry->initial = entry->elapsed + entry->initial;`
-// 317 (same code); loop 1 as a while loop 317 (same code); loop 3 walking its own entry pointer (`++i, ++entry` with `--entry`
-// beside `--i`) 385. Left as before: `first` takes EBP over loop 3's index (homes exchanged), and the unrolled decay loop's base
-// sits one entry low (ours entry-0xc, retail the entry's `initial`).
-// MiniMax R (11-10): no new form, no lower score (317): retail's empty-entry exit jumps three bytes further into the function than ours, so the loop's block layout still differs; the forms tried before (the index inside the test, the swap's direction, a while form and an early continue) all measured the same code.
-// MiniMax E (11-09): no new form, no lower score (317); retail's empty-entry exit jumps three bytes further into the function than ours (retail +0x4cf, ours +0x4cc).
-// R149 (m3 lane 7, fast; the score-4 recipe is held, not kept): three causes. (1) Retail's third pass is not
-// marked for loop alignment (its head at 0x4ad5d needs a 3-byte pad and has none; ours jumps over a 2-byte pad): the
-// loop condition repeated at the top of its body (`last >= i &&`) is jump-threaded away, the loop loses its own label
-// and passes 1-4 and both sort calls take retail's registers and homes, 227 (1305 B). Not keepable: the test is always
-// true where it stands. Real tests there give the registers but keep a compare (`i >= first`, `i >= 0`); `last >= 0`,
-// `last >= first`, 0x4a7c0's `state->count > 0` guard, `i <= last` as the loop test, `--last` alone, the created test
-// first and no entry pointer keep the pad and `first` in EBP (compile-only screen). (2) The unrolled decay loop's pointer
-// sits one entry low whenever the entry's address is held in a pointer (the entry local, or clamp_cached_input's
-// parameter); every access through state->entries[i], the sum stored through a `real *initial` that also feeds it, and
-// the clamp as PIN on the field give retail's decay loop (on (1): 85). (3) The growth loop folds the stored elapsed value
-// and the clamp's reloads; the sum stored through `real *initial`, elapsed read through `real *elapsed` and PIN on
-// entry->initial give retail's (on (1) and (2): 4 at 1324 B; left: the two reloads after pass 4's swap and the growth
-// loop's first two instructions come in the other order under LTCG). These are one-use pointers and a written-out
-// helper as well, so match-only. On (1) alone: decay with an entry pointer only 298 (1243 B), entry pointer declared
-// first 227, `initial` taken from the entry pointer 216 (1327 B), only the `initial` pointer 215, `initial` read through
-// state->entries[i] 209, `while (--i >= limit)` 227, counted from count with entries[i - 1] 175; (1)+(2) with the sum
-// read through state->entries[i] and the growth form 110 (the decay remainder copy then loads initial separately). On the
-// 4 form: 0x4b160's parameters as (entries, first, mode, last) 4 (same code, 0x4b160 still matched); the growth loop's
-// count declared before its pointer 4 (same code).
-// A 600 s fast annealing permuter run on the 4 form: 45 tries, none below 4.
-// R151 (m3 lane 7, fast with 0x4b160): the fourth pass comparing with `entry[-1]` for the previous entry 367 (1335 bytes);
-// the fourth pass without its entry pointer (every access through state->entries[i]) 375 (1342 bytes). Pass 2's start
-// cannot be spelled 0 even though `first` is 0 there (retail reads it: `mov eax, edx`), and the other natural spellings
-// of passes 1-4 are listed above; the EBP choice still needs the ruled-out repeated loop test. The clamp helper reading
-// the maximum field at each use (no pointer local) 316 (as round 308's direct maximum clamp), the same clamp written at
-// both call sites 316 (same code); the growth step as `elapsed = elapsed + step; initial += elapsed` 317 and the fourth
-// pass's `-step` 317 (same code each). Retail's growth loop re-reads the stored elapsed (`initial + [elapsed]`) where its
-// decay loop and ours forward it. Diagnostic: `#pragma optimize("p", on)` around the function 317 (no change).
-// Round 84 (m3 lane 13, fast with 0x4b160, control 317; a/m = LCS-aligned / register-masked unmatched lines, control a81
-// m59): a true `__assume(last >= i)` at loop 3's top 367 (1335 bytes; it is not threaded away as the repeated test is);
-// loop 3's flag test through a `byte *flags` local as loop 1 does 375 (1342 bytes), with every access through
-// state->entries[i] 318; probes on main's base, match-only: R149's decay-loop form 364 (1335 bytes, a60 m36), with its
-// growth-loop form 387 (1353 bytes, a60 m33). The `__assume` form compiles exactly as R151's `entry[-1]` fourth pass and the
-// flags-pointer form without the entry local exactly as loop 3 without its entry local (built and compared), so both are
-// confirmations. Also: R149's decay form keeping clamp_cached_input(&state->entries[i]) 317 (different code, a84); the
-// decay loop through state->entries[i] with no `initial` pointer and the clamp as PIN 418 (1255 bytes); R149's growth
-// form alone 390 (1353 bytes).
-// MiniMax A (11-12, run 62): no new form, no lower score (317); a named local for the state's array pointer used
-// at every access grows the body to 1338 bytes (370) and an unsigned `first` is the same code, so what is left is
-// retail's home order (first at +0x10 and the loop index at +0x14, ours the reverse) with the state pointer in EBP
-// and `first` in EDX where we take EBP for `first` and EDX for the state.
-// M3 lane 10 r104: no trial. The open lead above (a natural form that adds one use of loop 3's index or drops one
-// reference to `first`) was checked against every reference of both: `first` is read by the loop 2 start, the loop 2
-// swap target (hoisted by retail too), the loop 3 and loop 4 starts and both sort calls, all of which retail reads; the
-// natural spellings that add a use of loop 3's index (entry through the index, the decrement before the swap, the swap
-// from the indexed entry, `i <= last`) are listed above with their scores, and none keeps the instructions. The loop
-// tests of passes 1, 2 and 4 already compare in retail's operand order. Body unchanged.
-// P508: Complete inclusive admitted-prefix end in long/dword, each with bool/byte/short/long
-// original found state: 358/358/361/358/358/358/361/358. NOT kept: all regress at native length;
-// state/prefix and ordinal homes remain wrong. Original count representation and full body restored.
-// M3 lane 12 r126 (fast with 0x4b160, MATCH each time; control 317, register-masked aligned 105): the third pass as
-// `i = first; while (last >= i)` with `else ++i;` and no `--i` 318 [113]; the swapped-in entry re-tested by an inner
-// `while (last >= i && ...)` (no `--i`) 368 (1303 bytes) [101]; the third pass as `if (last >= i) do { ... } while (last
-// >= ++i);` 370 (1338 bytes) [106]. `first` keeps EBP in all three; retail's third pass is the `--i` form (its body runs
-// `dec ebp` and then `inc ebp`). Body unchanged.
-// M3 lane 13 r97 (fast with 0x4b160, MATCH each time; control 317): retail's homes are `first` +0x10 and the index +0x14,
-// ours the reverse, so names were tested in case same-size slots sort by name: `first` renamed start/retained 317/317,
-// the index renamed cursor/entry_index 317/317 (all the same code). Declaration orders: the index declared first 317,
-// after `last` 317 (same code); the index and `found` first 355; `found` after `last` 355.
-// MiniMax E (11-15): no new form, no lower score (317): our body is exactly retail's 1324 bytes and the whole difference is the register allocation: retail keeps the state pointer in ebp and the swap counter in edx with their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state with the homes swapped.
-// MiniMax C (11-16): no new form tried this round, no lower score (317): the body's length matches retail's (1324 bytes) and the blocks'
-// MiniMax C (11-16): order still differs in the ways the notes above record.
-// M3 lane 4 r206 (fast with 0x4b160, control 317): pass 2 ended by the found flag in its own test (no break, no
-// `if (!found)`) 394; the clamp as a value-returning helper at both loops 383 (1287 bytes); pass 1's `++first; found =
-// true;` ahead of the swap 360; pass 3's two tests as nested ifs 317 (same code); pass 3's tail as `swap(entry,
-// &entries[last]); --i; --last;` 316 (only the tail's instruction order moves). Body unchanged.
-// M3 lane 11 r111 (fast; compile-only screen in brackets, which reproduces this listing but for the 0x4b160 register
-// setup): a redundant `if (first <= last)` before pass 4 [flips `first` to EDX, state EBP, homes +0x10/+0x14 as retail,
-// aligned 164 -> 115] 353 for real (LTCG keeps `first` in EBP); on it R149's decay form 358 (1335 B), plus the growth
-// step through `initial`/`elapsed` pointers with the pin written out 382 (1354 B) [56, growth loop exact]; other guards:
-// pass 1 321, pass 2 354, pass 3 357/357, output loop 349, decay 373 (1341 B). R149's always-true loop-3 test re-measured
-// 227, with that decay form 212 (1324 B), with that growth form 198 (1338 B, aligned 17) [compile-only: it alone takes
-// the pass-3 head out of the loop alignment, as retail, and flips the registers]. Natural loop-3 spellings on the decay/
-// growth forms: `i < last + 1` 440, `i <= last; i++` 388, `continue` after `--i` 388, decay/growth alone 388; one more
-// index use in loop 3 (flag test 372, created test 372, zero store 388); compile-only, none of a while form, an outer
-// entry pointer, `--last` apart, postfix steps, a named removable test, a negated `continue` or nested ifs flips them.
-// MiniMax S (11-17): no new form, no lower score (317): the body is retail's 1324 bytes and the whole
-// difference is the register allocation (retail keeps the state pointer in ebp and the swap counter in edx with
-// their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state
-// with the homes swapped); the natural spellings of the two homes (the declaration orders, the names and the
-// index and the found flag first) are listed above and measure the same, so the body stands.
-// Admission count and state roles still exchange EDX and EBP, and the ordinal homes differ. Scoped entry-array
-// base in paired scan 375, fallback 317, creation removal 375, duplicate removal 317, both admission scans 367,
-// creation through both sorts 317, admission through creation 370. One-past creation tail pointer 350.
-// Retained-boundary cursor through the paired, fallback, creation and first-sort phases scored
-// 422/440/479/479 with the paired flag and 425/451/485/485 with cursor equality.
-// N404: Creation-pass admission in either loop-test order 351/417, conditional empty start 244,
-// exclusive creation-pass boundary with revisit/advance-on-retention/unsigned ordinal/left
-// bound/short ordinal 381/379/374/379/362. NOT kept: the conditional start recovers early
-// EDX/EBP roles at 1324 bytes, but adds a manufactured out-of-range start and comparison on
-// the path retail skips directly. Counter homes and the decay base still differ.
-// MiniMax C (11-17): no new form, no lower score (317): our body is exactly retail's 1324 bytes and the whole difference is the register allocation - retail keeps the state pointer in ebp and the swap counter in edx with their homes at [esp + 0x10] and [esp + 0x14], this build takes ebp for the counter and edx for the state with the homes swapped; the declaration orders of the two homes measure the same, so the body stands.
-// Creation-entry cursor with indexed end, ordered/equality bound and else/continue
-// advancement 337/337/337/337. Paired entry/end cursors 382/382/382/382.
-// NOT kept: the state and prefix registers are still reversed.
-// Indexed swap through list pointer, list reference, entry pointer, or fixed array
-// reference. Direct subscripts 368 each, record references 380 each. NOT kept:
-// direct subscripts preserve the 0x30 frame but leave prefix and state reversed
-// at 1336 bytes. Record references shrink the frame to 0x2c at 1326 bytes.
-// Separate mutable paired count, creation tail and duplicate tail at their phase boundaries,
-// individually and combined 399/390/397/437/388/397/388. All with a separate fallback count
-// 349. NOT kept: all regress. The state, prefix and creation ordinal still use different
-// registers on the original frame.
-// Round 144 (m3 lane 12, fast with 0x4b160, control 317): pass 1's tests nested (`if (last > i)` around the flag
-// test) 317 (same code); pass 4's created-flag test ahead of the key tests 373 (1342 B); the growth loop as a plain
-// `for` over state->entries[i] with the entry pointer 814 (1655 B), with its own index 794 (1639 B: the plain loop
-// is unrolled, so retail's guard plus countdown do-while stands); pass 2 setting `first = 1` (it is always 0 there)
-// in place of `++first` 385. `first` keeps EBP in each.
-// Swap record shared across all four passes, isolated per gate, shared across admission, shared across
-// removal, shared through creation, or shared after paired admission 317 each. Existing swap with a value capture,
-// direct or named, 367 each. The prefix and state registers and the ordinal homes remain exchanged.
-// M3 lane 5 r205 (fast with 0x4b160, MATCH each time; control 317): passes 3 and 4 sharing their own index (passes 1-2 and
-// the decay loop keep `i`) 317; pass 1 with its own in-loop index 375 (1342 B); `register` on `first` 317; the decay loop
-// with its own in-loop index 317; pass 2 with its own in-loop index 317. `first` keeps EBP in each.
-// M3 lane 1 r131 (fast with 0x4b160, MATCH each time; control 317): pass 2's swap target as a pointer to
-// entries[first] taken before its loop 357 (frame 0x2c); pass 3 as a helper taking (state, start index, pointer
-// to `last`) with the parameter as the loop index: static 468 (1239 B, called out of line), forceinline 393
-// (1351 B); passes 1-2 as a helper returning the new `first`: static 589 (1146 B, out of line), forceinline 358
-// (1324 B, but `first` is then not homed before pass 1: frame 0x2c). Body unchanged.
-// Paired candidate reference after the tail check 317, creation candidate reference 317. Decay initial
-// reference, entry reference and both 317/317/317. Active growth entry reference 317, growth initial
-// reference 369, both 388. The growth initial bindings expand the body to 1336 and 1351 bytes. The
-// state and prefix registers and ordinal homes remain exchanged.
-// M3 lane 1 r134 (fast with 0x4b160, MATCH each time; control 317): one to seven dead initialised locals 317 each (same
-// code: not a local-symbol-count state); a second variable holding `first` after pass 2 for passes 3 and 4 and both sort
-// calls 370 (1338 B); pass 3 alone with its own in-loop index 367 (1335 B); the swap as an index-taking helper
-// (state, a, b) at pass 3 only 368 (1336 B), at all four swaps 368, at passes 1-2 375 (1342 B), at passes 3-4 375, at
-// passes 1-3 367 (1335 B); pass 3 as `for (i = first; ; ++i) { if (last < i) break; ...` 317 (same code, also with
-// `!(last >= i)`); diagnostic, pass 3's test with pass 1's `last > i &&` in front 338 (1305 B: retail's registers and
-// homes through passes 1-4 with one extra `jle` at the loop head, which reuses the loop test's flags; it skips the last
-// entry, so it is not retail's code). Compile-only readings (it reproduces passes 1-4 but for the sort calls' register
-// setup): pass 1's head has no alignment pad in any spelling tried (start from `first`, `i <= last`, without its
-// `last > i`, without its swap), so a missing pad alone is no evidence there; pass 3's head keeps its pad whenever
-// `first` loses EBP for another reason (pass 1 without `++first`, diagnostic), and loses it only with a (last, i) test
-// at the top of its body, kept (`last > i`) or folded away (`last >= i`). `while (true)` with `if (i > last) break;`
-// and the increment at the bottom grows (1335 B, compile-only), the break after the entry pointer more (1351 B).
-// Creation remaining count with front ordinal/cursor 850/821, original count 831/787,
-// inclusive last candidate 810/787. Remaining and original counts with both front and tail
-// cursors 814/789. NOT kept: the greater extent moves away from retail and the early
-// prefix/state allocation is unresolved.
-// Full-byte masks for the paired admission 422, fallback 367, creation 352, and duplicate/decay
-// lock 387. Both admission passes 418, removal and decay 410, all masks 415, shifted paired
-// bytes 419. NOT kept: the word-based predicates grow the body, and the retained-prefix
-// and state registers still differ.
-// Copy-out overlap-safe payload, initial value and both 359/381/366; named live count
-// with payload/both 359/366; return the last tested count with payload/initial/both
-// 357/382/354. NOT kept: all regress, and the list and prefix keep their exchanged registers.
-// MiniMax H (11-20): no new form, no lower score (317); the state and prefix registers and the ordinal homes are still exchanged, and the body stays longer than retail's.
-// Swap destination first in paired/fallback/creation/duplicate passes 319/323/317/316. Both admissions, both
-// removals, paired plus creation, or all four 325/316/319/324. Creation ordinal seeded before the guard, shared
-// or local 357/393. NOT kept: the one-point gain remains below the threshold and the early register roles still
-// differ.
-// M3 lane 1 r146 (H2M_FAST with 0x4b160, MATCH; control 317): pass 3 spellings that earlier rounds had screened only
-// compile-only, now under the link: the removable test held in a named bool 317; the test negated with `continue` 317; the
-// entry pointer declared ahead of the loop 317; postfix steps with `last--` apart from the swap 317; the flag byte read
-// through a `byte *flags` as pass 1 does 317 (all five `first` in EBP). R149's always-true `last >= i &&` re-measured 227
-// (1305 B): pass 3 is then retail's instruction for instruction, the first differences are the sort call's setup order
-// and the decay loop's base, so the open cause is still only how pass 3's body is weighted.
-// M3 lane 1 r155 (H2M_FAST with 0x4b160, MATCH; control 317): pass 3's test as `created == current && removable` 317, pass
-// 4's elapsed store ahead of the initial store 317, pass 1's flags pointer const 317 (same code each); pass 1's test with
-// the bound check last 341; the limit clamp as `state->count < limit` 319.
-// M3 lane 5 r237 (H2M_FAST with 0x4b160, MATCH each time; control 317): pass 2's swap target as `&state->entries[first++]`
-// with its `++first` dropped 317, pass 1's swap target as `state->entries` 317, both 317 (same code each: `first` keeps
-// EBP, the base EDX); pass 2's test through a `byte *flags` as pass 1's 317; passes 1-2 in their own block with `found`
-// declared there 317; `found` declared beside `first` 355 (first +0xc). Body unchanged.
-// M3 lane 13 r153 (h2m fast with 0x4b160, MATCH each run; control 317, aligned 133). Allocator ranking of the open cause:
-// after pass 4's cursor (55) takes EBP for its own blocks, `first` is re-ranked at 55 over passes 1 to 3 and takes EBP,
-// and pass 3's index (48: one reference at its start, one in the swap block, two in the step block, less 14 for the
-// four blocks it only lives through) is left without a register that survives the swap's copies. The index goes ahead
-// of `first` on equal rank (it is the later-created value), so the gap is 7. R149's repeated loop test closes it with a
-// block at the loop top that reads the index and `last`: the index 56, `first` 50 (re-measured 227 at 1305 B, aligned 68;
-// passes 1 to 4 are then retail's but for the order of the two reloads after pass 4's swap). Tried in pass 3: every
-// access through state->entries[i] with no entry pointer 318 (the ranks do not move: the indexed accesses are reduced to
-// the cursor before the ranking); the entry pointer kept with the swap from `&state->entries[i]` 368 (1335 B); a `byte
-// *flags` for the test with indexed accesses 318; the swap written out in the body with a local record 375 (1342 B);
-// `swap(entry, &state->entries[last]); --last; --i;` 317; the swap helper's record declared and then assigned 317 (same
-// code; the last three leave the ranks at 48 / 55). An empty `do {} while (false);` (what a compiled-out statement
-// leaves) at the top of pass 3's body, after the entry pointer, at the end of the body or after the loop 317 each (same
-// code: an empty block reads nothing, so it moves neither rank).
-// Creation self-swap by ordinal 368, retry only after replacement 369, final-candidate exit 369,
-// entry-identity guard 372. Duplicate self-swap guard 327, both removal guards 437, creation
-// and fallback guards 366, creation exit plus other guards 381. NOT kept: all regress.
-// The state and prefix still exchange registers and the creation ordinal still spills.
-// Eager paired bytes, eager bound with first byte, independent bound with paired bytes, all three
-// admission tests together, eager creation pair, eager duplicate key tests, eager duplicate
-// eligibility, and both removal predicates: 373/408/421/429/369/409/399/417.
-// NOT kept: all regress. The paired byte forms add a frame word or more code.
-// Shared suppression getter in the original or nested gate 375/375, with
-// sampled count in either gate 375/375, selected limit 375, early request 435,
-// prefix initialized after the clamp 342, or named gate result 375.
-// NOT kept: the inlined gate leaves the prefix and state exchanged. The closest
-// extent is 1326 bytes with frame 0x2c.
-// Capacity-selected start: exclusive tail 244, default tail assignment 319, list count 245.
-// Stable capacity test before/after the bound 351/406, selected start with while 359,
-// consecutive replacement runs with a separate gate or selected start 340/358.
-// NOT kept: the best forms construct a skipped ordinal where retail branches past the scan.
-// The prefix and ordinal homes, and the creation ordinal register, still differ.
-// Creation ordinal initialized before the direct capacity skip, reused or separate 357/393;
-// nested creation predicates, named capacity decision or while traversal on those two forms
-// 357/393 each. NOT kept: the earlier ordinal changes the prologue and raises the score.
-// Separate signed-word ordinal on the inclusive direct-skip form 340. NOT kept: the
-// narrowed ordinal still differs from retail.
-// M3 lane 8 r244 (fast screen), at 317. Allocator reading: loop 1's entries base (priority 65: the loop head and the
-// swap block, which reads it twice) is coloured ahead of `first` (55) and takes EDX, so `first` is left EBP; retail
-// has them the other way round, and pinning only the base to EBP gives 419 (a forced-ranking search over 30 single
-// decisions found nothing under 315), so more than one ranking differs. Forms: `found` dropped for `first == 0` 436
-// (1288 B; retail keeps the found byte in CL); loop 1 through an entry pointer for its flags and the swap 317 (same
-// code), with `first == 0` 436; the swap target spelled `state->entries` 317 (same code); loop 1's flags read at each
-// use with no `flags` local 370 (1338 B).
-// M3 lane 14 r165 (fast screen with 0x4b160, MATCH throughout; control 317, masked aligned rows 93). R149's held recipe
-// re-applied to this body still gives 4 at 1324 B: left are two order ties, the reloads after pass 4's swap (`first`
-// then the state, retail the state first) and the growth loop's head (`mov ecx, esi` ahead of `lea eax, [edi + 0x18]`,
-// retail the other way round); its loop-3 test is always true where it stands, so the recipe stays held. On the
-// recipe's decay and growth forms without that test: alone 373 (1340 B, masked 26), loop 3 tested as `i <= last` 372,
-// the swap target as `state->entries + last` with `--last` apart 373, `--i` ahead of `--last` 372. On the recipe, for
-// the growth loop's tie: its two pointers declared the other way round 4, the start as `&state->entries[0]` 4 (same
-// code each); `limit` itself counted down (no `remaining`) 68: the pointer's `lea` then comes first as retail's, but
-// the count stays in ESI with no `mov ecx, esi` copy; `remaining` declared first with `entry++` and `--remaining > 0`
-// 45 (1326 B). Body unchanged.
-// M3 lane 13 r172 (fast screen with 0x4b160, MATCH each run; control 317, masked aligned 93; body unchanged). Ranking
-// read again: pass 3's index 48 against `first` 55 (the index is the later-created value, so a tie goes its way); the
-// index is not referenced where pass 3 starts because its uses there are read as `first` after `i = first`. Forms for
-// that: a copy of `first` taken ahead of pass 3 for pass 3, both sorts and pass 4 370 (1338 B), the same copy taken
-// after pass 3 370, with the second sort left on `first` 370 (same code each: the copy is folded back); `i = first;`
-// as its own statement ahead of `for (; ...)` 317 (same code); `first` as a dword, an int, or a dword with a cast at
-// pass 3's start 317 each (same code); `first` as a short 418 (1303 B); `last` as a dword 361; pass 3 as `for (i =
-// first; ; ++i)` with `if (last < i) break;` (or `if (!(last >= i)) break;`) first in its body 317 (same code: the
-// loop keeps its label and its pad). On R149's held recipe (re-measured 4, masked 2; its decay and growth forms without
-// the repeated test 373 at 1340 B, masked 26; the repeated test alone 227): the growth loop is a plain index loop.
-// `for (i = 0; i < limit; ++i)` with every access through state->entries[i] and the existing clamp_cached_input(
-// &state->entries[i]) is not unrolled and gives retail's loop head (the pointer's `lea` ahead of the count's copy), 14;
-// with the sum written `initial += elapsed` 14, with `elapsed = step + elapsed` 14, the sum stored through a `real
-// *initial` that also feeds it 65, stored through it but read through the table 14, the clamp written out as PIN 107;
-// through an entry pointer for the whole body 671 (1687 B, unrolled). With an entry pointer for the sum alone (`entry->
-// initial = entry->initial + entry->elapsed;` between the table's `elapsed += step` and the clamp call) the stored
-// elapsed is read back as retail reads it: 2 at 1324 B, and the only difference left in the function is the order of
-// the two reloads after pass 4's swap (`first`, then the state; retail the state first). That order is the split
-// pieces' numbering (the state is split ahead of `first` and takes the higher numbers while freed numbers last), and
-// none of these moved it: 1 to 4 dead longs or 1 to 3 dead reals at the top, pass 4's `-step`, `--last` apart from
-// either swap, `i` declared first, the limit clamp as a ternary, the clamp helper without its maximum pointer (2
-// each); `requested` or `last` declared ahead of `first` 5 / 4, the decay guard's tests the other way round 6, the swap
-// as a macro 360 (1340 B). The decay loop with the clamp call in place of its PIN 226, with the sum through the table
-// 217, with an entry pointer for the sum 234 (so it keeps R149's form). The index growth loop without the repeated
-// test: 375 on main, 373 with the decay form (masked 24), 216 with the repeated test alone. The recipe with the
-// index growth loop is held as a patch (2; it still needs the always-true test in pass 3).
-// M3 lane 11 r186 (fast screen with 0x4b160, MATCH each run; control 317): pass 3 re-testing the swapped-in entry through a
-// label after the swap (`if (last >= i) goto retest;`, no `--i`) 340 (1335 B); pass 4 through a file-local forceinline
-// helper taking (state, start, pointer to `last`, step) 394 (1351 B); `last` declared after the limit clamp 396 (1307 B);
-// pass 3 comparing the creation stamp with a copy of the global read once ahead of the loop 393; pass 3's guard as
-// `requested > limit` (the request was clamped; the same test after the clamp) 323: the pass-3 head then loses its jump
-// over the alignment pad, but the guard compares the two limits where retail compares the count. Body unchanged.
-// coldspear (12-02) walk against retail, fast build on r1131: no behaviour difference found, body kept at 317
-// (1324 B). Walked all of 0x4ac30-0x4b159 against the source: the count > 0 and g_510c50[5] gate (0x4ac43-0x4ac58),
-// the limit clamp to count (0x4ac71), pass 1 (last > i, flags 0 and 1, swap to entry 0, ++first, found;
-// 0x4ac8b-0x4acce),
-// pass 2 (first non-empty entry, swap to entries[first]; 0x4acd8-0x4ad34), pass 3 (count > requested, flag byte 2 and
-// created == g_4ba034, initial = 0, swap with entries[last--], --i; 0x4ad34-0x4ada7), the two 0x4b160 calls
-// (modes 1 and
-// 2), pass 4 (i > 0, data[2] != -1, equal to the previous entry's, flag byte 3 clear, initial = 0, elapsed = 0 - step,
-// swap with entries[last--]; 0x4adc4-0x4ae4a), the decay loop from count - 1 down to limit (0x4ae57-0x4b099; flag byte
-// 3, initial > 0, elapsed -= step, initial = elapsed + initial, clamp to data[3], else elapsed = 0), the growth loop
-// (data[3] > initial, elapsed += step, initial + elapsed, clamp, else elapsed = 0; 0x4b09d-0x4b0fd) and the output copy
-// (5 dwords plus initial into word 3; 0x4b0ff-0x4b14a), returning the count with ret 0x10. All agree.
-// NEW LEAD (match-only, so NOT kept: no form reaches 0). Pointer stores change what the compiler forwards. R149's held
-// recipe could not be rebuilt as 4; this one reaches 41 at retail's 1324 B (fast, with 0x4b160 MATCH), from main:
-//   pass 3's flag test written `last >= i && flag[2] && created == g_4ba034` (the repeated test, as R149);
-//   decay loop through state->entries[i] only, with `real *initial = &state->entries[i].initial;` and `real *elapsed
-//   = &state->entries[i].elapsed;` for the test and the two updates (`*elapsed -= step; *initial = *elapsed +
-//   *initial;`) and the clamp as `state->entries[i].initial = PIN(state->entries[i].initial, 0.0f, *(real
-//   *)&state->entries[i].input.data[3]);` (the pointer on elapsed makes the first unrolled copy use
-//   `addss xmm0, [initial]` as retail does; with elapsed through the table that copy loads initial separately, 224);
-//   growth loop as `for (i = 0; i < limit; ++i)` over state->entries[i] with `real *elapsed = &state->entries[i].
-//   elapsed; *elapsed += step; s_cached_input_entry *entry = &state->entries[i]; entry->initial = entry->initial +
-//   *elapsed;` and the same PIN on the table field. That gives retail's whole decay loop (all four copies), retail's
-//   growth head (`lea eax, [edi + 0x18]` before `mov ecx, esi`) and retail's 1324 bytes.
-// Left on that form (41): the two reloads after pass 4's swap (known), and the growth sum: ours is `movaps xmm0, xmm2;
-// addss xmm0, [elapsed]` then `addss xmm0, [initial]` (step + elapsed, then elapsed in a register + initial); retail
-// is `movss xmm0, [elapsed]; addss xmm0, xmm2` and then a reload `movss xmm0, [initial]; addss xmm0, [elapsed]`.
-// Retail's reload shape comes with r172's helper call (`clamp_cached_input(&state->entries[i])`, 14 there), but that
-// call's escaping address moves the decay loop's base one entry low again (225 at 1338 B with this decay).
-// Other forms measured on it, all at 1324 B unless stated: growth entry loop with `real *initial` and `real *elapsed`
-// (`*initial = *initial + *elapsed`, `*elapsed = *elapsed + step`, `*initial += *elapsed`, the pointers in either
-// order) 67 (decay and growth head retail's; the sum is `elapsed + [initial]`); the growth sum through the table with
-// `*elapsed` 183; `*elapsed = *elapsed + step` with the entry-pointer sum 41; the entry pointer for sum and clamp
-// 139 (the decay moves); `real *maximum` for the clamp bound 65; the clamp as a written ternary 65; elapsed read
-// through the entry pointer after a pointer store 198 (1338 B); decay clamp through `*initial` 271-274 (1255-1259
-// B); the decay sum `*initial += state->entries[i].elapsed` 224. Lead: the growth sum needs initial loaded first and
-// both values reloaded without an escaping entry address.
-// coldspear (12-02) ordinary-forms check, fast build on c832f57fe (with 0x4b160, 0x31910, 0x33400): body kept at 317.
-// Review ruling: a function-like macro in place of the helper is ordinary code, so clamp_cached_input became
-// `CLAMP_CACHED_INPUT(entry)` over PIN (its only users are the two calls here); 0x4b160 matched in every run and the
-// callers 0x31910 (149) and 0x33400 (50) never changed. Best ordinary form 316, one below 317 and short of the bar
-// of 8, so the helper and the body are unchanged. 19 variants, each the macro on the old body or the decay/growth
-// loops spelled one way each (no always-true test, no mixed spellings, no one-use locals):
-//  1 macro only, old body 316 (1324 B); 2 decay through state->entries[i] with `real *initial` and `real *elapsed`
-//    (each used three times), clamp CLAMP_CACHED_INPUT(&state->entries[i]) 366 (1336 B); 3 that decay with an index
-//    growth loop over the same two pointers 898 (1737 B); 4 old decay, index growth loop through state->entries[i]
-//    only 368 (1335 B); 5 old decay, index growth loop with an entry pointer 782 (1644 B); 6 old decay, pointer-walk
-//    growth loop (`entry < state->entries + limit`) 376 (1340 B);
-//  7 decay with the entry pointer alone 405 (1271 B); 8 decay through the table with no pointers 418 (1255 B);
-//    9 decay with `real *elapsed` alone 421 (1255 B); 10 decay with `real *initial` alone 363 (1335 B); 11 decay with
-//    both pointers and PIN written on `*initial` 418 (1255 B); 12 decay with `initial` and entry pointers and the same
-//    PIN 414 (1262 B); 13 form 2's decay with an index growth loop and an `elapsed` pointer 812 (1673 B);
-//  14 old decay with the entry pointer declared first and `initial` taken from it 367 (1335 B); 15 same, `initial`
-//    taken from the table 316; 16 growth sum as `entry->initial += entry->elapsed` 316; 17 decay as a pointer-walk
-//    countdown over entry 352 (1351 B); 18 decay counted from count with entries[i - 1] 320 (1335 B); 19 growth
-//    counter declared before the entry pointer 316.
-// So the macro costs nothing and gains one; what moves the decay loop's base (an entry or index pointer set up ahead
-// of `initial`, or the clamp reading through an entry pointer) either undoes the unrolling (1255-1271 B) or lengthens
-// the body (1335 B and up). The 41 of the earlier note needs the always-true `last >= i` test in pass 3, which is
-// not ordinary; without it the same decay and growth shapes give 366-375 (rows 2 and 4 above).
-// coldspear (12-03) helper walk, fast build on r1201: 317, unchanged (1324 B). No existing helper covers a body of this
-// shape: the suppression test (`!g_510c50 || !((byte *)g_510c50)[5]`) is spelled the same in every other file and
-// there is no shared accessor; the record swap is this file's swap_cached_input (the three `rep movsd` at 0x4aca3,
-// 0x4acae and 0x4acbb are its code) and the clamp is clamp_cached_input; no generic swap or clamp helper in
-// include/ does more. The state pointer and the counter still exchange EBP and EDX (retail 0x4ac62: `xor edx, edx`,
-// `mov [esp + 0x10], edx`; ours EBP), the same ranking as every earlier note, and nothing new reaches the retail
-// ranking without the always-true test. Body unchanged.
-// M3 lane 7 r269 (fast screen with 0x4b160, MATCH each run; control 317 at 1324 B, LCS-aligned 133; body and helpers
-// unchanged). New cause: the clamp taking the address of the value field (`real *value, real const *maximum`) in place
-// of the entry's address, so neither loop holds an entry pointer. Scores are positional / aligned, first on the repeated
-// `last >= i` base of R149 (re-measured 227 / 68 at 1305 B; still not keepable), then on this body. Rebuilt first: r172's
-// held recipe now gives 109 at 1335 B and the 12-02 note's form 217 / 18 at 1335 B (their decay copies load `initial`
-// into a second register today), so neither earlier number reproduces. Decay with every access through
-// state->entries[i], the sum `initial = elapsed + initial` on the table and the field clamp: 162 / 28 at 1324 B, and
-// 364 / 85 at 1335 B on this body: the decay base is retail's (`lea eax, [edi + eax*4 + 0x18]`) with no pointer local and
-// three of four copies plus the remainder are retail's; the sum as `+=` or `initial + elapsed` 162 each (same code).
-// Growth as `for (i = 0; i < limit; ++i)` over state->entries[i] with the field clamp: 167 / 67 at 1324 B, 368 / 124 on
-// this body: not unrolled, retail's head and retail's clamp with its reloads, the sum still forwarded. Both together
-// 222 / 19 at 1335 B, 382 / 81 on this body. Growth with the sum through an entry pointer and the field clamp: 166 / 62
-// with this body's decay, 226 / 18 at 1337 B with the table decay (383 / 80 on this body): the growth loop is then
-// retail's but for the step's operand order (`movaps xmm0, xmm2; addss xmm0, [elapsed]`, retail `movss xmm0, [elapsed];
-// addss xmm0, xmm2`); the step as `elapsed = elapsed + step`, as `step + elapsed`, or the sum as `+=` 226 / 18 each
-// (same code). Growth with the entry-pointer sum and the existing entry clamp 165 / 69 (the clamp's second compare is
-// then forwarded), with the table decay 168 / 20 at 1324 B; 372 / 131 on this body. Growth with a `real *initial` local
-// for the sum and the field clamp 227 at 1306 B. Decay with a `real *initial` local for the test, the sum and the field
-// clamp 288 at 1240 B (not unrolled), with the test on the table 295 at 1239 B. Table decay with the sum stored and
-// read through a `real *initial` local (declared in the loop body, in the arm, the test through it, `+=`) 219 / 18, 219 /
-// 18, 218 / 20, 219 / 18 with the entry-pointer growth; 160 / 21 and 210 / 25 with this body's growth. Table decay
-// with the sum through an entry pointer 215 / 77, with the entry-pointer growth 250 / 68. Left at 18 aligned on the
-// repeated-test base: the two reloads after pass 4's swap, two decay copies that load `initial` into a second register
-// ahead of the elapsed store (which copies changes with the growth form), the growth step's operand order, and the
-// pads that follow the lengths. Nothing lowers this body (364-383 against 317), so nothing is kept.
-// Remembering the first singly flagged entry by ordinal or address scored 397/428. Handling the
-// trailing fallback separately scored 400, finding the first flagged entry before the pairs 360,
-// and locating the first pair before promoting the rest 521. Counting pairs before swapping scored
-// 345. Bounding promotions by a backward search scored 478, classifying both selections backward
-// 357, and handling the qualifying front record separately 396. The prefix and list still trade
-// EDX and EBP in the opening body.
-// AC764. Typed suppression field 317, array view for both sorts 317, its keys as well 368.
-// Advancing while fetching a created record scored 301. NOT kept: order, the increment
-// precedes the swap. Held as a patch. Pre-increment creation, duplicate or fallback search
-// 317 each. Strict paired range 387, duplicate range from the first valid predecessor 365,
-// left pair index 369. Shared real_pin through the record clamp, on both stored values or
-// on both sums 383/383/435. A moving end for rejected records with the final index giving
-// the accepted count scored 266 in both comparison orders. Advancing only on retention
-// scored 348, growing the last accepted index with an exclusive or inclusive pending bound
-// 375/360. An integer end with the final index as count scored 316. Taking the end from
-// the earlier last index scored 396.
-// M3 lane GA r159 (28 untried compiled fast trials across 2 batches with 0x4b160 MATCH every run, 0 caveats;
-// control 266 at 1326/1324 B, +0x15, fr=0x30, al=167, mk=54; kept and plain-confirmed 266 -> 245 across all 72
-// file peers + watch functions, 0 regressions): replacing both decay's split initial/entry pointers and growth's
-// do/while countdown with uniform plain-indexed for loops over state->entries[i] calling clamp_cached_input
-// (&state->entries[i]) drops 266 -> 245 at exact 1324/1324 B (420/420 insns, +0x33, al=157, mk=51; same 245
-// with `+=` in both loops, with elapsed + initial in growth, with pass 3 and 4 entry pointers also dropped, or
-// with clamp/swap reference params); decay alone 330 (1310 B, al=164, mk=53), growth alone 312 (1335 B, al=160,
-// mk=54). Also tried on 266 / 245: field-pointer clamp (real *value, real const *maximum) on decay 316 (1335 B,
-// al=142, mk=29), growth 370 (1271 B), both 316 (al=144, mk=30), both + typed s_cached_input fields 313 (al=137,
-// mk=25: all four unrolled decay copies and remainder match retail's +0x18 base, shifted by one instruction at
-// the second sort call plus loop pads), both + entry-pointer growth 883 (1703 B); PIN macro on both table loops
-// 394 (1239 B); pass 4 moving end pointer 421 (1303 B); pass 3 pointer-only walk 357 (368 with field clamp),
-// pass 3 while-end 348 (341 with field clamp); typed s_cached_input fields on 266 320, on 245 301; on 245:
-// value/direct max in clamp 354/301, pass 3 or pass 4 without entry pointer alone 298/272, pass 1 without flags
-// pointer 301, integer pass 3 (with pointer or index-based swap) 374/374.
-// M3 lane 13 r238 (fast screen with 0x4b160 and 0x13cb40, MATCH each run; control 245 at 1324 B, +0x33; body
-// unchanged). New lead: the gate is the existing 0x13cb40 (null test, flag byte, result local), which retail
-// expands here and main writes out by hand. As a call (`!function_13cb40()`, declared beside the pointer) on
-// this body alone it scores 298 (1324 B), so it is not kept by itself, but it is the base of the nearest form:
-// gate call + pass 3 as an index loop whose body repeats `last >= i` ahead of the flag test (swap target
-// `&state->entries[last--]`, no moving end) + decay with an `initial` pointer for the sum (`*initial = elapsed
-// + *initial`) and the PIN macro + growth as on main: 14 at 1324 B. Left there: (1) the two reloads after pass
-// 4's swap come out first-then-state where retail has state-then-first; (2) growth's sum is forwarded (initial
-// loaded ahead of the elapsed store, sum in xmm3) where retail stores elapsed and adds it back from memory.
-// Held as a patch. The same recipe with the hand-written gate and r172's growth (entry pointer for the sum)
-// rebuilds at 2 on today's body (only the reload pair; held as a patch); with the gate call r172's growth is
-// 100 (1327 B). Both forms need the repeated loop test, which is kept only with a byte match.
-// Reload pair: reloads placed in one block come out in ascending piece number. Piece numbers come off a
-// last-in-first-out free list: first the numbers of candidates left out at the first colouring pass (five low
-// numbers with the gate call, the expanded gate's result being one; four without), then descending high
-// numbers. Candidates split in ascending id, `output` (four pieces) ahead of the state (three) and `first`
-// (two), so the state's second piece, the one live across pass 4's swap, gets a high number above `first`'s.
-// Retail's order needs a low one: one more early-dropped candidate with the gate call (two with the hand
-// gate), or one piece fewer for `output`. Tried for that, pair unchanged in each (14 base / 2 base): return
-// through a `count` local 41; output loop on the function's `i` 14; pass 1 without its flags pointer 41 / 2;
-// `last` declared ahead of `first` 16 / 4; a `count` local for the limit clamp 14 / 2; a one-use output
-// pointer on the 2 base 2. An inline entry accessor `cached_input_entry(state, index)` (inline, static or
-// __forceinline, returning the address) on the 2 base: in pass 2, 3, 4, decay or the output loop, alone or
-// together, 2 (same code, only the high numbers move); in pass 1 416; in growth 222 (1338 B); everywhere 428
-// (1335 B). The accessor with a result local on the 14 base: pass 2 14, pass 4 or the output loop 10 at
-// 1327 B (decay's sum then forwarded as well), all but pass 1 and growth 19 (1339 B).
-// Other forms on the gate-call base (decay as above unless named): growth `initial + elapsed` 14, PIN 80
-// (1305 B), entry pointer 659 (1678 B); pass 3's repeat as `i <= last &&` 18, pass 3 indexed without its entry
-// pointer 106 (1327 B), without the repeat 372 (1339 B) / 378; decay as on main or `elapsed + initial` 168,
-// entry pointer 284 / 277, PIN 271 (1257 B), initial pointer + helper 227 / 232; the sum moved into the clamp
-// helper 292 (1244 B) in both operand orders and with either gate; the gate called twice 435 (diagnostic).
-// Without the repeat (pass 3 main / plain index / indexed plain x decay main / `elapsed + initial` / entry
-// pointer x growth main / `initial + elapsed` / entry pointer, 27 rows): best 298 (main with the gate call),
-// the rest 374-844. Accessor grid on the gate-call base with the repeat (accessor in all but pass 1, decay +
-// growth, growth, or decay x five decay x five growth spellings, 100 rows): best 45 (accessor in growth, decay
-// as above, growth PIN or r172; 1324 B), 65 five times, the rest 80-285. On main's body: pass 3 as a plain
-// index loop 374 (1340 B), with the repeat 214 (1324 B, first +0x205). Next: a second expanded callee or
-// source local that leaves one more early-dropped candidate ahead of the state's split, with growth's sum
-// read back from memory under the gate call. The function as a __stdcall member of the list type (both callers
-// through the object) on the 14 base: 14, same code, so `this` does not split ahead of `output` either.
-// M3 lane 16 r279 (fast screen with 0x4b160, MATCH each run; control 245 at 1324 B, +0x33; body unchanged). An inline
-// entry accessor as a member of the list type (`state->entry(i)`, returning the element's address) in passes 2-3 245
-// and in passes 1-3 245 (same code each); at every entry access but pass 1 and growth 332 (1340 B); in passes 2-3 with
-// the gate as the existing 0x13cb40 call 298 (as the call alone); the clamp as a member of the entry type
-// (`state->entries[i].clamp()`) 245 (same code); re-measured, pass 4 through state->entries[i] with no entry pointer
-// 272. A forced-ranking search over 16 single decisions on this body found nothing under 245 (pass 3's end pointer in
-// EBP 365, other picks 262-414). Lane 13 r238's held recipes rebuilt: the hand-gate one 2, the gate-call one 14. On
-// the 2: pass 4 through state->entries[i] 2, `--last` apart from pass 4's swap 2 (pair unchanged). A forced-ranking
-// search on the 2 matches with one scheduler decision (the state's reload after pass 4's swap one height higher): the
-// two reloads are loads of equal height feeding only the block's end, so they run in code-generation order (the split
-// pieces' numbers, `first` 49 below the state's 59). On the 14, growth's sum: elapsed through a `real *` for the store
-// and the sum 65; an `initial` pointer for the sum 46 (declared at the loop top 46); an entry pointer for the elapsed
-// store 65; the sum written `initial = initial + elapsed` 14 (same code).
-// M3 lane 1 r257 (fast screen with 0x4b160; control 245 at 1324 B, +0x33). Lane 13 r238's held hand-gate form rebuilt
-// at 2 on today's tree (only the state/first reload pair after pass 4's swap: ours reloads first, then the state; retail
-// the reverse). Both pieces come from one split pass off a descending free list after four low numbers; the state
-// (candidate 6) splits ahead of limit/first (7), so it takes the higher number (59 against 54) and its reload comes
-// second. On the 2: `bool found` declared first in its block 247 (the whole entry recoloured); `long i;` declared first
-// 2 (same code); pass 4's previous entry as `entry[-1]` 2 (same code); a `long count` local for the entry test 2 (same
-// code); that with the suppression global copied to a local for the gate 10 (the gate load hoisted, pair unchanged); the
-// gate as the existing 0x13cb40 call 100 (1327 B, the decay remainder's sum forwarded into XMM3). Re-measured on main's
-// body: pass 3 as a plain index loop 369 (1335 B, its head aligned with a jump over the pad). Nothing above adds the two
-// early-dropped candidates the state needs ahead of its split. Body unchanged at 245.
-// M3 lane 16 r283 (fast screen with 0x4b160, MATCH each run; lane 13 r238's hand-gate recipe rebuilt at 2, 1324 B,
-// +0x205: only the state/first reload pair after pass 4's swap). On the 2: pass 1's swap target as the array itself
-// (`state->entries`) 2; the swap helper taking two references at all four sites 2; the count test and the gate as two
-// nested ifs 2; the output's fourth word copied as a dword from the entry's value 2; the swap helper __forceinline 2
-// (same code each: none adds an early-dropped candidate or takes a piece from the constants split ahead of the state).
-// Body unchanged at 245.
-// M3 lane 1 r260 (fast screen with 0x4b160, MATCH each run; control 245 at 1324 B, +0x33). One function-wide `long
-// i;` with the output loop reusing it 297; `first` renamed `next` 245 (same code: on a full build too, the names do not
-// move the counter and state registers or the two homes); `long requested = limit;` declared first in the block 247; an
-// entry pointer for the output loop's two reads 301; pass 2's test written `last >= i` 300. Body unchanged at 245.
-// M3 lane AO r18 (reduced-image screens with 0x4b160 MATCH each run; control 245): the parameter, the index,
-// `requested` or `found` renamed 245 each (same code); clamp_cached_input `static __forceinline` 245 (same code);
-// pass 1's test as `i <= last` 297; the growth test flipped to `initial < maximum` 245 (same code). Body unchanged.
-// M3 lane AO r20 (reduced-image screens with 0x4b160 MATCH each run; control 245). On main's body: pass 3 as the plain
-// index loop 369 (1335 B); with the loop test repeated in its body 121 (1324 B, alone). Lane 13 r238's hand-gate
-// recipe rebuilt at 2 (+0x205, only the first/state reload pair after pass 4's swap), and on it: the clamped limit in
-// its own local with the parameter kept as the request 7 (retail writes the clamp back into the parameter's cell);
-// the output loop on the function's index 2; pass 2's target as `entries[first++]` 2; pass 1's flag set ahead of its
-// count step 4; pass 4 on its own index 2; a pointer local for the entry array used by every pass 199 (1338 B); the
-// output written through the stepped output pointer 5 (the pair stays, the output loop's steps reorder); with the
-// existing gate call (14 base) 14, with the stepped output pointer 44. Diagnostic: the found test repeated by the
-// first-count test 418 (1306 B). Also on the 2: the trim test named once for pass 3 and the decay guard 386; pass 1's
-// flags pointer declared ahead of its loop 2. The pair still needs the state's piece numbered below `first`'s. Body
-// unchanged.
-// M3 lane 1 r265 (fast screen with 0x4b160, MATCH each run; control 245; lane 13 r238's hand-gate recipe rebuilt at 2,
-// +0x205, only the first/state reload pair after pass 4's swap). On the 2: the output loop through one plain read of
-// the output parameter through its address 2 (same code: the read folds back to the parameter); the state read once
-// through its address into a local used everywhere 228 (1340 B, first +0x15); `long requested = limit;` declared first
-// in the block 5 (+0x37); pass 4's key named once for its two tests 139 (1335 B, as `long` or `dword`); decay's sum as
-// `*initial += elapsed` 2 (same code). Body unchanged.
-// M3 lane GB r180 (20 untried compiled fast trials + 4 repros across 2 batches with 0x4b160 and 0x13cb40 MATCH
-// every run, 0 caveats; control 245 at 1324/1324 B, +0x33; body unchanged): on clean 245 (6 trials): Pass 2
-// flags pointer and typed `maximum` field only in `s_cached_input` tie 245 (`1324 B`, same code); reversed
-// `state->count < limit` 247 (`1324 B`); Pass 4 `last >= i` 298 (`1324 B`); Pass 3 moving `end` starting at
-// `&state->entries[last]` (`end >= &state->entries[i]`) with `end--` 419 (`1308 B`) or with `--end; --last;` 371
-// (`1303 B`). On the held hand-gate 2 and `function_13cb40` gate-call 14 recipes (repros 2 at `+0x205` and 14 at
-// `+0x15`, 14 trials): Pass 3/4/2/output scoped `entries = state->entries` locals and `suppression = g_510c50` do
-// not flip the Pass 4 `state`/`first` reload pair (`146..224` with a `maximum` pointer local); on true 14, inner
-// `now = g_4ba034` ties 14 (`1324 B`), and `bool` locals (`active`, `ok`, `trim`) score 100 (`1327 B`) / 109 on
-// true 2 (`1335 B`, pair still `first` before `state`). Body unchanged at 245.
-// M3 lane GA r182 (29 untried compiled fast trials across 3 batches with 0x4b160 and 0x13cb40 MATCH every run, 0
-// caveats; control 245 at 1324/1324 B, +0x33; body unchanged): on clean HEAD (7 trials): an index-taking swap helper
-// alone or with function_13cb40() and while-rewritten passes 2 and 4 tie 245 (1324 B, same code); a stepped output
-// pointer while loop 272 (1324 B); clamp_cached_input without its maximum pointer, a fully typed input record union
-// (flags, key, maximum), and pass 1 reading flags directly without a pointer local 301 each (1324 B). On the pass-3
-// repeated-guard and function_13cb40() leads (22 trials across inline-clamp, initial-pointer decay and commuted-decay
-// variants): the index-taking swap helper (with or without entry pointers), typed input record union, unary `-step`,
-// direct pass-1 flags, reference-taking clamp_cached_input with `i >= 1`, while/guarded/memcpy output copies, two-bool
-// gate helpers, and bool pass-1 flags score 121..478 (1245..1338 B) and leave pass 4's post-swap reload pair reversed
-// (`first` before `state`). Body unchanged at 245.
-// F658: With the ordinary 0x13cb40 call and integer creation bound, input payloads 369/374,
-// shared nonempty guard or empty return 320/303, rejected count 458, end difference 348,
-// retained count across sorts 381, two sort modes in a loop 347/397. Sharing both weight
-// inputs 296/371, decay test and sum sharing the field address with growth sum and clamp
-// on the entry 369, scalar inputs with decay PIN 417. With the repeated pass 3 test,
-// testing through the decay weight pointer 100, plus growth sum through the entry 10,
-// growth clamp or whole increasing arm on the entry 178/83. NOT kept: repeated test
-// and mixed reads. At 10 the step loads before elapsed, shortening the add by one byte,
-// and the prefix still reloads before the list. Record/field step 220/223, explicit
-// step or compound sum 10/10. No repeat 372, capacity filter or break 357/357, prefix
-// check from zero 298. Populated count with shrinking upper bound 348/346 restores
-// EDX and EBP but leaves a compare. Relative creation ordinal 439/457.
-// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 245 at 1324 B, +0x33), all on the held
-// forms, NOT kept. On the 2 (hand-written gate; only pass 4's two reloads are the other way round, +0x205), an own
-// index for one or more of the six loops: loop 3, loop 5 or loops 3 and 4 2; loop 1, 2 or 4 224 each (1339 B); loop 6,
-// loops 5 and 6, loops 1 and 2 or all six 109 each (1335 B); loops 1 to 4 100 (1327 B). The swaps written out with one
-// temporary there: all four, the temporary declared first, passes 3 and 4 or pass 2 2; pass 1 or pass 4 alone 10. On
-// the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
-// reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
-// operand order of the decay sum. Body unchanged.
+// The three passes that move entries test their own bounds first, as the matched 0x4a7c0 above does (`state->count > 0 &&`):
+// pass 1 `last > i`, pass 3 `last >= i`, pass 4 `i > 0`. Pass 3's repeats the loop's own test; retail shows it only by the
+// loop head at +0x12d, which is not aligned because the compare that stood there was dropped (without the test: 379).
+// The gate is the expanded 0x13cb40. The mix of `entry->` and `state->entries[i].` in the last two loops decides which
+// values retail reads back from memory.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
-	if (state->count > 0 && (!g_510c50 || !((byte *)g_510c50)[5]))
+	if (state->count > 0 && !function_13cb40())
 	{
 		long first = 0;
 		long last = state->count - 1;
@@ -3051,10 +2371,12 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		long i;
 		for (i = 0; last >= i; ++i)
 		{
-			byte *flags = (byte *)&state->entries[i].input.data[0];
-			if (last > i && flags[0] && flags[1])
+			s_cached_input_entry *entry = &state->entries[i];
+			bool promote = false;
+			if (last > i && ((bool *)&entry->input.data[0])[0]) promote = ((bool *)&entry->input.data[0])[1];
+			if (promote)
 			{
-				swap_cached_input(&state->entries[i], &state->entries[0]);
+				swap_cached_input(entry, state->entries);
 				++first;
 				found = true;
 			}
@@ -3073,18 +2395,16 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		}
 		if (state->count > requested)
 		{
-			s_cached_input_entry *end = state->entries + state->count;
-			for (i = first; end > &state->entries[i]; ++i)
+			for (i = first; last >= i; ++i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
-				if (((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
+				if (last >= i && ((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
 				{
 					entry->initial = 0.0f;
-					swap_cached_input(entry, --end);
+					swap_cached_input(entry, &state->entries[last--]);
 					--i;
 				}
 			}
-			last = i - 1;
 		}
 		function_4b160(first, (s_4b160_entry *)state->entries, 1, last);
 		for (i = first; i <= last; ++i)
@@ -3102,22 +2422,24 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		{
 			for (i = state->count - 1; i >= limit; --i)
 			{
+				s_cached_input_entry *entry = &state->entries[i];
 				if (!((byte *)&state->entries[i].input.data[0])[3] && state->entries[i].initial > 0.0f)
 				{
 					state->entries[i].elapsed -= step;
-					state->entries[i].initial += state->entries[i].elapsed;
-					clamp_cached_input(&state->entries[i]);
+					entry->initial = state->entries[i].elapsed + state->entries[i].initial;
+					state->entries[i].initial = PIN(state->entries[i].initial, 0.0f, *(real *)&state->entries[i].input.data[3]);
 				}
 				else state->entries[i].elapsed = 0.0f;
 			}
 		}
 		for (i = 0; i < limit; ++i)
 		{
+			s_cached_input_entry *entry = &state->entries[i];
 			if (*(real *)&state->entries[i].input.data[3] > state->entries[i].initial)
 			{
 				state->entries[i].elapsed += step;
-				state->entries[i].initial += state->entries[i].elapsed;
-				clamp_cached_input(&state->entries[i]);
+				entry->initial += entry->elapsed;
+				state->entries[i].initial = PIN(state->entries[i].initial, 0.0f, *(real *)&state->entries[i].input.data[3]);
 			}
 			else state->entries[i].elapsed = 0.0f;
 		}
