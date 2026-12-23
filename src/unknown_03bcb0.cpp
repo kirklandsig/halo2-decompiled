@@ -1,4 +1,5 @@
 #include "render_source_storage.h"
+#include "placement_table.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
 #include "reset_storage.h"
@@ -306,7 +307,7 @@ bool __stdcall function_4dfa0(long tag, long context, long pass, long stage, lon
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
-	byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(*(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c);
 	if (function_12de70(block, 3) && *(word *)(record + 0xe) > 0)
@@ -335,7 +336,7 @@ bool __stdcall function_4de20(long tag, long context, long pass, long stage, lon
 	(void)&entry; (void)&handle; (void)&out;
 	out->unknown04 = 0;
 	if (stage == 1) { final_value = false; goto complete; }
-	byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+	byte *table = placement_table_get();
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	long record_tag = (*(long **)((byte *)g_4e0350 + 0x37c))[(signed char)record[0] * 2 + 1];
 	byte *definition = g_4e3b44[record_tag & 0xffff].bytes;
@@ -420,7 +421,7 @@ bool __stdcall function_4e0d0(long tag, long context, long pass, long stage, lon
 {
 	(void)&tag; (void)&context; (void)&pass; (void)&stage;
 	(void)&entry; (void)&handle; (void)&out;
-	byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+	byte *table = placement_table_get();
 	byte *blocks = *(byte **)(table + 0x14);
 	byte *record = *(byte **)(table + 0x1c) + (((dword)handle >> 8) & 0x3fffff) * 24;
 	s_geometry_block_info *block = (s_geometry_block_info *)(blocks + *(short *)(record + 6) * 0x2c);
