@@ -9,6 +9,16 @@ matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @andrewnakas's #2312: `0xc2d00` holds its match in every layout (#2312): it was the last of the functions whose match came and went with unrelated changes elsewhere in the image. The light's record has named fields now in place of 52 raw offsets; the few spellings that are there only for the match are named in the source.
+
+## 2026-12-23: 11319 functions match
+
+```
+matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 3 new matches, none lost:
 - @andrewnakas's #2310, #2311: `0x1995a0` matches (#2310): the open-source compression library's function that it calls is in the tree as source now, with the library's authors and license named in the file, so the compiler sees that its arguments travel in registers. One more function of that library matches with it, `0x2cbbf0`. The way was found by slickwarren (#1842), who stays the commit's author. `0x12ce00` matches (#2311): the texture of a bitmap, or a stand-in; the search over its three levels stands in the function itself, and two tested getters read the cache as the console's code does. Its neighbour `0x12c990` no longer needs a compiler barrier and three volatile reads.
 
