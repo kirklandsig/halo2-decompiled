@@ -451,14 +451,6 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-PRIVATE inline void rotate_projection_plane(transform4x3f const *matrix, plane3f const *source, plane3f *result)
-{
-    real distance = source->d;
-    vector3f *normal = &result->n;
-    matrix_transform_vector(matrix, &source->n, normal);
-    result->d = distance * matrix->scale + dot3f(normal, (vector3f const *)&matrix->position);
-}
-
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -484,7 +476,7 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     plane3f plane;
     if (view->near_distance == 0.0f)
     {
-        rotate_projection_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
+        matrix_transform_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
     }
     else
     {
