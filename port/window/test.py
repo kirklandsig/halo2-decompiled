@@ -563,15 +563,19 @@ def key_states(text):
 
 def key_states_differ(ours, theirs):
     """the first read at which two runs of the same key script differ, or
-    None: the buttons and each stick axis the same, the mouse's measured
-    speed too (the scripted mouse is given up to the instant its speed is
-    sampled at, so a busy host changes no read)"""
+    None: the buttons and the left stick the same at each read. The right
+    stick is the mouse's measured speed, the same too, but it may begin or
+    end one read earlier or later: a program with a thread of its own for
+    the window, on a busy host, has the motion ready before the read it was
+    scripted for (round 313 of lane 12: 6 of 45 such runs, load 90)"""
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):
         if a[:2] != b[:2]:
             return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
-        if a[2:] != b[2:]:
+        # (a stick all the way over is a key's, which comes at its read)
+        near = ours[max(number - 2, 0):number + 1] if max(map(abs, a[4:] + b[4:])) < 32767 else [a]
+        if a[2:4] != b[2:4] or b[4:] not in [state[4:] for state in near]:
             return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
     return None
 
@@ -4108,6 +4112,8 @@ def main():
             extra = driver("offscreen")
             extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
             c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
+            checks += c
+            c, out, err = run_mode(exe, "beside-first", ["beside-first"], dict(extra, HALO2_PORT_WINDOW_PLAYER="first"), log)
             checks += c
             for name, scale, how in (("dummy", "1", "surface"), ("dummy", "2", "surface"),
                                      ("offscreen", "2", "surface"), ("offscreen", "2", None)):

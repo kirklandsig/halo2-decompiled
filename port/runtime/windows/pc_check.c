@@ -1037,7 +1037,7 @@ static void part_data(void)
 		result(PASSED, "Your copy of the game's executable is beside the maps folder, for the first level.");
 	else if (!getenv("HALO2_PORT_XBE"))
 		result(TO_KNOW, "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without "
-			"it; the game stops as the first level begins. The game's files must be the console's, not another edition's.");
+			"it; the game stops as a level begins. The game's files must be the console's, not another edition's.");
 }
 
 /* the letters of three languages and a space, in UTF-8 */

@@ -979,7 +979,8 @@ def log_file_checks(root, output, mode):
     kept = sum(100 * len(part) for part in numbers) * (whole.count(b"\r\n") > 0 and 1.01 or 1)
     said = int(cuts[0].group(1)) * 1024 if cuts else 0
     checks += [
-        (len(whole) <= 1 << 20, "the log is no longer than its limit (%d bytes)" % len(whole)),
+        # (and the ten lines after the last look)
+        (len(whole) <= (1 << 20) + 2000, "the log is no longer than its limit (%d bytes)" % len(whole)),
         (len(cuts) == 1, "one line says that some are left out (%d do)" % len(cuts)),
         # of two threads either may write the first line
         (numbers[0][:1] in ([[("a", 1)], [("b", 1)]] if mode == "two" else [[("a", 1)]]) and 2000 < len(numbers[0]) < 2700,
@@ -1523,7 +1524,8 @@ WINDOWS_TEST_LIBRARIES = {
                                  {"XInputGetState": "_port_fake_get_state@8",
                                   "XInputSetState": "_port_fake_set_motors@8",
                                   "port_fake_gamepads": "port_fake_gamepads,DATA",
-                                  "port_fake_motor_hook": "port_fake_motor_hook,DATA"}),
+                                  "port_fake_motor_hook": "port_fake_motor_hook,DATA",
+                                  "port_fake_slow_hook": "port_fake_slow_hook,DATA"}),
 }
 # a Windows test that runs more than once: (what the run shows, its extra
 # environment). SCRIPT stands for a script file test.py writes into the
@@ -1544,6 +1546,8 @@ WINDOWS_TEST_RUNS = {
         ("a script set", {"HALO2_PORT_TEST_MODE": "script", "HALO2_PORT_GAMEPAD_SCRIPT": "SCRIPT",
                           "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the system's own library", {"HALO2_PORT_TEST_MODE": "system"}),
+        ("short presses between two reads", {"HALO2_PORT_TEST_MODE": "taps",
+                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the crash report's motor stop", {"HALO2_PORT_TEST_MODE": "crash",
                                             "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the time limit's motor stop", {"HALO2_PORT_TEST_MODE": "timed", "HALO2_PORT_WINDOWS_SECONDS": "5",
@@ -1632,6 +1636,9 @@ WINDOWS_STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/st
 # the layer declares the calls the stand-ins take over as a DLL's; the
 # linker says so of each one it finds in the program itself
 WINDOWS_STRICT_LINK = ["/IGNORE:4217"]
+# log_test.cpp makes the call that cuts the log off slow, as on Linux
+# (LINUX_TEST_WRAPS)
+WINDOWS_TEST_WRAPS = {"log_test.cpp": ["/WRAP:port_host_ftruncate"]}
 # the C library's calls that take a file's name as bytes or have a fault of
 # their own on Windows (host_windows.c, "names"): no runtime file may call
 # one (as the C source has them)
@@ -2871,7 +2878,7 @@ def run_windows(args):
         if failed:
             status = 1
             continue
-        p = link([obj] + game_objs + runtime + start, exe)
+        p = link([obj] + game_objs + runtime + start, exe, WINDOWS_TEST_WRAPS.get(test, []))
         if p.returncode != 0 or not exe.exists():
             report.append("%s: %s does not link:" % (family, test))
             report.append((p.stdout + p.stderr).strip()[-3000:])

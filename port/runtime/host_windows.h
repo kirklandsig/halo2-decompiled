@@ -183,6 +183,13 @@ int *__cdecl _errno(void);
    of stderr differs between C libraries) */
 int __cdecl _write(int handle, const void *data, unsigned int size);
 void port_host_error_text(const char *text);
+/* The lines to the standard error held back while the log's middle is taken
+   out (player.c), as flockfile does it on Linux: 1 when they are, 0 when
+   another thread had them for two seconds. Every text for stderr above waits
+   for it, as long at most, so nothing that stopped in the middle of a line
+   can stop the next one for good */
+int port_host_errors_hold(void);
+void port_host_errors_free(void);
 
 /* ---- files ---- */
 

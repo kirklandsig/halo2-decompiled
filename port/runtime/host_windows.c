@@ -251,9 +251,38 @@ int port_host_snprintf(char *buffer, size_t size, const char *format, ...)
 	return needed;
 }
 
+static int port_errors_busy;
+
+int port_host_errors_hold(void)
+{
+	int turns;
+	for (turns = 0; __atomic_exchange_n(&port_errors_busy, 1, __ATOMIC_ACQUIRE); turns++)
+	{
+		const struct timespec moment = {0, 1000000};
+		if (turns >= 2000)
+			return 0;
+		nanosleep(&moment, NULL);
+	}
+	return 1;
+}
+
+void port_host_errors_free(void)
+{
+	__atomic_store_n(&port_errors_busy, 0, __ATOMIC_RELEASE);
+}
+
+static int port_error_write(const char *text, size_t length)
+{
+	const int held = port_host_errors_hold();
+	const int written = _write(2, text, (unsigned int)length);
+	if (held)
+		port_host_errors_free();
+	return written;
+}
+
 void port_host_error_text(const char *text)
 {
-	_write(2, text, (unsigned int)strlen(text));
+	port_error_write(text, strlen(text));
 }
 
 /* fprintf: the text made whole, then written: to handle 2 for stderr (cut
@@ -293,10 +322,10 @@ int port_host_fputs(const char *text, FILE *stream)
    as C's fputc */
 int port_host_fputc(int character, FILE *stream)
 {
-	unsigned char byte = (unsigned char)character;
+	const char byte = (char)character;
 	if (stream != stderr)
 		return port_c_fputc(character, stream);
-	return _write(2, &byte, 1) == 1 ? byte : EOF;
+	return port_error_write(&byte, 1) == 1 ? (unsigned char)byte : EOF;
 }
 
 char *port_host_strtok_r(char *text, const char *separators, char **next)

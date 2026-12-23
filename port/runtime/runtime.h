@@ -157,6 +157,10 @@ void port_log_settle(void);
    the null device, a broken pipe's signal ignored, and, where nobody reads
    the standard error, its lines kept in memory */
 void port_player_start(void);
+/* start_beside.c: a start with none of the port's settings and play.sh beside
+   the program becomes play.sh; the call then does not come back. Before
+   port_player_start, whose streams play.sh would otherwise get */
+void port_start_beside(int argc, char **argv, char **envp);
 /* the lines kept go to the log, and every later one; at the game's start.
    Nothing where they are read, and at every later call */
 void port_player_keep(void);
@@ -267,11 +271,8 @@ int port_gamepad_connected(int port);
 /* port_gamepad_claim (host_input.h) for one port alone: that port, or -1
    when it is taken or the script's */
 int port_gamepad_claim_port(int port);
-/* 1 when the game's last XInputGetState of the port gave it the port's
-   newest state (the last port_gamepad_set_state), 0 when the state has
-   changed since, or the game has not read it: the scripted gamepad's tap
-   (gamepad_script.c) */
-int port_gamepad_state_read(int port);
+/* whether the game has read a port's newest state is a host call too,
+   port_gamepad_state_read (host_input.h) */
 
 /* ---- time (times.c) ---- */
 

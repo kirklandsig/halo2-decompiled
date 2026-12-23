@@ -13,7 +13,7 @@ voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads all 1,829 files, see "Current
+merged; the port's compiler reads all 1,830 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -1032,18 +1032,18 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-22, 1,829 files)
+## Current numbers (2026-12-22, 1,830 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 340 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,820 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,829: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,829: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,825 |
+| GCC 13, the probe's command | 341 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,821 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,830: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,830: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,826 |
 
 **`min` and `max` (round 277).** Since a change on main of 2026-12-15 (a
 matching round's), `src/unknown_01cf50.cpp` calls `min(a, b)` in the glyph
@@ -1059,8 +1059,9 @@ then lacked the 134 names that file defines.
 compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
 2026-12-15, is the 1,828th; it compiles in every mode but GCC's own,
 where an `__asm` block stops it. Main's `src/unknown_05b080.cpp`, new on
-2026-12-22, is the 1,829th; it compiles in every mode. The failing files
-are the same as before them.)
+2026-12-22, is the 1,829th, and `src/unknown_192e60.cpp`, of the same day,
+the 1,830th; both compile in every mode. The failing files are the same as
+before them.)
 
 The platform layer declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
@@ -1385,6 +1386,15 @@ has lane 1's six mends of round 278 (`window/README.md`, "A player's first
 hour"). The
 Windows programs, 23 now, make 1,609 checks in 289 runs, every one
 passing with each C library.
+Round 313 (2026-12-22): a quick tap is not lost in a slow frame any more,
+whether on a gamepad, the keyboard or the mouse: it is kept until the game has
+read it once ("A quick tap between two reads" in `runtime/README.md`, with
+lane 1's three patches of rounds 279 and 280). The keyboard can play beside the
+first gamepad (`HALO2_PORT_WINDOW_PLAYER=first`, lane 8's round 353). On Linux
+a double click on the program itself starts `play.sh`, and the program starts
+where the C library is 2.34 or newer, so on Ubuntu 22.04 and Debian 12 too
+("Older Linux systems"); it asked for 2.38. The Windows programs, still 23,
+make 1,639 checks in 290 runs, every one passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1636,6 +1646,9 @@ reads it.
 | `HALO2_PORT_VULKAN_FIXED_STATE` | `graphics/` (lane 4, round 372) | unset or `1`: what a draw settles of its texture reads (the filters, the address modes, the kind of image) is written into its shader as constants; `0`: read from the uniform buffer at every pixel, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_TEXTURE_FOURS` | `graphics/` (lane 4, round 372) | unset or `1`: a texture whose channels are whole numbers over their divisors is kept as an image of fours (each texel with its three neighbours), so a filtered read takes one fetch; `0`: four floats a texel and four fetches, as before (no pixel changes). It counts only while `HALO2_PORT_VULKAN_FIXED_STATE` is on |
 | `HALO2_PORT_VULKAN_AGAIN` | `graphics/` (lane 4, round 376) | unset or `1`: a graphics card that is lost while the game runs is opened again; `0`: the processor draws from the first loss to the end |
+| `HALO2_PORT_LEVEL_SHAPES` | `graphics/` (lane 4, round 377) | the seconds a new level's shapes may take behind the loading screen; unset: 4; `0`: none (no pixel changes) |
+| `HALO2_PORT_LEVEL_SHAPES_MOST` | `graphics/` (lane 4, round 377) | how many of them; unset: all, up to 1,024, on a graphics card, and 128 where the processor draws |
+| `HALO2_PORT_VULKAN_PIPELINES` | `graphics/` (lane 4, round 377) | how many pipelines are kept before those unused for 20 s are given back; unset: 1,024 on a graphics card and 160 where the processor draws; after a comma another number of seconds; `0`: none is given back |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

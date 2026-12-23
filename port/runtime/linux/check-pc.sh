@@ -18,9 +18,10 @@
 # What it needs to know of the port: the libraries the game's program is
 # linked with (port/link.py), and the ones it opens as it runs: the window's
 # (port/window/window_library.c), the graphics driver's loader
-# (port/graphics/graphics_vulkan.c) and the sound's (port/sound/pulse.c,
-# alsa.c). A library is looked for as the system's loader does it, in the
-# loader's own list (ldconfig -p), and only its 32-bit form counts.
+# (port/graphics/graphics_vulkan.c), the sound's (port/sound/pulse.c,
+# alsa.c) and the music's (port/sound/music_linux.c). A library is looked for
+# as the system's loader does it, in the loader's own list (ldconfig -p), and
+# only its 32-bit form counts.
 #
 # What the text file may hold. No user name, computer name, address or
 # folder, and nothing out of the game's files: every line is a text of this
@@ -482,6 +483,9 @@ then
 	if [ ! -r "$program" ]
 	then
 		failed "The game's program could not be opened."
+	elif [ ! -x "$program" ] && case $(ls -ld "$program") in -??x*) ;; *) false ;; esac
+	then
+		failed "This folder is on a disk that runs no programs (a USB stick, a disk shared with Windows or a system folder is often set up so). Move the whole folder into your home folder and start it there."
 	elif [ ! -x "$program" ]
 	then
 		failed "The game's program is not marked as one: some ways of unpacking lose the mark. In the file manager: its properties, \"executable as a program\"; in a terminal: chmod +x and its name."
@@ -534,8 +538,14 @@ then
 		put "    sudo apt install $packages"
 		;;
 	fedora)
-		put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
-		put "    sudo dnf install $packages"
+		if [ -e "$root/run/ostree-booted" ]
+		then
+			put "What is missing, in a terminal. Restart the PC after it:"
+			put "    sudo rpm-ostree install $packages"
+		else
+			put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
+			put "    sudo dnf install $packages"
+		fi
 		;;
 	arch)
 		put "What is missing, in a terminal, once the multilib part of /etc/pacman.conf is on:"

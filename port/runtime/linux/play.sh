@@ -133,7 +133,12 @@ else
 	fi
 	if ! folder_of "$asked"
 	then
-		say "${asked:+There is no maps folder in $asked. }The game needs the files of your own copy. Start it once in a terminal with the folder that holds the copy's maps folder: sh play.sh /path/to/copy. It is remembered."
+		if [ "$asked" ]
+		then
+			say "There is no maps folder in $asked. Start the game again and choose the folder that has the maps folder of your own copy in it."
+			exit 1
+		fi
+		say "The game needs the files of your own copy. Start it once in a terminal with the folder that holds the copy's maps folder: sh play.sh /path/to/copy. It is remembered."
 		exit 1
 	fi
 fi

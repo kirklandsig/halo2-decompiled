@@ -113,7 +113,8 @@ static struct
 	unsigned char analog[8];
 	short left_x, left_y, right_x, right_y;
 	void (PORT_HOST_CALL *before_read)(int port);
-} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
+	int unread; /* a state was given since the last read */
+} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL, 0};
 
 void PORT_HOST_CALL port_gamepad_connect(int port)
 {
@@ -162,9 +163,24 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	test_pad.left_y = left_y;
 	test_pad.right_x = right_x;
 	test_pad.right_y = right_y;
+	test_pad.unread = 1;
+}
+
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	return port == test_pad.port && !test_pad.unread;
 }
 
 /* the call before a read, kept for one port: the window's own */
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	return 1;
+}
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
 {
 	if (port == test_pad.port)
@@ -178,6 +194,7 @@ static void read_pad(void)
 {
 	if (test_pad.before_read && test_pad.port >= 0)
 		test_pad.before_read(test_pad.port);
+	test_pad.unread = 0;
 }
 
 static int analog_is(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7)
@@ -1721,7 +1738,7 @@ static void mode_answer(void)
 {
 	struct port_window_status status;
 	unsigned long events, reads, answers, updates;
-	int first, quick = 0, i, zero, after_frame, after_read;
+	int first, quick = 0, i, zero, after_frame, after_read, wheel[6];
 	pthread_t thread;
 	struct timespec began, now;
 	char text[160], title[96];
@@ -1800,6 +1817,37 @@ static void mode_answer(void)
 		"the title)", status.title_updates > updates && status.title_frames == 0 && zero);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
+	/* round 313 of lane 12: what is pressed and let go early in a frame of
+	   1.2 s, whose answers take the messages some twenty times and hand the
+	   state over at each once the reads have been quiet for half a second */
+	post_key(SCAN_W, 1, 0);
+	post_key(SCAN_W, 0, 0);
+	post_key(SCAN_Q, 1, 0);
+	post_key(SCAN_Q, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)240 << 16, 0);
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	do
+	{
+		port_window_answer();
+		test_sleep(20);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < 1.2);
+	for (i = 0; i < 6; i++)
+	{
+		read_pad();
+		wheel[i] = test_pad.analog[3] == 255;
+		if (i == 0)
+			test_check("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: "
+				"all three at the game's next read", test_pad.left_y == 32767 && test_pad.analog[1] == 255 &&
+				test_pad.analog[7] == 255);
+		else if (i == 1)
+			test_check("answer", "the read after that has the three let go", test_pad.left_y == 0 &&
+				test_pad.analog[1] == 0 && test_pad.analog[7] == 0);
+	}
+	test_check("answer", "two notches of the wheel in the frame are two presses of two reads each",
+		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
 	/* round 343: how long the window went unanswered, as the window counts
 	   it: 0.7 s with no frame, read or answer is one stretch of half a
 	   second or more, counted at the next taking */

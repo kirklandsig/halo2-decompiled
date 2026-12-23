@@ -29,6 +29,7 @@ extern "C" unsigned int __cdecl host_fread(void *data, unsigned int size, unsign
 extern "C" int __cdecl host_fclose(void *file) __asm__("fclose");
 extern "C" int __cdecl host_pipe(int fds[2]) __asm__("pipe");
 extern "C" int __cdecl host_write(int fd, const void *data, unsigned int size) __asm__("write");
+extern "C" int __cdecl host_close(int fd) __asm__("close");
 extern "C" int __cdecl host_fflush(void *file) __asm__("fflush");
 extern "C" char *__cdecl host_getenv(const char *name) __asm__("getenv");
 extern "C" int __cdecl host_kill(int pid, int signal) __asm__("kill");
@@ -2273,6 +2274,67 @@ static void mode_beside()
 	push_key(KEY_Q, false);
 }
 
+/* HALO2_PORT_WINDOW_PLAYER=first: the keyboard and the first gamepad are one
+   player, whichever came first; the gamepad pulled out is asked for as ever,
+   and a key answers */
+static void mode_beside_first()
+{
+	start_input();
+	Sleep(50);
+	if (!open_window_and_pad(0))
+		return;
+	int fds[2];
+	host_pipe(fds);
+	TEST_CHECK("beside-first", "a gamepad that comes gets the keyboard's port", port_evdev_attach(fds[0]) == 0);
+	push_key(KEY_Q, true);
+	send_pad_event(fds[1], 1, 0x130, 1); /* its A down */
+	send_pad_event(fds[1], 0, 0, 0);     /* the report */
+	bool seen = false;
+	for (int i = 0; i < 2000 && !seen; i++)
+	{
+		seen = read_pad(g_pad) && analog_is(255, 255, 0, 0, 0, 0, 0, 0);
+		if (!seen)
+			Sleep(1);
+	}
+	TEST_CHECK("beside-first", "the game reads the gamepad's A and the keyboard's Q from the one port", seen);
+	push_key(KEY_Q, false);
+	TEST_CHECK("beside-first", "a key let go leaves the gamepad's button held", read_pad(g_pad) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
+	/* the gamepad says something new between any two reads: the window
+	   still knows that the game has read what the window gave */
+	push_wheel(1);
+	bool notch[4];
+	for (int i = 0; i < 4; i++)
+	{
+		notch[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+		send_pad_event(fds[1], 1, 0x131, 1 - i % 2); /* its B down, up */
+		send_pad_event(fds[1], 0, 0, 0);
+		Sleep(60);
+	}
+	TEST_CHECK("beside-first", "a notch of the wheel is Y for two reads, whatever the gamepad does between them",
+		notch[0] && notch[1] && !notch[2] && !notch[3]);
+	DWORD insertions = 0, removals = 0;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	host_close(fds[1]);
+	for (int i = 0; i < 2000 && removals == 0; i++)
+	{
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		if (removals == 0)
+			Sleep(1);
+	}
+	TEST_CHECK("beside-first", "the gamepad pulled out empties the port, so the game asks for it",
+		removals == 1 && !read_pad(g_pad));
+	XInputClose(g_pad);
+	push_key(KEY_Q, true);
+	present_test_frame();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("beside-first", "a key plugs the port in again, and the game reads it", insertions == 1 && g_pad != 0 &&
+		read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
+	push_key(KEY_Q, false);
+	TEST_CHECK("beside-first", "and reads it let go", read_pad(g_pad) && nothing_held());
+}
+
 /* the window's own cost: frames of the game's size presented one after
    another and the port read many times, each timed from outside the call
    and by the window's own account (port_window_read_status), which a frame
@@ -3161,6 +3223,43 @@ static void mode_answer()
 	TEST_CHECK("answer", "and the title's rate given again within it, at no frame a second",
 		status.title_updates > updates && status.title_frames == 0 && zero);
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
+	/* round 313 of lane 12: what is pressed and let go early in a frame of
+	   1.2 s, whose answers take the events some twenty times and hand the
+	   state over at each once the reads have been quiet for half a second */
+	push_window(LIBRARY_FOCUS_GAINED);
+	present_test_frame();
+	read_pad(g_pad);
+	push_key(KEY_W, true);
+	push_key(KEY_W, false);
+	push_key(KEY_Q, true);
+	push_key(KEY_Q, false);
+	push_button(1, true);
+	push_button(1, false);
+	push_wheel(1);
+	push_wheel(1);
+	push_motion(300, 0);
+	began = host_seconds(HOST_CLOCK_STEADY);
+	while (host_seconds(HOST_CLOCK_STEADY) - began < 1.2)
+	{
+		port_window_answer();
+		host_usleep(20000);
+	}
+	bool wheel[6];
+	bool tapped = read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[1] == 255 &&
+		g_state.Gamepad.bAnalogButtons[7] == 255;
+	bool turned = g_state.Gamepad.sThumbRX > 9000;
+	wheel[0] = g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: all "
+		"three at the game's next read", tapped);
+	TEST_CHECK("answer", "and the mouse's motion of the whole frame", turned);
+	bool gone = read_pad(g_pad) && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.bAnalogButtons[1] == 0 &&
+		g_state.Gamepad.bAnalogButtons[7] == 0;
+	wheel[1] = g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "the read after that has the three let go", gone);
+	for (int i = 2; i < 6; i++)
+		wheel[i] = read_pad(g_pad) && g_state.Gamepad.bAnalogButtons[3] == 255;
+	TEST_CHECK("answer", "two notches of the wheel in the frame are two presses of two reads each",
+		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
 	/* round 343: 0.7 s with no frame, read or answer: one stretch of half
 	   a second or more, counted at the next taking */
 	port_window_read_status(&status);
@@ -3290,6 +3389,8 @@ int main(int argc, char **argv)
 			mode_map();
 		else if (test_same(mode, "map-file"))
 			mode_map_file();
+		else if (test_same(mode, "beside-first"))
+			mode_beside_first();
 		else if (test_same(mode, "beside"))
 			mode_beside();
 		else if (test_same(mode, "cost"))

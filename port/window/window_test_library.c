@@ -69,6 +69,7 @@ static struct
 	unsigned char analog[8];
 	int left_x, left_y, right_x, right_y;
 	unsigned buttons;
+	int unread;
 } pad;
 static unsigned long interrupts;
 
@@ -93,7 +94,25 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	pad.left_y = left_y;
 	pad.right_x = right_x;
 	pad.right_y = right_y;
+	pad.unread = 1;
 	pthread_mutex_unlock(&pad_lock);
+}
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	int read;
+	pthread_mutex_lock(&pad_lock);
+	read = !pad.unread;
+	pthread_mutex_unlock(&pad_lock);
+	return read;
+}
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	return 1;
 }
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before)(int port))
 {
@@ -115,6 +134,9 @@ static void read_pad(void)
 	pthread_mutex_unlock(&pad_lock);
 	if (before)
 		before(0);
+	pthread_mutex_lock(&pad_lock);
+	pad.unread = 0;
+	pthread_mutex_unlock(&pad_lock);
 }
 
 static int nothing_held(void)

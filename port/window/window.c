@@ -460,7 +460,7 @@ static struct
 	unsigned aspect_width, aspect_height, fullscreen_key;
 	struct port_window_picture picture;
 	unsigned long switches, redraws, refits;
-	int port, script_port, hook, focused, capture_wanted, captured, capture_on;
+	int port, script_port, beside, hook, focused, capture_wanted, captured, capture_on;
 	unsigned long counts_every;
 	double hook_seen;
 	unsigned long frames, events, reads;
@@ -495,6 +495,8 @@ static struct
 	unsigned char key_tapped[PORT_WINDOW_KEYS];
 	unsigned char button_tapped[8];
 	int tapped;
+	/* the last hand-over was one the game read at once */
+	int given_to_read;
 	/* keys held down that the window took for itself (the full-screen key,
 	   Enter with Alt): they never reach the gamepad, and nor does their
 	   release */
@@ -618,8 +620,8 @@ static short port_window_stick(int plus, int minus, double mouse, double part)
 	return (short)(mouse < 0 ? -magnitude : magnitude);
 }
 
-/* the taps a frame's hand-over has shown since the frame before it are
-   over (lock held) */
+/* the taps a frame's hand-over has shown, and the game has read, are over
+   (lock held) */
 static void port_window_end_shown_taps(void)
 {
 	int i, left = 0;
@@ -646,22 +648,36 @@ static void port_window_end_shown_taps(void)
 
    A tap (a key or button that came up again before any hand-over) must
    reach one read of the game's. At a read's hand-over it is shown and is
-   over. At a frame's hand-over it is shown and kept: if a read's
-   hand-over comes next, that one shows it again and ends it (the read
-   would otherwise find it already gone); if the next frame's hand-over
-   comes first, the tap has been in the runtime for a whole frame, and
-   ends there. */
+   over. At a frame's hand-over it is shown and kept: a read's hand-over
+   that comes next shows it again and ends it (the read would otherwise find
+   it already gone), and the next frame's ends it only once the game has read
+   the state it was in. In a frame of more than half a second the events are
+   taken again and again (port_window_answer), and a tap that ended at the
+   second of these hand-overs never reached the game. The wheel's notch waits
+   for the reads the same way, so three notches in such a frame are three
+   presses. */
+static void PORT_HOST_CALL port_window_before_read(int port);
 static void port_window_give_state(int from_read)
 {
 	int down[PORT_WINDOW_AXES];
 	double axis[4] = {0, 0, 0, 0};
 	unsigned short buttons = 0;
 	unsigned char analog[8];
-	int i, wheel = 0, walk = 0;
+	int i, wheel = 0, walk = 0, seen;
 	if (port_window.port < 0)
 		return;
-	if (!from_read && port_window.tapped)
+	/* whether the game has read what it was given last */
+	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
+	port_window.given_to_read = from_read;
+	if (!from_read && port_window.tapped && seen)
 		port_window_end_shown_taps();
+	if (seen && port_window.wheel_down_left)
+	{
+		if (--port_window.wheel_down_left == 0)
+			port_window.wheel_up_left = 1;
+	}
+	else if (seen && port_window.wheel_up_left)
+		port_window.wheel_up_left--;
 	if (!port_window.wheel_down_left && !port_window.wheel_up_left && port_window.wheel_waiting)
 	{
 		port_window.wheel_direction = port_window.wheel_waiting > 0 ? 1 : 2;
@@ -710,7 +726,21 @@ static void port_window_give_state(int from_read)
 		short ly = port_window_stick(down[PORT_WINDOW_HALVES + 3], down[PORT_WINDOW_HALVES + 2], -axis[1], left);
 		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2], 1.0);
 		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3], 1.0);
-		port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
+		if (!port_window.beside)
+			port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
+		else
+		{
+			/* beside the first gamepad. When that one was pulled out the
+			   game asks for it, and a key held now is the player's answer:
+			   the keyboard is in again, and the game reads the key */
+			int held = buttons || lx || ly || rx || ry;
+			for (i = 0; i < 8; i++)
+				held = held || analog[i];
+			if (held && !port_gamepad_beside_there(port_window.port))
+				port_gamepad_port_calls(port_window.port, port_window_before_read);
+			if (held || port_gamepad_beside_there(port_window.port))
+				port_gamepad_beside(port_window.port, buttons, analog, lx, ly, rx, ry);
+		}
 	}
 	if (port_window.tapped && from_read)
 	{
@@ -730,13 +760,6 @@ static void port_window_give_state(int from_read)
 			if (port_window.button_tapped[i])
 				port_window.button_tapped[i] = 2;
 	}
-	if (port_window.wheel_down_left)
-	{
-		if (--port_window.wheel_down_left == 0)
-			port_window.wheel_up_left = 1;
-	}
-	else if (port_window.wheel_up_left)
-		port_window.wheel_up_left--;
 }
 
 /* the mouse's speed over the motion since the last sample, once that is
@@ -815,8 +838,13 @@ static void port_window_events(int source)
 	else
 		port_window.left_to_read++;
 	port_window.pumped_at = now;
-	port_window_sample(now);
-	if (source != PORT_WINDOW_AT_READ && (!port_window.hook || now - port_window.hook_seen > PORT_WINDOW_HOOK_QUIET))
+	/* not within a long frame: the game reads the speed of the last sample
+	   alone, so the way the mouse had made before it would be lost. The
+	   sample of the frame's end, or of the read, then has all of it */
+	if (source != PORT_WINDOW_AT_ANSWER)
+		port_window_sample(now);
+	if (source != PORT_WINDOW_AT_READ && (!port_window.hook || now - port_window.hook_seen > PORT_WINDOW_HOOK_QUIET ||
+		(port_window.beside && !port_gamepad_beside_there(port_window.port))))
 		port_window_give_state(0);
 	port_window.event_part[source][PORT_WINDOW_EVENT_STATE] += port_window_now() - state_from;
 	switches = port_window.state == PORT_WINDOW_CLOSED ? 0 : port_window.switch_asked;
@@ -2388,7 +2416,21 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.script_port = port_window_script_port();
 	if (port_window.script_port >= 0)
 		port_gamepad_connect(port_window.script_port);
-	port_window.port = port_gamepad_claim();
+	/* HALO2_PORT_WINDOW_PLAYER=first: the first gamepad's player has the
+	   keyboard too (unless a script plays the gamepads); otherwise the
+	   keyboard is a player of its own, in a port of its own */
+	{
+		const char *player = port_window_setting("HALO2_PORT_WINDOW_PLAYER");
+		port_window.beside = port_window.script_port < 0 && player && strcmp(player, "first") == 0;
+	}
+	if (port_window.beside)
+	{
+		static const unsigned char nothing[8];
+		port_window.port = 0;
+		port_gamepad_beside(0, 0, nothing, 0, 0, 0, 0);
+	}
+	else
+		port_window.port = port_gamepad_claim();
 	port_window.hook = port_window.port >= 0;
 	if (port_window.hook)
 		port_gamepad_port_calls(port_window.port, port_window_before_read);

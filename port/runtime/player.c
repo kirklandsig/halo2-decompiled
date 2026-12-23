@@ -123,9 +123,12 @@ static void port_log_give(void)
    goes where the last one ended (the descriptor's one position), so that
    is set back to the end of the first part; a line of another thread's then
    goes there and is not lost, and this one's own, with the last part behind
-   it, comes after. What lies past that is cut off. (A line written between
-   the last two calls can be lost; on Linux only one written around the C
-   library, whose lock is held.) */
+   it, comes after. What lies past that is cut off.
+   The lines wait meanwhile, by the lock the port's texts for the standard
+   error have (the C library's on Linux, host_windows.c's on Windows). One
+   written between the last two calls would be cut off, and leave zeros in its
+   place at the next one; only a line written past the lock still can (a
+   crash's on Windows). */
 static void port_log_cut(void)
 {
 	static long long first, left_out;
@@ -133,6 +136,9 @@ static void port_log_cut(void)
 	long long at;
 	ssize_t got, from = 0, words;
 	char line[PORT_LOG_WORDS], *part = (char *)malloc(PORT_LOG_WORDS + PORT_LOG_PART);
+#ifdef _WIN32
+	int held;
+#endif
 	if (!part)
 		return;
 	if (!first)
@@ -143,7 +149,9 @@ static void port_log_cut(void)
 			got--;
 		first = got > 0 ? got : PORT_LOG_PART;
 	}
-#ifndef _WIN32
+#ifdef _WIN32
+	held = port_host_errors_hold();
+#else
 	flockfile(stderr);
 #endif
 	if (lseek(port_log_file, first, SEEK_SET) == first && fstat(port_log_reads, &status) == 0)
@@ -170,7 +178,10 @@ static void port_log_cut(void)
 	at = lseek(port_log_file, 0, SEEK_CUR);
 	if (at >= first)
 		(void)!ftruncate(port_log_file, at);
-#ifndef _WIN32
+#ifdef _WIN32
+	if (held)
+		port_host_errors_free();
+#else
 	funlockfile(stderr);
 #endif
 	free(part);
