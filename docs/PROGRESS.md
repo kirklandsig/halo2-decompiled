@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11320 functions match
+
+```
+matched 11320 of 11326 game functions (2760891 of 2786206 bytes, 99.09%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2314: `0x1822f0` matches (#2314). It had stood at 238. A word that a getter hands out as a record is read again at each use, a plain local is not, and that also gives `0x182b90`, `0x1c32d0`, `0x1c5400` and a helper of `0x1d4880` one shared getter. The two-word record for a pair of shapes is accepted as match-only: the source says that nothing else shows it. About 1,700 lines of trial notes are gone. Two helpers of the new header have plainer names.
+
 ## 2026-12-23: 11319 functions match
 
 ```
