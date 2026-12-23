@@ -286,7 +286,9 @@ static void port_resource_wait(int step, DWORD data, DWORD bytes)
 	}
 	at = (BYTE const *)port_video_pointer(data);
 	port_resource_waits[0]++;
+	port_stop_begin();
 	port_raster_wait_memory(at, bytes);
+	port_stop_end();
 	if (port_resource_waits_mode != 2)
 		return;
 	before = port_resource_bytes_hash(at, bytes);
@@ -366,7 +368,9 @@ static void port_busy_memory(struct D3DResource const *resource)
 	}
 	/* lane 2's round 250: a texture's or a surface's own memory: only the
 	   queued draws and clears that read or write it are waited for */
+	port_stop_begin();
 	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
+	port_stop_end();
 	port_busy_marks[type == 0 ? 4 : 0]++;
 	port_busy_marks[1] += port_memory_changes_of(port_video_pointer((DWORD)low), (size_t)(high - low));
 }

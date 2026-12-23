@@ -12,13 +12,13 @@
 # script once the game runs; port/menus/README.md). The next press comes 12 s
 # after it.
 # menus: --seconds 413
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-235   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-247   press a-button 8        # main menu [0x6]: A on system link
-272   press a-button 8        # dialog, no network [0x8]: A closes it (an OK dialog takes only A)
-297   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-322   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-347   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+235   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+247   press a-button 8        # main menu [0x6 4/5]: A on system link
+272   press a-button 8        # dialog, no network [0x8 1/1]: A closes it (an OK dialog takes only A)
+297   press b-button 8        # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
+322   press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in
+347   tap dpad-up             # main menu [0x6 4/5]: the menu still answers (focus moves up)

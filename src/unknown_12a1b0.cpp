@@ -4207,6 +4207,27 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the early decision gives retail's +0x54 distance and +0x60 bound at 539 but leaves the
 // definition in EBP. Request under the definition guard 789, opening reference carried
 // through the find 539, also sharing the alternate ending 540, creation as status 814.
+// M3 lane GA r201 (38 compiled untried fast trials across 4 from-scratch rewrite batches + 4 main-base variants,
+// all 10 peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and
+// 0x21b940 MATCH every run, 0 caveats; main 495 at 2504/2518 B, +0x4, al=276, mk=131): from-scratch rewrite with
+// guard-scoped alternate, a file-local const-reference 4-float fill helper on listener_gains (emitting retail's
+// xor/direct [ebp+0xc4..0xd0] integer zero stores without lea or xorps), distance before maximum, plain for energy
+// loops, 5-if impulse_states before next_definition/oneshot, (bool) alternate compares, previous before next,
+// ternary seed, end_flags kept, and `else replacement = NONE` reaches best rewrite score 616 (2508/2518 B, +0x1c,
+// fr=0x3c, track in EBP, track_definition spilled, al=260, mk=57 — cutting masked diffs 131 -> 57 without any
+// __forceinline wrapper; without `else replacement = NONE` 642, al=260, mk=56; with memset and outer alternate 639,
+// al=247). First differing row of the rewrite (+0x1c jump displacement; first instruction diff at +0xdd): testing
+// index != NONE after the creation join places cmp eax, -1 after the index/created stores (moving index == NONE
+// inside else puts cmp ahead of the stores and restores mov esi, edx and [esp+0x54] distance, but sinks creation
+// cold: 677/706/750/758/782, early-return entry 850); in the track loop, NONE takes EBX (bumping state to memory),
+// impulse_states spills instead of taking EDI, and track->field_c_4 = 0 folds instead of reloading. Other rewrite
+// forms: inline redeclaration of 0x21a050 738 (expands as retail); 4-float aggregate zero clear 743 (fr=0x40);
+// interleaved 5-if impulse_states (with plain if or ternary seed, track first, do/while energy or memset) 665..744
+// (returns track_definition to EBP); direct definition->tracks[i] indexing 760 (2588 B, track in EBP); direct track
+// indexing 781 (2607 B); dropping end_flags on the 616 rewrite 707 (fr=0x40); on main: `else replacement = NONE`
+// 608 (+ 5-if impulse 627, + ternary seed 606, both 672). Inline/clobber check: 0x126df0 stays out of line at the
+// old-end site under /Ob1 while retail expands it, and no callee keeps scratch registers live across calls in
+// retail. Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

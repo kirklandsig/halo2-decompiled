@@ -25,8 +25,9 @@ on a 32-thread machine other runs kept busy.
 What it gives today (checked again in round 346, "A player's steps, from
 a fresh copy", below): the game in a window with its menus, its campaign
 from the first level and its sound, played with a gamepad or with the
-keyboard and mouse. The first level needs the user's own copy of the
-disc's executable beside the data (step 5 below).
+keyboard and mouse. Every game, a level of the campaign or one on a split
+screen, needs the user's own copy of the disc's executable beside the data
+(step 5 below).
 
 **The short way**, once the tools of step 1 and the source of step 2 are
 there, is one command, from a terminal of a desktop session:
@@ -61,7 +62,8 @@ options and the keys). The steps below are the same by hand.
    32-bit package in place of `mesa-vulkan-drivers`) and the sound:
 
        sudo dpkg --add-architecture i386 && sudo apt update
-       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
+       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 \
+           libavcodec60:i386   # the game's music; libavcodec61:i386 on newer systems
 
 2. **The source:**
 
@@ -100,14 +102,15 @@ options and the keys). The steps below are the same by hand.
    is never part of this repository, and the port only reads it. The
    program looks at the folder when it starts and says in a line each
    what is wrong with it ("What the program says of the game's data",
-   below): a file that is missing, or one a copy left half done. The
-   first level also needs the physics library's start-up values, which
+   below): a file that is missing, or one a copy left half done. Every
+   game also needs the physics library's start-up values, which
    the port reads from the user's own copy of the disc's executable
    (`port/library/README.md`, "Physics start-up"): `default.xbe` in the
    same folder, beside `maps`, or the file `HALO2_PORT_XBE` names.
    Without it the program prints one line, "Physics library start-up
    values were not found. Set HALO2_PORT_XBE.", the menus play as they
-   do with it, and the first level's load ends the game.
+   do with it, and the game stops as a level begins, the campaign's or
+   one on a split screen.
 
 6. **Run** it, from any folder, in a terminal of a desktop session:
 
@@ -145,9 +148,31 @@ command with `--windows`, and then copied to the Windows PC.
 
 builds the program (optimised) and puts it in DIR with a start file,
 `play.cmd`, and
-a page on how to play. Copy DIR to the PC and drag the folder that holds
-the game's `maps` folder onto `play.cmd` (`port/window/README.md`, "On a
-Windows PC"). The steps by hand:
+a page on how to play. Copy DIR to the PC and start `check-pc.exe` there
+first, with a double click: it says in half a minute what the PC lacks and
+leaves the same in `pc-check.txt` (`port/runtime/README.md`). Then drag the
+folder that holds the game's `maps` folder onto `play.cmd`
+(`port/window/README.md`, "On a Windows PC"). `by-hand.txt` lists what to
+look at by eye. The check and that list are in every DIR (since round 352);
+when they cannot be made, `demo.py` says so and ends with status 1, and the
+game's own files are there. Four things a player meets there:
+
+- **The way out.** In a game, Escape and the last line of the menu that opens,
+  then the way back to the main menu; that menu has no line that ends the
+  program, so the game's own window is closed there. The text window belongs to
+  the game: closed first, it ends the game at once.
+- **The executable.** Every game needs `default.xbe` beside `maps`, one on a
+  split screen as well as the campaign.
+- **The music** needs the decoder that comes with Windows
+  (`port/sound/README.md`). The editions sold without the media player, with an N
+  in their name, lack it, and `play.cmd` says after the game what to add.
+- **After a fault**, `log.txt` holds what the game said and `log-before.txt` what
+  the game before it said, since a player starts the game again first and looks
+  for the reason afterwards. `play.cmd` gives the reason when the log or the
+  status has one. A line that says a fixed place "was taken as it started" is
+  none: the game started again by itself and got it.
+
+The steps by hand:
 
 1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
    `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
@@ -1549,7 +1574,9 @@ let it go on). A name only game objects refer to fails nothing: the run
 gives it a stand-in, as before; `windows/undefined.tsv` lists every name
 missing either way. `results.json` has `windows_missing` (the names) and
 `windows_missing_fails`. link_test.py's `winmissing` check covers the
-lines and the status words on made-up rows.
+lines and the status words on made-up rows. (Status 6 comes last: a name that
+has to be joined to a record and cannot be, "Names inside another object"
+below.)
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
@@ -1626,7 +1653,10 @@ runtime call of the game's objects; with `--run`, how often the game made
 each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C files, the
 graphics device's software pixel stage among them, at `-O<LEVEL>` in place
 of the `-O1` their folders' commands name; the game's files keep the
-probe's command; for long data runs, below), `--host-fp sse|folder` (the
+probe's command; for long data runs, below), `--port-flag=FLAG` (round 353: a
+compiler flag for the port's own C files alone, after their folder's; the
+opposite of `--flag`, for a Linux program whose port files check themselves:
+"What only a run shows", below), `--host-fp sse|folder` (the
 port's own C files in SSE2 arithmetic, the default since round 328 on
 Linux and round 330 in the Windows build, or with each owner's command
 as it is: "The port's C files in SSE2", below), `--game-opt 1|2|3|s` (the
@@ -1640,7 +1670,9 @@ global nothing in the source sets, from `port/link/stand_ins.cpp`:
 below, "Stand-ins a run asks for"), `--no-rename` (to measure what the
 renamed link fixes), `--no-linux-names` and `--no-member-tables` (to
 measure what the bridge and the replaced tables of a Linux-named link fix,
-"Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
+"Linux names (the bridge)" below), `--no-join` and `--allow-apart` (the
+globals whose address lies inside another file's record, "Names inside
+another object" below), `--no-host-link`, `--no-types`, `--reuse`,
 `--source PORTFILE=FILE` (a scratch form of a port file in the Linux link,
 below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]`,
@@ -1666,6 +1698,8 @@ What it writes under `build/port/<tag>/`:
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
+| `inside.tsv`, `inside/` | every global whose retail address lies inside another object: joined to it, left apart, a constant, or not to be joined, each with why and with its state in `port/link/inside_known.tsv` (below, "Names inside another object"); the folder holds the link's copies of the objects this changes |
+| `past.tsv` | every place the unoptimised objects name before a variable or past the end its largest definition declares: the variable, its bytes, the place, the file and the section ("Past a variable's end", below); no file when there is none |
 | `bodies.tsv` | the port's compiler, unoptimised: the inline functions and class tables two or more objects define, of which the linker keeps the first without a word, whose definitions do not hold the same: each form's size and files, the file whose definition the link keeps, and the row held to `port/link/names_known.tsv` (below, "One name, two meanings"); another link writes the head line alone, and the summary says why |
 | `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
@@ -4012,9 +4046,12 @@ for them over the whole program. It compiles each game and port file to
 the compiler's own text form, follows each address through fixed offsets
 and calls, and compares the last byte reached with the variable's size.
 Only fixed offsets count, small loops included, so each row is a real
-access on some path, though perhaps one no caller takes. It does not
-follow an offset computed at run time, a pointer read back from memory, a
-call through a pointer or inline assembly, so an empty list is not proof.
+access on some path, though perhaps one no caller takes. Since round 352 it
+also follows a global pointer that no file does more with than read it (73 of
+them): such a pointer still holds its start value, so what is reached through
+it counts for the variable it points at. It does not follow an offset
+computed at run time, any other pointer read back from memory, a call through
+a pointer or inline assembly, so an empty list is not proof.
 
 On main (round 316) it reads 1,885 files with 23,107 locals and by-value
 parameters and 5,990 globals, and lists 21 rows for 16 variables. Five were
@@ -4038,7 +4075,10 @@ below):
 
 - `g_510580` and `g_55c4e4` are read on into the next variables on
   purpose, and the image keeps the game's own neighbours there (the
-  column "after it in the image" says so).
+  column "after it in the image" says so). Lane 5's round 350 makes each one
+  record with those neighbours in the game's source; `--reach` over that
+  source lists neither, and both rows go once main has it (read again in round
+  354, with every lane's port files: 9 variables, 0 new, 0 gone).
 - Four short or bool parameters are read as whole words; their readers
   keep the low part only. Two more (`function_1a79e0`, `function_1b5e00`)
   passed the word on to the action handlers; the game source declares that
@@ -4055,7 +4095,9 @@ since round 331, when main's a7e39008e answered `collision` and `g_47d8f4`
 and `--reach` said both were gone; 10 since round 333, when main's
 b158c4066 answered `g_4771c8` the same way; 11 in round 340, with the
 first of a port file, below; 10 since round 341, when main's 8b868b5d3
-answered `actor_vector`, none of them a fault) holds these
+answered `actor_vector`, none of them a fault; 11 since round 352, with
+`g_5476cc`, a fault that shows nothing yet: "What only a run shows", below)
+holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -4134,7 +4176,529 @@ name with its reason. `link_test.py`'s `gamereach` check fails on a function
 or a global the list lacks, and its `names` check holds both lists to small
 files that disagree in each of these ways, and in ways that do not count.
 
-## Current numbers (2026-12-22, 1,828 game files)
+## Names inside another object
+
+The game's source names a global by its retail address. Where one file
+defines a record there and another file defines a variable of its own at an
+address inside that record, the game has one piece of memory, and a link of
+the two files has two: the record's writer writes one, and the reader of the
+name reads the other, which stays zero. The console build has the same two
+objects; it is held to retail function by function, not run.
+
+Lane 3's round 408 found it by eye: the head-up display was never drawn in a
+level. Its record, `g_4e6950`, is cleared and written as one, and three files
+read `g_4e6978`, `g_4e697c` and `g_4e69c0`, which are its bytes 0x28, 0x2c
+and 0x70 on. Since round 350 every link finds such names by itself
+(`port/link/inside.py`) and makes each one a place in the record.
+
+**How it is found.** By the addresses in the names (`g_<address>`) and the
+objects' own sizes: every global that begins inside another one, whichever
+files define them, C++ and C names, in every compiler's link. A name no file
+defines counts too. A name with a word before the number (`g_storage_...`) is
+taken as an address only where its object could lie there.
+
+**A record whose own name gives no address** (`g_frame_storage`) has one all
+the same where a file defines names with an address as its fields:
+
+    #define g_48574c (g_frame_storage.field_14c.value)
+
+Since round 353 link.py asks the compiler how far into the record each such
+field lies, and the record begins that much before the name's address. It
+compiles a small file that includes the header and takes each name's address
+(`fields/`; 135 files, about 2 s); the object's relocations say which object
+and how far in, so nothing is read out of the C by hand. A header that does not
+stand by itself is read through the first source file that includes it. 59
+records have an address this way. The same reading holds every such definition
+to its own name's number: a field that lies elsewhere than its name says is
+said (`DEFINED ELSEWHERE`). None does today.
+
+**How a record is told from an array declared too long.** Many globals were
+declared longer than they are, and the names after them are no part of them.
+An object is taken as one record that holds the name when both hold:
+
+1. No named object begins inside it and ends past its end. If one does, one of
+   the two lengths is wrong, and the object is left alone.
+2. The game uses the object at that place or past it: its code names a byte
+   of the object there (the farthest constant offset in the compiled code;
+   for an array, past the name's first byte, since a loop names the end of
+   its array), or the object's own start value fills it past there.
+
+So sixteen flags declared as an array (`g_4f55dc`) are a record, since the
+code reads its 15th by place. A text declared 256 bytes long of which the
+code names 8 (`g_509344`) is not, and its 54 names keep memory of their own.
+An object that only ever goes by its first byte, through a pointer, is
+left apart as well: that is the rule's blind side, and why the list below is
+read by a person.
+
+**A constant is left as it is.** Where nothing may write one of the two, two
+copies serve as well as one. Their start values are compared, and the summary
+says when they differ.
+
+**How it is joined.** In the link's own copies of the objects (`inside/`, and
+`windows/inside/` for the Windows images), never in the source: the file that
+defined the name refers to it, and the file that defines the record defines
+the name too, at the record's address plus the difference. A name inside a
+table inside a record goes to the outermost one. `inside.py` changes the ELF
+and the COFF objects itself, so no tool's options matter. After each link the
+image is asked: every joined name must be at its place, on Linux and in each
+Windows image.
+
+**Start values.** The record's stands. Where the name has one and the record
+has zero there, the name's is written into the record. Where both have one
+they must agree; two addresses that differ are said, and the record's is
+kept (an empty callback written under two names, in `g_4679b0`).
+
+**What cannot be joined stops the link's run.** A start value that contradicts
+the record's, or an address the record's own lacks; a file's own (static)
+variable; a record with no one definition; a table of 16 bytes or more whose
+file may count on an alignment the place does not have. An optimising compiler
+gives such a table 16 bytes of alignment and may then use it with instructions
+that need them. For a pair the known list has, link.py looks (since round 353):
+the file's code is read, and the name is joined when no such instruction names
+the table and none goes through a register that may hold its address. For a new
+pair the alignment alone is enough to be said. Each gets a line,
+`CANNOT BE JOINED: NAME at RECORD+OFFSET: why`; no image is linked for a run,
+no Windows image is made, and link.py exits with 6 after its lists.
+`--allow-apart` lets the link go on with those names apart. `--no-join` leaves
+every name apart, as before round 350, for a comparison.
+
+**The list.** `inside.tsv` has every pair with its verdict and the reason, and
+the summary prints the joined names by record, the objects left apart with
+the number of names in each, and the constants. `port/link/inside_known.tsv`
+is that list as it was last read through, with why for each row. A pair it
+lacks is said on a line of its own (`new: ...`) and follows the rule. For a
+pair it has, its word stands: a Linux-named or an optimised build may name
+other places in the code, and must join the same names. A row that nothing in
+the source answers any more is named as gone, and fails nothing: when a file
+makes the name a place in the record itself, the name is no object any more,
+and there is nothing to join.
+
+Over 1,828 game files:
+
+| | Names | Objects they lie in |
+| --- | --- | --- |
+| joined, round 350 | 18 | 11 records: the head-up display (3), the unit type's definition (3), sixteen flags (3), the cache record's state (2), and one name each in the system link's record, the input devices', the movie player's, the players' gamepad settings', the sound decoder's, the shader program table and the unit requests' table |
+| joined besides, round 353 | 40 | 7 records, 5 of them named without an address: the drawing's state `g_reset_storage` (30), the preferences (3), the background jobs' record (3), and one name each in `g_frame_storage`, `g_material_records_storage`, `g_509450` and `g_546a8c`, the last two holding a record named without an address |
+| left apart | 78 | 9 objects declared too long or used by no place there: `g_509344` (55), `g_54e8e0` (9), `g_4c62f8` (6), `g_4c5038` (3), and five with one name each, `g_47e9d0`, `g_4b9a04`, `g_4c5018` and `g_4c5700` among them |
+| constants | 911 | the start values are the same wherever the whole name lies in the object |
+
+**What it mended: the preferences.** A setting that changes marks the
+preferences' record as changed, and the main loop writes the file when
+`g_510819` is set: the same byte in the console's memory, another variable in
+the port. Apart, the loop never saw a mark that another file had made in the
+record. The file was written only where the game calls the one function that
+looks at the record's own mark. Two programs under one script, 330 s each: with
+the name apart the file was written once, 195 s in, and a second change, made in
+the split-screen lobby, was still not in it at the end; joined, it was written
+at 90 s, as the profile was chosen, and at 235 s, in the lobby.
+
+Two of the objects left apart are questions for the game source, since in the
+port a clearing does not reach what it reached in the console's memory. Lane
+5's rounds 350 and 351 answer both, with the other records split in two; main
+does not have them yet. Round 354 linked that source ahead of time, together
+with the port files of every lane: **29 of the known list's 36 rows are answered
+and 7 are left** (the shader program table's, the unit requests' table's, the
+cache record's second flag's, the drawing's state's, and three left apart). No
+link then ends with a new row: the
+port's compiler plain and optimised, clang's Linux-named one, GCC's partial one
+and the two Windows images. 33 names are joined to 4 records, 30 of them the
+drawing's state. The 29 rows go when main has that source, and not before. The
+two questions:
+
+- `g_4c5018` is cleared as one, and the node matrix cache `g_4c5038` lies
+  inside it. The cache is declared with 255 matrices where 32 fit, so it ends
+  past the object that holds it and cannot be a place there.
+- `g_54e8e0` is declared with 16 player slots where the game has 4. The
+  slots' start clears the four and the 0x48 bytes after them, which are the
+  held controller events (`g_551aa0`), `g_551ae0` and `g_551ae4`.
+
+`link_test.py`'s `inside` check compiles three small files with such names,
+links them as before round 350, when the program reads zeros, and joined, when
+it reads what was written. It covers the C names, the start values, a name
+inside a table inside a record, a name gone from the files, four of the
+refusals above, the known list's part, and the same places in a Windows
+image.
+
+## Past a variable's end
+
+The opposite of a name inside a record: a file declares a variable shorter
+than what it reads or writes, and in the console's memory the bytes behind it
+are the next variable's. A link has its own order, so what lies there may be
+anything. Two readings look for it.
+
+`port/link/past.py` reads the relocations of every object as it was compiled
+(0.3 s) and takes each place in a variable that code or start values name: the
+variable and the distance. A place before the variable, or at or past the end
+of the largest definition in the link, is listed in `past.tsv` and under the
+summary's line `places past a variable's end`. Without `--game-opt` only: an
+optimised loop that counts up to zero starts from the end of its table, and
+names that place without reading it (130 such in round 351). It fails nothing.
+
+`--reach` ("Variables shorter than their use", above) follows the fixed
+lengths and indices through the calls and the loops. Neither sees an index
+known only while the game plays, a pointer that changes and is read back from
+memory, or an address that inline assembly makes in a register; for the first
+two see "What only a run shows", below.
+
+Round 351, over 1,828 game files and the port's own: no object names a place
+outside its variable (60,776 places in the link of the port's compiler, 30,730
+in clang's Linux-named one, 781 in GCC's partial one). By calls and loops two
+uses go past the end:
+
+| Where | What it does | What the game has there |
+| --- | --- | --- |
+| `function_8d9f0` (`src/unknown_08d9f0.cpp`) | clears 0x268 bytes from `g_510580`, declared as one byte | `g_510584` and `g_510588`, 0x260 bytes: the online result cache's other two parts |
+| `parse_gametype` (`src/user_interface_text_parser.cpp`) | gives a function that writes up to 256 characters the end of `g_55c4e4`, 256 characters long | `g_55c6e4`, the second buffer |
+
+Both come out right in the port: each of these neighbours is defined in the
+same file, in the game's order, and the compiler and both linkers keep them at
+the game's distances (read in the plain, the optimised and the Linux-named
+program and in both Windows images). A change of that order would break them, and
+GCC, which gives each variable of `g_510580`'s file 16 bytes, spaces them
+apart in its partial program. `port/link/reach_known.tsv` holds both rows until
+main has lane 5's round 350, which declares each of the two and its neighbours
+as one record: read with that source, no place past an end is left.
+The two clears that do miss variables today are longer than the
+room up to the next variable but not than their own declaration: `g_4c5018`
+and `g_54e8e0`, above.
+
+`link_test.py`'s `past` check compiles two files with four such places, two
+from the file that defines the variable and two from the other, one of them
+before its variable and one in a start value, and holds the list to the four.
+The same files with every place in its variable must give none, and an object
+that cannot be read must be said.
+
+### What only a run shows (round 352)
+
+An index known only while the game plays, and a pointer read back from
+memory, show in a run of a program that checks itself. Two such programs were
+built in a scratch folder, nothing of them in the tree. The game's files were
+compiled by clang with its own checks, set to go on after a finding, and a
+small handler wrote each place down once and returned:
+
+- **bounds**: every index against the declared length of its array, and every
+  access against the size of a known object. The layout stays the ordinary
+  program's.
+- **address**: room behind every global and around every local that nothing
+  may touch, and a look at that room before every access of the game's code.
+  It sees pointers read back from memory. It does not see an access that jumps
+  over the room, the game's own pools, the port's C files or inline assembly.
+  The variables grow, so the joined names ("Names inside another object",
+  above) were joined by their true sizes.
+
+Both played the menus, a whole split-screen game, its end screens and the
+start of the next, and the first campaign level with the one after it. The
+bounds build wrote down 47 places:
+
+| Places | What they are |
+| --- | --- |
+| 32 | tables declared shorter than they are: 26 with one element at the end of a record of variable length, three handler tables of 32 by 32 declared as one row, two shader tables and a script's frame. The records are as long as the game made them |
+| 13 | an index that stays in the same record on purpose: the cells of a table walked as one row, a three-byte number read as four bytes from one before it, a word read where the low half is used, an address made and not read |
+| 1 | `function_269870` (`src/unknown_26b230.cpp`): an object in no cluster (-1) reads the word before the local bitmap. The game does the same; what lies there is each compiler's choice |
+| 1 | the ninth limit of the block allocator, below: **a fault of the Linux program** |
+
+The address build wrote down 11 places, two variables of them new to the
+readings above: `g_5476cc` (6 places) and `g_0047fda0` (1), both below. The
+others are `g_510580` (known, above), two parameters of two bytes read as four,
+whose low half is used, and the word before `function_269870`'s bitmap.
+
+**The ninth limit.** `function_13d370` (`src/unknown_13d170.cpp`) has eight
+limits by priority and takes the ninth for every priority above seven. The
+word there is the allocator's own pointer to its blocks, compared as a signed
+number. The console gives such memory below 0x80000000: the number is large,
+and the request goes on. On Linux the system's addresses are above it
+(0xe96af070 in one run): the number is negative and every such request is
+refused. The animation cache asks with 30 and 50 for what it loads ahead of
+time, so on Linux no animation is loaded ahead: the game waits for each one
+as it is first needed. Counted in four minutes of the same split-screen game,
+the map's file already in the system's memory (the load of the machine about
+55 in the first run and 140 in the second):
+
+| | Loads waited for | Loaded ahead (30, 50) | Refused | Time waited |
+| --- | --- | --- | --- | --- |
+| as it is | 30 | 0, 0 | 261,573 | 12 ms in all, 6 ms at most |
+| the game's memory below 0x80000000 | 11 | 27, 52 | 0 | under 1 ms |
+
+So it costs little from memory; from a slow disc each wait is a stop of the
+picture. The Windows images have such memory low already. The remedy is the
+runtime's: place the memory the game asks for without an address below
+0x80000000 on Linux too. Lane 12's round 310 does that (none refused in its
+runs); main does not have it yet.
+
+**`g_5476cc`** (`src/unknown_170d70.cpp`) is declared as 16 bytes and read as
+24, a box with a lower and an upper z, by `function_163db0`,
+`function_1648d0`, `function_1652e0` and one constructor. The source's note
+calls it the zero bounds, and no name of the game lies in those 8 bytes. In
+the port's programs, for Linux and Windows both, two pool pointers follow it.
+Read as numbers they are -3.6e-37, so nothing shows today; an address of
+another range would move the boxes' start. Declared with its 24 bytes the
+question is gone. The code reaches it through a pointer that nothing ever
+changes, so `--reach` could learn to see it and has ("Variables shorter than
+their use", above): it is the only variable that reading added.
+
+**`g_0047fda0`** (`src/unknown_0350e0.cpp`), the light an object's own shadow is
+drawn with, is declared as 0xb8 bytes. `function_3a550` reads the words at 0xdc
+and 0xe0 of whatever light is current, a shader's group and its index, and
+goes on only when the first is the shader group's tag. The game's next name is
+at 0xe4 (`g_47fe84`), so its record is 0xe4 bytes long and has both words. In
+the port's programs they are two entries of a table of functions behind it,
+never that tag, so nothing shows. Only the address build's level run met it:
+which light is current changes as the game draws, so no reading of the source
+follows it. Declared with its 0xe4 bytes the question is gone.
+
+**Two levels further (round 353).** The bounds program went on through the
+campaign's third and fourth level, an hour each with a driver at the gamepad:
+the third to its end and 12 minutes of game time into the fourth, and 40 minutes
+of the fourth from its start. 45 of the places above came again and 7 were new.
+None is a fault of the port. The game reads the same record in retail and in the
+port in each:
+
+| Place | Declared | What it is |
+| --- | --- | --- |
+| `function_2469b0`, `src/unknown_245bd0.cpp:591` | 64 prisms, the 65th read | the table is its caller's (`function_16a8e0`, `src/unknown_1689b0.cpp`), which has 256 of them like the spheres and the capsules before it |
+| `function_299460`, `src/unknown_298c30.cpp:1457` | one entry, up to 25 read | the obstacle list of its caller (`src/unknown_29c860.cpp`), which has 64 |
+| `function_2fc670`, `src/unknown_2fc670.cpp` 58 and 69 | one sphere, up to 3 read | the open end of a record; the loop stops at the record's own count |
+| `function_271e50` and `function_271ef0`, `src/unknown_271e50.cpp` 80, 118 and 124 | 1,023 nodes, the 1,024th's last field read | the file's view of the path's nodes begins at their last field, and that field of the last node lies in the 4 bytes the view leaves for it |
+
+#### The port's own files, checked (rounds 353 and 354)
+
+The other way round: the game's files plain, the port's C and C++ files with
+the compiler's address checks (room round each variable, each local and each
+block, and a freed block kept shut) and its checks of undefined arithmetic. A
+scratch folder held the handler, in place of the compiler layer's C file
+(`--source`), and `--port-flag` gave the flags. Each kind of fault was planted
+in the runtime once and written down each time, so silence means something.
+
+| Run | What it did | Written down |
+| --- | --- | --- |
+| a split-screen game, Vulkan | the menus, a whole game of 14,400 ticks, its end; 716 s | nothing |
+| the first level, software drawing, every frame drawn | the menus and the first level's opening scene; 660 s, 2,385 frames | **3 places** |
+| the first level and the next, Vulkan, one frame in four drawn | the first level to its end, then 8,284 ticks of the next, a driver at the gamepad; 1,200 s | nothing |
+| a system-link game of two programs | the menus, the lobby, a game over the network, the guest leaves and the game ends, both back in the main menu; 1,700 s each | nothing |
+| `port/runtime/test.py`, `port/library/test.py`, `port/sound/test.py` | every check but one passes: sound's limit on memory kept, since the checks keep freed blocks | nothing |
+| `port/window/test.py` (Linux, no display) | 1,883 checks pass; its made-up library cannot start under the check runtime | nothing |
+| `port/online/system_link_test.py`, `online_service_test.py` | two programs find each other and join: 59 and 66 checks, all pass | nothing |
+| `port/graphics/test.py` | every part passes but one that forks | **5 places** |
+
+The five are lane 4's, and only its tests reach them. Four in
+`graphics_program.c` turn a vertex program's address into a whole number when
+the test gives it an infinity or no number: the result then is what the
+processor makes of it, and it leads out of the constants, as it should. One in
+`graphics_draw.c` adds an attribute's offset to a stream's start as a pointer
+at the very end of the console's memory, where the sum wraps. With the address
+bounded before it is turned and the sum made in whole numbers, the suite has no
+place left, and every picture and every check is as before.
+
+Round 353's three of the level, in the software drawing alone:
+
+- `graphics_pixel.c` 4170 and 4180 (`port_plan_bilinear_of`): a texture
+  coordinate that is no number, turned into a whole number. The processor gives
+  the lowest one, and the address mode brings it into the texture. It comes from
+  the object shadow (`function_32350`, drawn by `function_4d0b0`): the game
+  source gives the light's frame `g_light_frame_storage` no starting values, so
+  its radius and its far distance are 0 and the light's constants infinite or no
+  number (found by lane 4's round 347 from the corners). Lane 5's round 350
+  gives it the console's values; main does not have it yet.
+- `graphics_raster.c:5689` (`port_pipe_meets`): entry -1 of a draw's list of
+  what it reads. The drawing threads compare a new draw with one that may just
+  be done, whose place another thread is setting up again; the number was not 0
+  when it was asked for and 0 when it was used. The word read lies in the same
+  record, and the answer is thrown away because the draw's number has changed.
+  Read once and held against 0 it is never used.
+
+With both changes in a scratch copy, the same 660 s of the level (3,825 frames)
+wrote down nothing.
+
+**At a player's level (round 354).** A player's program is built with
+`--game-opt 2 --port-opt 3`. The games in the table above were as well
+(`port/play/run.py` asks for 3 by itself); the lanes' suites ran at each test's
+own level. Round 354 went over the port's files of every lane, put together
+ahead of time in a scratch merge, with each port file at `-O3` in the games and
+in the suites, and played the first level once more at `-O1` beside it:
+
+| Run | What it did | Written down |
+| --- | --- | --- |
+| the first level, software drawing, `-O3` | the menus and the opening scene; 660 s, 1,799 frames | **3 places** |
+| the same at `-O1` | the same script; 660 s, 1,852 frames | the same 3, and `port_plan_bilinear_of` as in round 353 |
+| a split-screen game, Vulkan, `-O3` | the menus, a whole game of two players to the 25th point (tick 13,919), its results and the start of the next; 1,286 s, 14,942 frames | nothing |
+| the first level again with the three places mended, `-O3` | the same script; 660 s, 2,010 frames | nothing |
+| the suites of the runtime, library, sound, window and online parts, `-O3` | the same checks pass as at the tests' own level. Not passed: the window's made-up library and sound's limit on memory, as before, and the runtime's 1.5 GB below 0x80000000, where the checks keep their own table | nothing |
+| `port/graphics/test.py`, `-O3` | every part passes but the one that forks | the five above and the first of the three |
+| the same with the three places and the five mended | the same | nothing |
+
+**No place shows at `-O3` alone**, in the games or in the suites. Before the
+runs, six faults planted in the runtime were all written down at both levels.
+The three of the level, all in lane 2's software drawing:
+
+- `port_pixel_kept_written` (`graphics_pixel.c`): an end worked out as an address
+  before the empty target is asked about. The function then returns, as it
+  should.
+- `port_wide_word`, called for a kept texture level: the copy of the level's 256
+  colours begins right after its bytes, and a small level can have an odd number
+  of them. This processor reads a number at any address; the C language does not
+  promise it.
+- `port_sample`: a coordinate too large for a whole number (-2.2e9), and in the
+  `-O1` run `port_plan_bilinear_of` again (1.3e10 and 1.8e10). They were no
+  numbers in round 353; with lane 5's starting values for the light they are
+  numbers, but some lie far outside the texture. Which of the two meets one
+  depends on the frame, not on the level.
+
+Five things such a program needs, each found by a stop that was no fault of
+the port:
+
+| What went wrong | What to do |
+| --- | --- |
+| the check runtime of the compiler puts its tables where the game wants its memory | a handler of one's own, its table at 0x30000000 (`-mllvm -asan-mapping-offset=0x30000000`) |
+| every checked object defines one helper name, so the linker is told to allow a name twice, and then keeps the game's short copy of a class table over the port's whole one: a jump into a text as the menus are left | `-fno-sanitize-address-globals-dead-stripping` |
+| the check of a function pointer's type reads the 8 bytes before the function, and the software drawing writes functions at the start of a page | `-fno-sanitize=function` |
+| the lanes' own test programs, which use the compiler's check runtime: it exports every name, so game code that nothing uses stays in and its missing names with it | a version script that exports the memory calls alone, `malloc_usable_size` among them (without it a system library stops with "buffer overflow detected") |
+| a test that forks, or that puts its own library loader in the system's place | its stop is the check runtime's: "already joined thread", or a signal before `main` |
+
+## Current numbers (2026-12-23, 1,829 game files)
+
+Round 354 (main 925b5e3e2, no define): one game file more than in round 353, and
+it compiles everywhere. Every list the same at its start and end in each link:
+1,829, 1,825 and 340 objects; 188, 227 and 453 names undefined; 0 platform
+names; the one weak override; the "one name" lists and `--reach` 0 new and 0
+gone; the same 58 names joined to 18 records, all at their place; both Windows
+images with no name missing (9,423,360 and 9,424,384 bytes). The program is
+10,827,792 bytes unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: no file of the link changed but this one. The player's Windows folder was
+built from this branch and the newest rounds of lanes 1, 4 and 12 together, and
+played once from its start file under Wine: the menus, a split-screen game, the
+way out by the game's own menus, the window's close. The guide in it was read
+line by line against that run ("On Windows", above, and `port/window/README.md`).
+The two known lists of the link were rehearsed with the port files and the game
+source of every lane ("Names inside another object", above). The port's own
+files were checked at the level a player's program is built with ("The port's own
+files, checked", above).
+
+The longer runs went at most two at a time, under a load of 57 to 110 at the
+start and 39 to 73 at the end. The data runs (150 s) presented 595 and 623
+frames at the start, 809 and 981 at the end, frame 200 with 99.9 % of its pixels
+lit in one and all of them in the other three. The level runs (420 s, 8 drawing
+threads) had begun map C by 287.9 and 232.1 s, with 2,135 and 2,131 frames; the
+next level began in neither. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs. The Windows runs: 30 s with samples,
+1,498 and 1,696 frames, 15 of 15 requests answered in both; 60 s with the game's
+data, 450 and 418 frames, 12 of 12 answered in both.
+
+Round 353 (main 81598a86a, no define): every list the same at its start
+and end in each link, but for the names joined: 1,828, 1,824 and 339 objects;
+188, 227 and 453 names undefined; 0 platform names; the one weak override; the
+"one name" lists and `--reach` 0 new and 0 gone; both Windows images with no
+name missing (9,424,384 bytes each). The program is 10,830,560 bytes
+unoptimised, before and after. **58 names are joined to 18 records instead of 18
+to 11**, all 58 at their place in every image, the optimised ones too. The runs
+end with **0 fix-up moves at 0 places**.
+
+New: a record whose own name gives no address has one through the names that
+are defined as its fields ("Names inside another object", above). It mended the
+preferences, which the main loop never saw change. `--port-flag` gives the
+port's own files flags of their own. A program whose port files check
+themselves played the menus, a whole split-screen game, the first campaign
+level and a system-link game ("The port's own files, checked", above), and the
+program that notes places past a table's end went on through the third and
+fourth level.
+
+The longer runs went two or three at a time, under a load of 38 to 85 at the
+start and 40 to 66 at the end. The data runs (150 s) presented 1,033 and 790
+frames at the start, 1,222 and 1,717 at the end, frame 200 with every pixel lit
+in all four. The level runs (420 s, 8 drawing threads) had begun map C by 257.9
+and 222.0 s, with 1,932 and 2,579 frames; the next level began at 414.0 s in the
+second and not in the first. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs. The Windows runs: 30 s with samples,
+1,659 and 1,788 frames, 15 of 15 and 15 of 15 requests answered; 60 s with the
+game's data, 597 and 818 frames, 12 of 12 answered in both.
+
+Round 352 (main f107cb47a, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 188, 227 and 453
+names undefined (four more than in round 351, all of the Linux C library:
+`dlerror`, `flock`, `scandir64`, `versionsort64`); 0 platform names; the
+one weak override; the "one name" lists 0 new and 0 gone; the same 18
+names joined; both Windows images with no name missing (9,423,360 bytes
+each). The program is 10,830,592 bytes unoptimised. The runs end with **0
+fix-up moves at 0 places**.
+
+New: two measuring builds were played for what no reading of the source sees
+("What only a run shows", above): 47 places in one, 11 in the other. They
+show one fault of the Linux program (no animation is loaded ahead of time) and
+two declarations that are too short and do no harm yet. `--reach` now follows
+the pointers that keep their start value and lists 11 variables, one of them
+new (`g_5476cc`). The picture was held against the game's own records for a
+flag game of two teams and for four players on one screen, each on Linux and
+under Wine: of 21,045 readings 20,983 agree, and the other 62 are numbers
+that another part of the display covers, that fade in or that the game leaves
+out.
+
+The longer runs went two or three at a time, under a load of 60 to 104 at the
+start and 27 to 89 at the end. The data runs (150 s) presented 477 and 1,170
+frames at the start, 3,648 and 1,959 at the end. Their frame 200 had every
+pixel lit in all but the fastest, where it came at 4.5 s, before the title is
+drawn (a second run of that program had every pixel of frame 600 lit). The
+level runs (420 s, 8 drawing threads) had begun map C by 197.4 and 186.8 s and
+the next level by 399.4 and 379.0 s, with 1,795 and 4,297 frames. The census:
+38 threads in the runs with the software drawing, 23 in the level runs. The
+Windows runs: 30 s with samples, 1,532 and 1,810 frames, 16 of 16 and 15 of 16
+requests answered; 60 s with the game's data, 371 and 769 frames, 12 of 13
+answered in both.
+
+Round 351 (main 8f4ba695b, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined; 0 platform names; the one weak override; the "one name"
+lists and `--reach` 0 new and 0 gone; the same 18 names joined; both
+Windows images with no name missing (9,355,776 bytes each). The program is
+10,757,764 bytes unoptimised. The runs end with **0 fix-up moves at 0
+places**.
+
+New: the link looks for places past a variable's declared end ("Past a
+variable's end", above) and finds none. A whole split-screen game on map A,
+its end screens and the start of the next game were played on Linux and under
+Wine, with the picture held against the game's own records: the clock, the
+score, the rounds, the grenades and the shield agree. Two parts of the display
+were drawn wrong, on both alike: a rival's score bar had the viewer's own length and colour,
+and a dark block lay under the shield bar. Both come from the graphics device
+(a changed constant and a transparency setting it stored and did not use), not
+from the link.
+
+The longer runs went three at a time, under a load of 56 to 101 at the
+start and 40 to 59 at the end. The data runs (150 s, for frame 200, which each
+passed, every pixel lit but 86 in one) presented 839 and 1,724 frames at the
+start, 1,357 and 1,200 at the end; the level runs (420 s, 8 drawing threads) had
+begun map C by 217.0 and 197.0 s and the next level by 419.2 and 394.0 s, with
+1,743 and 2,359 frames. The census: 38 threads in the runs with the software
+drawing, 23 in the level runs. The Windows runs: 30 s with samples, 1,767 and
+1,806 frames, 15 of 16 requests answered in both; 60 s with the game's data,
+495 and 938 frames, 12 of 13 and 12 of 12 answered.
+
+Round 350 (main 4195da295, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined; 0 platform names; the one weak override; the "one name"
+lists and `--reach` 0 new and 0 gone; both Windows images with no name
+missing (9,354,752 and 9,355,264 bytes). The program is 10,752,868 bytes
+unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: 18 names that lie inside another file's record are places in it
+("Names inside another object", above), the same 18 in the port's
+compiler's links, optimised or not, and in clang's Linux-named one, 0 new
+and 0 gone, each at its place in the Linux and the Windows images. GCC's
+339 objects have none of them. In a split-screen game the head-up display
+is drawn, on Linux and under Wine: the shield bar, the rounds, the sight
+and the motion tracker. Linked with `--no-join`, the same place in the same
+game shows none of it. In the campaign's first level (1,000-s runs, the level
+begun by 704 and 728 s) both show the bar, the sight and the tracker.
+
+The longer runs went three at a time, under a load of 87 to 121 at the
+start and 90 to 159 at the end. The data runs (150 s, for frame 200, which
+each passed with every pixel lit) presented 312 and 299 frames at the
+start, 1,267 and 298 at the end. The level runs (420 s, 8 drawing threads)
+presented 580 and 655 frames, and map C began in neither: 420 s were too
+short under that load. The census: 38 threads
+in the runs with the software drawing, 23 in the level runs. The Windows
+runs: 30 s with samples, 1,075 and 1,022 frames, 12 of 14 and 12 of 13
+requests answered; 60 s with the game's data, 239 and 246 frames, 11 of 13
+and 12 of 14 answered.
 
 Round 349 (main f78fce659, no define): every list the same at its start
 and end in each link but for one name in the GCC link, `__strcpy_chk`,

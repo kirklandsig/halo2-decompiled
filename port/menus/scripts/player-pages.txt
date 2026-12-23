@@ -15,38 +15,38 @@
 # the focus once at any frame rate (the runner appends the taps to the followed
 # script once the game runs; port/menus/README.md).
 # menus: --seconds 915
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
-222   press a-button 8        # main menu [0x6]: A on settings
-247   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
-272   press a-button 8        # settings, profiles [0xc1]: A on the focused profile (the signed-in one)
-297   press a-button 8        # profile actions [0xc2]: A on the first action (edit)
-322   tap dpad-down           # profile edit menu [0x26]: focus to its second entry
-334   press a-button 8        # profile edit menu [0x26]: A on the second entry (the multiplayer settings)
-359   press a-button 8        # multiplayer settings [0x2f]: A on its first entry (the model)
-384   press b-button 8        # model [0x34]: B back to the multiplayer settings
-409   tap dpad-down           # multiplayer settings [0x2f]: focus to its second entry
-421   press a-button 8        # multiplayer settings [0x2f]: A on the second entry (the first colour)
-446   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-471   tap dpad-down           # multiplayer settings [0x2f]: focus to its third entry
-483   press a-button 8        # multiplayer settings [0x2f]: A on the third entry (the second colour)
-508   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-533   tap dpad-down           # multiplayer settings [0x2f]: focus to its fourth entry
-545   press a-button 8        # multiplayer settings [0x2f]: A on the fourth entry (the third colour)
-570   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-595   tap dpad-down           # multiplayer settings [0x2f]: focus to its fifth entry
-607   press a-button 8        # multiplayer settings [0x2f]: A on the fifth entry (the fourth colour)
-632   press b-button 8        # colour [0x32]: B back to the multiplayer settings
-657   tap dpad-down           # multiplayer settings [0x2f]: focus to its sixth entry
-669   press a-button 8        # multiplayer settings [0x2f]: A on the sixth entry (the first emblem screen)
-694   press b-button 8        # emblem [0x31]: B back to the multiplayer settings
-719   tap dpad-down           # multiplayer settings [0x2f]: focus to its seventh entry
-731   press a-button 8        # multiplayer settings [0x2f]: A on the seventh entry (the second emblem screen)
-756   press b-button 8        # emblem [0xe9]: B back to the multiplayer settings
-781   press b-button 8        # multiplayer settings [0x2f]: B back to the edit menu
-806   press b-button 8        # profile edit menu [0x26]: B leaves the edit
-831   press b-button 8        # settings, profiles [0xc1]: B back to the settings
-856   press b-button 8        # settings [0x13]: B back to the main menu
-881   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6 5/5]: A on settings
+247   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
+272   press a-button 8        # settings, profiles [0xc1 2/2]: A on the focused profile (the signed-in one)
+297   press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+322   tap dpad-down           # profile edit menu [0x26 1/6]: focus to its second entry
+334   press a-button 8        # profile edit menu [0x26 2/6]: A on the second entry (the multiplayer settings)
+359   press a-button 8        # multiplayer settings [0x2f 1/7]: A on its first entry (the model)
+384   press b-button 8        # model [0x34 1/2]: B back to the multiplayer settings
+409   tap dpad-down           # multiplayer settings [0x2f 1/7]: focus to its second entry
+421   press a-button 8        # multiplayer settings [0x2f 2/7]: A on the second entry (the first colour)
+446   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+471   tap dpad-down           # multiplayer settings [0x2f 2/7]: focus to its third entry
+483   press a-button 8        # multiplayer settings [0x2f 3/7]: A on the third entry (the second colour)
+508   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+533   tap dpad-down           # multiplayer settings [0x2f 3/7]: focus to its fourth entry
+545   press a-button 8        # multiplayer settings [0x2f 4/7]: A on the fourth entry (the third colour)
+570   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+595   tap dpad-down           # multiplayer settings [0x2f 4/7]: focus to its fifth entry
+607   press a-button 8        # multiplayer settings [0x2f 5/7]: A on the fifth entry (the fourth colour)
+632   press b-button 8        # colour [0x32 ?/18]: B back to the multiplayer settings
+657   tap dpad-down           # multiplayer settings [0x2f 5/7]: focus to its sixth entry
+669   press a-button 8        # multiplayer settings [0x2f 6/7]: A on the sixth entry (the first emblem screen)
+694   press b-button 8        # emblem [0x31 ?/64]: B back to the multiplayer settings
+719   tap dpad-down           # multiplayer settings [0x2f 6/7]: focus to its seventh entry
+731   press a-button 8        # multiplayer settings [0x2f 7/7]: A on the seventh entry (the second emblem screen)
+756   press b-button 8        # emblem [0xe9 ?/32]: B back to the multiplayer settings
+781   press b-button 8        # multiplayer settings [0x2f 7/7]: B back to the edit menu
+806   press b-button 8        # profile edit menu [0x26 2/6]: B leaves the edit
+831   press b-button 8        # settings, profiles [0xc1 2/2]: B back to the settings
+856   press b-button 8        # settings [0x13 1/2]: B back to the main menu
+881   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

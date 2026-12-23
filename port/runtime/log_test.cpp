@@ -1,0 +1,159 @@
+/* port/runtime/log_test.cpp: the limit to the log's length (player.c,
+   port_log_watch), in a program whose lines go to log.txt: on Linux because
+   nobody reads its standard error (test.py starts it on the null device),
+   on Windows as a start file has it, the file beside the program opened so
+   that others may read it and no more.
+
+   HALO2_PORT_TEST_MODE says what it does; what is in the log afterwards
+   test.py looks at (log_file_checks):
+
+   - long: numbered lines past the limit twice, each time until the log is
+     short again;
+   - two: two threads that write at once, over several cuts;
+   - whole: lines past 1 MB where no limit of 1 MB is set;
+   - wrong: the same with a setting that is no number;
+   - crash (Linux): the end by a fault while the middle is taken out;
+   - memory (Linux): the root may not be written to, so the lines stay in
+     memory, which has the same limit; then it may, and they go to the log. */
+
+#include "test.h"
+#include "test_root.h"
+#include "host_player.h"
+
+extern "C" int __cdecl fflush(void *stream);
+
+static bool mode_is(const char *mode)
+{
+	const char *now = getenv("HALO2_PORT_TEST_MODE");
+	return now && test_same(now, mode);
+}
+
+#ifdef __ELF__
+extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
+extern "C" long __cdecl lseek(int file, long offset, int origin);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+extern "C" void *stderr;
+extern "C" int __cdecl fputs(const char *text, void *stream);
+static void own_log() {}
+/* the runtime's call that cuts the log off (the linker's --wrap), made slow,
+   so that what another thread does meanwhile shows */
+extern "C" int __cdecl __real_ftruncate64(int file, long long size);
+extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
+{
+	Sleep(150);
+	return __real_ftruncate64(file, size);
+}
+/* one write each, under the C library's lock, as the port's lines are */
+static void put(const char *text) { fputs(text, stderr); }
+static void open_root() { chmod(getenv("HALO2_PORT_ROOT"), 0755); }
+#else
+extern "C" int __cdecl _write(int file, const void *bytes, unsigned int length);
+extern "C" long __cdecl _lseek(int file, long offset, int origin);
+extern "C" int __cdecl _open_osfhandle(int handle, int flags);
+extern "C" int __cdecl _dup2(int from, int to);
+extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
+	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *other);
+#define lseek _lseek
+static void own_log()
+{
+	unsigned short path[600];
+	const char *root = getenv("HALO2_PORT_ROOT");
+	static const char name[] = "\\log.txt";
+	int length = 0;
+	for (; *root; root++)
+		path[length++] = (unsigned char)(*root == '/' ? '\\' : *root);
+	for (int i = 0; i < (int)sizeof(name); i++)
+		path[length++] = (unsigned char)name[i];
+	/* to write; others may read (1); made anew (2) */
+	void *file = CreateFileW(path, 0x40000000, 1, NULL, 2, 0x80, NULL);
+	_dup2(_open_osfhandle((int)file, 0x4000 /* text, as the standard error is */), 2);
+}
+static void put(const char *text) { _write(2, text, test_length(text)); }
+static void open_root() {}
+#endif
+
+/* where the next line goes, which is the log's length */
+static long length_now() { return lseek(2, 0, 1); }
+
+/* 100 bytes each: who, a number of seven digits, and more */
+static void lines(char who, long from, long to)
+{
+	char text[101];
+	for (long i = from; i <= to; i++)
+	{
+		long rest = i;
+		text[0] = who;
+		for (int at = 7; at > 0; at--, rest /= 10)
+			text[at] = (char)('0' + rest % 10);
+		for (int at = 8; at < 99; at++)
+			text[at] = at == 8 ? ' ' : (char)('a' + (at + i) % 26);
+		text[99] = '\n';
+		text[100] = 0;
+		put(text);
+		if (mode_is("two") && i % 200 == 0)
+			Sleep(20);
+	}
+}
+
+static bool short_again()
+{
+	for (int i = 0; i < 400 && length_now() > 1000000; i++)
+		Sleep(50);
+	return length_now() < 1000000;
+}
+
+static volatile long g_ended;
+
+static DWORD WINAPI second_thread(void *)
+{
+	lines('b', 1, 30000);
+	g_ended = 1;
+	return 0;
+}
+
+int main()
+{
+	test_own_root();
+	own_log();
+	XMountSecondaryUtilityDrive(); /* the game begins */
+	if (mode_is("two"))
+	{
+		CreateThread(NULL, 0, second_thread, NULL, 0, NULL);
+		lines('a', 1, 30000);
+		while (!g_ended)
+			Sleep(10);
+		TEST_CHECK("port_log_watch", "with two threads that write the log is short again within seconds", short_again());
+	}
+	else if (mode_is("whole") || mode_is("wrong"))
+	{
+		lines('a', 1, 20000);
+		Sleep(2500);
+		TEST_CHECK("port_log_watch", "nothing is taken out below the limit, or without one", length_now() >= 2000000);
+	}
+	else
+	{
+		lines('a', 1, 30000);
+		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
+		lines('a', 30001, 30010);
+		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() < 1000000);
+		lines('a', 30011, 60000);
+		if (mode_is("crash"))
+		{
+			printf("done ok\n");
+			fflush(NULL);
+			for (int i = 0; i < 5000 && length_now() > 1000000; i++)
+				Sleep(1);
+			*(volatile long *)8 = 1;
+		}
+		TEST_CHECK("port_log_watch", "and once more", short_again());
+		lines('a', 60001, 60010);
+		if (mode_is("memory"))
+		{
+			open_root();
+			port_host_player_say("port test: ", "the last line");
+		}
+	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+	return test_failures ? 1 : 0;
+}

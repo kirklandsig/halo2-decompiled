@@ -107,8 +107,10 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
 }
 
 /* the samples that are whole, in order, to the file; a dropped sample's
-   slot is skipped once the ones after it are whole */
-static void speed_drain(void)
+   slot is skipped once the ones after it are whole. The writer's thread and
+   the end of the run (speed_end, _exit below) each come through speed_drain,
+   one at a time */
+static void speed_drain_alone(void)
 {
 	uint32_t taken = __atomic_load_n(&speed_taken, __ATOMIC_ACQUIRE);
 	struct speed_sample out[1024];
@@ -137,6 +139,23 @@ static void speed_drain(void)
 	speed_header[3] = __atomic_load_n(&speed_dropped, __ATOMIC_RELAXED);
 	if (pwrite(speed_file, speed_header, sizeof speed_header, 0) < 0)
 		return;
+}
+
+static int speed_draining;
+
+static void speed_drain(void)
+{
+	unsigned tries = 0;
+	/* (at most about a second: the writer's thread may have stopped inside
+	   it when the process is ending) */
+	while (__atomic_exchange_n(&speed_draining, 1, __ATOMIC_ACQUIRE)) {
+		struct timespec wait = {0, 1000000};
+		if (++tries > 1000)
+			return;
+		nanosleep(&wait, NULL);
+	}
+	speed_drain_alone();
+	__atomic_store_n(&speed_draining, 0, __ATOMIC_RELEASE);
 }
 
 /* the executable lines of the process's map of loaded files (code
@@ -319,6 +338,20 @@ __attribute__((destructor)) static void speed_end(void)
 {
 	if (speed_on)
 		speed_drain();
+}
+
+/* round 260: the whole game never gets there. Its main gives exit a function
+   that ends the process at once with _exit (port/link/start.cpp), before any
+   destructor and before every exit-time function given earlier; this file's
+   constructor runs before main, so one of its own would be among those. So
+   the image's call of _exit comes here first: the last samples are written,
+   then the process ends with its status */
+void _exit(int status)
+{
+	if (speed_on)
+		speed_drain();
+	for (;;)
+		syscall(SYS_exit_group, status);
 }
 
 __attribute__((constructor)) static void speed_begin(void)

@@ -16,16 +16,16 @@
 # the focus once at any frame rate (the runner appends the taps to the followed
 # script once the game runs; port/menus/README.md).
 # menus: --seconds 427
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
-222   press a-button 8        # main menu [0x6]: A on settings
-247   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
-272   press a-button 8        # settings, profiles [0xc1]: A on the signed-in profile (focused when the list opens)
-297   tap dpad-up             # profile actions [0xc2]: focus up from the first action to the last (delete; the list wraps)
-309   press a-button 8        # profile actions [0xc2]: A on delete (the profile is signed in: OK dialog 0x57)
-334   press a-button 8        # dialog, signed in [0x8]: A closes it (back to the profiles)
-359   press b-button 8        # settings, profiles [0xc1]: B back to the settings
-384   press b-button 8        # settings [0x13]: B back to the main menu
-409   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6 5/5]: A on settings
+247   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
+272   press a-button 8        # settings, profiles [0xc1 2/2]: A on the signed-in profile (focused when the list opens)
+297   tap dpad-up             # profile actions [0xc2 1/3]: focus up from the first action to the last (delete; the list wraps)
+309   press a-button 8        # profile actions [0xc2 3/3]: A on delete (the profile is signed in: OK dialog 0x57)
+334   press a-button 8        # dialog, signed in [0x8 1/1]: A closes it (back to the profiles)
+359   press b-button 8        # settings, profiles [0xc1 2/2]: B back to the settings
+384   press b-button 8        # settings [0x13 1/2]: B back to the main menu
+409   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)
