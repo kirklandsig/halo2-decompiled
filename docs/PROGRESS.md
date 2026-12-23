@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11322 functions match
+
+```
+matched 11322 of 11326 game functions (2770997 of 2786206 bytes, 99.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2317: `0xf6d10` matches (#2317), the function that answers for a vehicle's named values (speed, slide, bank, height and the like). It had stood at 534. The three helpers it calls, `0xf78b0`, `0xf78e0` and `0xf8070`, are written as inline functions, so the compiler knows which registers they leave alone, and two later spellings settle which value gets the spare register. Six locals that are used once, a flag kept by reference and a second lookup of the vehicle are there only for the match, and the source says so. The three helpers still match.
+
 ## 2026-12-23: 11321 functions match
 
 ```
