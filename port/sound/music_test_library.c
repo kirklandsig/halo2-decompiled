@@ -9,8 +9,13 @@
 
    MUSIC_STAND_IN_RECORD names a file that gets a line for each decoder
    opened, with what it was told, and for each one closed;
-   MUSIC_STAND_IN_KIND (Linux) the kind of samples it gives: 1 and 3 are
+   MUSIC_STAND_IN_ONLY (Linux) names the one file, by the end of its path,
+   that has a decoder for the music: any other copy of the stand-in then
+   has none, as some distributions build theirs; MUSIC_STAND_IN_KIND (Linux) the kind of samples it gives: 1 and 3 are
    16-bit and float with the channels together, 6 and 8 with them apart. */
+#ifndef _WIN32
+#define _GNU_SOURCE /* dladdr */
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +62,7 @@ static unsigned number_of(const uint8_t *block)
 }
 
 #ifndef _WIN32
+#include <dlfcn.h>
 #define EXPORT __attribute__((visibility("default")))
 struct codec { const char *name, *full_name; int type, id; };
 struct form { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
@@ -68,6 +74,13 @@ static const struct codec codec = {"wmav2", "stand-in", 1, 86024};
 
 EXPORT const struct codec *avcodec_find_decoder_by_name(const char *name)
 {
+    const char *only = getenv("MUSIC_STAND_IN_ONLY");
+    Dl_info self;
+    if (only && dladdr(&codec, &self)) {
+        size_t all = strlen(self.dli_fname), end = strlen(only);
+        if (all < end || strcmp(self.dli_fname + all - end, only))
+            return NULL;
+    }
     return strcmp(name, codec.name) ? NULL : &codec;
 }
 

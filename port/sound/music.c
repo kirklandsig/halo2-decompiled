@@ -45,10 +45,10 @@ static int usable;
 
 static void prepare(void)
 {
-    usable = sound_music_host.load();
-    if (!usable)
-        fprintf(stderr, "sound: music: no decoder for the game's music here (%s), the music is silent\n",
-                sound_music_host.name);
+    const char *missing = sound_music_host.load();
+    usable = !missing;
+    if (missing)
+        fprintf(stderr, "sound: music: the game's music is silent: %s\n", missing);
 }
 
 void sound_music_prepare(void)

@@ -54,28 +54,47 @@ static const struct { void *call; const char *name; } calls[] = {
     {&library.messages, "av_log_set_level"},
 };
 
-/* HALO2_PORT_SOUND_MUSIC_LIBRARY names another library with the same
-   calls (the sound test's stand-in). */
-static int load(void)
+/* 1 when LOADED has the calls and a decoder for the game's music. */
+static int usable(void *loaded)
 {
-    static const char *const names[] = {"libavcodec.so.62", "libavcodec.so.61", "libavcodec.so.60",
-                                        "libavcodec.so.59", "libavcodec.so.58"};
-    const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
-    void *loaded = path && *path ? dlopen(path, RTLD_NOW | RTLD_LOCAL) : NULL;
-    for (unsigned i = 0; !(path && *path) && !loaded && i < sizeof(names) / sizeof(names[0]); ++i)
-        loaded = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
-    if (!loaded)
-        return 0;
     for (unsigned i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
         void *found = dlsym(loaded, calls[i].name);
-        if (!found) {
-            dlclose(loaded);
+        if (!found)
             return 0;
-        }
         memcpy(calls[i].call, &found, sizeof(found));
     }
     library.messages(-8); /* none of its own lines */
     return library.find("wmav2") != NULL;
+}
+
+/* The versions whose records begin as above, the newest first (one
+   distribution names version 58's file by its second number too). One
+   that is there without a decoder for the music, as some distributions
+   build it, leaves the choice to the next.
+   HALO2_PORT_SOUND_MUSIC_LIBRARY names another library with the same
+   calls (the sound test's stand-in). README.md, "The game's music", has
+   where the packages' names come from. */
+static const char *load(void)
+{
+    static const char *const names[] = {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
+                                        "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
+                                        "libavcodec.so.58.134"};
+    const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
+    const char *const *name = path && *path ? &path : names;
+    int found = 0;
+    for (unsigned left = name == names ? sizeof(names) / sizeof(names[0]) : 1; left; --left, ++name) {
+        void *loaded = dlopen(*name, RTLD_NOW | RTLD_LOCAL);
+        if (loaded && usable(loaded))
+            return NULL;
+        if (loaded)
+            dlclose(loaded);
+        found |= loaded != NULL;
+    }
+    return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
+                   "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
+                 : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
+                   "(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
+                   "libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
 }
 
 struct decoder { void *library; struct library_block *block; struct library_sound *sound; unsigned channels; };

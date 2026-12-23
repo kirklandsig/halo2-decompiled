@@ -39,14 +39,15 @@ struct sound_music_pairs {
 int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2];
 int16_t sound_music_sample(double value); /* 1.0 is full scale */
 
-/* The host's decoder: load finds it (1 when it is there, and it stays
-   loaded), open makes one for a piece (NULL when it does not take the
+/* The host's decoder: load finds it (NULL when it is there, and it stays
+   loaded; else what is missing and what the player can install for it, in
+   plain words), open makes one for a piece (NULL when it does not take the
    form), decode takes one block and adds what it gives, or with no block
    what it still holds at the end (0 when it could not), close ends it.
    All are called by one thread at a time. */
 struct sound_music_host {
     const char *name;
-    int (*load)(void);
+    const char *(*load)(void);
     void *(*open)(const struct sound_music_form *form);
     int (*decode)(void *decoder, const uint8_t *block, unsigned bytes, struct sound_music_pairs *sound);
     void (*close)(void *decoder);

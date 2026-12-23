@@ -1,10 +1,10 @@
 /* The game's music on Windows: the system's own decoder for it (the file
-   wmadmod.dll, in every Windows since Vista but the editions sold without
-   the media player, which can add it), loaded at run time. The file gives
-   its decoder through one call by name, so nothing is set up on the
-   game's thread and no list of components is asked. Its objects begin
-   with a pointer to their table of calls, each call taking the object
-   first; the places and the records are the public description's.
+   wmadmod.dll, in every Windows since Vista but the N editions, sold
+   without the media player, which can add it), loaded at run time. The
+   file gives its decoder through one call by name, so nothing is set up
+   on the game's thread and no list of components is asked. Its objects
+   begin with a pointer to their table of calls, each call taking the
+   object first; the places and the records are the public description's.
    Windows only. */
 #ifdef _WIN32
 #include "music.h"
@@ -164,7 +164,7 @@ static void *make_decoder(void)
     return decoder;
 }
 
-static int load(void)
+static const char *load(void)
 {
     const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
     void *library = dlopen(path && *path ? path : "wmadmod.dll", RTLD_NOW), *decoder;
@@ -180,9 +180,10 @@ static int load(void)
             undo();
     }
     if (!decoder)
-        return 0;
+        return "Windows' own decoder for it (wmadmod.dll) is missing or does not start. On an N edition of Windows, "
+               "add the Media Feature Pack in Settings, under Optional features, then restart the PC";
     release(decoder);
-    return 1;
+    return NULL;
 }
 
 /* Tells the decoder one side's kind of sound: 1 when it takes it. */

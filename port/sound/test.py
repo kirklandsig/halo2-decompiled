@@ -800,6 +800,11 @@ LINGER_WAIT_MS = "300"
 # blocks it had. LOST_SLACK_MS is a busy machine's.
 LOST_FRAMES = 336000
 LOST_AFTER = 100
+# A Windows PC's timer ticks every 15.6 ms unless a program asks for finer
+# ticks, and a sleep lasts to the end of a tick. The output looks for a stuck
+# device's blocks between sleeps of 1 ms, so one run has every sleep last a
+# whole tick: a patience counted in sleeps would be 31 s there, not 2.
+COARSE_TICK_US = "15625"
 LOST_MS = 1500
 LOST_SLACK_MS = 1200
 LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
@@ -1930,7 +1935,8 @@ def windows_outputs(host_env, log):
     libraries = [import_library("msvcrt", {})] + [import_library(name, imported)
                                                    for name in probe.WINDOWS_DECORATED_LIBRARIES]
     exe = out / "outputs_test.exe"
-    quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
+    quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe),
+                                                       "/WRAP:port_host_nanosleep"] +
           [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c",
                               "host layer",
                               "start", "start library")] + libraries)
@@ -1968,7 +1974,9 @@ def windows_outputs(host_env, log):
     drifting = [(ppm, begin(DRIFT_ARGUMENTS, "windows", SOUND_STAND_IN_PPM=str(ppm),
                             HALO2_PORT_SOUND_QUEUE_MS=DRIFT_WINDOWS_QUEUE_MS)) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
     losing = [(kind, begin(["passes", str(LOST_FRAMES), "20"], "windows", SOUND_STAND_IN_APPEND="1",
-                           SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_KINDS[kind][0]}:{kind}")) for kind in LOST_KINDS]
+                           SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_KINDS[kind][0]}:{kind}",
+                           SOUND_TEST_TICK_US=tick), tick)
+              for kind, tick in [*((kind, None) for kind in LOST_KINDS), ("stuck", COARSE_TICK_US)]]
     held = [(name, begin(["steps", *steps], "windows", **extra))
             for name, steps, extra in (("held", WINDOWS_HELD_STEPS, WINDOWS_HELD_SETTINGS),
                                        ("late", WINDOWS_LATE_STEPS, WINDOWS_LATE_SETTINGS))]
@@ -2151,9 +2159,10 @@ def windows_outputs(host_env, log):
                 check(*drift_check(drifted.finish(log), "windows", ppm, "dry", True))
             except (OSError, RuntimeError) as error:
                 failures.append(f"drift {ppm}: {str(error)[-2000:]}")
-        for kind, lost in losing:
+        for kind, lost, tick in losing:
             try:
-                check(*lost_device_check(lost.finish(log), kind))
+                label, problems = lost_device_check(lost.finish(log), kind)
+                check(label + (f", every sleep a whole tick of {int(tick) / 1000:.1f} ms" if tick else ""), problems)
             except (OSError, RuntimeError) as error:
                 failures.append(f"lost device, {kind}: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
@@ -4604,7 +4613,35 @@ def music_pairs(numbers, channels=2):
     return out.tobytes()
 
 
-def music_cases():
+# What the one line says when the host cannot play the game's music: the
+# packages, by name, that a player has to install (README.md, "The game's
+# music", has where the names come from).
+MUSIC_MISSING = {"linux": "libavcodec60:i386 on Ubuntu 24.04", "windows": "add the Media Feature Pack in Settings"}
+
+
+def music_library_cases(folder, whole):
+    """The Linux decoder's file found by its own name, as on a player's
+    system: the stand-in under those names in folders of their own, which
+    the loader looks in before the system's. (Cases as music_cases's.)"""
+    _, _, _, sound, opened, _ = whole
+    silent = bytes(4 * (MUSIC_LASTS_MS * 44100 // 1000))
+
+    def files(name, *versions):
+        place = folder / name
+        place.mkdir()
+        for version in versions:
+            shutil.copy(OUT / "stand_in_music.so", place / f"libavcodec.so.{version}")
+        return {"HALO2_PORT_SOUND_MUSIC_LIBRARY": None, "LD_LIBRARY_PATH": str(place)}
+    every = ("63", "62", "61", "60", "59", "58", "58.134")
+    cases = [(f"version {version} alone has the decoder", whole[1],
+              dict(files(f"only-{version}", *every), MUSIC_STAND_IN_ONLY=f".so.{version}"), sound, opened, None)
+             for version in every]
+    cases.append(("no version has the decoder", whole[1], dict(files("none", *every), MUSIC_STAND_IN_ONLY="none"),
+                  silent, None, "libavcodec-freeworld.i686 from RPM Fusion"))
+    return cases
+
+
+def music_cases(system):
     """(name, container, settings, expected sound, decoders opened, lines said)."""
     blocks = [music_block(n) for n in range(40)]
     sound = music_pairs(range(40))
@@ -4627,7 +4664,7 @@ def music_cases():
              ("no output playing, a header without the length", music_file(blocks), {"MUSIC_TEST_NO_OUTPUT": "1"},
               bytes(4 * MUSIC_SILENT_PAIRS * 40), None, None),
              ("no decoder on the host", whole, {"HALO2_PORT_SOUND_MUSIC_LIBRARY": "no_such_music_library"}, silent, None,
-              "sound: music: no decoder for the game's music here"),
+              MUSIC_MISSING[system]),
              ("a decoder that takes no piece", whole, {"MUSIC_STAND_IN_REFUSE": "1"}, silent, None,
               "does not take the game's music, the music is silent"),
              ("another rate", music_file(blocks, rate=32000), {}, b"", None, left_out),
@@ -4691,17 +4728,19 @@ def music_checks(host, nm, objects, device_objects, env, log):
         for system, command, base, under_wine in programs:
             folder = out if system == "linux" else OUT / "music-windows"
             cases = [(name, data, extra, sound, opened, said, 65536) for name, data, extra, sound, opened, said in
-                     music_cases()]
+                     music_cases(system)]
             first = cases[0]
             if system == "linux":
                 cases += [(f"samples of kind {kind}", first[1], {"MUSIC_STAND_IN_KIND": kind}, *first[3:])
                           for kind in ("1", "3", "6")]
                 cases.append(("the older versions' channel setting", first[1], {"MUSIC_STAND_IN_OLDER": "1"}, *first[3:]))
+                cases += [(*case, 65536) for case in music_library_cases(folder, first[:6])]
             cases.append(("asked for 1,000 bytes at a time", *first[1:6], 1000))
 
             def one(numbered_case):
                 i, (_, data, extra, sound, opened, said, request) = numbered_case
-                p, got, lines = music_run(command, folder, f"piece{i}", data, dict(base, **extra), under_wine, request)
+                settings = {k: v for k, v in dict(base, **extra).items() if v is not None}
+                p, got, lines = music_run(command, folder, f"piece{i}", data, settings, under_wine, request)
                 return p, music_problems(p, got, lines, sound, opened, said)
             # four at a time: nothing here is timed, and each has files of its own
             with ThreadPoolExecutor(4) as pool:
