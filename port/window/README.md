@@ -739,7 +739,11 @@ refuses a new run on them until it has ended.
   that port (the runtime's call before a read of one port,
   `port_gamepad_port_calls`, given the window's port alone; on the
   presenting thread the waiting events are taken first), and after each
-  frame's events. A gamepad of the runtime's own backends (Linux event
+  frame's events. The window opens before the game asks for its gamepads,
+  so the lowest free port is the first one: the keyboard is player one,
+  and the first gamepad plugged into the computer is player two, whether
+  it was there before the start or comes later (seen in the whole game in
+  round 353). A gamepad of the runtime's own backends (Linux event
   devices, Windows's gamepad library, the scripted gamepad) keeps its own
   port beside it, and its backend keeps its own call before a read; a
   gamepad script keeps the first port ("A gamepad script beside the

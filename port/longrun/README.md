@@ -89,5 +89,91 @@ full: after about 15 loads over three maps the Windows program had 929 MB of
 them left (its pipelines were not counted). With the room cut to 40 MB, the
 game closed at the next load with a fault inside that driver.
 
+A person's evening gets there. Every map seen for the first time takes about
+100 MB more of the addresses with that driver, a map seen before takes
+little. On Linux 90 minutes over eight split screen maps and the campaign's
+beginning left 94 MB in one piece. The Windows program under Wine, where Wine
+holds some 700 MB itself, ended after 35 minutes with 18 MB left, and once
+more after 15 minutes of the plan `maps` (below), each time with a fault on
+one of the driver's own threads and no word to the player. With the port's
+software drawing the same evening stays at about 1.2 GB. A graphics card's
+own driver was not measured.
+
 `HALO2_PORT_RASTER_FLIGHT` must be a power of two for the software queue to
 come round safely (its default is).
+
+## An evening, played by a program
+
+`evening.py` plays the whole game in one session as a person does: it
+changes settings and saves them, plays two split screen games with a change
+of players, map and game type between them, begins the campaign, leaves it
+half way, rests in the menu, goes on where it left off, and starts again
+until its time is over. It needs your own copy of the game's data and runs
+inside `port/link.py`'s run, which calls it once a second:
+
+    echo "100000 pad 2 release" > pad.txt; echo "100000 pad 3 release" >> pad.txt
+    HALO2_PORT_GAMEPAD_SCRIPT=$PWD/pad.txt HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1 \
+    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --run 5700 --sample 1 \
+        --sample-module "port/longrun/evening.py evening $PWD/pad.txt OUT 5000"
+
+It waits for the screen each press is meant for, read from the running
+game, so a slow machine only makes it slower. A press with no answer is made
+again and counted as lost. `events.tsv` has all it did and saw, with the
+word `FAULT` where the game did not do what it should: a setting forgotten,
+a stick not read, a dialog that stays, a campaign that goes on elsewhere.
+`stops.tsv` measures the same places each time round (sounds playing,
+memory, files, threads, game ticks a second), so the first hour can be held
+against the last. With `HALO2_PORT_FRAME_FILE` set it also keeps pictures
+of those places. They show your copy of the game: look, then delete them.
+
+Where a campaign goes on is the game's own rule, and it can look like lost
+progress. Leaving goes back to the last save first and keeps that; only when
+the level has saved nothing yet does it keep the very place. Going on makes
+a save of its own. So the first time a new campaign is left it goes on where
+it was left, and after that where it last went on, until the level's next
+checkpoint. `events.tsv` has both game times (`CONTINUED`).
+
+The two lines in the script's file keep the second and third gamepad's
+ports for the program. The window's keyboard would take one of them
+otherwise.
+
+| plan | what it plays |
+| --- | --- |
+| `evening` | the session above |
+| `plugs` | gamepads pulled out and put back in the menus, a lobby, a split screen game, the campaign and its pause screen; both at once; a second and a third one arriving in the middle |
+| `late` | the game begun with the keyboard (the window's scripted keys), then a first gamepad put in at the main menu, then three more |
+| `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
+| `again` | the game started once more on the drives an evening left (`--port-root`, and the evening's `OUT` in place of the seconds): the saved player, the settings and the campaign must be as they were left |
+
+`plugs` and `late` can use gamepads the runtime's own Linux code finds, reads
+and loses, in place of the script. `pads.py` makes them from terminal pairs,
+and `host/stand_in_pads.c`, loaded ahead of the C library, answers for them
+as a gamepad's driver does. Set `HALO2_PORT_INPUT_DIR` to an empty folder,
+`LD_PRELOAD` to the library `pads.build(FOLDER)` makes, and no gamepad
+script. `plugs` wants its first gamepad to be player one, so give it no
+window: the window opens before the game asks for its gamepads, and its
+keyboard then has the first port, whatever is plugged in.
+These gamepads hold a button for 0.9 seconds: the game reads a gamepad once
+a frame, so a press that begins and ends within one long frame is not seen.
+
+    python3 port/longrun/evening_test.py      # some seconds; no data, no window
+
+checks the places in memory both files read against the game's own headers,
+the made-up gamepads against a small reader, and the player against a
+made-up game that forgets a setting and loses a press.
+
+## What the game asks for when a gamepad goes
+
+From the game's own code, and seen in the runs:
+
+| where | the gamepad of a player who is signed in | one with no player |
+| --- | --- | --- |
+| menus, lobby, statistics | a dialog names the port and asks for it back; A closes it, once every gamepad asked for is in again | nothing |
+| split screen game | the same dialog; the game goes on behind it | nothing |
+| campaign level, and its pause screen | the same dialog, and the level stands still | nothing |
+| a scene that plays | nothing: the scene goes on, and the gamepad is read again when it is back | nothing |
+
+With two out, the dialog names one at a time and closes when both are back.
+Out and in again within one look of the game: nothing is asked. A gamepad
+that arrives in a game is seen, and its start button does nothing there:
+players join in the lobby.

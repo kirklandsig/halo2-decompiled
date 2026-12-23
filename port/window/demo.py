@@ -488,8 +488,8 @@ card drew. Without one the processor draws, many times slower.
 
 @SOUND@
 
-The controls (the keyboard and mouse stand for the game's gamepad; a gamepad
-plugged into the PC works beside them):
+The controls (the keyboard and mouse stand for player one's gamepad; the first
+gamepad plugged into the PC is player two's):
 
 @CONTROLS@
 
