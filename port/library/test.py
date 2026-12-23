@@ -25,6 +25,8 @@ MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
 # The one setting of the caller's these tests take: a player's executable named
 # for the loader's last case, which is read there alone.
 KEPT_SETTING = "HALO2_PORT_XBE"
+# The folder of a copy of the game: where it has the copy's films, the film cases play them too.
+FILMS_SETTING = "HALO2_PORT_DRIVE_D"
 
 
 def run(command, log, cwd=ROOT):
@@ -116,6 +118,8 @@ def measure(family, game, base, log):
     if family == "movie":
         for n in ("memory", "errors"):
             support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
+        # the film player opens a film through the compiler layer's own open of a console name
+        support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     if family == "compression":
         for n in ("loop_allocator", "unknown_24f850"):
             support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
@@ -150,6 +154,20 @@ def measure_startup(game, base, log):
     return cases["measure"](binary, OUT)
 
 
+def measure_films(drive, log):
+    """The film player against made-up films (movie_test.py): the player and its fixture as a host
+    program with a made-up sound device, and a stand-in for the system's loader call in front of it."""
+    strict = RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"]
+    native = compile_one(strict, LIBRARY / "movie.c", log)
+    fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
+    binary = link("movie_film", [fixture, native], log)
+    shim = OUT / "movie_loader_test.so"
+    run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
+        log)
+    cases = runpy.run_path(str(LIBRARY / "movie_test.py"))
+    return cases["measure"](binary, shim, OUT, drive, log)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port-base", type=Path, default=ROOT / "port")
@@ -159,6 +177,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "tmp").mkdir(exist_ok=True)
     os.environ["TMPDIR"] = str(OUT / "tmp")
+    # the folder of a copy of the game, read before the caller's settings are set aside: the film
+    # cases play the copy's own films from it, in place, when it has them
+    drive = os.environ.get(FILMS_SETTING)
     test_settings.own(OUT / "host", keep=(KEPT_SETTING,))
     game = game_flags(base)
     result = []
@@ -173,6 +194,10 @@ def main():
                     detail = f"{IMPORT_COUNTS[family]} game imports"
                 total += count
                 result.append(f"{family}: {count} checks passed, {detail}")
+            if args.through == FAMILIES[-1]:
+                count, detail = measure_films(drive, log)
+                total += count
+                result.append(f"films: {count} checks passed, {detail}")
         except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
             print("\n".join([*result, str(error)]), file=sys.stderr)
             return 1
