@@ -23,11 +23,25 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-21)
+## Latest whole-game build (2026-12-23)
 
-`python tools/game_build.py` on `main` at `32faeb319` (batch r1577: batches
-686 and 687, #2218 and #2219, DigitalEpidemic's #2199, and Scarlet-Noble's
-#2220 and #2221). The 2026-12-21 column is this measurement. Since the
+`python tools/game_build.py` on `main` at `617b9cef1` (batch r1625: batches
+688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the
+port merges up to #2295). The 2026-12-23 column is this measurement. Since the
+2026-12-21 column, measured at batch r1577:
+
+- **Unreachable functions: 8 to 5.** The three that only other unreachable
+  functions called are in the image now.
+- **Globals that differ: 8 to 1.** Codex lane P's rounds 752 to 754 set the
+  three angle limits `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, and `g_5234c8`,
+  `g_5234dc`, `g_525924` and `g_525930`, in startup code as retail does, so the
+  image holds zero there like retail's. Only `g_5259b4` (2 pi) is left.
+- **Named globals: 2739 to 2723.** The tool's count needs no correction any
+  more: it prints 1 that differs, not 13.
+- **Source files: 1890 to 1892**, the 62 stub files included.
+
+On 2026-12-21, at batch r1577 (batches 686 and 687, #2218 and #2219,
+DigitalEpidemic's #2199, and Scarlet-Noble's #2220 and #2221), since the
 2026-12-20 column, measured at batch r1572, every row reads the same except
 that there is one named global fewer: batch 686 matches `0x2e9e0`, whose saved
 records and their count are now one record, `g_4c19c4`, in place of the two
@@ -98,14 +112,14 @@ batch r1446 the column read 1887 objects, 17 unreachable functions, 3 of
 went from 2732 to 2741 because Codex lane P's rounds 738 to 740 give shared
 strings and tables their own named globals at retail's addresses:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 | 4 of 2740 | 3 of 2734 (the check prints 8, see The globals) | 8 of 2742 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2739 (the check prints 13, see The globals) |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 | 7 of 2740 | 7 of 2740 | 7 of 2740 | 7 of 2739 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1892 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 5 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 | 4 of 2740 | 3 of 2734 (the check prints 8, see The globals) | 8 of 2742 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2739 (the check prints 13, see The globals) | 1 of 2723 |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 | 7 of 2740 | 7 of 2740 | 7 of 2740 | 7 of 2739 | 7 of 2723 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -127,27 +141,32 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 8 unreachable functions
+### The 5 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 0 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2739 named `g_` globals in the game image, 2634 hold retail's starting
-value, 90 match except for a pointer value that is not verified yet, 8
-differ, and 7 are zero where retail's value is not (2026-12-21, batch r1577;
+Of the 2723 named `g_` globals in the game image, 2625 hold retail's starting
+value, 90 match except for a pointer value that is not verified yet, 1 differs
+(`g_5259b4`, 2 pi), and 7 are zero where retail's value is not (2026-12-23,
+batch r1625). `tools/game_build.py` prints the same counts.
+
+On 2026-12-21, of 2739 named globals, 2634 held retail's starting
+value, 90 matched except for a pointer value that was not verified yet, 8
+differed, and 7 were zero where retail's value is not (batch r1577;
 one fewer than on 2026-12-18 to 2026-12-20, when `g_4c1a04` was its own global).
-`tools/game_build.py` prints 2629 and 13 that differ, for the reason the next
-paragraph gives. The five that differ beyond the 2026-12-16 count are
+`tools/game_build.py` printed 2629 and 13 that differ, for the reason the next
+paragraph gives. The five that differed beyond the 2026-12-16 count were
 `g_5234c8`, `g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`, of the same
 kind as the angle limits below: retail's image holds zero there and its
 startup code stores 1/255, 70 degrees, 4, 40 and 2 pi, while the game build
@@ -273,13 +292,15 @@ values and verified one more pointer. Of the 20 that stopped differing after
   point. They now count as unverified instead of differing.
 - **2 now hold retail's values:** `g_55c2d0` and `g_4f938c` (#1936).
 
-The 8 that still differ (2026-12-21, as on 2026-12-17 to 2026-12-20) are the angle limits `g_55e5bc`,
+The one that still differs (2026-12-23) is `g_5259b4` (2 pi). On 2026-12-17 to
+2026-12-21 there were 8: the angle limits `g_55e5bc`,
 `g_55e5c8` and `g_55e5cc`, which retail fills at startup from two angle
-constants while link-time code generation folds ours into fixed values
+constants while link-time code generation folded ours into fixed values
 (#1936 lists what was tried), and, since batch 670 (#2167), `g_5234c8`,
 `g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`: retail fills them at
-startup from constants as well, and the game build's image already holds
-the values.
+startup from constants as well, and the game build's image already held
+the values. Since Codex lane P's rounds 752 to 754 a startup initializer sets
+the other seven, as retail does.
 `g_480bb8` no longer differs since #1992: retail's is zero in the image and
 built by a startup initializer that calls `0x3192c0`, and ours now is too,
 because it is defined in `src/unknown_311690.cpp` beside the function that
@@ -493,31 +514,30 @@ image has, not that all the code behind them matches retail.
 
 Roughly in order of how much of the game each item brings into the image:
 
-1. **Retail's remaining read-only tables.** 9 functions are reachable only
+1. **Retail's remaining read-only tables.** 3 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet, and most of the 5 functions called only by unreachable ones hang off
-   them. Building a table means giving its class the members retail's table
-   lists, in retail's order, so the compiler emits the same table at the same
-   size. Codex lane B finished its pass on 2026-12-11: the 9 left are in five
-   tables (four in the physics library, one game class) whose classes sit in
-   contributors' finished files or wait on a maintainer's decision, so each
-   needs its owner first; a single table or class is a good claim. The open tables, with their entries, class files and
-   owners, are listed in
+   yet (`0x2ed770`, `0x2ed7b0` and `0x3127d0`, on 2026-12-23). Building a table
+   means giving its class the members retail's table lists, in retail's order,
+   so the compiler emits the same table at the same size. Codex lane B finished
+   its pass on 2026-12-11: the 9 left then were in five tables (four in the
+   physics library, one game class) whose classes sat in contributors' finished
+   files or waited on a maintainer's decision, so each needs its owner first; a
+   single table or class is a good claim. The open tables, with their entries,
+   class files and owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
    `0x412c90` (#1947), `0x412248` + `0x4123d8` (#1949), `0x415360` (#1951),
    `0x412c08` + `0x412c28` (#1953), `0x455e00` (batch 567, #1974) and
-   `0x455dc8` + `0x455eb8` (#1981) and the keyed list `0x412b60` +
-   `0x412b80` (batch 581, #2011) are done.
-2. **Starting values.** 3 globals differ from retail (listed under
+   `0x455dc8` + `0x455eb8` (#1981) and the keyed list `0x412b60` + `0x412b80`
+   (batch 581, #2011) are done.
+2. **Starting values.** 1 global differs from retail (see
    [The globals](#the-globals)). The 7 that are zero where retail's value is
    not are the physics library's license data, which stays out on purpose. Each
    needs its starting value from retail: numbers, a string, a pointer to
    another global or function, or a structure with its fields in retail's
-   order. The 93 that match except for a pointer need that pointer checked
+   order. The 90 that match except for a pointer need that pointer checked
    against retail's target; a check by content finds all of them right
-   (see [The globals](#the-globals)). The 3 that differ are claimed on
-   [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9). Done so far: `g_47d8f0`, the
+   (see [The globals](#the-globals)). Done so far: `g_47d8f0`, the
    juggernaut engine's virtual table, slot for slot (#1985), `g_480bb8`,
    now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
