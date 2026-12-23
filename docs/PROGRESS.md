@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11307 functions match
+
+```
+matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2308, #2309: `0x54590` matches in all 64 states of the symbol table, where it held in 37 before (#2308): the players of a session's membership are read as one record through a shared accessor, in place of raw offsets in eight functions. Two tests for NULL that leave no code are there for the match, and the source says so. Four matched functions, `0x1d4880`, `0x18a600`, `0x18a6c0` and `0x18a750`, no longer need a compiler barrier (#2309): the first uses its file's own material test, the others the shared flag setter.
+
+## 2026-12-23: 11306 functions match
+
+```
+matched 11306 of 11326 game functions (2728423 of 2786206 bytes, 97.93%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2306: `0x156090` matches (#2306): the function that opens a movie, with its block of memory, its sound and its texture. Retail clears a dword in two records on the frame that nobody reads afterwards; here these are the constructors of two small records, which are a guess, and the source says so. The file builds with `/arch:SSE`, as retail's own instructions in this function show.
+
+## 2026-12-23: 11305 functions match
+
+```
+matched 11305 of 11326 game functions (2727325 of 2786206 bytes, 97.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 705 (#2307): `0x47930` and `0x185be0` match.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2304: `0x41640` matched or not with the layout of the whole image; by its author's count it now matches in all 64 symbol table states instead of 37 (#2304: six functions read the structure bsp's table of placed objects through one shared tested getter, `include/placement_table.h`). The getter's test is there for the match; retail shows none.
+
 ## 2026-12-23: 11303 functions match
 
 ```
