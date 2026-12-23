@@ -15,13 +15,13 @@
 # appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 425 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-down           # main menu [0x6]: focus to the second entry (online)
-244   press a-button 8        # main menu [0x6]: A on the online entry
-269   press a-button 8        # online account choice [0x14]: A on its first entry (no account): the main menu
-294   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-319   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-369   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry (online)
+244   press a-button 8        # main menu [0x6 2/5]: A on the online entry
+269   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (no account): the main menu
+294   press b-button 8        # main menu [0x6 2/5]: B asks whether to sign out (a dialog)
+319   press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in
+369   tap dpad-up             # main menu [0x6 2/5]: the menu still answers (focus moves up)

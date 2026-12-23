@@ -11,6 +11,7 @@
    layer's C headers. */
 
 #include "test.h"
+#include "test_root.h"
 #include "test_rumble.h"
 #include "host_input.h"
 #include "globals.h"
@@ -36,7 +37,8 @@ void function_2184a0(dword device_changes)
 }
 s_game_options_view *g_4e6948;
 s_game_time_globals *g_510c54;
-s_player_slot g_54e8e0[16];
+#undef g_54e8e0   /* globals.h: the record has the name of its start */
+s_player_slots_storage g_54e8e0;
 
 static s_game_options_view g_options;
 static s_game_time_globals g_time;
@@ -74,6 +76,7 @@ static void send_event(int fd, unsigned short type, unsigned short code, long va
 
 int main()
 {
+	test_own_root();
 	int fds[2];
 	TEST_CHECK("unknown_1248b0.cpp", "function_1248b0 starts the input layer", function_1248b0());
 	function_124950();

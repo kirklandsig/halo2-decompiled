@@ -35,9 +35,7 @@ struct s_online_result_text
     __forceinline char *text_start(void) { return buffer; }
 };
 
-bool g_510580;
-long g_510584;
-s_online_result_list g_510588;
+s_online_result_cache g_online_result_cache;
 
 long online_result_query_start(void);
 void online_result_registration_clear(void);

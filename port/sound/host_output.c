@@ -14,6 +14,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -97,19 +98,35 @@ enum { reopen_ms = 1000 };
    most of the level, and a device that plays fast takes it down to where
    the host runs dry now and then; each dry spell gives the level back (the
    device waits), so the level hardly moves and the drift shows only as
-   short underruns there, which following cannot see. */
+   short underruns there, which following cannot see.
+   A player who changes devices while the game plays (headphones put in, a
+   wireless pair switched on) changes the level too: what the host says it
+   holds counts the device's own delay, 150 to 300 ms more on a wireless
+   one, and the queue is as full as before. Taken for a slow device, that
+   had frames left out until the queue was empty and the device then ran dry
+   at nearly every write, until the player changed back. So a host's part
+   that moves by more than follow_jump times what frames can be left out for
+   in a window, over two windows at most, with the queue's part not moving
+   with it, is the device's own delay: the level to keep moves by as much,
+   measured over the next whole window, and a drift found before it is
+   followed on. */
 enum { follow_window_frames = 5 * sound_output_rate, follow_most_per_write = 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
+static const double follow_jump = 1.5;
 struct follow {
     int settled;            /* the level to keep is known */
     double level;           /* that level, in frames */
-    double sum;             /* this window's levels, added up */
+    double queued, held;    /* this window's levels, added up: the queue's part and the host's */
     unsigned long samples;  /* how many */
     unsigned long frames;   /* the frames handed on in this window */
     int strikes;            /* windows running beyond the start: + the level grew, - it fell */
     int active;
     double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
     double owed;            /* left out (+) or repeated (-) still to come */
+    struct follow_parts { double queued, held; } past[2]; /* the last two windows' means, the older first */
+    int known;              /* how many of them there are */
+    int moved;              /* the device's own delay changed: the next window says to what */
+    double before;          /* the host's part before that */
 };
 static int follow_on;
 static int skipped; /* the oldest frames gave way: the level starts again */
@@ -209,9 +226,26 @@ static void follow_restart(struct follow *f)
 static void follow_window(struct follow *f)
 {
     double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
-    double level = f->sum / f->samples;
-    f->sum = 0;
+    double jump = follow_jump * f->frames * follow_most_per_write / sound_host_period;
+    struct follow_parts now = {f->queued / f->samples, f->held / f->samples};
+    double level = now.queued + now.held;
+    f->queued = f->held = 0;
     f->samples = f->frames = 0;
+    if (f->moved) {
+        f->level += now.held - f->before;
+        f->moved = f->known = 0;
+    } else if (f->known) {
+        const struct follow_parts *then = &f->past[2 - f->known];
+        double by = fabs(now.held - then->held);
+        if (by > jump && fabs(now.queued - then->queued) < by / 2) {
+            f->before = then->held;
+            f->moved = 1;
+            return;
+        }
+    }
+    f->past[0] = f->past[1];
+    f->past[1] = now;
+    f->known += f->known < 2;
     if (!f->settled) {
         f->level = level;
         f->settled = 1;
@@ -408,7 +442,8 @@ static void serve(void)
         }
         add(&streamed, frames);
         if (follow_on && host_has != sound_host_unknown && !closing) {
-            follow.sum += (double)count + host_has;
+            follow.queued += count;
+            follow.held += host_has;
             ++follow.samples;
             follow.frames += frames;
             if (follow.frames >= window)

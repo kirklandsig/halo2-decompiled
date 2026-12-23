@@ -206,10 +206,46 @@ static int test_same(float const *a, float const *b, DWORD on, DWORD planes)
 	return -1;
 }
 
+/* round 373: the triangles as vertices in a random order, three each, and
+   each triangle's three numbers among them */
+static void test_places(struct port_triangle const *triangles, unsigned count, struct port_vertex_out *vertices,
+	unsigned (*places)[3])
+{
+	unsigned order[3 * TEST_MOST], i, j, t;
+	for (i = 0; i < 3 * count; i++)
+		order[i] = i;
+	for (i = 3 * count - 1; i > 0; i--)
+	{
+		unsigned const other = test_next() % (i + 1), kept = order[i];
+		order[i] = order[other];
+		order[other] = kept;
+	}
+	for (t = 0; t < count; t++)
+		for (i = 0; i < 3; i++)
+		{
+			struct port_vertex_out *v = &vertices[places[t][i] = order[3 * t + i]];
+			v->x = triangles[t].x[i];
+			v->y = triangles[t].y[i];
+			v->z = triangles[t].z[i];
+			v->w = triangles[t].w[i];
+			for (j = 0; j < 4; j++)
+			{
+				v->color[j] = triangles[t].color[i][j];
+				v->specular[j] = triangles[t].specular[i][j];
+			}
+			memcpy(v->texture, triangles[t].texture[i], sizeof(v->texture));
+			v->fog = triangles[t].fog[i];
+			v->point_size = 1.0f;
+		}
+}
+
 int main(void)
 {
 	static struct port_triangle triangles[TEST_MOST];
+	static struct port_vertex_out vertices[3 * TEST_MOST];
+	static unsigned places[TEST_MOST][3];
 	static float room[3][TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+	unsigned long placed[2] = { 0, 0 }, placed_counts = 0;
 	static struct port_pixel_state state;
 	float *way[3];
 	unsigned long total = 0, wide = 0, handed = 0, past = 0, different[2] = { 0, 0 }, past_different[2] = { 0, 0 };
@@ -231,6 +267,20 @@ int main(void)
 		{
 			memset(way[k], 0x5a, (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float));
 			port_vulkan_record_triangles(&state, state.depth, k, triangles, count, way[k], first, counts[k]);
+		}
+		/* round 373: the wide form from the triangles' places among
+		   vertices, every float of the wide form's own; and the old way
+		   from the places */
+		test_places(triangles, count, vertices, places);
+		for (k = 0; k < 2; k++)
+		{
+			static float from_places[TEST_MOST * PORT_PIXEL_TRIANGLE_FLOATS + 4];
+			unsigned long mine[7];
+			memset(from_places, 0x5a, sizeof(from_places));
+			port_vulkan_record_places(&state, state.depth, k, vertices, (unsigned const (*)[3])places, count, from_places,
+				first, mine);
+			placed[k] += memcmp(from_places, way[k], (size_t)count * PORT_PIXEL_TRIANGLE_FLOATS * sizeof(float)) != 0;
+			placed_counts += memcmp(mine, counts[k], sizeof(mine)) != 0;
 		}
 		total += count;
 		past += counts[0][0];
@@ -256,6 +306,9 @@ int main(void)
 	}
 	test_check("the old way's bits", different[0] == 0);
 	test_check("the old way's count past level 0", past_different[0] == 0);
+	test_check("the record from the triangles' places among vertices is the record from them written out",
+		placed[0] == 0 && placed[1] == 0);
+	test_check("and its counts are the same", placed_counts == 0);
 	test_check("the check takes the old way's record and finds none different", different[1] == 0 &&
 		past_different[1] == 0 && compared == wide && checked_different == 0);
 	test_check("both forms met, and both answers", wide > total / 2 && handed > total / 50 && past > total / 50 &&

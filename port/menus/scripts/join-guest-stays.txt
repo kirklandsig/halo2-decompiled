@@ -17,16 +17,16 @@
 # appends the taps to the followed script once the game runs;
 # port/menus/README.md).
 # menus: --seconds 700 --tag menus-d --online-loopback 51600,51500 --ends any
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
-420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
-421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+420   tap dpad-down           # system link games [0xd 1/2]: focus down to the second entry (the hosting copy's game)
+421   tap a-button            # system link games [0xd 2/2]: A joins it (made after the move's release is read)
 590   press b-button 8        # spare [any]: B where the host's leaving left the member
 615   press b-button 8        # spare [any]: B again
 640   press b-button 8        # spare [any]: B again

@@ -13,6 +13,7 @@
 #include "sound_sources.h"
 #include <string.h>
 #include "normalize3d.h"
+#include "matrix_transform.h"
 #include "vector_products.h"
 
 s_record_pool *g_51ec8c;
@@ -421,25 +422,7 @@ void function_248c60(s_particle_location_datum *particle_location, s_particle_sy
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index, vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2);
 void __stdcall function_b7880(long object_index, long node_index, point3f const *point, vector3f const *impulse, vector3f const *angular_impulse); /* stubs/damage.cpp */
 
-/* unknown_0259d0's inline matrix and vector helpers */
-static inline point3f *effect_matrix_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
-{
-	real x = point->x;
-	real y = point->y;
-	real z = point->z;
-
-	if (matrix->scale != 1.0f)
-	{
-		x = matrix->scale * x;
-		y = matrix->scale * y;
-		z = matrix->scale * z;
-	}
-	out->x = matrix->up.i * z + matrix->left.i * y + matrix->forward.i * x + matrix->position.x;
-	out->y = matrix->up.j * z + matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
-	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
-	return out;
-}
-
+/* unknown_0259d0's inline vector helper */
 static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	out->i = matrix->up.i * vector->k + matrix->left.i * vector->j + matrix->forward.i * vector->i;
@@ -2331,7 +2314,7 @@ void function_179fb0(s_effect_datum *effect)
 						transform4x3f matrix;
 
 						function_17aec0(location->node_index, effect, &matrix);
-						effect_matrix_transform_point(&matrix, &location->matrix.position, &point);
+						matrix_transform_point(&matrix, &location->matrix.position, &point);
 						effect_matrix_transform_normal_179880(&matrix, &location->matrix.forward, &direction);
 					}
 					else
@@ -2767,7 +2750,7 @@ void __stdcall function_17a380(s_effect_datum *effect)
 				transform4x3f matrix;
 
 				function_17aec0(location->node_index, effect, &matrix);
-				effect_matrix_transform_point(&matrix, &location->matrix.position, &point);
+				matrix_transform_point(&matrix, &location->matrix.position, &point);
 				effect_matrix_transform_normal_17a380(&matrix, &location->matrix.forward, &forward);
 				effect_matrix_transform_normal_17a380(&matrix, &location->matrix.up, &up);
 			}
@@ -3171,7 +3154,7 @@ void __stdcall function_179880(s_effect_datum *effect, long effect_index)
 					transform4x3f matrix;
 					function_17aec0(location->node_index, effect, &matrix);
 					(void)position.y;
-					effect_matrix_transform_point(&matrix, &position, &position);
+					matrix_transform_point(&matrix, &position, &position);
 					effect_matrix_transform_normal_179880(&matrix, &forward, &forward);
 					effect_matrix_transform_normal_179880(&matrix, &up, &up);
 				}
@@ -3536,8 +3519,6 @@ bool function_17b160(long effect_index, long tag_index)
 // @retail 0x17b5d0
 void function_17b5d0(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)
 {
-	s_effect_parameters *const *parameters_reference = &parameters;
-	parameters = *parameters_reference;
 	bool found = false;
 
 	if (parameters && TEST_FIELD_BIT(parameters->colors_set))

@@ -137,8 +137,17 @@ struct s_player_view
 /* the strings the procedures keep (the session's last map, g_54e7c0 and
    g_54e7c4, is in unknown_234c64.h) */
 wchar_t g_55c2e4[k_parse_buffer_length];
+/* the variant's name and, right behind it (0x55c6e4), the game type's: parse_gametype reaches the second
+   as the end of the first, so the game build keeps them in one object. The checker's build needs two
+   symbols: with one, the compiler keeps the address in a register and 0x22d456 no longer matches.
+   verified at 0x22d456 */
+#if GAME_BUILD
+wchar_t g_55c4e4[2 * k_parse_buffer_length];
+#define g_55c6e4 (g_55c4e4 + k_parse_buffer_length)
+#else
 wchar_t g_55c4e4[k_parse_buffer_length];
 wchar_t g_55c6e4[k_parse_buffer_length];
+#endif
 wchar_t g_55c8e4[k_parse_buffer_length];
 long g_55c2e0;
 long g_55cae4;
