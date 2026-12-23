@@ -2272,8 +2272,33 @@ struct s_polygon_cache_173520
 	point2f points[5120];
 };
 
-box2f g_5476cc;
-box2f *g_4687dc = &g_5476cc;
+/* the empty bounds: six reals, of which g_4687dc's readers take the first four and g_4687e0's
+   (unknown_163110.cpp) all six */
+struct s_bounds3d
+{
+	real x0, x1, y0, y1, z0, z1;
+};
+
+s_bounds3d g_5476cc;
+box2f *g_4687dc = (box2f *)&g_5476cc;
+#if GAME_BUILD
+/* Zero in the image; start-up (0x376f00) makes every minimum the largest number and every maximum the smallest, so the
+   first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and 0x4409d4 */
+extern real const g_4409d4, g_44aed4;
+struct c_empty_bounds_initializer
+{
+	c_empty_bounds_initializer()
+	{
+		g_5476cc.x0 = g_44aed4;
+		g_5476cc.x1 = g_4409d4;
+		g_5476cc.y0 = g_44aed4;
+		g_5476cc.y1 = g_4409d4;
+		g_5476cc.z0 = g_44aed4;
+		g_5476cc.z1 = g_4409d4;
+	}
+};
+static c_empty_bounds_initializer initialize_empty_bounds;
+#endif
 int __stdcall function_1429d0(transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
 long function_11fc80(plane3f const *plane, bool keep_inside, real tolerance, long point_count, point3f const *points, long maximum_count, point3f *out);
 
