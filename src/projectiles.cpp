@@ -2854,7 +2854,7 @@ void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long u
 void function_a85c0(long projectile_index, vector3f const *direction, s_collision_result_1697c0 const *collision,
 	bool unknown, real scale_a, real scale_b);
 
-#define OBJECT_TYPE(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object_type)
+#define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object_type)
 
 /* starts a sound at a position: 0x1895f0's text. Retail calls 0x1895f0 where this file starts one sound (0xfcdd0,
    0xfc330) and expands it where the call sits in a loop, as below */
@@ -2999,9 +2999,9 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 	if (response->potential.velocity.upper != 0.0f)
 		potential = potential && speed >= response->potential.velocity.lower && speed <= response->potential.velocity.upper;
 	if (response->potential.flags & 2)
-		potential = potential && !(collision->type == 4 && TEST_FIELD_BIT((1 << OBJECT_TYPE(collision->object_index)) & 3));
+		potential = potential && !(collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3));
 	if (response->potential.flags & 1)
-		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << OBJECT_TYPE(collision->object_index)) & 3);
+		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3);
 	if (response->potential.chance_fraction < 1.0f)
 		potential = potential && function_259a0(&g_4e7408->unknown0) < response->potential.chance_fraction;
 
