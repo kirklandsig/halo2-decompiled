@@ -2109,7 +2109,13 @@ void function_269870(long clump_index)
     while ((object = (s_slot_object_view *)function_baeb0(&iterator)) != NULL)
     {
         short cluster = *(short *)((byte *)object + 0x2c);
+#if GAME_BUILD
+        /* an object in no cluster (-1) reads the word in front of the table: in retail that is the iterator's
+           signature, whose top bit is set, so such an object is always taken */
+        if (cluster == NONE || clusters[cluster >> 5] & (1 << (cluster & 31)))
+#else
         if (clusters[cluster >> 5] & (1 << (cluster & 31)))
+#endif
             function_269de0(iterator.object_index, clump, candidates, &count);
     }
     g_4de2f8 = false;

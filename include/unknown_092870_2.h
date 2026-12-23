@@ -37,6 +37,15 @@ struct s_network_statistics
 	long unknownd4;
 };
 
+/* clears the rate fields as retail's default constructor does for s_network_statistics
+   members (0x81310, 0x81440) */
+static inline void network_statistics_clear_rates(s_network_statistics *statistics)
+{
+	statistics->interval = 0;
+	statistics->period = 0;
+	statistics->rate_scale = 0.0f;
+}
+
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
 void network_statistics_update(s_network_statistics *statistics);
 

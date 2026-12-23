@@ -59,14 +59,12 @@ struct s_replication_sender_view
 	c_vtable_450d1c *senders[15];
 };
 
-static __forceinline void function_89eb3(s_allocator_globals *arg_0, void *arg_1);
-
 static __forceinline void release_block(void *block)
 {
 	long local_0;
 	if (!g_4d87f8->allocator->get_info(block, &local_0))
 		local_0 = NONE;
-	function_89eb3(g_4d87f8, block);
+	allocator_globals_release(g_4d87f8, block);
 }
 
 // @retail 0x89f20
@@ -173,20 +171,11 @@ void function_89e70(s_owner_450d1c *owner, s_node_450d1c *node)
 		function_89eb0(node, 1);
 }
 /* frees a node and, when asked, the node itself */
-#pragma optimize("g", off)
-static __forceinline void function_89eb3(s_allocator_globals *arg_0, void *arg_1)
-{
-	arg_0->allocator->release(arg_1, NONE);
-	if (arg_1)
-		arg_0->count--;
-}
-#pragma optimize("", on)
-
 static __forceinline void free_block(void *block)
 {
 	long local_0;
 	g_4d87f8->allocator->get_info(block, &local_0);
-	function_89eb3(g_4d87f8, block);
+	allocator_globals_release(g_4d87f8, block);
 }
 
 // @retail 0x89eb0
@@ -206,11 +195,11 @@ s_node_450d1c *function_89df0(s_owner_450d1c *owner)
 	s_node_450d1c *node = (s_node_450d1c *)handle_allocate(sizeof(s_node_450d1c));
 	if (node)
 	{
-		*(volatile long *)&node->unknown04 = NONE;
-		*(volatile long *)&node->timeout = NONE;
-		*(volatile long *)&node->unknown00 = 0;
-		*(volatile long *)&node->unknown10 = NONE;
-		*(volatile long *)&node->unknown14 = NONE;
+		node->unknown00 = 0;
+		node->unknown04 = NONE;
+		node->timeout = NONE;
+		for (long i = 0; i < 2; i++)
+			(&node->unknown10)[i] = NONE;
 		node->data = 0;
 		node->size = 0;
 		node->active_mask = 0;
