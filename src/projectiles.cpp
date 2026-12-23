@@ -2888,8 +2888,8 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
 	c_type_47f957 material_index(collision->unknown24);
 	vector3f direction = *velocity;
-	real effect_scale_a = 1.0f;
-	real effect_scale_b = 0.0f;
+	real first_effect_scale = 1.0f;
+	real second_effect_scale = 0.0f;
 	real speed = normalize3d(&direction);
 	long sounds[3];
 	long effect_indices[3];
@@ -2950,7 +2950,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 							byte *materials = *(byte **)(model + 0x64);
 
 							material_index.m_index = *(short *)(materials + 0xcc);
-							effect_scale_b = object->object.unknownf0;
+							second_effect_scale = object->object.unknownf0;
 						}
 					}
 				}
@@ -2974,7 +2974,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 				&collision->plane.normal);
 			if (function_188690(damage.material_index))
 				material_index = damage.material_index;
-			effect_scale_b = damage.unknown78;
+			second_effect_scale = damage.unknown78;
 		}
 	}
 
@@ -3147,11 +3147,11 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 	switch (scale_effects_by)
 	{
 	case 1:
-		effect_scale_a = angle * 0.63661975f;
-		effect_scale_a = PIN(effect_scale_a, 0.0f, 1.0f);
+		first_effect_scale = angle * 0.63661975f;
+		first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
 		break;
 	case 0:
-		effect_scale_a = damage_scale;
+		first_effect_scale = damage_scale;
 		break;
 	}
 
@@ -3164,16 +3164,16 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 
 	function_1201a0(&forward, g_4687bc);
 	function_1763a0(&collision->point, &forward, markers, &collision->plane.normal);
-	effect_scale_a = PIN(effect_scale_a, 0.0f, 1.0f);
-	effect_scale_b = PIN(effect_scale_b, 0.0f, 1.0f);
+	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
+	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
 
 	{
 		s_effect_parameters parameters;
 
 		projectile_effect_parameters_initialize(&parameters);
 		parameters.markers = markers;
-		parameters.scale_a = effect_scale_a;
-		parameters.scale_b = effect_scale_b;
+		parameters.scale_a = first_effect_scale;
+		parameters.scale_b = second_effect_scale;
 		parameters.marker_count = 6;
 		parameters.source = (s_effect_source *)collision;
 
@@ -3247,7 +3247,7 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 					}
 				}
 				if ((stopped || played) && g_4e6948->mode != 4 && projectile->object.unknownd4 != NONE && (detonates || attaches))
-					function_a85c0(projectile_index, &forward, collision, stopped, effect_scale_a, effect_scale_b);
+					function_a85c0(projectile_index, &forward, collision, stopped, first_effect_scale, second_effect_scale);
 			}
 			if (!field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3))
 			{
