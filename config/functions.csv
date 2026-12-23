@@ -624,7 +624,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000541a0,622,game,speed,a16 pad,,,000536b0 000537b0 00053de0 00054b10 00054c20 00054d20 00054fe0 001906da,src/network_voice.cpp,matched
 00054410,200,game,speed,a16 pad,,,00053b40 00053de0 00055130 00055330,src/network_voice.cpp,matched
 000544e0,164,game,speed,a16 pad,,,000649c0 00068250 00138800,src/network_voice.cpp,matched
-00054590,582,game,speed,a16 pad,,,00053de0 00055060 000560e0 003203e0,src/network_voice.cpp,near
+00054590,582,game,speed,a16 pad,,,00053de0 00055060 000560e0 003203e0,src/network_voice.cpp,matched
 000547e0,48,game,speed,a16 pad,,,000596d0,src/network_voice.cpp,matched
 00054810,55,game,unknown,a16,,,000564c0,src/network_voice.cpp,matched
 00054850,54,game,speed,a16 pad,,,00056160,src/network_voice.cpp,matched
@@ -4775,7 +4775,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00155f60,27,game,speed,a16 pad,,,,src/unknown_01e930.cpp,matched
 00155f80,182,game,speed,a16 pad,,,0012b3c0 001565a0 00156ab0 003e2330,src/unknown_01e930.cpp,matched
 00156040,71,game,speed,a16 pad,,,0012b3c0 00155f80 001568d0 00156960,src/unknown_01e930.cpp,matched
-00156090,1098,game,speed,a16 pad,,,0012c600 0012d2f0 001358c0 00155e50 001565e0 001568d0 002148b0 00223bb0 0023e340 002d15da 002d2084 00331336 003e0450 003e0af0 003e2630 003e2680 003fac30,src/unknown_01e930.cpp,todo
+00156090,1098,game,speed,a16 pad,,,0012c600 0012d2f0 001358c0 00155e50 001565e0 001568d0 002148b0 00223bb0 0023e340 002d15da 002d2084 00331336 003e0450 003e0af0 003e2630 003e2680 003fac30,src/unknown_01e930.cpp,matched
 001564e0,119,game,speed,a16 pad,,,,src/unknown_1564e0.cpp,matched
 00156560,63,game,speed,a16 pad,,,001565e0 003e2ff0,src/unknown_01e930.cpp,matched
 001565a0,51,game,speed,a16 pad,,,00156560 0018f1c0,src/unknown_01e930.cpp,matched
