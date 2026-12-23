@@ -1,4 +1,4 @@
-// @flags /O2 /Ob1 /arch:SSE /Gr
+// @flags /O2 /arch:SSE /Gr
 /* UNKNOWN_0B7430.CPP: moving an object: its position and orientation are
    set (a position outside the world bounds is refused for an unparented
    object), its physics and partition entries follow. */
@@ -35,9 +35,9 @@ void __stdcall function_b8600(long object_index, long location);
 void __stdcall function_bd020(long object_index);
 void function_1c4a80(long object_index, bool position_unchanged, bool force);
 
-// /Ob1: retail calls this function out of line at six sites (0xb75a0, 0xb8ee0, 0xb92d0, 0xb93b0, 0xbc5e0 and
-// 0x275380) and expands it only in 0xe24f0 and 0x1e55d0, whose own source writes those copies out. Built without
-// /Ob1, the link expands this body into 0x275380 (1750 B; retail's 1313 B calls it). The file holds only this function.
+// Retail calls this function out of line at six sites (0xb75a0, 0xb8ee0, 0xb92d0, 0xb93b0, 0xbc5e0 and, inside the copy
+// of 0xb75a0 the link expands there, 0x275380) and expands it in 0xe24f0 and 0x1e55d0. Built like its callers (no /Ob1),
+// the link makes the same choices once 0x275380 calls 0xb75a0. The file holds only this function.
 // Enabled, it adds the edge b7430 -> 1c4a80 -> 1d3fc0 to the link's call-graph walk. It is kept with two changes
 // elsewhere: ENTRY_FIRST in tools/build.py lists 0x1d1260, and 0x1d3fc0 reaches 0x1d1260 and 0x1d1540 through its
 // component-rebuild helpers. With both, the full check (batch r1528) loses no match.
@@ -75,9 +75,9 @@ bool __stdcall function_b7430(long object_index, point3f const *position, vector
 		else
 		{
 			object->position = *position;
-			long component = OBJECT_MOVE_GET(object_index)->havok_component_index;
-			if (component != NONE)
-				function_b58c0(component, 2);
+			s_object_move_view *current = OBJECT_MOVE_GET(object_index);
+			if (current->havok_component_index != NONE)
+				function_b58c0(current->havok_component_index, 2);
 		}
 	}
 	if (forward)
