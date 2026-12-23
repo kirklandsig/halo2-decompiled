@@ -155,7 +155,11 @@ public:
 	{
 		real mass_inverse = ((real const *)&m_inertia_and_mass_inverse)[3];
 
-		return mass_inverse == 0.0f ? 0.0f : 1.0f / mass_inverse;
+		if (mass_inverse == 0.0f)
+		{
+			return 0.0f;
+		}
+		return 1.0f / mass_inverse;
 	}
 
 	/* the vtable pointer is padded to the class's alignment, 0x10 */
@@ -466,6 +470,11 @@ struct s_havok_component
 inline s_havok_component *havok_component_get(long component_index)
 {
 	return &((s_havok_component *)g_51e9b8->data)[component_index & 0xffff];
+}
+
+inline long havok_component_object_index_get(s_havok_component const *component)
+{
+	return component->object_index;
 }
 
 inline hkRigidBody *havok_component_rigid_body_get(long rigid_body_index, s_havok_component const *component)

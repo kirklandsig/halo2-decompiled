@@ -328,9 +328,15 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long a, long b, word user_flags
 // @retail 0x2325c5 destructor c_xbox_live_menu_list
 
 /* the last item chosen in the xbox live menu */
+#if GAME_BUILD
+#include "unknown_120d80.h"
+#else
 long g_510a18;
+#endif
 
+#if !GAME_BUILD
 extern bool g_510819;
+#endif
 bool g_51ec98;
 
 struct s_game_variant_block

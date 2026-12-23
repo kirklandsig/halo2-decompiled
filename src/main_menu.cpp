@@ -254,8 +254,12 @@ extern bool g_54d5a0;
 #endif
 
 /* the main menu's last choice */
+#if GAME_BUILD
+#include "unknown_120d80.h"
+#else
 long g_main_menu_last_item;
 bool g_510819;
+#endif
 bool g_main_menu_campaign_chosen;
 
 /* the campaign */
