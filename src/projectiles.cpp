@@ -60,7 +60,9 @@ struct s_projectile
 	vector3f up;
 	vector3f linear_velocity;
 	vector3f angular_velocity;
-	byte unknowna0[0xc1 - 0xa0];
+	byte unknowna0[0xaa - 0xa0];
+	byte object_type;
+	byte unknownab[0xc1 - 0xab];
 	byte unknownc1;
 	byte unknownc2[0xc4 - 0xc2];
 	long unknownc4;
@@ -236,7 +238,7 @@ void __stdcall projectile_clear_target(long projectile_index, long object_index)
 }
 
 // @retail 0xfaa30
-void function_faa30(long projectile_index, short action)
+static inline void function_faa30(long projectile_index, short action)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 
@@ -2383,12 +2385,13 @@ void function_b7740(long object_index, vector3f const *linear_velocity, vector3f
 void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
+bool function_a7670(long object_index);
 bool function_b9d20(long object_index);
 void __stdcall function_bef30(long object_index, long a, long b, long c, bool d);
 void function_b8b70(long object_index);
 void __stdcall function_b8540(long object_index);
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
-	point3f *end_point, vector3f *displacement, short collision_count);
+	point3f *end_point, vector3f *displacement, long collision_count);
 
 /* whether a projectile's arming is done: it has no arming time, or the
    time has passed */
@@ -2407,468 +2410,16 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
    target, its speed curve and gravity, its range, then the line it moves
    along and what that line hits (up to 10 times), its orientation, and at
    the end its detonation or deletion */
-// MiniMax B (11-20): no new form, no lower score (947): retail expands the range check's 0xfaa30 body inline at two of its five uses and emits the call once per arm of the average-speed test, so our five calls stay and our frame remains 0x110 against retail's 0x118; marking that helper inline expands it at all five uses and scores 1093.
-// MiniMax D (11-20): score 1030 (was 1030; the brief's 947 predates main's merge of `inline` on magnitude3d (0x24590), which makes the compiler expand the helper at this function's second use where retail calls 0x24590 out of line): calling that helper through its own address keeps it out of line and scores 972 (4683 bytes against retail's 4682), but the helper's exported copy is then emitted with its pointer in ECX instead of EAX, so 0x24590 (score 3) and 0xe3380 (score 1) lose their matches; not kept.
-// MiniMax I (11-20): no new form, no lower score (1030): retail keeps the projectile index in EDI, the projectile in EBP and the definition in EBX, with the index times twelve live in ESI, while this build keeps the index in EBX and the definition in ESI, so the frame is 0x114 against retail's 0x118 and the definition, rate and flag homes sit at other offsets; the range check's call is duplicated per arm here as in retail, but retail expands 0xfaa30 inline at the fuse test and at the predicted end where this build calls it (4668 bytes against retail's 4682); the permuter's best form is 13 fewer differences but holds NONE in a local of its own and swaps one call's arguments, so it is not kept.
-// MiniMax S (11-20): no new form, no lower score (1030): the frame is 0x110 where retail has 0x118 and the prologue keeps
-// the projectile index in EBX where retail keeps it in EDI; the range check's 0xfaa30 call is emitted at all five of our uses
-// where retail inlines it at two of them and calls it twice, and the merged inline on magnitude3d expands that helper at our
-// second use.
-// score 975 (was 976): 0x1ca690 is given the collision's point, as retail passes it at 0xf9941 (a behaviour fix; plain-
-// confirmed 4682/4682 B). Earlier 976 (was 1025): guidance basis crosses via existing cross3f_staged (plain-confirmed 4682/4682 B); frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain (earlier 1013, was 1030; 946 noted earlier, was 1131).
-// Shared guidance producers 1149; shared basis crosses 1152; point producers 1131; common forward/up 1050; plus crosses 1046;
-// role names 1131/1131; direct current field 1149; shared magnitude 1131; shared rotation crosses 1180; common left 1096;
-// common rotated output 1096; both common 1069; existing state helper 1050/1131; complete guidance/roll inputs 994,
-// with separate bases 1099; native count 1050, plus complete inputs 990 (four-point tail restored); caller noinline magnitude
-// 1050/1131; all rotation inputs 1099; free-axis inputs 1011; complete inputs plus shared basis crosses 997;
-// consistent dot/output inputs 946 (kept); consistent free-axis/all rotations 1011/1101; inputs before sine/cosine 1006.
-// Round 1 of #1061: statement-by-statement walk of all 1055 retail instructions against this source (control flow, loop
-// rotation, field offsets, 1.0/0.5/0.0/0.0001/0.3 constants read from the XBE, condition directions, callee argument
-// registers and stack order, the end switch and its fall-through): no behaviour difference found. What differs is
-// layout (retail frame 0x118, collision at +0xcc, own slots for guidance forward/up/aim point/movement; ours 0x110)
-// and register/scheduling. Retail expands 0xfaa30 inline at two of its five uses (the 1.0 test before the loop and
-// the predicted case at the end, both re-reading the data array with the saved index * 12 in [esp+0x7c]); it emits
-// the range check's call twice (0xf97b4 and 0xf97ca, one per arm of the average_speed test), so its code has six
-// sites for the same five statements as ours (actions 1, 2, 1, 1 at collision_count == 10, 2). A local inline copy
-// at the first use 1040, at both 1055 (4750 bytes), so all five stay calls to 0xfaa30.
-// MiniMax D (MM-DD) round: score 947 (was 947): no form found that lowers the lockstep score by the review bar, so the
-// body is unchanged (the line above's 946 is this same body read in an earlier build context; the plain and the fast
-// check here both read 947). Read from retail: the frame is 0x118 against our 0x110, the prologue keeps the projectile
-// index in EDI and the projectile in EBP (ours: the index in EBX, the definition in ESI, the projectile in EBP), and the
-// range check's 0xfaa30 call is emitted twice (0xf97b4 after the division, 0xf97ca in the zero arm) with the fraction
-// left in xmm0 across the call. Our /Ob1 build calls 0xfaa30 at all five uses; retail inlines it at two (the 1.0 test
-// before the loop and the predicted case at the end). Trial (fast, base 947): `inline` on 0xfaa30's definition in this
-// file (0xfaa30 itself still matches, its out-of-line copy survives) inlines it at all five uses and takes 0xf8eb0 to
-// 1093 (4790 bytes, frame 0x114); reverted. The two per-arm calls and the two inlined uses are compiler-level, not
-// reachable from this source without writing 0xfaa30's body out by hand.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the velocity turn through include/axis_rotation.h's helper 1042 (4703 B). Restored.
-// Round 479: Frame 0x114 versus 0x118, with index EBX and definition ESI instead of EDI and EBX.
-// Shared long/word projectile slot 1064/1042; shared contrail index 1030; distinct step-time names 1030;
-// arming-word OR 1030; default fraction with conditional range fraction 1047; arming default first 1052;
-// computed motion predicate 1028 (two points). Shared point difference 1013 at 4682 bytes.
-// NOT kept: The point difference still flows through the inlined magnitude, and the score change comes
-// from a different later rotation schedule rather than the retail movement producer and call.
-// Frame remains 0x114 versus 0x118. Active-range distance product 1047, traveled distance 1046,
-// both 1034, range limit 1052, product and limit 1038, traveled and limit 1037, all three 1034.
-// Explicit full-step outcomes and both distances 1006 at retail length. NOT kept: the traveled-distance
-// snapshot removes retail's reload for the subtraction, and the frame still differs. Both field reads
-// with the named product 1030, zero range first 1027. NOT kept: the three-point gain shortens the body.
-// Index EBX and definition ESI still differ from retail's EDI and EBX.
-// Step-to-average or average-to-step velocity 1030/1030; library velocity copies 1030;
-// speed from step or average copy 1037/1038; named speed square 1030; vector setters 1048; speed before copies 1030.
-// Frame 0x114 and index EBX still differ. One live velocity field pointer or
-// reference, formed at entry, before the motion loop or inside it: 1048 each.
-// Loop pointer with iteration-local collision record 1049, with endpoint at its
-// producer 1048. NOT kept: the frame remains 0x114 and each body is shorter.
-// Player-hit result accumulated by call-first logical OR 976 or bitwise OR 1029.
-// Separate sweep outcome with conditional store or logical OR 967/1036, hit mask
-// 1021, hit count 1033, complemented miss state with conditional store or call-first
-// AND 1030/976. NOT kept: the 976 forms add a reload and extra stores, the 967
-// form adds sweep initialization and a tail copy, and all retain the 0x114 frame.
-// M3 lane 7 r228 (fast, plain-confirmed): kept the movement as the existing vector3d_from_points3d(&position, &end_point,
-// &movement) in place of three member subtractions, 1030 -> 1013 at retail's 4682 B (both builds now call the
-// out-of-line magnitude at the average-speed site). Reading: retail expands 0xfaa30 at two of its five sites, so its
-// growth budget leaves that magnitude a call; ours (0xfaa30 not inline) has budget to spare. Forms on the kept base: the
-// aim difference through vector3d_from_points3d 1029 (4695 B); the turn axis through cross3f(current, &to_aim, &axis)
-// 1048 (4721 B), both 1065; the speed-curve step through vector3f_add_scaled 1029 (4695 B); the end point through
-// vector3f_add_scaled 1077 (4738 B; the same code as main before the movement change); the gravity as one conditional
-// factor 1012 (one point, 1033 before the movement change). Same code: the speed through magnitude3d.
-// M3 lane 13 r158 (h2m fast; control 1013): retail's prologue pushes all four registers first and keeps index * 12 in ESI
-// (spilled to +0x7c) for the two expansions of 0xfaa30 that re-fetch the projectile, with the index in EDI and the contrail
-// index in a frame slot; our five calls leave EDI free, so the index takes EBX and the contrail EDI. The expansion at two
-// of five sites is the link-time inliner's choice for a non-/Ob1 callee, so the prologue waits on 0xfaa30's build (file
-// flags), not on this body. Forms: both rotating-branch turns through include/axis_rotation.h's in-place helper 1053
-// (4633 B); the up turn about forward through it 1031 (4689 B); both 1110 (4588 B); the guidance basis crosses through
-// cross3f or cross3f_staged 1029 (4695 B); the gravity factor chosen by the flag, then one product with the global 1014.
-// M3 lane GA r18 (18 compiled fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 all MATCH; baseline 1013 at
-// 4682/4682 B, +0x2; screened on the 1017 control with 0x1ca690 short, then 0x1ca690 restored so this function stays 1013):
-// projectile_object_predicted single-return bool (emits retail setne/test at both sites) 1037 (4697 B); existing length_sq3f(&velocity)
-// 1017 (same code); existing dot3f(current, &to_aim) 1017 (same code); bit_vector_set on flag 5 1045 (4711 B, with predicted bool 1063);
-// shared remaining=0.0f tail 1022 (4682 B); reused loop forward in speed curve 1029 (4665 B); velocity lerp via vector3f_add_scaled 1031
-// (4665 B); projectile_armed >= 1.0f 1017; separate guidance/moved forward/up scopes 1071 (4736 B); loop-scoped collision 1018;
-// movement before forward/up copy 1030 (4694 B), with distance_traveled before copy 1017; direct dword OR on flag 5 or flags 11/2 1017/1017;
-// case 2 reusing projectile 1027 (4692 B) or bitfield/bit_vector_set 1017; inline gravity fall ternary 1016 (4682 B). Body unchanged;
-// 0xfaa30 two-site expansion (/Ob1 file) and magnitude3d second-site inline remain the blockers.
-// M3 lane 14 r161 (H2M_FAST): 0x1ca690's 3rd/4th parameters as `short` 1017 (4683 B: the call's `xor`/`mov cx` becomes
-// retail's, the rest shifts one instruction); the speed curve's average velocity through vector3f_add + vector3f_scale
-// 1045 (4706 B); its forward read from the projectile at each use 1054 (4646 B); both 1032 (4663 B); the guidance block
-// reading the velocity field at each use, no pointer, 1029 (4698 B). Frame map: ours packs to 0x114 with no slot for the
-// saved index * 12 or the contrail index, which retail spills because 0xfaa30 is expanded at two sites (BLOCKED-BY 0xfaa30).
-// M3 lane GA r21 (21 compiled fast trials with 0xfaa30/0x24590/0x30bf0/0xf8de0/0xfa100/0x1ca690/0xfc330/0xfaa60; control 1013 at
-// 4682/4682 B, +0x2): collision loop `collision_count != 10 && action != 2` 1043 (4703 B), `< 10` 1046 (4703 B), nested `if` 1014
-// (4682 B), + `0x1ca690` short 1010 (4682 B, `0xfc330` 23); typing `s_collision_result_1697c0::unknown24` as `c_type_47f957` (keeping
-// `0xfaa60` `.m_index` at 1146) at top of function 987 (4701 B, `0xfc330` 38; + `!= 10` 1049) or inside the loop 1014 (4682 B,
-// `0xfc330` 38; + `0x1ca690` short 1017, `0xfc330` 21); velocity lerp through `old_velocity` pointer 981 (4682/4682 B, 3 trailing int3s;
-// NOT kept: extra field pointer alongside direct reads and 3 B shorter code; + `c_type_47f957` in loop 982, + `0x1ca690` short 1013,
-// + both 1014, + `!= 10` 1027); velocity lerp via `vector3d_from_points3d` + `vector3f_add_scaled` 1048 (4706 B; + pointer 1046; + `0x1ca690`
-// short 982, NOT kept: part regresses), via `scaled_difference3f` + `vector3f_add` 1030 (4695 B), 3 subtractions first with/without pointer
-// 981/1013; per-arm `function_faa30` in range check with `!= 10` 1023 (4687 B). Body unchanged.
-// M3 lane 5 r255 (fast screen with 0xfc330, 0x1ca690, 0xfaa60, 0xfaa30; plain-confirmed). With 0x1ca690's third and fourth
-// parameters `short` (held, see 0xfc330's note) this body measured 1017 (4683 B); held:
-// the collision velocity blend as the existing vector3d_from_points3d (velocity minus the projectile's) and
-// vector3f_add_scaled (the projectile's plus the difference times t) 1017 -> 982 at retail's 4682 B. Same base:
-// scaled_difference3f with vector3f_add 1032 (4694 B); the difference written into the velocity in place 1011 (4684 B);
-// with the functions this file already expands: vector3f_scale then vector3f_add 1015 (also with the scale call as the
-// add's argument, or collision.t read at each use 1015), the difference by helper and the sum written out 1031 (4665 B);
-// collision.t read at each use with the blend written out 1016; `remaining *= 1.0f - t` 1052 (4713 B); the definition's
-// +0xc2 field typed `short` 1017 (same code). The helper pair is held: one more function expanded in this file costs the
-// matched 0x1c4590 and 0x24cf66 in a full check, and the 0xfaa60 change that offsets that count has no gain of its own (see
-// its note). Body unchanged.
-// M3 lane 13 r179 (h2m fast; control 1013 at 4682 B): `inline` on 0xfaa30's definition 1107 (4792 B, all five sites
-// expand); 0xfaa60's collision count as `long` 1050 (4711 B: the call's `inc; movsx; push` becomes retail's, the later
-// rotation block reschedules); the speed curve's forward copy declared before the clamp (retail copies it inside the
-// clamp's first block) 1012; the clamp as `t = product; t = PIN(t, 0, 1)` (retail keeps the clamped value in the
-// product's register) 1028 (4694 B), with the forward copy first 1028; projectile_object_predicted as a bool started
-// false and set when the mode is 4 (retail's setne/test at both sites) 1014 (4696 B), with the forward copy first 1013;
-// all three 1047 (4708 B). The first 78 instructions align; the first 0xfaa30 site (expanded in retail) moves every
-// later block by three or more, so local fixes do not count. Retail also re-reads the target index after 0xbadc0, where
-// ours keeps it in EDI. Body unchanged; BLOCKED-BY 0xfaa30.
-// M3 lane 8 r264 (fast with 0xfaa30 MATCH, 0xf87f0 348, 0xfc030 163): the contrail index declared at function scope 1013
-// (same code); the definition lookup below the collision record 1015; `remaining` read before the lookups 1012 (one
-// point); `collision_count` as `long` 1004, not kept: retail compares it as a word (`cmp word ptr [esp + 0x44], 0xa` and
-// `, 0`) and widens it only for 0xfaa60's push (`inc eax; movsx edx, ax`), so the local is retail's `short`; the arming
-// test as `!(... < 1.0f)` 1029 (4695 B). Body unchanged.
-// M3 lane 6 r274 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xfaa60; control
-// 1013 at 4682 B, aligned rows 667): the closing velocity test through the existing length_sq3f 1013 (same code); the
-// local-player loop index as `short` 1055 (4714 B); the step counter as a pre-increment 1013 (same code); the unarmed
-// case-1 exit as `break` (single exit) 1013 (same code); both turns' incoming components as one aggregate copy
-// (`vector3f incoming = velocity;` / `= up;`) 1136 (4829 B). Body unchanged; BLOCKED-BY 0xfaa30 (contributor code:
-// retail expands it at two of its five sites here).
-// M3 lane 16 r225 (H2M_FAST with 0xfaa30, 0xfc330, 0xfaa60, 0x1ca690 and 0x24590; control 1013 at 4682 B, aligned
-// rows 669). Retail's site map for 0xfaa30 (expanded at the arming test before the loop and in the predicted case;
-// called in each arm of the range test, at the tenth collision and for action 2), with the two expansions through a
-// file-local inline copy of its body (diagnostic only, a copy of contributor code): both expansions 1061 (4748 B,
-// aligned 652), with the per-arm range calls 1059 (4746 B, 652); the first expansion alone 1049 (4742 B, 643), with
-// the per-arm calls 1047 (4740 B, 643); the predicted-case expansion alone 1023 (4688 B, 671); the per-arm range calls
-// alone 1015 (4682 B, 669). The first expansion's own instructions are retail's (the data array re-read, `mov eax, 1`,
-// the word compare and store); the growth comes after it (a loop-head pad and the guidance rotation's schedule).
-// Still BLOCKED-BY 0xfaa30 (contributor code in this /Ob1 file). Body unchanged.
-// M3 lane 15 r190 (fast screen with 0xfc330, 0x1ca690, 0xfaa60, 0xfaa30, 0x24590, 0xf8de0 and 0xfa100; control 1013 at
-// 4682 B). Whole-image re-test of the held blend on today's main: 0x1ca690's 16-bit parameters with the collision
-// velocity blend through vector3d_from_points3d and vector3f_add_scaled 982 at 4682 B (0xfc330 12), and the full check
-// loses 0x24cf66 (2 at +0x3bd) while 0x1c4590 and 0x185be0 stay matched; still held as a patch. With the 16-bit
-// parameters: the difference as member rows and the sum through vector3f_add_scaled 1031 (4665 B); collision.t at each
-// use with no local 982 and the two helper calls ahead of the remaining-time product 982 (the same code as the held
-// form); the sum into the difference with an aggregate copy to the velocity 1042 (4714 B). The blend without the
-// parameters 1048 (4706 B). Body unchanged.
-// At the measured 982, staging the outgoing time until loop end scores 987. Consuming the budget
-// before the query scores 1057. Carrying elapsed time or closing the interval after both callbacks
-// scores 1023 or 1051. Scoping movement to the query and continuing on cap or stop each score 1077.
-// Deciding movement before the query scores 1064, computing trail time at the hit 1021. Each reserves
-// 0x110 bytes. Retail stores the rounded remainder before the callbacks and subtracts it at trail update.
-// M3 lane 8 r277 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 12 and 0xfaa60
-// 1146 unchanged; control 982 at 4682 B, aligned 906). Forms: the end point through the existing
-// point_offset_along_vector 1061 (4722 B); the range fraction as one ternary 982 (same code); the rotating branch's
-// `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
-// curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
-// (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
-// M3 lane 11 r213 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control
-// 982 at 4682 B, aligned 906, masked 410): the movement block testing `moved` first 1073 (4627 B: the arms that leave
-// `moved` false are threaded past it), the block nested under `if (moved)` the same 1073; the speed curve's velocity step
-// as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
-// head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
-// 0xfaa30. Body unchanged.
-// M3 lane 12 r237 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control 982,
-// aligned 906). Retail spills the contrail index to a stack slot (the 4 bytes of frame ours lacks, 0x118 against
-// 0x114) and keeps the projectile's table displacement in ESI for later re-fetches, where ours keeps the contrail index
-// in EDI and spills the displacement; the callee-saved roles differ from the entry on. Forms: the definition looked up
-// after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
-// case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
-// collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 14 r208 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4, 0xfaa60 1168; control 982 at
-// 4682 B, aligned 906, masked 410). Retail expands 0xfaa30 at the arming test, re-reading the projectile through the
-// table offset it keeps in ESI from the entry (so the contrail index is spilled), and calls 0x24590 at both magnitude
-// sites where ours expands it. Forms: the guidance turn's field pointer to the velocity dropped (the field read at
-// each use) 1030 (4695 B); gravity chosen by one conditional and multiplied once 1032 (4662 B); the loop's speed
-// through the existing magnitude3d 982 (same code; retail's square root there is inline as well); the guidance
-// basis crosses through the header cross3f (forward x up, then left x forward) 1031 (4664 B); the movement block's
-// crosses through it 982 (aligned 912); both 997. BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 11 r233 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4; control 982). The movement
-// distance site is one halving hotter than retail's: one extra enclosing test around it (diagnostic) makes magnitude3d
-// a call there as retail (1037, 4699 B), and so does the loop condition's action test written as a conditional (1047,
-// 4710 B), so the loop condition's shape weighs on that site. Forms: the average velocity copied from the velocity
-// local 982 (same code); the distance named first 1048 (4706 B); the loop written with a `for (; ...; )` header 982
-// (same code, still expanded); the end point through vector3f_add_scaled 1061 (4722 B). BLOCKED-BY 0xfaa30. Body
-// unchanged.
-// M3 lane GC r58 (12 compiled untried fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 MATCH,
-// 0xfaa60 1125 and 0xfc030 163 each run; control 982 at 4682/4682 B, +0x2): retail's speed-curve clamp as `if / else if`
-// 1014 (4682 B; with `forward` copied ahead of the clamp 1014); rotating branch updated in place without `rotated` via
-// `incoming` scalars 1125 (4574 B) or staged cross terms 1112 (4587 B; all four rotations in place with staged cross terms
-// 1104 at 4588 B); existing `include/axis_rotation.h` `function_x84d9e8` at all four sites 1136 (4561 B; at rotating branch
-// only 1039 at 4620 B) or `rotate_vector_170d70` at all four sites 1136 (4561 B); existing `cross3f_staged` at both basis
-// crosses 997 (4658 B; movement `cross3f` + `cross3f_staged` ties 982 at 4682 B); calling matched `function_b77d0` in place
-// of the velocity-update expansion 1154 (4542 B, stays a call under /Ob1); collision `if (collision_count != 10 && action != 2)`
-// on this base 1028 (4687 B). Body unchanged; still BLOCKED-BY 0xfaa30.
-// M3 lane 2 r228 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330, all MATCH each run;
-// control 982 at 4682 B, aligned 665, slots masked 541). Flag 5 through bit_vector_set re-measured 1045 (as listed).
-// Forms, none lower: 0xfaa60's collision count as a `long` parameter 1043 (4706 B); projectile_object_predicted as an
-// early `return false` for the other modes (retail's `setne; test` at both sites) 999 (4693 B; 0xfaa60 1165); the
-// rotating turn's results copied member by member into forward and up 1117 (4584 B); the rotating turn's cosine and
-// sine named 1059 (4643 B); cosine and sine named once for both turns 1033 (4685 B, frame 0x11c). Reading: retail
-// stores each rotated component straight into forward and up (all three inputs loaded first, no temporary); ours
-// stores a temporary and copies it with integer moves. With the expanded 0xfaa30 copies holding the table offset in
-// ESI, retail reloads the target index after 0xbadc0 where ours keeps it in EDI. Body unchanged; still BLOCKED-BY
-// 0xfaa30.
-// M3 lane 8 r313 (reduced-image screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330 MATCH,
-// 0xfaa60 1125; control 982 at 4682 B). In the turn axis retail multiplies `to_aim.k * current->i` and
-// `to_aim.j * current->i` with the to_aim component copied and the velocity component as a memory operand, where ours
-// loads current->i and leads with it; the guidance turn's dot is summed k first here, i first in retail. Forms: the
-// guidance block's locals declared with `current` first 982, as current, axis, to_aim, aim_point 982, with `current`
-// between aim_point and to_aim 982, as axis, to_aim, aim_point, current 982 (all the same code); the turn axis through
-// cross3f_staged(current, &to_aim, &axis) 1050 (4718 B); the guidance turn's incoming components named k, j, i 981
-// (register colouring only). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane GA r131 (26 untried fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf86f0, 0xf8db0 all MATCH, 0 caveats; control 982 at 4682/4682 B, +0x2, fr 0x114, 40/39 calls, mk 447):
-// `while (remaining > 0.0f) { if (...) break; }` (single, split and De Morgan), calling matched function_b9c60 in case 2,
-// case 2 bitfield, inline angle/gravity, range-step local, full velocity pointer, bit_vector_set on collision flags, and
-// end-point order all tied 982; rotate_vector_170d70 at guidance+roll dropped mk 447 -> 337 (1072, 4627 B; guidance only
-// 1025, function_x84d9e8 1025, basis_dot_xzy+cross3f 1047, basis_dot_xzy at both 1008); file-local inline clamp helper
-// on speed-curve PIN dropped mk 447 -> 357 (1014, 4682 B, 1055/1055 insns); per-arm 0xfaa30 1032 (4665 B); partial
-// velocity pointer 1048; contrail `> 0` 983. /Ob2 diagnostics automatically expanded 0xfaa30 at sites 1 and 5 and recovered
-// the entry through O[0..76] while keeping all 30 matched file peers MATCH, but also expanded site 4 and 0x24590 (1074 at
-// 37/39 calls; with full inline depth 1121 at 33/39 calls, 4536 B). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 3 r385 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xf87f0 MATCH, 0xfaa60
-// 1125; control 1025 at 4694 B, aligned 786, masked 401: 0xf87f0's match moved this caller from 982). The listing desyncs
-// at retail's first expanded 0xfaa30 site. Forms: a pointer to the target record for the three target reads, as
-// 0xf87f0 writes it, 1025; the aim difference through vector3d_from_points3d as the movement line has it 1025; both
-// 1004 (4682 B, aligned 834, masked 386; the same with other names; plain-confirmed) - a lead, not kept: neither part
-// moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
-// at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
-// BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 11 r241 (fast screen; control 1025 at 4694 B). 0xfaa30's body written out at the arming test only (a lead, to
-// test the cause) 1065 (4755 B): the entry is then retail's (the index in EDI, the table offset kept in ESI because the
-// expansion reuses it, the projectile in EBP, the definition in EBX, all four pushes first; frame 0x114 against
-// 0x118); with the predicted site written out too 1077 (4761 B); the predicted site alone 1037 (4700 B). Forms: `armed`
-// initialised true at its declaration with the switch's default dropped 1047; the definition looked up after the
-// tick's rate local 1026. Body unchanged; BLOCKED-BY 0xfaa30.
-// M3 lane GA r144 (24 untried compiled fast trials + 1 diagnostic across 2 batches with 0xfaa30, 0x24590, 0x30bf0,
-// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0 and 0xf8db0 all MATCH every run, 0 caveats; control 1025 at
-// 4694/4682 B, +0x2, fr 0x114, al 1147, mk 441): existing projectile_pin_real on speed curve 1026 (4693 B; with forward
-// copied ahead of clamp mk 441 -> 397); nested !unknown3 / moved 1025 (same code, magnitude3d still inlined); nested
-// guidance rate 1025 (same code); nested collision_count != 10 / action != 2 1024 (with projectile_pin_real 1018, -7,
-// under bar and match-only flipped compare; with projectile_object_predicted result bool 1035); existing
-// rotate_vector_170d70 or function_x84d9e8 at roll only 1019 (4682 B, fr 0x110, -6, under bar; with nested collision and
-// clamp 1032), at all three orientation sites 1052/1062 (with nested collision and clamp 1053/1067). Separate guidance
-// and movement forward/up scopes with existing rotate_vector_170d70 or function_x84d9e8 at three orientation sites 1018
-// (4646 B, fr 0x11c, mk 378; with clamp and nested collision 1058), at all four rotation sites 1029/1048 (mk 324/286);
-// separate forward/up with in-place k,j,i rotating branch 1009 (4694 B, fr 0x120, mk 362; held as a patch, NOT kept:
-// match-only moved declarations and scalar copies; without separate forward/up 1126; with clamp and nested collision
-// 1069). Diagnostic, reverted: dropping /Ob1 on HEAD 1099 (4778 B, 37/39 calls, over-inlines site 4 and 0x24590).
-// Body unchanged at 1025; still BLOCKED-BY 0xfaa30.
-// M3 lane GB r147 (96 compiled fast trials across 8 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0 caveats; control 1025 at 4694/4682 B, +0x2,
-// fr 0x114, al 792, mk 411; plain- and full-confirmed): KEPT existing cross3f_staged on the two guidance basis crosses
-// -> 976 (-49, 4682/4682 B, 1056/1055 insns, mk 411 -> 387, 0xfaa60 unchanged at 1125, zero new symbols, all 32 file
-// peers and 0x24cf66/0x185be0/0x1c4590/0x214ac0/0x214b80 MATCH). Possible fix against retail (NOT kept in closer body):
-// function_1ca690's second argument passes &collision where retail 0xf9941 passes &collision.point (+0x8; 1025 alone,
-// 1007 with both cross3f). Other /Ob1 trials on 1025: existing cross3f guidance only 976 (same code), movement only 1025,
-// both 1006 (4682 B, fr 0x118, mk 381; + b9c60 1006; + flag5 bit_vector_set 1042; all 3 crosses 1069); cross3f_staged
-// movement only 1025, both 1006, all 3 1069; single-return projectile_object_predicted 1042 (+ b9c60 + &collision.point
-// 1042); function_b9c60 alone 1025; magnitude3d head + vector3f_add_scaled speed curve 1025; point_offset_along_vector
-// end point 1025; clean all-helpers with function_x84d9e8 / rotate_vector_170d70 1015 / 1024 (mk 359 / 343). On kept 976:
-// length_sq3f, dot3f, magnitude3d head, function_b9c60, collision bit_vector_set, object_flags bitfield, direct collision.t,
-// and case-1 break all tie 976; point_offset_along_vector 976 (mk 405); combined helpers 980; range_step 1003 (mk 371);
-// avg vector3f_add+scale 1020; pin if/else-if 1021 (mk 376); roll rotate_vector_170d70/function_x84d9e8 1021; projectile_pin_real
-// 1023; gravity ternary 1026; manual collision lerp 1026; to_aim vector3d_from_points3d 1028; speed-curve vector3f_add_scaled
-// 1028; guidance rotate_vector_170d70 1034; flag5 bit_vector_set 1049; axis cross3f_staged 1052; definition flag bitfield 1054;
-// spin / all-4 rotate_vector_170d70 1091 / 1106 (mk 325). Match-pursuit /Ob2 lead (NOT kept: flag, held as a patch; retail
-// auto-inlines 0xfaa30 at 0xf8ff7 and 0xfa0a1 while calling it at 0xf96c0, 0xf97b4/0xf97ca and 0xf9975, and calls 0x24590 at
-// 0xf9665 and 0xf9a13): dropping /Ob1 + bit_vector_set flag 5 + ternary action condition in the while loop + separate
-// guidance/movement forward/up + if/else-if speed clamp + nested collision != 10 / action != 2 + &collision.point +
-// single-return predicted + function_b9c60 + cross3f recovers all 39/39 retail call sites (2/5 0xfaa30 inlined, 1/3 0x24590
-// inlined) and reaches 891 (function_x84d9e8, 4657 B) / 892 (rotate_vector_170d70, 4654 B) / 894 (cross3f_staged + to_aim,
-// 4682 B, mk 252) / 935 (rotate_vector_170d70 + cross3f, 4651 B, al 553, mk 222: entry+loop 1, move+basis 3, roll 3,
-// phys+contrail 0, spin 48, tail 65) and with to_aim vector3d_from_points3d recovers exact fr 0x118 and +0x2d first diff
-// (918, al 577, mk 263, entry+loop 0; 0xfaa60 moves 1125 -> 1138 under /Ob2); file-local in-place rotation helpers
-// (staged j/k cross terms, dot+cross3f/cross3f_staged, and copy-based) 930..1952, 0xfaa60 long collision_count 943 (0xfaa60 1166).
-// M3 lane GC r86 (18 untried compiled fast trials across 2 batches on 976 under /Ob1 with 0xfaa30, 0x24590, 0x30bf0,
-// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030, plus 0xb77d0/0xb9c60 in batch 2, all
-// MATCH every run, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114, 0xfaa60 1125; body unchanged): nested
-// `collision_count != 10` / `action != 2` and `vector3f_add_scaled` on `end_point` tie 976 (`4682 B`, same code);
-// `s_projectile_target const *` + `vector3d_from_points3d` on `to_aim` 976 (`4683 B`, target pointer alone 1025 at
-// `4663 B`); `collision_count > 0` in contrail check 977 (`4682 B`); single-return `projectile_object_predicted`
-// (alone or with `function_b9c60`) 993 (`4693 B`, moves `0xfaa60` `1125 -> 1165`); pre-initialized `fraction = 1.0f`
-// 1027 (`4663 B`); collision lerp via `scaled_difference3f` + `vector3f_add` 1031 (`4708 B`); `function_x84d9e8` on
-// guidance / spin / all 4 rotations 1034 / 1085 / 1091 (`4712 / 4599 / 4581 B`, stays out of line under /Ob1);
-// `cross3f` on `axis` 1052 (`4718 B, +0x6, fr 0x118`); ternary action condition in `while` 1057 (`4713 B`); separate
-// guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
-// speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
-// stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// M3 lane 2 r232 (fast screen with 0xfaa30, 0x30bf0, 0xfc030 and 0xb77d0 MATCH, 0xfaa60 1125; control 976 at 4682 B):
-// retail calls 0xfaa30 at the four sites inside the step loop and expands it at the two outside it, and calls 0x24590
-// at both of the loop's magnitude sites; ours calls 0xfaa30 at all six and expands 0x24590. Forms: the contrail's
-// elapsed time named inside its block 976 (same code); the average velocity copied from the velocity local 976 (same
-// code); `0.5f * fall` 976 (same code); gravity times the remaining time written at both uses with no `fall` local
-// 976 (same code); `collision_count > 0` at the contrail test 977. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
-// unchanged.
-// M3 lane GA r154 (22 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
-// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1125,
-// 0 caveats; control 976 at 4682/4682 B, +0x2; body unchanged): `case 1` `if (projectile_armed) { ... } else break;`
-// falling through to `case 2` calling `function_b9c60`, `basis_dot_xzy` on the velocity wake test, `dot3f` on both
-// spin `along` dots, and a typed target-unit struct view for `+0xaa`/`+0x13c` all tie `976` (`4682 B`); movement
-// basis crosses in retail's `(&up, &forward, &left)` / `(&forward, &left, &up)` order via `cross3f_staged` or
-// `cross3f` (or with `cross3f` guidance) `1006` (`4682 B, +0x6`, recovers `0x118` frame; with manual guidance `1014`
-// at `4689 B`); `cross3f_staged(&up, &forward, &left)` on guidance `1019` (`4693 B`); `basis_dot_xzy` on all four
-// rotation `along` dots `1011` (`4691 B`); `dot3f` on roll / guidance / all four `along` dots `1021` / `1023` / `1054`
-// (`4690`/`4690`/`4718 B`); `vector3f_scale` on `average_velocity` `1040` (`4709 B`); `basis_dot_xzy` on guidance
-// dot `1042` (`4709 B`); `copy_vector` on loop velocities / movement orientation `1042` / `1054` (`4702`/`4719 B`);
-// file-local inline delete-tail helper `1067` (`4596 B`, stays out of line under `/Ob1`); non-fallthrough `case 1`/
-// `case 2` calling `function_b9c60` (either case order) `1151` (`4791 B`; with movement `cross3f_staged`/`cross3f`
-// `1173` at `4802 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GC r94 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0xfaa60 1125, 0 caveats; control 976 at
-// 4682/4682 B, +0x2, fr 0x114; body unchanged): gravity via `bit_vector_test` 976 (4682 B, same code); speed-curve
-// update via `vector3f_scale` + `vector3f_add` 976 (4683 B); case 2 reusing `projectile` instead of fresh
-// `PROJECTILE_GET` 968 (4688 B, -8, NOT kept: omits retail's 0xfa006 fresh object lookup and moves length away from
-// retail's 4682 B); collision lerp via `vector3d_from_points3d` + `vector3f_scale` + `vector3f_add` 1005 (4682 B);
-// collision `collision_count != 10 && action != 2` / `< 10 && action != 2` 1019 / 1031 (4690 / 4696 B, fr 0x110);
-// spin reading `projectile->rotation_axis` directly 1025 (4663 B); guidance reading `projectile->linear_velocity`
-// directly 1025 (4697 B); per-arm `function_faa30` in range check 1026 (4666 B); spin rotating flag dword mask 1034
-// (4703 B); loop-head speed via `sqrt(dot3f(...))` 1037 (4663 B); all `projectile->flags` via `bit_vector_test` 1049
-// (4718 B); spin in-place `incoming` scalars with `axis` pointer / direct `rotation_axis` 1119 / 1133 (4567 / 4554 B,
-// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// AC770. Still frame 0x114 against 0x118, index EBX against EDI. With vector3f_assign
-// on spin, guidance, roll or all turns 1086/1021/1035/1124. Speed step 976, mean 1001,
-// real_point3d_set on the endpoint 1010. Aim difference 976, turn axis 1052 (frame 0x118),
-// movement basis 1004. Bit 5 saved 1039, set before timer test 999, transition flag 1010.
-// Break on cap, stop or both 1031/1028/1074 (both 0x24590 calls restored, frame 0x110,
-// either break alone saves the displacement at +0x7c). Skip disabled or unqueried steps 976.
-// In-place cross3f_staged pairs for guidance 1014, movement 1008, both 1073.
-// The latter two restore frame 0x118. All six 0xfaa30 calls remain against four in retail.
-// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// M3 lane GC r96 (20 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
-// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0
-// caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): speed-curve `forward` ahead of `PIN`,
-// speed-curve `+=` with commuted average velocity/speed, flipped `== 0.0f || == 0.0f` speed-curve arm with chained
-// velocity copy, commuted range sum + `remaining * fraction` + `average_velocity * step`, and `remaining *= (1.0f - t)`
-// all tie `976` (`4682 B`); manual `difference` + `vector3f_add_scaled` `964` (`4682 B`, `-12`, NOT kept: writes out
-// existing `vector3d_from_points3d` by hand and loses retail's `[esi+4]`/`[esi+8]` addressing while shifting
-// `remaining`/`velocity` stack slots); `if/else` tail action dispatch `983` (`4682 B`); `vector3d_from_points3d` +
-// manual velocity blend `996` (`4682 B`); named `distance` local `1011` (`4691 B`); manual `movement` subtraction
-// `1014` (`4682 B`); negated `!(v == 0)` + separate `function_11d000`/`function_30bf0` `1017` (`4661 B, fr 0x110`);
-// combined `collision_count == 10 || action == 2` `1019` (`4690 B, fr 0x110`); cached roll `cosine`/`sine` `1020`
-// (`4669 B`); speed-curve `forward` before two-branch `if/else if` clamp `1021` (`4690 B`); staged-cross in-place
-// rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
-// `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
-// `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GD r100 (10 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0x1ecf50, 0x146320 and 0x1eb550 all MATCH every run, 0xfaa60
-// 1112, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): existing `dot3f_kij` on the wake dot
-// ties 976 (`4682 B`), on guidance 1023 (`4690 B`), and on all four rotation `along` dots 1024 (`4693 B`); existing
-// `vector3f_add` + `*= 0.5f` on `average_velocity` 1024 (`4697 B`); existing `physics_gravity_get` 1042 (`4709 B`);
-// cross-TU `rotate_direction` at roll / guidance / all four / spin 1021 / 1034 / 1091 / 1097 (`4689 / 4712 / 4588 /
-// 4586 B`); existing `rotate_vector_146320` at all four rotations 1091 (`4588 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// Body unchanged at 976.
-// M3 lane GA r162 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0 caveats; control 976
-// at 4682/4682 B, +0x2, fr 0x114; body unchanged): `hit_player |= function_1897c0(...)` 972 (`4682 B`, -4 under keep
-// bar and drops retail's branch); flag-5 dword OR through a flags view, arming dword shifts + OR, `to_aim`-first subtracted axis
-// products, commuted `turn_rate`/`angle` multiplies, and zero-first range test all tie 976 (`4682 B`); movement
-// `cross3f(&up, &forward, &left)` + `cross3f_staged(&forward, &left, &up)` 1006 (`4682 B, +0x6, fr 0x118`); movement
-// `cross3f_staged(&forward, &up, &left)` + `cross3f_staged(&left, &forward, &up)` 1025 (`4701 B, +0x6, fr 0x118`);
-// roll / guidance `vector3f rotated` temp 1006 (`4682 B, fr 0x11c`) / 1026 (`4709 B, fr 0x11c`); loop-head `k,j,i`
-// `sqrt` sum 1010 (`4682 B`); `if/else if` armed dispatch 1048 (`4737 B`); `short` wake player loop 1051 (`4715 B, fr
-// 0x110`); guidance `sinf`/`cosf` 1054 (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane 15 r233 (fast with 0xfaa30 and 0xfc330 MATCH; control 976): the loop-head and the speed curve's else-arm
-// average velocity copied from the `velocity` local 976 each, the collision `t` read from the record at both uses 976
-// and the guidance angle product written into both the sine and cosine calls 976 (the same code each);
-// `collision.unknown24 = NONE;` at the top of the loop body 1011. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged
-// at 976.
-// M3 lane 16 r278 (fast screen with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976 at 4682 B, +0x2): the
-// collision count as `long` 1017 (4663 B); `hit_player` declared ahead of `remaining` 976; the collision record declared
-// first 976; one function-scope contrail index for the head block and the tail block 976 (same code each); the
-// collision's 0x800 flag set ahead of the velocity blend 972 (4682 B, under the keep bar, an order picked by score: not
-// kept), with the 0.3 normal test moved up beside it 976. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged.
-// M3 lane 15 r239 (fast screens with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976). Reading: retail
-// expands 0xfaa30 at the arming-rate site ahead of the movement loop and at the one after the loop (the first expansion
-// uses the index times twelve held in ESI for its own lookup) and calls it at the four sites inside the loop, where ours
-// calls it at all six; with every callee-saved register taken, retail spills the head's contrail index to a stack cell
-// it later shares with a float temporary, which is the 4 bytes of frame ours lacks (0x114 vs 0x118). Forms: the
-// definition lookup declared after the contrail head block 1010; `remaining` declared just ahead of the loop 1006;
-// `hit_player` declared just ahead of the loop 1005; the arming switch with `armed = true` at its declaration and no
-// default arm 998; the head's contrail index passed to both release calls through a `long const &` 1041 (4704 B).
-// Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GB r177 (14 untried compiled /Ob1 fast trials on the 976 base with all 12 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 MATCH and 0xfaa60
-// 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body unchanged): existing
-// `point_offset_along_vector` on `end_point`, `bit_vector_set` + `TEST_FIELD_BIT` on tail `case 2` `object_flags`, and
-// `bit_vector_set` on collision flags 11 and 2 all tie 976 (4682 B, fr=0x114); existing `rotate_vector_170d70` on roll
-// alone 1021 (4689 B, fr=0x110), guidance alone 1034 (4712 B, fr=0x114), spin alone 1091 (4595 B, fr=0x104), and all
-// four rotations 1106 (4574 B, fr=0x104); `vector3f_add_scaled` in speed curve (alone or bundled with guidance
-// `vector3d_from_points3d` and `point_offset_along_vector` on `end_point`) 1028 (4661 B); loop-head `speed` via
-// `basis_dot_xzy` 1037 (4663 B) and via `dot3f_kij` 1037 (4702 B); arming flag 5 via `bit_vector_set` 1049 (4718 B);
-// guidance `axis` via `cross3f_staged` 1052 (4718 B, +0x6, fr=0x118); definition flags via `bit_vector_test` 1054
-// (4718 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GA r178 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
-// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
-// unchanged): existing `dot3f` on guidance dot and wake length-squared, range `average_speed == 0.0f` arm first, and
-// `projectile_armed` using `>= 1.0f` all tie 976 (4682 B, fr=0x114); movement `cross3f(&forward, &up, &left)` +
-// `cross3f(&left, &forward, &up)` 1025 (4701 B, +0x6, fr=0x118); `-function_fa170` in the non-underwater gravity arm
-// 1026 (4710 B); ternary gravity with `physics_gravity_get` 1026 (4694 B); `bit_vector_test` on pre-loop arming flags
-// 1031 (4699 B); movement `left`-only `cross3f(&up, &forward, &left)` 1031 (4666 B); loop-head `length_sq3f(&velocity)`
-// or `magnitude3d(&velocity)` 1033 each (4668 B); `bit_vector_test` on `while` and moved flags 1036 (4699 B);
-// `vector3f_assign` on guidance `axis` and speed-curve `average_velocity` 1052 (4716 B, +0x6, fr=0x118); head
-// `bit_vector_test` + tail `case 2` `object_flags.unknown0` bitfield 1054 (4718 B); `vector3f_add` +
-// `scale_vector_by_double` on `average_velocity` 1062 (4722 B, fr=0x11c). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
-// unchanged at 976.
-// M3 lane GB r184 (16 untried compiled /Ob1 fast trials on the 976 base with all 15 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0xfa170, 0x29c860 and
-// 0x293130 MATCH unless noted and 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682
-// B, +0x2, fr=0x114; body unchanged): existing `point_offset_along_vector` on collision velocity blend, commuted
-// `(speed + magnitude3d(&velocity)) * 0.5f`, movement `up`-only `cross3f_staged(&forward, &left, &up)` and
-// `cross3f(&forward, &left, &up)` (changes 18 rows), loop-head `magnitude3d(&projectile->linear_velocity)`, commuted
-// `unknown15c + unknown158` arming add, negated `!(velocity == 0)` movement guard alone, and
-// `(real)sqrt(length_sq3f(&movement))` distance all tie 976 (4682 B); `double angle` in guidance turn 995 (4682 B,
-// loses 0xfa100); `vector3f_scale` + `vector3f_add` `end_point` 999 (4695 B); existing `cross3f` on spin crosses 1002
-// (4687 B, +0x6); cross-TU `function_29c9ee` and `function_293133` on guidance turn 1017 (4690 B) and 1018 (4686 B);
-// plain `cross3f(&up, &forward, &left)` + `cross3f(&forward, &left, &up)` on guidance basis 1019 (4693 B); speed-curve
-// `average_velocity` via `vector3f_add` + `scale_particle_vector_2b` 1020 (4703 B); speed-curve velocity step via
-// `point_offset_along_vector` 1028 (4661 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GB r190 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
-// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
-// unchanged): prefix `++projectile->unknown1aa` with explicit timer additions, a 1-bit bitfield view on
-// `projectile->unknownc1` (keeping `0xfc330` MATCH), commuted `function_1e9700(19) * turn_rate`, mixed `cross3f` +
-// `cross3f_staged` pairs on the guidance basis (either order), `dword` wake player loop index, and
-// `object->object_flags.unknown0` bitfield in tail `case 2` all tie `976` (`4682 B, fr=0x114`); negated arming
-// `!(projectile->unknown158 < 1.0f)` scores `1003` (`4682 B`); 2-use range `travel = average_speed * remaining`
-// scores `1003` (`4663 B`); 2-use speed-curve `scale = projectile->unknown16c` scores `1007` (`4663 B`); reusing
-// the outer `while`-loop `forward` in the speed curve scores `1022` (`4644 B, fr=0x108`); shared `one_minus_t`
-// weighted collision velocity lerp scores `1029` (`4709 B`); movement `left`-only `cross3f_staged(&up, &forward,
-// &left)` scores `1031` (`4666 B`); cached `cosine`/`sine` in the rotating branch scores `1034` (`4647 B`). Still
-// BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// F657. Still 0x114 against 0x118, index in EBX against EDI and six 0xfaa30 calls against four.
-// Post-switch flag word 1003, timer result for both store and test 1025, OBJECT_DATUM_GET target 976,
-// guidance flag word 1025. Staged cross with vector3f_scale and vector3f_add_scaled for guidance, roll
-// or spin 1005, 1039, 1035. Spin in place with cross3f_staged alone 1103. Four dots before scaling 1054.
-// Component loops for speed change, mean or both 1065, 1053, 1049 put velocity at +0x10 but expand both
-// magnitude3d calls. Aim and endpoint component loops 1030 and 978.
-// M3 lane 11 r273 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xfc030,
-// 0xf8200, 0xfd7d0, 0xfd4c0 and 0xfd560 MATCH each run; control 976 at 4682/4682 B). KEPT, a behaviour fix: 0x1ca690
-// compares its second argument with stored positions and stores it as one, and retail 0xf9941 passes it esp+0xd8, the
-// collision record (+0xcc) plus 8, its point; the body passed the record itself. The fix alone 1025 (4663 B): rows 900
-// to 1000, in step with retail before it, move by a few instructions. With the aim difference
-// through the existing vector3d_from_points3d 980 (4682 B), and the target read through one pointer used at its three
-// reads, as 0xf87f0 reads it, 975 (4682 B): this form is the body now. Other forms, each with the fix: the target pointer
-// without the aim call 1025 (4663 B); 0xfaa60's collision count as `long` 1019 (4692 B), with the aim call 1034 (4704 B);
-// the movement crosses through cross3f_staged 1007 (4688 B), with the aim call 1000 (4683 B); the wake test through
-// length_sq3f 1025 (4663 B); on the aim call, the forward copy ahead of the clamp (retail's order) 980 (4682 B), the
-// clamp through projectile_pin_real 1023 (4690 B), both 1023 (4690 B); the kept form with projectile_pin_real 1023
-// (4690 B), and with the end point through point_offset_along_vector 1013 (4693 B). NOT kept: none is below 975.
-// Without the fix, 0xfaa60's count as `long` 1042 (4710 B). Left: the 0xfaa30 sites, 0x24590 expanded at the movement
-// distance where retail calls it, frame 0x114 against 0x118. Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
-	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
+	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	real remaining = g_510c54->rate;
-	bool hit_player = false;
+	bool sound_started = false;
 	short collision_count = 0;
-	s_collision_result_1697c0 collision;
 
-	if (!TEST_FIELD_BIT(projectile->flags.unknown1))
+	if (!bit_vector_test((dword const *)&projectile->flags, 1))
 	{
 		long contrail_index = function_fd410(projectile_index);
 
@@ -2881,302 +2432,269 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 		projectile->attachment_index = NONE;
 	}
 
-	projectile->unknown160 += projectile->unknown164;
-	projectile->unknown1aa++;
-
-	bool armed;
-
-	switch (definition->unknownc0)
 	{
-	case 1:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown2);
-		break;
-	case 2:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown4);
-		break;
-	case 3:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown11);
-		break;
-	default:
-		armed = true;
-		break;
-	}
-	if (TEST_FIELD_BIT(projectile->flags.unknown5) || TEST_FIELD_BIT(projectile->flags.unknown3) || armed)
-	{
-		if (!TEST_FIELD_BIT(projectile->flags.unknown5))
-			projectile->flags.unknown5 = true;
-		projectile->unknown158 += projectile->unknown15c;
-		if (projectile->unknown158 >= 1.0f)
-			function_faa30(projectile_index, 1);
-	}
+		s_collision_result_1697c0 collision;
+		bool fading;
 
-	while (remaining > 0.0f &&
-		(projectile->action == 0 || projectile->action == 1 && !projectile_armed(projectile)) &&
-		!TEST_FIELD_BIT(projectile->flags.unknown3) && !(projectile->unknownc1 & 1) &&
-		!TEST_FIELD_BIT(projectile->flags.unknown14) && projectile->parent_object_index == NONE)
-	{
-		vector3f velocity = projectile->linear_velocity;
-		vector3f average_velocity = projectile->linear_velocity;
-		real speed = (real)sqrt(length_sq3f(&projectile->linear_velocity));
-		real average_speed = speed;
-		real starting_remaining = remaining;
-		point3f end_point;
-		vector3f forward;
-		vector3f up;
-		bool moved = false;
-
-		collision.unknown24 = NONE;
-
-		s_projectile_target const *aim_target = &projectile->target;
-
-		if (aim_target->object_index != NONE && function_badc0(aim_target->object_index, NONE) &&
-			projectile->unknown18c > 0.0f)
+		projectile->unknown160 += projectile->unknown164;
+		projectile->unknown1aa = projectile->unknown1aa + 1;
+		switch (definition->unknownc0)
 		{
-			byte *target = (byte *)PROJECTILE_GET(aim_target->object_index);
-			real turn_rate = projectile->unknown18c;
+		case 1:
+			fading = bit_vector_test((dword const *)&projectile->flags, 2);
+			break;
+		case 2:
+			fading = bit_vector_test((dword const *)&projectile->flags, 4);
+			break;
+		case 3:
+			fading = bit_vector_test((dword const *)&projectile->flags, 11);
+			break;
+		default:
+			fading = true;
+			break;
+		}
+		if (bit_vector_test((dword const *)&projectile->flags, 5) ||
+			bit_vector_test((dword const *)&projectile->flags, 3) || fading)
+		{
+			if (!bit_vector_test((dword const *)&projectile->flags, 5))
+				bit_vector_set((dword *)&projectile->flags, 5, true);
 
-			if (((1 << target[0xaa]) & 3) && *(long *)(target + 0x13c) != NONE)
-				turn_rate *= function_1e9700(19);
+			real fade_step = projectile->unknown15c;
 
-			point3f aim_point;
-			vector3f to_aim;
-			vector3f axis;
-			vector3f const *current = &projectile->linear_velocity;
+			projectile->unknown158 += fade_step;
+			if (projectile->unknown158 >= 1.0f)
+				function_faa30(projectile_index, 1);
+		}
 
-			function_f87f0(projectile_index, &aim_point);
-			vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
-			axis.i = current->j * to_aim.k - current->k * to_aim.j;
-			axis.j = current->k * to_aim.i - to_aim.k * current->i;
-			axis.k = to_aim.j * current->i - current->j * to_aim.i;
-			if ((TEST_FIELD_BIT(definition->flag_bits.unknown8) ||
-				current->k * to_aim.k + current->j * to_aim.j + current->i * to_aim.i > 0.0f) &&
-				function_30bf0(&axis) > 0.0f)
+		while (remaining > 0.0f &&
+			(projectile->action == 0 ||
+				(projectile->action == 1 && projectile->unknown164 != 0.0f && projectile->unknown160 < 1.0f)) &&
+			!bit_vector_test((dword const *)&projectile->flags, 3) && !field_bit_test(projectile->unknownc1, 0) &&
+			!bit_vector_test((dword const *)&projectile->flags, 14) && projectile->parent_object_index == NONE)
+		{
+			real step_start = remaining;
+			collision.unknown24 = NONE;
+			bool moved = false;
+			real speed = magnitude3d(&projectile->linear_velocity);
+			real average_speed = speed;
+			vector3f velocity = projectile->linear_velocity;
+			vector3f average_velocity = projectile->linear_velocity;
+
+			if (projectile->target.object_index != NONE && function_badc0(projectile->target.object_index, NONE) &&
+				projectile->unknown18c > 0.0f)
 			{
-				real angle = turn_rate * remaining;
-				real sine = (real)sin(angle);
-				real cosine = (real)cos(angle);
-				real incoming_i = velocity.i;
-				real incoming_j = velocity.j;
-				real incoming_k = velocity.k;
+				real rate = projectile->unknown18c;
+				s_projectile_target const *aim_target = &projectile->target;
 
-				real along = (axis.i * incoming_i + axis.k * incoming_k + axis.j * incoming_j) * (1.0f - cosine);
-
-				velocity.i = cosine * incoming_i + along * axis.i - (axis.k * incoming_j - axis.j * incoming_k) * sine;
-				velocity.j = cosine * incoming_j + axis.j * along - (axis.i * incoming_k - axis.k * incoming_i) * sine;
-				velocity.k = cosine * incoming_k + axis.k * along - (axis.j * incoming_i - axis.i * incoming_j) * sine;
-
-				if (TEST_FIELD_BIT(definition->flag_bits.unknown6))
+				if (TEST_FIELD_BIT((1 << PROJECTILE_GET(aim_target->object_index)->object_type) & 3) &&
+					*(long *)((byte *)PROJECTILE_GET(aim_target->object_index) + 0x13c) != NONE)
 				{
-					forward = to_aim;
-					up = projectile->up;
-					vector3f left;
-
-					function_30bf0(&forward);
-					cross3f_staged(&forward, &up, &left);
-					cross3f_staged(&left, &forward, &up);
-					function_30bf0(&up);
-					function_b75a0(projectile_index, NULL, &forward, &up, NULL, false);
+					rate *= function_1e9700(19);
 				}
-			}
-		}
 
-		if (!TEST_FIELD_BIT(projectile->flags.unknown8))
-		{
-			if (definition->unknown17c != 0.0f && definition->unknown180 != 0.0f)
-			{
-				real t = PIN((projectile->unknown194 - definition->unknown18c * projectile->unknown16c) *
-					definition->unknown194, 0.0f, 1.0f);
-				vector3f forward = projectile->forward;
-				real new_speed = ((definition->unknown180 - definition->unknown17c) * t + definition->unknown17c) *
-					projectile->unknown16c;
-				real delta = new_speed - projectile->unknown190;
+				point3f aim_point;
+				vector3f to_aim;
+				vector3f axis;
 
-				projectile->unknown190 = new_speed;
-				projectile->unknown194 += new_speed * remaining;
-				velocity.i = forward.i * delta + velocity.i;
-				velocity.j = forward.j * delta + velocity.j;
-				velocity.k = forward.k * delta + velocity.k;
-				average_velocity.i = (projectile->linear_velocity.i + velocity.i) * 0.5f;
-				average_velocity.j = (projectile->linear_velocity.j + velocity.j) * 0.5f;
-				average_velocity.k = (projectile->linear_velocity.k + velocity.k) * 0.5f;
-				average_speed = (magnitude3d(&velocity) + speed) * 0.5f;
-				if (definition->maximum_range == 0.0f && definition->unknownd8 == 0.0f &&
-					projectile->distance_traveled >= projectile->speed)
+				function_f87f0(projectile_index, &aim_point);
+				vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
+				cross3f_staged(&projectile->linear_velocity, &to_aim, &axis);
+				if ((bit_vector_test((dword const *)&definition->flag_bits, 8) ||
+					dot3f(&to_aim, &projectile->linear_velocity) > 0.0f) &&
+					function_30bf0(&axis) > 0.0f)
 				{
-					function_faa30(projectile_index, 2);
-				}
-			}
-			else
-			{
-				velocity = projectile->linear_velocity;
-				average_velocity = projectile->linear_velocity;
-			}
-		}
+					real angle = rate * remaining;
 
-		real gravity;
-
-		if (TEST_FIELD_BIT(projectile->object_flags.unknown3))
-			gravity = definition->unknown170 * *(real *)g_51e9c4;
-		else
-			gravity = definition->gravity_scale * *(real *)g_51e9c4;
-
-		real fall = gravity * remaining;
-
-		velocity.k -= fall;
-		average_velocity.k -= fall * 0.5f;
-
-		real fraction;
-
-		if (definition->maximum_range != 0.0f &&
-			projectile->distance_traveled + average_speed * remaining > definition->maximum_range)
-		{
-			if (average_speed != 0.0f)
-				fraction = (definition->maximum_range - projectile->distance_traveled) / (average_speed * remaining);
-			else
-				fraction = 0.0f;
-			function_faa30(projectile_index, 1);
-		}
-		else
-		{
-			fraction = 1.0f;
-		}
-
-		real step = fraction * remaining;
-
-		end_point.x = step * average_velocity.i + projectile->position.x;
-		end_point.y = step * average_velocity.j + projectile->position.y;
-		end_point.z = step * average_velocity.k + projectile->position.z;
-
-		if (collision_count == 10)
-		{
-			function_faa30(projectile_index, 1);
-			remaining = 0.0f;
-		}
-		else if (projectile->action == 2)
-		{
-			remaining = 0.0f;
-		}
-		else
-		{
-			moved = true;
-			if (function_fc030(projectile_index, &end_point, &collision))
-			{
-				real t = collision.t;
-				vector3f difference;
-
-				remaining = (1.0f - t) * remaining;
-				vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity, &difference);
-				vector3f_add_scaled(&projectile->linear_velocity, &difference, t, &velocity);
-				projectile->flags.unknown11 = true;
-				if (collision.normal.k > 0.3f)
-					projectile->flags.unknown2 = true;
-				function_1ca9f0(projectile_index, collision.object_index);
-				collision_count++;
-				projectile->ignore_object_index = NONE;
-				function_faa60(&velocity, projectile_index, &collision, &end_point, displacement, collision_count);
-				function_1ca690(projectile_index, &collision.point, 2, definition->unknownc2, 1);
-			}
-			else
-			{
-				remaining = 0.0f;
-			}
-		}
-
-		if (!TEST_FIELD_BIT(projectile->flags.unknown3) && moved)
-		{
-			vector3f movement;
-			forward = projectile->forward;
-			up = projectile->up;
-
-			vector3d_from_points3d(&projectile->position, &end_point, &movement);
-			projectile->distance_traveled += magnitude3d(&movement);
-
-			if (!hit_player && definition->unknown13c != NONE)
-			{
-				for (long local_player_index = 0; local_player_index < 4; local_player_index++)
-				{
-					if (function_1897c0(local_player_index, projectile->unknownc4, definition->unknown13c,
-						&collision.location, &projectile->position, &movement))
+					function_x84d9e8(&velocity, &axis, (real)sin(angle), (real)cos(angle));
+					if (bit_vector_test((dword const *)&definition->flag_bits, 6))
 					{
-						hit_player = true;
+						vector3f guided_forward = to_aim;
+						vector3f guided_up = projectile->up;
+						vector3f side;
+
+						function_30bf0(&guided_forward);
+						cross3f(&guided_forward, &guided_up, &side);
+						cross3f_staged(&side, &guided_forward, &guided_up);
+						function_30bf0(&guided_up);
+						function_b75a0(projectile_index, NULL, &guided_forward, &guided_up, NULL, false);
 					}
 				}
 			}
 
-			if ((definition->flags & 1) && (velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
+			if (!bit_vector_test((dword const *)&projectile->flags, 8))
 			{
-				forward = velocity;
-				if (function_30bf0(&forward) > 0.0f)
+				if (definition->unknown17c != 0.0f && definition->unknown180 != 0.0f)
 				{
-					vector3f left;
+					vector3f forward = projectile->forward;
+					real interpolation = PIN((projectile->unknown194 - definition->unknown18c * projectile->unknown16c) *
+						definition->unknown194, 0.0f, 1.0f);
+					real new_speed = ((definition->unknown180 - definition->unknown17c) * interpolation +
+						definition->unknown17c) * projectile->unknown16c;
+					real change = new_speed - projectile->unknown190;
 
-					left.i = up.j * forward.k - up.k * forward.j;
-					left.j = up.k * forward.i - forward.k * up.i;
-					left.k = forward.j * up.i - up.j * forward.i;
-					up.i = left.k * forward.j - left.j * forward.k;
-					up.j = forward.k * left.i - left.k * forward.i;
-					up.k = left.j * forward.i - forward.j * left.i;
-					if (function_30bf0(&up) == 0.0f)
-						function_30bf0(function_11d000(&forward, &up));
+					projectile->unknown190 = new_speed;
+					projectile->unknown194 += new_speed * remaining;
+					vector3f_add_scaled(&velocity, &forward, change, &velocity);
+					average_velocity.i = (projectile->linear_velocity.i + velocity.i) * 0.5f;
+					average_velocity.j = (projectile->linear_velocity.j + velocity.j) * 0.5f;
+					average_velocity.k = (projectile->linear_velocity.k + velocity.k) * 0.5f;
+
+					real new_magnitude = magnitude3d(&velocity);
+
+					average_speed = (new_magnitude + speed) * 0.5f;
+					if (definition->maximum_range == 0.0f && definition->unknownd8 == 0.0f &&
+						projectile->distance_traveled >= projectile->speed)
+					{
+						function_faa30(projectile_index, 2);
+					}
 				}
 				else
 				{
-					forward = projectile->forward;
+					velocity = projectile->linear_velocity;
+					average_velocity = projectile->linear_velocity;
+				}
+			}
+
+			real gravity = bit_vector_test((dword const *)&projectile->object_flags, 3) ?
+				definition->unknown170 * physics_gravity_get() : definition->gravity_scale * physics_gravity_get();
+			real drop = gravity * remaining;
+
+			velocity.k -= drop;
+			average_velocity.k -= drop * 0.5f;
+
+			real fraction;
+			real step_distance;
+
+			if (definition->maximum_range != 0.0f &&
+				projectile->distance_traveled + (step_distance = average_speed * remaining) > definition->maximum_range)
+			{
+				if (average_speed != 0.0f)
+					fraction = (definition->maximum_range - projectile->distance_traveled) / step_distance;
+				else
+					fraction = 0.0f;
+				function_faa30(projectile_index, 1);
+			}
+			else
+			{
+				fraction = 1.0f;
+			}
+
+			point3f end_point;
+
+			end_point.x = average_velocity.i * (fraction * remaining) + projectile->position.x;
+			end_point.y = average_velocity.j * (fraction * remaining) + projectile->position.y;
+			end_point.z = average_velocity.k * (fraction * remaining) + projectile->position.z;
+
+			bool hit = false;
+
+			if (collision_count != 10)
+			{
+				if (projectile->action != 2)
+				{
+					moved = true;
+					hit = function_fc030(projectile_index, &end_point, &collision);
+					if (hit)
+					{
+						vector3f change;
+
+						remaining = (1.0f - collision.t) * remaining;
+						vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity,
+							&change);
+						vector3f_add_scaled(&projectile->linear_velocity, &change, collision.t, &velocity);
+						bit_vector_set((dword *)&projectile->flags, 11, true);
+						if (collision.normal.k > 0.3f)
+							bit_vector_set((dword *)&projectile->flags, 2, true);
+						function_1ca9f0(projectile_index, collision.object_index);
+						projectile->ignore_object_index = NONE;
+						collision_count += 1;
+						function_faa60(&velocity, projectile_index, &collision, &end_point, displacement, collision_count);
+						function_1ca690(projectile_index, &collision.point, 2, definition->unknownc2, 1);
+					}
+				}
+			}
+			else
+			{
+				function_faa30(projectile_index, 1);
+			}
+			if (!hit)
+				remaining = 0.0f;
+
+			if (!bit_vector_test((dword const *)&projectile->flags, 3) && moved)
+			{
+				vector3f movement;
+				vector3f forward = projectile->forward;
+				vector3f up = projectile->up;
+
+				vector3d_from_points3d(&projectile->position, &end_point, &movement);
+
+				vector3f const *moved_by = &movement;
+
+				projectile->distance_traveled += magnitude3d(moved_by);
+				if (!sound_started && definition->unknown13c != NONE)
+				{
+					for (long i = 0; i < 4; i++)
+					{
+						if (function_1897c0(i, projectile->unknownc4, definition->unknown13c, &collision.location,
+							&projectile->position, &movement))
+						{
+							sound_started = true;
+						}
+					}
 				}
 
-				real incoming_i = up.i;
-				real incoming_j = up.j;
-				real incoming_k = up.k;
+				if (bit_vector_test((dword const *)&definition->flag_bits, 0) &&
+					(velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
+				{
+					forward = velocity;
 
-				real along = (forward.i * incoming_i + forward.k * incoming_k + incoming_j * forward.j) * (1.0f - projectile->rotation_cosine);
+					real length = function_30bf0(&forward);
 
-				up.i = along * forward.i + incoming_i * projectile->rotation_cosine -
-					(forward.k * incoming_j - incoming_k * forward.j) * projectile->rotation_sine;
-				up.j = forward.j * along + incoming_j * projectile->rotation_cosine -
-					(incoming_k * forward.i - forward.k * incoming_i) * projectile->rotation_sine;
-				up.k = forward.k * along + incoming_k * projectile->rotation_cosine -
-					(forward.j * incoming_i - incoming_j * forward.i) * projectile->rotation_sine;
-			}
-			else if (TEST_FIELD_BIT(projectile->flags.rotating))
-			{
-				vector3f const *axis = &projectile->rotation_axis;
-				vector3f rotated;
-				real along;
+					if (length > 0.0f)
+					{
+						vector3f side;
 
-				along = (forward.k * axis->k + forward.j * axis->j + axis->i * forward.i) * (1.0f - projectile->rotation_cosine);
-				rotated.i = axis->i * along + projectile->rotation_cosine * forward.i -
-					(forward.j * axis->k - forward.k * axis->j) * projectile->rotation_sine;
-				rotated.j = forward.j * projectile->rotation_cosine + along * axis->j -
-					(forward.k * axis->i - axis->k * forward.i) * projectile->rotation_sine;
-				rotated.k = forward.k * projectile->rotation_cosine + along * axis->k -
-					(axis->j * forward.i - forward.j * axis->i) * projectile->rotation_sine;
-				forward = rotated;
+						cross3f_staged(&up, &forward, &side);
+						cross3f_staged(&forward, &side, &up);
 
-				along = (up.k * axis->k + up.j * axis->j + axis->i * up.i) * (1.0f - projectile->rotation_cosine);
-				rotated.i = axis->i * along + projectile->rotation_cosine * up.i -
-					(up.j * axis->k - up.k * axis->j) * projectile->rotation_sine;
-				rotated.j = up.j * projectile->rotation_cosine + along * axis->j -
-					(up.k * axis->i - axis->k * up.i) * projectile->rotation_sine;
-				rotated.k = up.k * projectile->rotation_cosine + along * axis->k -
-					(axis->j * up.i - up.j * axis->i) * projectile->rotation_sine;
-				up = rotated;
-			}
+						real up_length = function_30bf0(&up);
 
-			function_b75a0(projectile_index, &end_point, &forward, &up, &collision.location, false);
-			function_b7740(projectile_index, &velocity, NULL, false);
-			function_1c4b00(projectile_index, &velocity, NULL, 1);
-			if (velocity.k * velocity.k + velocity.j * velocity.j + velocity.i * velocity.i > 0.0001f)
-			{
-				function_b9b90(projectile_index, false);
-				function_b7360(projectile_index);
-				function_bba20(projectile_index);
-			}
-			if (remaining > 0.0f && collision_count != 0)
-			{
-				long contrail_index = function_fd410(projectile_index);
+						if (up_length == 0.0f)
+							function_30bf0(function_11d000(&forward, &up));
+					}
+					else
+					{
+						forward = projectile->forward;
+					}
+					rotate_vector_170d70(&up, &forward, projectile->rotation_sine, projectile->rotation_cosine);
+				}
+				else if (TEST_FIELD_BIT(projectile->flags.rotating))
+				{
+					function_x84d9e8(&forward, &projectile->rotation_axis, projectile->rotation_sine,
+						projectile->rotation_cosine);
+					rotate_vector_170d70(&up, &projectile->rotation_axis, projectile->rotation_sine,
+						projectile->rotation_cosine);
+				}
 
-				if (contrail_index != NONE)
-					contrail_update(contrail_index, false, starting_remaining - remaining);
+				function_b75a0(projectile_index, &end_point, &forward, &up, &collision.location, false);
+				function_b7740(projectile_index, &velocity, NULL, false);
+				function_1c4b00(projectile_index, &velocity, NULL, 1);
+				if (length_sq3f(&velocity) > 0.0001f)
+				{
+					function_b9b90(projectile_index, false);
+					function_b7360(projectile_index);
+					function_bba20(projectile_index);
+				}
+				if (remaining > 0.0f && collision_count != 0)
+				{
+					long contrail_index = function_fd410(projectile_index);
+
+					if (contrail_index != NONE)
+					{
+						real elapsed = step_start - remaining;
+
+						contrail_update(contrail_index, false, elapsed);
+					}
+				}
 			}
 		}
 	}
@@ -3185,22 +2703,28 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 	{
 	case 1:
 		if (!projectile_armed(projectile))
-			return;
-		if (projectile_object_predicted(projectile_index))
+			break;
+		if (function_a7670(projectile_index))
+		{
 			function_faa30(projectile_index, 2);
+		}
 		else
-			function_fc330(projectile_index, collision_count == 0, remaining);
+		{
+			bool untouched = collision_count == 0;
+
+			function_fc330(projectile_index, untouched, remaining);
+		}
 		// fall through
 	case 2:
-		if (projectile_object_predicted(projectile_index))
+		if (function_a7670(projectile_index))
 		{
-			s_projectile *object = PROJECTILE_GET(projectile_index);
+			s_projectile *current = PROJECTILE_GET(projectile_index);
 
-			if (!(*(byte *)&object->object_flags & 1))
+			if (!bit_vector_test((dword const *)&current->object_flags, 0))
 			{
 				if (function_b9d20(projectile_index))
 					function_bef30(projectile_index, 1, 0, 0, false);
-				*(dword *)&object->object_flags |= 1;
+				bit_vector_set((dword *)&current->object_flags, 0, true);
 				function_b8b70(projectile_index);
 			}
 		}
@@ -3814,7 +3338,7 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // (4812 B). NOT kept: none is below 1112. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
-	point3f *end_point, vector3f *displacement, short collision_count)
+	point3f *end_point, vector3f *displacement, long collision_count)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
