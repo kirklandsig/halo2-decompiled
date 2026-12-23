@@ -7,6 +7,25 @@
 
 s_4e6380 *g_4e6380;
 
+/* The game's writer gives a running channel its pitch: a format of the game's three, and cents. */
+void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
+{
+    static s_sound_driver_globals driver;
+    s_bink_sound_settings *saved_driver = g_51ebe4;
+    g_51ebe4 = (s_bink_sound_settings *)&driver;
+    driver.unknown0000 = true;
+    driver.channels[0].stream = stream;
+    driver.channels[0].unknown03_0 = 1;
+    driver.channels[0].unknown08 = 32767;
+    s_looping_channel_properties input;
+    memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
+    input.voice_index = NONE;
+    input.format = format;
+    input.pitch = cents;
+    function_21fa80(0, &input, NULL, false);
+    g_51ebe4 = saved_driver;
+}
+
 void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listener_speed, real scale)
 {
     s_sound_system_view system = {};
@@ -23,18 +42,5 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
     g_4e6380 = saved;
 
     /* A running channel with current routing only needs its new pitch. */
-    static s_sound_driver_globals driver;
-    s_bink_sound_settings *saved_driver = g_51ebe4;
-    g_51ebe4 = (s_bink_sound_settings *)&driver;
-    driver.unknown0000 = true;
-    driver.channels[0].stream = stream;
-    driver.channels[0].unknown03_0 = 1;
-    driver.channels[0].unknown08 = 32767;
-    s_looping_channel_properties input;
-    memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
-    input.voice_index = NONE;
-    input.format = 1;
-    input.pitch = scale * cents;
-    function_21fa80(0, &input, NULL, false);
-    g_51ebe4 = saved_driver;
+    program_pitch(stream, 1, scale * cents);
 }
