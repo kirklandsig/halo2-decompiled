@@ -473,7 +473,7 @@ void function_095cf0(s_network_stream_header *header)
 	*(volatile long *)&stream->m_message_window.newest = sequence;
 	*(volatile long *)&stream->m_message_window.oldest = sequence;
 	*(volatile long *)&stream->m_message_window.head = 0;
-	*(volatile long *)&stream->m_message_window.count = 0;
+	stream->m_message_window.count = 0;
 	stream->m_message_window.valid = true;
 	sequence_window_reset(&stream->m_acknowledgement_window, 0);
 	*(volatile bool *)&stream->m_acknowledgement_window.valid = false;

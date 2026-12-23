@@ -370,14 +370,12 @@ s_sub_450d14 *c_vtable_450d14::v0()
 	sub.count = 0;
 	if (((1 << state->kind) & 0x14) != 0)
 	{
-		byte local_0 = *(byte volatile *)&state->unknown78;
-		sub.flag = local_0 == 0;
+		sub.flag = state->unknown78 == 0;
 		sub.value = state->unknown7c;
 		s_game_options_view *options = g_4e6948;
 		if (options != 0 && options->flag1120 != 0)
 		{
 			s_record_pool *local_1 = g_4e0300;
-			s_sub_450d14 *local_2 = &sub;
 			for (long i = 0; i < 4; i++)
 			{
 				s_match_450d14 *match = function_6a3b0(table, &key, i);
@@ -393,11 +391,11 @@ s_sub_450d14 *c_vtable_450d14::v0()
 							continue;
 					}
 					s_object_450d14 *object = ((s_header_450d14 *)local_1->data)[handle & 0xffff].object;
-					sub.entries[*(long volatile *)&sub.count].unknown04 = object->unknownd4;
-					sub.entries[*(long volatile *)&sub.count].unknown08 = object->unknown64;
-					sub.entries[*(long volatile *)&sub.count].unknown14 = object->unknown15c;
-					sub.entries[*(long volatile *)&sub.count].unknown20 = object->unknown241;
-					sub.entries[*(long volatile *)&sub.count].unknown00 = player_index;
+					sub.entries[sub.count].unknown04 = object->unknownd4;
+					sub.entries[sub.count].unknown08 = object->unknown64;
+					sub.entries[sub.count].unknown14 = object->unknown15c;
+					sub.entries[sub.count].unknown20 = object->unknown241;
+					sub.entries[sub.count].unknown00 = player_index;
 					sub.count++;
 				}
 			}
