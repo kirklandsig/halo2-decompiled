@@ -1,8 +1,9 @@
 # port/checks/known.tsv: what the checkers find that is known, for port/checks/run.py.
 # One line for a place: the checker (address or undefined), the kind of finding, the file,
 # the function, what it is (console: the console does the same; harmless: harmless on a PC;
-# port: the port's own code, for its folder) and the reason. Tabs between them. A row holds
-# for its kind of finding in its function alone: there is no row for a kind or for a file.
+# port: the port's own code, for its folder; open: the port answers differently from the
+# console and nothing is mended yet) and the reason. Tabs between them. A row holds for its
+# kind of finding in its function alone: there is no row for a kind or for a file.
 undefined	bounds	src/unknown_023540.cpp	function_26ca0	console	the address of the table's row for the mode is formed before the mode is looked at (15 came); only modes 1 to 4, rows of the table, read through it
 undefined	overflow	src/unknown_0bffa0.cpp	function_c0b00	console	a seed times 4999 for a light's own start time: the product wraps and its top bit is masked off, on the console and here
 undefined	bounds	src/unknown_13d170.cpp	function_13d370	console	index 8 of 8 limits (the animation cache's first priority) reads the word behind the table, the address of the manager's own blocks; the game's page allocator gives that below 0x80000000 on the console and here, so it is a limit that never refuses, on both
@@ -24,3 +25,13 @@ undefined	bounds	src/unknown_1967d0.cpp	function_197680	console	the same three t
 undefined	bounds	src/unknown_1967d0.cpp	function_197d80	console	the same three tables of an update walked as one row of 16 when it is read from a message
 undefined	bounds	src/unknown_1967d0.cpp	function_1988e0	console	the same three tables walked as one row of 16 when an update is put into a record
 undefined	bounds	src/unknown_059ad0.cpp	function_61050	console	the address of the 8 bytes at +0x180 of the remote machine's record (the join's random number) is written as an index into an unnamed field before it; inside the record
+undefined	bool	src/unknown_18c250.cpp	function_18bf90	console	a sound slot's flag byte holds 255 and is only tested: true for the console's test of the whole byte and for the port's test of the lowest bit
+undefined	bool	src/unknown_01cf50.cpp	function_132d0	console	the view's flag at +7 is never written by the function that makes the view on its stack (0x2c560), on the console as here, so it is what the stack held (190 came); it only chooses between 1.0 and a scale variable that holds 1.0, so the answer is the same whatever it holds
+undefined	bool	src/damage.cpp	function_d9490	open	the damage data's byte at +0x84 is declared a bool and holds a kind of damage in its low 6 bits and two flags above them (8 came); the console copies the byte whole into the report, the port's unoptimised build keeps its lowest bit alone, so the report's kind is 0 or 1 and what reads it (the kill's kind in the statistics, the kinds the damage code looks for) is wrong; an optimised build copies the byte whole. Not mended: the structure is declared in several files and these lines are another contributor's
+undefined	bool	src/unit_object_type.cpp	function_cfc90	open	a melee hit's kind (the hit's byte at +0x18, declared a bool; 3 came) is copied into the damage data's byte at +0x84: whole on the console, its lowest bit alone in the port's unoptimised build, so 3 arrives as 1. Not mended, with the row of function_d9490
+address	stack-buffer-overflow	src/unknown_187ec0.cpp	function_188690	harmless	4 bytes are read at a parameter that is a class of one short (the console keeps 4 for it); the 2 more are the function's own stack and only the low 16 bits are used
+undefined	bounds	src/unknown_166244.cpp	function_1664a5	console	an entry's table of node transforms is declared with one row, and the bytes behind it stand for the others (room for 64 rows of 0x34 bytes in the entry's 0x1010); 37 came, inside the entry
+undefined	overflow	src/unknown_219110.cpp	function_219110	console	the mask of a set's permutations is (1 << count) - 1 and the count was 31: the subtraction wraps to 0x7fffffff, the 31 bits wanted, on the console and in the port, which is built with sums that wrap
+undefined	overflow	src/unknown_2ff8b0.cpp	class_300150::function_300150	console	the processor's own rounding (the same instruction here) gives -2147483648 for a bound that is no number or too large for a whole number, and 1 is taken off it: 0x7fffffff on the console and here (the port is built with sums that wrap); all six bounds of a query that an effect asked for came so, on every copy of a game
+undefined	bounds	src/unknown_1600f0.cpp	function_162a30	console	the engine's table of a player's state is declared with one row, and the bytes behind it stand for the other 15 (16 rows of 0x18 bytes end 4 bytes before the next named field); index 2 came, a third player's row, inside the structure
+undefined	bounds	src/unknown_1600f0.cpp	function_1628f0	console	the same table as in function_162a30 of this file: one row declared, the other 15 behind it inside the structure; index 2 came, a third player's row

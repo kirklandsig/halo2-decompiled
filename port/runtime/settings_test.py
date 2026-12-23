@@ -30,11 +30,7 @@ NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
 # rows whose code is on its way into the tree
-TO_COME = (
-    "HALO2_PORT_OWN_SHAPES", "HALO2_PORT_PIXEL_SPREAD", "HALO2_PORT_RASTER_COARSE", "HALO2_PORT_RASTER_COUNTS",
-    "HALO2_PORT_RASTER_JOIN", "HALO2_PORT_RASTER_LATE", "HALO2_PORT_RASTER_STILL", "HALO2_PORT_SOUND_DEEP",
-    "HALO2_PORT_VULKAN_CARD_WRITES", "HALO2_PORT_VULKAN_OPEN_SHAPES", "HALO2_PORT_VULKAN_WAIT", "HALO2_PORT_WINDOW_CLOSE",
-    "HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW", "HALO2_PORT_WINDOW_ROOM")
+TO_COME = ()
 
 READS = {
     ".c": re.compile(r'"(%s[A-Z0-9_]+)(?:%%c)?"' % BEGINNINGS),   # not a bare beginning, which code compares names with

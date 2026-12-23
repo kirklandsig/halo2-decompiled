@@ -11,16 +11,20 @@ struct listener_settings {
     float distance, doppler, rolloff;
 };
 
-/* ROOM_LEVELS holds the room shaping's three level conversions for each
-   path, the direct one first (sound_room_levels), set with ENVIRONMENT,
-   so the routing converts none of them a block. They start on an 8-byte
-   boundary, so C and the C++ tests agree on every field. */
+/* The levels a sound's lows and highs come through at, and the step of the
+   one-pole filter that parts them (sound_bands_set). */
+struct sound_bands { double low, high, step; };
+
+/* ROOM_LEVELS holds the room settings' levels for each path, the direct
+   one first (sound_room_levels), set with ENVIRONMENT, so the routing
+   converts none of them a block. They start on an 8-byte boundary, so C
+   and the C++ tests agree on every field. */
 struct source_settings {
     struct sound_vector position;
     float minimum, maximum, rolloff, doppler;
     int own_rolloff, environment_set;
     LONG cone_volume;
-    double room_levels[2][3];
+    struct sound_bands room_levels[2];
     DSI3DL2BUFFER environment;
 };
 
@@ -93,8 +97,16 @@ struct sound_mix {
     struct sound_pair *centre, *rear;
 };
 struct sound_split { double previous, low; };
-double sound_crossover(double hz);
-double sound_low_band(struct sound_split *state, double input, double coefficient);
+/* Here, and not a call: on the 32-bit host a call returns its double through
+   the x87 unit's stack even when the arithmetic is SSE2's, and the rooms take
+   this step for every line and frame. */
+static inline double sound_low_band(struct sound_split *s, double input, double step)
+{
+    s->low = step * (input + s->previous) + (1 - 2 * step) * s->low;
+    s->previous = input;
+    return s->low;
+}
+void sound_bands_set(struct sound_bands *bands, double low, double high, double hz);
 double sound_level(double volume);
 
 struct sound_biquad {
