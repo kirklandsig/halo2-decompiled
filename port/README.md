@@ -497,13 +497,35 @@ were. It is safe with the game's compare functions that contradict themselves.
 
 ### Host differences
 
-Two differences are left. `probe.py --host-differences` measures both.
+Two differences are left; `probe.py --host-differences` measures both. A third was
+larger and is mended where it was found: what the console keeps on its float unit.
 
 - **The last bits of the mathematical functions.** For some arguments a library's
   `sin`, `exp` or `pow` gives the neighbouring double. Rounded to the floats the
   game keeps, none of 2,400,000 results differed. The float forms the game calls
   (`sinf`, `powf` and others) are made of the double ones in `compat/math.h`, so
   that Linux and Windows agree.
+
+**What the console keeps on its float unit.** The console's compiler does plain float
+arithmetic with SSE, one rounding a step, as the port's does. Around a root, a sine or a
+cosine it uses the x87 unit instead, which rounds a value only when it is stored: in
+`(float)(cos(yaw) * cos(pitch))` only the product is rounded, where a float form that
+returns a float rounds three times. The last bit of a result can then differ, and such a
+difference grows where the result feeds the next tick's or is compared with a limit.
+`compat/math.h` therefore returns doubles from the float forms, and with clang its `sqrt`
+takes its argument in double.
+
+A header cannot reach five cases. The game source answers them under `GAME_BUILD` where
+they were found:
+
+- a result kept in a named `real` that the console never stores;
+- a product or a sum the console computes on the x87 unit with no math function near it;
+- the result of a function that returns a `real`, which comes back unrounded there;
+- a sum of three products that the console adds in another order than the source line;
+- two divisions by one number, which the console does as one division and two products.
+
+A sum that a header's inline function returns (`length_sq3f`, `dot3f`) is still rounded
+before the root; 48 lines have that.
 - **The precision of the floating-point unit.** The game sets it to 53 bits, and
   Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
 
@@ -703,7 +725,7 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | four places in the source that could give another result here than on the console |
+| `python3 port/compat/console_results_test.py` | 27 places in the source that could give another result here than on the console |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |

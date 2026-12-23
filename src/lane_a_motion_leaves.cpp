@@ -113,7 +113,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 #define LANE_A_INTEGRATE_COMPUTATIONS \
 	field_60 = field_70; \
 	as_vector_319f70(field_70).add_mul(broadcast_319f70(step->delta_time), field_40); \
-	as_vector_319f70(field_60)(3) = field_c * step->delta_time * as_vector_319f70(field_50).xyz_length(); \
+	as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * step->delta_time * as_vector_319f70(field_50).xyz_length(); \
 	{ \
 		quaternion_319300 omega, product; \
 		as_vector_319f70(omega.vector).set_mul(broadcast_319f70(0.5f), field_50); \
