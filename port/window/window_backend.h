@@ -99,6 +99,10 @@ struct port_window_backend
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;
+/* the library's video driver when the window is one nobody can see and no
+   setting asked for that; else NULL. With no display the library falls back
+   to a driver that draws into memory, and says that the window opened */
+const char *port_window_library_unseen(void);
 /* the library's backend's 2-D renderer (HALO2_PORT_WINDOW_RENDERER): its
    name while it draws the frames, NULL while the window's surface does.
    For tests: from now on (on, 1) each frame the renderer draws is read
@@ -129,6 +133,9 @@ unsigned long port_window_system_asked_again(void);
 
 /* events, from the backend's pump (on the presenting thread) */
 void port_window_on_key(unsigned key, int down);
+/* the system's own time (milliseconds, 32 bits of it) of the message whose
+   keys and buttons come next; a backend that knows none never calls it */
+void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
 void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y down */
 void port_window_on_wheel(int steps);                 /* positive away from the player */

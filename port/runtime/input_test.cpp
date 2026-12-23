@@ -90,6 +90,130 @@ static void __cdecl check_at_exit(void)
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 }
 
+/* the next reads of a pad's button 0x10 and of its first analog button and
+   its left trigger, a letter each: D down, . up, ? told apart (one of them
+   down and another up) */
+static BYTE g_trigger_highest;
+
+static void reads(HANDLE pad, char *found, int count)
+{
+	int i;
+	g_trigger_highest = 0;
+	for (i = 0; i < count; i++)
+	{
+		XINPUT_STATE state;
+		memset(&state, 0, sizeof(state));
+		XInputGetState(pad, &state);
+		const int down = (state.Gamepad.wButtons == 0x10) + (state.Gamepad.bAnalogButtons[0] == 255) +
+			(state.Gamepad.bAnalogButtons[6] > 100);
+		found[i] = down == 3 ? 'D' : down ? '?' : '.';
+		if (state.Gamepad.bAnalogButtons[6] > g_trigger_highest)
+			g_trigger_highest = state.Gamepad.bAnalogButtons[6];
+	}
+	found[count] = 0;
+}
+
+/* the button, the analog button and the trigger down or up together, MS
+   milliseconds after the change before; the trigger is let up no further
+   than REST */
+static void change(int down, unsigned long ms, BYTE rest)
+{
+	BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	if (ms)
+		Sleep(ms);
+	analog[0] = down ? 255 : 0;
+	analog[6] = down ? 200 : rest;
+	port_gamepad_set_state(2, down ? 0x10 : 0, analog, 0, 0, 0, 0);
+}
+
+/* two presses of one button between two reads of the game's: the second
+   comes after a read with the button up, and a button that is held is down
+   at every read */
+static void check_two_taps(HANDLE pad)
+{
+	char found[16];
+	const unsigned long let_go = 60;
+	int i;
+	change(0, 0, 0);
+	reads(pad, found, 2);
+	TEST_CHECK("XInputGetState", "nothing is pressed before the taps", !strcmp(found, ".."));
+
+	for (i = 0; i < 2; i++)
+		change(1, let_go, 0), change(0, 5, 0);
+	reads(pad, found, 5);
+	TEST_CHECK("XInputGetState", "two taps between two reads are two presses, with a read between them that has the button up",
+		!strcmp(found, "D.D.."));
+
+	for (i = 0; i < 5; i++)
+		change(1, let_go, 0), change(0, 5, 0);
+	reads(pad, found, 6);
+	TEST_CHECK("XInputGetState", "and five are two, so none comes long after the player's hand", !strcmp(found, "D.D..."));
+
+	change(1, let_go, 0);
+	reads(pad, found, 1);
+	change(0, 5, 0);
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	reads(pad, found + 1, 4);
+	TEST_CHECK("XInputGetState", "a tap after a read that had the button down is a press of its own", !strcmp(found, "D.D.."));
+
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	change(1, let_go, 0);
+	reads(pad, found, 5);
+	TEST_CHECK("XInputGetState", "a tap and a hold are a press and a hold", !strcmp(found, "D.DDD"));
+	change(1, let_go, 0);
+	reads(pad, found, 2);
+	change(1, let_go, 0);
+	reads(pad, found + 2, 2);
+	TEST_CHECK("XInputGetState", "a button that is held is down at every read", !strcmp(found, "DDDD"));
+	change(0, let_go, 0);
+	change(1, 0, 0);
+	change(0, 0, 0);
+	change(1, 0, 0);
+	reads(pad, found, 4);
+	TEST_CHECK("XInputGetState", "and stays so while a worn contact lets it go for a moment", !strcmp(found, "DDDD"));
+	change(0, let_go, 0);
+	change(1, 0, 0);
+	change(0, 0, 0);
+	reads(pad, found, 3);
+	TEST_CHECK("XInputGetState", "such a contact's moments as the button comes up are no press", !strcmp(found, "..."));
+	change(1, let_go, 0);
+	change(0, 0, 0);
+	change(1, 0, 0);
+	change(0, let_go, 0);
+	reads(pad, found, 4);
+	TEST_CHECK("XInputGetState", "and as it goes down they are the same press", !strcmp(found, "D..."));
+
+	change(1, let_go, 0);
+	change(0, 5, 90);
+	change(1, let_go, 0);
+	change(0, 5, 90);
+	reads(pad, found, 5);
+	TEST_CHECK("XInputGetState", "a trigger let half way up between two pulls gives two, each at its highest",
+		!strcmp(found, "D.D..") && g_trigger_highest == 200);
+	change(0, 0, 0);
+	reads(pad, found, 1);
+
+	change(1, let_go, 0);
+	TEST_CHECK("port_gamepad_state_read", "a press waits to be read", !port_gamepad_state_read(2));
+	change(0, 5, 0);
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	reads(pad, found, 2);
+	TEST_CHECK("port_gamepad_state_read", "and so does the second one while the button is up for it", !port_gamepad_state_read(2));
+	reads(pad, found, 1);
+	TEST_CHECK("port_gamepad_state_read", "until its read", port_gamepad_state_read(2));
+	reads(pad, found, 1);
+
+	for (i = 0; i < 3; i++)
+		change(1, let_go, 0), change(0, 5, 0);
+	Sleep(1100);
+	reads(pad, found, 4);
+	TEST_CHECK("XInputGetState", "of the presses made while the game read nothing for over a second one is left",
+		!strcmp(found, "D..."));
+}
+
 int main()
 {
 	test_own_root();
@@ -157,7 +281,10 @@ int main()
 		port_gamepad_set_state(2, 0x10, tap, 0, 0, 0, 0);
 		port_gamepad_set_state(2, 0x10, half, 0, 0, 0, 0);
 		XInputGetState(pad, &state);
-		TEST_CHECK("XInputGetState", "and so is one pulled and let half way up between two reads", state.Gamepad.bAnalogButtons[6] == 40);
+		TEST_CHECK("XInputGetState", "one pulled and let half way up between two reads has its pull at the next one",
+			state.Gamepad.bAnalogButtons[6] == 90);
+		XInputGetState(pad, &state);
+		TEST_CHECK("XInputGetState", "and is read where it is at the one after", state.Gamepad.bAnalogButtons[6] == 40);
 		port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
 		read = SUCCEEDED(XInputGetState(pad, &state));
 		TEST_CHECK("XInputGetState", "a button held over many reads is up at the first after it is let go", read &&
@@ -170,6 +297,8 @@ int main()
 		TEST_CHECK("XInputGetState", "a gamepad put in again has no press of before", read && state.Gamepad.wButtons == 0 &&
 			state.Gamepad.bAnalogButtons[0] == 0);
 	}
+
+	check_two_taps(pad);
 
 	static XINPUT_FEEDBACK feedback;
 	test_fill(&feedback, 0, sizeof(feedback));
@@ -280,6 +409,7 @@ int main()
 		port_gamepad_beside(0, 16, key, 0, 0, 0, 0);
 		XInputGetState(pad, &state);
 		port_gamepad_set_state(0, 0, none, 0, 0, 0, 0);
+		XInputGetState(pad, &state);
 		port_gamepad_set_state(0, 64, thumb, 0, 0, 0, 0);
 		port_gamepad_set_state(0, 0, none, 0, 0, 0, 0);
 		read = SUCCEEDED(XInputGetState(pad, &state));

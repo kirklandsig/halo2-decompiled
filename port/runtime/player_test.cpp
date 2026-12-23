@@ -201,6 +201,11 @@ int main()
 			port_host_player_say("port test: ", message);
 			TEST_CHECK("port_host_player_say", "does not wait for the player", GetTickCount() - before < 2000);
 		}
+		else if (mode_is("window"))
+		{
+			port_host_player_no_window("no display: the test has none");
+			line("on without a window");
+		}
 		else if (mode_is("note"))
 			port_host_player_note("port test: ", message);
 		else if (mode_is("hold"))

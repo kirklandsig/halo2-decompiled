@@ -380,6 +380,11 @@ below). For a run of lane 7's link:
 Without the library, or with no display to open a window on, one line
 on the standard error says so (`port window: no window (...); the run
 goes on without one`) and the run goes on as it does without the switch.
+A player's run ends there instead, with a message that says why (since round
+314 of lane 12; "No window to open" in the runtime's README). So does one whose
+window nobody can see: with no display the library falls back to a driver that
+draws into memory, and says that the window opened. A setting that asks for
+such a driver (`SDL_VIDEODRIVER`, `HALO2_PORT_WINDOW_DRIVER`) has it.
 When the window opens, one line gives its size, the library and its video
 driver, the map and the gamepad port. With `HALO2_PORT_WINDOW_STATE_FILE`
 the same words go to that file as well ("Whether the window opened").
@@ -1655,7 +1660,15 @@ hand-over after a frame's events it is shown and kept until the game has
 read it. (Until lane 12's round 313 the next hand-over ended it. In a
 frame of more than half a second the events are taken every 50 ms, "Answered
 within a long frame", so a tap early in such a frame was over before the
-game read again.) A notch of the wheel waits for the reads in the same
+game read again.) Two taps between two reads are two presses since its round
+314, with a read between them that has the key let go; a key let go and
+pressed again between two reads is let go for one read; a held key is down at
+every read ("A quick tap between two reads" in the runtime's README has the
+whole rule, which `port_window_pressed` and `port_window_shown` follow). A
+release of less than 33 ms counts as none only where the system says when each
+message was sent (Windows's own window calls do): by the moment the window
+handles them a release and the next press can be one, on a busy PC or in the
+key script. A notch of the wheel waits for the reads in the same
 way, so two notches in one long frame are two presses. The motion of the
 mouse within a long frame counts whole at the next read, as the speed
 over the time since the last sample.

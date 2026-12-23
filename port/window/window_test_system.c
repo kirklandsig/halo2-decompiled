@@ -575,6 +575,7 @@ static const char *thread_word = "1";
 void port_window_on_event(void) {}
 void port_window_on_key(unsigned key, int down) {}
 void port_window_on_button(unsigned button, int down) {}
+void port_window_on_message_time(unsigned milliseconds) {}
 void port_window_on_motion(int dx, int dy) {}
 void port_window_on_wheel(int steps) {}
 void port_window_on_close(void) {}

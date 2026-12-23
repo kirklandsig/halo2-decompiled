@@ -755,6 +755,8 @@ static void mode_fullscreen()
 	push_window(LIBRARY_FOCUS_LOST);
 	push_window(LIBRARY_FOCUS_GAINED);
 	present(320, 200, 10);
+	/* (the game's last read had Enter down, further up) */
+	TEST_CHECK("fullscreen", "with the focus lost nothing is held", read_pad(g_pad) && nothing_held());
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
 		analog_is(255, 0, 0, 0, 0, 0, 0, 0));
@@ -1635,6 +1637,45 @@ static void mode_input()
 	TEST_CHECK("keyboard", "a tap a frame's events handed over while the reads had paused is still held at the next "
 		"read", read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	TEST_CHECK("keyboard", "and let go at the read after that", read_pad(g_pad) && nothing_held());
+	/* round 314 of lane 12: two presses between two reads */
+	{
+		char found[8];
+		for (int i = 0; i < 2; i++)
+		{
+			push_key(KEY_W, true);
+			push_key(KEY_W, false);
+			push_key(KEY_Q, true);
+			push_key(KEY_Q, false);
+			push_button(1, true);
+			push_button(1, false);
+		}
+		for (int i = 0; i < 5; i++)
+			found[i] = !read_pad(g_pad) ? '?' : nothing_held() ? '.' :
+				g_state.Gamepad.sThumbLY == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+		TEST_CHECK("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
+			"presses, with a read between them that has all three let go",
+			found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		push_key(KEY_Q, true);
+		read_pad(g_pad);
+		bool held = analog_is(0, 255, 0, 0, 0, 0, 0, 0);
+		for (int i = 0; i < 4; i++)
+		{
+			/* the key's repeats while it is held, as a system may send them */
+			push_key(KEY_Q, true);
+			present_test_frame();
+			held = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) && held;
+		}
+		TEST_CHECK("keyboard", "a key that is held is down at every read", held);
+		push_key(KEY_Q, false);
+		push_key(KEY_Q, true);
+		found[0] = read_pad(g_pad) && nothing_held() ? '.' : '?';
+		found[1] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
+		found[2] = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '?';
+		TEST_CHECK("keyboard", "let go and pressed again between two reads it is let go for one read, and then held",
+			found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		push_key(KEY_Q, false);
+		TEST_CHECK("keyboard", "and let go when it is", read_pad(g_pad) && nothing_held());
+	}
 
 	/* the mouse */
 	push_button(1, true);

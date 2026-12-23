@@ -196,22 +196,14 @@ else
 		failed "This system's kernel starts no 32-bit programs. Some systems ship with that switched off: start the PC with ia32_emulation=1 added to the kernel's command line."
 	fi
 fi
-missing=
-for name in libstdc++.so.6 libgcc_s.so.1 libm.so.6
-do
-	[ "$(find_32 $name)" ] && continue
-	missing="$missing${missing:+, }$name"
-	case $name in
-	libstdc*) want "$name" libstdc++6:i386 libstdc++.i686 lib32-gcc-libs libstdc++6-32bit ;;
-	libgcc*) want "$name" libgcc-s1:i386 libgcc.i686 lib32-gcc-libs libgcc_s1-32bit ;;
-	*) want "$name" libc6:i386 glibc.i686 lib32-glibc glibc-32bit ;;
-	esac
-done
-if [ "$missing" ]
+# the C++ library and the compiler's support library are in the program itself
+# (lane 7's round 355), so the C library's mathematical part is left
+if [ "$(find_32 libm.so.6)" ]
 then
-	failed "The game's program does not start without these libraries in their 32-bit form: $missing."
+	passed "The library the game's program is linked with is here in its 32-bit form."
 else
-	passed "The libraries the game's program is linked with are here in their 32-bit form."
+	want libm.so.6 libc6:i386 glibc.i686 lib32-glibc glibc-32bit
+	failed "The game's program does not start without this library in its 32-bit form: libm.so.6."
 fi
 
 # a library the game opens as it runs: 0 when it is here with everything it

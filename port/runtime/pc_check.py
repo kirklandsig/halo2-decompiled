@@ -349,6 +349,8 @@ CASES = [
     ("a maps folder with no map file", {"folder": "other files"}, ["holds files, but no map file."], ["data"]),
     ("a map file with nothing in it", {"folder": "empty map"}, ["1 of the map files are empty"], ["data"]),
     ("no fonts folder", {"folder": "no fonts"}, ["The fonts folder is missing from the maps folder"], []),
+    ("no executable of the game beside the maps folder", {"folder": "no executable"},
+     ["(default.xbe) is not beside the maps folder. The menus work without it"], ["executable"]),
     ("a file that may not be opened", {"folder": "shut file"},
      ["1 of the files in the maps folder may not be opened by this user"], ["data"]),
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
@@ -451,6 +453,8 @@ def make_case(folder, images, changes):
         (data / "maps" / (FILE_WORD + "b.map")).write_bytes(b"")
     elif change == "no fonts":
         (data / "maps" / "fonts").rmdir()
+    elif change == "no executable":
+        (data / "default.xbe").unlink()
     elif change == "shut file":
         (data / "maps" / (FILE_WORD + "b.map")).chmod(0)
     elif change == "no image":
@@ -660,8 +664,12 @@ def test(args):
             shutil.rmtree(out)
         builder = Builder(library, out, args.windows_dlls)
         image = builder.program()
-        wave = builder.compile("port/sound/outputs_test_library.c",
-                               ["-DSTAND_IN_WAVE", "-Iport/runtime/windows", "-fms-extensions"], "stand_in_wave")
+        wave = [builder.compile("port/sound/outputs_test_library.c",
+                                ["-DSTAND_IN_WAVE", "-Iport/runtime/windows", "-fms-extensions"], "stand_in_wave")]
+        # the sound stand-in's list names the music decoder's call too since lane 1's round 277, which is in a file of its own
+        if "DllGetClassObject" in sound.WINDOWS_STAND_IN_EXPORTS:
+            wave.append(builder.compile("port/sound/music_test_library.c", ["-Iport/runtime/windows", "-fms-extensions"],
+                                        "stand_in_music"))
         extra = [out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else []
         card = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
         pad = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_PAD"], "stand_in_pad")
@@ -671,7 +679,7 @@ def test(args):
         images = [image, builder.link(SITS_PROGRAM, builder.objects + [sits]),
                   builder.link(GAME_STAND_IN, [game] + builder.runtime_objects),
                   builder.stand_in(PAD_LIBRARY, PAD_EXPORTS, [pad, builder.host_layer] + extra), builder.stand_in(sound.WINDOWS_STAND_IN, sound.WINDOWS_STAND_IN_EXPORTS,
-                                          [wave, builder.host_layer] + extra),
+                                          wave + [builder.host_layer] + extra),
                   builder.stand_in(CARD_LIBRARY, CARD_EXPORTS, [card])]
         (out / "build.log").write_text("\n".join(builder.log))
         return builder, images

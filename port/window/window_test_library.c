@@ -31,6 +31,7 @@
 #include "window_backend.h"
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
+#include "../runtime/host_player.h"
 
 static int failures;
 
@@ -337,9 +338,10 @@ static uint32_t my_number(void *window)
 {
 	return 1;
 }
+static const char *driver_name = "made-up";
 static const char *my_driver(void)
 {
-	return "made-up";
+	return driver_name;
 }
 static int my_convert(int width, int height, uint32_t from, const void *pixels, int pitch, uint32_t to, void *out,
 	int out_pitch)
@@ -780,6 +782,52 @@ static void part_no_wayland(void)
 	unsetenv("WAYLAND_DISPLAY");
 	unsetenv("SDL_VIDEODRIVER");
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
+}
+
+/* a window nobody can see, and none at all: the runtime's call for the
+   player is told (in the runtime it ends a player's program) */
+static char told[300];
+static int times_told;
+void PORT_HOST_CALL port_host_player_no_window(const char *why)
+{
+	snprintf(told, sizeof(told), "%s", why);
+	times_told++;
+}
+
+static void unseen(const char *driver, const char *setting, int want, const char *what)
+{
+	unsetenv("WAYLAND_DISPLAY");
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("SDL_VIDEO_DRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	if (setting)
+		setenv(setting, driver, 1);
+	driver_name = driver;
+	check("unseen", what, present() && times_told == want && (!want || (strstr(told, "no display: ") == told &&
+		strstr(told, driver))));
+}
+static void part_unseen(void)
+{
+	unseen("offscreen", NULL, 1, "with no display the library takes a driver that shows nothing: the player is told");
+}
+static void part_unseen_asked(void)
+{
+	unseen("offscreen", "SDL_VIDEODRIVER", 0, "one that a setting asks for is a window like any other");
+}
+static void part_unseen_asked_here(void)
+{
+	unseen("dummy", "HALO2_PORT_WINDOW_DRIVER", 0, "by the port's own setting too");
+}
+static void part_unseen_not(void)
+{
+	unseen("x11", NULL, 0, "and so is one on a display");
+}
+static void part_unseen_none(void)
+{
+	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
+	present();
+	check("unseen", "no window at all: the player is told the reason", times_told == 1 &&
+		strcmp(told, "the window library libSDL2-2.0.so.0 is not there") == 0);
 }
 
 /* ---- the mouse and the focus ---- */
@@ -1245,6 +1293,7 @@ int main(int argc, char **argv)
 		part_place, part_place_without,
 		part_late_mouse,
 		part_return_click,
+		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
 		part_wayland, part_wayland_not_there, part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)

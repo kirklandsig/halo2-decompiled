@@ -1542,6 +1542,7 @@ static void port_system_take_all(void)
 			break;
 		port_window_on_message(port_system_kind(message.message));
 		port_system_message_time = message.time;
+		port_window_on_message_time((unsigned)message.time);
 		port_system_dispatch(&message);
 		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
 	}
@@ -1842,6 +1843,7 @@ static void *port_system_run(void *unused)
 			continue; /* no one asks this thread to end */
 		got = port_window_clock();
 		port_system_message_time = message.time;
+		port_window_on_message_time((unsigned)message.time);
 		port_system_dispatch(&message);
 		port_window_on_thread_message(port_system_kind(message.message), port_window_clock() - got);
 		/* the full-screen key is answered here, whatever the game does

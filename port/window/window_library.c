@@ -1176,6 +1176,15 @@ static void port_library_describe(char *text, size_t room)
 		port_library_renderer ? port_library_renderer_name : "");
 }
 
+const char *port_window_library_unseen(void)
+{
+	const char *driver = port_library_window ? port_library_driver() : NULL;
+	if (!driver || (strcmp(driver, "offscreen") != 0 && strcmp(driver, "dummy") != 0 && strcmp(driver, "evdev") != 0))
+		return NULL;
+	return port_window_setting("HALO2_PORT_WINDOW_DRIVER") || port_window_setting("SDL_VIDEODRIVER") ||
+		port_window_setting("SDL_VIDEO_DRIVER") ? NULL : driver;
+}
+
 static unsigned port_library_window_id(void)
 {
 	return port_library_window ? (unsigned)port_library_window_number(port_library_window) : 0;

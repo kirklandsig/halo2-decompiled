@@ -197,9 +197,10 @@ and counts its tests ("C calls for the port's host code").
 | `host_memory.h` | `port_host_places(count)` | (round 309) the list of the program's fixed places, each with whether the program has it ("The fixed places", below) |
 | `host_memory.h` | `port_host_places_again(holder)` | (round 309) how many times the program started itself again to get them, 0 as a rule, and what sat in the way the first time, in words |
 | `host_memory.h` | `port_host_place_holder(start, length, words, size)` | (round 309) what sits in a range now: "the library NAME sits there", "the file NAME sits there", "other memory of the program sits there" |
-| `host_player.h` | `port_host_player_say(prefix, text)` | (round 311) a line the player must see: on the standard error, on Windows in the text window too, and on Linux in a message window where nobody reads the standard error ("On a Linux desktop", below). It waits for nobody, and any thread may call it |
+| `host_player.h` | `port_host_player_say(prefix, text)` | (round 311) a line the player must see: on the standard error, on Windows in the text window too and, in a game with a window, in a message window (round 314), and on Linux in a message window where nobody reads the standard error ("On a Linux desktop", below). It waits for nobody, and any thread may call it |
 | `host_player.h` | `port_host_player_note(prefix, text)` | (round 311) the same line with no message window |
 | `host_player.h` | `port_host_player_unread()` | (round 311) 1 where nobody reads the standard error (Linux; 0 on Windows), for code that would else go on with nothing to see |
+| `host_player.h` | `port_host_player_no_window(why)` | (round 314) the window could not be opened: the player is told, and where nobody could see the game the program ends with status 4 ("No window to open", below); else it returns |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
 | `host_faults.h` | `port_host_fault_stack()` | (2026-12-16, round 290) on Linux, an alternate signal stack of the runtime's for the calling thread (64 KB at least, a page below it that faults, taken back when the thread ends), and the thread's stack's ends kept, so a stack overflow on it runs the fault handler and is reported in one line before it goes on as before ("A stack overflow on Linux", below); a thread with an alternate stack keeps it; 1 when the thread has one, 0 with `HALO2_PORT_FAULT_STACK=0`. The runtime calls it for the main thread, each thread the game starts (`CreateThread`) and the gamepad backends' threads; **host code calls it first in each thread it starts with `pthread_create`**. On Windows it does nothing (the start-up keeps its own room on every thread the host layer starts) and returns 1 when the program has the start-up |
@@ -2446,8 +2447,13 @@ a crash waits for it too, so its line is the last one.
 Only the port's own log is ever cut: on Linux the one above, in memory too, on
 Windows a `log.txt` beside the program (`play.cmd`'s). A terminal, a pipe or
 another file somebody sent the lines to is left alone. Between two looks the
-log can be longer than the limit by what is written in a second. On Windows a
-crash's line, and what a library writes there by itself, do not wait: in the
+log can be longer than the limit by what is written in a second. On Windows the
+lines of a crash wait for the cut as well since round 314, and so do those of
+Ctrl+C, the window's close and the start-up's time limit: the start-up
+(`windows/start.c`) writes them past the C library's streams, so it asks for the
+cut's end first (`port_log_settle`). It waits two seconds at most, by the clock:
+if the crash was in the cut itself, that never ends, and the report must come
+all the same. What a library writes there by itself does not wait: in the
 instant of a cut such a line can be lost or stand before the last part. (Until
 round 313 no line waited there, and one written in that instant could leave a
 hole of zero bytes in the log: 2 of 24 runs of the test on a busy host, none
@@ -2455,8 +2461,8 @@ of 24 since.)
 
 `log_test.cpp` is its test, on both systems: past the limit twice, two threads
 that write at once (on Windows with a cut made slow, so that they meet), no
-limit, a limit that is no number, and on Linux a crash in the middle of a cut
-and the lines in memory. In the whole game, with a
+limit, a limit that is no number, a crash in the middle of a cut, on Windows a
+crash while a cut never ends, and on Linux the lines in memory. In the whole game, with a
 limit of 1 MB and a window that says three lines at every frame, the log was cut
 once in 150 seconds and the game went on.
 
@@ -2467,6 +2473,31 @@ its own: it is a program of the system's own kind, so it works where every
 the game has ended. Where there is no desktop (`DISPLAY` and
 `WAYLAND_DISPLAY` unset) nothing is started. The port's other folders have
 the same two calls, `port_host_player_say` and `port_host_player_note`.
+
+On Windows such a line was in the text window alone until round 314, and the
+game's own window hides that one. Now a game with a window
+(`HALO2_PORT_WINDOW=1`) shows it in a message window too, the system's own, in
+front of the game's (`port_host_message` in `host_windows.c`). The game does not
+wait for it. Several come one after another. It comes half a second after the
+line, so a program that ends at once, whose words the start file shows, does not
+let one flash up. The look at the player's data shows none, and
+`HALO2_PORT_LOG=0` turns them off.
+
+**No window to open** (round 314). When neither window library could open one,
+the game went on where nobody could see it, until the player found the program
+and ended it. The window's code now calls `port_host_player_no_window` with the
+reason; it does so too when the library "opened" one with a driver that shows
+nothing, which it takes by itself where there is no display. Where nobody reads
+the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, which `play.sh` sets, the player
+gets
+
+    the game's window could not be opened, so the game has ended. The reason: no display: the window library could not start its video (...).
+
+in a message window and in the log, and the program ends with status 4; `play.sh`
+then starts `check-pc.sh`, which says what the PC lacks. On Windows the program
+waits until the message is closed, ten minutes at most. A run whose lines are
+read (a test, a terminal) goes on without a window as before; on Windows a
+message says so. `HALO2_PORT_WINDOW_NEEDED=0`: it goes on in any case.
 
 **The crash's line** (`sse_fixup.c`), for a bad address, a bus error, an
 instruction the processor does not have, an arithmetic fault and the
@@ -2576,16 +2607,15 @@ version a program needs, `check-pc.sh` compares it with the PC's, and
 and checks that the three calls read what they did. This was worked out from
 the names in the program; it was not started on an older system.
 
-**What is left.** Neither the window's reason for not opening nor the words on
-a wrong folder of files come in a message window yet (their files are the
-window's and the link's). No real PC but this one was tried.
+**What is left.** No real PC but this one was tried.
 
 ## Settings
 
 | Variable | Call | Default |
 | --- | --- | --- |
 | `HALO2_PORT_LANGUAGE` | XGetLanguage, 1-9 (function_11ca80's numbers) | the host's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`: en, ja, de, fr, es, it, ko, zh, pt), else 1 (English). On Windows, which sets none of the three, the language Windows shows its own windows in (round 310; until then every PC's game was English). On Linux `LANGUAGE`, a list with the most wanted first (`de:en`), goes before the three unless the locale is the C one (round 311) |
-| `HALO2_PORT_LOG` | none: `0` turns off the log and the message windows of a Linux start with no terminal ("On a Linux desktop") | on |
+| `HALO2_PORT_LOG` | none: `0` turns off the log of a Linux start with no terminal and the message windows, on Windows too ("On a Linux desktop") | on |
+| `HALO2_PORT_WINDOW_NEEDED` | none: `1` ends the program with status 4, and says why, when no window can be opened; `0` lets it go on ("No window to open") | `1` where nobody reads the program's lines, else `0`; `play.sh` sets `1` |
 | `HALO2_PORT_LOG_MB` | none: how long the log may get before its middle is taken out, 1 to 2000 MB; `0`: no limit. Anything else is said in one line and 8 is taken ("The log's length") | 8 |
 | `HALO2_PORT_VIDEO_STANDARD` | XGetVideoStandard | 1 (any value but 3, the 50 Hz standard) |
 | `HALO2_PORT_VIDEO_FLAGS` | XGetVideoFlags (function_123b0 reads 1, 8, 0x10, 0x40) | 0 |
@@ -2725,11 +2755,41 @@ once: a button as down, and an analog button at the highest value it had if
 it is all the way up again. All 10 of 10 such taps then arrived. A button
 that is held, a trigger that is half way up and the sticks are read where
 they are, as before. A press made while the game reads nothing for some
-seconds (a level's loading) counts at the first read after it. Two taps of one
-button between two reads are one press.
+seconds (a level's loading) counts at the first read after it.
 
-The keyboard and the mouse have the same since round 313. The window keeps a
-tap until it has given it to the runtime, and in a frame of more than half a
+**Two taps between two reads** (round 314) are two presses. A state has no
+room for the second: the read that has the button down says nothing of how
+often it was pressed. So the presses are counted (`port_input_pressed`), and
+the reads get them one after the other (`port_input_taken`): down, up, down,
+up. The second shot or menu step so comes two reads after the first.
+
+| What the player did between two reads | What the next reads give |
+| --- | --- |
+| held the button | down at every one, as before |
+| tapped it once | down, up |
+| tapped it twice | down, up, down, up |
+| tapped it five times | the same as twice: the game is owed the press it has not seen and one more, not a row that goes on after the player's hand has stopped |
+| tapped it, then held it | down, up, down, down |
+| let a held button go and pressed it again | up, down, down |
+| let a held button go for less than 33 ms | down at every one: a worn contact does that, and no hand |
+| pressed it again and again while the game read nothing for over a second | one press |
+| let a trigger half way up and pulled it again | two pulls, when the game's own rule for its analog buttons has it up in between (`function_124c00`, `unknown_1248b0.cpp`) |
+
+How the console would have answered follows from the game's own code. It asks
+for a gamepad's state once a frame, and what it gets is one state, not a list
+of presses: two taps that both began and ended between two reads would both
+have been lost there, as one would. It did not come up, since the game reads 30
+times a second on the console, and a tap of 50 to 80 ms always meets a read.
+The port's frames can be longer than a tap, so it keeps what the console
+never had to.
+
+A tap that comes while the game has the button down waits one read longer
+than before: until round 313 the game saw one long press there. `input_test.cpp`
+has a check for each line of the table; seven faults put into the code on
+purpose, one at a time, each failed at least one of them.
+
+The keyboard and the mouse have the same (one tap since round 313, two since
+round 314). The window keeps a tap until it has given it to the runtime, and in a frame of more than half a
 second, in which it takes its events many times, until the game has read it
 too (`port_gamepad_state_read`; `window/README.md`, "The map"). So a key of a
 stick, whose push is no button, is not lost there either. A keyboard that

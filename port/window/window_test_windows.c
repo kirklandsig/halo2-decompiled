@@ -85,6 +85,13 @@ static void test_check(const char *part, const char *what, int passed)
 	test_line(passed ? "PASS" : "FAIL", part, what);
 }
 
+static double test_now(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+
 static void test_sleep(unsigned milliseconds)
 {
 	struct timespec wait;
@@ -697,6 +704,62 @@ static void mode_input(void)
 		"read", analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	read_pad();
 	test_check("keyboard", "and let go at the read after that", nothing_held());
+	/* round 314 of lane 12: two presses between two reads. A window with a
+	   thread of its own knows how long a key was let go */
+	{
+		char found[5];
+		int i;
+		for (i = 0; i < 2; i++)
+		{
+			post_key(SCAN_W, 1, 0);
+			post_key(SCAN_W, 0, 0);
+			post_key(SCAN_Q, 1, 0);
+			post_key(SCAN_Q, 0, 0);
+			system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+			system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+			test_sleep(80);
+		}
+		for (i = 0; i < 5; i++)
+		{
+			read_pad();
+			found[i] = nothing_held() ? '.' : test_pad.left_y == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+		}
+		test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
+			"presses, with a read between them that has all three let go",
+			found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		/* a held key let go and pressed again: by a hand, and by a worn
+		   contact, which takes no time (tried again when this program was
+		   held up between the two messages) */
+		post_key(SCAN_Q, 1, 0);
+		read_pad();
+		for (i = 0; i < 20; i++)
+		{
+			double began = test_now(), took;
+			post_key(SCAN_Q, 0, 0);
+			post_key(SCAN_Q, 1, 0);
+			took = test_now() - began;
+			read_pad();
+			found[0] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+			read_pad();
+			found[1] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+			if (took < 0.010)
+				break;
+		}
+		test_check("keyboard", "a held key let go for no time (a worn contact) is held at every read",
+			found[0] == 'D' && found[1] == 'D');
+		post_key(SCAN_Q, 0, 0);
+		test_sleep(80);
+		post_key(SCAN_Q, 1, 0);
+		for (i = 0; i < 3; i++)
+		{
+			read_pad();
+			found[i] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : nothing_held() ? '.' : '?';
+		}
+		test_check("keyboard", "let go for 80 ms and pressed again between two reads it is let go for one read",
+			found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		post_key(SCAN_Q, 0, 0);
+		read_pad();
+	}
 
 	/* the mouse's buttons and wheel */
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);

@@ -144,11 +144,11 @@ void port_host_folder_unlock(intptr_t lock);
    to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
    else sends them to is left alone */
 void port_log_watch(void);
-#ifndef _WIN32
-/* a crash is about to be reported: a cut that goes on is waited for, and no
-   other begins, so the report's lines stay. From the fault's handler */
+/* a crash is about to be reported (on Windows any end of the program's that
+   the start-up reports): a cut that goes on is waited for, two seconds at
+   most, and no other begins, so the report's lines stay. From the fault's
+   handler */
 void port_log_settle(void);
-#endif
 
 #ifndef _WIN32
 /* ---- a start with no terminal (player.c), Linux's alone ---- */

@@ -93,6 +93,7 @@ int __cdecl atoi(const char *text);
 int __cdecl abs(int value);
 void __cdecl qsort(void *items, size_t count, size_t size, int(__cdecl *compare)(const void *, const void *));
 void __cdecl exit(int status);
+void __cdecl _exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
 int __cdecl atexit(void(__cdecl *routine)(void));
@@ -247,6 +248,12 @@ unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
    elsewhere (drives.c) */
 void port_host_console_say(const char *line);
+/* a text in a message window, with the game's name as its title. Texts wait
+   for each other, so one window is there at a time. SECONDS 0: the call
+   returns at once and the window comes a moment later, so a program that
+   ends straight after shows none; else it returns when the player has
+   closed the window, or after so many seconds (player.c) */
+void port_host_message(const char *text, int seconds);
 /* whether the standard error goes to the file of this name in the
    program's own folder, as a start file sends it: then two descriptors, one
    that writes bytes as they are where the standard error's next line would

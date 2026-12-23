@@ -44,7 +44,7 @@ SHELLS = ("dash", "bash", "ksh", "mksh", "zsh")
 SECRET = "Zyx folder \u0418\u0433\u0440\u044b"
 ELF_32, ELF_64 = b"\x7fELF\x01\x01\x01" + bytes(57), b"\x7fELF\x02\x01\x01" + bytes(57)
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
-LIBRARIES = ("libstdc++.so.6", "libgcc_s.so.1", "libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
+LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
              "libasound.so.2", "libavcodec.so.60", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
 SYSTEMS = {
     "ubuntu": 'PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n',
@@ -99,21 +99,20 @@ CASES = [
                                                     "needs version 2.34 of the C library, and this system has 2.31.")], None),
     ("no 32-bit programs", {"loader": None, "lacks": LIBRARIES, "program": "refused"}, [
         ("DID NOT PASS", "This system has no 32-bit programs' C library"),
-        ("DID NOT PASS", "The game's program does not start without these libraries in their 32-bit form: libstdc++.so.6, "
-         "libgcc_s.so.1, libm.so.6."),
+        ("DID NOT PASS", "The game's program does not start without this library in its 32-bit form: libm.so.6."),
         ("DID NOT PASS", "The window library (SDL 2) is not here"), ("DID NOT PASS", "The graphics drivers' loader (Vulkan) is not"),
         ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form (2 in the 64-bit form alone): the processor"),
         ("DID NOT PASS", "No sound library is here"), ("DID NOT PASS", NO_MUSIC),
         ("DID NOT PASS", "The game's program does not start here: no 32-bit program does."),
-    ], DEBIAN + "libc6:i386 libstdc++6:i386 libgcc-s1:i386 libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 "
+    ], DEBIAN + "libc6:i386 libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 "
        "libpulse0:i386 libavcodec60:i386"),
     ("32-bit programs switched off", {"loader": 2, "program": "refused"}, [
         ("DID NOT PASS", "This system's kernel starts no 32-bit programs."),
         ("DID NOT PASS", "The game's program does not start here: no 32-bit program does.")], None),
-    ("no C++ library", {"lacks": ("libstdc++.so.6",), "program": "library"}, [
-        ("DID NOT PASS", "The game's program does not start without these libraries in their 32-bit form: libstdc++.so.6."),
-        ("DID NOT PASS", "The game's program does not start here (status 127: the library libstdc++.so.6 is not here"),
-    ], DEBIAN + "libstdc++6:i386"),
+    ("no mathematical library", {"lacks": ("libm.so.6",), "program": "library"}, [
+        ("DID NOT PASS", "The game's program does not start without this library in its 32-bit form: libm.so.6."),
+        ("DID NOT PASS", "The game's program does not start here (status 127: the library libm.so.6 is not here"),
+    ], DEBIAN + "libc6:i386"),
     ("no window library", {"lacks": ("libSDL2-2.0.so.0",)}, [
         ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")], DEBIAN + "libsdl2-2.0-0:i386"),
     ("half a window library", {"without": {"libSDL2-2.0.so.0": "libX11.so.6"}}, [
@@ -191,7 +190,7 @@ INSTEAD = [
     ("This was not started", ["There is a desktop"]), ("This is a 32-bit", ["A 64-bit system"]), ("This PC's proc", ["A 64-bit system"]),
     ("This system's C library", ["The C library is new"]), ("The game's program was made", ["The C library is new"]),
     ("This system has no 32-bit", ["32-bit programs start"]), ("This system's kernel", ["32-bit programs start"]),
-    ("The game's program does not start without", ["The libraries the game's"]),
+    ("The game's program does not start without", ["The library the game's"]),
     ("The game's program does not start here", ["The game's program starts here", "The folder of your copy"]),
     ("The window library (SDL 2) is not", ["The window library"]), ("The 32-bit window library", ["The window library"]),
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
@@ -288,7 +287,7 @@ def make_pc(folder, pc):
                 "memory": "exit 2",
                 # a kernel that refuses the program makes a shell try it as a script
                 "refused": "exit 2",
-                "library": "echo \"$0: error while loading shared libraries: libstdc++.so.6: cannot open shared object file: No "
+                "library": "echo \"$0: error while loading shared libraries: libm.so.6: cannot open shared object file: No "
                            "such file\" >&2; exit 127"}[pc["program"]]
         script(program, "# GLIBC_2.4 GLIBC_2.%d GLIBC_2.17\n[ \"$HALO2_PORT_DATA_CHECK\" ] && [ -d \"$HALO2_PORT_DRIVE_D\" ] || exit 9\n%s\n"
                % (pc["needs"], ends))
@@ -387,7 +386,7 @@ def problems(case, run, order):
 
 
 # the settings play.sh makes, and one it leaves as it is
-PLAY_SETTINGS = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_GRAPHICS": "vulkan",
+PLAY_SETTINGS = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_GRAPHICS": "vulkan",
                  "HALO2_PORT_SOUND_OUTPUT": "auto"}
 
 

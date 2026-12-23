@@ -123,7 +123,8 @@ HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check"
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
               "port_host_code_memory", "port_host_code_memory_free", "port_host_code_memory_name",
               "port_host_places", "port_host_places_again", "port_host_place_holder",
-              "port_host_player_say", "port_host_player_note", "port_host_player_unread"]
+              "port_host_player_say", "port_host_player_note", "port_host_player_unread",
+              "port_host_player_no_window"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -941,11 +942,16 @@ LOG_RUNS = [
     ("no setting", {"HALO2_PORT_TEST_MODE": "whole"}),
     ("no limit", {"HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0"}),
     ("a limit that is no number", {"HALO2_PORT_TEST_MODE": "wrong", "HALO2_PORT_LOG_MB": "1 MB"}),
+    ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
+]
+LOG_RUNS_WINDOWS = LOG_RUNS + [
+    ("a crash while a cut never ends", {"HALO2_PORT_TEST_MODE": "endless", "HALO2_PORT_LOG_MB": "1"}),
 ]
 LOG_RUNS_LINUX = LOG_RUNS + [
-    ("a crash while the middle is taken out", {"HALO2_PORT_TEST_MODE": "crash", "HALO2_PORT_LOG_MB": "1"}),
     ("no place for a log", {"HALO2_PORT_TEST_MODE": "memory", "HALO2_PORT_LOG_MB": "1"}),
 ]
+# the first and the last line of the Windows start-up's report of a crash
+LOG_CRASH_WINDOWS = re.compile(r"\nport windows: crash: exception 0xc0000005 .*\nport windows: the program crashed: .*\n\Z", re.S)
 LOG_LINE = re.compile(r"([ab])(\d{7}) [a-z]{90}\n")
 LOG_CUT = re.compile(r"port runtime: the log had grown past 1 MB: (\d+) KB of lines are left out here "
                      r"\(HALO2_PORT_LOG_MB says how long it may get\)\n")
@@ -963,10 +969,14 @@ def log_file_checks(root, output, mode):
     # what is left of a part when its own lines are taken out: the runtime's
     # others, whole
     others = [line for part in (begin, end) for line in LOG_LINE.sub("", part).split("\n") if line]
-    strange = [line[:60] for line in others if not line.startswith(("port runtime: ", "port test: "))]
+    strange = [line[:60] for line in others if not line.startswith(("port runtime: ", "port test: ", "port windows: "))]
     follow = [all(b == a + 1 for a, b in zip(row, row[1:]))
               for part in numbers for who in "ab" for row in [[n for w, n in part if w == who]]]
     last = {who: max([n for part in numbers for w, n in part if w == who] or [0]) for who in "ab"}
+    if mode == "endless":
+        # (the cut's own last part is behind the first by then, and the crash's lines behind that)
+        return [("PASS" if LOG_CRASH_WINDOWS.search(text) else "FAIL", "port_log_settle",
+                 "a crash's lines are written after two seconds when a cut does not end")]
     checks = [(not strange, "every line of the log is whole" + ("; not: %r" % strange[:3] if strange else "")),
               (all(follow), "no line is missing within a part of it")]
     if mode in ("whole", "wrong"):
@@ -989,7 +999,8 @@ def log_file_checks(root, output, mode):
          "and its end (%d lines)" % len(numbers[1])),
         (abs(written - kept - said) < 4096, "the line says how much (%d KB; %d are)" % (said >> 10, (written - kept) / 1024))]
     if mode == "crash":
-        checks.append((re.search(r"\nport runtime: the game crashed: .*\n\Z", text) is not None, "the crash's line is the last one"))
+        checks.append((re.search(r"\nport runtime: the game crashed: .*\n\Z", text) is not None or
+                       LOG_CRASH_WINDOWS.search(end) is not None, "the crash's lines are there and the last ones"))
     if mode == "memory":
         checks.append((text.endswith("\nport test: the last line\n"), "the lines go from the memory to the log"))
     return [("PASS" if good else "FAIL", "port_log_watch", what) for good, what in checks]
@@ -1276,6 +1287,25 @@ def player_checks(exe, data, env):
                        " free, and the game may take " in text and run.message(PLAYER_QUIET) is None, run)
             shutil.rmtree(small)
 
+    def no_window():
+        words = "the game's window could not be opened, so the game has ended. The reason: no display: the test has none."
+        run = new("no-window", desktop=["zenity"]).start("window").end()
+        log = (run.root / "log.txt").read_text() if run.logs() else ""
+        yield said("port_host_player_no_window", "with nobody to read its lines the program says why in a message and ends with "
+                   "status 4", run.status == 4 and "port runtime: " + words + "\n" in log and run.last() == "a run: a line before the "
+                   "game" and "--text=" + words[0].upper() + words[1:] in (run.message() or ""), run)
+        run = new("no-window-needed", desktop=["zenity"]).start("window", "pipe", HALO2_PORT_WINDOW_NEEDED="1").end()
+        yield said("port_host_player_no_window", "a start file asks for a window: the line is where it reads, and status 4",
+                   run.status == 4 and run.written.decode().endswith("port runtime: " + words + "\n") and
+                   run.message(PLAYER_QUIET) is None, run)
+        run = new("no-window-read", desktop=["zenity"]).start("window", "pipe").end()
+        yield said("port_host_player_no_window", "a run whose lines are read goes on, with no line of this file's",
+                   run.status == 0 and "port runtime: " not in run.written.decode() and
+                   "on without a window" in run.written.decode(), run)
+        run = new("no-window-off", desktop=["zenity"]).start("window", HALO2_PORT_WINDOW_NEEDED="0").end()
+        yield said("port_host_player_no_window", "HALO2_PORT_WINDOW_NEEDED=0: it goes on in any case", run.status == 0 and
+                   run.last() == "a run: on without a window" and run.message(PLAYER_QUIET) is None, run)
+
     def turned_off():
         run = new("off", desktop=["zenity"]).start("say", HALO2_PORT_LOG="0").end()
         yield said("port_player_start", "HALO2_PORT_LOG=0: no log and no message", run.status == 0 and run.logs() == [] and
@@ -1345,7 +1375,7 @@ def player_checks(exe, data, env):
                    "crashed" not in text and run.message(PLAYER_QUIET) is None, run)
 
     ways = [root, null_device, closed, early, journal, desktop_file, readers, broken_pipe, again, programs, quiet, notes,
-            turned_off, no_place, two_copies, reported, stopped] + [lambda mode=mode: crash(mode) for mode in PLAYER_CRASHES]
+            no_window, turned_off, no_place, two_copies, reported, stopped] + [lambda mode=mode: crash(mode) for mode in PLAYER_CRASHES]
     checks, outputs = [], []
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         for found in pool.map(lambda way: list(way()), ways):
@@ -1535,7 +1565,7 @@ WINDOWS_TEST_LIBRARIES = {
 WINDOWS_TEST_RUNS = {
     "drives_test.cpp": DRIVES_RUNS,
     "finish_test.cpp": FINISH_RUNS,
-    "log_test.cpp": LOG_RUNS,
+    "log_test.cpp": LOG_RUNS_WINDOWS,
     "places_test.cpp": PLACES_RUNS_WINDOWS,
     "gamepad_windows_test.cpp": [
         ("a stand-in library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
@@ -1607,7 +1637,7 @@ WINDOWS_LETTERS_LOCALE = "C.UTF-8"
 # start-up's crash report ends a program with 3 (a stack overflow's too),
 # its time limit with 5, a console event with the system's 0xc000013a (the
 # host sees its lowest byte)
-WINDOWS_TEST_STATUS = {"low": 2, "interrupt": 0xC000013A, "crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
+WINDOWS_TEST_STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
                        "close": 0xC000013A, **DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS}
 # the Windows test runs test.py types Ctrl+C in, by mode, as
 # WINDOWS_START_PRESSES: the line it waits for and how many times
@@ -2981,8 +3011,31 @@ def run_windows(args):
             shutil.rmtree(test_root)
         return bool(bad or not checks or code != 0 or "\ndone ok" not in "\n" + output), checks, passed, report, log
 
-    host_pool = concurrent.futures.ThreadPoolExecutor(2)
+    def message_run(exe):
+        """the system's own message window, on a desktop of its own that has
+        no display (Wine's explorer opens it, and a batch file writes the
+        output): as host_run"""
+        log, out_path = [], out / "host_layer_message.out"
+        batch = out / "host_layer_message.bat"
+        # (the program's folder has letters a batch file cannot hold)
+        batch.write_bytes(('@echo off\r\n"%%PORT_TEST_PROGRAM%%" > "Z:%s" 2>&1 < nul\r\n'
+                           % str(out_path).replace("/", "\\")).encode())
+        code = run_under_wine([wine, "explorer", "/desktop=port-runtime-%d,800x600,null" % os.getpid(), "cmd", "/c",
+                               "Z:" + str(batch).replace("/", "\\")], log, out / "host_layer_message.wine",
+                              env=dict(env, HALO2_PORT_TEST_MODE="message", LC_ALL=WINDOWS_LETTERS_LOCALE,
+                                       PORT_TEST_PROGRAM="Z:" + str(exe).replace("/", "\\")), timeout=120)[1]
+        output = out_path.read_text(errors="replace").replace("\r", "") if out_path.exists() else ""
+        checks = re.findall(r"^(PASS|FAIL) (\S+) (.*)$", output, re.M)
+        passed = sum(state == "PASS" for state, _, _ in checks)
+        wrong = passed != len(checks) or not checks or not output.endswith("done ok\n")
+        report = ["the system's own message window under Wine, on a desktop with no display (exit %s): %d of %d checks pass"
+                  % (code, passed, len(checks))]
+        report += ["  FAIL %s: %s" % (call, what) for state, call, what in checks if state == "FAIL"]
+        return wrong, len(checks), passed, report, log + [output]
+
+    host_pool = concurrent.futures.ThreadPoolExecutor(3)
     host_results = [host_pool.submit(host_run, *one) for one in host_programs]
+    host_results += [host_pool.submit(message_run, exe) for _, stem, exe in host_programs if stem == "host_layer_test"]
 
     # the start-up's own test: plain C, linked with start.c and each C
     # library DLL's part (and once more with main under the plain symbol
@@ -3238,8 +3291,8 @@ def run_windows(args):
             windows_wrong += 1 if host_wrong else 0
             windows_checks += checks
             windows_passed += passed
-            windows_programs += 1
             windows_runs += 1
+        windows_programs += len(host_programs) # (one of them runs twice: message_run)
         for built, runs, good, lines, texts in start_results:
             start_built += built
             start_runs += runs

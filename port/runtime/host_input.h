@@ -39,12 +39,14 @@ int PORT_HOST_CALL port_gamepad_claim(void);
 void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 /* 1 when the game's last XInputGetState of the port gave it the port's
-   newest state, 0 when a source has given one since, or the game has not
-   read it. For what must stay until the game has seen it: the scripted
-   gamepad's tap (gamepad_script.c), the window's keys (port/window/
-   window.c). A button that a source's states show down and up again between
-   two reads reaches the next read without it (port_gamepad_set_state keeps
-   it); a stick's push does not */
+   newest state, 0 when a source has given one since, the game has not
+   read it, or a press still waits for a read. For what must stay until the
+   game has seen it: the scripted gamepad's tap (gamepad_script.c), the
+   window's keys (port/window/window.c). A button that a source's states show
+   down and up again between two reads reaches the next read without it
+   (port_gamepad_set_state keeps it), and pressed twice there it reaches the
+   next read, is up at the one after and down again at the third; a stick's
+   push is not kept */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* the motor speeds the game last asked for (function_124ee0) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);

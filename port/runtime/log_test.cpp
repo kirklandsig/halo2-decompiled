@@ -12,7 +12,10 @@
    - two: two threads that write at once, over several cuts;
    - whole: lines past 1 MB where no limit of 1 MB is set;
    - wrong: the same with a setting that is no number;
-   - crash (Linux): the end by a fault while the middle is taken out;
+   - crash: the end by a fault while the middle is taken out (its line
+     waits for that);
+   - endless (Windows): the same with a cut that never ends: the line waits two
+     seconds and is written all the same;
    - memory (Linux): the root may not be written to, so the lines stay in
      memory, which has the same limit; then it may, and they go to the log. */
 
@@ -28,6 +31,14 @@ static bool mode_is(const char *mode)
 	return now && test_same(now, mode);
 }
 
+/* 1 while the log is being cut off */
+static volatile long g_cutting;
+static void cut_slowly()
+{
+	g_cutting = 1;
+	Sleep(mode_is("endless") ? 600000 : 150);
+}
+
 #ifdef __ELF__
 extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
 extern "C" long __cdecl lseek(int file, long offset, int origin);
@@ -40,8 +51,10 @@ static void own_log() {}
 extern "C" int __cdecl __real_ftruncate64(int file, long long size);
 extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
 {
-	Sleep(150);
-	return __real_ftruncate64(file, size);
+	cut_slowly();
+	const int result = __real_ftruncate64(file, size);
+	g_cutting = 0;
+	return result;
 }
 /* one write each, under the C library's lock, as the port's lines are */
 static void put(const char *text) { fputs(text, stderr); }
@@ -53,8 +66,10 @@ static long length_now() { return lseek(2, 0, 1); }
 extern "C" int __cdecl __real_port_host_ftruncate(int file, long long size);
 extern "C" int __cdecl __wrap_port_host_ftruncate(int file, long long size)
 {
-	Sleep(150);
-	return __real_port_host_ftruncate(file, size);
+	cut_slowly();
+	const int result = __real_port_host_ftruncate(file, size);
+	g_cutting = 0;
+	return result;
 }
 extern "C" void __cdecl port_host_error_text(const char *text);
 extern "C" int __cdecl _open_osfhandle(int handle, int flags);
@@ -135,7 +150,16 @@ int main()
 	test_own_root();
 	own_log();
 	XMountSecondaryUtilityDrive(); /* the game begins */
-	if (mode_is("two"))
+	if (mode_is("endless"))
+	{
+		lines('a', 1, 11000);
+		printf("done ok\n");
+		fflush(NULL);
+		for (int i = 0; i < 5000 && !g_cutting; i++)
+			Sleep(1);
+		*(volatile long *)8 = 1;
+	}
+	else if (mode_is("two"))
 	{
 		CreateThread(NULL, 0, second_thread, NULL, 0, NULL);
 		lines('a', 1, 30000);
@@ -160,7 +184,7 @@ int main()
 		{
 			printf("done ok\n");
 			fflush(NULL);
-			for (int i = 0; i < 5000 && length_now() > most; i++)
+			for (int i = 0; i < 5000 && !g_cutting && length_now() > most; i++)
 				Sleep(1);
 			*(volatile long *)8 = 1;
 		}

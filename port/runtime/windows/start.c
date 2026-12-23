@@ -382,6 +382,19 @@ static void port_motors_off(void)
 		port_windows_gamepads_motors_off();
 }
 
+/* ---- the log's cut (port/runtime/player.c, runtime.h): a weak name too.
+   Before the lines the program ends with: the log's middle may be on its way
+   out just then, and a line written meanwhile would be cut off with it. Two
+   seconds at most, then the lines are written all the same ---- */
+
+void __cdecl port_log_settle(void) __attribute__((weak));
+
+static void port_log_ready(void)
+{
+	if (port_log_settle)
+		port_log_settle();
+}
+
 /* ---- the runtime's list of the memory written code runs in
    (port/runtime/memory.c; host_memory.h): a weak name too, null in an
    image without the runtime ---- */
@@ -839,6 +852,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 	struct port_crash_report *report = (struct port_crash_report *)argument;
 	if (report->overflow)
 	{
+		port_log_ready();
 		port_crash_line(report->information, report->stack_limit, report->stack_upper);
 		__atomic_store_n(&report->said, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
@@ -889,12 +903,16 @@ static long __stdcall port_crashed(void *information)
 		   written: its line (a stack overflow's has no room here), and
 		   the first report ends the program */
 		if (!overflow)
+		{
+			port_log_ready();
 			port_crash_line(information, stack_limit, stack_upper);
+		}
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	}
 	if (!overflow)
 	{
+		port_log_ready();
 		port_crash_line(information, stack_limit, stack_upper);
 		port_motors_off();
 	}
@@ -1030,6 +1048,7 @@ static void __cdecl port_exit_limit(void *unused)
 	(void)unused;
 	__atomic_store_n(&port_exit_limit_running, 1, __ATOMIC_SEQ_CST);
 	SleepEx(PORT_EXIT_SECONDS * 1000u, 0);
+	port_log_ready();
 	at = port_text(at, "port windows: the exit-time functions did not finish in ");
 	at = port_decimal(at, PORT_EXIT_SECONDS);
 	at = port_text(at, " s; the process ends at once\n");
@@ -1143,6 +1162,7 @@ void __cdecl port_host_interrupt(void)
 	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
 		/* the program is already ending through an event or an interrupt */
 		return;
+	port_log_ready();
 	port_say("port windows: an interrupt from the program (port_host_interrupt); the program ends through exit, "
 		"as at Ctrl+C\n");
 	if (_beginthread(port_console_end, 0, 0) == (unsigned long)-1)
@@ -1169,6 +1189,7 @@ static int __stdcall port_console_event(unsigned long event)
 		"the session ends");
 	at = port_text(at, "; the program ends through exit\n");
 	*at = 0;
+	port_log_ready();
 	port_say(text);
 	if (event <= 1)
 	{
@@ -1580,6 +1601,7 @@ static void __cdecl port_watchdog(void *seconds)
 	at = port_decimal(at, (unsigned long)(size_t)seconds);
 	at = port_text(at, " s; the program ends itself through exit\n");
 	*at = 0;
+	port_log_ready();
 	port_say(text);
 	/* the fallback's thread first, then the places, then the motors at
 	   once (no lock: a thread of the game's may hold one) and exit. Should

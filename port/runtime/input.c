@@ -32,6 +32,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #endif
 
 #include "runtime.h"
@@ -49,13 +50,34 @@ struct port_xdevice_type port_xdevice_voice_headphone = {4};
 
 #define PORT_GAMEPAD_PORTS 4
 
-/* what was pressed since the game's last read: the buttons that went down,
-   and each analog button's highest value (port_input_pressed) */
+/* A button's presses, as the game is to see them (port_input_pressed,
+   port_input_taken). The eight analog buttons come first, then the sixteen
+   bits of the others */
+#define PORT_INPUT_BUTTONS (8 + 16)
+struct port_input_button
+{
+	BYTE down; /* as the source has it now */
+	BYTE given; /* as the game's last read had it */
+	BYTE waiting; /* presses the game has not had yet, two at most */
+	BYTE highest; /* an analog button's highest value in those presses */
+	BYTE threshold; /* an analog button is down above this */
+	uint64_t let_go; /* when it last came up (milliseconds) */
+};
+
 struct port_input_presses
 {
-	WORD went_down;
-	BYTE highest[8];
+	struct port_input_button button[PORT_INPUT_BUTTONS];
+	uint64_t read; /* the game's last read (milliseconds) */
 };
+
+/* a button let go for less than this (milliseconds) and pressed again before
+   the game has read it as up was not let go for the game: a worn contact
+   does that by itself while the button is held. The time is one frame of the
+   console's 30 a second, whose reads always saw a longer gap */
+#define PORT_INPUT_GAP 33
+/* a game that read nothing for longer than this was not in a long frame but
+   away (a level's loading): of all that was pressed one press is left */
+#define PORT_INPUT_AWAY 1000
 
 struct port_gamepad
 {
@@ -164,20 +186,62 @@ int port_gamepad_claim_port(int port)
 	return port >= 0 && port < PORT_GAMEPAD_PORTS ? port_gamepad_take(1u << port) : -1;
 }
 
+/* milliseconds, for the times above */
+static uint64_t port_input_now(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
+}
+
+/* whether an analog button's new value has it down, by the game's own rule
+   (function_124c00, unknown_1248b0.cpp): it is up again 0x20 below its
+   highest and down 0x40 above its lowest, so a trigger that is pulled again
+   from half way counts as two pulls */
+static int port_input_analog_down(struct port_input_button *button, BYTE value)
+{
+	int down = value > button->threshold;
+	if (down)
+	{
+		if (value > 0x20 && value - 0x20 > button->threshold)
+			button->threshold = (BYTE)(value - 0x20);
+	}
+	else if (value + 0x40 < button->threshold)
+		button->threshold = (BYTE)(value + 0x40);
+	return down;
+}
+
 /* a source's new state in place of its last one; lock held.
 
    A press the player has let go of before the game reads again still counts
    at that read. The game reads once a frame, and a quick tap lasts 50 to
    80 ms: below some 15 frames a second, or in one long frame, taps came and
-   went between two reads */
+   went between two reads. So each press is counted, and port_input_taken
+   gives the game one after the other */
 static void port_input_pressed(struct port_input_presses *presses, struct port_input_gamepad *pad, WORD buttons,
 	const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
+	const uint64_t now = port_input_now();
 	int i;
-	presses->went_down |= buttons & ~pad->wButtons;
-	for (i = 0; i < 8; i++)
-		if (analog[i] > presses->highest[i])
-			presses->highest[i] = analog[i];
+	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+	{
+		struct port_input_button *button = &presses->button[i];
+		const int down = i < 8 ? port_input_analog_down(button, analog[i]) : buttons >> (i - 8) & 1;
+		if (down && !button->down)
+		{
+			/* a new press, unless the game still has it (or will have it)
+			   as down and it was up for a moment only. The game is given
+			   the press it has not seen and one more, no longer a row */
+			const int seen = button->given || button->waiting;
+			if ((!seen || now - button->let_go >= PORT_INPUT_GAP) && button->waiting < (button->given ? 1 : 2))
+				button->waiting++;
+		}
+		else if (!down && button->down)
+			button->let_go = now;
+		button->down = (BYTE)down;
+		if (i < 8 && down && analog[i] > button->highest)
+			button->highest = analog[i];
+	}
 	pad->wButtons = buttons;
 	memcpy(pad->bAnalogButtons, analog, sizeof(pad->bAnalogButtons));
 	pad->sThumbLX = left_x;
@@ -186,19 +250,60 @@ static void port_input_pressed(struct port_input_presses *presses, struct port_i
 	pad->sThumbRY = right_y;
 }
 
-/* the game's read of a source: its state with those presses, which are then
-   over; lock held. An analog button's counts only where it is all the way up
-   again: one still held has its own value */
+/* the game's read of a source: its state, with the presses the game has not
+   had yet; lock held.
+
+   With none waiting every button is read as it is: one that is held is down
+   at every read, however long the frames. A press that waits is given as
+   down once, at the highest value it had if it is over. Where the read
+   before gave the button as down too, the game would take the second press
+   for the first one still held, so this read gives it as up and the next one
+   as down: the player did let go between the two */
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, const struct port_input_gamepad *pad)
 {
 	struct port_input_gamepad taken = *pad;
+	const uint64_t now = port_input_now();
+	const int away = presses->read && now - presses->read > PORT_INPUT_AWAY;
 	int i;
-	taken.wButtons |= presses->went_down;
-	for (i = 0; i < 8; i++)
-		if (!taken.bAnalogButtons[i])
-			taken.bAnalogButtons[i] = presses->highest[i];
-	memset(presses, 0, sizeof(*presses));
+	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+	{
+		struct port_input_button *button = &presses->button[i];
+		if (away && button->waiting > 1)
+			button->waiting = 1;
+		if (!button->waiting)
+			button->given = button->down;
+		else if (button->given)
+		{
+			button->given = 0;
+			if (i < 8)
+				taken.bAnalogButtons[i] = 0;
+			else
+				taken.wButtons &= (WORD)~(1u << (i - 8));
+		}
+		else
+		{
+			button->given = 1;
+			button->waiting--;
+			if (i >= 8)
+				taken.wButtons |= (WORD)(1u << (i - 8));
+			else if (!button->down)
+				taken.bAnalogButtons[i] = button->highest;
+		}
+		if (i < 8 && !button->waiting)
+			button->highest = button->down ? pad->bAnalogButtons[i] : 0;
+	}
+	presses->read = now;
 	return taken;
+}
+
+/* whether a press waits for the game's next reads; lock held */
+static int port_input_waiting(const struct port_input_presses *presses)
+{
+	int i;
+	for (i = 0; i < PORT_INPUT_BUTTONS; i++)
+		if (presses->button[i].waiting)
+			return 1;
+	return 0;
 }
 
 void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
@@ -289,7 +394,8 @@ int PORT_HOST_CALL port_gamepad_state_read(int port)
 	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
 		return 0;
 	pthread_mutex_lock(&port_input_lock);
-	read = port_gamepad_read_change[port] == port_gamepad_changes[port];
+	read = port_gamepad_read_change[port] == port_gamepad_changes[port] && !port_input_waiting(&port_gamepads[port].presses) &&
+		!port_input_waiting(&port_gamepad_second[port].presses);
 	pthread_mutex_unlock(&port_input_lock);
 	return read;
 }

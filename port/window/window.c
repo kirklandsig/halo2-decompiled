@@ -33,7 +33,8 @@
    that port alone, so a gamepad backend's own call stays in place) and
    after each frame's events. A key or button pressed and let go again
    between two hand-overs still reads as held at the next one, so a tap
-   shorter than a frame reaches the game (port_window_give_state). A
+   shorter than a frame reaches the game, and the second of two at the read
+   after the next (port_window_pressed). A
    gamepad script of the runtime's keeps its port: the window takes the
    next one (port_window_script_port: the runtime's
    port_gamepad_script_port, whose port its port_gamepad_claim leaves
@@ -105,6 +106,10 @@
 #include "window_backend.h"
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
+#include "../runtime/host_player.h"
+
+/* player.c's; null in a program that has the window without that file */
+extern __typeof__(port_host_player_no_window) port_host_player_no_window __attribute__((weak));
 
 /* ---- settings ---- */
 
@@ -169,6 +174,18 @@ static const char *const port_window_elements[PORT_WINDOW_ELEMENTS] = {
 	"leftx", "lefty", "rightx", "righty", "walk"};
 
 enum { PORT_WINDOW_KEY, PORT_WINDOW_BUTTON, PORT_WINDOW_WHEEL, PORT_WINDOW_MOTION };
+
+/* a key's or mouse button's presses (port_window_pressed) */
+struct port_window_press
+{
+	unsigned let_go;       /* the system's time when it last came up, where */
+	unsigned char timed;   /* that is known */
+	unsigned char held;    /* as the player has it now */
+	unsigned char waiting; /* presses the game has not had yet, two at most */
+	unsigned char given;   /* as the game's last read had it */
+	unsigned char shown;   /* as the last hand-over has it */
+	unsigned char paid;    /* that hand-over shows a waiting press */
+};
 
 struct port_window_binding
 {
@@ -484,19 +501,16 @@ static struct
 	   when the window opened): the line's frame rate is counted from it;
 	   and when the window opened, for the frame's line */
 	double counted_at, opened_at;
-	unsigned char keys[PORT_WINDOW_KEYS];
-	unsigned char buttons[8];
-	/* a key or button that went down since the state was last handed to
-	   the runtime: it reads as held at the next hand-over even when it has
-	   come up again by then, so a tap shorter than a frame (or than the
-	   gap between two reads) is not lost. 1: not handed over yet; 2:
-	   handed over after a frame's events, where no read is known to
-	   follow (port_window_give_state) */
-	unsigned char key_tapped[PORT_WINDOW_KEYS];
-	unsigned char button_tapped[8];
-	int tapped;
-	/* the last hand-over was one the game read at once */
+	/* each key's and mouse button's presses, as the game is to see them */
+	struct port_window_press key_presses[PORT_WINDOW_KEYS], button_presses[8];
+	/* the last hand-over was one the game read at once; and when the game
+	   was last known to read */
 	int given_to_read;
+	double read_at;
+	/* the system's time of the message under way, once the backend has told
+	   one (port_window_on_message_time) */
+	unsigned message_time;
+	int message_timed;
 	/* keys held down that the window took for itself (the full-screen key,
 	   Enter with Alt): they never reach the gamepad, and nor does their
 	   release */
@@ -592,6 +606,9 @@ static double port_window_now(void)
 /* a runtime call before reads not heard of for this long: the frame's
    events give the state instead */
 #define PORT_WINDOW_HOOK_QUIET 0.5
+/* a game that read nothing for longer than this was not in a long frame but
+   away (a level's loading) */
+#define PORT_WINDOW_AWAY 1.0
 /* port_window_answer takes the events at most this often (seconds) */
 #define PORT_WINDOW_ANSWER_EVERY 0.050
 
@@ -620,24 +637,62 @@ static short port_window_stick(int plus, int minus, double mouse, double part)
 	return (short)(mouse < 0 ? -magnitude : magnitude);
 }
 
-/* the taps a frame's hand-over has shown, and the game has read, are over
-   (lock held) */
-static void port_window_end_shown_taps(void)
+/* a key or mouse button goes down or comes up (lock held). A press counts
+   for itself, so one that is over before the next hand-over still reaches
+   the game, and so does the second of two. The game is owed the press it
+   has not seen and one more, no longer a row. A release shorter than a frame
+   of the console's 30 a second is none (a worn contact does that while the
+   key is held), where the system says when it was: not by the moment it is
+   handled, as a busy PC has a release and the next press handled at once.
+   scripted: a step of the key script, which has no time */
+#define PORT_WINDOW_GAP 33 /* milliseconds */
+
+/* the game has read the last hand-over: what that showed is over (lock
+   held). A second call changes nothing */
+static void port_window_press_read(struct port_window_press *press)
 {
-	int i, left = 0;
-	for (i = 0; i < PORT_WINDOW_KEYS; i++)
+	press->given = press->shown;
+	press->waiting -= press->paid;
+	press->paid = 0;
+}
+
+static void port_window_pressed(struct port_window_press *press, int down, int scripted)
+{
+	const int timed = port_window.message_timed && !scripted;
+	const int again = down && !press->held;
+	if (port_window.port >= 0 && (port_window.given_to_read || port_gamepad_state_read(port_window.port)))
+		port_window_press_read(press);
+	if (!down && press->held)
 	{
-		if (port_window.key_tapped[i] == 2)
-			port_window.key_tapped[i] = 0;
-		left |= port_window.key_tapped[i];
+		press->let_go = port_window.message_time;
+		press->timed = (unsigned char)timed;
 	}
-	for (i = 0; i < 8; i++)
-	{
-		if (port_window.button_tapped[i] == 2)
-			port_window.button_tapped[i] = 0;
-		left |= port_window.button_tapped[i];
-	}
-	port_window.tapped = left != 0;
+	press->held = (unsigned char)(down != 0);
+	if (!again || press->waiting >= (press->given ? 1 : 2))
+		return;
+	if (timed && press->timed && (press->given || press->waiting) && port_window.message_time - press->let_go < PORT_WINDOW_GAP)
+		return;
+	press->waiting++;
+}
+
+/* whether a key or button is shown as held at this hand-over (lock held).
+   seen: the game has read the last one, so what that showed is over; away:
+   the game had read nothing for over a second before that (a level's
+   loading), and of all that was pressed one press is left.
+
+   With no press owed the key is shown as it is. A press owed is shown until
+   the game has read it, unless the game's last read had the key down: it
+   would take the second press for the first one still held, so the key is
+   shown let go for one read first, as it was */
+static int port_window_shown(struct port_window_press *press, int seen, int away)
+{
+	if (seen)
+		port_window_press_read(press);
+	if (away && press->waiting > 1)
+		press->waiting = 1;
+	press->paid = press->waiting && !press->given;
+	press->shown = press->waiting ? press->paid : press->held;
+	return press->shown;
 }
 
 /* the gamepad state from the keys, buttons, wheel and mouse (lock held);
@@ -646,16 +701,13 @@ static void port_window_end_shown_taps(void)
    game's, which takes the state at once; otherwise it follows a frame's
    events and the state stays in the runtime until the next hand-over.
 
-   A tap (a key or button that came up again before any hand-over) must
-   reach one read of the game's. At a read's hand-over it is shown and is
-   over. At a frame's hand-over it is shown and kept: a read's hand-over
-   that comes next shows it again and ends it (the read would otherwise find
-   it already gone), and the next frame's ends it only once the game has read
-   the state it was in. In a frame of more than half a second the events are
-   taken again and again (port_window_answer), and a tap that ended at the
-   second of these hand-overs never reached the game. The wheel's notch waits
-   for the reads the same way, so three notches in such a frame are three
-   presses. */
+   A press (port_window_pressed) must reach one read of the game's. What a
+   hand-over shows holds until the game has read it: at once for a read's own
+   hand-over, later for a frame's (port_gamepad_state_read). In a frame of
+   more than half a second the events are taken again and again
+   (port_window_answer), and a tap that ended at the second of these
+   hand-overs never reached the game. The wheel's notch waits for the reads
+   the same way, so three notches in such a frame are three presses. */
 static void PORT_HOST_CALL port_window_before_read(int port);
 static void port_window_give_state(int from_read)
 {
@@ -663,14 +715,21 @@ static void port_window_give_state(int from_read)
 	double axis[4] = {0, 0, 0, 0};
 	unsigned short buttons = 0;
 	unsigned char analog[8];
-	int i, wheel = 0, walk = 0, seen;
+	unsigned char keys[PORT_WINDOW_KEYS], held[8];
+	int i, wheel = 0, walk = 0, seen, away;
+	const double now = port_window_now();
 	if (port_window.port < 0)
 		return;
 	/* whether the game has read what it was given last */
 	seen = port_window.given_to_read || port_gamepad_state_read(port_window.port);
 	port_window.given_to_read = from_read;
-	if (!from_read && port_window.tapped && seen)
-		port_window_end_shown_taps();
+	away = port_window.read_at > 0 && now - port_window.read_at > PORT_WINDOW_AWAY;
+	if (seen || from_read)
+		port_window.read_at = now;
+	for (i = 0; i < PORT_WINDOW_KEYS; i++)
+		keys[i] = (unsigned char)port_window_shown(&port_window.key_presses[i], seen, away);
+	for (i = 0; i < 8; i++)
+		held[i] = (unsigned char)port_window_shown(&port_window.button_presses[i], seen, away);
 	if (seen && port_window.wheel_down_left)
 	{
 		if (--port_window.wheel_down_left == 0)
@@ -694,10 +753,10 @@ static void port_window_give_state(int from_read)
 		switch (b->kind)
 		{
 		case PORT_WINDOW_KEY:
-			on = port_window.keys[b->code] || port_window.key_tapped[b->code];
+			on = keys[b->code];
 			break;
 		case PORT_WINDOW_BUTTON:
-			on = port_window.buttons[b->code & 7] || port_window.button_tapped[b->code & 7];
+			on = held[b->code & 7];
 			break;
 		case PORT_WINDOW_WHEEL:
 			on = wheel == b->code;
@@ -741,24 +800,6 @@ static void port_window_give_state(int from_read)
 			if (held || port_gamepad_beside_there(port_window.port))
 				port_gamepad_beside(port_window.port, buttons, analog, lx, ly, rx, ry);
 		}
-	}
-	if (port_window.tapped && from_read)
-	{
-		/* the game's read takes them now */
-		memset(port_window.key_tapped, 0, sizeof(port_window.key_tapped));
-		memset(port_window.button_tapped, 0, sizeof(port_window.button_tapped));
-		port_window.tapped = 0;
-	}
-	else if (port_window.tapped)
-	{
-		/* shown after a frame's events: kept for a read's hand-over, or
-		   until the next frame's */
-		for (i = 0; i < PORT_WINDOW_KEYS; i++)
-			if (port_window.key_tapped[i])
-				port_window.key_tapped[i] = 2;
-		for (i = 0; i < 8; i++)
-			if (port_window.button_tapped[i])
-				port_window.button_tapped[i] = 2;
 	}
 }
 
@@ -916,7 +957,15 @@ void port_window_on_event(void)
 #define PORT_WINDOW_LEFT_ALT 226
 #define PORT_WINDOW_RIGHT_ALT 230
 
-void port_window_on_key(unsigned key, int down)
+void port_window_on_message_time(unsigned milliseconds)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window.message_time = milliseconds;
+	port_window.message_timed = 1;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+static void port_window_key(unsigned key, int down, int scripted)
 {
 	if (key >= PORT_WINDOW_KEYS)
 		return;
@@ -925,7 +974,7 @@ void port_window_on_key(unsigned key, int down)
 		;
 	else if (down && (key == port_window.fullscreen_key ||
 		((key == PORT_WINDOW_ENTER || key == PORT_WINDOW_KEYPAD_ENTER) &&
-			(port_window.keys[PORT_WINDOW_LEFT_ALT] || port_window.keys[PORT_WINDOW_RIGHT_ALT]))))
+			(port_window.key_presses[PORT_WINDOW_LEFT_ALT].held || port_window.key_presses[PORT_WINDOW_RIGHT_ALT].held))))
 	{
 		/* the full-screen switch: made after the events (port_window_events);
 		   the key is the window's until it comes up */
@@ -938,12 +987,13 @@ void port_window_on_key(unsigned key, int down)
 			port_window.key_taken[key] = 0;
 	}
 	else
-	{
-		port_window.keys[key] = (unsigned char)(down != 0);
-		if (down)
-			port_window.key_tapped[key] = 1, port_window.tapped = 1;
-	}
+		port_window_pressed(&port_window.key_presses[key], down, scripted);
 	pthread_mutex_unlock(&port_window_lock);
+}
+
+void port_window_on_key(unsigned key, int down)
+{
+	port_window_key(key, down, 0);
 }
 
 void port_window_on_resize(void)
@@ -987,9 +1037,7 @@ static void port_window_button(unsigned button, int down, int scripted)
 		pthread_mutex_unlock(&port_window_lock);
 		return;
 	}
-	port_window.buttons[button] = (unsigned char)(down != 0);
-	if (down)
-		port_window.button_tapped[button] = 1, port_window.tapped = 1;
+	port_window_pressed(&port_window.button_presses[button], down, scripted);
 	/* a click in a focused window whose capture was let go or refused
 	   asks for it again */
 	again = down && port_window.focused && port_window.capture_on && !port_window.captured;
@@ -1053,12 +1101,15 @@ static void port_window_capture(int on)
 /* every key, button and mouse motion let go (lock held) */
 static void port_window_let_go(void)
 {
-	memset(port_window.keys, 0, sizeof(port_window.keys));
-	memset(port_window.buttons, 0, sizeof(port_window.buttons));
-	memset(port_window.key_tapped, 0, sizeof(port_window.key_tapped));
-	memset(port_window.button_tapped, 0, sizeof(port_window.button_tapped));
+	int i;
+	for (i = 0; i < PORT_WINDOW_KEYS + 8; i++)
+	{
+		/* (what the last hand-over showed stays: the game may read it yet) */
+		struct port_window_press *press = i < PORT_WINDOW_KEYS ? &port_window.key_presses[i] :
+			&port_window.button_presses[i - PORT_WINDOW_KEYS];
+		press->held = press->waiting = press->paid = 0;
+	}
 	memset(port_window.key_taken, 0, sizeof(port_window.key_taken));
-	port_window.tapped = 0;
 	port_window.wheel_waiting = 0;
 	port_window.motion_x = port_window.motion_y = 0;
 	port_window.mouse_x = port_window.mouse_y = 0;
@@ -1410,7 +1461,7 @@ static void port_window_key_script_read(void)
 static void port_window_script_input(int kind, unsigned code, int down)
 {
 	if (kind == PORT_WINDOW_KEY)
-		port_window_on_key(code, down);
+		port_window_key(code, down, 1);
 	else
 		port_window_button(code, down, 1);
 }
@@ -2392,7 +2443,18 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why[0] ? why : "no reason given");
 		port_window_note(strdup(text));
 		port_window_state_write("none", why[0] ? why : "no reason given");
+		/* the player is told, and where nobody could see the game it ends
+		   here (host_player.h) */
+		if (port_host_player_no_window)
+			port_host_player_no_window(why[0] ? why : "no reason given");
 		return 0;
+	}
+	if (port_window.backend == &port_window_library_backend && port_host_player_no_window && port_window_library_unseen())
+	{
+		/* a window nobody can see is none to a player; a test's run goes on */
+		snprintf(why, sizeof(why), "no display: the window library can only draw unseen here (its driver \"%s\")",
+			port_window_library_unseen());
+		port_host_player_no_window(why);
 	}
 	/* from here on with the lock: another thread may read the status, or
 	   the window's port as soon as that is taken */
