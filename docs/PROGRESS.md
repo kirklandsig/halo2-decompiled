@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11296 functions match
+
+```
+matched 11296 of 11326 game functions (2715234 of 2786206 bytes, 97.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- @andrewnakas's #2283, #2284, #2285: three functions by andrewnakas: `0x184440` (471 to 0, 4,590 bytes, the breaking window), `0xc1d90` (290 to 0, 2,840 bytes, a light's projections) and `0x10b850` (748 to 0, 4,096 bytes, built on a form from one of our lanes); `0x41640`, a function that comes and goes with unrelated layout, matches again.
+
+## 2026-12-22: 11292 functions match
+
+```
+matched 11292 of 11326 game functions (2702882 of 2786206 bytes, 97.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2281, #2282: two functions by andrewnakas: `0x7e210` (791 to 0, 2,828 bytes, the team balancing, written again from the listing) and `0x4e260` (127 to 0, 2,406 bytes, two values read where they are used). `0x185be0`, whose match depends on the layout of the image, matches again too.
+
 ## 2026-12-22: 11289 functions match
 
 ```

@@ -20,6 +20,7 @@
 #include "unknown_044e90.h"
 #include "unknown_0259d0.h"
 #include "vector_products.h"
+#include "projection_outline.h"
 
 void function_3c650(byte const *state);
 void function_3d000(real const *state);
@@ -82,8 +83,7 @@ struct s_planar_camera
 	bool valid;
 	byte unknown8d[3];
 	byte frustum[0x108];
-	long count;
-	point2f corners[4];
+	s_projection_outline outline;
 };
 
 struct s_planar_camera_source
@@ -138,17 +138,9 @@ void function_441b0(s_planar_camera_source const *source, s_planar_camera *state
 	state->plane.d = normal.k * source->origin.z + normal.j * source->origin.y + normal.i * source->origin.x + source->offset;
 	*(bool *)state->unknown84 = true;
 	state->depth = source->depth;
-	point2f *corners = state->corners;
 	box2f const *rectangle = (box2f const *)(view + 0x68);
-	corners[0].x = rectangle->x0;
-	corners[0].y = rectangle->y0;
-	corners[1].x = rectangle->x1;
-	corners[1].y = rectangle->y0;
-	corners[2].x = rectangle->x1;
-	corners[2].y = rectangle->y1;
-	corners[3].x = rectangle->x0;
-	corners[3].y = rectangle->y1;
-	state->count = 4;
+	rectangle_corners(rectangle, state->outline.points);
+	state->outline.count = 4;
 	state->valid = true;
 	function_163db0((s_camera_163db0 *)state, 0, rectangle, (s_frustum_1648d0 *)state->frustum);
 }
