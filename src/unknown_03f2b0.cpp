@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 #include "cluster_mask_storage.h"
+#include "placement_table.h"
 #include "render_state_cache.h"
 #include "material_records_storage.h"
 #include "target_cache_storage.h"
@@ -888,7 +889,7 @@ void function_3f3f0(void);
 // @retail 0x2b990
 void function_2b990(long local_player_index)
 {
-	byte const *tree = *(byte **)((byte *)g_4e0348 + 0x238);
+	byte const *tree = placement_table_get();
 	long object_index;
 	long player_index = function_14de70(local_player_index);
 	if (player_index != NONE && !function_155760(local_player_index))
