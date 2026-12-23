@@ -82,8 +82,8 @@ bool network_session_host_set_data49cc(c_class_58d20 *arg_0, const dword *arg_1)
 void session_property_value_set_kind2(s_session_property_value *arg_0, long arg_1);
 void session_property_value_set_kind3(s_session_property_value *arg_0, long arg_1);
 bool function_72140(c_session_state_matchmaking *arg_0);
-bool balance_teams_by_count(long arg_0, long const *arg_1, long arg_2, long arg_3,
-	bool arg_4, long arg_5, long arg_6, bool arg_7, long *arg_8);
+bool balance_teams_by_count(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
+	bool arg_5, long arg_6, long const *arg_7, long *arg_8);
 bool balance_teams(long arg_0, long arg_1, bool arg_2, long arg_3, long arg_4,
 	bool arg_5, long arg_6, long const *arg_7, long const *arg_8, bool arg_9, long *arg_10);
 void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
@@ -243,18 +243,18 @@ bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 						{
 							long imbalance;
 
-							if (balance_teams_by_count(ratings.player_count, ratings.groups, function_193440(variant),
+							if (balance_teams_by_count(function_193440(variant),
 									function_193370(variant), function_1934d0(variant), function_1933d0(variant),
-									function_1933a0(variant), true, &imbalance) &&
+									function_1933a0(variant), true, ratings.player_count, ratings.groups, &imbalance) &&
 								imbalance <= function_193400(variant) &&
 								balance_teams(function_193440(variant), function_193370(variant), function_1934d0(variant),
 									function_1933d0(variant), function_1933a0(variant), true, ratings.player_count,
 									ratings.groups, ratings.first, true, team_indices))
 								balanced = true;
 							else if (!function_193470(variant) &&
-								balance_teams_by_count(ratings.player_count, ratings.groups, function_193440(variant),
+								balance_teams_by_count(function_193440(variant),
 									function_193370(variant), function_1934d0(variant), function_1933d0(variant),
-									function_1933a0(variant), false, &imbalance) &&
+									function_1933a0(variant), false, ratings.player_count, ratings.groups, &imbalance) &&
 								imbalance <= function_193400(variant) &&
 								balance_teams(function_193440(variant), function_193370(variant), function_1934d0(variant),
 									function_1933d0(variant), function_1933a0(variant), false, ratings.player_count,
