@@ -19,4 +19,16 @@ struct s_object_marker
 /* the flag comes last: retail loads cl after ebx (the markers) at every call */
 short function_b8d30(long object_index, long marker_name, s_object_marker *markers, short count, bool flag);
 
+/* the first marker of that name on the object; false when it has none */
+static inline bool object_marker_get(long object_index, long marker_name, s_object_marker *marker)
+{
+	bool found;
+
+	if (function_b8d30(object_index, marker_name, marker, 1, false))
+		found = true;
+	else
+		found = false;
+	return found;
+}
+
 #endif

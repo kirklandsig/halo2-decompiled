@@ -313,7 +313,7 @@ void function_30c60(dword handle, point3f *position, long *out)
 }
 
 // @retail 0x30ca0
-void function_30ca0(bool value, long bit)
+void function_30ca0(long bit, bool value)
 {
 	if (value)
 		g_4ba014 |= 1 << bit;
