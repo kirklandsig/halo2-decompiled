@@ -2166,6 +2166,36 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // also on the original plane math, key alone 238. Keeping the shape for material 327,
 // with scalar origin 330, also whole hit publish 366. Separate transformed normal with
 // those inputs 337, keeping just the packed word 384. Second node still misses +0x20.
+// M3 lane 15 r253 (17 compiled fast screens with the twelve matched peers 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410, all MATCH each run; control 238
+// at 1247 / 1243 B, +0x2; body unchanged at 238). Main 238, rewrite best 224 (GA r182's form rebuilt: the
+// 0x182020-style clamp in batch_shape_pointer and the data word read in place in the kind-24 arm, 1243 / 1243 B,
+// +0x2). Cause of its first differing row: the frame, 0x40 against 0x44 (retail keeps origin.y and origin.z in
+// four-byte cells and origin.x alone in a 12-byte home). New this round, from a finding on 0x156090: values that
+// come out of a small plain record returned by a `__forceinline` helper are not folded or sunk, they are computed
+// where the helper is called. Tried on the classifier and on the key decode, all NOT kept (a made-up record
+// returned by a helper is a steering form, and nothing reached the keep bar):
+//   the classifier's bounds {1, 16} from such a helper: bound-first conditional 347 (1264 B), preset result 347
+//   (1264 B), preset with the data read in place 345 (1262 B), conditional with the data read in place 339
+//   (1251 B). The compares come out bound-first and unfolded (`cmp ecx, eax` / `jg`, then `mov ecx, eax` /
+//   `cmp ecx, eax`) as in retail, but the 16 gets a register of its own at the helper call, where retail loads
+//   each bound into the result register at its compare;
+//   the key's entry and surface from such a helper: with the body's if/else 236 (1245 B); with
+//   `switch (data >> 29)` and the instance arm as default 238 at 1243 / 1243 B, where the dispatch block is
+//   retail's row for row (`mov ecx, eax` / `mov esi, eax` / `shr ecx, 0x10` / `shr eax, 0x1d` /
+//   `and esi, 0xffff` / `and ecx, 0x1fff` / `dec eax` / `je`: the surface is decoded ahead of the `dec eax`,
+//   which the plain switch left in the default arm); that with the kind-24 shape named for the data read and the
+//   material lookup 304 (1243 B; 320 without the pair): the shape then sits in EBX and is saved beside the
+//   dispatch as in retail, at +0x20 for retail's +0x24; the same two on the 0x182020-style clamp 237 and 303; the
+//   pair with if/else and the named shape 310 (1249 B); a three-member record carrying the kind, switched on, 238
+//   and 304 (same code as the pair); the 224 form with the pair, if/else 224 (same count), switch 237; the pair
+//   with the data read in place and the body's clamp 236 (1245 B).
+// Rows left after lining the two listings up, with addresses and frame offsets masked: main 149, the 224 form 149,
+// pair with switch 144, pair with switch and named shape 135. So the 224 form's gain is positional only. Left, in
+// listing order: the frame; the root's type loaded into ECX for its compare; the data word read three times round
+// the classifier, each bound loaded into the result register, and `setne al` / `test al, al` behind the byte test;
+// the next node's shape loaded into ECX, tested and copied to EAX; origin and hit copied as floats (z, y, x and
+// y, x, z).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

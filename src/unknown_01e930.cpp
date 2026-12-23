@@ -1579,6 +1579,80 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // ESI or stack), and calling the pair helper before surround / movie open / sound check 266 (1088 B) / 238 (1098 B) /
 // 236 (1098 B, still keeping 0xa in ESI). Still blocked by /arch:SSE, the two entry ebx stores at +0x18 of the
 // memory-status slot, and 0xa/height coloring (EBP/SI). Body and flags unchanged at 245.
+// M3 lane 15 r253 (88 compiled fast screens on a copy of the tree, beside this file's fifteen other functions and
+// 0x163870, 0x12d2f0, 0x12c600 and 0x2148b0; control 245 at 1098 / 1098 B, +0x2; body and flags unchanged at 245).
+// Main 245; the rewrite (r252's, screened with /arch:SSE as the allowed move would build it) 294 at 1087 B, and no
+// allowed form of it read lower; cause of its first differing row (+0x15): retail's two entry stores of zero to one
+// frame dword, which no plain form found keeps. Everything below NOT kept.
+// Entry stores, on the rewrite. r252's two diagnostic records (volatile count) declared side by side at function
+// scope, without blocks, also read 7 at 1098 B, +0x2da: both zero stores land on the dword at +0x18 of the slot the
+// memory status uses. So sibling scopes are not needed: records nothing reads are packed by where they are live.
+// What could keep the store, with the list record declared twice at the top:
+//   its address given to an empty function of this file 294 (call and stores vanish); an unused getter called on
+//   it 309 (1114 B, the calls stay);
+//   memcpy from its values to g_4e9148 sized by its count, or with size 0, 304 (1113 B) each: both zero stores stay
+//   on the shared dword and the frame is retail's 0x40, but the copy's register setup stays too (ESI and EDI saved
+//   early, `xor ecx, ecx`, `lea esi`, `mov edi`); a zero-size memset of a global behind two escaped records 64 at
+//   1098 B, which is no lead (no record stores; leftover setup makes up the length); memcmp against it in a
+//   condition 318 (1065 B);
+//   a destructor clearing `count` values, a clear() member, a float member cleared, a dead SSE load of the count
+//   (294 at 1098 B with an aligned frame), memcpy under the count test, memcpy to a dead copy, memset of the values
+//   before or after the count store or of the whole record, strlen or memcmp readers with an unused result, element
+//   types with a constructor or destructor of their own: 294 each (same code, the stores vanish);
+//   self-assignment, a copy to a second record, by value to an empty inline function, unnamed temporaries by value,
+//   returned by value from an inline helper and dropped or kept, one assigned to the other: 294 each;
+//   an empty `__asm` block behind them, at function scope or in two blocks, 294; a record of three 64-bit values
+//   and a count 294; `__asm nop` behind them 281 and `__asm int 3` under a test 286 (the parameters go to the stack,
+//   still no stores); escaped in sibling blocks, with or without a zero-size memset of their own values, 294.
+// A helper that returns the record by value:
+//   plain record (no constructor), the count cleared in an `inline` or `__forceinline` helper, two results kept or
+//   dropped, 294 each (the stores vanish). With one value of each result really read (diagnostic) 367 (1162 B, frame
+//   0x68), with the two counts summed into a global (diagnostic) 350 (1146 B): the helper's own record is ONE
+//   28-byte frame object for both expansions, and its count is stored twice from the zero register at one address,
+//   ahead of each `rep movs` copy. That is retail's picture (one address, +0x18, two stores, zero register) if the
+//   copies went and the stores stayed; but every form whose copies are dead loses the stores too: the helper
+//   returning the address of, or a reference to, its own record; an empty user copy constructor (returned directly
+//   or through an explicit copy); an empty user assignment; the result overwritten by a second result; the result
+//   passed by value to an empty inline function: 294 each.
+//   a two-member plain record {maximum, count} returned by a `__forceinline` helper: unused 294; with the two
+//   maximums compared into a global (diagnostic) 312 (1115 B): the unused count's store stays for each result, on
+//   one shared dword, but as `xor reg, reg` / `mov [slot], reg`, and the two 6s are loaded and compared, not folded.
+//   The same without a helper (members assigned in place, 8 or 28 bytes, or a constructor) folds whole: 272 at
+//   1098 B (the compare becomes a constant store).
+//   the clock reader's shape at the top (`__int64 probe = 0;` then assigned from the reader, unused) 289 at 1098 B,
+//   frame 0x48: the reader's instruction stays and only the result's high half is stored; an asm-bodied helper with
+//   no instructions called from a helper that owns the record, or that empty block inside the owner, 294.
+// Tail (the 10 against the height), on the function-scope diagnostic (7). The register trace has the 10 as a value
+// defined at the texture call: definition and push 4 x 9, less 1 for the block it only lives through, two uses in
+// the bitmap block 4 x 9, 71 in all, against 36 for the height and for the width. Retail needs the 10 at 36 or less.
+//   the pair read at the very top 304, behind the early returns 294, ahead of the retry 274 (1112 B and frame 0x48
+//   each: both values get stack homes), ahead of the movie open 161 (1100 B);
+//   literal 10 at the texture call with the pair's member for the bitmap 7 (same code); the size query's argument
+//   from the pair 7 (same code); literal 10 for the bitmap's format with the member at the call 56 (1103 B), with a
+//   literal at the call as well 101 (1108 B), all three literal 94 (the query folds), literal store and query 96
+//   (1088 B); a second pair read in the bitmap block 90 (1110 B) with either query argument; the pair with a third
+//   member 94 or 105, with four 118, with six 138 (returned through memory, the format gets a frame home); the
+//   pair's members assigned one by one 7 (same code).
+//   all literal, no pair (10 at the call and for the bitmap's format, the query reading the stored field, 3 stored
+//   directly) 90 at 1098 B, +0x2ac: neither constant takes a register (`push 0xa`, the 3 stored as an immediate).
+//   Diagnostic on that form: one more store of 10, to a volatile local ahead of the texture call, gives
+//   `mov ebp, 0xa` / `push ebp` and the height in SI (62, 1101 B); one more store of 3 as well gives the whole of
+//   retail's tail (`mov edx, 3`, EBP, SI, `mov ecx, ebp`, the 16-bit format store from BP) apart from the two added
+//   store instructions (101, 1106 B). So retail's 10 and 3 are plain constants that each had one more store when
+//   registers were assigned than its code shows: a constant takes a register from its second store or register
+//   load on, pushes, compares and the 16-bit store weigh nothing. Traced on that diagnostic the 10 ranks 15 (four
+//   references, coloured last of its range, only EBP left) and the 3 ranks 14 (EDX), under the height's 36 (ESI).
+//   The returned pair only imitates this for the 3.
+//   Looking for a store that goes away after registers are assigned: the 3 stored at the end of both surround arms
+//   92 (the two are joined into one store before registers are assigned; immediate), those two and the store
+//   behind the height 67 (1105 B, two stores from EDX); the 3 and the 10 also stored into the two records' values
+//   90 (same code as the all-literal form: plain stores to a record nothing reads go early); everything behind
+//   the surround calls written out in both arms 140 (1086 B: the two copies are joined before registers are
+//   assigned, both constants stay immediates, and the arms' second call setups are joined too), written out in
+//   both arms up to the first texture test only 231 (1188 B, the copies stay apart).
+// Reading, not shown: one source form may give all four leftovers, frame objects that take two zeros at the entry
+// and later a 10 and a 3, where the zeros stay and the two later stores weigh on the registers and then go.
+// Left for a match: that form, or a plain store of each constant that leaves no instruction.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
