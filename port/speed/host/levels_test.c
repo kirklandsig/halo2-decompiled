@@ -1,6 +1,6 @@
 /* port/speed/host/levels_test.c: the bound that lets a triangle's stage
-   take level 0 on a whole band (graphics_pixel.c's port_pixel_plan_near,
-   round 257) against the level worked out at each pixel, a host C test of
+   take level 0 on a whole band (graphics_pixel.c's port_pixel_plan_near)
+   against the level worked out at each pixel, a host C test of
    port/speed/test.py's. It takes graphics_pixel.c in whole, for the plan's
    own parts, and links nothing else of the port.
 
@@ -13,7 +13,7 @@
    must be 0. How near the edge is to the truth is counted too: the cases
    where a tenth more finds a pixel with a level.
 
-   Argument 2, "cubes" (round 263): the stage is a cube map's, its three
+   Argument 2, "cubes": the stage is a cube map's, its three
    coordinates a direction. A longer direction reads the same texel, so
    here the changes alone are scaled to the bound's edge, and the level is
    port_plan_cube_rho's from port_pixel_lods_at's coordinates. The bound

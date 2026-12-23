@@ -1,5 +1,5 @@
 /* port/speed/host/hidden_test.c: the hidden blocks of a triangle left out
-   before its rows are walked (graphics_raster.c, round 264: the farthest
+   before its rows are walked (graphics_raster.c: the farthest
    depth word of each block of eight columns and rows), a host C test of
    port/speed/test.py's. It takes graphics_raster.c in whole and links with
    graphics_pixel.c (the things of other files they read are here).

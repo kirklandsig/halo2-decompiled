@@ -1,5 +1,5 @@
 /* port/speed/host/joined_test.c: small draws of one state joined in the
-   drawing queue (graphics_raster.c, round 264: a letter of the menus' text
+   drawing queue (graphics_raster.c: a letter of the menus' text
    is a draw of two triangles), a host C test of port/speed/test.py's. It
    takes graphics_raster.c in whole and links with graphics_pixel.c (the
    things of other files they read are here).

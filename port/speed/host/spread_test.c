@@ -1,7 +1,7 @@
 /* port/speed/host/spread_test.c: a texture read several times along a
    pixel's longer side (the anisotropic filter) and the alpha state of a
    stage of mode 6, in the software path (graphics_pixel.c, "the
-   anisotropic filter", round 264), a host C test of port/speed/test.py's.
+   anisotropic filter"), a host C test of port/speed/test.py's.
    It takes graphics_pixel.c in whole and links with graphics_raster.c (the
    things of other files they read are here).
 

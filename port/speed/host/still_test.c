@@ -1,5 +1,5 @@
 /* port/speed/host/still_test.c: triangles of one colour, whose colour is
-   worked out once (graphics_raster.c, round 264), a host C test of
+   worked out once (graphics_raster.c), a host C test of
    port/speed/test.py's. It takes graphics_raster.c in whole and links with
    graphics_pixel.c (the things of other files they read are here).
 

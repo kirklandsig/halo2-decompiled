@@ -1,30 +1,41 @@
-/* port/speed/host/even_test.c: the pixel stage's ways of round 262 for a
-   draw whose reads are simple (graphics_pixel.c, graphics_raster.c), a host
-   C test of port/speed/test.py's. It takes the pixel stage in whole, to
-   turn its settings, and links with the raster stage; the things of other
-   files they read are here.
+/* port/speed/host/even_test.c: the pixel stage's shorter ways for a draw
+   whose reads are simple (graphics_pixel.c, graphics_raster.c), a host C test
+   of port/speed/test.py's. It takes the pixel stage in whole, to turn its
+   settings, and links with the raster stage; the things of other files they
+   read are here.
 
-   - A pass whose stages step a texel a pixel reads each texture straight
-     from its row (port_wide8_even_begin).
+   - A pass whose stages step a texel a pixel reads each texture straight from
+     its row (port_wide8_even_begin).
+   - A pass that steps another power of two, from an eighth of a texel to
+     eight, weighs each row of a texture along itself once (port_even_expand).
+   - A pass that moves a picture's place by a texel of another (modes 17 and
+     9) reads its other pictures by rows (port_even_moved).
    - A stage whose texture is one colour is a number (port_plan_alike_of).
-   - A coordinate past 2^23 texels is read with the others of its span, not
-     by itself (port_wide8_flat_level).
+   - A coordinate past 2^23 texels is read with the others of its span, not by
+     itself (port_wide8_flat_level).
 
    Random draws of two kinds, each made twice on the same memory: first the
    way that takes four pixels at most, whose reads are each pixel's own, then
    the way the settings ask for. A pass is a rectangle on whole pixels; each
-   of its one to four stages reads a texture (32-bit texels in rows, or in
-   the swizzled order; greys; compressed blocks; some of one colour, some of
-   one colour but for a texel or for a level) at a place a texel a pixel
-   further, begun anywhere on a grid of 1/256 or off it, or a step that is
-   not a texel. The other kind is a few triangles weighed through 1/w or
+   of its one to four stages reads a texture (32-bit texels in rows, or in the
+   swizzled order; greys; compressed blocks; some of one colour, some of one
+   colour but for a texel or for a level) at a place a texel a pixel or
+   another power of two further, begun anywhere on a grid of 1/256 or off it,
+   or any other step. The other kind is a few triangles weighed through 1/w or
    not, whose coordinates may lie millions of texels away or be no numbers.
+   One draw in four has a depth test, over a buffer that hides blocks of it,
+   and may write the depth. Half of the passes have a moved read: random
+   mappings, coordinates that are the same all over or change along the pass,
+   and now and then one that is no number, so its groups go the longer way.
    Now and then a texture's bytes change between two draws, with the wait the
-   device makes. Every pixel must have the same colour word both ways.
+   device makes; and now and then the draw before is made again over new
+   bytes, as the game makes its glow in every frame, or over the same ones a
+   little to the side. Every pixel must have the same colour word both ways.
 
-   Prints "even: <draws> draws, <passes> passes read by rows, <alike> with a
-   stage of one colour, <far> with places past 2^23, <pixels> pixels written,
-   <wrong> wrong". */
+   Prints "even: <draws> draws, <passes> passes read by rows, <scaled> of them
+   larger or smaller, <moved> with a moved read, <alike> with a stage of one
+   colour, <far> with places past 2^23, <pixels> pixels written, <wrong>
+   wrong". */
 
 #include "../../graphics/graphics_pixel.c"
 #include <sys/mman.h>
@@ -121,13 +132,16 @@ static float test_part(void)
 #define TEST_TRIANGLES 6
 
 static DWORD test_target[TEST_WORDS], test_before[TEST_WORDS], test_first[TEST_WORDS];
+static DWORD test_depth[TEST_WORDS], test_depth_before[TEST_WORDS], test_depth_first[TEST_WORDS];
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static struct port_sampler test_textures[TEST_TEXTURES];
 static struct port_triangle test_triangles[TEST_TRIANGLES];
 static struct port_pixel_state test_pixel;
 static struct port_pixel_counts test_counts;
 static unsigned test_count;
+static int test_glow;  /* the draw to make is a low pass, a quarter of a texel a pixel, from 32-bit rows */
 static int test_far;   /* a corner's coordinate past 2^23 texels */
+static int test_moved; /* stage 2's place comes from a texel of stage 0's */
 
 /* a texture's bytes: 0 random, 1 one colour, 2 one colour but for a byte, 3 one colour but for its last level */
 static void test_fill(unsigned which, unsigned way)
@@ -207,10 +221,53 @@ static void test_program(void)
 	p->PSFinalCombinerInputsEFG = 0x1c00;
 }
 
+/* the draw just made with a moved read: stage 1 of mode 17 and stage 2 of
+   mode 9, both on stage 0's texel, with their own coordinates */
+static void test_move(void)
+{
+	static float const none[] = { 1.0e9f, -3.0e12f };
+	unsigned stage, part, k, i, odd = test_next(8) == 0, at = 1 + test_next(2), of = test_next(3);
+	struct port_sampler *s = &test_pixel.samplers[2];
+	test_pixel.texture_modes[0] = 1;
+	test_pixel.texture_modes[1] = 17;
+	test_pixel.texture_modes[2] = 9;
+	test_pixel.samplers[1].on = test_next(2);
+	if (!s->on || test_next(2))
+		*s = test_textures[test_next(TEST_TEXTURES)];
+	s->address_u = s->address_v = 1 + 2 * test_next(2);
+	s->address_w = 1;
+	if (test_next(4))
+	{
+		s->mag_filter = s->min_filter = 2;
+		s->mip_reads = 0;
+		s->mip_filter = 0;
+	}
+	for (stage = 1; stage < 3; stage++)
+	{
+		float unit = !s->linear ? 1.0f : stage == 1 ? (float)s->width : (float)s->height;
+		test_pixel.input_textures[stage] = 0;
+		test_pixel.dot_mappings[stage] = stage == 2 && test_next(4) ? test_pixel.dot_mappings[1] : test_next(6);
+		for (part = 0; part < 3; part++)
+		{
+			float base = unit * (2.0f * test_part() - 1.0f), along = test_next(2) ? unit * 0.02f * test_part() : 0.0f,
+				down = test_next(2) ? unit * 0.02f * test_part() : 0.0f;
+			for (k = 0; k < test_count; k++)
+				for (i = 0; i < 3; i++)
+					test_triangles[k].texture[i][stage][part] = odd && stage == at && part == of ?
+						test_next(3) ? none[test_next(2)] : __builtin_nanf("") :
+						base + along * test_triangles[k].x[i] + down * test_triangles[k].y[i];
+		}
+	}
+	test_moved = 1;
+}
+
 static void test_draw(void)
 {
 	static DWORD const address[] = { 3, 3, 3, 1, 1, 1, 2, 4 };
 	static float const taps[] = { 0.0f, 0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 2.0f, -3.0f };
+	static float const steps[] = { 0.25f, 0.25f, 0.5f, 4.0f, 0.125f, 2.0f, 8.0f, 1.0f };
+	int scaled = test_next(2);   /* the steps of an even pass: any of those (else one) */
+	float both = steps[test_next(8)];
 	unsigned stages = 1 + test_next(4), stage, k, i, part, pass = test_next(4) != 0, one = test_next(3) ? test_next(TEST_TEXTURES) : ~0u;
 	int weighed = !pass && test_next(2);
 	float x0 = 8.0f * (float)test_next(3), y0 = (float)test_next(9), x1 = TEST_WIDTH - (float)test_next(40), y1 = TEST_HEIGHT - (float)test_next(9);
@@ -218,13 +275,38 @@ static void test_draw(void)
 	int straight = pass && test_next(4);   /* every stage a texel a pixel, on the grid */
 	if (straight && test_next(2))
 		x1 = x0 + (test_next(2) ? 128.0f : 144.0f);
+	/* (a low pass made again reads the rows it read last) */
+	if (test_glow)
+	{
+		pass = straight = scaled = 1;
+		weighed = 0;
+		both = 0.25f;
+		one = 7 * test_next(2);
+		x0 = y0 = 0.0f;
+		x1 = 144.0f;
+	}
+	if (test_glow || (straight && scaled && test_next(2)))
+		y1 = y0 + 4.0f + (float)test_next(12);
 	memset(&test_pixel, 0, sizeof(test_pixel));
 	memset(test_triangles, 0, sizeof(test_triangles));
-	test_far = 0;
+	test_far = test_moved = 0;
 	test_pixel.on = 1;
 	test_pixel.program = 1;
 	test_pixel.counts = &test_counts;
 	test_program();
+	if (test_next(4) == 0)
+	{
+		test_pixel.depth = 2;
+		test_pixel.depth_function = 0x201 + test_next(7);
+		test_pixel.writes_depth = test_next(2);
+		test_pixel.depth_near = 10.0f;
+		test_pixel.depth_near_test = 10.0f - 10.0f / 1024.0f;
+		test_pixel.depth_far = 16777215.0f;
+		test_pixel.depth_bits = (BYTE *)test_depth;
+		test_pixel.depth_pitch = TEST_WIDTH * 4;
+		test_pixel.depth_width = TEST_WIDTH;
+		test_pixel.depth_height = TEST_HEIGHT;
+	}
 	if (test_next(3) == 0)
 	{
 		test_pixel.blend = 1;
@@ -235,7 +317,7 @@ static void test_draw(void)
 	for (stage = 0; stage < stages; stage++)
 	{
 		struct port_sampler *s = &test_pixel.samplers[stage];
-		*s = test_textures[one != ~0u && test_next(4) ? one : test_next(TEST_TEXTURES)];
+		*s = test_textures[one != ~0u && (test_glow || test_next(4)) ? one : test_next(TEST_TEXTURES)];
 		s->address_u = address[test_next(straight ? 6 : 8)];
 		s->address_v = address[test_next(straight ? 6 : 8)];
 		s->address_w = 1;
@@ -249,11 +331,12 @@ static void test_draw(void)
 		/* where the first pixel reads, in texels, and how far on the next does */
 		for (part = 0; part < 2; part++)
 		{
-			step[stage][part] = straight || test_next(2) ? 1.0f : 0.25f + 2.0f * test_part();
+			step[stage][part] = straight && scaled ? test_glow || test_next(8) ? both : steps[test_next(8)] :
+				straight || test_next(2) ? 1.0f : 0.25f + 2.0f * test_part();
 			from[stage][part] = (float)test_next(8) + (test_next(2) ? taps[test_next(8)] : straight || test_next(2) ?
 				(float)test_next(512) / 256.0f : test_part());
 			/* (just before a texel: some steps further on it rounds to it) */
-			if (test_next(8) == 0)
+			if (!test_glow && test_next(8) == 0)
 				from[stage][part] = (float)(1 + test_next(3)) - (test_next(2) ? 0.5f : 0.0f) - 1.0f / 4194304.0f;
 		}
 	}
@@ -290,6 +373,8 @@ static void test_draw(void)
 			}
 		}
 	}
+	if (pass && !test_glow && test_next(2))
+		test_move();
 	if (!pass && test_next(3) == 0)
 	{
 		/* far away, at every corner or at one; or no number at one */
@@ -323,7 +408,7 @@ static unsigned long test_make(void)
 int main(int argc, char **argv)
 {
 	unsigned draws = argc > 1 ? (unsigned)atoi(argv[1]) : 2000, d, k, exact = (unsigned)port_wide_exact;
-	unsigned long passes = 0, alike = 0, far = 0, wrong = 0, written = 0;
+	unsigned long passes = 0, scaled = 0, moved = 0, alike = 0, far = 0, wrong = 0, written = 0;
 	/* argument 2: another row of random draws */
 	for (k = 0; argc > 2 && k < 1000u * (unsigned)atoi(argv[2]); k++)
 		test_next(2);
@@ -333,17 +418,38 @@ int main(int argc, char **argv)
 	{
 		unsigned long last = 0, bad = 0;
 		struct port_pixel_plan const *plan = &port_plan;
-		int rows = 0;
+		int rows = 0, other = 0, move = 0;
 		if (test_next(20) == 0)
 			test_fill(test_next(TEST_TEXTURES), test_next(4));
-		port_pixel_kept_moved();
-		test_draw();
+		test_glow = d % 16 == 0;
+		if (d && !test_glow && test_pixel.samplers[0].linear && (d % 16 < 6 || test_next(2) == 0))
+		{
+			unsigned aside = test_next(4) == 0, i;   /* (or the same bytes, a little to the side) */
+			for (k = 0; k < test_count && aside; k++)
+				for (i = 0; i < 3; i++)
+					test_triangles[k].texture[i][0][0] += 1.5f;
+			for (k = 0; k < TEST_TEXTURES; k++)
+				if (!aside && test_textures[k].bits == test_pixel.samplers[0].bits)
+					test_fill(k, k < 14 ? 0 : 1 + k % 3);
+			port_pixel_kept_moved();
+			memset(&test_counts, 0, sizeof(test_counts));
+		}
+		else
+		{
+			port_pixel_kept_moved();
+			test_draw();
+		}
 		for (k = 0; k < TEST_WORDS; k++)
 			test_target[k] = test_before[k] = (DWORD)(k * 2654435761u + d * 40503u);
+		/* (the triangles lie at 1000) */
+		for (k = 0; k < TEST_WORDS; k++)
+			test_depth[k] = test_depth_before[k] = (DWORD)((k % TEST_WIDTH / 24 + k / TEST_WIDTH / 8 + d) % 3 ? 1200 : 900) << 8 | (k & 255);
 		port_wide_exact = 0;   /* (no pixels side by side) */
 		test_make();
 		memcpy(test_first, test_target, sizeof(test_first));
 		memcpy(test_target, test_before, sizeof(test_target));
+		memcpy(test_depth_first, test_depth, sizeof(test_depth));
+		memcpy(test_depth, test_depth_before, sizeof(test_depth));
 		port_wide_exact = (int)exact;
 #if PORT_WIDE_EIGHT
 		for (k = 0; k < PORT_PLAN_BANDS; k++)
@@ -352,24 +458,31 @@ int main(int argc, char **argv)
 		test_make();
 #if PORT_WIDE_EIGHT
 		for (k = 0; k < PORT_PLAN_BANDS; k++)
+		{
 			rows |= port_wide_evens[k].row >= 0;
+			other |= port_wide_evens[k].row >= 0 && port_wide_evens[k].scaled;
+			move |= port_wide_evens[k].row >= 0 && port_wide_evens[k].moved;
+		}
 #endif
 		for (k = 0; k < PORT_PLAN_POOL; k++)
 			if (port_plan_pool[k].draws > last)
 				last = (plan = &port_plan_pool[k])->draws;
 		passes += rows;
+		scaled += other;
+		moved += move;
 		alike += plan->alike != 0;
 		far += test_far;
 		for (k = 0; k < TEST_WORDS; k++)
 		{
-			bad += test_target[k] != test_first[k];
+			bad += test_target[k] != test_first[k] || test_depth[k] != test_depth_first[k];
 			written += test_target[k] != test_before[k];
 		}
 		if (bad && wrong++ < 8)
-			fprintf(stderr, "even: draw %u: %lu words of %u wrong (rows %d, one colour %x, far %d, %u triangles)\n", d, bad,
-				TEST_WORDS, rows, plan->alike, test_far, test_count);
+			fprintf(stderr, "even: draw %u: %lu words of %u wrong (rows %d, a moved read %d, one colour %x, far %d, %u triangles)\n",
+				d, bad, TEST_WORDS, rows, test_moved, plan->alike, test_far, test_count);
 	}
-	printf("even: %u draws, %lu passes read by rows, %lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, "
-		"%lu wrong\n", d, passes, alike, far, written, wrong);
+	printf("even: %u draws, %lu passes read by rows, %lu of them larger or smaller, %lu with a moved read, "
+		"%lu with a stage of one colour, %lu with places past 2^23, %lu pixels written, %lu wrong\n", d, passes, scaled,
+		moved, alike, far, written, wrong);
 	return wrong != 0;
 }
