@@ -2294,6 +2294,21 @@ static void pc_keys(int old)
 	test_check("keys", "the key between the left shift and Z of European keyboards", test_pad.buttons == 0x10);
 	pc_post(0xe2, 0x56, 0);
 	read_pad();
+	/* round 278: the keys past the main ones, each bound by its number */
+	pc_post(0xc1, 0x73, 1);
+	pc_post(0x7c, 0x64, 1);
+	read_pad();
+	test_check("keys", "the key by the right shift of Japanese and Brazilian keyboards, and F13",
+		test_pad.buttons == (0x02 | 0x04));
+	pc_post(0xc1, 0x73, 0);
+	pc_post(0x7c, 0x64, 0);
+	pc_post(0xdc, 0x7d, 1);
+	pc_post(0x87, 0x76, 1);
+	read_pad();
+	test_check("keys", "the yen key, and F24", test_pad.buttons == (0x08 | 0x20));
+	pc_post(0xdc, 0x7d, 0);
+	pc_post(0x87, 0x76, 0);
+	read_pad();
 	/* the left control key the system makes up before the right alt key:
 	   the two of one time */
 	pc.key_time = 1000;
@@ -2452,6 +2467,7 @@ static void pc_mouse(int old)
 
 static void pc_pointer(void)
 {
+	intptr_t eaten;
 	struct test_rect inside = pc_inside();
 	struct port_window_status status;
 	int clips;
@@ -2490,10 +2506,11 @@ static void pc_pointer(void)
 	system_set_focus(NULL);
 	read_pad();
 	pc.down[1] = 1;
-	system_send(test_window, 0x21, (uintptr_t)test_window, 1 | (intptr_t)0x201 << 16);
+	eaten = system_send(test_window, 0x21, (uintptr_t)test_window, 1 | (intptr_t)0x201 << 16);
 	system_set_focus(test_window);
 	read_pad();
 	test_check("pointer", "one made active by a press inside it holds it at once", same_rect(&pc.room, &inside));
+	test_check("pointer", "and the system is told to drop that press, so it fires no shot", eaten == 2);
 	pc.down[1] = 0;
 	read_pad();
 }
@@ -3979,7 +3996,10 @@ int __cdecl system(const char *command);
    device ("on" or "off"). It writes the settings it was given, the window's
    state file as the game's window would, and the lines of the log the start
    file looks for ("data": two on the folder of the game's data, as
-   port/link/data_folder.c writes them). With "again" it starts the start file a second time while
+   port/link/data_folder.c writes them; "drives": one on a folder the game
+   writes in, as port/runtime/drives.c does; "music": the line on a PC without
+   the music's decoder, as port/sound/music.c writes it; "second": the status of
+   a second copy on the same folder). With "again" it starts the start file a second time while
    it runs itself, as a player's second click would */
 static int play_stand_in(const char *how, const char *self)
 {
@@ -4006,6 +4026,10 @@ static int play_stand_in(const char *how, const char *self)
 	if (strstr(how, "data"))
 		fputs("port link: game data: a stand-in's file is cut short\n"
 			"port link: game data: a stand-in's folder is missing\n", stderr);
+	if (strstr(how, "drives"))
+		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
+	if (strstr(how, "music"))
+		fputs("sound: music: no decoder for the game's music here (a stand-in), the music is silent\n", stderr);
 	if (strstr(how, "page"))
 		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);
@@ -4020,7 +4044,8 @@ static int play_stand_in(const char *how, const char *self)
 		printf("the second start's status %d\n", status);
 		fflush(stdout);
 	}
-	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : strstr(how, "limit") ? 5 : 0;
+	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : strstr(how, "limit") ? 5 :
+		strstr(how, "second") ? 2 : 0;
 }
 
 int main(int argc, char **argv)

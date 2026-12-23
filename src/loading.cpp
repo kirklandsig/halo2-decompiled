@@ -91,7 +91,9 @@ char const *g_4e9bb8;
 
 extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;
+#if !GAME_BUILD
 extern dword g_51ebc8;
+#endif
 
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)

@@ -851,7 +851,7 @@ struct s_unknown_1e6a40;
 extern s_unknown_1e6a40 *g_51e9c0;
 struct s_33a0b_default;
 extern s_33a0b_default *g_4686d4;
-extern real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 extern long g_4ba04c;
 void function_13925f(long string_handle, word *buffer);
 void function_1a0180(long tag_index, long string_handle, word *buffer);

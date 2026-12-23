@@ -135,10 +135,12 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 
 /* ---- waiting with a timeout ---- */
 
-/* the deadline for a wait of that many milliseconds */
+/* the deadline for a wait of that many milliseconds, on the steady clock: on
+   the calendar's a wait would last an hour longer when that clock is set an
+   hour back meanwhile */
 static void port_deadline(struct timespec *deadline, DWORD milliseconds)
 {
-	clock_gettime(CLOCK_REALTIME, deadline);
+	clock_gettime(CLOCK_MONOTONIC, deadline);
 	deadline->tv_sec += milliseconds / 1000;
 	deadline->tv_nsec += (long)(milliseconds % 1000) * 1000000L;
 	if (deadline->tv_nsec >= 1000000000L)
@@ -395,7 +397,7 @@ void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 		if (milliseconds == INFINITE)
 			pthread_mutex_lock(mutex);
 		else
-			pthread_mutex_timedlock(mutex, &deadline);
+			pthread_mutex_clocklock(mutex, CLOCK_MONOTONIC, &deadline);
 	}
 	else if (kind == PORT_HANDLE_SEMAPHORE)
 	{
@@ -407,7 +409,7 @@ void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 			if (milliseconds == INFINITE)
 				pthread_cond_wait(&semaphore->count_changed, &semaphore->lock);
 			else
-				status = pthread_cond_timedwait(&semaphore->count_changed, &semaphore->lock, &deadline);
+				status = pthread_cond_clockwait(&semaphore->count_changed, &semaphore->lock, CLOCK_MONOTONIC, &deadline);
 		}
 		if (semaphore->count > 0)
 			semaphore->count--;
@@ -423,7 +425,7 @@ void WINAPI port_WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 			if (milliseconds == INFINITE)
 				pthread_cond_wait(&thread->finished_changed, &thread->lock);
 			else
-				status = pthread_cond_timedwait(&thread->finished_changed, &thread->lock, &deadline);
+				status = pthread_cond_clockwait(&thread->finished_changed, &thread->lock, CLOCK_MONOTONIC, &deadline);
 		}
 		pthread_mutex_unlock(&thread->lock);
 	}

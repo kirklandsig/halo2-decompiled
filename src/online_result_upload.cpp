@@ -7,8 +7,6 @@
 
 void online_result_registration_clear(void);
 void function_6b640(long task_index);
-extern bool g_510580;  /* the upload server list is valid */
-extern long g_510584;  /* the online task that queries the server list, or NONE */
 
 /* the number of upload servers, none while the list is not valid */
 static __forceinline long online_result_server_count(void)

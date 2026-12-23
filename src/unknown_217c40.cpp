@@ -41,7 +41,16 @@ PRIVATE real const g_4570a0[4] =
 /* Stick travel runs to a unit limit, and one count of a raw stick sample is 1/32767 of it;
    retail reads both values from data rather than as immediates. */
 PRIVATE real const k_stick_limit = 1.0f;
+/* Retail holds the step ready-made in read-only data. The checker's build keeps the form that is
+   worked out at startup: with a constant there, 0x217c40 loads the step and the limit into each
+   other's register (score 2). Round 349 tried `1.0f / 32767.0f` as a constant after the limit,
+   before it, as an array element and defined below the function; all four score 2 in the full
+   check, though the reduced check matches the first. */
+#if GAME_BUILD
+PRIVATE real const k_stick_step = 1.0f / 32767.0f; /* verified at 0x43ba70 */
+#else
 PRIVATE real const k_stick_step = k_stick_limit / 32767.0f;
+#endif
 
 PRIVATE __forceinline real function_217c41(real arg_0)
 {

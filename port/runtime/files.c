@@ -37,12 +37,14 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -50,11 +52,113 @@
 
 #define PORT_PATH_SIZE 1024
 
+/* ---- files being written when the program ends ----
+
+   The game writes a saved file in place: opened for writing alone, over
+   the old one, its body, its signature last, then closed
+   (signed_file_write_work, unknown_2accd0.cpp), on a thread of its own. A
+   new save's folder comes first and its files a moment later
+   (function_215c00, unknown_215b40.cpp). The console never ended a game in
+   the middle of that. A player who closes the window does, and the save is
+   then neither the old one nor the new: the game's next start finds it
+   damaged. So the end of the program waits here:
+
+   - until no file is open for writing alone, no write is under way and no
+     save's folder is being made or removed, and PORT_WRITING_QUIET_MS have
+     passed since the last of them (the next file of the same save);
+   - after PORT_WRITING_NEW_MS no other thread begins one more: it stays in
+     its call until the process ends. A program that saves again and again
+     is not cut either;
+   - PORT_WRITING_MOST_MS at most: a disk that hangs must not keep a closed
+     game.
+
+   The map copies are open for reading and writing as long as the game
+   runs, so of those files only each write counts, and no quiet after it. */
+#define PORT_WRITING_QUIET_MS 250
+#define PORT_WRITING_NEW_MS 1000
+#define PORT_WRITING_MOST_MS 3000
+
+static pthread_mutex_t port_writing_lock = PTHREAD_MUTEX_INITIALIZER;
+/* under the lock: how many are under way, whether no more may begin, and
+   when the last file or folder of a save was done (0: none was) */
+static int port_writing, port_writing_over, port_writing_registered;
+static int64_t port_writing_last;
+static __thread int port_writing_ender; /* set on the thread that ends the program */
+
+static int64_t port_writing_now(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static void port_writing_pause(int milliseconds)
+{
+	struct timespec time = {milliseconds / 1000, milliseconds % 1000 * 1000000L};
+	nanosleep(&time, NULL);
+}
+
+void port_files_finish(void)
+{
+	int64_t start = port_writing_now(), now;
+	port_writing_ender = 1;
+	for (;;)
+	{
+		int done;
+		now = port_writing_now();
+		pthread_mutex_lock(&port_writing_lock);
+		if (now - start >= PORT_WRITING_NEW_MS)
+			port_writing_over = 1;
+		done = now - start >= PORT_WRITING_MOST_MS || (!port_writing && (port_writing_over || !port_writing_last ||
+			now - port_writing_last >= PORT_WRITING_QUIET_MS));
+		if (done)
+			port_writing_over = 1;
+		pthread_mutex_unlock(&port_writing_lock);
+		if (done)
+			return;
+		port_writing_pause(5);
+	}
+}
+
+void port_writing_begin(void)
+{
+	int first;
+	pthread_mutex_lock(&port_writing_lock);
+	while (port_writing_over && !port_writing_ender)
+	{
+		pthread_mutex_unlock(&port_writing_lock);
+		port_writing_pause(1000);
+		pthread_mutex_lock(&port_writing_lock);
+	}
+	port_writing++;
+	first = !port_writing_registered;
+	port_writing_registered = 1;
+	pthread_mutex_unlock(&port_writing_lock);
+	/* at the first write, so that it comes before the exit-time functions
+	   registered as the program began (the sound's end and the like), which
+	   may take long. Not under the lock: Windows's C library lets nobody
+	   register one while it runs them, and one of them may write too */
+	if (first)
+		atexit(port_files_finish);
+}
+
+void port_writing_end(int save)
+{
+	int64_t now = save ? port_writing_now() : 0;
+	pthread_mutex_lock(&port_writing_lock);
+	port_writing--;
+	if (save)
+		port_writing_last = now;
+	pthread_mutex_unlock(&port_writing_lock);
+}
+
 /* ---- open files ---- */
 
 struct port_file
 {
+	int written; /* open for writing alone: counted above until it is closed */
 	int descriptor; /* -1 until CreateFileA has the host's file */
+	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 };
 
@@ -63,10 +167,14 @@ static void port_file_close(void *object)
 	struct port_file *file = (struct port_file *)object;
 	if (file->descriptor >= 0)
 	{
-		close(file->descriptor);
+		/* a disk on a network may say only now that a write failed */
+		if (close(file->descriptor) != 0)
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		if (file->delete_path)
 			unlink(file->delete_path);
 	}
+	if (file->written)
+		port_writing_end(1);
 	free(file->delete_path);
 	free(file);
 }
@@ -100,7 +208,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	(void)security;
 	(void)template_file;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	{
+		port_drive_fault(port_path_drive(path), errno, PORT_DRIVE_READ); /* a folder that cannot be listed */
 		return INVALID_HANDLE_VALUE;
+	}
 	if ((access & GENERIC_READ) && (access & GENERIC_WRITE))
 		open_flags = O_RDWR;
 	else if (access & GENERIC_WRITE)
@@ -122,7 +233,10 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	   finds no room for them must not have made a file, or emptied one */
 	file = (struct port_file *)calloc(1, sizeof(*file));
 	if (file)
+	{
 		file->descriptor = -1;
+		file->drive = port_path_drive(path);
+	}
 	if (!file || ((flags & FILE_FLAG_DELETE_ON_CLOSE) && !(file->delete_path = strdup(host_path))))
 	{
 		free(file);
@@ -135,6 +249,11 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		port_file_close(file);
 		return INVALID_HANDLE_VALUE;
 	}
+	if ((open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY)
+	{
+		port_writing_begin();
+		file->written = 1;
+	}
 	descriptor = open(host_path, open_flags | O_CLOEXEC, 0666);
 	/* a directory is not a file the game can open */
 	if (descriptor >= 0 && fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode))
@@ -145,6 +264,8 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	}
 	if (descriptor < 0)
 	{
+		if (errno != EISDIR)
+			port_drive_fault(file->drive, errno, open_flags & (O_WRONLY | O_RDWR) ? PORT_DRIVE_WRITE : PORT_DRIVE_READ);
 		error = errno == EEXIST ? PORT_ERROR_ALREADY_EXISTS : port_error_from_errno(errno, port_parent_exists(host_path));
 		port_handle_close(handle);
 		port_set_error(error);
@@ -173,6 +294,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 		{
 			if (errno == EINTR)
 				continue;
+			port_drive_fault(file->drive, errno, PORT_DRIVE_READ);
 			port_set_error(port_error_from_errno(errno, 1));
 			result = FALSE;
 			break;
@@ -198,6 +320,8 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		*bytes_written = 0;
 	if (!file)
 		return FALSE;
+	if (!file->written)
+		port_writing_begin();
 	while (total < size)
 	{
 		ssize_t n = write(file->descriptor, (const char *)buffer + total, size - total);
@@ -205,12 +329,15 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 		{
 			if (errno == EINTR)
 				continue;
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 			port_set_error(port_error_from_errno(errno, 1));
 			result = FALSE;
 			break;
 		}
 		total += (DWORD)n;
 	}
+	if (!file->written)
+		port_writing_end(0);
 	port_handle_drop(handle);
 	if (bytes_written)
 		*bytes_written = total;
@@ -270,6 +397,7 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	position = lseek(file->descriptor, 0, SEEK_CUR);
 	if (position < 0 || ftruncate(file->descriptor, position) != 0)
 	{
+		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_set_error(port_error_from_errno(errno, 1));
 		result = FALSE;
 	}
@@ -304,7 +432,9 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 	struct port_file *file = port_file_hold(handle);
 	if (file)
 	{
-		fsync(file->descriptor);
+		/* a full disk may say so only here; the game asks for no result */
+		if (fsync(file->descriptor) != 0)
+			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_handle_drop(handle);
 	}
 }
@@ -409,7 +539,10 @@ BOOL WINAPI port_CreateDirectoryA(const char *path, void *security)
 		if (errno == EEXIST)
 			port_set_error(PORT_ERROR_ALREADY_EXISTS);
 		else
+		{
+			port_drive_fault(port_path_drive(path), errno, PORT_DRIVE_WRITE);
 			port_path_error(host_path, errno);
+		}
 		return FALSE;
 	}
 	return TRUE;
@@ -460,10 +593,12 @@ DWORD WINAPI port_XGetDiskClusterSize(const char *root)
 }
 
 /* drives are host folders, made when first used (paths.c): nothing to
-   mount (unknown_01cf50.cpp calls it once at startup) */
+   mount. The game calls it once, before its first file (unknown_01cf50.cpp),
+   so the folders are looked at here (drives.c) */
 PORT_EXPORT(XMountSecondaryUtilityDrive, "_XMountSecondaryUtilityDrive@0");
 void WINAPI port_XMountSecondaryUtilityDrive(void)
 {
+	port_drives_start();
 }
 
 /* ---- searches ---- */

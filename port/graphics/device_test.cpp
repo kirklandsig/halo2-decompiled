@@ -442,6 +442,36 @@ int main()
 		TEST_CHECK("D3DDevice_Reset", "the old memory stays readable for the game's views",
 			test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 		D3DResource_Release(after);
+		/* round 373: between the two sizes, back and forth: the video
+		   memory (64 MB) would be full after about ten if each reset
+		   took more */
+		D3DPRESENT_PARAMETERS first = first_parameters();
+		int fits = 1;
+		for (int i = 0; i < 40; i++)
+		{
+			D3DDevice_Reset(i & 1 ? &parameters : &first);
+			fits = fits && back->Data && (back->Size & 0xfff) == (i & 1 ? 719u : 639u);
+		}
+		TEST_CHECK("D3DDevice_Reset", "forty resets between two sizes: each gets its size, so no memory is lost", fits);
+	}
+	/* round 373: another rate (function_123b0's 50 Hz) from the next blank
+	   on: the blanks in half a second at 200 Hz and then at 50 */
+	{
+		D3DPRESENT_PARAMETERS parameters = first_parameters();
+		parameters.BackBufferWidth = 720;
+		parameters.AutoDepthStencilFormat = D3DFMT_D24S8 + 1;
+		long blanks[2];
+		for (int i = 0; i < 2; i++)
+		{
+			parameters.FullScreen_RefreshRateInHz = i ? 50 : 200;
+			D3DDevice_Reset(&parameters);
+			usleep(40000);
+			long before = g_vblank_calls;
+			usleep(500000);
+			blanks[i] = g_vblank_calls - before;
+		}
+		TEST_CHECK("D3DDevice_Reset", "a reset to another refresh rate paces the vertical blank from the next one (200 "
+			"Hz: more than 60 in half a second; 50 Hz: 15 to 35)", blanks[0] > 60 && blanks[1] >= 15 && blanks[1] <= 35);
 	}
 
 	/* ---- function_128c0's intervals: the presentation paces the frames
@@ -718,8 +748,8 @@ int main()
 		usleep(60000);
 		TEST_CHECK("D3DDevice_Release", "the vertical blank stops with the device", g_vblank_calls <= calls + 1);
 		DWORD used = video_used();
-		TEST_CHECK("D3DDevice_Release", "the frame buffers' memory is free (only the reset's old memory stays)",
-			used == ((640 * 4 + 63) & ~63) * 480 * 3);
+		TEST_CHECK("D3DDevice_Release", "the frame buffers' memory is free, that of the resets' old ones too (round 373)",
+			used == 0);
 	}
 
 	printf("done %d failures\n", test_failures);

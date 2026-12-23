@@ -1206,6 +1206,48 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // fr=0x1ac`), per-case `k` `1668` (`7032 B, fr=0x1b0`), staged x/y locals + `vector3f_assign` `1673` (`7020 B,
 // fr=0x1ac`); nesting `mode == 0x4000089` inside `if (mode != NONE)` `1674` (`7160 B, fr=0x1b0`). Body unchanged at
 // 1320.
+// M3 lane 16 r300 (body written again from the listing, block by block; fast screens with matched peers MATCH every run
+// unless said; control 1320 at 7148/7132 B, +0x13). The count here is by position, so any change of length moves it by
+// hundreds; al = rows that differ once the listings are aligned: all / stack offsets masked / registers masked too.
+// Control al 480/366/217. Best 1297 (7120 B, +0x9b, al 204/187/56, all ten matched peers MATCH), NOT kept: it needs an
+// edit in 0x2702a0 and many of its parts are kept only with a match. Main's first differing row (+0x13) is the opening:
+// retail looks the movement block up through its own actor fetch, ahead of the actor local. The rewrite's (+0x9b) is
+// the length, where retail computes i * i ahead of j * j.
+// The frame has one cause. 0x2702a0 reads its point through a pointer to its own parameter, so every caller's point
+// counts as reachable from any later call; the case-6 point then stays live to the end and keeps six vectors of the
+// target block out of the throttle's slot. With that parameter read directly 0x2702a0, 0x270400, 0x29e0f0 and 0x29e730
+// still MATCH and the frame here becomes retail's (al 399/220/71 to 263/225/74, 1541 to 1304). On main's body that edit
+// alone is 1604 (7164 B, al 677/448/313).
+// What gave retail's rows: the block found first, override axis read ahead of axis; the radius as one conditional; the
+// action read through a typed view; pending animation with a play and a valid flag; the weave turned in place; the
+// facing switch on the override axis with the vertical part set in every case and no default; no else arm for moving;
+// both traces with sector and pathfinding data named; the jump record passed as a typed record to a two-site helper; case
+// 1/6 with moved declared ahead of the switch, the lined-up test held in a flag, its own up vector, and `inline` on the
+// matched 0x1fa600; two point copies at the tail behind the 0x622 store; the first surface lookup by the local index and
+// the second by the entry's own (retail works the index out twice); one action pointer assigned at both of its sites
+// (retail adds the offset to a pointer there).
+// Forms in order. New body 1563 (al 460/295/97); with `inline` on 0x1fa7f0 1563 (0x1f5ab0 loses its match); opening,
+// radius, moving, boolean lined-up test 1305 (464/251/80); a two-site trace helper 1585; first trace named 1301
+// (397/237/78); both traces, lined-up flag, own up vector 1541 (401/223/74); only the data named 1545; the last request's
+// condition negated 1541 (same code); `inline` on 0x1fa600 1541 (399/220/71), on 0x1fa7f0 too 1541; an inline surface
+// getter 1547 (not expanded). With 0x2702a0 changed 1304 (7140 B, 263/225/74), and on that: the inner target test on the
+// actor, 0x27 arm first 1546 (254/228/74), a surface getter with the data passed in 1546 (same code), the data named 1547;
+// the request in a local and the target test in a flag, first lookup by the entry's index 1549, second by it 1550
+// (257/233/66), a short index 1536; a target test with its calls in one inline 1583 to 1594 (not expanded, a 78th call),
+// with v ahead of last and entry 1586 and 1501; the shared action pointer 1549 (247/224/65), v ahead 1549, 1546; the
+// inner target condition held in a bool 1543, with the outer one too and a short request 1297 (the best), without the
+// short request 1549; the first request's unit read from the actor and the target test through a pointer 1549, 1539,
+// 1534; one request local called after the chain 1543, 1529 (with an unsigned index), 1536 (short); the target test on the
+// path record at 0x504, the request from a returning helper 1556, 1555 (not expanded), from a bool 1543.
+// The same body from accepted forms only (main's opening; no second fetch or read, no `inline`, no moved declaration, no
+// short request), with 0x2702a0 changed: 1577 (7112 B, +0x13, al 256/231/79), the same without the two held target
+// conditions, with the request in a local 1577 (al 252/229/77). NOT kept: a rise in the count, though fewer rows differ.
+// Left in the best form: the order of i * i at the length and of the weave's, the turning test's and the target's dots
+// (operand ranks); the object table read early at the first object fetch; retail's own `mov ecx, 0x27` at the first
+// request (here the two 0x27 arms always merge, retail has the 0x28 arm last above the shared call); retail's second
+// compare of 0x5ac, with no store between the two (here it is folded away unless the pointer or the type differs); the
+// throttle switch's shared arms; and the scratch register rotation, which one more short temporary in the last request
+// puts right in four later places. Body unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

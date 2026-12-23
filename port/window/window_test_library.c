@@ -176,6 +176,15 @@ static struct
 	unsigned target;    /* the texture drawn into, 0: the window */
 	struct place drawn; /* the last copy into the window */
 	unsigned long handed; /* frames the display got */
+	/* the window's place; where the library puts the window on the way back
+	   from full screen (from its old place), in how long its size is the
+	   old one again; how often it was then placed */
+	int x, y, back_x, back_y, old_width, old_height, placed;
+	double back_takes;
+	long long back_at;
+	unsigned long let_go, taken; /* how often the mouse was */
+	char driver[32], drivers[64]; /* the driver asked for, and all that were started */
+	const char *no_driver; /* one that does not start */
 	long uses;
 	void *real;
 	intptr_t failure;
@@ -184,7 +193,9 @@ static unsigned char surface_pixels[1024 * 768 * 4];
 
 static int my_start(uint32_t parts)
 {
-	return 0;
+	snprintf(library.drivers + strlen(library.drivers), sizeof(library.drivers) - strlen(library.drivers), "[%s]",
+		library.driver);
+	return library.no_driver && strcmp(library.no_driver, library.driver) == 0 ? -1 : 0;
 }
 static void my_stop(void)
 {
@@ -195,6 +206,8 @@ static const char *my_error(void)
 }
 static int my_set(const char *name, const char *value)
 {
+	if (strcmp(name, "SDL_VIDEODRIVER") == 0)
+		snprintf(library.driver, sizeof(library.driver), "%s", value);
 	return 1;
 }
 /* set: the library takes a while to open its window, so that the other
@@ -216,6 +229,14 @@ static void my_set_size(void *window, int width, int height)
 }
 static void my_get_size(void *window, int *width, int *height)
 {
+	if (library.back_at && clock_now >= library.back_at)
+	{
+		library.back_at = 0;
+		library.width = library.old_width;
+		library.height = library.old_height;
+		library.x += library.back_x;
+		library.y += library.back_y;
+	}
 	*width = library.width;
 	*height = library.height;
 }
@@ -224,7 +245,35 @@ static void my_minimum(void *window, int width, int height)
 }
 static int my_fullscreen(void *window, uint32_t flags)
 {
+	static int old_x, old_y;
+	if (flags)
+	{
+		old_x = library.x;
+		old_y = library.y;
+		library.old_width = library.width;
+		library.old_height = library.height;
+		library.x = library.y = 0;
+		library.width = 1024;
+		library.height = 768;
+	}
+	else
+	{
+		library.x = old_x;
+		library.y = old_y;
+		library.back_at = clock_now + (long long)(library.back_takes * 1e9);
+	}
 	return 0;
+}
+static void my_get_place(void *window, int *x, int *y)
+{
+	*x = library.x;
+	*y = library.y;
+}
+static void my_set_place(void *window, int x, int y)
+{
+	library.x = x;
+	library.y = y;
+	library.placed++;
 }
 static struct surface *my_surface(void *window)
 {
@@ -252,6 +301,10 @@ static int my_event(uint32_t *event)
 }
 static int my_relative(int on)
 {
+	if (on)
+		library.taken++;
+	else
+		library.let_go++;
 	return 0;
 }
 static uint32_t my_flags(void *window)
@@ -390,6 +443,7 @@ static const struct
 	{"SDL_ConvertPixels", (void *)my_convert, -1, 1}, {"SDL_GetVersion", (void *)my_version, 0, 1},
 	{"SDL_StopTextInput", (void *)my_stop, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
 	{"SDL_SetWindowTitle", (void *)my_title, 0, 0}, {"SDL_HideWindow", (void *)my_hide, 0, 0},
+	{"SDL_GetWindowPosition", (void *)my_get_place, 0, 0}, {"SDL_SetWindowPosition", (void *)my_set_place, 0, 0},
 	{"SDL_CreateRenderer", (void *)my_renderer, 0, 2}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 2},
 	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 2},
 	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 2}, {"SDL_CreateTexture", (void *)my_texture, 0, 2},
@@ -548,6 +602,162 @@ static void run_part(void (*part)(void))
 		check("run", "a part's process ends by itself", 0);
 	else
 		failures += WEXITSTATUS(status);
+}
+
+/* ---- round 278: a player's first hour ---- */
+
+static void frames(double seconds)
+{
+	long long until = clock_now + (long long)(seconds * 1e9);
+	while (clock_now < until)
+		present();
+}
+
+#define KEY_F11 68
+static void full_screen_and_back(void)
+{
+	int width, height;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(1);
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(3);
+	my_get_size(NULL, &width, &height); /* the desktop's change made by now, looked at or not */
+}
+
+/* a desktop on which the way back puts the window lower by its title bar */
+static void part_place(void)
+{
+	int i, kept = 1, sizes = 1;
+	library.x = 300;
+	library.y = 200;
+	library.back_y = 36;
+	library.back_takes = 0.4;
+	present();
+	for (i = 0; i < 3; i++)
+	{
+		int width = library.width, height = library.height;
+		full_screen_and_back();
+		kept &= library.x == 300 && library.y == 200;
+		sizes &= library.width == width && library.height == height;
+	}
+	check("place", "three times full screen and back, on a desktop that puts the window 36 pixels lower each time: it "
+		"stays where the player put it", kept && sizes);
+	library.placed = 0;
+	library.back_y = 0;
+	full_screen_and_back();
+	check("place", "on a desktop that puts it back right, it is not moved", library.placed == 0 && library.y == 200);
+	library.back_x = 500;
+	full_screen_and_back();
+	check("place", "a window put 500 pixels away, as where its display is gone, is left there",
+		library.placed == 0 && library.x == 800);
+}
+
+static void part_place_without(void)
+{
+	library.lacks = "SDL_GetWindowPosition";
+	library.back_y = 36;
+	present();
+	full_screen_and_back();
+	check("place", "a library with no call for the place: full screen and back all the same",
+		library.placed == 0 && library.y == 36);
+}
+
+/* a Wayland desktop holds the pointer only for a mouse that is there when
+   the capture is made */
+static void part_late_mouse(void)
+{
+	unsigned long taken, again;
+	int i;
+	present();
+	frames(5);
+	taken = library.taken;
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "the first motion after a while without one takes the captured mouse again, once",
+		library.taken == taken + 1 && library.let_go >= 1);
+	again = library.taken;
+	for (i = 0; i < 200; i++)
+	{
+		push_motion(1, 0);
+		present();
+	}
+	check("late-mouse", "a mouse that goes on moving is left alone", library.taken == again);
+	push_focus(0);
+	present();
+	frames(3);
+	taken = library.taken;
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "a motion without the focus takes nothing", library.taken == taken);
+}
+
+/* the click that brings the player back to the window */
+static void part_return_click(void)
+{
+	present();
+	push_focus(1);
+	push_focus(0);
+	push_focus(1);
+	library.events[(library.last - 1) % 64][1] = 60000;
+	push_button(1, 1);
+	library.events[(library.last - 1) % 64][1] = 60002;
+	present();
+	read_pad();
+	check("return-click", "a press with the window's first focus is the player's own, though the library made the window twice", pad.analog[7] == 255);
+	push_button(1, 0);
+	present();
+	push_focus(0);
+	present();
+	push_focus(1);
+	library.events[(library.last - 1) % 64][1] = 70000;
+	push_button(1, 1);
+	library.events[(library.last - 1) % 64][1] = 70004;
+	present();
+	read_pad();
+	check("return-click", "the click that brings the player back to the window fires no shot", nothing_held());
+	push_button(1, 0);
+	library.events[(library.last - 1) % 64][1] = 70090;
+	push_button(1, 1);
+	library.events[(library.last - 1) % 64][1] = 70300;
+	present();
+	read_pad();
+	check("return-click", "the next one does", pad.analog[7] == 255);
+}
+
+/* the desktop's own window system, asked for first */
+static void wayland(const char *name, const char *value, const char *none, const char *want, const char *what)
+{
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	if (name)
+		setenv(name, value, 1);
+	library.no_driver = none;
+	check("wayland", what, present() && strcmp(library.drivers, want) == 0);
+}
+static void part_wayland(void)
+{
+	wayland(NULL, NULL, NULL, "[wayland]", "on a Wayland desktop the library opens the window by Wayland");
+}
+static void part_wayland_not_there(void)
+{
+	wayland(NULL, NULL, "wayland", "[wayland][]", "where that does not start, by the library's own choice");
+}
+static void part_wayland_other(void)
+{
+	wayland("SDL_VIDEODRIVER", "x11", NULL, "[]", "the player's own SDL_VIDEODRIVER is left to the library");
+}
+static void part_wayland_driver(void)
+{
+	wayland("HALO2_PORT_WINDOW_DRIVER", "x11", NULL, "[x11]", "and so is HALO2_PORT_WINDOW_DRIVER");
+}
+static void part_no_wayland(void)
+{
+	unsetenv("WAYLAND_DISPLAY");
+	unsetenv("SDL_VIDEODRIVER");
+	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
 }
 
 /* ---- the mouse and the focus ---- */
@@ -1009,7 +1219,11 @@ int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
-		part_wrong_kind, part_missing, part_system};
+		part_wrong_kind, part_missing, part_system,
+		part_place, part_place_without,
+		part_late_mouse,
+		part_return_click,
+		part_wayland, part_wayland_not_there, part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)
 		return threads();

@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2718717 of 2786206 bytes, 97.58%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 702 (#2291): `0x38450` match.
+
+## 2026-12-22: 11296 functions match
+
+```
+matched 11296 of 11326 game functions (2715234 of 2786206 bytes, 97.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- @andrewnakas's #2283, #2284, #2285: three functions by andrewnakas: `0x184440` (471 to 0, 4,590 bytes, the breaking window), `0xc1d90` (290 to 0, 2,840 bytes, a light's projections) and `0x10b850` (748 to 0, 4,096 bytes, built on a form from one of our lanes); `0x41640`, a function that comes and goes with unrelated layout, matches again.
+
+## 2026-12-22: 11292 functions match
+
+```
+matched 11292 of 11326 game functions (2702882 of 2786206 bytes, 97.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2281, #2282: two functions by andrewnakas: `0x7e210` (791 to 0, 2,828 bytes, the team balancing, written again from the listing) and `0x4e260` (127 to 0, 2,406 bytes, two values read where they are used). `0x185be0`, whose match depends on the layout of the image, matches again too.
+
+## 2026-12-22: 11289 functions match
+
+```
+matched 11289 of 11326 game functions (2693871 of 2786206 bytes, 96.69%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- @andrewnakas's #2276, #2277, #2278, #2280: four functions by andrewnakas: `0x1e1a00` (59 to 0, 980 bytes, the standard convention), `0x1fc7e0` (1338 to 0, 5,128 bytes, the actor's decision to fire, written again from the listing), `0x146e30` (120 to 0, 411 bytes, the texture cache's update in its own loop) and `0x4ac30` (245 to 0, 1,324 bytes, the cached inputs' passes). With them the first commit of #2275, which keeps `0x24cf66` matched in every layout of the image.
+
+## 2026-12-22: 11285 functions match
+
+```
+matched 11285 of 11326 game functions (2686028 of 2786206 bytes, 96.40%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 701 (#2279): `0x8c5f0` and `0xc2d00` match.
+
+## 2026-12-22: 11285 functions match
+
+```
+matched 11285 of 11326 game functions (2689506 of 2786206 bytes, 96.53%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2272: `0x171d90` (172 to 0, 1,464 bytes) by andrewnakas, written again from the listing: the tilt of the view goes through the shared vector helpers. Nothing lost.
+
 ## 2026-12-22: 11284 functions match
 
 ```

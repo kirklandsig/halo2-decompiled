@@ -3015,8 +3015,9 @@ void function_1e8fa0(long player_index, long object_index, byte kind);
 void __stdcall function_ca0b0(long unit_index, s_damage_report const *report);
 void function_a80f0(long object_index, s_damage_report const *report);
 
-bool g_4f55e4 = false;
-bool g_4f55e6 = false;
+#include "hud_messages.h"
+#define g_4f55e4 (g_4f55dc[8])
+#define g_4f55e6 (g_4f55dc[10])
 
 /* what follows damage: the recent damage the object took, the impulse the
    damage gives it, the game engine's and the players' notices, and the
@@ -4359,14 +4360,7 @@ bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const 
 vector3f *function_11d000(vector3f const *v, vector3f *out);
 long function_baf80(long object_index);
 
-PRIVATE inline bool collision_test_points(long flags, point3f const *start, point3f const *end,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result)
-{
-	vector3f vector;
-
-	vector3d_from_points3d(start, end, &vector);
-	return function_1697c0(flags, start, &vector, ignore_object_index, ignore_unit_index, result);
-}
+#include "collision_test_points.h"
 
 /* whether the structure blocks damage from the damage's origin to a point
    on an object; around units, four rays offset sideways by the
