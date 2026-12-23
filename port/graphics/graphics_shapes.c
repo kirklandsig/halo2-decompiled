@@ -69,12 +69,18 @@ static uint32_t port_shapes_hash(uint32_t run, void const *record, size_t size)
 	return hash;
 }
 
+int port_shapes_wanted(void)
+{
+	char const *value = getenv("HALO2_PORT_SHAPES");
+	return !(value && value[0] == '0' && !value[1]);
+}
+
 /* the file's name; 0 for no list */
 static int port_shapes_named(void)
 {
 	char const *value = getenv("HALO2_PORT_SHAPES"), *folder = "";
 	int length = -1;
-	if (value && value[0] == '0' && !value[1])
+	if (!port_shapes_wanted())
 		return 0;
 	if (value && *value)
 		length = snprintf(port_shapes_path, sizeof(port_shapes_path), "%s", value);
@@ -146,6 +152,7 @@ int port_shapes_open(size_t size, int room)
 	unsigned char *bytes = NULL, *kept = NULL;
 	size_t step = sizeof(struct port_shapes_entry) + size, length = 0;
 	int entries = 0, whole = 1, foreign = 0, count = 0, i, k;
+	int unread = 0;              /* no memory for it: the file stays as it is (round 379) */
 	long end;
 	FILE *file;
 	port_shapes_close();
@@ -169,7 +176,8 @@ int port_shapes_open(size_t size, int room)
 			length = (size_t)end - sizeof(head);
 			bytes = malloc(length);
 			places = malloc((length / step + 1) * sizeof(*places));
-			if (bytes && places && fread(bytes, 1, length, file) == length)
+			unread = !bytes || !places;
+			if (!unread && fread(bytes, 1, length, file) == length)
 			{
 				entries = (int)(length / step);
 				whole = length % step == 0;
@@ -218,12 +226,15 @@ int port_shapes_open(size_t size, int room)
 		whole = 0;
 	kept = count ? malloc((size_t)count * size) : NULL;
 	if (count && !kept)
+	{
 		count = 0;
+		unread = 1;
+	}
 	for (i = 0; i < count; i++)
 		memcpy(kept + (size_t)i * size, bytes + (size_t)places[i].at * step + sizeof(struct port_shapes_entry), size);
 	port_shapes_records = kept;
 	port_shapes_count = count;
-	if (whole)
+	if (whole || unread)
 	{
 		/* (a file that is not there yet is begun) */
 		port_shapes_file = fopen(port_shapes_path, "ab");

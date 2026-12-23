@@ -138,7 +138,7 @@ int __attribute__((cdecl)) port_link_test_setting_number(const char *name, int f
 }
 extern c_class_58d20 *g_510574;     /* the three sessions (network_session_initialize's) */
 
-/* Join mode's frame time (round 247): with PORT_ONLINE_TEST_JOIN_FRAME_MS
+/* Join mode's frame time: with PORT_ONLINE_TEST_JOIN_FRAME_MS
    set, both copies make one frame every that many milliseconds from the
    moment the client starts its join (the client writes "joining" in the
    shared folder), as a copy of the whole game drawing slowly does, and the

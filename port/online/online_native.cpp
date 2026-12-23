@@ -2,7 +2,7 @@
    link, the title address, the socket calls, the secure network layer's
    keys, addresses and connections, and the quality-of-service probes
    between machines, plus the online service's start-up, the accounts
-   and sign-in (round 247), and the voice engine with its voice mail (at
+   and sign-in, and the voice engine with its voice mail (at
    the end of the file). The game side of
    the port's own networking: built as a game file is built, so each
    definition has the declaration and decorated name the game's objects
@@ -150,6 +150,19 @@ struct port_key
 
 port_key port_keys[port_key_room];
 
+/* The game has a key registered from the moment it makes or joins a system
+   link lobby until it is back in the main menu, and none in its menus:
+   function_07a920 0x7a920 is called for network_session_host 0x59bd0 (not
+   for a session of this machine alone, mode 0), for a join and for an
+   online match. This machine's address then stays (port_net_keep) */
+bool port_key_in_use(void)
+{
+	for (int i = 0; i < port_key_room; i++)
+		if (port_keys[i].uses)
+			return true;
+	return false;
+}
+
 port_key *port_find_key(const XNKID *kid)
 {
 	for (int i = 0; i < port_key_room; i++)
@@ -243,7 +256,7 @@ DWORD port_loopback(void)
 
    Any machine that has read a session's key off the network can send
    datagrams under it with any console address as the sender's, so what a
-   datagram says is not believed further than this (round 249 of lane 15):
+   datagram says is not believed further than this:
    - With 40 associations a new peer takes the place of the one unused
      longest among those only a datagram made, which the game never asked
      for (by its console address, or by connecting to it). One the game
@@ -254,11 +267,23 @@ DWORD port_loopback(void)
    - A peer's datagrams come from the host address its console address
      names, or, for a machine with two addresses, from the one its last
      datagram came from. One from anywhere else is dropped, unless the
-     peer has been silent for port_association_silence. */
+     peer has been silent for port_association_silence.
+
+   An association that went with its key still takes what the game sends to
+   it for port_association_parting milliseconds, and does nothing else: no
+   call finds it. A copy that leaves a session releases the key first
+   (network_session_close 0x5a520), and only in its next frame does the
+   observer see that the peer is no longer connected, close the connection
+   with a word to the peer and flush that word (0x76f50, 0x784a0). Were it
+   refused, a host still waiting for an answer to its last datagram would
+   keep the dead connection (0x77580 closes one at once only when nothing
+   is unanswered), hand it to the same machine when it joins again
+   (0x76aa0), and the join would end without an answer. */
 const int port_association_room = 64;
 const int port_association_default = 40;   /* function_8d840's cfgSecRegMax */
 const unsigned port_association_idle = 60000;     /* milliseconds */
 const unsigned port_association_silence = 2000;   /* milliseconds */
+const unsigned port_association_parting = 2000;   /* milliseconds */
 int port_association_capacity = port_association_default;
 
 struct port_association
@@ -277,6 +302,17 @@ struct port_association
 port_association port_associations[port_association_room];
 DWORD port_last_secure;
 
+/* the associations that went with their key (above), each in its old place */
+struct port_parting
+{
+	DWORD secure;                          /* 0 when there is none */
+	XNADDR address;
+	XNKID kid;
+	unsigned time;                         /* the host's clock when it went */
+};
+
+port_parting port_partings[port_association_room];
+
 /* whether an address (as the game stores it) is one of the port's secure
    ones: first byte 0, not all zero (function_07aec0's and function_7af40
    0x7af40's tests) */
@@ -292,6 +328,16 @@ port_association *port_find_secure(DWORD address)
 	for (int i = 0; i < port_association_room; i++)
 		if (port_associations[i].secure == address)
 			return &port_associations[i];
+	return NULL;
+}
+
+const port_parting *port_find_parting(DWORD address)
+{
+	if (!port_is_secure(address))
+		return NULL;
+	for (int i = 0; i < port_association_room; i++)
+		if (port_partings[i].secure == address && port_net_milliseconds() - port_partings[i].time < port_association_parting)
+			return &port_partings[i];
 	return NULL;
 }
 
@@ -396,6 +442,10 @@ void port_forget_key(const port_key *key)
 		entry->keys = (BYTE)(entry->keys & ~(1 << place));
 		if (!entry->keys)
 		{
+			port_partings[i].secure = entry->secure;
+			port_partings[i].address = entry->address;
+			port_partings[i].kid = key->kid;
+			port_partings[i].time = port_net_milliseconds();
 			memset(entry, 0, sizeof(*entry));
 			continue;
 		}
@@ -416,28 +466,62 @@ const unsigned char port_frame_magic[4] = { 'p', 'o', 'r', 't' };
 /* ---- how much is read at once ----
    network_link_receive 0x92f80 reads its four sockets until all are empty,
    and recvfrom below goes on past each datagram it drops. A sender faster
-   than the game reads would keep both from ever ending. So the game may
-   read port_read_most datagrams at once, on any sockets, and
-   port_read_rate more for each millisecond that goes by; past that the
-   sockets read as empty, the game goes on with its frame and reads on in
-   the next. A full game brings about one a millisecond at most (15 other
-   machines, a datagram a frame each), and the host's own buffers hold a
-   few hundred datagrams each, so nothing is held back after a long stop
-   either. The rate has to be well below what the slowest host reads, or
-   the loop would never catch up with it: a read takes about 2
-   microseconds here on Linux and 60 under Wine. */
-const unsigned port_read_most = 2048;
-const unsigned port_read_rate = 2;
-unsigned port_reads;                       /* datagrams read that no time has made up for yet */
-unsigned port_read_time;                   /* the host's clock at the last look */
+   than the game reads would keep both from ever ending. So a socket that
+   was read for port_read_time milliseconds without once being empty, and
+   at least port_read_least datagrams (the host may have held this copy up
+   in the middle), reads as empty until the game polls the link, once a
+   frame (transport_update 0x8d7e0), or for port_read_rest milliseconds,
+   for a game that reads without polling: longer than the other three
+   sockets take, or the loop would never end. The limit is a time and not
+   a number of datagrams a second: everything that has come is read as long
+   as the host is able to, so a sender of nothing but noise does not take
+   the room of the players' own datagrams. Each socket has its own, so one
+   that is flooded leaves the others theirs. */
+const unsigned port_read_time = 8;
+const unsigned port_read_least = 64;
+const unsigned port_read_rest = 40;
+const int port_look_room = 8;              /* the game reads four sockets */
 
-bool port_read_allowed(void)
+struct port_look
+{
+	long s;
+	unsigned start;                        /* the host's clock at the first of the reads, or when it was enough */
+	unsigned reads;                        /* since the socket was empty */
+	bool enough;
+};
+
+port_look port_looks[port_look_room];
+int port_look_count;
+
+/* the socket's place, or NULL when it was read enough for now */
+port_look *port_look_at(long s)
 {
 	unsigned now = port_net_milliseconds();
-	unsigned gone = now - port_read_time;
-	port_read_time = now;
-	port_reads = gone >= port_read_most || gone * port_read_rate >= port_reads ? 0 : port_reads - gone * port_read_rate;
-	return port_reads < port_read_most;
+	int i = 0;
+	while (i < port_look_count && port_looks[i].s != s)
+		i++;
+	if (i == port_look_room)
+		i--;                               /* the last place is shared */
+	else if (i == port_look_count)
+	{
+		memset(&port_looks[i], 0, sizeof(port_looks[i]));
+		port_looks[i].s = s;
+		port_look_count++;
+	}
+	port_look *look = &port_looks[i];
+	if (look->enough && now - look->start < port_read_rest)
+		return NULL;
+	if (look->enough || !look->reads)
+	{
+		look->enough = false;
+		look->reads = 0;
+		look->start = now;
+	}
+	if (look->reads < port_read_least || now - look->start < port_read_time)
+		return look;
+	look->enough = true;
+	look->start = now;
+	return NULL;
 }
 
 /* ---- broadcasts ---- */
@@ -450,6 +534,42 @@ bool port_is_broadcast(const port_net_address *plain)
 	return plain->family == PORT_NET_FAMILY_IPV4 && memcmp(plain->address, all, 4) == 0;
 }
 
+/* what a stranger can make this machine send is limited: most at once,
+   and one more for every time milliseconds */
+struct port_allowance
+{
+	unsigned used;
+	unsigned since;                        /* the host's clock when the last one came back */
+};
+
+bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
+{
+	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / time;
+	if (back >= allowance->used)
+	{
+		allowance->used = 0;
+		allowance->since = now;
+	}
+	else
+	{
+		allowance->used -= back;
+		allowance->since += back * time;
+	}
+	if (allowance->used >= most)
+		return false;
+	allowance->used++;
+	return true;
+}
+
+/* The host broadcasts an answer of about 1 KB to every search it reads
+   (function_093fa0 0x93fa0), and one datagram has room for 99 searches,
+   so a stranger could fill the whole network with answers. A searching
+   machine asks every 1.5 seconds (function_b2ea0 0xb2ea0): 20 answers a
+   second are enough for twice as many as a session holds. */
+const unsigned port_broadcast_most = 32;
+const unsigned port_broadcast_time = 50;
+port_allowance port_broadcasts;
+
 /* sends one plain datagram to the host's broadcast address at the game's
    port plus each base (port_net_broadcast): the byte count when one is
    sent, or the last failure. Without a host address there is no route. */
@@ -461,6 +581,8 @@ int port_send_broadcast(int s, const port_net_frame *frame, const char *buffer, 
 	int count = port_net_broadcast(host, bases, PORT_NET_LINK_BASES_MAX);
 	if (count < 0)
 		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+	if (!port_allowed(&port_broadcasts, port_broadcast_most, port_broadcast_time))
+		return length;                     /* lost, as any datagram may be */
 	int sent = -1;
 	int reason = PORT_NET_ERROR_OTHER, detail = 0;
 	for (int i = 0; i < count; i++)
@@ -558,14 +680,55 @@ long __stdcall socket(int family, int type, int protocol)
 	return port_net_socket(plain_family, kind);
 }
 
+namespace
+{
+/* ---- a port that is taken ----
+   A port of the game's that the host will not give (another copy with the
+   same base has it, or another program): network_link_open 0x92bf0 closes
+   the ports it had and leaves the link closed until the transport starts
+   anew (function_08e090 0x8e090), and the game shows nothing but an empty
+   list. So the link reads as down while the port is taken, as with no
+   cable: the game says so in its menus, and starts its transport, and
+   with it the link, once the port is free. The port is tried again every
+   port_taken_again milliseconds. The first look after the failure still
+   says up: the game may have started its transport before its first look
+   (function_8d690 0x8d690), and it stops only what it has seen up. */
+const unsigned port_taken_again = 1000;
+port_net_address port_taken;               /* family 0: none is */
+bool port_taken_shown;
+unsigned port_taken_time;                  /* the host's clock when it was tried last */
+
+bool port_is_taken(void)
+{
+	if (!port_taken.family)
+		return false;
+	if (!port_taken_shown)
+	{
+		port_taken_shown = true;
+		return false;
+	}
+	unsigned now = port_net_milliseconds();
+	if (now - port_taken_time >= port_taken_again)
+	{
+		int reason = port_net_last_reason(), detail = port_net_last_detail();
+		int s = port_net_socket(port_taken.family, PORT_NET_DATAGRAM);
+		if (s >= 0 && port_net_bind(s, &port_taken) == 0)
+			port_taken.family = 0;
+		if (s >= 0)
+			port_net_close(s);
+		port_net_set_last(reason, detail);
+		port_taken_time = now;
+	}
+	return port_taken.family != 0;
+}
+}
+
 /* the game binds its datagram ports on any address
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
    the host port is the game's plus the base. A port the host will not
-   give (another program holds it) fails as the host says, and the port
-   prints it (port_net_report_bind): the game reads no reason
-   (function_b4ed0 0xb4ed0) and shows nothing, and network_link_open
-   0x92bf0 closes the ports it had and leaves the link closed, so such a
-   copy can neither host nor see a system link game. */
+   give fails as the host says, and the port prints it
+   (port_net_report_bind): the game reads no reason (function_b4ed0
+   0xb4ed0). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
@@ -579,6 +742,9 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 	if (port_net_bind((int)s, &plain) == 0)
 		return 0;
 	port_net_report_bind(game_port, &plain);
+	port_taken = plain;
+	port_taken_shown = false;
+	port_taken_time = port_net_milliseconds();
 	return -1;
 }
 
@@ -646,19 +812,34 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 		DWORD secure;
 		memcpy(&secure, plain.address, 4);
 		port_association *entry = port_find_secure(secure);
-		if (!entry)
-			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
-		entry->used_time = port_net_milliseconds();
-		memcpy(plain.address, &entry->address.ina, 4);
-		base = port_address_base(&entry->address);
+		const port_parting *parting = entry ? NULL : port_find_parting(secure);
 		frame.kind = PORT_NET_FRAME_SECURE;
-		memcpy(frame.kid, &entry->kid, sizeof(frame.kid));
+		if (!entry && !parting)
+		{
+			port_net_trace_packet(PORT_NET_TRACE_NO_PEER, (int)s, &frame, buffer, length, &plain, length);
+			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+		}
+		if (entry)
+			entry->used_time = port_net_milliseconds();
+		const XNADDR *address = entry ? &entry->address : &parting->address;
+		memcpy(plain.address, &address->ina, 4);
+		base = port_address_base(address);
+		memcpy(frame.kid, entry ? &entry->kid : &parting->kid, sizeof(frame.kid));
 	}
 	else if (port_is_broadcast(&plain))
 		return port_send_broadcast((int)s, &frame, buffer, length, &plain);
 	if (!port_add_base(&plain, base))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return port_net_send_frame((int)s, &frame, buffer, length, &plain);
+	int sent = port_net_send_frame((int)s, &frame, buffer, length, &plain);
+	/* the game ends a peer's connection at the first "no route"
+	   (network_link_update_connections 0x93090). While the port has an
+	   address the way to a peer is only gone for a moment (a cable, a
+	   wireless network that changes its station): the datagram is lost, as
+	   any may be, and the connection's own time limit decides */
+	if (sent < 0 && frame.kind == PORT_NET_FRAME_SECURE && port_net_last_reason() == PORT_NET_ERROR_UNREACHABLE &&
+		port_net_title(NULL, NULL) == 0)
+		return length;
+	return sent;
 }
 
 /* function_b5060 0xb5060 passes a 0x1c-byte buffer and its size, and
@@ -671,7 +852,7 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
    where its sender does (port_source_fits), or for whose sender there is
    no room. The call then goes on to the next datagram (on the game's
    non-blocking sockets, WSAEWOULDBLOCK when there is none, or when
-   port_read_allowed says enough was read at once). The sender's port is
+   port_look_at says enough was read at once). The sender's port is
    given less the sender's base. A secure datagram's sender is given as
    the sender's secure address here, made if there was none
    (function_07ab60 0x7ab60 then finds its console address and key); a
@@ -684,12 +865,16 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 	{
 		port_net_frame frame;
 		port_net_address plain;
-		if (!port_read_allowed())
+		port_look *look = port_look_at(s);
+		if (!look)
 			return port_net_fail(PORT_NET_ERROR_WOULD_BLOCK);
 		int read = port_net_receive_frame((int)s, &frame, buffer, length, &plain);
 		if (read < 0)
+		{
+			look->reads = 0;
 			return read;
-		port_reads++;
+		}
+		look->reads++;
 		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
 		{
 			port_net_trace_packet(PORT_NET_TRACE_DROP_HEADER, (int)s, &frame, buffer, read, &plain, read);
@@ -972,6 +1157,7 @@ int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 	entry->uses = 1;
 	entry->kid = *kid;
 	entry->key = *key;
+	port_net_keep(1);
 	return 0;
 }
 
@@ -986,6 +1172,7 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
 	{
 		port_forget_key(entry);
 		memset(entry, 0, sizeof(*entry));
+		port_net_keep(port_key_in_use());
 	}
 	return 0;
 }
@@ -1047,18 +1234,27 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    sends the probes and answers them, with the port's header (kinds
    QOS_PROBE and QOS_REPLY; the key identifier says whose listener is
    asked). A machine answers a probe when it listens under that key, with
-   the data and rate it was given. The results are filled in as the
-   answers are read, which happens whenever the game polls the link
-   (transport_update 0x8d7e0 does so every frame) or starts a probe; a
-   target completes when every probe is answered, or 2 seconds after the
-   lookup, contacted or not. The round trips are measured from the lookup
-   to the frame each answer is read in, so they include up to a frame at
-   each end (the one user of the median, function_64480, clamps it to 50
-   to 2000 ms). The port measures no bandwidth: a result gives the
+   the data and rate it was given. All of it happens whenever the game
+   polls the link (transport_update 0x8d7e0 does so every frame) or starts
+   a probe.
+   A lookup's probes to a target go out over port_qos_send_time
+   milliseconds, not at once: sent together they would all meet the same
+   moment of the network, and one short gap in it would lose them all.
+   Each asks for the session's data until it has come. A lookup of no
+   probes wants the data alone (the invitation fails without it, and a
+   search drops the session): it asks every port_qos_ask_time milliseconds
+   until the machine has answered with it, or that it has none. A target
+   completes when every probe is answered, or port_qos_wait after the
+   lookup, contacted or not, and its result is right as far as it goes
+   before that: function_b3200 0xb3200 reads one at the first answer and
+   again at the end. A probe's round trip is from its own sending to the
+   frame its answer is read in, so it includes up to a frame at each end
+   (the one user of the median, function_64480, clamps it to 50 to 2000
+   ms). The port measures no bandwidth: a result gives the
    lookup's own rate upstream and the rate the target set downstream (the
    game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
    online service's probe, reaches no one: its result is complete at once,
-   with its one target not contacted (round 249; see the function). */
+   with its one target not contacted (see the function). */
 
 namespace
 {
@@ -1067,6 +1263,8 @@ const unsigned port_qos_game_port = 1002;
 const DWORD port_qos_data_room = 0xff * 4;     /* the most cfgQosDataLimitDiv4 can ask for */
 DWORD port_qos_data_limit = 0xff * 4;          /* function_8d840's 0xff, times 4 */
 const unsigned port_qos_wait = 2000;           /* milliseconds a target has to answer */
+const unsigned port_qos_send_time = 800;       /* over which a lookup's probes go out */
+const unsigned port_qos_ask_time = 250;        /* from one question for the data alone to the next */
 const DWORD port_qos_listen_data = 4;
 const DWORD port_qos_listen_rate = 8;
 const int port_qos_probe_room = 16;
@@ -1092,10 +1290,15 @@ struct port_lookup
 	BYTE *data;                                /* count slots of limit bytes */
 	DWORD limit;                               /* the data limit when it was made */
 	int count;
-	int sends;                                 /* probes sent to each target */
+	int sends;                                 /* the probes each target is to get */
+	int sent;                                  /* and those whose time has come */
+	unsigned gap;                              /* milliseconds from one to the next */
+	bool data_only;                            /* no probes were asked for, only the data */
 	DWORD rate;
 	unsigned start;
-	XNKID kids[port_qos_target_room];          /* the key each target was asked under */
+	unsigned times[port_qos_probe_room];       /* the host's clock when each probe went out */
+	port_net_address to[port_qos_target_room];
+	XNKID kids[port_qos_target_room];          /* the key each target is asked under */
 	bool done[port_qos_target_room];
 	BYTE answered[port_qos_target_room][port_qos_probe_room];
 	unsigned short trips[port_qos_target_room][port_qos_probe_room];
@@ -1107,10 +1310,14 @@ int port_qos_socket = -1;
 unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
 bool port_qos_bind_reported;      /* its port's bind failure printed, since start-up */
 
-/* a probe: the lookup (4 bytes), the target and the probe; an answer adds
-   whether data follows, the rate (4) and the data's size (2) */
+/* a probe: the lookup (4 bytes), the target, the probe, and whether it
+   asks for the data; an answer has the first six again, then what it says
+   of the data (a port_qos_data_*), the rate (4) and the data's size (2) */
 const int port_probe_size = 8;
 const int port_reply_size = 14;
+const BYTE port_qos_data_none = 0;             /* the machine has none, or was not asked */
+const BYTE port_qos_data_here = 1;             /* it follows */
+const BYTE port_qos_data_later = 2;            /* not this time (port_qos_data_allowed) */
 
 /* (copies of a size known only when the code runs use memmove: the
    compiler layer may route memcpy to the port's runtime) */
@@ -1181,6 +1388,52 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid)
 	memcpy(frame->kid, kid, sizeof(frame->kid));
 }
 
+/* An answer with the session's data is 18 times as long as the probe that
+   asks for it, and a probe's sender can be made up, so somebody could have
+   this machine flood another. A machine gets the data at most
+   port_qos_data_most times in a row and then once in port_qos_data_time
+   milliseconds, and all machines together port_qos_all_most and one in
+   port_qos_all_time; an answer past that says "later". */
+const unsigned port_qos_data_most = 16;
+const unsigned port_qos_data_time = 100;
+const unsigned port_qos_all_most = 256;
+const unsigned port_qos_all_time = 4;
+const int port_qos_asker_room = 32;
+
+struct port_asker
+{
+	unsigned char address[4];
+	unsigned time;                             /* the host's clock when it asked last */
+	port_allowance data;
+};
+
+port_asker port_askers[port_qos_asker_room];
+port_allowance port_qos_all;
+
+bool port_qos_data_allowed(const port_net_address *from)
+{
+	unsigned now = port_net_milliseconds();
+	port_asker *asker = &port_askers[0];
+	for (int i = 0; i < port_qos_asker_room; i++)
+	{
+		if (memcmp(port_askers[i].address, from->address, 4) == 0)
+		{
+			asker = &port_askers[i];
+			break;
+		}
+		if (now - port_askers[i].time > now - asker->time)
+			asker = &port_askers[i];
+	}
+	if (memcmp(asker->address, from->address, 4) != 0)
+	{
+		memset(asker, 0, sizeof(*asker));
+		memcpy(asker->address, from->address, 4);
+	}
+	asker->time = now;
+	return port_allowed(&asker->data, port_qos_data_most, port_qos_data_time) &&
+		port_allowed(&port_qos_all, port_qos_all_most, port_qos_all_time);
+}
+
 /* answers a probe when this machine listens under its key */
 void port_qos_answer(const port_net_frame *probe, const BYTE *body, const port_net_address *from)
 {
@@ -1190,12 +1443,14 @@ void port_qos_answer(const port_net_frame *probe, const BYTE *body, const port_n
 	if (!listener)
 		return;
 	static BYTE reply[port_reply_size + port_qos_data_room];
-	bool with_data = body[5] == 0 && listener->size > 0;
+	BYTE data = port_qos_data_none;
+	if (body[6] && listener->size > 0)
+		data = port_qos_data_allowed(from) ? port_qos_data_here : port_qos_data_later;
 	memcpy(reply, body, 6);
-	reply[6] = with_data;
+	reply[6] = data;
 	reply[7] = 0;
 	port_put32(reply + 8, listener->rate);
-	DWORD size = with_data ? listener->size : 0;
+	DWORD size = data == port_qos_data_here ? listener->size : 0;
 	reply[12] = (BYTE)size;
 	reply[13] = (BYTE)(size >> 8);
 	memmove(reply + port_reply_size, listener->data, size);
@@ -1227,41 +1482,13 @@ DWORD port_new_lookup_id(void)
 	return id;
 }
 
-/* an answer counts only under the key its target was asked under */
-void port_qos_record(const port_net_frame *frame, const BYTE *body, int size, unsigned now)
-{
-	port_lookup *lookup = port_find_lookup(port_get32(body));
-	int target = body[4], probe = body[5];
-	if (!lookup || target >= lookup->count || probe >= lookup->sends || lookup->done[target] ||
-		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
-		return;
-	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
-	unsigned trip = now - lookup->start;
-	lookup->answered[target][probe] = 1;
-	lookup->trips[target][probe] = (unsigned short)(trip > 0xffff ? 0xffff : trip);
-	info->cProbesRecv++;
-	info->bFlags |= XNET_XNQOSINFO_TARGET_CONTACTED | XNET_XNQOSINFO_PARTIAL_COMPLETE;
-	DWORD rate = port_get32(body + 8);
-	info->dwDnBitsPerSec = rate ? rate : lookup->rate;
-	DWORD data_size = body[12] | (body[13] << 8);
-	if (body[6] && data_size <= lookup->limit && (int)(port_reply_size + data_size) <= size &&
-		!(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
-	{
-		BYTE *slot = lookup->data + (DWORD)target * lookup->limit;
-		memmove(slot, body + port_reply_size, data_size);
-		info->pbData = slot;
-		info->cbData = (WORD)data_size;
-		info->bFlags |= XNET_XNQOSINFO_DATA_RECEIVED;
-	}
-}
-
-/* a target is done: its round trips, and one fewer pending */
-void port_qos_finish(port_lookup *lookup, int target)
+/* a target's round trips so far: the shortest and the middle one */
+void port_qos_measure(port_lookup *lookup, int target)
 {
 	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
 	unsigned short trips[port_qos_probe_room];
 	int count = 0;
-	for (int probe = 0; probe < lookup->sends; probe++)
+	for (int probe = 0; probe < lookup->sent; probe++)
 		if (lookup->answered[target][probe])
 			trips[count++] = lookup->trips[target][probe];
 	for (int i = 1; i < count; i++)
@@ -1276,16 +1503,87 @@ void port_qos_finish(port_lookup *lookup, int target)
 		info->wRttMinInMsecs = trips[0];
 		info->wRttMedInMsecs = trips[(count - 1) / 2];
 	}
+}
+
+/* a target is done: one fewer pending */
+void port_qos_finish(port_lookup *lookup, int target)
+{
+	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
 	info->bFlags = (BYTE)((info->bFlags & ~XNET_XNQOSINFO_PARTIAL_COMPLETE) | XNET_XNQOSINFO_COMPLETE);
 	lookup->done[target] = true;
 	lookup->qos->cxnqosPending--;
 }
 
-/* reads every waiting probe and answer, then completes the targets whose
-   probes are all answered or whose time is up; the calling thread's last
-   socket error is left as it was. At most port_qos_reads datagrams in one
-   call, more than any lookup has answers (64 targets, 8 probes each): the
-   rest wait for the next, so a flood of probes cannot hold the frame */
+/* an answer counts only under the key its target was asked under */
+void port_qos_record(const port_net_frame *frame, const BYTE *body, int size, unsigned now)
+{
+	port_lookup *lookup = port_find_lookup(port_get32(body));
+	int target = body[4], probe = body[5];
+	if (!lookup || target >= lookup->count || probe >= lookup->sent || lookup->done[target] ||
+		lookup->answered[target][probe] || memcmp(&lookup->kids[target], frame->kid, sizeof(XNKID)) != 0)
+		return;
+	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
+	unsigned trip = now - lookup->times[probe];
+	lookup->answered[target][probe] = 1;
+	lookup->trips[target][probe] = (unsigned short)(trip > 0xffff ? 0xffff : trip);
+	info->cProbesRecv++;
+	info->bFlags |= XNET_XNQOSINFO_TARGET_CONTACTED | XNET_XNQOSINFO_PARTIAL_COMPLETE;
+	port_qos_measure(lookup, target);
+	DWORD rate = port_get32(body + 8);
+	info->dwDnBitsPerSec = rate ? rate : lookup->rate;
+	DWORD data_size = body[12] | (body[13] << 8);
+	if (body[6] == port_qos_data_here && data_size <= lookup->limit && (int)(port_reply_size + data_size) <= size &&
+		!(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
+	{
+		BYTE *slot = lookup->data + (DWORD)target * lookup->limit;
+		memmove(slot, body + port_reply_size, data_size);
+		info->pbData = slot;
+		info->cbData = (WORD)data_size;
+		info->bFlags |= XNET_XNQOSINFO_DATA_RECEIVED;
+	}
+	if (lookup->data_only && body[6] != port_qos_data_later)
+		port_qos_finish(lookup, target);
+}
+
+/* sends a lookup's next probe to every target when its time has come. The
+   probes keep their distance when a frame took long: two at once would
+   measure the same moment. A target the host cannot send the first probe
+   to is done at once, so a lookup without a network does not wait; a later
+   one that cannot go out is a lost one */
+void port_qos_send(port_lookup *lookup)
+{
+	unsigned now = port_net_milliseconds();
+	if (lookup->sent == lookup->sends || (lookup->sent && now - lookup->times[lookup->sent - 1] < lookup->gap))
+		return;
+	int probe = lookup->sent++;
+	lookup->times[probe] = now;
+	for (int target = 0; target < lookup->count; target++)
+	{
+		if (lookup->done[target])
+			continue;
+		XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
+		BYTE body[port_probe_size];
+		port_net_frame frame;
+		port_put32(body, lookup->id);
+		body[4] = (BYTE)target;
+		body[5] = (BYTE)probe;
+		body[6] = !(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED);
+		body[7] = 0;
+		port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, &lookup->kids[target]);
+		if (port_net_send_frame(port_qos_socket, &frame, body, sizeof(body), &lookup->to[target]) >= 0)
+			info->cProbesXmit++;
+		else if (!probe)
+			port_qos_finish(lookup, target);
+	}
+}
+
+/* reads every waiting probe and answer, completes the targets whose
+   probes are all answered or whose time is up, and sends the probes that
+   are due; the calling thread's last socket error is left as it was. At
+   most port_qos_reads datagrams in one call, more than any lookup has
+   answers (64 targets, 8 probes each), and no more once port_read_time
+   milliseconds went by: the rest wait for the next, so a flood of probes
+   cannot hold the frame */
 void port_qos_pump(void)
 {
 	if (port_qos_socket < 0)
@@ -1295,6 +1593,8 @@ void port_qos_pump(void)
 	static BYTE body[port_reply_size + port_qos_data_room];
 	for (int reads = 0; reads < port_qos_reads; reads++)
 	{
+		if (reads >= (int)port_read_least && port_net_milliseconds() - now >= port_read_time)
+			break;
 		port_net_frame frame;
 		port_net_address from;
 		int read = port_net_receive_frame(port_qos_socket, &frame, body, sizeof(body), &from);
@@ -1316,10 +1616,11 @@ void port_qos_pump(void)
 		{
 			if (lookup->done[target])
 				continue;
-			if ((int)lookup->qos->axnqosinfo[target].cProbesRecv >= lookup->sends ||
-				now - lookup->start >= port_qos_wait)
+			const XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
+			if ((lookup->sent == lookup->sends && info->cProbesRecv >= info->cProbesXmit) || now - lookup->start >= port_qos_wait)
 				port_qos_finish(lookup, target);
 		}
+		port_qos_send(lookup);
 	}
 	port_net_set_last(reason, detail);
 }
@@ -1402,7 +1703,10 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	lookup->data = (BYTE *)&qos->axnqosinfo[count];
 	lookup->limit = port_qos_data_limit;
 	lookup->count = (int)count;
-	lookup->sends = probes < 1 ? 1 : probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
+	lookup->data_only = probes == 0;
+	lookup->sends = lookup->data_only ? (int)(port_qos_wait / port_qos_ask_time) :
+		probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
+	lookup->gap = lookup->data_only ? port_qos_ask_time : port_qos_send_time / (unsigned)lookup->sends;
 	lookup->rate = bits_per_second;
 	lookup->start = port_net_milliseconds();
 	qos->cxnqos = count;
@@ -1416,8 +1720,7 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 		XNQOSINFO *info = &qos->axnqosinfo[target];
 		info->dwUpBitsPerSec = bits_per_second;
 		const XNADDR *address = addresses[target];
-		port_net_address to;
-		memset(&to, 0, sizeof(to));
+		port_net_address &to = lookup->to[target];
 		to.family = PORT_NET_FAMILY_IPV4;
 		port_port_set(to.port, port_qos_game_port);
 		bool sendable = address && kids[target] && port_is_machine(address);
@@ -1432,21 +1735,9 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 			memcpy(to.address, &address->ina, 4);
 			sendable = port_add_base(&to, port_address_base(address));
 		}
-		for (int probe = 0; sendable && probe < lookup->sends; probe++)
-		{
-			BYTE body[port_probe_size];
-			port_net_frame frame;
-			port_put32(body, lookup->id);
-			body[4] = (BYTE)target;
-			body[5] = (BYTE)probe;
-			body[6] = body[7] = 0;
-			port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, kids[target]);
+		if (sendable)
 			lookup->kids[target] = *kids[target];
-			if (port_net_send_frame(port_qos_socket, &frame, body, sizeof(body), &to) < 0)
-				break;
-			info->cProbesXmit++;
-		}
-		if (!info->cProbesXmit)
+		else
 			port_qos_finish(lookup, target);
 	}
 	*result = qos;
@@ -1463,7 +1754,7 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    call would leave the handle at NONE, and function_2bb04e would start
    the probe again the next frame, every frame: nothing in the game counts
    the tries or limits their time, so the sign-in screen would wait for
-   good (round 248's run S5). So the port answers the way a probe that
+   good. So the port answers the way a probe that
    reached no one ends: a result for one target, complete and not
    contacted, nothing pending. The game then counts the probe as done,
    finds no measurement in it (qos_target_result 0x7b7b0 needs the
@@ -1473,8 +1764,8 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    0x24b869). One call a sign-in. No sign-in in the port reaches status 1
    today (the sign-in task below ends in status 4; offline none starts),
    so the game does not call this yet; online_native_test.cpp checks the
-   answer, and round 249's scratch runs (port/online/README.md) show the
-   game going on with it.
+   answer, and a build with a made-up sign-in that reaches status 1 showed
+   the game going on with it.
    Without a free result slot the call fails (1), as XNetQosLookup's
    does. */
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
@@ -1538,7 +1829,8 @@ int __stdcall XNetQosRelease(XNQOS *qos)
      releases the game's keys and calls XOnlineCleanup, WSACleanup and
      XNetCleanup; no caller reads their results.
    Natively the link is up whenever the port has a host address (its
-   settings, online_host.h): with none (no running interface, or
+   settings, online_host.h) and the game's ports are not taken
+   (port_is_taken): with no address (no running interface, or
    PORT_ONLINE_ADDRESS=off) it is down, and the game stays offline as the
    stand-ins leave it. XNetStartup takes the two counts the port keeps
    (cfgKeyRegMax keys and cfgSecRegMax associations; 0 keeps the game's 8
@@ -1561,6 +1853,7 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
 			port_association_capacity = parameters->cfgSecRegMax < port_association_room ?
 				parameters->cfgSecRegMax : port_association_room;
 	}
+	port_taken.family = 0;                 /* the game asks for its ports afresh, with the settings read again */
 	port_net_reload();
 	return 0;
 }
@@ -1571,7 +1864,9 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
 int __stdcall XNetCleanup(void)
 {
 	memset(port_keys, 0, sizeof(port_keys));
+	port_net_keep(0);
 	memset(port_associations, 0, sizeof(port_associations));
+	memset(port_partings, 0, sizeof(port_partings));
 	memset(port_listeners, 0, sizeof(port_listeners));
 	port_qos_finish_all();
 	if (port_qos_socket >= 0)
@@ -1584,8 +1879,9 @@ int __stdcall XNetCleanup(void)
 /* polled every frame: it also reads the QoS probes and answers waiting */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
 {
+	port_look_count = 0;                   /* a new frame: every socket is read again */
 	port_qos_pump();
-	return port_net_title(NULL, NULL) == 0 ? XNET_ETHERNET_LINK_ACTIVE : 0;
+	return port_net_title(NULL, NULL) == 0 && !port_is_taken() ? XNET_ETHERNET_LINK_ACTIVE : 0;
 }
 
 /* The online service's start-up and clean-up (xonline.h): the service has
@@ -1614,7 +1910,7 @@ HRESULT __stdcall XOnlineCleanup(void)
 	return S_OK;
 }
 
-/* ---- accounts and sign-in (round 247) -----------------------------------
+/* ---- accounts and sign-in -----------------------------------
    The machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    online_host.h); without it there are none and every answer here is the
    offline one (online_offline.cpp's, which leaves these five out with the
@@ -1938,7 +2234,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
      marks, function_53750 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
-   - The speakers are port 4 (round 250): the game turns a talker on them
+   - The speakers are port 4: the game turns a talker on them
      with playback priority 0 and off with -1, and gives the talker's mix
      bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
      engine passes both to the host side (port_voice_speakers_enable,

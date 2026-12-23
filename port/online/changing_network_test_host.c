@@ -1,0 +1,171 @@
+/* port: the host side of changing_network_test.cpp. It runs the commands
+   that change a private network (changing_network_test.py starts the
+   program in one of its own), keeps the time, opens a tunnel, and starts
+   processes that send datagrams at a set rate from an address of their
+   own. */
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <net/if.h>
+#include <linux/if_tun.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define CALL __attribute__((cdecl))
+
+static volatile unsigned int *counts;   /* shared with the senders: datagrams sent by each */
+
+unsigned int CALL cn_microseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (unsigned int)now.tv_sec * 1000000u + (unsigned int)(now.tv_nsec / 1000);
+}
+
+unsigned int CALL cn_processor_microseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now);
+	return (unsigned int)now.tv_sec * 1000000u + (unsigned int)(now.tv_nsec / 1000);
+}
+
+void CALL cn_flush(void) { fflush(NULL); }
+void CALL cn_sleep(int milliseconds) { usleep((useconds_t)milliseconds * 1000); }
+int CALL cn_system(const char *command) { return system(command); }
+void CALL cn_setenv(const char *name, const char *value)
+{
+	if (value)
+		setenv(name, value, 1);
+	else
+		unsetenv(name);
+}
+
+/* a tunnel's interface, as a private network's program opens one: it is up
+   while the program has it, and it cannot broadcast. -1 where the system
+   gives none */
+int CALL cn_tunnel(const char *name)
+{
+	struct ifreq request;
+	int s = open("/dev/net/tun", O_RDWR | O_CLOEXEC);
+	if (s < 0)
+		return -1;
+	memset(&request, 0, sizeof(request));
+	request.ifr_flags = IFF_TUN | IFF_NO_PI;
+	strncpy(request.ifr_name, name, sizeof(request.ifr_name) - 1);
+	if (ioctl(s, TUNSETIFF, &request))
+	{
+		close(s);
+		return -1;
+	}
+	return s;
+}
+
+/* a process that sends length bytes of data to an address and port from
+   another address, rate a second for milliseconds; with number_at of 0 or
+   more a running number is written there (4 bytes, low first), and the
+   time in microseconds after it. place (0 to 7) is its count's. The pid */
+int CALL cn_send(const char *from, const char *to, int port, const unsigned char *data, int length,
+	int number_at, int rate, int milliseconds, int place)
+{
+	int child;
+	if (!counts)
+		counts = (volatile unsigned int *)mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	counts[place] = 0;
+	fflush(stdout);
+	child = fork();
+	if (child == 0)
+	{
+		unsigned char bytes[2048];
+		struct sockaddr_in address;
+		unsigned int start, sent = 0;
+		int s = socket(AF_INET, SOCK_DGRAM, 0), room = 1 << 20;
+		prctl(PR_SET_PDEATHSIG, SIGKILL);
+		setsockopt(s, SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
+		memcpy(bytes, data, (size_t)length);
+		memset(&address, 0, sizeof(address));
+		address.sin_family = AF_INET;
+		inet_pton(AF_INET, from, &address.sin_addr);
+		if (bind(s, (struct sockaddr *)&address, sizeof(address)))
+			_exit(1);
+		inet_pton(AF_INET, to, &address.sin_addr);
+		address.sin_port = htons((unsigned short)port);
+		start = cn_microseconds();
+		for (;;)
+		{
+			unsigned int gone = cn_microseconds() - start;
+			unsigned int due;
+			if (gone >= (unsigned int)milliseconds * 1000u)
+				break;
+			due = (unsigned int)((double)gone * rate / 1000000.0) + 1;
+			for (; sent < due; sent++)
+			{
+				if (number_at >= 0)
+				{
+					unsigned int now = cn_microseconds();
+					memcpy(bytes + number_at, &sent, 4);
+					memcpy(bytes + number_at + 4, &now, 4);
+				}
+				sendto(s, bytes, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
+				counts[place] = sent + 1;
+			}
+			usleep(500);
+		}
+		_exit(0);
+	}
+	return child;
+}
+
+unsigned int CALL cn_sent(int place) { return counts ? counts[place] : 0; }
+
+void CALL cn_wait(int child)
+{
+	int status;
+	if (child > 0)
+		waitpid(child, &status, 0);
+}
+
+/* a plain socket of the test's own: reads what comes back to it */
+int CALL cn_socket(const char *address_text, int port)
+{
+	struct sockaddr_in address;
+	int s = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0), room = 4 << 20, on = 1;
+	setsockopt(s, SOL_SOCKET, SO_RCVBUF, &room, sizeof(room));
+	setsockopt(s, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
+	memset(&address, 0, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_port = htons((unsigned short)port);
+	inet_pton(AF_INET, address_text, &address.sin_addr);
+	if (bind(s, (struct sockaddr *)&address, sizeof(address)))
+	{
+		close(s);
+		return -1;
+	}
+	return s;
+}
+
+int CALL cn_socket_send(int s, const char *to, int port, const unsigned char *data, int length)
+{
+	struct sockaddr_in address;
+	memset(&address, 0, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_port = htons((unsigned short)port);
+	inet_pton(AF_INET, to, &address.sin_addr);
+	return (int)sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
+}
+
+int CALL cn_socket_read(int s, unsigned char *data, int length)
+{
+	return (int)recv(s, data, (size_t)length, 0);
+}
+
+void CALL cn_socket_close(int s) { close(s); }

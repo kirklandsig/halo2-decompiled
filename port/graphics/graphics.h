@@ -202,6 +202,7 @@ struct port_graphics_state
 	struct D3DSurface *depth_target;
 	D3DVIEWPORT8 viewport;
 	D3DGAMMARAMP gamma;
+	int gamma_set;               /* a ramp was sent */
 	DWORD flicker_filter;
 	BOOL soft_display_filter;
 	float back_buffer_scale[2];
@@ -306,7 +307,17 @@ struct port_vertex_out
 	float texture[4][4];
 	float fog;
 	float point_size;            /* a point's size in pixels: the point size output's first part, else 1 */
+	/* the back's two colour outputs (7 and 8), each part kept within 0 to
+	   1: written only while D3DRS_TWOSIDEDLIGHTING is on (port_two_sided) */
+	float back[2][4];
 };
+/* the game turns it on for the small plants alone (function_4e260), whose
+   program writes output 7 */
+#define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
+/* the bytes of a vertex a check compares: the back's colours only while
+   they are written */
+#define port_vertex_out_bytes() (port_two_sided() ? sizeof(struct port_vertex_out) : \
+	offsetof(struct port_vertex_out, back))
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
@@ -799,6 +810,7 @@ struct port_sampler
 	float lod_bias;
 	int mip_reads;
 	DWORD mip_levels;
+	DWORD spread;                /* the most reads along the slant (port_sampler_spread) */
 	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];
 };
 
@@ -1125,12 +1137,19 @@ struct port_pixel_counts
 	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
 	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
+	/* (these two are found by work of their own that no pixel needs: since
+	   lane 2's round 263 the software path counts them only with a frame
+	   file or HALO2_PORT_RASTER_COUNTS=1, and they are 0 without) */
 	unsigned long past_level0;          /* triangles that read a texture past level 0 (its mip levels) */
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
 	unsigned long mip_weighed;          /* pixels read from two levels weighed (the linear mip filter) */
-	unsigned long lookups_minified;     /* cube map and dot-product reads under the minifying filter (in memory) */
-	unsigned long lookups_past_level0;  /* and those of them past level 0 */
+	/* cube map and dot-product reads under the minifying filter (in
+	   memory), and those of them past level 0. A read whose level cannot
+	   matter (no level but the first read, one filter near and far) is in
+	   neither, on any path, where the software path works no level out for
+	   it (lane 2's round 261) */
+	unsigned long lookups_minified, lookups_past_level0;
 	unsigned long cube_faces_flat;      /* draws with a cube map where a flat texture is read (its first face) */
 	/* round 343: draws with a flat texture where a cube map is read (as
 	   every face), with a volume where a flat texture is read (its first
@@ -1217,6 +1236,20 @@ struct port_target
    compare (the drawing backend's image of a depth texture: its shaders
    compare each texel themselves) */
 #define PORT_SHADOW_RAW 0x10000u
+
+/* the most reads a pixel takes of a flat texture along the longer side of
+   what it covers, 1 to 4: the stage's largest count (D3DTSS_MAXANISOTROPY)
+   under the anisotropic filter, 1 under any other. graphics_pixel.c fills
+   the sampler, and may leave the count in the word of the shadow compare,
+   which means nothing for a texture that is no depth texture */
+#define PORT_SPREAD_READS 4
+static inline DWORD port_sampler_spread(struct port_sampler const *s)
+{
+	DWORD most = s->spread;
+	if (!most && s->format != PORT_SHADOW_FORMAT && s->shadow_function <= PORT_SPREAD_READS)
+		most = s->shadow_function;
+	return most > PORT_SPREAD_READS ? PORT_SPREAD_READS : most > 1 ? most : 1;
+}
 /* a depth word: the depth in the top 24 bits, the stencil in the low 8 */
 #define PORT_DEPTH_MAX 0xffffffu
 #define PORT_DEPTH_WORD(depth, stencil) (((DWORD)(depth) << 8) | ((DWORD)(stencil) & 0xffu))
@@ -1361,6 +1394,9 @@ void port_backend_draw_counts(unsigned long counts[10]);
 
 /* whether the backend is on (the first call tries to start it) */
 int port_vulkan_on(void);
+/* the backend's end: the program's own exit calls it before any exit-time
+   function (graphics_vulkan.c says why the order of those is not enough) */
+void port_vulkan_end(void);
 /* whether the backend is on and its pixel stage weighs a pixel's colours,
    texture coordinates and fog in the software path's own steps (unless
    HALO2_PORT_VULKAN_HOST_WEIGHING is set; any host device can since round
@@ -1592,10 +1628,13 @@ unsigned long port_vulkan_given_left_out(void);
    driver was updated or started again, the PC slept, the card is gone).
    port_vulkan_lost: 1 from the call that said so until the device is open
    again or given up; the backend is off then and the software path draws.
+   port_vulkan_away (round 379): 1 while another card than the lost one
+   draws; the lost one is still asked for.
    port_vulkan_again: a present's end, by the game's thread: opens the device
    again when it is time to try. port_vulkan_loss_counts: devices lost,
    opened again, tries that failed */
 int port_vulkan_lost(void);
+int port_vulkan_away(void);
 void port_vulkan_again(void);
 void port_vulkan_loss_counts(unsigned long counts[3]);
 /* round 376: the frames neither the window nor the frame file got because a
@@ -1716,6 +1755,11 @@ struct port_shader_key
    each of the shapes that settle them does (graphics_vulkan.c,
    port_vk_open_shape) */
 #define PORT_FIXED_LEVELS_OPEN 0x4000000u
+/* the most reads along the slant, less one, two bits (port_sampler_spread):
+   a material's own, so an open shape has it too, and a shape whose other
+   numbers are the uniform buffer's */
+#define PORT_FIXED_SPREAD 27
+#define PORT_FIXED_SPREAD_OF(fixed) (((fixed) >> PORT_FIXED_SPREAD & 3u) + 1u)
 #define PORT_FIXED_LEVELS (PORT_FIXED_MIP_LINEAR | PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_NO_BIAS | \
 	PORT_FIXED_ONE_LEVEL)
 /* the steps a stored depth word read back may lie from its own value:
@@ -1813,6 +1857,9 @@ unsigned long port_vulkan_stipple_draws(void);
    the list, made ahead by its thread, of them taken by a draw, waited for
    by one, and pipelines a draw made itself */
 void port_vulkan_shapes_counts(unsigned long counts[5]);
+/* the driver's code: the bytes this run began with, those written last, how
+   often */
+void port_vulkan_code_counts(unsigned long counts[3]);
 /* round 377: a level's shapes worked out from the materials the game has
    loaded for it and made before its first frame (graphics_vulkan.c). The
    device calls it at a clear and at a present; it looks at three pointers
@@ -1834,24 +1881,67 @@ struct port_vulkan_level_counts
 	unsigned long unused;        /* made for an earlier level and given back undrawn */
 };
 void port_vulkan_level_counts(struct port_vulkan_level_counts *out);
+/* round 380: pipelines made ahead of a level and undrawn when the next one
+   came: taken by that one, kept behind it for a later one */
+void port_vulkan_level_handed(unsigned long counts[2]);
+/* round 380: whether a piece of so many megabytes fits the host device, one
+   is held back, or that one let go (port/window/window.h's three words; the
+   window's watch over the addresses asks), and for the notes the questions,
+   those that had something let go first, and those answered no */
+int port_vulkan_room(int what, unsigned megabytes);
+void port_vulkan_room_asks(unsigned long counts[3]);
+/* round 378: the shapes of the game's own passes (graphics_own.c): put on
+   the list at the start, made, taken by a draw */
+void port_vulkan_own_counts(unsigned long counts[3]);
 /* round 377: pipelines given back after a draw, given back undrawn, made
    again after they went; those there now that a draw used, and those made
    ahead that none has asked for yet */
 void port_vulkan_pipeline_counts(unsigned long counts[5]);
+/* whether the state sent last names a pipeline that was given back: never (round 378) */
+int port_vulkan_state_stale(void);
+/* of a level's shapes no draw took yet, those there though a likelier one was given back: none (round 378) */
+int port_vulkan_out_of_turn(void);
 
 /* ---- a level's materials (graphics_level.c, round 377) ---- */
 
 /* one different pass of the loaded materials: the layer the game draws it
    in, how many passes come to it, how far it is from the likeliest way (0),
-   the stages that read what the game has drawn (a bit each), and whether it
-   is drawn through a stipple pattern with holes */
+   the stages that read what the game has drawn (a bit each), whether it
+   is drawn through a stipple pattern with holes, and whether each of its
+   textures is known to have one level alone (round 378: a level's bitmaps
+   are not) */
 struct port_level_pass
 {
 	int layer, stipple;
 	unsigned uses, rank, surfaces;
+	int one_level;
+	unsigned chance;                     /* of a hundred, how many like it are drawn (port_level_chance); 0 for the game's own */
 };
+/* the device's states that a pass is set in, kept and put back */
+struct port_level_saved
+{
+	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][32];
+	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
+	D3DPIXELSHADERDEF program;
+	int has_program;
+};
+void port_level_save(struct port_level_saved *saved);
+void port_level_restore(struct port_level_saved const *saved);
+void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES]);
+/* round 378 (graphics_own.c): the same for the passes the game's own code
+   draws, which no material names: those of the menus, of the levels, or
+   both (when), up to a rank (0 drawn in nearly every run, 1 the rest);
+   their layer is PORT_LEVEL_OWN. How many */
+#define PORT_OWN_MENUS 1
+#define PORT_OWN_LEVELS 2
+#define PORT_OWN_ALWAYS 3
+#define PORT_LEVEL_OWN (-1)
+int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context);
+int port_own_count(int most_rank);
 /* 0 no level is there, 1 the one of the call before, 2 a new one */
 int port_level_arrived(void);
+/* whether the level there is the menus' */
+int port_level_menus(void);
 /* calls pass for each different pass, the likeliest first, with the
    device's states and textures set as the game would for it, until it
    answers 0; the states are as before after it. How many there were */
@@ -1866,10 +1956,36 @@ void port_level_counts_of(struct port_level_counts *out);
    record read, those the last run used first; one this run uses for the
    first time; closed (port_shapes_end_file: no more added) */
 int port_shapes_open(size_t size, int room);
+/* whether a list is wanted at all (HALO2_PORT_SHAPES is not 0) */
+int port_shapes_wanted(void);
 void const *port_shapes_at(int i);
 void port_shapes_add(void const *record);
 void port_shapes_end_file(void);
 void port_shapes_close(void);
+/* graphics_code.c: the driver's finished code, kept from start to start. The
+   card and driver it is for, as the interface gives them */
+struct port_code_card
+{
+	uint32_t vendor, device, driver;
+	uint8_t mark[16];                    /* the driver's own, another one with each of its versions */
+};
+/* the driver's own head of its bytes: its length, its version (1), the
+   card's maker and number, the driver's mark */
+#define PORT_CODE_DRIVER_HEAD 32
+#define PORT_CODE_FILE "driver-code.bin"
+#ifndef PORT_CODE_BYTES                  /* (a test's build has less) */
+#define PORT_CODE_BYTES (32u << 20)      /* the most of the driver's bytes kept in the file */
+#endif
+#define PORT_CODE_FOLDER "driver-code"
+#define PORT_CODE_FOLDER_MOST "256M"     /* and of its own folder, as the driver takes it */
+/* whether any is kept at all (HALO2_PORT_DRIVER_CODE is not 0) */
+int port_code_wanted(void);
+/* the driver's own folder in the port's: called before the loader is opened */
+void port_code_folder(void);
+int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
+void *port_code_read(struct port_code_card const *card, size_t *size);
+int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);
+void port_code_forget(void);
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the check: the software path drew the same draw in memory, within the
@@ -1934,6 +2050,10 @@ void port_visibility_software(unsigned long pixels, int answer);
    draw given to it, 1 its triangles past the cull (triangles), 2 a draw
    either path drew */
 void port_visibility_draw(int what, unsigned long triangles);
+/* round 379: a draw given a vertex at a time begins, in a frame left out
+   too: whether it is the one whose count says if the game draws its water
+   (function_3bf20's, which marks the stencil) */
+void port_visibility_drawing(void);
 /* the backend made a query for the test with this serial, and later read
    its result */
 void port_visibility_query_made(unsigned long serial);

@@ -160,19 +160,402 @@ struct port_file
 	int descriptor; /* -1 until CreateFileA has the host's file */
 	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
+	int saved;       /* a file of a save (below): on the disk before its close is done */
+	int failed;      /* a write did not work */
+	char *save_path; /* the file a side file takes the place of; NULL without one */
+	struct port_file *next_save; /* the open files with a side file */
 };
+
+/* ---- a save's files ----
+
+   The game writes a save over the old one in place: an empty header, the
+   body, the header, the signature (signed_file_write_work,
+   unknown_2accd0.cpp). A program that ends in between by a crash, a kill or
+   the PC's power leaves neither the old save nor the new, and the game
+   throws away what it finds. Nor does it flush the file, so for half a
+   minute after a save that was finished a power cut could leave parts of
+   both. So a file in a save's folder that the game opens for writing alone
+   is written beside the old one, if there is one, and as the game closes it,
+   in this order:
+
+   - NAME.port-new-NUMBER is written, and flushed to the disk. A program that
+     ends here leaves the old file as it was. The number is this program's
+     own: two copies of the game may have one folder of saves;
+   - it is renamed to NAME.port-whole. From here on that file is the save,
+     whatever NAME holds;
+   - it is renamed to NAME. Where the system refuses that for longer than
+     PORT_SAVE_PATIENCE_MS (on Windows another program may hold the old file:
+     a virus scanner, a backup), its bytes are written into NAME and it is
+     deleted after that.
+
+   A NAME.port-whole that is still there belongs in NAME's place: a program
+   ended in one of the last steps. port_save_settle puts it there, as the
+   game lists its saves, opens one by its name, or opens the file.
+
+   When a write failed the old file stays, or there is none. Where no second
+   file can be made (the disk has no room for one, 4 MB) the game's file is
+   written in place. */
+#define PORT_SAVE_SIDE ".port-new-"
+#define PORT_SAVE_WHOLE ".port-whole"
+#define PORT_SAVE_PATIENCE_MS 1000
+#define PORT_SAVE_AGAIN_MS 20
+/* a side file this much older than one made now has no writer any more: its
+   program has ended. (One that was only stopped cannot put its file in place
+   then, and the save there is stays.) */
+#define PORT_SAVE_LEFT_SECONDS 60
+#define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
+
+static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct port_file *port_save_files; /* under the lock */
+
+/* whether a host path is a file in a save's folder: 8 hex digits, with the
+   save's name in it (console.c) */
+static int port_file_of_save(const char *host_path)
+{
+	char path[PORT_SAVE_PATH_SIZE];
+	const char *name = strrchr(host_path, '/');
+	struct stat status;
+	int i;
+	if (!name || name - host_path < 9 || name[-9] != '/')
+		return 0;
+	for (i = 1; i <= 8; i++)
+		if (!((name[-i] >= '0' && name[-i] <= '9') || (name[-i] >= 'A' && name[-i] <= 'F')))
+			return 0;
+	snprintf(path, sizeof(path), "%.*s/savename.port", (int)(name - host_path), host_path);
+	return stat(path, &status) == 0;
+}
+
+static void port_side_name(const char *host_path, char *side, size_t size)
+{
+	static unsigned long number; /* threads that make it at once make the same or the last */
+	if (!__atomic_load_n(&number, __ATOMIC_RELAXED))
+	{
+		struct timespec now;
+		unsigned long made, none = 0;
+		clock_gettime(CLOCK_REALTIME, &now);
+#ifdef _WIN32
+		made = port_host_process_id();
+#else
+		made = (unsigned long)getpid();
+#endif
+		made = ((made * 2654435761ul) ^ (unsigned long)now.tv_nsec ^ ((unsigned long)now.tv_sec << 12)) & 0xfffffffful;
+		__atomic_compare_exchange_n(&number, &none, made ? made : 1, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+	}
+	snprintf(side, size, "%s" PORT_SAVE_SIDE "%08lx", host_path, __atomic_load_n(&number, __ATOMIC_RELAXED));
+}
+
+/* a file's bytes written over another's: 0, or errno's number */
+static int port_file_copy(int from, int to)
+{
+	const size_t size = 0x100000;
+	char *block = (char *)malloc(size);
+	int e = block ? 0 : ENOMEM;
+	while (!e)
+	{
+		ssize_t got = read(from, block, size), at = 0;
+		if (got == 0)
+			break;
+		if (got < 0 && errno != EINTR)
+			e = errno;
+		while (!e && at < got)
+		{
+			const ssize_t n = write(to, block + at, (size_t)(got - at));
+			if (n > 0)
+				at += n;
+			else if (n == 0 || errno != EINTR)
+				e = n == 0 ? ENOSPC : errno;
+		}
+	}
+	free(block);
+	return e;
+}
+
+/* a file on the disk. Not every file system has the call (EINVAL), and
+   EBADF is all the Windows C library says of a failure it has no word for
+   (console.c) */
+static int port_file_flush(int descriptor)
+{
+	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
+}
+
+/* the folder's own entry on the disk (Windows keeps its names in a journal
+   and has no such call) */
+static void port_folder_flush(const char *host_path)
+{
+#ifndef _WIN32
+	char folder[PORT_PATH_SIZE];
+	const char *name = strrchr(host_path, '/');
+	int file;
+	snprintf(folder, sizeof(folder), "%.*s", (int)(name - host_path), host_path);
+	file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (file >= 0)
+	{
+		fsync(file);
+		close(file);
+	}
+#else
+	(void)host_path;
+#endif
+}
+
+/* a rename, tried again until a time while another program may be in its way:
+   0, or errno's number. (EPERM is what a folder on a server gives that puts
+   no file in another's place at all: waiting does not help there) */
+static int port_rename_until(const char *from, const char *to, int64_t until)
+{
+	while (rename(from, to) != 0)
+	{
+		const int e = errno;
+		if ((e != EACCES && e != EBUSY) || port_writing_now() >= until)
+			return e;
+		port_writing_pause(PORT_SAVE_AGAIN_MS);
+	}
+	return 0;
+}
+
+/* a whole file, on the disk, in the place of the game's: 0, or errno's
+   number, and then the whole one is still there */
+static int port_whole_in_place(const char *whole, const char *host_path, int64_t until)
+{
+	struct stat status;
+	int from, to, e = port_rename_until(whole, host_path, until);
+	if (!e)
+	{
+		port_folder_flush(host_path);
+		return 0;
+	}
+	/* no whole file any more: another thread, or another copy of the game,
+	   has put it in place */
+	if (e == ENOENT && lstat(whole, &status) != 0 && stat(host_path, &status) == 0)
+		return 0;
+	from = open(whole, O_RDONLY | O_CLOEXEC);
+	to = from < 0 ? -1 : open(host_path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
+	if (to >= 0)
+	{
+		/* over the old bytes, and cut to its length last: a file that keeps
+		   its room needs no more of the disk's */
+		e = port_file_copy(from, to);
+		if (!e && (fstat(from, &status) != 0 || ftruncate(to, status.st_size) != 0))
+			e = errno;
+		if (!e)
+			e = port_file_flush(to);
+		if (close(to) != 0 && !e)
+			e = errno;
+	}
+	if (from >= 0)
+		close(from);
+	if (!e)
+		unlink(whole);
+	return e;
+}
+
+/* the whole file a program that ended has left beside the game's put in its
+   place. newest: the file that holds the save now, which is still the whole
+   one where another program holds the game's */
+static void port_file_settle(const char *host_path, char *newest, size_t size)
+{
+	struct stat status;
+	snprintf(newest, size, "%s" PORT_SAVE_WHOLE, host_path);
+	if (lstat(newest, &status) != 0 || port_whole_in_place(newest, host_path, 0) == 0)
+		snprintf(newest, size, "%s", host_path);
+}
+
+void port_save_settle(const char *folder)
+{
+	const size_t end = sizeof(PORT_SAVE_WHOLE) - 1;
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	if (!directory)
+		return;
+	while ((entry = readdir(directory)) != NULL)
+	{
+		char path[PORT_PATH_SIZE + 256], newest[PORT_SAVE_PATH_SIZE];
+		const size_t length = strlen(entry->d_name);
+		if (length <= end || strcmp(entry->d_name + length - end, PORT_SAVE_WHOLE) != 0)
+			continue;
+		if (snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(length - end), entry->d_name) < PORT_PATH_SIZE)
+			port_file_settle(path, newest, sizeof(newest));
+	}
+	closedir(directory);
+}
+
+/* the side files that programs which ended have left of one of the game's
+   files, away; descriptor: the one made now */
+static void port_side_clear(const char *host_path, int descriptor)
+{
+	char path[PORT_PATH_SIZE + 256];
+	const char *name = strrchr(host_path, '/') + 1;
+	const size_t length = strlen(name), mark = sizeof(PORT_SAVE_SIDE) - 1;
+	struct stat now, status;
+	struct dirent *entry;
+	DIR *directory;
+	if (fstat(descriptor, &now) != 0)
+		return;
+	snprintf(path, sizeof(path), "%.*s", (int)(name - 1 - host_path), host_path);
+	directory = opendir(path);
+	if (!directory)
+		return;
+	while ((entry = readdir(directory)) != NULL)
+	{
+		long long apart;
+		if (strncmp(entry->d_name, name, length) != 0 || strncmp(entry->d_name + length, PORT_SAVE_SIDE, mark) != 0)
+			continue;
+		snprintf(path, sizeof(path), "%.*s%s", (int)(name - host_path), host_path, entry->d_name);
+		if (stat(path, &status) != 0)
+			continue;
+		/* the file system's own times, whatever the PC's clock says now */
+		apart = (long long)now.st_mtim.tv_sec - (long long)status.st_mtim.tv_sec;
+		if (apart > PORT_SAVE_LEFT_SECONDS || apart < -PORT_SAVE_LEFT_SECONDS)
+			unlink(path);
+	}
+	closedir(directory);
+}
+
+/* whether a call failed because another program has the file open: Windows
+   says so, and a Windows PC's folder on the network does to Linux. (There
+   EACCES is the file's own rights, the player's choice) */
+static int port_file_is_held(int e)
+{
+#ifdef _WIN32
+	return e == EACCES;
+#else
+	return e == EBUSY || e == ETXTBSY;
+#endif
+}
+
+/* the save there is, opened to be read, if the game may write it: only its
+   end needs more than that of a file another program holds. -1 for one that
+   may not be written, or that nobody may open for longer than the patience */
+static int port_old_open(const char *host_path, unsigned int mode)
+{
+	const int64_t until = port_writing_now() + PORT_SAVE_PATIENCE_MS;
+	for (;;)
+	{
+		int file = open(host_path, O_RDWR | O_CLOEXEC);
+		if (file >= 0 || !port_file_is_held(errno) || !(mode & 0222))
+			return file;
+		file = open(host_path, O_RDONLY | O_CLOEXEC);
+		if (file >= 0 || !port_file_is_held(errno) || port_writing_now() >= until)
+			return file;
+		port_writing_pause(PORT_SAVE_AGAIN_MS);
+	}
+}
+
+/* the side file for a save's file, holding what the one that is there does
+   (newest: port_file_settle) unless it is to be emptied: its descriptor, or
+   -1 when the game's file is to be written in place. One that is not there
+   yet has a side file too, so that a cut one never has the save's name */
+static int port_side_open(struct port_file *file, const char *host_path, const char *newest, int open_flags)
+{
+	char side[PORT_SAVE_PATH_SIZE];
+	struct stat status;
+	struct port_file *other;
+	const int there = lstat(host_path, &status) == 0;
+	int from = -1, to, e;
+	/* a link is not replaced: the file it names is the player's choice */
+	if (there ? !S_ISREG(status.st_mode) : errno != ENOENT || !(open_flags & O_CREAT) || strcmp(newest, host_path) != 0)
+		return -1;
+	/* one the game may not write is refused as before, by the open in place */
+	if (there)
+	{
+		from = port_old_open(host_path, status.st_mode);
+		if (from >= 0 && strcmp(newest, host_path) != 0)
+		{
+			close(from);
+			from = open(newest, O_RDONLY | O_CLOEXEC);
+		}
+		if (from < 0)
+			return -1;
+	}
+	file->save_path = strdup(host_path);
+	pthread_mutex_lock(&port_save_files_lock);
+	for (other = port_save_files; other && file->save_path && strcmp(other->save_path, host_path) != 0;)
+		other = other->next_save;
+	if (other || !file->save_path)
+	{
+		/* open for writing twice at once */
+		pthread_mutex_unlock(&port_save_files_lock);
+		free(file->save_path);
+		file->save_path = NULL;
+		if (from >= 0)
+			close(from);
+		return -1;
+	}
+	file->next_save = port_save_files;
+	port_save_files = file;
+	pthread_mutex_unlock(&port_save_files_lock);
+	port_side_name(host_path, side, sizeof(side));
+	to = open(side, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	e = to < 0 ? errno : 0;
+	if (!e)
+		port_side_clear(host_path, to);
+	if (!e && there && !(open_flags & O_TRUNC))
+		e = port_file_copy(from, to);
+#ifndef _WIN32
+	if (!e && there)
+		(void)!fchmod(to, status.st_mode & 0777);
+#endif
+	if (from >= 0)
+		close(from);
+	if (!e && lseek(to, 0, SEEK_SET) == 0)
+		return to;
+	if (to >= 0)
+	{
+		close(to);
+		unlink(side);
+	}
+	return -1;
+}
+
+static void port_side_forget(struct port_file *file)
+{
+	struct port_file **at = &port_save_files;
+	pthread_mutex_lock(&port_save_files_lock);
+	while (*at && *at != file)
+		at = &(*at)->next_save;
+	if (*at)
+		*at = file->next_save;
+	pthread_mutex_unlock(&port_save_files_lock);
+	free(file->save_path);
+	file->save_path = NULL;
+}
+
+/* the side file, closed and on the disk, in the place of the game's: 0, or
+   errno's number */
+static int port_side_commit(const char *side, const char *host_path)
+{
+	char whole[PORT_SAVE_PATH_SIZE];
+	const int64_t until = port_writing_now() + PORT_SAVE_PATIENCE_MS;
+	snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
+	/* (a new file is what a virus scanner looks at first) */
+	return port_whole_in_place(port_rename_until(side, whole, until) == 0 ? whole : side, host_path, until);
+}
 
 static void port_file_close(void *object)
 {
 	struct port_file *file = (struct port_file *)object;
 	if (file->descriptor >= 0)
 	{
+		int e = file->saved && !file->failed ? port_file_flush(file->descriptor) : 0;
 		/* a disk on a network may say only now that a write failed */
-		if (close(file->descriptor) != 0)
-			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
+		if (close(file->descriptor) != 0 && !e)
+			e = errno;
+		if (file->save_path)
+		{
+			char side[PORT_SAVE_PATH_SIZE];
+			port_side_name(file->save_path, side, sizeof(side));
+			if (e || file->failed)
+				unlink(side);
+			else
+				e = port_side_commit(side, file->save_path);
+		}
+		if (e)
+			port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
 		if (file->delete_path)
 			unlink(file->delete_path);
 	}
+	if (file->save_path)
+		port_side_forget(file);
 	if (file->written)
 		port_writing_end(1);
 	free(file->delete_path);
@@ -197,9 +580,9 @@ PORT_EXPORT(CreateFileA, "_CreateFileA@28");
 HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
 	DWORD creation_disposition, DWORD flags, HANDLE template_file)
 {
-	char host_path[PORT_PATH_SIZE];
+	char host_path[PORT_PATH_SIZE], newest[PORT_SAVE_PATH_SIZE];
 	int open_flags;
-	int descriptor;
+	int descriptor, written;
 	DWORD error;
 	struct stat status;
 	struct port_file *file;
@@ -249,12 +632,34 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 		port_file_close(file);
 		return INVALID_HANDLE_VALUE;
 	}
-	if ((open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY)
+	/* the game's lists on z: and n: (the players it met, what it downloaded)
+	   may stay open until the program ends: no end waits for those */
+	written = (open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY;
+	if (written && file->drive != 'z' && file->drive != 'n')
 	{
 		port_writing_begin();
 		file->written = 1;
 	}
-	descriptor = open(host_path, open_flags | O_CLOEXEC, 0666);
+	descriptor = -1;
+	newest[0] = 0;
+	if (port_file_of_save(host_path))
+	{
+		port_file_settle(host_path, newest, sizeof(newest));
+		file->saved = written;
+		if (written && !(open_flags & O_EXCL) && !file->delete_path)
+			descriptor = port_side_open(file, host_path, newest, open_flags);
+	}
+	if (descriptor < 0)
+	{
+		const int read_only = newest[0] && (open_flags & (O_RDONLY | O_WRONLY | O_RDWR | O_TRUNC)) == O_RDONLY;
+		if (file->save_path)
+			port_side_forget(file);
+		descriptor = open(read_only ? newest : host_path, open_flags | O_CLOEXEC, 0666);
+		/* written in place: what the game's file is to hold is what this
+		   call's caller writes, not an older whole one's */
+		if (descriptor >= 0 && !read_only && newest[0] && strcmp(newest, host_path) != 0)
+			unlink(newest);
+	}
 	/* a directory is not a file the game can open */
 	if (descriptor >= 0 && fstat(descriptor, &status) == 0 && S_ISDIR(status.st_mode))
 	{
@@ -331,6 +736,7 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 				continue;
 			port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 			port_set_error(port_error_from_errno(errno, 1));
+			file->failed = 1;
 			result = FALSE;
 			break;
 		}
@@ -399,6 +805,7 @@ BOOL WINAPI port_SetEndOfFile(HANDLE handle)
 	{
 		port_drive_fault(file->drive, errno, PORT_DRIVE_WRITE);
 		port_set_error(port_error_from_errno(errno, 1));
+		file->failed = 1;
 		result = FALSE;
 	}
 	port_handle_drop(handle);
@@ -452,6 +859,13 @@ BOOL WINAPI port_DeleteFileA(const char *path)
 	{
 		port_set_error(ERROR_ACCESS_DENIED);
 		return FALSE;
+	}
+	if (port_file_of_save(host_path))
+	{
+		/* one that belongs in its place would come back there */
+		char whole[PORT_SAVE_PATH_SIZE];
+		snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
+		unlink(whole);
 	}
 	if (unlink(host_path) != 0)
 	{

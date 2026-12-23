@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/speed/run.py: where a whole-game run of the port spends its time.
 
-Runs the game through lane 3's harness (port/play/run.py, its title or
+Runs the game through the play harness (port/play/run.py, its title or
 campaign gamepad script, the Vulkan backend or the software pixel stage)
 with a sampling profiler loaded into the run's image from outside
 (port/speed/host/sampler.c, built here as a 32-bit shared object and
@@ -83,11 +83,11 @@ LIBRARY_STAGES = [
 ]
 JIT = "host device's compiled shaders (anonymous code)"
 SYSTEM = "system calls (the host's kernel entry)"
-# round 243: the software pixel stage's own machine code (graphics_pixel.c
+# the software pixel stage's own machine code (graphics_pixel.c
 # writes each draw's combiners into one mapping it names so), apart from
 # the host device's compiled shaders, the other anonymous code
 CODE_MAP = "[anon:port pixel code]"
-CODE = "software pixel stage's machine code (graphics_pixel.c's combiners, round 243)"
+CODE = "software pixel stage's machine code (graphics_pixel.c's combiners)"
 
 
 # ---------------------------------------------------------------- the sampler
@@ -149,8 +149,8 @@ def read_maps(path):
 def read_threads(path):
     """The sampler's thread rows: {thread: {"name", "rows"}}, each row
     (milliseconds, processor ticks (user + system), milliseconds waited for
-    a processor or None: round 249's sixth column, missing in older runs
-    and -1 where the host keeps no count)."""
+    a processor or None: the sixth column, -1 where the host keeps no
+    count and missing where the sampler wrote none)."""
     out = {}
     if not os.path.exists(path):
         return out
@@ -366,7 +366,7 @@ def read_tsv(path):
 
 def frames_at(progress):
     """[(seconds, frames, draws, triangles)] from link.py's progress.tsv rows
-    (round 240: the triangles from an image run's rows, else 0)."""
+    (the triangles from an image run's rows, else 0)."""
     out = []
     for r in progress:
         try:
@@ -458,7 +458,7 @@ CODE_CHECK = re.compile(r"graphics: pixel code check: (?:at the end, )?(\d+) dra
 
 
 def code_check(run_dir):
-    """Round 243: the check of the combiners' machine code in a run's log
+    """The check of the combiners' machine code in a run's log
     (a run with HALO2_PORT_PIXEL_CODE=check: graphics_pixel.c runs each
     span both through the draw's machine code and through the combiners'
     C, and counts the spans whose parts differ): the last counts it
@@ -484,7 +484,7 @@ SPAN_LEVELS = re.compile(r"graphics: pixel span levels: (?:at the end, )?(\d+) s
 
 
 def span_levels(run_dir):
-    """Round 244: the spans whose levels of detail graphics_pixel.c worked
+    """The spans whose levels of detail graphics_pixel.c worked
     out at once, a pixel a lane, and those it redid pixel by pixel (a
     value that was not a number), as a run with the pixel plan's check
     prints them (HALO2_PORT_PIXEL_PLAN=check): the last counts, or None."""
@@ -512,7 +512,7 @@ LEVELS_CHECK = re.compile(r"graphics: triangle levels check: (?:at the end, )?(\
 
 
 def setup_check(run_dir):
-    """Round 245: the check of the triangles' setup in a run's log (a run
+    """The check of the triangles' setup in a run's log (a run
     with HALO2_PORT_RASTER_SETUP=check: graphics_raster.c works each
     triangle's corner steps, texture planes and level-of-detail planes
     both ways, graphics_pixel.c its levels, and they count the calls whose
@@ -556,7 +556,7 @@ BAND_KEYS = ("triangles", "triangles different", "row tests", "row tests differe
 
 
 def band_check(run_dir):
-    """Round 246: the check of the band walk's forms in a run's log (a run
+    """The check of the band walk's forms in a run's log (a run
     with HALO2_PORT_RASTER_BAND=check: graphics_raster.c compares each
     shared draw's list of corners with the band's own, every band's test
     of a triangle's rows with the walk over the blocks, each pixel's depth
@@ -576,7 +576,7 @@ def band_check(run_dir):
                         last = m
     if not last:
         return None
-    # (round 257's bits: none in an older run's log)
+    # (the bands' bits: none where the line has no such count)
     return dict((k, int(v)) for k, v in zip(BAND_KEYS, last.groups()) if v is not None)
 
 
@@ -585,7 +585,7 @@ WIDE_CHECK = re.compile(r"graphics: raster wide check: (?:at the end, )?(\d+) ba
 
 
 def wide_check(run_dir):
-    """Round 256: the check of the spans whose pixels go side by side in a
+    """The check of the spans whose pixels go side by side in a
     run's log (a run with HALO2_PORT_PIXEL_WIDE=check or check4:
     graphics_raster.c draws each band of such a draw both ways and
     compares its bytes and its counts): the last counts the run printed
@@ -619,8 +619,8 @@ QUEUE_KEYS = ("draws queued", "waits", "waits for queued draws", "waits for a sl
 
 
 def queue_counts(run_dir):
-    """Round 247: the software path's draw queue (graphics_raster.c, on by
-    default since lane 2's round 247; HALO2_PORT_RASTER_QUEUE=notes or
+    """The software path's draw queue (graphics_raster.c, on by
+    default; HALO2_PORT_RASTER_QUEUE=notes or
     check prints a line of counts every 4,096 waits): the last counts the
     run printed, or None when it printed none."""
     last = None
@@ -652,7 +652,7 @@ PIPE_CHECK_KEYS = ("stages compared", "stages changed", "stages passed over", "m
 
 
 def pipe_counts(run_dir):
-    """Round 248: the software path's band pipeline (graphics_raster.c,
+    """The software path's band pipeline (graphics_raster.c,
     HALO2_PORT_RASTER_PIPE; its line printed with the queue's notes, and
     with HALO2_PORT_RASTER_PIPE=check a line of its check's counts): the
     last counts the run printed (the check's keys only when it printed
@@ -691,7 +691,7 @@ STACKS_KEYS = ("threads started", "threads with a fault stack")
 
 
 def ahead_counts(run_dir):
-    """Round 250: the set-up ahead (graphics_raster.c, HALO2_PORT_RASTER_AHEAD:
+    """The set-up ahead (graphics_raster.c, HALO2_PORT_RASTER_AHEAD:
     a queued draw's plan, machine code, triangle list and bands made by
     whichever of the pipeline's threads has no band to draw, the queue's
     thread only handing the draws over in order), the calls taken in the
@@ -734,7 +734,7 @@ FLIGHT_KEYS = ("draws in flight at most", "draws in the queue at most")
 
 
 def follow_counts(run_dir):
-    """Round 251: the drawing threads at work (graphics_raster.c,
+    """The drawing threads at work (graphics_raster.c,
     HALO2_PORT_RASTER_FOLLOW: as many threads started as the host has
     processors, those past the sixteenth at work only while the threads at
     work get a processor nearly whenever they are ready to run), one line
@@ -770,7 +770,7 @@ def follow_counts(run_dir):
 
 def follow_lines(follow):
     """The table section of follow_counts' counts."""
-    lines = ["## The drawing threads at work and the draws in flight (round 251)", "",
+    lines = ["## The drawing threads at work and the draws in flight", "",
              "As many drawing threads are started as the host has processors (32 at most), and those past the "
              "sixteenth are at work only while the threads at work get a processor nearly whenever they are ready "
              "to run (HALO2_PORT_RASTER_FOLLOW; mode 0 a fixed count, 1 following, 2 the test's cycle); the draws "
@@ -809,7 +809,7 @@ CULL_CHECK_LINE = re.compile(r"graphics: raster cull check: (?:at the end, )?(\d
 
 
 def cull_counts(run_dir):
-    """Round 252: the cull at the assembly (graphics_raster.c,
+    """The cull at the assembly (graphics_raster.c,
     HALO2_PORT_RASTER_CULL: a triangle the cull would drop, which no cut
     before the cull can touch, is left out as the list is put together),
     one line printed with the queue's notes; and, in a run under the cull's check, the
@@ -844,7 +844,7 @@ def cull_counts(run_dir):
 
 def cull_lines(cull):
     """The table section of cull_counts' counts."""
-    lines = ["## The cull at the assembly (round 252)", "",
+    lines = ["## The cull at the assembly", "",
              "A triangle the cull would drop, and that no cut before the cull can touch, is left out as the draw's "
              "list is put together (HALO2_PORT_RASTER_CULL; mode 0 off, 1 on, 2 the check: every triangle put "
              "together, the ones mode 1 would leave out looked for among those the cull drops). The last counts the "
@@ -865,18 +865,18 @@ ORDER_KEYS = ("visibility tests' draws queued", "waits for their counts", "check
 PASSES_LINE = re.compile(r"raster passes: (\d+) draws whose bands wait for rows alone, (\d+) times a band was found "
                          r"waiting(?:; (\d+) of the draws with a triangle weighed through 1/w)?")
 PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting",
-               "of those draws, with a triangle weighed through 1/w (round 255)")
+               "of those draws, with a triangle weighed through 1/w")
 
 
 def order_counts(run_dir):
-    """Round 254: the device's own steps in the queue's order
+    """The device's own steps in the queue's order
     (graphics_raster.c, with the queue's notes): the visibility tests'
     draws queued with their counts to come, the waits for such a count,
     the check's counts compared and different
     (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets'
     copies into rows queued; and, from the line after it, the full-screen
     passes that follow the bands of the draw before (left out for a run
-    that printed no such line), with, since round 255, how many of them
+    that printed no such line), with how many of them
     have a triangle weighed through 1/w (left out for a run whose line
     has no such count). The last lines' counts, or None for a run that
     printed none."""
@@ -903,11 +903,11 @@ def order_counts(run_dir):
 
 def order_lines(order):
     """The table section of order_counts' counts."""
-    lines = ["## The device's steps in the queue's order (round 254)", "",
+    lines = ["## The device's steps in the queue's order", "",
              "What the device's thread once waited for every queued draw to do, queued like a draw instead: a visibility "
              "test's draw, its pixel count given later, and a swizzled target's copy into rows and back. And the "
-             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone (since "
-             "round 255, when HALO2_PORT_RASTER_PASSES=w asks for it, also the draws weighed through 1/w that read a "
+             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone (when "
+             "HALO2_PORT_RASTER_PASSES=w asks for it, also the draws weighed through 1/w that read a "
              "target at their own place). The last "
              "counts the run printed:", "",
              "| Count | Value |", "| --- | --- |"]
@@ -923,8 +923,8 @@ WAITS_LINE = re.compile(r"raster waits: (\d+) ms since the queue began; the devi
 WAITS_KEYS = ("ms since the queue began", "the device's thread: every queued draw",
               "the device's thread: some memory's draws", "the device's thread: a free slot",
               "the hand-over: an earlier draw it meets", "the hand-over: a free plan")
-# (the later lines of round 253 go on: the meets' time by what was met, and
-# the hand-overs each of the round's two ways spared a wait or let wait for
+# (the line goes on: the meets' time by what was met, and
+# the hand-overs each of two ways of telling draws apart spared a wait or let wait for
 # an earlier draw: a depth buffer only tested, counted as read; writes in
 # the same rows, from the same start with the same pitch, laid out alike)
 WAITS_MORE = re.compile(r"; the meets: (\d+) ms writes laid out another way, (\d+) ms reads of what the draw writes, "
@@ -936,7 +936,7 @@ WAITS_MORE_KEYS = ("the meets: writes laid out another way", "the meets: reads o
 
 
 def wait_counts(run_dir):
-    """Round 253: the waits' wall time (graphics_raster.c, with the queue's
+    """The waits' wall time (graphics_raster.c, with the queue's
     notes): each line's six numbers, in the run's order, as dicts of
     WAITS_KEYS (the ms since the queue began, then the ms the device's
     thread waited for every queued draw, for some memory's draws and for a
@@ -978,7 +978,7 @@ def wait_lines(rows, span=None):
             first, last = inside[0], inside[-1]
     base = dict((k, 0) for k in WAITS_KEYS + WAITS_MORE_KEYS) if first is None else first
     wall = last[WAITS_KEYS[0]] - base[WAITS_KEYS[0]]
-    lines = ["## The waits (round 253)", "",
+    lines = ["## The waits", "",
              "The wall time the device's thread and the queue's hand-over spent in the waits that waited (the queue's "
              "notes; the clock read only around such a wait), %s: %.1f s." % (
                  "over the span, from the notes' line at %.1f s since the queue began to the one at %.1f s" % (
@@ -1003,7 +1003,7 @@ def wait_lines(rows, span=None):
 
 
 def scene_summary(run_dir, image, draws, tolerance=0.02, every=2.0):
-    """Round 252: the frames of one scene, told by their draw calls and not
+    """The frames of one scene, told by their draw calls and not
     by the clock (a run beside other runs reaches a scene later than a run
     alone, so a span of seconds does not name the same frames in both).
     The run is cut into windows of EVERY seconds; those whose draw calls a
@@ -1080,7 +1080,7 @@ def scene_lines(name, scene, top=30):
 
 
 def scene_compare(named, top=30):
-    """Round 252: runs' scenes side by side, [(name, scene_summary's dict)]:
+    """Runs' scenes side by side, [(name, scene_summary's dict)]:
     the frames, the frames a second, the main thread's milliseconds a
     frame and the other threads' processor-seconds a frame of each, then
     the main thread's owners and its functions (the TOP largest in any
@@ -1118,7 +1118,7 @@ def scene_compare(named, top=30):
 
 
 def threads_busy(threads, a, b, hz=100):
-    """Round 249: each thread's processor time from A to B seconds over the
+    """Each thread's processor time from A to B seconds over the
     seconds it covers (the sampler's thread rows, every two seconds: from
     the thread's first row in that part to its last), the busiest first:
     [(thread, name, busy share, waiting share)], the waiting share the time
@@ -1139,7 +1139,7 @@ def threads_busy(threads, a, b, hz=100):
 
 
 def busy_rows(busy, main_tid, working=0.01):
-    """Round 249: the busy shares grouped as the processor time tables group
+    """The busy shares grouped as the processor time tables group
     the threads (the main thread, the port's other threads by name, the
     host device's threads): [(group, threads at work, threads, processors
     in all, least, mean, most, mean waiting share)], each share of the
@@ -1167,7 +1167,7 @@ def busy_rows(busy, main_tid, working=0.01):
 
 
 def span_summary(d, span):
-    """Round 243: a kept run's frames, seconds and processor-seconds over a
+    """A kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
     frames a second by time) that lie wholly inside it: the main thread's
     busy share and the other sampled threads' processors (the host
@@ -1229,7 +1229,7 @@ CENSUS_THREADS = re.compile(
 
 
 def census_threads(run_dir):
-    """Round 239: the census file's line on the drawing threads as a whole
+    """The census file's line on the drawing threads as a whole
     (graphics_raster.c): the draws shared between the threads, the draws
     drawn by the drawing thread alone because their triangles' box is
     small, the threads woken for shared draws, the drawing thread's wall
@@ -1307,7 +1307,7 @@ def census_lines(rows, top=12):
 
 
 def slices(end, every):
-    """Round 240: the run cut into windows of EVERY seconds, [(label, start,
+    """The run cut into windows of EVERY seconds, [(label, start,
     end)], the last one shorter; none when EVERY is 0."""
     out = []
     a = 0.0
@@ -1318,20 +1318,65 @@ def slices(end, every):
     return out
 
 
-# round 242: who owns each stage (the port's folders by lane, as the
-# lanes' prompts give them; the game's own code; the host's)
+def slowest(run_dir, image=None, count=10, every=10.0, top=5):
+    """The COUNT slowest places of a kept run: the run is cut into windows
+    of EVERY seconds, and those whose frames took the most processor time
+    (of all sampled threads, which does not go by how many processors the
+    host had free) are listed, the dearest first, with what each spent it
+    on: the TOP functions, in milliseconds a frame. A window with fewer
+    than three frames is left out (a load, a film). Returns [{"from", "to",
+    "frames", "fps", "work", "main", "draws", "triangles", "functions"}]."""
+    header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
+    maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
+    progress = frames_at(read_tsv(os.path.join(run_dir, "progress.tsv")))
+    ms = header["interval_us"] / 1000.0
+    samples = sorted(samples)
+    keys = [s[0] for s in samples]
+    rows = []
+    for _, a, b in slices(max([r[0] for r in progress] + [0.0]), every):
+        frames, draws, triangles = (value_at(progress, b, k) - value_at(progress, a, k) for k in (1, 2, 3))
+        if frames < 3 or b - a < every:
+            continue
+        part = samples[bisect.bisect_left(keys, a * 1000):bisect.bisect_left(keys, b * 1000)]
+        rows.append({"from": a, "to": b, "frames": frames, "fps": frames / (b - a), "work": len(part) * ms / frames,
+                     "main": sum(1 for s in part if s[1] == header["pid"]) * ms / frames,
+                     "draws": draws / float(frames), "triangles": triangles / float(frames), "part": part})
+    rows.sort(key=lambda r: (-r["work"], r["from"]))
+    rows = rows[:count]
+    names = Namer(maps, image).name_all(set(s[2] for r in rows for s in r["part"]))
+    pretty = demangle(set(v[1] for v in names.values()))
+    for r in rows:
+        functions = collections.Counter(names[s[2]][1] for s in r.pop("part"))
+        r["functions"] = [(pretty.get(n, n)[:60], c * ms / r["frames"]) for n, c in functions.most_common(top)]
+    return rows
+
+
+def slowest_lines(name, rows):
+    """The table of slowest's rows."""
+    lines = ["# port/speed: %s, its slowest places" % name, "",
+             "| Seconds | Work a frame, ms | Main thread, ms | Frames a second | Draws a frame | Triangles a frame | "
+             "Its largest functions, ms a frame |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    for r in rows:
+        lines.append("| %g-%g | %.1f | %.1f | %.1f | %.0f | %.0f | %s |" % (
+            r["from"], r["to"], r["work"], r["main"], r["fps"], r["draws"], r["triangles"],
+            ", ".join("%s %.1f" % f for f in r["functions"])))
+    return lines + [""]
+
+
+# who owns each stage (the port's folders, the game's own code,
+# the host's)
 OWNERS = [
-    ("software pixel stage", "port, lane 2 (graphics_pixel.c, graphics_raster.c)"),
-    ("software raster stage", "port, lane 2 (graphics_pixel.c, graphics_raster.c)"),
-    ("vertex stage", "port, lane 4 (port/graphics, other files)"),
-    ("Vulkan backend", "port, lane 4 (port/graphics, other files)"),
-    ("shader words", "port, lane 4 (port/graphics, other files)"),
-    ("graphics device", "port, lane 4 (port/graphics, other files)"),
+    ("software pixel stage", "port, the drawing (graphics_pixel.c, graphics_raster.c)"),
+    ("software raster stage", "port, the drawing (graphics_pixel.c, graphics_raster.c)"),
+    ("vertex stage", "port, the graphics device (port/graphics, other files)"),
+    ("Vulkan backend", "port, the graphics device (port/graphics, other files)"),
+    ("shader words", "port, the graphics device (port/graphics, other files)"),
+    ("graphics device", "port, the graphics device (port/graphics, other files)"),
     ("sound", "port, sound (port/sound)"),
-    ("runtime", "port, lane 12 (port/runtime)"),
-    ("library", "port, Codex lane B (port/library)"),
-    ("online", "port, lane 14 (port/online)"),
-    ("link's files", "port, lane 7 (port/link)"),
+    ("runtime", "port, the runtime (port/runtime)"),
+    ("library", "port, the library (port/library)"),
+    ("online", "port, online (port/online)"),
+    ("link's files", "port, the link's files (port/link)"),
     ("port, other", "port, other folders"),
     ("game code", "the game (src/, include/)"),
     ("image, no source line", "the game (src/, include/)"),
@@ -1353,7 +1398,7 @@ def owner_of(stage):
 
 
 def thread_of(header, which):
-    """Round 242: the thread id --thread names (main: the process's own)."""
+    """The thread id --thread names (main: the process's own)."""
     if which is None:
         return None
     if which == "main":
@@ -1362,15 +1407,15 @@ def thread_of(header, which):
 
 
 def line_table(run_dir, image, span=None, functions=(), top=40, thread=None):
-    """Round 241: the samples in the run image's own code by source line
+    """The samples in the run image's own code by source line
     (addr2line on each sampled address: the line the compiler gave that
     instruction, an inlined helper's own line where it kept one), in SPAN
     (start, end seconds) when given, of the named FUNCTIONS alone when any
     are given. Written to RUN_DIR/lines.md (lines-START-END.md with a
     span); returns the text. Shares are of every sample in the span, so
-    they add up with the function table's. Round 242: of one THREAD's
+    they add up with the function table's. Of one THREAD's
     samples alone when given ("main" or a thread id; lines-main.md), with
-    the thread's samples by owner (the game's code, each port lane's
+    the thread's samples by owner (the game's code, each port folder's
     files, the host) and by function over all its code, the host's
     libraries included."""
     header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
@@ -1416,7 +1461,7 @@ def line_table(run_dir, image, span=None, functions=(), top=40, thread=None):
                  "" if thread is None else " of the %s thread" % thread, total,
                  " (the functions named)" if wanted else "", sum(counts.values())), ""]
     if tid is not None and total:
-        # round 242: the thread's samples by owner and by function, every
+        # the thread's samples by owner and by function, every
         # code address named (the host's libraries too)
         namer = Namer(maps, image)
         names = namer.name_all(kept)
@@ -1448,7 +1493,7 @@ def line_table(run_dir, image, span=None, functions=(), top=40, thread=None):
 def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0):
     """Read a run's samples, threads, map and progress (in RUN_DIR) and write
     RUN_DIR/table.md and RUN_DIR/speed.json. Returns the table's text.
-    Round 240: EVERY seconds a row of a table of frames a second by time
+    EVERY seconds a row of a table of frames a second by time
     (0: none); SPAN (start, end) in seconds: the processor time tables
     (threads, stages, functions) of that part of the run alone, written to
     RUN_DIR/table-START-END.md, with no speed.json."""
@@ -1545,7 +1590,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     lines.append("")
     per_slice, text = window_rows(slices(end, every))
     if per_slice:
-        lines.append("## Frames a second by time (round 240: every %g s)" % every)
+        lines.append("## Frames a second by time (every %g s)" % every)
         lines.append("")
         lines.append(heading % "Seconds")
         lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
@@ -1597,14 +1642,14 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         for secs, tid, name in rows[:12]:
             lines.append("| %s | %s | %.1f |" % ("main" if tid == main_tid else tid, name, secs))
         lines.append("")
-        # round 249: how busy each thread was (over the span, or the whole
+        # how busy each thread was (over the span, or the whole
         # run): drawing threads all well below a processor each, with
         # nothing left to wait for, point at a host with no processors to
         # spare; one at a full processor, at a stage none can share
         a, b = span if span else (0.0, end)
         grouped = busy_rows(threads_busy(threads, a, b, hz), main_tid)
         if grouped:
-            lines.append("## Threads busy, %g to %g s (round 249)" % (a, b))
+            lines.append("## Threads busy, %g to %g s" % (a, b))
             lines.append("")
             lines.append("Each thread's processor time over the time it covers (the host's counts); the threads at "
                          "work are those busy above 1%. Waiting: the mean share of that time a thread at work was "
@@ -1643,7 +1688,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     wide = wide_check(run_dir)
     if wide:
-        lines.append("## The check of the pixels side by side (HALO2_PORT_PIXEL_WIDE=check, round 256)")
+        lines.append("## The check of the pixels side by side (HALO2_PORT_PIXEL_WIDE=check)")
         lines.append("")
         lines.append("Each band of a draw whose spans go side by side drawn that way and by the steps before it, its "
                      "bytes, its pixels and its counts compared (the last counts the run printed):")
@@ -1654,7 +1699,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     levels = span_levels(run_dir)
     if levels:
-        lines.append("## The spans' levels of detail at once (round 244)")
+        lines.append("## The spans' levels of detail at once")
         lines.append("")
         lines.append("The spans whose levels of detail were worked out at once, a pixel a lane, and those redone pixel "
                      "by pixel because a value was not a number (the last counts the run printed; the check above "
@@ -1666,7 +1711,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     coded = code_check(run_dir)
     if coded:
-        lines.append("## The combiners' machine code's check (HALO2_PORT_PIXEL_CODE=check, round 243)")
+        lines.append("## The combiners' machine code's check (HALO2_PORT_PIXEL_CODE=check)")
         lines.append("")
         lines.append("Each span of pixels run both through the draw's machine code and through the combiners' C, from "
                      "the same registers, compared bit for bit (the last counts the run printed):")
@@ -1677,7 +1722,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     setup = setup_check(run_dir)
     if setup:
-        lines.append("## The triangles' setup check (HALO2_PORT_RASTER_SETUP=check, round 245)")
+        lines.append("## The triangles' setup check (HALO2_PORT_RASTER_SETUP=check)")
         lines.append("")
         lines.append("Each triangle's corner steps, texture planes, level-of-detail planes and levels worked out both "
                      "the round's way and the way before it, compared bit for bit (the last counts the run printed; "
@@ -1697,7 +1742,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     band = band_check(run_dir)
     if band:
-        lines.append("## The band walk's check (HALO2_PORT_RASTER_BAND=check, round 246)")
+        lines.append("## The band walk's check (HALO2_PORT_RASTER_BAND=check)")
         lines.append("")
         lines.append("The band walk's forms against the forms before them, compared (the last counts the run printed):")
         lines.append("")
@@ -1709,7 +1754,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| pixels' depth and stencil tests | %d | %d |" % (band["pixel tests"], band["pixel tests different"]))
         lines.append("| triangles' part planes | %d | %d |" % (band["part planes"], band["part planes different"]))
         if "bands' bits" in band:
-            lines.append("| bands' bits of a triangle, against the pixels its edges keep (round 257) | %d | %d |" %
+            lines.append("| bands' bits of a triangle, against the pixels its edges keep | %d | %d |" %
                          (band["bands' bits"], band["bands' bits different"]))
         lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
                      "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
@@ -1717,7 +1762,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     queue = queue_counts(run_dir)
     if queue:
-        lines.append("## The draw queue (HALO2_PORT_RASTER_QUEUE=notes or check, round 247)")
+        lines.append("## The draw queue (HALO2_PORT_RASTER_QUEUE=notes or check)")
         lines.append("")
         lines.append("The software path's draws queued behind the device's thread (the last counts the run printed; "
                      "under the check, each queued draw's texture stages compared when it is drawn):")
@@ -1729,7 +1774,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("")
     pipe = pipe_counts(run_dir)
     if pipe:
-        lines.append("## The band pipeline (HALO2_PORT_RASTER_PIPE, round 248)")
+        lines.append("## The band pipeline (HALO2_PORT_RASTER_PIPE)")
         lines.append("")
         lines.append("The queued draws handed to the bands, each band drawing its draws in order (the last counts the "
                      "run printed with the queue's notes):")
@@ -1748,7 +1793,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("")
     ahead = ahead_counts(run_dir)
     if ahead:
-        lines.append("## The set-up ahead and the calls in the queue's order (round 250)")
+        lines.append("## The set-up ahead and the calls in the queue's order")
         lines.append("")
         lines.append("A queued draw's set-up made by a thread with no band to draw (HALO2_PORT_RASTER_AHEAD), the "
                      "clears, target copies and waits for some memory alone taken in the queue's order, and the "
@@ -1839,7 +1884,7 @@ def compare(names, out=OUT, part=None):
         lines.append("%s: the host device's compiled shaders %.3f processor-seconds a frame (%d samples, %d frames)" % (
             name, shaders * interval / frames if frames else 0.0, shaders, frames))
     if part:
-        # round 243: one part of each run (the first level's steady scene)
+        # one part of each run (the first level's steady scene)
         lines.append("")
         lines.append("%g to %g s (the slices wholly inside it):" % part)
         lines.append("")
@@ -1870,6 +1915,7 @@ def play_command(args, preload, samples):
         cmd += ["--link-arg=" + a]
     for d in args.define:
         cmd += ["--define", d]
+    cmd += args.play_option
     if args.notes:
         # the device's frame notes (counts); the picture beside them is
         # deleted after the run
@@ -1889,7 +1935,7 @@ def load_play():
 
 
 FRAME_NOTE_RE = re.compile(r"^frame\t(\d+)", re.M)
-# round 240: the notes' running counts read beside the frame number (an
+# the notes' running counts read beside the frame number (an
 # image run's draw calls are the draws from vertex streams, the game's own
 # draws; its triangles the device's count of the triangles it was given)
 STREAM_DRAWS_RE = re.compile(r"^draws from vertex streams\t(\d+)", re.M)
@@ -2021,26 +2067,33 @@ def main(argv=None):
     ap.add_argument("--image", help="run this kept run image directly (no build; frames from the device's "
                     "notes), for side-by-side comparisons")
     ap.add_argument("--analyse", metavar="NAME", help="write the tables again from build/speed/NAME")
-    ap.add_argument("--every", type=float, default=30.0, help="seconds a row of the frames a second by time "
-                    "(0: no such table)")
+    ap.add_argument("--every", type=float, help="seconds a row of the frames a second by time (30; 0: no such table)")
     ap.add_argument("--span", metavar="START-END", help="with --analyse: the processor time tables of that part "
-                    "of the run alone (seconds), into table-START-END.md; with --compare (round 243): each run's "
+                    "of the run alone (seconds), into table-START-END.md; with --compare: each run's "
                     "frames, frames a second and processor-seconds a frame over that part")
     ap.add_argument("--lines", metavar="FUNCTION", nargs="*", help="with --analyse: the samples by source line "
                     "(of these functions alone, when named; with --span, of that part of the run), into "
                     "lines.md or lines-START-END.md")
     ap.add_argument("--thread", help="with --analyse and --lines: one thread's samples alone (main, or a thread id), "
-                    "with the thread's samples by owner (round 242)")
+                    "with the thread's samples by owner")
     ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
-    ap.add_argument("--scene", metavar="DRAWS", type=float, help="with --analyse (round 252): the frames of the "
+    ap.add_argument("--scene", metavar="DRAWS", type=float, help="with --analyse: the frames of the "
                     "scene with about DRAWS draw calls a frame, wherever in the run they are: the main thread's "
                     "milliseconds a frame by owner and by function, into scene-DRAWS.md; with --compare: the runs' "
                     "scenes side by side")
+    ap.add_argument("--slowest", metavar="N", type=int, help="with --analyse: the N windows of --every seconds (10 when it "
+                    "is not given) whose frames took the most processor time, and the functions it went to")
+    ap.add_argument("--play-option", action="append", default=[], metavar="WORD", help="a word for port/play/run.py as it "
+                    "is (repeatable: --play-option=--drive walks the levels with its scripted player)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
     ap.add_argument("--out", default=OUT, help=argparse.SUPPRESS)
     ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if args.every is None:
+        args.every = 10.0 if args.slowest else 30.0
+    if args.slowest and (args.slowest < 0 or args.every <= 0):
+        raise SystemExit("speed: --slowest is a number of windows, --every their seconds")
 
     span = None
     if args.span:
@@ -2071,6 +2124,13 @@ def main(argv=None):
                 raise SystemExit("speed: no window of about %g draw calls a frame" % args.scene)
             text = "\n".join(scene_lines(args.analyse, scene, max(args.top, 30)))
             with open(os.path.join(run_dir, "scene-%g.md" % args.scene), "w") as f:
+                f.write(text)
+            print(text, end="")
+            return 0
+        if args.slowest:
+            rows = slowest(run_dir, image if os.path.exists(image) else None, args.slowest, args.every)
+            text = "\n".join(slowest_lines(args.analyse, rows))
+            with open(os.path.join(run_dir, "slowest.md"), "w") as f:
                 f.write(text)
             print(text, end="")
             return 0

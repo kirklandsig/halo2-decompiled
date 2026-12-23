@@ -32,11 +32,19 @@ It reads objdump's listing only and names no function: port/link.py writes
 its rows for the game's objects (loops.tsv), and --compare sets two builds
 side by side. By itself:
 
-    python3 port/link/loops.py [--jobs N] [--list FILE] OBJECT-OR-FOLDER [...]
+    python3 port/link/loops.py [--jobs N] [--list FILE] [--kept FILE] OBJECT-OR-FOLDER [...]
+
+An object's rows come from its bytes, this file and the disassembler alone,
+so --kept FILE keeps them from one time to the next: an object that is the
+same byte for byte is not read again. port/link.py --reuse asks for that.
 """
 import argparse
 import concurrent.futures
+import hashlib
+import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -553,18 +561,51 @@ def object_loops(path, objdump="objdump"):
     return rows, gave_up
 
 
-def scan(paths, jobs=8, objdump="objdump"):
-    """[(object path, [rows], loops given up)] for every object, in order."""
+def reader(objdump="objdump"):
+    """What reads the objects, as one word that changes with it: this file's
+    own bytes and the disassembler's file (its real place, size and time)."""
+    place = os.path.realpath(shutil.which(objdump) or objdump)
+    try:
+        st = os.stat(place)
+        tool = "%s %d %d" % (place, st.st_size, st.st_mtime_ns)
+    except OSError:
+        tool = place
+    return hashlib.sha256(Path(__file__).read_bytes() + tool.encode()).hexdigest()
+
+
+def scan(paths, jobs=8, objdump="objdump", kept=None):
+    """([(object path, [rows], loops given up)] for every object, in order;
+    how many of them the file kept already held). The file, when one is
+    named, is written again with what these objects gave."""
     paths = [str(p) for p in paths]
-    with concurrent.futures.ProcessPoolExecutor(max(1, jobs)) as ex:
-        results = list(ex.map(object_loops, paths, [objdump] * len(paths), chunksize=8))
-    return [(p, rows, g) for p, (rows, g) in zip(paths, results)]
+    by, before = reader(objdump), {}
+    if kept:
+        try:
+            data = json.loads(Path(kept).read_text())
+            before = data["objects"] if data["reader"] == by else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            before = {}                          # none yet, or not whole: every object is read
+    marks = [hashlib.sha256(Path(p).read_bytes()).hexdigest() if kept else "" for p in paths]
+    todo = [i for i, m in enumerate(marks) if m not in before]
+    results = [before.get(m) for m in marks]
+    if todo:
+        with concurrent.futures.ProcessPoolExecutor(max(1, jobs)) as ex:
+            for i, r in zip(todo, ex.map(object_loops, [paths[i] for i in todo], [objdump] * len(todo),
+                                         chunksize=8)):
+                results[i] = r
+    if kept and (todo or len(before) != len(set(marks))):
+        whole = Path(str(kept) + ".new")
+        whole.write_text(json.dumps({"reader": by, "objects": dict(zip(marks, results))}))
+        os.replace(whole, kept)
+    return [(p, rows, g) for p, (rows, g) in zip(paths, results)], len(paths) - len(todo)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--jobs", type=int, default=8, help="objects read at once (default: 8)")
     ap.add_argument("--list", metavar="FILE", help="a file with one object path a line")
+    ap.add_argument("--kept", metavar="FILE", help="keep each object's rows in FILE, and take them from it "
+                                                   "while the object is the same byte for byte")
     ap.add_argument("paths", nargs="*", metavar="OBJECT-OR-FOLDER")
     args = ap.parse_args()
     paths = Path(args.list).read_text().split("\n")[:-1] if args.list else []
@@ -575,13 +616,15 @@ def main():
     total = {"wait": 0, "endless": 0}
     gave_up = 0
     print("kind\tobject\tfunction\tat\tinstructions\tlisting")
-    for p, rows, g in scan(paths, args.jobs):
+    found, held = scan(paths, args.jobs, kept=args.kept)
+    for p, rows, g in found:
         gave_up += g
         for kind, name, at, n, text in rows:
             total[kind] += 1
             print("%s\t%s\t%s\t0x%x\t%d\t%s" % (kind, p, name, at, n, text))
-    print("%d objects: %d waits, %d endless loops; %d loops grow or pass the walk's bound" % (
-        len(paths), total["wait"], total["endless"], gave_up), file=sys.stderr)
+    print("%d objects: %d waits, %d endless loops; %d loops grow or pass the walk's bound%s" % (
+        len(paths), total["wait"], total["endless"], gave_up,
+        "; %d objects the same as last time" % held if args.kept else ""), file=sys.stderr)
     return 0
 
 

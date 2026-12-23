@@ -135,6 +135,7 @@ static DWORD next(void)
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl atoi(const char *text);
+extern "C" void __cdecl port_vulkan_end(void);
 extern "C" int __cdecl fflush(void *file);
 static D3DSurface *back, *depth;
 static void *g_device;
@@ -599,9 +600,6 @@ static void kill_part(void)
 	printf("note two stages, behind each half %08lx and %08lx, behind both %08lx\n", both[0], both[1], both[2]);
 	printf("note texel alpha 0: off %08lx, on %08lx, behind it %08lx and %08lx; alpha 1: off %08lx, on %08lx, behind it %08lx and %08lx\n",
 		seen[0][0], seen[1][0], behind[0][0], behind[1][0], seen[0][1], seen[1][1], behind[0][1], behind[1][1]);
-	/* (known to test.py: the state that says so is lane 2's part) */
-	if (seen[1][0] == 0x00ff0000 && behind[1][0] == 0xff102030)
-		printf("kill: this path draws every pixel\n");
 	TEST_CHECK("kill", "off, both halves are drawn", seen[0][0] == 0x00ff0000 && seen[0][1] == 0xff00ff00);
 	TEST_CHECK("kill", "off, both halves write their depth", behind[0][0] == 0xff102030 && behind[0][1] == 0xff102030);
 	TEST_CHECK("kill", "on, a texel of alpha 1 is drawn, with its depth", seen[1][1] == 0xff00ff00 && behind[1][1] == 0xff102030);
@@ -669,6 +667,72 @@ static void full_part(void)
 
 /* ---- lost ---- */
 
+/* The program ends on a thread that is not the game's (as the window's close
+   ends it) while a lost card is asked for: MS milliseconds after the loss.
+   The game's thread goes on drawing for a second after the backend's own end,
+   and nothing may be asked of the driver any more (the stand-in's report) */
+extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
+extern "C" int __cdecl atexit(void (__cdecl *last)(void));
+extern "C" void __cdecl exit(int status);
+extern "C" void *__cdecl dlopen(char const *name, int flags);
+extern "C" void *__cdecl dlsym(void *library, char const *name);
+static int ends_in;
+static void __cdecl ends_last(void)
+{
+	/* (registered before the device is made: it runs after the port's end) */
+	void *const library = dlopen("libvulkan.so.1", 2 | 4);         /* now, and only when it is there */
+	void (__cdecl *const ended)(void) = library ? (void (__cdecl *)(void))dlsym(library, "watch_ended") : NULL;
+	if (ended)
+		ended();
+	usleep(1000000);
+}
+static void *__cdecl ends(void *)
+{
+	usleep(ends_in * 1000);
+	printf("done 0\n");
+	fflush(NULL);
+	exit(0);
+	return NULL;
+}
+static void ends_part(int ms)
+{
+	unsigned long counts[3], thread;
+	int told = 0;
+	ends_in = ms;
+	for (int n = 0; n < 4000; n++)
+	{
+		clear_all(0xff000000 | (n * 0x010101));
+		D3DDevice_Swap(0);
+		port_vulkan_loss_counts(counts);
+		if (counts[0] && !told)
+		{
+			TEST_CHECK("watch", "a second thread ends the program", pthread_create(&thread, NULL, ends, NULL) == 0);
+			told = 1;
+		}
+		usleep(5000);
+	}
+	TEST_CHECK("watch", "the program ended", 0);
+}
+
+/* a card that opens when it is asked for, and that the backend cannot use:
+   each try stands in the picture's way, so they become rare. MS
+   milliseconds of frames, MOST tries at the most */
+static void unusable_part(int ms, int most)
+{
+	unsigned long counts[3];
+	DWORD const from = GetTickCount();
+	for (int n = 0; (int)(GetTickCount() - from) < ms; n++)
+	{
+		clear_all(0xff000000 | (n * 0x010101));
+		D3DDevice_Swap(0);
+		usleep(5000);
+	}
+	port_vulkan_loss_counts(counts);
+	printf("note %lu lost, %lu opened again, %lu tries failed\n", counts[0], counts[1], counts[2]);
+	TEST_CHECK("watch", "a card that cannot be used is asked for again", counts[0] == 1 && counts[1] == 0 && counts[2] >= 5);
+	TEST_CHECK("watch", "but ever more seldom", (int)counts[2] <= most);
+}
+
 static void lost_part(void)
 {
 	for (int n = 0; n < 12; n++)
@@ -721,24 +785,32 @@ static DWORD again_pixel(int x, int y)
 }
 
 /* LOSSES devices are lost on the way; the backend is on (ON) or off at the
-   end, opened again OPENED times */
+   end, opened again OPENED times. REST milliseconds a frame while there is no
+   device, or another one than the first: such a run lasts until the last one
+   is open (round 379), FRAMES frames at the least and MOST at the most */
 static void again_part(int losses, int opened, int on, int rest)
 {
-	enum { FRAMES = 40 };
-	static D3DTexture still, small_read;
-	static D3DSurface small;
+	enum { FRAMES = 40, MOST = 1200 };
+	int frames = FRAMES;
+	static D3DTexture still, small_read, once_read;
+	static D3DSurface small, once;
 	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
 	DWORD base = port_video_physical(block);
 	unsigned long counts[3], last = 0;
 	int wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0;
 	int const from_software = !port_vulkan_on();
+	/* round 379: drawn once, by a card that took a lost one's place, and
+	   only read since: 1 from then on, until a device is lost */
+	int drawn_once = 0;
 	/* a texture written once, before the first frame */
 	for (int i = 0; i < 64 * 64; i++)
 		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
 	rows_header(&still, 0x12, base, 64, 64, 0x40001);
 	rows_header(&small, 0x12, base + 32 * K, 64, 64, 0x50001);
 	rows_header(&small_read, 0x12, base + 32 * K, 64, 64, 0x40001);
-	for (int n = 0; n < FRAMES; n++)
+	rows_header(&once, 0x12, base + 48 * K, 64, 64, 0x50001);
+	rows_header(&once_read, 0x12, base + 48 * K, 64, 64, 0x40001);
+	for (int n = 0; n < frames; n++)
 	{
 		DWORD const ground = 0xff000000 | (n * 0x030201), mark = 0xff000000 | (0x10 + n * 0x040302);
 		UINT pixels = 0;
@@ -746,10 +818,17 @@ static void again_part(int losses, int opened, int on, int rest)
 		/* a target of its own, drawn anew in this frame */
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 		fill(&small, 64, mark);
+		if (!drawn_once && port_vulkan_away())
+		{
+			fill(&once, 64, 0xff5577aa);
+			drawn_once = 1;
+		}
 		D3DDevice_SetRenderTarget(back, depth);
 		clear_all(ground);
 		again_draw(&still, 64, 64, 0, 20, 20, 0.5f);
 		again_draw(&small_read, 64, 64, 0, 80, 20, 0.5f);
+		if (drawn_once > 0)
+			again_draw(&once_read, 64, 64, 0, 240, 20, 0.5f);
 		/* the depth buffer: a near rectangle, then a farther one over it */
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
@@ -765,7 +844,7 @@ static void again_part(int losses, int opened, int on, int rest)
 			while (D3DDevice_GetVisibilityTestResult((n - 2) % 3, &pixels, NULL) != 0)
 				;
 			/* (a device lost in a test's first use leaves no count known) */
-			if (pixels == 0 && (unknown & 1 << (n - 2)))
+			if (pixels == 0 && n < 32 && (unknown & 1 << (n - 2)))
 				printf("note frame %d: no count was known yet\n", n - 2);
 			else
 				wrong_counts += pixels != 20 * 40;
@@ -775,10 +854,15 @@ static void again_part(int losses, int opened, int on, int rest)
 			read_back();
 		D3DDevice_Swap(0);
 		port_vulkan_loss_counts(counts);
+		if (rest && !from_software && (int)counts[1] < opened && frames < MOST)
+			frames = n + 14;
+		if (rest && (port_vulkan_lost() || port_vulkan_away()))
+			Sleep(rest);
 		if (counts[0] != last)
 		{
 			last = counts[0];
 			skipped++;
+			drawn_once = drawn_once ? -1 : 0;
 			if (n < 3)
 				unknown |= 1 << n;
 			continue;
@@ -789,15 +873,14 @@ static void again_part(int losses, int opened, int on, int rest)
 		software += !port_vulkan_on();
 		bad = again_pixel(40, 30) != 0x3366cc || again_pixel(40, 50) != 0xcc6633 || again_pixel(100, 40) != (mark & 0xffffff) ||
 			again_pixel(150, 40) != 0x00ff00 || again_pixel(170, 40) != 0x00ff00 || again_pixel(190, 40) != 0xff0000 ||
-			again_pixel(300, 300) != (ground & 0xffffff);
+			again_pixel(300, 300) != (ground & 0xffffff) || (drawn_once > 0 && again_pixel(260, 40) != 0x5577aa);
 		if (bad && !wrong++)
-			printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n, again_pixel(40, 30), again_pixel(40, 50),
-				again_pixel(100, 40), again_pixel(150, 40), again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300));
-		if (rest && port_vulkan_lost())
-			Sleep(rest);
+			printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n, again_pixel(40, 30), again_pixel(40, 50),
+				again_pixel(100, 40), again_pixel(150, 40), again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300),
+				again_pixel(260, 40));
 		/* the test ends once the device is there again: a few frames more */
-		if (opened && (int)counts[1] >= opened && ++late > 12 && n < FRAMES - 1 && losses == (int)counts[0])
-			n = FRAMES - 2;
+		if (opened && (int)counts[1] >= opened && ++late > 12 && n < frames - 1 && losses == (int)counts[0])
+			n = frames - 2;
 	}
 	port_vulkan_loss_counts(counts);
 	printf("note again: %d frames read, %d of them by the software path, %d with a loss; %lu lost, %lu opened again, %lu "
@@ -1252,6 +1335,8 @@ static void work_part(DWORD first_seed, int ops)
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
+	if (!strcmp(part, "ends"))
+		atexit(ends_last);
 	if (!start())
 		return 1;
 	printf("backend %s\n", port_backend_name());
@@ -1271,6 +1356,10 @@ int main(int count, char **words)
 		full_part();
 	else if (!strcmp(part, "lost"))
 		lost_part();
+	else if (!strcmp(part, "ends"))
+		ends_part(count > 2 ? atoi(words[2]) : 60);
+	else if (!strcmp(part, "unusable"))
+		unusable_part(count > 2 ? atoi(words[2]) : 6000, count > 3 ? atoi(words[3]) : 8);
 	else if (!strcmp(part, "again"))
 		again_part(count > 2 ? atoi(words[2]) : 0, count > 3 ? atoi(words[3]) : 0, count > 4 ? atoi(words[4]) : 1,
 			count > 5 ? atoi(words[5]) : 0);
@@ -1292,5 +1381,7 @@ int main(int count, char **words)
 			printf("frames checked %lu, different %lu\n", counts[6], counts[7]);
 	}
 	printf("done %d\n", test_failures);
+	/* as the game's exit does, before the C library's */
+	port_vulkan_end();
 	return test_failures != 0;
 }

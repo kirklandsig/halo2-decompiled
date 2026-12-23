@@ -16,6 +16,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270",
            "unknown_21fa80", "unknown_124f90", "unknown_2ae170", "sound_stream_flush")
 GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
@@ -1962,7 +1964,7 @@ def windows_outputs(host_env, log):
         return None, "built (the program and its stand-in DLL), not run: " + why_not, None
 
     # every run with Wine's sound drivers off, so nothing can play here
-    base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+    base = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in OUTPUT_VARIABLES
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN,
@@ -2607,7 +2609,7 @@ def windows_device_env(env):
     """A Windows device program's environment under Wine: Wine's sound
     drivers off, the wave output through its stand-in DLL, what lies under
     10 Hz left in the mix as in the other exact checks."""
-    base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+    base = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in OUTPUT_VARIABLES
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
@@ -5203,6 +5205,7 @@ def main():
     parser.add_argument("--baseline", action="store_true", help="count calls using only the game objects")
     parser.add_argument("--prepare", action="store_true", help="prepare the current platform header for a C build")
     args = parser.parse_args()
+    test_settings.own(OUT / "host")
     for folder in ("platform", "compat", "runtime"):
         setattr(args, folder, getattr(args, folder).resolve())
     if args.prepare:

@@ -15,14 +15,21 @@
    - port_drives_start, at the game's start (its call for the utility
      drive): whether the drives' folders can be made and written to,
      whether the copies of the maps still have room, and whether another
-     copy of the game has the same folders. Two would write over each
-     other's maps (the console's game opens those files for itself alone,
-     and the runtime does not enforce that), so the second one ends;
+     copy of the game has one of the same folders. Two would write over
+     each other's maps and saved games (the console's game opens those files
+     for itself alone, and the runtime does not enforce that), so the second
+     one ends. It
+     also has the saves that were ended in the middle of their making taken
+     away (console.c, port_saves_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
      reason is said once for the game's data, for the copies of the maps
-     and for the saved games.
+     and for the saved games;
+   - port_drives_want_room, as the game asks for the console's page on
+     which a player made room for saves. The port has no such page and
+     ends (console.c), so the player is told which folder it is about, how
+     much is free there and how much is missing.
 
    With HALO2_PORT_DATA_CHECK set (port/link/data_folder.c: the program ends
    after a look at the player's data) the look is made before that one, so a
@@ -321,6 +328,13 @@ static void port_size_shown(uint64_t bytes, char *text, size_t size)
 		snprintf(text, size, "%lu MB", (unsigned long)(bytes / 1000000));
 }
 
+/* a small one: megabytes with a tenth, rounded down, or up for what is wanted */
+static void port_small_size_shown(uint64_t bytes, int up, char *text, size_t size)
+{
+	unsigned long tenths = (unsigned long)((bytes + (up ? 99999 : 0)) / 100000);
+	snprintf(text, size, "%lu.%lu MB", tenths / 10, tenths % 10);
+}
+
 /* the folder itself, or the nearest one above it that is there: where it
    would be made */
 static void port_nearest_folder(const char *folder, char *nearest, size_t size)
@@ -378,10 +392,66 @@ static void port_look_at_room(void)
 	}
 }
 
+/* The game counts a save's size in blocks of this many bytes, and refuses a
+   new save when there are as many as it can list (function_215c00,
+   src/unknown_215b40.cpp). */
+#define PORT_BLOCK_SIZE 0x4000u
+
+/* The game's page about a disk with too little room has two choices, and the
+   first, which has the focus, opens the console's own page for making room
+   (src/dialog_callbacks.cpp). BLOCKS is the room the game wants for a save
+   of the kind it could not make; 0 where the room is not the matter, but the
+   number of saves. The game cannot go on after this call, so the line says
+   that it has ended, and why. */
+void port_drives_want_room(char drive, unsigned long blocks)
+{
+	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];
+	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96];
+	const uint64_t wants = (uint64_t)blocks * PORT_BLOCK_SIZE;
+	uint64_t room = 0, saves_size;
+	struct statvfs disk;
+	unsigned long saves;
+	int counted, trial;
+	if (drive < 'a' || drive > 'z' || port_drive_folder(drive, folder, sizeof(folder)) != 0)
+		return;
+	port_shown(folder, shown, sizeof(shown));
+	port_nearest_folder(folder, nearest, sizeof(nearest));
+	counted = statvfs(nearest, &disk) == 0;
+	if (counted)
+		room = (uint64_t)disk.f_bavail * disk.f_frsize;
+	saves = port_saves_count(folder, &saves_size);
+	port_small_size_shown(room, 0, free_text, sizeof(free_text));
+	port_small_size_shown(wants, 1, wants_text, sizeof(wants_text));
+	port_small_size_shown(saves_size, 0, saves_text, sizeof(saves_text));
+	saves_words[0] = 0;
+	if (saves)
+		snprintf(saves_words, sizeof(saves_words), " (the %lu profile%s and other saves in that folder take %s)", saves,
+			saves == 1 ? "" : "s", saves_text);
+	if (counted && room < wants)
+	{
+		/* the difference of the two as they are shown: the reader's own sum */
+		port_small_size_shown((wants + 99999) / 100000 * 100000 - room / 100000 * 100000, 0, missing_text, sizeof(missing_text));
+		snprintf(line, sizeof(line), "the disk of %s is full: the game wants %s for what it saves and %s are free there, so "
+			"%s are missing. The console had a page of its own for making room; a PC has none, so the game has ended. Make "
+			"room on that disk%s and start the game again, or take the page's other choice, which goes on without saving.", shown,
+			wants_text, free_text, missing_text, saves_words);
+	}
+	else if (!blocks)
+		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list: %lu. The console "
+			"had a page of its own for deleting some; a PC has none, so the game has ended. Start it again and delete those you "
+			"no longer need in its own menus, or take the oldest folders out of that one.", shown, saves);
+	else if ((trial = port_folder_trial(nearest)) != 0)
+		snprintf(line, sizeof(line), "the game cannot write in %s (%s), so it can keep no profile and no saved game, and it has "
+			"ended. Give your account the right to write there, or move the game's folder to a place of your own.", shown,
+			strerror(trial));
+	else
+		snprintf(line, sizeof(line), "the game could not save in %s, and has ended. There is room now (%s free) and it may "
+			"write there: start it again.", shown, free_text);
+	port_player_say_end(PREFIX, line);
+}
+
 #ifndef _WIN32
-/* a folder for this program alone: 1 with its lock, 0 when another program
-   has it now, -1 when it cannot be locked */
-int port_host_folder_lock(const char *folder, intptr_t *lock)
+int port_host_folder_take(const char *folder, intptr_t *lock)
 {
 	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
 	if (file < 0)
@@ -396,44 +466,129 @@ int port_host_folder_lock(const char *folder, intptr_t *lock)
 	return held ? 0 : -1;
 }
 
-void port_host_folder_unlock(intptr_t lock)
+void port_host_folder_let_go(intptr_t lock)
 {
 	close((int)lock);
 }
+
+int port_host_folder_identity(const char *folder, uint64_t identity[2])
+{
+	struct stat status;
+	if (stat(folder, &status) != 0)
+		return -1;
+	identity[0] = status.st_dev;
+	identity[1] = status.st_ino;
+	return 0;
+}
 #endif
 
-/* the folder of the copies, locked for as long as the program runs; the
-   system lets the lock go when it ends, however it ends */
-static intptr_t port_drives_lock = -1;
-
-/* 1 when another program has the lock, and still has it 3 seconds later (a
-   copy that was closed a moment ago may still be ending); a folder that
-   cannot be made or locked counts as free */
-static int port_drives_in_use(void)
+/* the folders this program writes in as it runs, each locked until it ends:
+   the copies of the maps and the settings (z:, n:) and the saved games (u:).
+   The system lets the locks go when it ends, however it ends */
+static const char port_drives_own[] = {'z', 'n', 'u'};
+#define PORT_DRIVES_OWN (int)sizeof(port_drives_own)
+static struct
 {
-	static const struct timespec pause = {0, 100000000};
-	char folder[PORT_PATH_SIZE];
-	int tries;
-	if (port_drive_folder('z', folder, sizeof(folder)) != 0 || port_drive_make('z', folder) != 0)
-		return 0;
-	for (tries = 0; port_host_folder_lock(folder, &port_drives_lock) == 0; tries++)
+	intptr_t lock; /* -1: none */
+	uint32_t number; /* the folder, by its name and by what it is */
+	int identified;
+	uint64_t identity[2];
+} port_drives_locks[PORT_DRIVES_OWN] = {{.lock = -1}, {.lock = -1}, {.lock = -1}};
+
+/* whether a folder is one this program has for as long as it runs */
+static int port_drives_have(const char *folder)
+{
+	const uint32_t number = port_folder_number(folder);
+	uint64_t identity[2];
+	int i, identified = port_host_folder_identity(folder, identity) == 0;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
 	{
-		if (tries == 30)
+		if (__atomic_load_n(&port_drives_locks[i].lock, __ATOMIC_ACQUIRE) == -1)
+			continue;
+		if (identified && port_drives_locks[i].identified ? memcmp(identity, port_drives_locks[i].identity, sizeof(identity)) == 0 :
+			number == port_drives_locks[i].number)
 			return 1;
-		nanosleep(&pause, NULL);
 	}
 	return 0;
 }
 
-static void port_say_in_use(void)
+/* a save call's lock on its folder (console.c). A second lock on a folder
+   this program has already would wait for the program itself */
+#define PORT_LOCK_OWN ((intptr_t)-2)
+
+int port_host_folder_lock(const char *folder, intptr_t *lock)
 {
-	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
-	if (port_drive_folder('z', folder, sizeof(folder)) != 0)
+	if (port_drives_have(folder))
+	{
+		*lock = PORT_LOCK_OWN;
+		return 1;
+	}
+	return port_host_folder_take(folder, lock);
+}
+
+void port_host_folder_unlock(intptr_t lock)
+{
+	if (lock != PORT_LOCK_OWN)
+		port_host_folder_let_go(lock);
+}
+
+static void port_drives_let_go(void)
+{
+	int i;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
+	{
+		if (port_drives_locks[i].lock == -1)
+			continue;
+		port_host_folder_let_go(port_drives_locks[i].lock);
+		port_drives_locks[i].lock = -1;
+	}
+}
+
+/* takes the folders: 0, or the drive whose folder another program has, and
+   still has 3 seconds later (a copy that was closed a moment ago may still
+   be ending). A folder that cannot be made or locked counts as free; without
+   make, one that is not there does too */
+static char port_drives_in_use(int make)
+{
+	static const struct timespec pause = {0, 100000000};
+	int i, tries = 0;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
+	{
+		char folder[PORT_PATH_SIZE];
+		struct stat status;
+		intptr_t lock = -1;
+		int answer;
+		if (port_drive_folder(port_drives_own[i], folder, sizeof(folder)) != 0 ||
+			(make ? port_drive_make(port_drives_own[i], folder) : stat(folder, &status)) != 0 || port_drives_have(folder))
+			continue;
+		while ((answer = port_host_folder_take(folder, &lock)) == 0)
+		{
+			if (tries++ == 30)
+				return port_drives_own[i];
+			nanosleep(&pause, NULL);
+		}
+		if (answer != 1)
+			continue;
+		port_drives_locks[i].number = port_folder_number(folder);
+		port_drives_locks[i].identified = port_host_folder_identity(folder, port_drives_locks[i].identity) == 0;
+		__atomic_store_n(&port_drives_locks[i].lock, lock, __ATOMIC_RELEASE);
+	}
+	return 0;
+}
+
+static void port_say_in_use(char drive)
+{
+	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE], setting[] = "HALO2_PORT_DRIVE_Z";
+	const char *named;
+	if (port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
 	port_shown(folder, shown, sizeof(shown));
+	/* the setting that rules where this folder is */
+	setting[sizeof(setting) - 2] = (char)(drive - 'a' + 'A');
+	named = getenv(setting);
 	snprintf(line, sizeof(line), "another copy of the game runs with %s: two would write over each other's maps "
 		"and saved games, so this one does not start. Close the other one first, or give "
-		"this one a folder of its own with HALO2_PORT_ROOT.", shown);
+		"this one a folder of its own with %s.", shown, named && *named ? setting : "HALO2_PORT_ROOT");
 	port_say(line);
 }
 
@@ -468,19 +623,21 @@ void port_drives_start(void)
 {
 	static int started;
 	int saved = errno;
+	char taken;
 	if (__atomic_exchange_n(&started, 1, __ATOMIC_RELAXED))
 		return;
 #ifndef _WIN32
 	port_player_keep(); /* the game begins: from here on its lines have a file (player.c) */
 #endif
-	if (port_drives_in_use())
+	if ((taken = port_drives_in_use(1)) != 0)
 	{
-		port_say_in_use();
+		port_say_in_use(taken);
 		fflush(NULL);
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
 	port_log_watch(); /* player.c */
 	port_look_at_drives(1);
+	port_saves_start(); /* console.c */
 	errno = saved;
 }
 
@@ -490,21 +647,14 @@ void port_drives_start(void)
 static void __attribute__((constructor(205))) port_drives_check(void)
 {
 	const char *check = getenv("HALO2_PORT_DATA_CHECK");
-	char folder[PORT_PATH_SIZE];
-	struct stat status;
 	int saved = errno;
+	char taken;
 	if (check && *check)
 	{
 		port_look_at_drives(0);
-		if (port_drive_folder('z', folder, sizeof(folder)) != 0 || stat(folder, &status) != 0)
-			; /* no game has begun there */
-		else if (port_drives_in_use())
-			port_say_in_use();
-		else if (port_drives_lock != -1)
-		{
-			port_host_folder_unlock(port_drives_lock);
-			port_drives_lock = -1;
-		}
+		if ((taken = port_drives_in_use(0)) != 0)
+			port_say_in_use(taken);
+		port_drives_let_go();
 	}
 	errno = saved;
 }

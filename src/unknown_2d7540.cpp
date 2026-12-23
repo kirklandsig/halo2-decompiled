@@ -168,6 +168,14 @@ extern scratch_31c100 *g_484b38;
 lane_a_registration g_466dd8 = { function_3724b0, 0, (c_sized_reference_a9ef0 **)&g_484b38 };
 static lane_a_registration_link g_466dd8_link(&g_466dd8);
 
+// verified at 0x466de4: 0x3726f0, 0, 0x484b40, linked by 0x379650. No instruction names 0x484b40: the block is made at
+// startup and given back at the end, only through this record.
+class pointer_storage_372680;
+pointer_storage_372680 *__cdecl allocate_pointer_storage_3726f0();
+pointer_storage_372680 *g_484b40;
+lane_a_registration g_466de4 = { (lane_a_create)allocate_pointer_storage_3726f0, 0, (c_sized_reference_a9ef0 **)&g_484b40 };
+static lane_a_registration_link g_466de4_link(&g_466de4);
+
 class record_storage_372800;
 record_storage_372800 *__cdecl allocate_record_storage_372790();
 record_storage_372800 *g_484b44;

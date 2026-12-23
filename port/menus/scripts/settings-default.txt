@@ -1,0 +1,48 @@
+# port/menus/scripts/settings-default.txt: a scripted gamepad (port/runtime's
+# format) that starts a split screen game with a new profile as it is made and
+# has the runner measure there what its settings do; then the layouts and the
+# look speed settings-changed.txt leaves out are set from the pause screen and
+# measured. Each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it, with the row in focus;
+# {probe NAME} is a measurement the runner makes before the step (settings.py;
+# port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 1500 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-down           # main menu [0x6 1/5]: focus to row 2
+222   tap dpad-down           # main menu [0x6 2/5]: focus to row 3 (split screen)
+234   press a-button 8        # main menu [0x6 3/5]: A on split screen
+259   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+284   press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: start opens the pause screen {probe default}
++5    tap dpad-down           # pause screen [0xc3 1/4]: focus to row 2 (settings)
++15   tap a-button            # pause screen [0xc3 2/4]: A on the settings
++15   tap a-button            # the controller settings [0xc8 1/6]: A on row 1 (the stick layout)
++5    tap dpad-down           # the stick layout [0xeb 1/4]: focus to row 2
++5    tap dpad-down           # the stick layout [0xeb 2/4]: focus to row 3, the third layout
++15   tap a-button            # the stick layout [0xeb 3/4]: A sets it and closes the page
++5    tap dpad-down           # the controller settings [0xc8 1/6]: focus to row 2
++15   tap a-button            # the controller settings [0xc8 2/6]: A on row 2 (the button layout)
++5    tap dpad-down           # the button layout [0xea 1/4]: focus to row 2, the second layout
++15   tap a-button            # the button layout [0xea 2/4]: A sets it and closes the page
++5    tap dpad-down           # the controller settings [0xc8 2/6]: focus to row 3
++15   tap a-button            # the controller settings [0xc8 3/6]: A on row 3 (the look speed)
++5    tap dpad-up             # the look speed [0x2a 3/10]: focus to row 2
++5    tap dpad-up             # the look speed [0x2a 2/10]: focus to row 1, the slowest
++15   tap a-button            # the look speed [0x2a 1/10]: A sets it and closes the page
++15   tap b-button            # the controller settings [0xc8 3/6]: B back to the pause screen
++15   tap b-button            # pause screen [0xc3 2/4]: B closes it
++15   tap start-button        # in the game [any]: start opens the pause screen {probe others}
++15   tap b-button            # pause screen [0xc3 1/4]: B closes it
++15   tap start-button        # in the game [any]: start opens the pause screen
++5    tap dpad-up             # pause screen [0xc3 1/4]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 4/4]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++40   tap b-button            # split screen lobby [0xe 1/2]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

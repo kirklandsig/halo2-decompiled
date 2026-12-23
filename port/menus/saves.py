@@ -1,0 +1,383 @@
+"""port/menus/saves.py: what a run leaves of the player's saves
+
+The port keeps each of the player's saves (a profile, a variant of a game) in
+a folder of its own on the saves' drive: a file with the save's name, which
+makes the folder a save, and the game's file, which ends in a signature over
+the rest. A save is whole when it has its name and its file's signature is
+right; the game does not take any other.
+
+  saves.py judge FOLDER...       the saves in each folder (a script's kept
+                                 saves, build/menus/saves/NAME)
+  saves.py library [FILE]        builds disk_test_library.c for a run of the
+                                 Linux program (build/menus/disk.so) and says
+                                 how to use it
+  saves.py steps KEEP LOG        every step a run with that library made, and
+                                 what a program ended before each would leave;
+                                 --start PROGRAM: what is there once PROGRAM,
+                                 any that lists the saves through the port's
+                                 runtime, has begun on it, for a runtime that
+                                 puts right what an ended program left
+  saves.py watch FOLDER PID      every state of the saves in FOLDER that can be
+                                 caught by looking all the time, until the
+                                 process PID ends: for the Windows program,
+                                 which the library cannot go into
+  saves.py many FROM TO COUNT    a folder TO with COUNT saves, copies of the
+                                 first one in FROM with names of their own
+  saves.py harm FROM TO KIND     a copy TO of the saves in FROM with the
+                                 newest one damaged (KIND: see HARMS)
+
+It never prints a save's name: a save is a letter here, the same one wherever
+the name is the same. Exit status 1 when a save is damaged, or when a program
+ended at some step would lose one.
+"""
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+LIBRARY = os.path.join(HERE, "disk_test_library.c")
+BUILT = os.path.join(ROOT, "build", "menus", "disk.so")
+NAME_FILE = "savename.port"
+# a copy that has not taken its file's place yet is not the save's: no program
+# reads it as the save, whatever it holds
+COPIES = (".new", ".port-new")
+# the runtime's signature (port/runtime/console.c): SHA-1 over its own prefix,
+# a byte that is 0 for a save the player may take along, and the file's bytes
+SIGNATURE_PREFIX = b"port save signature\0\0"
+SIGNATURE = 20
+# steps with no more than this between them belong to one action of the player
+# (presses come further apart, and the game asks for its steps one after the
+# other)
+ACTION_MS = 1000
+HARMS = {"cut": "its file ends in the middle", "empty": "its file has no bytes", "zero": "its file is all zeros",
+         "bit": "one bit of its file is changed", "gone": "it has no file", "unnamed": "it has no name"}
+
+
+def signed(data):
+    """True when DATA, a save's file, ends in the signature of the rest."""
+    return len(data) > SIGNATURE and hashlib.sha1(SIGNATURE_PREFIX + data[:-SIGNATURE]).digest() == data[-SIGNATURE:]
+
+
+def sign(data):
+    """DATA with the signature it needs in place of its own."""
+    return data[:-SIGNATURE] + hashlib.sha1(SIGNATURE_PREFIX + data[:-SIGNATURE]).digest()
+
+
+def read(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def drive_of(folder):
+    """The folder that holds the saves: FOLDER's u, or FOLDER itself."""
+    inner = os.path.join(folder, "u")
+    return inner if os.path.isdir(inner) else folder
+
+
+def saves_in(folder):
+    """{folder name: (state, name, contents)} of the saves' folders in FOLDER:
+    the state "whole", "damaged" (its name is there, so the game lists it, but
+    its file is not right), "no file" or "no name"; the name's and the file's
+    bytes as short hashes."""
+    drive, found = drive_of(folder), {}
+    for entry in sorted(os.listdir(drive)):
+        at = os.path.join(drive, entry)
+        if not os.path.isdir(at):
+            continue
+        name = read(os.path.join(at, NAME_FILE))
+        files = [read(os.path.join(at, n)) for n in sorted(os.listdir(at)) if n != NAME_FILE and not n.endswith(COPIES)]
+        good = [d for d in files if d and signed(d)]
+        state = "no name" if not name else "no file" if not files else "whole" if good else "damaged"
+        found[entry] = (state, hashlib.sha1(name).hexdigest()[:12] if name else None,
+                        hashlib.sha1(good[0]).hexdigest()[:12] if good else None)
+    return found
+
+
+class Letters(object):
+    """A letter for each name, in the order they are met."""
+
+    def __init__(self):
+        self.known = {}
+
+    def __call__(self, name):
+        if name is None:
+            return "?"
+        n = self.known.setdefault(name, len(self.known))
+        return chr(65 + n % 26) + (str(n // 26 + 1) if n >= 26 else "")
+
+
+def judged(found, letter):
+    """One line for the saves FOUND in a folder."""
+    if len(found) > 12:
+        states = [s for s, _, _ in found.values()]
+        return "%d saves: %s" % (len(found), ", ".join("%d %s" % (states.count(s), s) for s in sorted(set(states))))
+    return ", ".join("%s %s" % (letter(n), s) for s, n, _ in found.values()) or "no save"
+
+
+def whole(found):
+    return set((n, c) for s, n, c in found.values() if s == "whole")
+
+
+def actions(steps):
+    """STEPS, (number, what, place, size, answer, ms), as lists of those that
+    belong to one action."""
+    out = []
+    for s in steps:
+        if not out or s[5] - out[-1][-1][5] > ACTION_MS:
+            out.append([])
+        out[-1].append(s)
+    return out
+
+
+def verdict(before, now, after):
+    """What a program ended here has lost, or "": BEFORE and AFTER are the
+    whole saves around the action, NOW those of this moment."""
+    stay = before & after
+    if stay - now:
+        return "%d other save%s lost" % (len(stay - now), "" if len(stay - now) == 1 else "s")
+    old, new = before - after, after - before
+    if old and new and not (now & (old | new)):
+        return "neither the old nor the new one"
+    return ""
+
+
+def read_log(path):
+    steps = []
+    with open(path) as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            steps.append((int(p[0]), p[1], p[2], int(p[3]), p[4], int(p[5])))
+    return steps
+
+
+def started(folder, program):
+    """The saves in FOLDER once PROGRAM has begun on a copy of them."""
+    with tempfile.TemporaryDirectory() as d:
+        drive = os.path.join(d, "u")
+        shutil.copytree(drive_of(folder), drive)
+        subprocess.run([program], env=dict(os.environ, HALO2_PORT_DRIVE_U=drive, HALO2_PORT_ROOT=os.path.join(d, "root")),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=60)
+        return saves_in(drive)
+
+
+def steps_table(keep, log, end=None, start=None):
+    """The table's lines for a run whose library kept the saves before each
+    step in KEEP and wrote LOG, and how many of its steps would lose a save.
+    END: the saves after the run (default: those before the last step).
+    START: a program that begins on each state first (started)."""
+    steps, letter, lines, lost = read_log(log), Letters(), [], 0
+    look = (lambda folder: started(folder, start)) if start else saves_in
+    states = dict((s[0], look(os.path.join(keep, "%04d" % s[0]))) for s in steps)
+    last = saves_in(end) if end else states[steps[-1][0]] if steps else {}
+    groups = actions(steps)
+    for i, group in enumerate(groups):
+        before = states[group[0][0]]
+        after = states[groups[i + 1][0][0]] if i + 1 < len(groups) else last
+        kinds = (len(whole(after) - whole(before)), len(whole(before) - whole(after)))
+        lines.append("action %d: %s; %d steps in %d ms; before: %s; after: %s" % (
+            i + 1, {(1, 0): "a save made", (0, 1): "a save deleted", (1, 1): "a save changed or renamed",
+                    (0, 0): "no whole save changed"}.get(kinds, "%d made, %d gone" % kinds),
+            len(group), group[-1][5] - group[0][5], judged(before, letter), judged(after, letter)))
+        for number, what, place, size, answer, _ in group:
+            now = states[number]
+            said = verdict(whole(before), whole(now), whole(after))
+            lost += bool(said)
+            # (the file's kind by its place: the name's, the game's, a folder)
+            part = "the name" if place.endswith(NAME_FILE) else "the file" if place.count("/") > 1 or (
+                "/" in place and not place.startswith("u/")) else "the folder"
+            lines.append("  before step %-4d %-13s %-10s %6s %-24s %s%s" % (
+                number, what, part, size or "", "" if answer == "0" else "(%s)" % answer, judged(now, letter),
+                "   LOST: " + said if said else ""))
+    lines.append("%d steps in %d actions; a program ended before %d of them would lose a save" % (
+        len(steps), len(groups), lost))
+    return lines, lost
+
+
+def watch(folder, going, look=None, pause=0.0002):
+    """The states of the saves in FOLDER one after another, [(ms, state)],
+    looked at again and again while GOING() says so."""
+    look = look or (lambda: saves_in(folder))
+    seen, turn = [], 0
+    while True:
+        try:
+            now = look()
+        except OSError:         # (a folder that went as it was read: the next look tells)
+            now = None
+        if now is not None and (not seen or seen[-1][1] != now):
+            seen.append((int(time.monotonic() * 1000), now))
+        turn += 1
+        if turn % 256 == 0 and not going():
+            return seen
+        time.sleep(pause)
+
+
+def watched_table(seen):
+    """watch()'s states in words, and how many of them have lost a save."""
+    letter, lines, lost, groups = Letters(), [], 0, []
+    for i, (ms, now) in enumerate(seen):
+        if not i or ms - seen[i - 1][0] > ACTION_MS:
+            groups.append([])
+        groups[-1].append((ms, now))
+    before = {}
+    for i, group in enumerate(groups):
+        after = group[-1][1]
+        lines.append("action %d: %d states in %d ms; before: %s; after: %s" % (
+            i + 1, len(group), group[-1][0] - group[0][0], judged(before, letter), judged(after, letter)))
+        for n, (ms, now) in enumerate(group):
+            said = verdict(whole(before), whole(now), whole(after))
+            lost += bool(said)
+            until = group[n + 1][0] - ms if n + 1 < len(group) else 0
+            lines.append("  %-24s %s%s" % ("for %d ms" % until if until else "", judged(now, letter),
+                                           "   LOST: " + said if said else ""))
+        before = after
+    lines.append("%d states in %d actions; a program ended in %d of them would lose a save" % (len(seen), len(groups), lost))
+    return lines, lost
+
+
+def running(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            return f.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def split_name(text):
+    """A save's name on the drive in two: the kind's words the game puts
+    before it, and the name the player sees."""
+    at = next((i for i, c in enumerate(text) if not c.isalnum()), 0)
+    while at < len(text) and not text[at].isalnum():
+        at += 1
+    return text[:at], text[at:]
+
+
+def many(source, target, count):
+    """TARGET with COUNT copies of SOURCE's first whole save, named by number."""
+    found = [e for e, s in saves_in(source).items() if s[0] == "whole"]
+    if not found:
+        raise SystemExit("menus/saves.py: no whole save to copy")
+    first = os.path.join(drive_of(source), found[0])
+    kind, shown = split_name(read(os.path.join(first, NAME_FILE)).decode("utf-16le").rstrip("\0"))
+    files = dict((n, read(os.path.join(first, n))) for n in os.listdir(first) if n != NAME_FILE)
+    for i in range(1, count + 1):
+        own = "M%05d" % i
+        at = os.path.join(target, "u", "%08X" % i)
+        os.makedirs(at)
+        with open(os.path.join(at, NAME_FILE), "wb") as f:
+            f.write((kind + own).encode("utf-16le"))
+        for n, data in files.items():
+            # (a file that holds the name too: its first characters replaced)
+            place = data.find(shown.encode("utf-16le"))
+            if place >= 0 and signed(data):
+                room = max(len(shown), len(own)) * 2
+                data = sign(data[:place] + own.encode("utf-16le").ljust(room, b"\0") + data[place + room:])
+            with open(os.path.join(at, n), "wb") as f:
+                f.write(data)
+    os.makedirs(os.path.join(target, "t"), exist_ok=True)
+
+
+def harm(source, target, kind):
+    """TARGET: SOURCE's saves with the newest one damaged."""
+    shutil.copytree(source, target)
+    newest = max(saves_in(target))
+    at = os.path.join(drive_of(target), newest)
+    if kind == "unnamed":
+        os.unlink(os.path.join(at, NAME_FILE))
+        return
+    for n in os.listdir(at):
+        path = os.path.join(at, n)
+        data = read(path)
+        if n == NAME_FILE:
+            continue
+        if kind == "gone":
+            os.unlink(path)
+            continue
+        half = len(data) // 2
+        with open(path, "wb") as f:
+            f.write({"cut": data[:half], "empty": b"", "zero": bytes(len(data)),
+                     "bit": data[:half] + bytes([data[half] ^ 1]) + data[half + 1:]}[kind])
+
+
+def build(out):
+    """Builds the disk library; the compiler's words, or None when it did."""
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    for compiler in ("clang", "gcc"):
+        if shutil.which(compiler):
+            r = subprocess.run([compiler, "-m32", "-O1", "-Wall", "-Wextra", "-shared", "-fPIC", "-o", out, LIBRARY, "-ldl",
+                                "-lpthread"], capture_output=True, text=True)
+            return r.stderr if r.returncode or r.stderr else None
+    return "no compiler"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="what", required=True)
+    p = sub.add_parser("judge", help="the saves in each folder")
+    p.add_argument("folders", nargs="+")
+    p = sub.add_parser("library", help="builds the disk library")
+    p.add_argument("file", nargs="?", default=BUILT)
+    p = sub.add_parser("steps", help="every step of a run, and what a program ended there leaves")
+    p.add_argument("keep")
+    p.add_argument("log")
+    p.add_argument("--end", help="the saves after the run")
+    p.add_argument("--start", help="a program that begins on each state before it is judged")
+    p.add_argument("--short", action="store_true", help="only the actions and the steps that lose a save")
+    p = sub.add_parser("watch", help="the states of the saves while a process runs")
+    p.add_argument("folder")
+    p.add_argument("pid", type=int)
+    p = sub.add_parser("many", help="a folder with COUNT saves")
+    p.add_argument("source")
+    p.add_argument("target")
+    p.add_argument("count", type=int)
+    p = sub.add_parser("harm", help="a copy with the newest save damaged")
+    p.add_argument("source")
+    p.add_argument("target")
+    p.add_argument("kind", choices=sorted(HARMS))
+    args = ap.parse_args(argv)
+    if args.what == "judge":
+        letter, bad = Letters(), 0
+        for folder in args.folders:
+            found = saves_in(folder)
+            bad += sum(s != "whole" for s, _, _ in found.values())
+            print("%s: %s" % (os.path.basename(os.path.normpath(folder)), judged(found, letter)))
+        return 1 if bad else 0
+    if args.what == "library":
+        problem = build(args.file)
+        if problem:
+            print("menus/saves.py: the disk library: %s" % problem)
+            return 1
+        print("--play-arg=--env=LD_PRELOAD=%s --play-arg=--env=HALO2_MENUS_DISK=SAVES/u "
+              "--play-arg=--env=HALO2_MENUS_DISK_LOG=FILE --play-arg=--env=HALO2_MENUS_DISK_KEEP=FOLDER" % args.file)
+        return 0
+    if args.what == "steps":
+        lines, lost = steps_table(args.keep, args.log, args.end, args.start and os.path.abspath(args.start))
+        for line in lines:
+            if not args.short or not line.startswith("  ") or "LOST" in line:
+                print(line)
+        return 1 if lost else 0
+    if args.what == "watch":
+        lines, lost = watched_table(watch(args.folder, lambda: running(args.pid)))
+        print("\n".join(lines))
+        return 1 if lost else 0
+    if os.path.exists(args.target):
+        print("menus/saves.py: %s is there already" % args.target)
+        return 1
+    if args.what == "many":
+        many(args.source, args.target, args.count)
+    else:
+        harm(args.source, args.target, args.kind)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

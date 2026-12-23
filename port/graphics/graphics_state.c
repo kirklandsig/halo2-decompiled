@@ -111,19 +111,12 @@ void WINAPI port_D3DDevice_SetRenderState_Simple(DWORD method, DWORD value)
 		port_render_state_set((address - PORT_SIMPLE_METHOD(0)) / 4, value);
 }
 
-/* the two render states the game sets through their own calls: the z
-   enable (function_40890, function_26e50, function_29080) and the z bias
-   (function_40890) */
+/* the one render state the game sets through a call of its own: the z
+   enable (function_26e50, function_29080) */
 PORT_GFX_EXPORT(D3DDevice_SetRenderState_ZEnable, "_D3DDevice_SetRenderState_ZEnable@4");
 void WINAPI port_D3DDevice_SetRenderState_ZEnable(DWORD value)
 {
 	port_render_state_set(D3DRS_ZENABLE, value);
-}
-
-PORT_GFX_EXPORT(D3DDevice_SetRenderState_ZBias, "_D3DDevice_SetRenderState_ZBias@4");
-void WINAPI port_D3DDevice_SetRenderState_ZBias(DWORD value)
-{
-	port_render_state_set(D3DRS_ZBIAS, value);
 }
 
 /* D3DDevice_SetTextureStageState(stage, state, value) and its get: eight
@@ -203,8 +196,8 @@ static void port_vertex_constants_set(int address, void const *data, DWORD count
 }
 
 /* D3DDevice_SetVertexShaderConstant(address, data, count) and its fast
-   and out-of-line forms: six, four and one game files pass count vectors
-   of four floats, from their stack or globals. Copied. */
+   form: count vectors of four floats, from the caller's stack or globals.
+   Copied. */
 PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstant, "_D3DDevice_SetVertexShaderConstant@12");
 void WINAPI port_D3DDevice_SetVertexShaderConstant(int address, void const *data, DWORD count)
 {
@@ -213,12 +206,6 @@ void WINAPI port_D3DDevice_SetVertexShaderConstant(int address, void const *data
 
 PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstantFast, "_D3DDevice_SetVertexShaderConstantFast@12");
 void WINAPI port_D3DDevice_SetVertexShaderConstantFast(int address, void const *data, DWORD count)
-{
-	port_vertex_constants_set(address, data, count);
-}
-
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstantNotInline, "_D3DDevice_SetVertexShaderConstantNotInline@12");
-void WINAPI port_D3DDevice_SetVertexShaderConstantNotInline(int address, void const *data, DWORD count)
 {
 	port_vertex_constants_set(address, data, count);
 }

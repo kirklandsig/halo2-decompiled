@@ -129,7 +129,7 @@ static unsigned long __stdcall save_thread(void *parameter)
 	return 0;
 }
 
-/* saves that cannot be made whole, and one made by two threads (round 300) */
+/* saves that cannot be made whole, and one made by two threads */
 static void saves_half_way()
 {
 	static HANDLE held[9000];
@@ -381,8 +381,7 @@ static bool waited(long took)
 	return took >= 250 && took < 1900;
 }
 
-/* two copies of the game on one drive folder, and a disk that fails
-   (round 303) */
+/* two copies of the game on one drive folder, and a disk that fails */
 static void saves_of_two_copies()
 {
 	char again[64];
@@ -419,8 +418,7 @@ static void saves_of_two_copies()
 	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
 }
 
-/* what a program that ended half way left, and files another program holds
-   (round 350) */
+/* what a program that ended half way left, and files another program holds */
 static void saves_met_half_way()
 {
 	static const WCHAR first[] = {'F', 'i', 'r', 's', 't', 0}, second[] = {'S', 'e', 'c', 'o', 'n', 'd', 0};
@@ -655,7 +653,7 @@ int main()
 		TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &data) == INVALID_HANDLE_VALUE);
 	}
 
-	/* the search's order (round 296): by the saves' folders' names, which
+	/* the search's order: by the saves' folders' names, which
 	   is the order the saves were made in, a folder a delete freed taken
 	   by the next save made, whatever the host's order of a folder's
 	   entries (the game lists a drive's profiles in the search's order).

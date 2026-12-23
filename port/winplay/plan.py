@@ -12,6 +12,7 @@ only a process's parent open it, and the harness is the run's. Nothing is
 written to it, and nothing read from it is kept in a file.
 
 usage: plan.py SOURCE            (SOURCE: the file with those classes)
+       plan.py --check WAYFILE --data FOLDER     (no game: check_file below)
 
 The first line in: {"file" (the memory's open file number), "moved" (the
 image's base less the one it was linked for), "symbols" {name: address}}. Then
@@ -25,7 +26,8 @@ requests:
     ...], a way known to lead there: when none is found all the way, one to
     the furthest of its places that can be come to is ("via" in the answer:
     its number from 0), "near" true, for a place that may have no floor (an
-    enemy in the air or on a loose thing): the way to the place nearest to it
+    enemy in the air or on a loose thing): the way to the place nearest to it;
+    "margins" [m, ...], in place of MARGINS
 
 A third question asks what can be seen from a place (round 348):
 
@@ -33,6 +35,13 @@ A third question asks what can be seen from a place (round 348):
 
 answered by {"id", "sees" [true or false, ...]}: whether the straight line to
 each passes no surface of the mesh. A door or a machine is no part of it.
+
+Either question may have "on" [an object's address, the address of the level's
+table of definitions] (round 353): that object's own collision surfaces count
+too, each where the object's nodes have it at that moment, for a sight line
+and for a way over it (a level's end is fought on an object that moves; the
+rounds of round 352's units went into its walls, and none of its floors was in
+any plan).
 
 Only the part of the level round the two points is laid out on the classes'
 grid (MARGINS, a wider part when the first has no way), each surface cut to
@@ -71,6 +80,15 @@ MEMORY_MOST = 6 << 30   # bytes this process may take
 SIGHT_FAR = 16.0        # the surfaces this far from the eye are kept for the questions after it,
 SIGHT_MOVED = 4.0       # until it is this far from there
 SIGHT_ENDS = (0.05, 0.25)       # left out of a line at its eye and at its other end
+# an object's collision model, as the game goes to it (the object's definition,
+# its model, that one's collision model: the handle in the reference of the
+# group below among the model's first bytes): its regions, their first looks,
+# those looks' meshes, each with the number of the node it moves with; a node's
+# matrix as run.py's CARRIER_* reads it
+SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
+SHAPE_REGIONS, SHAPE_REGION, SHAPE_LOOKS, SHAPE_MESHES, SHAPE_MESH, SHAPE_POLYGONS = 0x1c, 0xc, 4, 4, 0x44, 4
+SHAPE_MOST = 256
+CARRIED_LAID = 0.1      # the part laid out for ways is laid out anew once the object is this far from where it was
 
 
 def load_source(path):
@@ -118,6 +136,7 @@ class Planner:
         self.key, self.lots, self.ways, self.held = None, None, None, []
         self.corners, self.laid = None, 0
         self.near, self.near_at = [], None      # the surfaces round the last eye
+        self.shapes, self.riding, self.riding_at = {}, [], None     # an object's meshes by its model; as laid out last
 
     def level(self):
         """Reads the loaded structure's surfaces, once for each structure:
@@ -147,8 +166,67 @@ class Planner:
         if src.Mesh.where(memory) != key:
             return "the level changed while its mesh was read"
         self.key, self.lots, self.held = key, [(p, m, self.bounds(p, m)) for p, m in lots if p], []
-        self.near_at = None
+        self.near_at, self.shapes, self.riding, self.riding_at = None, {}, [], None
         return None
+
+    def shape(self, data):
+        """The collision meshes of the object whose definition's data is at
+        DATA: [(node, polygons, their surfaces in the node's frame)]."""
+        memory, tags = self.memory, self.tags
+
+        def list_at(address):
+            count, first = memory.get(address, "<iI") or (0, 0)
+            return max(0, min(count, SHAPE_MOST)) if first else 0, first
+
+        def tag(handle):
+            return memory.word(tags + 16 * (handle & 0xffff) + 8) if handle not in (0, 0xffffffff) else 0
+        model = tag(memory.word(data + run.CARRIER_MODEL))
+        head, got = memory.bytes(model, SHAPE_IN) if model else None, []
+        words = struct.unpack("<%dI" % (SHAPE_IN // 4), head) if head else ()
+        at = next((tag(b) for a, b in zip(words, words[1:]) if a == SHAPE_GROUP and b != 0xffffffff), 0)
+        if not at:
+            return got
+        regions, first = list_at(at + SHAPE_REGIONS)
+        for r in range(regions):
+            looks, look = list_at(first + r * SHAPE_REGION + SHAPE_LOOKS)
+            meshes, mesh = list_at(look + SHAPE_MESHES) if looks else (0, 0)
+            for k in range(meshes):
+                node = memory.get(mesh + k * SHAPE_MESH, "<h")
+                polygons = self.source.Mesh.polygons(memory, mesh + k * SHAPE_MESH + SHAPE_POLYGONS)
+                if node and node[0] >= 0 and polygons:
+                    got.append((node[0], polygons, [q for q in (self.flat_of(c) for c, _ in polygons) if q]))
+        return got
+
+    def carried(self, on):
+        """The meshes of the object ON (its address, the definitions') as it
+        stands now: [(polygons, its node's matrix, surfaces in the node's
+        frame)]."""
+        memory, (obj, self.tags) = self.memory, on
+        handle = memory.word(obj)
+        data = memory.word(self.tags + 16 * (handle & 0xffff) + 8) if handle else 0
+        if not data:
+            return []
+        if data not in self.shapes:
+            self.shapes[data] = self.shape(data)
+        offset, got = memory.get(obj + run.CARRIER_MATRICES, "<h"), []
+        for node, polygons, surfaces in self.shapes[data] if offset else ():
+            m = memory.get(obj + offset[0] + run.CARRIER_MATRIX * node, "<13f")
+            if m and m[0] > 0.0:
+                got.append((polygons, m, surfaces))
+        return got
+
+    def ride(self, on):
+        """Has the object ON among what a way is laid out over, as it stands
+        now; none where ON is None."""
+        now_ = self.carried(on) if on else []
+        at = [m for _, m, _ in now_]
+        if self.riding_at is not None and len(at) == len(self.riding_at) and all(
+                math.dist(a[10:13], b[10:13]) <= CARRIED_LAID and math.dist(a[1:4], b[1:4]) <= CARRIED_LAID
+                for a, b in zip(at, self.riding_at)):
+            return
+        if at or self.riding:
+            self.ways = None
+        self.riding, self.riding_at = [(p, m, self.bounds(p, m)) for p, m, _ in now_], at
 
     @staticmethod
     def moved(points, matrix):
@@ -185,7 +263,7 @@ class Planner:
         """The Ways over the part of the structure between two corners."""
         mesh, laid = self.source.Mesh(), 0
         mesh.low = math.floor(low[2]) - 1.0
-        for polygons, matrix, (a, b) in self.lots:
+        for polygons, matrix, (a, b) in self.lots + self.riding:
             if any(a[k] > high[k] or b[k] < low[k] for k in range(3)):
                 continue
             for corners, normal in polygons:
@@ -311,17 +389,40 @@ class Planner:
                 continue
             for corners, _ in polygons:
                 p = self.moved(corners, matrix)
-                least, most = [min(c[k] for c in p) for k in range(3)], [max(c[k] for c in p) for k in range(3)]
-                if any(least[k] > high[k] or most[k] < low[k] for k in range(3)):
+                if any(min(c[k] for c in p) > high[k] or max(c[k] for c in p) < low[k] for k in range(3)):
                     continue
-                # (the normal over all its corners: a mesh's plane is not placed with its points)
-                n = [sum((c[(k + 1) % 3] - d[(k + 1) % 3]) * (c[(k + 2) % 3] + d[(k + 2) % 3])
-                         for c, d in zip(p, p[1:] + p[:1])) for k in range(3)]
-                size = math.sqrt(sum(x * x for x in n))
-                if size > 1e-9:
-                    n = [x / size for x in n]
-                    self.near.append((least, most, n, sum(n[k] * p[0][k] for k in range(3)), p))
+                q = self.flat_of(p)
+                if q:
+                    self.near.append(q)
         return self.near
+
+    def within(self, places):
+        """The level's surfaces about PLACES, as crosses() takes them."""
+        low, high = [min(p[k] for p in places) - 2.0 for k in range(3)], [max(p[k] for p in places) + 2.0 for k in range(3)]
+        got = []
+        for polygons, matrix, (a, b) in self.lots:
+            if any(a[k] > high[k] or b[k] < low[k] for k in range(3)):
+                continue
+            for corners, _ in polygons:
+                q = self.flat_of(self.moved(corners, matrix))
+                if q and all(q[0][k] <= high[k] and q[1][k] >= low[k] for k in range(3)):
+                    got.append(q)
+        return got
+
+    @staticmethod
+    def flat_of(p):
+        """The surface with the corners P as crosses() takes it: (low corner,
+        high corner, the plane's normal and distance, points); None for one
+        with no area."""
+        # (the normal over all its corners: a mesh's plane is not placed with its points)
+        n = [sum((c[(k + 1) % 3] - d[(k + 1) % 3]) * (c[(k + 2) % 3] + d[(k + 2) % 3])
+                 for c, d in zip(p, p[1:] + p[:1])) for k in range(3)]
+        size = math.sqrt(sum(x * x for x in n))
+        if size <= 1e-9:
+            return None
+        n = [x / size for x in n]
+        return [min(c[k] for c in p) for k in range(3)], [max(c[k] for c in p) for k in range(3)], n, \
+            sum(n[k] * p[0][k] for k in range(3)), p
 
     @staticmethod
     def crosses(a, b, surface):
@@ -350,7 +451,7 @@ class Planner:
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}
         eye, got = req["eye"], []
-        near = self.surfaces(eye)
+        near, moving = self.surfaces(eye), self.carried(req["on"]) if req.get("on") else []
         for at in req["at"]:
             far = math.dist(eye, at)
             if far <= sum(SIGHT_ENDS):
@@ -358,7 +459,13 @@ class Planner:
                 continue
             a = [eye[k] + SIGHT_ENDS[0] / far * (at[k] - eye[k]) for k in range(3)]
             b = [at[k] + SIGHT_ENDS[1] / far * (eye[k] - at[k]) for k in range(3)]
-            got.append(not any(self.crosses(a, b, surface) for surface in near))
+            clear = not any(self.crosses(a, b, surface) for surface in near)
+            for _, m, surfaces in moving if clear else ():
+                c, d = run.to_node(m, a), run.to_node(m, b)
+                if any(self.crosses(c, d, surface) for surface in surfaces):
+                    clear = False
+                    break
+            got.append(clear)
         return {"id": req.get("id"), "sees": got, "why": None}
 
     def answer(self, req):
@@ -367,9 +474,11 @@ class Planner:
         began = time.time()
         got = {"id": req.get("id"), "way": None, "whole": False, "left": None, "length": None, "why": None}
         got["why"] = self.level()
+        if got["why"] is None:
+            self.ride(req.get("on"))
         a, box = req["from"], req.get("box")
         aim = req["to"] if not box else run.volume_centre(*[box[k] for k in ("position", "forward", "up", "extents")])
-        for margin in MARGINS if got["why"] is None else ():
+        for margin in (req.get("margins") or MARGINS) if got["why"] is None else ():
             self.around([a, aim], margin)
             self.plan(req, got, a, aim)
             if got["whole"]:
@@ -427,7 +536,117 @@ class Planner:
         got["why"] = None if got["whole"] else "no way all the way there" if goals else "no floor at the place"
 
 
+# round 353: a way file against the user's own copy of its level, with no game
+# running. The level's file is read in place, by port/play's reader (ways.py,
+# lane 3's), and numbers alone are printed: the legs a unit cannot walk on the
+# level's own floors, and the weapons the level lays out within NEAR_WAY of a way,
+# with how near it passes. The game gives a unit the rounds of a lying weapon of
+# a kind it holds within the unit's radius and 0.3 (src/unknown_1502e0.cpp).
+NEAR_WAY, TAKEN_WITHIN, LEG_LONGER, LEG_ROOM = 3.0, 0.66, 1.35, 3.0
+# And the places with no floor under them, or none FOOT_ROOM to one of their
+# sides: a leg that cuts a corner is short enough to pass for one that can be walked, and a unit
+# of this round fell at such a corner of the fifth level's gallery, its place 0.1 past the edge.
+FOOT_ROOM, FOOT_UNDER, FOOT_OVER = 0.25, 1.2, 0.2
+WEAPONS_AT, WEAPON_BYTES, WEAPON_ROUNDS_AT = 0x90, 0x54, 0x4c
+
+
+def world_ways(ways):
+    """{volume: its way's places as points of the world}."""
+    x, y, z, yaw = ways["start"] or [0.0] * 4
+    frame = ([x, y, z], math.radians(yaw))
+    return {v: [run.frame_to_world(frame, q) for q in places] for v, places in ways["ways"].items()}
+
+
+def legs_held(answer, places):
+    """The numbers of the legs of a way that ANSWER (a planner's) finds no
+    way for, or one LEG_LONGER as long."""
+    got = []
+    for k, (a, b) in enumerate(zip(places, places[1:]), 1):
+        r = answer({"id": k, "from": a, "to": b, "margins": [LEG_ROOM]})
+        if not r["whole"] or r["length"] > LEG_LONGER * math.dist(a, b) + 0.5:
+            got.append(k)
+    return got
+
+
+def off_floor(surfaces, places):
+    """The numbers of PLACES (each a unit's centre) with no floor among
+    SURFACES (flat_of's) under them or under one of the four places FOOT_ROOM
+    beside them: [(number, whether there is one right under it)]."""
+    got = []
+    for k, (x, y, z) in enumerate(places, 1):
+        # (a hair off round numbers: a line through an edge two surfaces share crosses neither)
+        x, y = x + 0.0013, y + 0.0017
+        near = [s for s in surfaces if s[0][0] - FOOT_ROOM <= x <= s[1][0] + FOOT_ROOM and s[0][1] - FOOT_ROOM <= y <=
+                s[1][1] + FOOT_ROOM and s[0][2] <= z + FOOT_OVER and s[1][2] >= z - FOOT_UNDER]
+        floor = [any(Planner.crosses([x + a, y + b, z + FOOT_OVER], [x + a, y + b, z - FOOT_UNDER], s) for s in near)
+                 for a, b in ((0.0, 0.0), (FOOT_ROOM, 0.0), (-FOOT_ROOM, 0.0), (0.0, FOOT_ROOM), (0.0, -FOOT_ROOM))]
+        if not all(floor):
+            got.append((k, floor[0]))
+    return got
+
+
+def passed_by(ways, lying):
+    """[(volume, number of the leg, how near it passes, the weapon)] for each
+    of LYING ((kind, rounds, place), ...) within NEAR_WAY of a way: its
+    nearest leg."""
+    got = []
+    for one in lying:
+        near = []
+        for v, places in ways.items():
+            for k, (a, b) in enumerate(zip(places, places[1:]), 1):
+                ab, ap = [b[j] - a[j] for j in range(3)], [one[2][j] - a[j] for j in range(3)]
+                part = min(1.0, max(0.0, sum(p * q for p, q in zip(ab, ap)) / (sum(p * p for p in ab) or 1.0)))
+                near.append((math.dist([a[j] + part * ab[j] for j in range(3)], one[2]), v, k))
+        if near and min(near)[0] <= NEAR_WAY:
+            away, v, k = min(near)
+            got.append((v, k, away, one))
+    return sorted(got)
+
+
+def check_file(path, folder):
+    """The lines of the check (above) of the way file at PATH against the
+    level in FOLDER with as many trigger volumes as it names."""
+    port = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    maps = load_source(os.path.join(port, "play", "ways.py"))
+    ways = run.read_ways(path)
+    level, _ = maps.level(folder, ways["level"])
+    points, held = world_ways(ways), {}
+    for index in range(level.list(level.scenario + maps.STRUCTURES)[0]):
+        level.structure(index)
+        planner = Planner(maps.menu_fight, level)
+        if planner.level() is not None:
+            continue
+        for v, places in points.items():
+            # (a level of several structures: a way belongs to the one that holds most of its legs)
+            bad = legs_held(planner.answer, places)
+            if v not in held or len(bad) < len(held[v][1]):
+                held[v] = (index, bad, off_floor(planner.within(places), places))
+    lines = []
+    for v, (index, bad, off) in sorted(held.items()):
+        lines.append("way to volume %d: %d legs, on structure %d; %s" % (
+            v, len(points[v]) - 1, index, "each can be walked" if not bad else "no way over the level's own floors for leg%s %s" % (
+                "" if len(bad) == 1 else "s", ", ".join(map(str, bad)))))
+        for under, what in ((False, "no floor under place%s %s"), (True, "a floor's edge within %g of place%%s %%s" % FOOT_ROOM)):
+            some = [str(k) for k, right in off if right == under]
+            if some:
+                lines.append("  " + what % ("" if len(some) == 1 else "s", ", ".join(some)))
+    count, first = level.list(level.scenario + WEAPONS_AT)
+    lying = []
+    for k in range(count):
+        at = first + k * WEAPON_BYTES
+        # (the first of its two numbers is all the rounds it has in the running game: 60, 36 and 12 read of three kinds)
+        lying.append((level.get(at, "<h")[0], level.get(at + WEAPON_ROUNDS_AT, "<h")[0], level.get(at + 8, "<3f")))
+    for v, k, away, (kind, rounds, place) in passed_by(points, lying):
+        lines.append("a weapon of kind %d with %d rounds lies at %s: leg %d of the way to %d passes %.2f from it%s" % (
+            kind, rounds, " ".join("%.1f" % x for x in place), k, v, away,
+            ", near enough for its rounds" if away <= TAKEN_WITHIN else ""))
+    return lines
+
+
 def main():
+    if len(sys.argv) == 5 and sys.argv[1] == "--check" and sys.argv[3] == "--data":
+        print("\n".join(check_file(sys.argv[2], sys.argv[4])))
+        return
     if len(sys.argv) != 2 or not os.path.isfile(sys.argv[1]):
         sys.exit("plan.py: one argument, the file with the Mesh and Ways classes")
     resource.setrlimit(resource.RLIMIT_AS, (MEMORY_MOST, MEMORY_MOST))

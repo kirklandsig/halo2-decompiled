@@ -100,6 +100,8 @@
 #define PORT_LIBRARY_BUTTON_UP 0x402u
 #define PORT_LIBRARY_WHEEL 0x403u
 #define PORT_LIBRARY_EXPOSED 3
+#define PORT_LIBRARY_PUT_AWAY 7 /* minimised, and shown again */
+#define PORT_LIBRARY_RESTORED 9
 #define PORT_LIBRARY_RESIZED 5
 #define PORT_LIBRARY_SIZE_CHANGED 6
 #define PORT_LIBRARY_FOCUS_GAINED 12
@@ -246,6 +248,13 @@ static void (*port_library_set_title)(void *window, const char *title); /* optio
 static void (*port_library_get_place)(void *window, int *x, int *y); /* optional, both: the window's place */
 static void (*port_library_set_place)(void *window, int x, int y);
 static void (*port_library_hide_window)(void *window); /* optional: the window off the display at the close */
+/* optional: whether the library lets the display go to its
+   rest, and the calls that let it and do not; it was let since the window
+   was put away */
+static int (*port_library_saver_allowed)(void);
+static void (*port_library_saver_on)(void);
+static void (*port_library_saver_off)(void);
+static int port_library_resting;
 
 /* the 2-D renderer's calls: all of them, or no renderer */
 static void *(*port_library_create_renderer)(void *window, int index, uint32_t kinds);
@@ -295,7 +304,7 @@ static int port_library_targets;
    (HALO2_PORT_WINDOW_VSYNC) */
 static int port_library_waits;
 static char port_library_renderer_name[24];
-/* round 341: the renderer draws on the processor (the library's software
+/* the renderer draws on the processor (the library's software
    renderer): its clear is a fill of the whole inside, which a picture
    covering the inside makes needless (port_library_render) */
 static int port_library_renderer_software;
@@ -506,10 +515,10 @@ static uint32_t (__attribute__((stdcall)) *port_library_last_error)(void);
 #endif
 
 #ifndef _WIN32
-/* round 278: on a Wayland desktop the library from 2.30 on opens the
+/* on a Wayland desktop the library from 2.30 on opens the
    window by Wayland itself, where its own choice is the X server inside
    the desktop. Through that one the pointer was left outside the window
-   after full screen in 7 returns of 12, and the game then got no motion
+   after full screen in 14 returns of 16, and the game then got no motion
    and no click; by Wayland in none. SDL_VIDEODRIVER or
    HALO2_PORT_WINDOW_DRIVER still picks another */
 static int port_library_wants_wayland(void)
@@ -669,6 +678,9 @@ static int port_library_open(char *why, size_t room)
 	   screen */
 	*(void **)&port_library_get_place = dlsym(port_library, "SDL_GetWindowPosition");
 	*(void **)&port_library_set_place = dlsym(port_library, "SDL_SetWindowPosition");
+	*(void **)&port_library_saver_allowed = dlsym(port_library, "SDL_IsScreenSaverEnabled");
+	*(void **)&port_library_saver_on = dlsym(port_library, "SDL_EnableScreenSaver");
+	*(void **)&port_library_saver_off = dlsym(port_library, "SDL_DisableScreenSaver");
 	port_library_choose_drawing();
 	if (port_window_refresh_wanted() && !port_library_renderer)
 		port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
@@ -875,7 +887,7 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 	to.width = (int)picture->width;
 	to.height = (int)picture->height;
 	port_library_viewport(port_library_renderer, NULL);
-	/* the bars: the inside cleared black first. Round 341: not by the
+	/* the bars: the inside cleared black first. Not by the
 	   library's software renderer when the picture covers the whole
 	   inside (the window at the frames' size or a whole scale of it, with
 	   no bars): its clear is a fill of every pixel on the processor, and
@@ -963,7 +975,7 @@ const char *port_window_library_renderer(void)
 	return port_library_renderer ? port_library_renderer_name : NULL;
 }
 
-/* round 278: the window's place and size before full screen, and from and
+/* the window's place and size before full screen, and from and
    until when the way back is looked at. The library put the window's
    inside where its frame had been, so the window came back lower by its
    title bar (36 pixels on the desktop measured) and lower again each time.
@@ -1006,7 +1018,7 @@ static int port_library_captured;
 static double port_library_moved_at;
 #define PORT_LIBRARY_STILL 1.0
 
-/* round 278: a motion. The first after a second without one takes the
+/* a motion. The first after a second without one takes the
    captured mouse again. A Wayland desktop locks the pointer only for a
    mouse that is there at the capture, and nothing says when it could not:
    with one plugged in, or awake, only later, the view stopped turning at
@@ -1016,12 +1028,13 @@ static void port_library_motion_came(double now)
 	if (port_library_captured && now - port_library_moved_at >= PORT_LIBRARY_STILL)
 	{
 		port_library_relative_mouse(0);
-		port_library_captured = port_library_relative_mouse(1) == 0;
+		if (port_library_relative_mouse(1) != 0)
+			return; /* not this time: the next motion asks again (window.c holds the mouse as captured) */
 	}
 	port_library_moved_at = now;
 }
 
-/* round 278: when the window last had the focus again after it was gone, on
+/* when the window last had the focus again after it was gone, on
    the library's own clock. A press within a moment of it is the click that
    brought the player back to the window: the library's X window leaves it
    out, its Wayland one gives it on, and the game fired a shot. A loss
@@ -1031,6 +1044,26 @@ static void port_library_motion_came(double now)
 static uint32_t port_library_return_time;
 static int port_library_focus_now, port_library_focus_had, port_library_focus_gone;
 #define PORT_LIBRARY_RETURN_CLICK 50 /* milliseconds */
+
+/* The library keeps the display from its screen saver while its video is
+   started; a window put away in the task bar needs none of that (the PC of
+   a player who left would never rest or lock itself). Not where the
+   player's own setting lets the saver come. */
+static void port_library_let_rest(int on)
+{
+	if (!port_library_saver_allowed || !port_library_saver_on || !port_library_saver_off)
+		return;
+	if (on && !port_library_saver_allowed())
+	{
+		port_library_saver_on();
+		port_library_resting = 1;
+	}
+	else if (!on && port_library_resting)
+	{
+		port_library_saver_off();
+		port_library_resting = 0;
+	}
+}
 
 static void port_library_pump(void)
 {
@@ -1076,6 +1109,8 @@ static void port_library_pump(void)
 				port_library_focus_now = 0;
 				port_window_on_focus(0);
 			}
+			else if (event.window.what == PORT_LIBRARY_PUT_AWAY || event.window.what == PORT_LIBRARY_RESTORED)
+				port_library_let_rest(event.window.what == PORT_LIBRARY_PUT_AWAY);
 			else if (event.window.what == PORT_LIBRARY_CLOSE)
 				port_window_on_close();
 			break;
@@ -1174,6 +1209,15 @@ static void port_library_describe(char *text, size_t room)
 	snprintf(text, room, "window library %s %u.%u.%u, video driver %s%s%s", name, version.major,
 		version.minor, version.patch, driver ? driver : "(none)", port_library_renderer ? ", renderer " : "",
 		port_library_renderer ? port_library_renderer_name : "");
+}
+
+const char *port_window_library_unseen(void)
+{
+	const char *driver = port_library_window ? port_library_driver() : NULL;
+	if (!driver || (strcmp(driver, "offscreen") != 0 && strcmp(driver, "dummy") != 0 && strcmp(driver, "evdev") != 0))
+		return NULL;
+	return port_window_setting("HALO2_PORT_WINDOW_DRIVER") || port_window_setting("SDL_VIDEODRIVER") ||
+		port_window_setting("SDL_VIDEO_DRIVER") ? NULL : driver;
 }
 
 static unsigned port_library_window_id(void)

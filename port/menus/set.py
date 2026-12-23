@@ -116,7 +116,8 @@ def part_of(own):
 def all_groups(runner):
     """Every path's group, the ones that need most places first, then the
     longest: {names, part, game, native, seconds}. A script no line of GROUPS
-    names is a group of its own."""
+    names is a group of its own. One that plays on kept saves "needs" the
+    name of what another "makes" (run.py's --saves and --saves-new)."""
     paths = dict((os.path.splitext(os.path.basename(p))[0], p) for p in runner.script_paths([]))
     named = [n for g in GROUPS for n in g]
     out = []
@@ -124,20 +125,24 @@ def all_groups(runner):
         own = [runner.script_settings(paths[n])[0] for n in names]
         out.append({"names": names, "part": part_of(own[0]), "game": any("--game-start" in o for o in own),
                     "native": "--online-loopback" in own[0],
+                    "makes": own[0].get("--saves-new", [None])[-1], "needs": own[0].get("--saves", [None])[-1],
                     "seconds": max(float(o.get("--seconds", ["300"])[-1]) for o in own)})
     return sorted(out, key=lambda g: (-len(g["names"]), not g["game"], -g["seconds"]))
 
 
 def chosen(groups, names, parts):
     """The groups that hold a path of NAMES (patterns) or of PARTS; every
-    group with neither. A path is played with its partners. Raises
-    SystemExit for a name that fits none."""
+    group with neither. A path is played with its partners, and with the
+    path that makes the saves it needs. Raises SystemExit for a name that
+    fits none."""
     if not names and not parts:
         return groups
     for n in names:
         if not any(fnmatch.fnmatch(x, n) for g in groups for x in g["names"]):
             raise SystemExit("menus/set.py: no path %r in port/menus/scripts" % n)
-    return [g for g in groups if g["part"] in parts or any(fnmatch.fnmatch(x, n) for x in g["names"] for n in names)]
+    out = [g for g in groups if g["part"] in parts or any(fnmatch.fnmatch(x, n) for x in g["names"] for n in names)]
+    needs = set(g["needs"] for g in out if g["needs"])
+    return [g for g in groups if g in out or g["makes"] in needs]
 
 
 def first_wrong(runner, table):
@@ -197,12 +202,16 @@ def pace_of(group, args):
     return PACE_GAME if group["game"] or len(group["names"]) > 1 else PACE_ALONE
 
 
-def next_group(waiting, free, filled, filling):
+def next_group(waiting, free, filled, filling, live=()):
     """The next group to start with FREE places, or None: in the list's
     order, a smaller one passing a larger that does not fit, but not one that
     needs every place (it would never get them). A group that keeps the cache
-    waits until it is filled."""
+    waits until it is filled, and one that needs kept saves until the group
+    that makes them is over (LIVE: the groups being played)."""
+    making = set(g.get("makes") for g in list(waiting) + list(live)) - {None}
     for g in waiting:
+        if g.get("needs") in making:
+            continue
         if g["game"] and not filled:
             if filling or g["names"] != [FILLER]:
                 continue
@@ -423,7 +432,7 @@ def play_set(args, runner, groups, state):
                 total += len(group["names"])
         while free and waiting and not STOPPED:
             filling = any(j["group"]["names"] == [FILLER] for j in live)
-            group = next_group(waiting, len(free), filled, filling)
+            group = next_group(waiting, len(free), filled, filling, [j["group"] for j in live])
             if group is None:
                 break
             waiting.remove(group)
@@ -529,6 +538,12 @@ def main(argv=None):
             return 2 if None in STOPPED else 130
         if not args.keep_cache:
             drop_caches(args.cache_out)
+        for name in set(g["makes"] for g in groups if g["makes"]):
+            for harm in [{}] + [{"--saves-harm": [kind]} for kind in sorted(runner.keeping.HARMS)]:
+                shutil.rmtree(runner.saves_folder(
+                    dict(harm, **{"--saves": [name]}), "-windows" if args.windows else "",
+                    args.menus_out or os.path.join(runner.MENUS_OUT, "windows" if args.windows else "")),
+                    ignore_errors=True)
         return 0 if good else 1
     finally:
         shutil.rmtree(lock, ignore_errors=True)

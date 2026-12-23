@@ -1253,8 +1253,7 @@ __asm__(
    move from the caller's stack, which faults wherever the caller's
    stack is not at a 16-byte boundary (the runtime's SSE fix-up then made
    each such call's move: one a frame in the game's unoptimised build,
-   134 in a 260-s level run of the optimised one; lane 7's rounds 338 and
-   lane 4's 366). Read one by one, no compiler moves them as one block;
+   134 in a 260-s level run of the optimised one). Read one by one, no compiler moves them as one block;
    port/link/game_runtime.c's PORT_GAME_READ is the same form. GCC never
    made the move. msvc_runtime_test.cpp calls each helper from a stack 4
    bytes past a boundary with no fix-up in its program. */
@@ -1896,6 +1895,5 @@ void port_operator_delete_array(void *block)
    port's code calls to the function the game's objects call for it, and
    a Microsoft-named definition of the port's that no game object names
    (clang's four above) steps aside there (port/link/README.md, "Linux
-   names (the bridge)"). Round 278 gave GCC the four names here, as the
-   host library's pair; with that bridge they were a second way to the
-   same functions, and the link's owner asked for none. */
+   names (the bridge)"). GCC gets none of the four names here: with that
+   bridge they would be a second way to the same functions. */

@@ -10,6 +10,7 @@
 
    - root: the folder of the drives' folders, by the variables a desktop
      sets and leaves out;
+   - homeless: the same for a user the system's list of users does not have;
    - end: a line, and the end before the game begins;
    - play: a line, the game's begin, and four saved games written with a
      line between their pieces;
@@ -51,6 +52,17 @@ extern "C" int __cdecl __wrap_getpeername(int file, void *address, unsigned int 
 	return 0;
 }
 
+/* the runtime's question for the user's entry in the system's list of users:
+   PORT_TEST_NO_ENTRY has it find none */
+extern "C" int __cdecl __real_getpwuid_r(unsigned int user, void *entry, char *words, unsigned int size, void **found);
+extern "C" int __cdecl __wrap_getpwuid_r(unsigned int user, void *entry, char *words, unsigned int size, void **found)
+{
+	if (!getenv("PORT_TEST_NO_ENTRY"))
+		return __real_getpwuid_r(user, entry, words, size, found);
+	*found = NULL;
+	return 0;
+}
+
 /* test.py has the same */
 static const char message[] = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \xc3\xa9.";
 
@@ -86,6 +98,19 @@ static void roots()
 	TEST_CHECK("port_root_folder", "with no HOME the home of the system's list of users", home && root_is(want));
 	char small[8];
 	TEST_CHECK("port_root_folder", "one that does not fit is refused", port_root_folder(small, sizeof(small)) == -1);
+}
+
+static void homeless()
+{
+	char want[600];
+	const char *program = getenv("PORT_TEST_HOME");
+	setenv("HALO2_PORT_ROOT", "", 1);
+	setenv("XDG_DATA_HOME", "", 1);
+	setenv("HOME", "", 1);
+	test_copy(want, program ? program : "");
+	test_copy(want + test_length(want), "/.local/share/halo2-port");
+	TEST_CHECK("port_root_folder", "with no home at all the folder the program is in", program && root_is(want));
+	TEST_CHECK("port_root_folder", "the same when it is asked again", root_is(want));
 }
 
 static void line(const char *text)
@@ -187,6 +212,8 @@ int main()
 	test_own_root();
 	if (mode_is("root"))
 		roots();
+	else if (mode_is("homeless"))
+		homeless();
 	else if (mode_is("end"))
 		line("a line before the game");
 	else
@@ -200,6 +227,11 @@ int main()
 			DWORD before = GetTickCount();
 			port_host_player_say("port test: ", message);
 			TEST_CHECK("port_host_player_say", "does not wait for the player", GetTickCount() - before < 2000);
+		}
+		else if (mode_is("window"))
+		{
+			port_host_player_no_window("no display: the test has none");
+			line("on without a window");
 		}
 		else if (mode_is("note"))
 			port_host_player_note("port test: ", message);

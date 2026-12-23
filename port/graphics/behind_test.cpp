@@ -218,9 +218,10 @@ int main()
 	}
 	TEST_CHECK("behind", "the scenes differ from each other, so a frame of another's pixels is told apart", apart);
 	/* pass 2: the same scenes in turn, nothing read, each present at once
-	   after the draws, until one waited */
+	   after the draws, until one waited (round 380, lane 2's finding: but
+	   two at least, as on a busy host the first may wait already) */
 	int drawn = 0;
-	while (drawn < MOST && longest < 10.0)
+	while (drawn < MOST && (drawn < 2 || longest < 10.0))
 	{
 		double began;
 		if (drawn)

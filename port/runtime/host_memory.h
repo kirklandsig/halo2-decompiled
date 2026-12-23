@@ -129,8 +129,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
 /* Memory for instructions the port's host code writes while the program
    runs. The graphics folder writes a draw's colour steps and a vertex
    program's steps as the host's own instructions; it asked Linux for the
-   memory itself, so only the Linux image ran them (lane 4's round 368
-   request). This call gives the same memory on both hosts.
+   memory itself, so only the Linux image ran them.
+   This call gives the same memory on both hosts.
 
    port_host_code_memory gives length bytes, rounded up to whole 4 KB
    pages, zero-filled, that the program may read, write and run, all three

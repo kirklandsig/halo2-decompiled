@@ -69,7 +69,7 @@ The backing page interface also has two library calls. Its constructor at 0x329d
 
 ## Physics start-up
 
-The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
+The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`; the case of that name's letters does not matter, as in the runtime's names. Without the values the menus work and the game stops as the first level or match begins. So the loader keeps why it has none (no such file, one that does not open, or one it cannot read), `port_startup_values_missing()` answers it, and `port/link/data_folder.c` tells the player at the start, in a message window where nobody reads a terminal. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
 
 ## Tests
 
@@ -77,4 +77,4 @@ Run `port/library/test.py` with Python 3. It uses the port's clang game command 
 
 The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration and cleanup, the game's pool callbacks and decoder at both levels, and its real derived allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator fixture constructs the private holder in its declaring translation unit and calls the public interface from a second game object, as the game does.
 
-The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable.
+The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable. No other setting of the caller's reaches a fixture, so a test cannot write in a player's folders.

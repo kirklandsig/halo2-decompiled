@@ -833,7 +833,7 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 	remove(name);
 }
 
-/* what the sound headset's threads have for a fault's report (round 263).
+/* what the sound headset's threads have for a fault's report.
    On a POSIX host: the lines the test's stand-in for the sound library
    wrote to the file (its PORT_TEST_SERVER_STACKS: one for each stream, at
    its first read or write on the thread voice_sound.c started), counted,
