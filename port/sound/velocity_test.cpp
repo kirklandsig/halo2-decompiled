@@ -1,6 +1,9 @@
 /* Drive the game's radial velocity calculation and channel pitch writer together. */
 #include "../../src/unknown_124f90.cpp"
+/* Both sources have a view of a channel's record under one name. */
+#define s_sound_channel s_sound_updated_channel
 #include "../../src/unknown_21fa80.cpp"
+#undef s_sound_channel
 
 s_4e6380 *g_4e6380;
 
@@ -27,10 +30,11 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
     driver.channels[0].stream = stream;
     driver.channels[0].unknown03_0 = 1;
     driver.channels[0].unknown08 = 32767;
-    s_channel_update_input input = {};
+    s_looping_channel_properties input;
+    memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
     input.voice_index = NONE;
     input.format = 1;
     input.pitch = scale * cents;
-    function_21fa80(0, (s_looping_channel_properties *)&input, NULL, false);
+    function_21fa80(0, &input, NULL, false);
     g_51ebe4 = saved_driver;
 }
