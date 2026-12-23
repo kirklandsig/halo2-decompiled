@@ -45,6 +45,13 @@
    one step); the depth test then hides what is hidden. The test is told by
    its draw, function_3bf20's: the only one that marks the stencil.
 
+   With every frame drawn a read waits for its own test, and is not
+   answered with the last known count: a slot freed and given to another
+   flare would then show that one through a wall for some frames. Nor with
+   "not there yet": the game renews a test just as its count comes, so with
+   the host device a few frames behind a flare would keep its brightness for
+   good. The wait costs little, as the game reads two frames after its test.
+
    With HALO2_PORT_VISIBILITY_LOG naming a file, each test ended and each
    result read is a line there, written at once (a run that stops at a
    fault keeps every line before it; the frame notes are written at most

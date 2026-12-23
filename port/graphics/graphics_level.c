@@ -809,6 +809,15 @@ void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *text
 	memcpy(textures, port_graphics.textures, sizeof(port_graphics.textures));
 }
 
+/* The level's kind is the word at 0x10 of the level itself: 0 the
+   campaign's, 2 the menus' (the game's own reads: src/loading.cpp's
+   scenario->type, src/online_y_menu_lists.cpp) */
+int port_level_menus(void)
+{
+	unsigned char const *kind = port_level_at((DWORD)(uintptr_t)port_level_scenario + 0x10, 2);
+	return kind && port_level_word(kind) == 2;
+}
+
 int port_level_arrived(void)
 {
 	static unsigned char *had[3];

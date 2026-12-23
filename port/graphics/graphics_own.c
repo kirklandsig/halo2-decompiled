@@ -483,6 +483,16 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 
 /* ---- the call ---- */
 
+/* how many passes of at most this rank there are */
+int port_own_count(int most_rank)
+{
+	int count = 0;
+	size_t i;
+	for (i = 0; i < OWN_ROWS + OWN_RAMPS; i++)
+		count += (i < OWN_ROWS ? port_own_rows[i].rank : port_own_ramps[i - OWN_ROWS].rank) <= most_rank;
+	return count;
+}
+
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];

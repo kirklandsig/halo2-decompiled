@@ -1042,7 +1042,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    path's arithmetic: a colour of no number, drawn as 0 by the one and at
    times as 1 by the other. The campaign's fourth level began with such
    draws while the starting values of the game's light frame were not in the
-   source (they are now: README.md, "The object shadow pass and its corners
+   source (they are now; README.md, "The object shadow pass and its corners
    of no number"): the light of its objects' shadows had no distance, and the
    draw that darkens the floor under an object by the shadow texture made all
    of the floor black in the software path and left it as it was in the
@@ -3265,8 +3265,7 @@ void port_target_present(void)
    between two frames without one of those waits before the write and
    after the last draw that reads that memory (a lock, an unlock, a busy
    test of that memory, a block, a callback, the device's busy test), and
-   the game's code holds to that (README.md, "The present's move as the
-   default (round 363)"): every write of its own into a texture's memory
+   the game's code holds to that: every write of its own into a texture's memory
    follows a lock in the same function (function_1d5e0's glyphs and level
    images, function_1d0e0, function_023540's curve, function_1568d0's
    movie frames, a palette's lock); the texture cache reads a bitmap only

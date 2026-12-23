@@ -1088,9 +1088,9 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 			((step->reads & 4) && step->c.kind == 3);
 		if (reads_constant && !step->indexed)
 		{
-			/* round 358: one constant for all four lanes, each part the
-			   same in every lane (as the gather below gives it); round
-			   365: and for every group of the block */
+			/* one constant for all four lanes and for every group of the
+			   block, each part the same in every lane (as the gather below
+			   gives it) */
 			static float const none[4];
 			float const *row = step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS ?
 				port_graphics.vertex_constants[step->constant_index] : none;
@@ -1535,8 +1535,10 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
 				PORT_ROW_GROUPS
 					rows[48 + i][g] = rows[PORT_ROW_OUTPUT + i][g];
 		/* the step's constant: one for every lane (each part the same in
-		   all four), or each lane's by its address register, as round
-		   365's runner has them (a row past the constants reads zeros) */
+		   all four), or each lane's by its address register, as the plain
+		   runner has them (a row past the constants reads zeros). The rows
+		   are spread anew for each block: keeping every constant's from
+		   block to block gave the same numbers and was no faster */
 		if (s->constant == 1)
 		{
 			static float const none[4];

@@ -11,7 +11,7 @@
    pictures' sums, compared by test.py) that the pixels are those of the
    software path.
 
-     own RANK [few]
+     own RANK [few | turn]
                 the passes of at most that rank. A line "own" with how many
                 passes there are, how many shapes went on the list, were
                 made and were taken, and how many pipelines were made at a
@@ -27,13 +27,17 @@
                 A line "still" with how many were made after another level
                 came to pipelines that were there, unused for a while.
                 "few": the presents without a draw, so that the list the run
-                leaves is that of the passes alone */
+                leaves is that of the passes alone. "turn": no draw, but a
+                line with how many passes there are and are made, and of the
+                shapes on the file's list how many there are and were made
+                by then */
 #include "test.h"
 
 enum { WIDTH = 640, HEIGHT = 480, MOST = 128, SIDE = 60 };
 
 extern "C" void *__cdecl memset(void *block, int value, unsigned int size);
 extern "C" int __cdecl atoi(const char *text);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 
 /* graphics.h's, in this program's words */
 struct level_pass
@@ -419,6 +423,24 @@ int main(int count, char **words)
 		for (int k = 0; k < i; k++)
 			unlike += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
 	TEST_CHECK("own", "no pass is in the table twice", unlike == 0);
+
+	/* "turn": how many of the file's shapes are made when the last of the
+	   game's own is */
+	if (count > 2 && !strcmp(words[2], "turn"))
+	{
+		unsigned long list[5];
+		for (int i = 0; i < 6000; i++)
+		{
+			port_vulkan_own_counts(own);
+			if (own[1] == (unsigned long)pass_count)
+				break;
+			usleep(5000);
+		}
+		port_vulkan_shapes_counts(list);
+		printf("turn %d %lu %lu %lu\n", pass_count, own[1], list[0], list[1]);
+		printf("done %d\n", test_failures);
+		return test_failures != 0;
+	}
 
 	quiet(64);
 	port_vulkan_pipeline_counts(given);

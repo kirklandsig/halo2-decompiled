@@ -1911,8 +1911,11 @@ void port_level_state_of(D3DPIXELSHADERDEF *program, struct D3DBaseTexture *text
 #define PORT_OWN_ALWAYS 3
 #define PORT_LEVEL_OWN (-1)
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context);
+int port_own_count(int most_rank);
 /* 0 no level is there, 1 the one of the call before, 2 a new one */
 int port_level_arrived(void);
+/* whether the level there is the menus' */
+int port_level_menus(void);
 /* calls pass for each different pass, the likeliest first, with the
    device's states and textures set as the game would for it, until it
    answers 0; the states are as before after it. How many there were */

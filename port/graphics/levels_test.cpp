@@ -32,6 +32,25 @@
      place   the same, and then every pipeline given back and another level
              drawn, whose shaders take the places of the first one's
      ends    a device lost for good while a level's shapes are being made
+     stood   the host device refuses the draws' own pipelines and has made
+             the open ones: how many of a frame's draws it draws
+     asked   a level whose draws ask for more shapes than the list has places
+             for, those of the first bitmaps before those of the whole ones
+     part    a level's first so many materials drawn (what an earlier run
+             leaves on the list), or all of them: the pipelines that the
+             first frame's draws had to make
+     back    a level's first so many materials drawn, another level that
+             draws its last three, every pipeline gone, and the first level
+             once more, of the kind its word says (0 the campaign's, 1 a
+             shared one, 2 the menus): what is put on its list, and the
+             pipelines its draws make, of the same materials, of the last
+             three and of the rest
+     kept    a level's first so many materials drawn, another level for so
+             many frames, and the first once more: how many pipelines there are when all but so
+             many (the room there is for them) were given back, and those
+             that the draws of the same materials make then
+     away    the program ends on one thread, as when a window is closed,
+             while another draws and pipelines are being made
      damage  a level's tables with one word after another changed: the walk
              through them ends every time, with the device's states as they
              were */
@@ -58,6 +77,8 @@ extern "C" int __cdecl atoi(const char *text);
 extern "C" void *__cdecl fopen(const char *name, const char *mode);
 extern "C" int __cdecl fscanf(void *file, const char *format, ...);
 extern "C" int __cdecl fclose(void *file);
+extern "C" int __cdecl pthread_create(unsigned long *thread, const void *kind, void *(__cdecl *main)(void *), void *word);
+extern "C" void __cdecl exit(int status);
 
 /* graphics.h's, in this program's words */
 struct level_counts
@@ -402,9 +423,12 @@ static DWORD build(int level)
 	return tags;
 }
 
-/* the game's pointers to a level, or none of them */
+/* the game's pointers to a level, or none of them; the level's kind is a
+   word of its own */
+static int level_kind;
 static void level_there(DWORD tags)
 {
+	word_at(base + ROOM + 16 + 0x10, level_kind);
 	g_4e3b44 = (s_tag_instance *)tags;
 	g_4e0348 = (s_match_globals *)(tags ? base + ROOM : 0);
 	g_4e0350 = (s_palette_source_globals *)(tags ? base + ROOM + 16 : 0);
@@ -610,13 +634,16 @@ static void quiet_part(void)
 		level_draw(0, 0);
 		D3DDevice_Swap(0);
 		port_vulkan_pipeline_counts(before);
-		for (int i = 0; i < QUIET; i++)
+		/* (the host device draws the frame meanwhile; on a busy computer that
+		   takes longer than the presents) */
+		after[3] = before[3];
+		for (int i = 0; i < 3000 && (i < QUIET || after[3] > 1); i++)
 		{
 			D3DDevice_Swap(0);
-			usleep(4000);                  /* (the host device draws the frame meanwhile) */
+			usleep(4000);
 			stale += port_vulkan_state_stale();
+			port_vulkan_pipeline_counts(after);
 		}
-		port_vulkan_pipeline_counts(after);
 		printf("quiet %lu %lu %lu %d\n", before[3], after[3], after[0] - before[0], stale);
 	}
 	TEST_CHECK("quiet", "the state sent last names no pipeline that is gone", stale == 0);
@@ -772,6 +799,180 @@ static void ends_part(void)
 	printf("ends %d %lu %lu %lu\n", port_vulkan_on(), counts.told, made, counts.made);
 }
 
+/* ---- stood, asked, part, back, kept and away ---- */
+
+/* every shape of the level's draws has a pipeline of its own, or was
+   refused one */
+static void until_settled(int small)
+{
+	level_counts counts;
+	port_vulkan_level_counts(&counts);
+	for (int i = 0; i < 1000 && (i < 40 || counts.standing); i++)
+	{
+		clear_all(0xff203040);
+		level_draw(0, small);
+		D3DDevice_Swap(0);
+		usleep(4000);
+		port_vulkan_level_counts(&counts);
+	}
+}
+
+static void stood_part(void)
+{
+	static unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
+	unsigned long least = ~0ul;
+	level_counts level;
+	DWORD hash;
+	arrive(0);
+	hash = frame(0, 0);
+	/* (every frame, also the one in which a draw hears that its own is
+	   refused) */
+	port_vulkan_level_counts(&level);
+	for (int i = 0; i < 1000 && (i < 60 || level.standing); i++)
+	{
+		unsigned long const drawn = frame_drawn(0);
+		least = drawn < least ? drawn : least;
+		usleep(4000);
+		port_vulkan_level_counts(&level);
+	}
+	port_vulkan_pixel_counts(counts);
+	printf("stood %lu %lu\n", least, counts[10]);
+	TEST_CHECK("stood", "the draws of refused shapes have the picture they had", frame(0, 0) == hash);
+}
+
+static void asked_part(void)
+{
+	level_counts counts;
+	arrive(0);
+	until_settled(1);
+	until_settled(0);
+	port_vulkan_level_counts(&counts);
+	printf("asked %lu %lu %lu\n", counts.told, counts.stood, counts.own);
+}
+
+static void part_part(int many)
+{
+	level_counts counts;
+	arrive(0);
+	clear_all(0xff203040);
+	for (int m = 0; m < many; m++)
+		material_draw(0, m, 0, m, 0);
+	D3DDevice_Swap(0);
+	port_vulkan_level_counts(&counts);
+	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
+	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
+	{
+		clear_all(0xff203040);
+		for (int m = 0; m < many; m++)
+			material_draw(0, m, 0, m, 0);
+		D3DDevice_Swap(0);
+		usleep(4000);
+		port_vulkan_level_counts(&counts);
+	}
+}
+
+/* a frame with the materials from one to another */
+static void some_draw(int first, int end)
+{
+	clear_all(0xff203040);
+	for (int m = first; m < end; m++)
+		material_draw(0, m, 0, m, 0);
+	D3DDevice_Swap(0);
+}
+
+static void back_part(int kind, int many)
+{
+	level_counts counts;
+	enum { LAST = 3 };
+	unsigned long pipelines[5], told, same, elsewhere;
+	level_kind = kind;
+	arrive(0);
+	port_vulkan_level_counts(&counts);
+	told = counts.told;
+	for (int i = 0; i < 40; i++)
+	{
+		some_draw(0, many);
+		usleep(40000);
+	}
+	arrive(1);
+	some_draw(MATERIALS - LAST, MATERIALS);
+	for (int i = 0; i < 3000; i++)
+	{
+		D3DDevice_Swap(0);
+		usleep(4000);
+		port_vulkan_pipeline_counts(pipelines);
+		if (i > 80 && pipelines[3] + pipelines[4] <= 1)
+			break;
+	}
+	arrive(0);
+	some_draw(0, many);
+	port_vulkan_level_counts(&counts);
+	same = counts.own;
+	some_draw(MATERIALS - LAST, MATERIALS);
+	port_vulkan_level_counts(&counts);
+	elsewhere = counts.own - same;
+	some_draw(many, MATERIALS);
+	port_vulkan_level_counts(&counts);
+	printf("back %lu %lu %lu %lu %lu\n", told, counts.told, same, elsewhere, counts.own - same - elsewhere);
+}
+
+static void kept_part(int many, int room, int stay)
+{
+	level_counts counts;
+	unsigned long pipelines[5], own;
+	arrive(0);
+	for (int i = 0; i < 40; i++)
+	{
+		some_draw(0, many);
+		usleep(4000);
+	}
+	arrive(1);
+	for (int i = 0; i < stay; i++)
+	{
+		some_draw(0, 0);
+		usleep(40000);
+	}
+	arrive(0);
+	for (int i = 0; i < 3000; i++)
+	{
+		D3DDevice_Swap(0);
+		usleep(4000);
+		port_vulkan_pipeline_counts(pipelines);
+		if (i > 80 && pipelines[3] + pipelines[4] <= (unsigned long)room)
+			break;
+	}
+	port_vulkan_level_counts(&counts);
+	own = counts.own;
+	some_draw(0, many);
+	port_vulkan_level_counts(&counts);
+	printf("kept %lu %lu\n", pipelines[3] + pipelines[4], counts.own - own);
+}
+
+static int away_after;
+static void *__cdecl away_main(void *)
+{
+	usleep(away_after * 1000);
+	printf("done %d\n", test_failures);
+	exit(test_failures != 0);
+	return 0;
+}
+
+static void away_part(int milliseconds)
+{
+	unsigned long thread;
+	away_after = milliseconds;
+	arrive(0);
+	pthread_create(&thread, 0, away_main, 0);
+	for (int i = 0;; i++)
+	{
+		clear_all(0xff203040);
+		level_draw(i / 40 % 7, i % 24 < 12);
+		D3DDevice_Swap(0);
+		if (i % 40 == 39)
+			arrive((i + 1) / 40 % 7);
+	}
+}
+
 /* ---- damage ---- */
 
 static DWORD seed = 377;
@@ -863,7 +1064,7 @@ int main(int count, char **words)
 	if (!start())
 		return 1;
 	printf("backend %s\n", port_backend_name());
-	base = (DWORD)port_video_alloc(ROOM + 32, 4096);
+	base = (DWORD)port_video_alloc(ROOM + 64, 4096);
 	if (!strcmp(part, "levels"))
 		levels_part(count > 2 ? atoi(words[2]) : 12, count > 3 && !strcmp(words[3], "whole"), count > 4 ? atoi(words[4]) : 0);
 	else if (!strcmp(part, "quiet"))
@@ -878,6 +1079,18 @@ int main(int count, char **words)
 		refused_part(!strcmp(part, "refused"));
 	else if (!strcmp(part, "ends"))
 		ends_part();
+	else if (!strcmp(part, "stood"))
+		stood_part();
+	else if (!strcmp(part, "asked"))
+		asked_part();
+	else if (!strcmp(part, "part"))
+		part_part(count > 2 && atoi(words[2]) < MATERIALS ? atoi(words[2]) : MATERIALS);
+	else if (!strcmp(part, "back"))
+		back_part(count > 2 ? atoi(words[2]) : 0, count > 3 && atoi(words[3]) < MATERIALS ? atoi(words[3]) : MATERIALS);
+	else if (!strcmp(part, "kept"))
+		kept_part(count > 2 ? atoi(words[2]) : 10, count > 3 ? atoi(words[3]) : 20, count > 4 ? atoi(words[4]) : 1);
+	else if (!strcmp(part, "away"))
+		away_part(count > 2 ? atoi(words[2]) : 300);
 	else if (!strcmp(part, "damage"))
 		damage_part(count > 2 ? atoi(words[2]) : 3000);
 	else
