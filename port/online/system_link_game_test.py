@@ -224,6 +224,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 RUN_SECONDS = 150
 MAP_SECONDS = 10
 # The game source as it is stopped on a map's first tick at two places
@@ -656,6 +658,7 @@ def main():
                     "since round 262 (the game source fills g_484b38 itself, and link.py retired its stand-in "
                     "for stop 5)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")

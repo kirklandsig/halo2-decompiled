@@ -69,6 +69,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 # link.py's log of the online folder's game-side file: its first line is
 # the command the file was compiled with
@@ -405,6 +407,7 @@ def main():
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
 
     env = dict(os.environ, LC_ALL="C", LANG="C")
     out = os.path.join(ROOT, "build", "port", args.tag)

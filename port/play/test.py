@@ -45,6 +45,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/play
 import run  # noqa: E402  (port/play/run.py)
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 for _name in list(os.environ):
     if _name.startswith("HALO2_PORT_DRIVE_") or _name == run.XBE_SETTING:
@@ -4006,6 +4008,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-k", default="", help="only the checks whose name has this")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "play", "test-root"))
     passed = failed = skipped = 0
     try:
         for fn in CHECKS:

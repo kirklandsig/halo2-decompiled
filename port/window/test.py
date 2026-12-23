@@ -337,6 +337,8 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WINDOW = ROOT / "port" / "window"
 OUT = ROOT / "build" / "port" / "window"
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 # the window's host code: the host's own 32-bit ABI, the stack realigned on
 # entry (the game's code keeps it 4-byte aligned, as Microsoft's ABI does),
@@ -745,7 +747,14 @@ def demo_checks(log, notes):
                    "demo.py's dry run with --driver dummy: the library's driver set and the display's variable taken out"))
     command = next((line for line in lines if line.startswith("  command: ")), "")
     checks.append(("PASS" if "port/link.py" in command and "--run 3600" in command else "FAIL", "demo",
-                   "demo.py's dry run names the one link command it would start (an hour's run)"))
+                   "demo.py's dry run names the one link command it would start (an hour's run with a driver that "
+                   "shows nothing)"))
+    # a player's own start has no limit of an hour (lane 7's round 357: a
+    # game ended there, in the middle of play); a dry run opens nothing
+    played = run(dry, log, env=dict(env, DISPLAY=":port-window-test-no-such-display"))
+    command = next((line for line in played.stdout.splitlines() if line.startswith("  command: ")), "")
+    checks.append(("PASS" if played.returncode == 0 and "--run 86400" in command else "FAIL", "demo",
+                   "with a display and no --seconds the run goes on until the player ends it (a day at most)"))
     # how the program is built (lane 7's round 347): the game's files and
     # the port's own optimised, by the link's two options, and neither of
     # them with --unoptimised. A demo.py from before that round has no such
@@ -807,8 +816,8 @@ def demo_checks(log, notes):
                    "demo.py --walk 0.3 sets HALO2_PORT_WINDOW_WALK=0.3; without it nothing is set (the window's own "
                    "half) and the environment's own value is not taken out; 0 is refused; the controls name the "
                    "walk key"))
-    checks.append(("PASS" if "\n".join(demo.OPENING_SCENE) in "\n".join(lines) else "FAIL", "demo",
-                   "demo.py prints how a level's opening scene is skipped"))
+    checks.append(("PASS" if "\n".join(demo.FIRST_STEPS + demo.OPENING_SCENE) in "\n".join(lines) else "FAIL", "demo",
+                   "demo.py prints the first steps in the game, the way out and how an opening scene is skipped"))
     p = run(dry + ["--driver", "dummy", "--no-title-rate"], log, env=env)
     pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="0"))
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=1" in lines and p.returncode == 0 and
@@ -1604,7 +1613,8 @@ def demo_cards(log, demo, env, data):
                    "game is (%s)" % (why or os.path.relpath(str(program), str(ROOT)))))
     if not program or pl.returncode:
         return checks
-    here = dict(env, LD_LIBRARY_PATH=str(base))
+    # (env has no setting of the port's, so that demo.py's own show: the program asked is given the tests' root)
+    here = dict(env, LD_LIBRARY_PATH=str(base), **{demo.ROOT_SETTING: os.environ[demo.ROOT_SETTING]})
     own, package, virtual, soft = (2, "Made-up Card 9000"), (1, "Made-up Graphics"), (3, "Made-up Virtual"), \
         (4, "llvmpipe (made up, 256 bits)")
 
@@ -1771,7 +1781,7 @@ def demo_cards(log, demo, env, data):
                    "after a run demo.py prints the graphics device's own line on what drew it, from the run's log, "
                    "and says what it means when no device did"))
     # this host, for the report
-    devices, why = demo.graphics_devices(env)
+    devices, why = demo.graphics_devices(dict(env, **{demo.ROOT_SETTING: os.environ[demo.ROOT_SETTING]}))
     log.append("this host's graphics devices for a 32-bit program: %s" % (devices or why))
     shutil.rmtree(base, ignore_errors=True)
     return checks
@@ -3960,6 +3970,7 @@ def main():
                     "Windows (your copy; none is in the tree or on this host). The keys mode then runs once more "
                     "with the window opened through it in place of the system's calls")
     args = ap.parse_args()
+    test_settings.own(OUT / "root" / "own")
     default_signals()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []

@@ -70,6 +70,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 OUT = ROOT / "build" / "port" / "library-windows"
 LIBRARY = "port/library"
 # what a fixture's link needs besides the library's files and the game's callers: port/library/test.py's
@@ -98,11 +100,8 @@ SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 # the loader fixture's call that ends a failed run, and the older C library DLL's call of the same kind
 FIXTURE_END = ("__Exit", "__exit")
 RUN_SECONDS = 90
-# the port's settings by how their names begin, and the folders its drives lie in where no setting says: none
-# reaches a program this script starts but the ones it gives (round 356; port/runtime/test.py does the same).
-# A player's executable, named for the loader's last case, is read there alone
-PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
-HOME_FOLDERS = ("XDG_DATA_HOME", "LOCALAPPDATA")
+# the one setting of the caller's these tests take: a player's executable, named for the loader's last case, which
+# is read there alone
 KEPT_SETTING = "HALO2_PORT_XBE"
 # names a Windows object gives the compiler's own constants (a string's bytes, a number's), which an ELF
 # object keeps private: they are not names the file defines for the game
@@ -170,9 +169,7 @@ def main():
                          "adds -msse2 -mfpmath=sse to each C command that names no -mfpmath of its own; "
                          "'folder' keeps each owner's command as it is")
     args = ap.parse_args()
-    for name in list(os.environ):
-        if name.startswith(PORT_SETTINGS) and name != KEPT_SETTING or name in HOME_FOLDERS:
-            del os.environ[name]
+    test_settings.own(OUT / "host", keep=(KEPT_SETTING,))
     wanted_families = [f for f in families if f in (args.family or families)]
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -417,7 +414,6 @@ def main():
         return done(status or 2)
     tmp = OUT / "tmp"
     tmp.mkdir(exist_ok=True)
-    (OUT / "host").mkdir(exist_ok=True)
     total = 0
     for family in wanted_families:
         for library, image in sorted(built.get(family, {}).items()):

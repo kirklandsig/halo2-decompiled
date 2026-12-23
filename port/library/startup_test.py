@@ -4,7 +4,11 @@ from pathlib import Path
 import resource
 import struct
 import subprocess
+import sys
 import tempfile
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 FILE_SIZE = 4861952
 BASE = 0x10000
@@ -12,8 +16,6 @@ TABLE = 0x180
 TEXT = 0x47f101  # made-up address and length; the fixture copies nothing from an executable
 TEXT_LENGTH = 40
 POINTER = 0x46fbf0
-# The caller's settings by how their names begin: no case gets one it is not given.
-PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
 MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
 # Virtual and file order deliberately differ. The text ends at the stored boundary.
 SECTIONS = (
@@ -53,7 +55,7 @@ def no_core():
 
 def measure(binary, out):
     count = 0
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(PORT_SETTINGS)}
+    clean = test_settings.fresh()  # no case gets a setting of the caller's it is not given
 
     def run(label, mode, env):
         nonlocal count

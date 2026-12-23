@@ -67,6 +67,8 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/menus
 import run as menus  # noqa: E402  (port/menus/run.py)
@@ -4085,6 +4087,7 @@ def main():
     ap.add_argument("-k", default="", help="run only the checks whose name has this")
     ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "menus", "test-root"))
     names = [fn.__name__ for fn in CHECKS if args.k in fn.__name__]
     counts = {"ok": 0, "FAILED": 0, "skipped": 0}
     # a process a check: one check's changes to the runner or to the

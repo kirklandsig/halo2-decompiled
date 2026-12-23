@@ -23,6 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import run  # noqa: E402
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 OUT = os.path.join(ROOT, "build", "speed", "test")
 
@@ -1140,8 +1142,7 @@ def test_scene():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for name in ("HALO2_PORT_DRIVE_D",):
-        os.environ.pop(name, None)
+    test_settings.own(os.path.join(OUT, "root"))
     missing = [t for t in ("clang", "nm", "addr2line") if not have(t)]
     if missing:
         print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))

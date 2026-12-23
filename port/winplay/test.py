@@ -62,6 +62,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/winplay
 import run  # noqa: E402  (port/winplay/run.py)
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 for _name in list(os.environ):
     if _name.startswith("HALO2_PORT_"):
@@ -7874,6 +7876,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-k", help="only the checks whose name has this text")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "winplay", "test-root"))
     failed = 0
     for fn in CHECKS:
         if args.k and args.k not in fn.__name__:

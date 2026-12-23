@@ -1024,14 +1024,20 @@ def port_c_note(args):
     return note
 
 
-def loop_rows(objects, out, jobs):
+LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each object's rows by its bytes
+
+
+def loop_rows(objects, out, jobs, reuse=False):
     """port/link/loops.py over the game's objects [(file, object path)]:
     ([(kind, file, function, address, instructions, listing)], the loops it
-    gave up on), or (None, why not)."""
+    gave up on), or (None, why not). With reuse only the objects that are
+    not what they were at the last link are read."""
     by_path = dict((obj, src) for src, obj in objects)
     (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
-    p = run([sys.executable, "port/link/loops.py", "--jobs", str(jobs), "--list",
-             os.path.relpath(out / "loops.rsp", ROOT)])
+    if not reuse:
+        (out / LOOPS_KEPT_FILE).unlink(missing_ok=True)
+    p = run([sys.executable, "port/link/loops.py", "--jobs", str(jobs), "--kept",
+             os.path.relpath(out / LOOPS_KEPT_FILE, ROOT), "--list", os.path.relpath(out / "loops.rsp", ROOT)])
     (out / "loops.rsp").unlink()
     if p.returncode:
         return None, p.stderr.strip()[-300:] or "exit %d" % p.returncode
@@ -10715,7 +10721,10 @@ INSIDE_COLUMNS = ("verdict", "name", "mangled", "bytes", "record", "at", "record
                   "record defined in", "in the known list")
 
 
-def inside_fields(inside, files, compile_cmd, outdir, jobs):
+FIELDS_KEPT_FILE = "places.json"             # in inside_fields' folder: its answers, for --reuse
+
+
+def inside_fields(inside, files, compile_cmd, outdir, jobs, reuse=False):
     """Where the records begin that the game's source names without an address
     but defines names with one as fields of ("#define g_48574c
     (g_frame_storage.field_14c.value)"): ({the record's name in the objects:
@@ -10723,7 +10732,21 @@ def inside_fields(inside, files, compile_cmd, outdir, jobs):
     place than its address says, the files that define such names, those of
     them the compiler could not read). Each file is asked with a small file
     that includes it (inside.field_text), in outdir; a header that does not
-    stand by itself is read through the first source file that names it."""
+    stand by itself is read through the first source file that names it. With
+    reuse the answers of the last time are taken while the command and
+    inside.py are the same and none of the files, nor any header, is newer
+    than the start of that time (the objects' own rule)."""
+    began, kept = time.time(), outdir / FIELDS_KEPT_FILE
+    asks = [list(compile_cmd), hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest(), list(files)]
+    if reuse:
+        try:
+            told = json.loads(kept.read_text())
+            if told["asks"] == asks and kept.stat().st_mtime > max(
+                    [newest_header_time()] + [(ROOT / f).stat().st_mtime for f in files]):
+                bases, faults = inside.bases_of([tuple(p) for p in told["places"]])
+                return bases, faults, told["asked"], told["unread"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass                                 # none yet, or not whole: they are asked again
     if outdir.exists():
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)
@@ -10760,6 +10783,8 @@ def inside_fields(inside, files, compile_cmd, outdir, jobs):
                 unread.append(f)
             else:
                 places += got
+    kept.write_text(json.dumps({"asks": asks, "places": places, "asked": asked, "unread": unread}))
+    os.utime(kept, (began, began))               # a file changed meanwhile is newer than the answers
     bases, faults = inside.bases_of(places)
     return bases, faults, asked, unread
 
@@ -12522,7 +12547,8 @@ def main():
             here = set(r["file"] for r in built)
             bases, elsewhere, asked, unread = inside_fields(
                 inside, sorted(os.path.relpath(h, ROOT) for h in glob.glob(str(ROOT / "include" / "**" / "*.h"), recursive=True)) +
-                sorted(f for f in here if f.startswith("src/")), list(compile_cmd) + ["-O0"], out / "fields", args.jobs)
+                sorted(f for f in here if f.startswith("src/")), list(compile_cmd) + ["-O0"], out / "fields", args.jobs,
+                args.reuse)
             inside_rows, inside_gone = inside_plan(inside, tables, index, whole_game(built), True, bases)
             say("records named without an address: %d have one by the names defined as their fields (%d files read%s); %d "
                 "names defined elsewhere than their address says" % (
@@ -13701,7 +13727,8 @@ def main():
     loop_lines, loops_found = [], None
     if args.loops or args.game_opt:
         if built and is_elf(ROOT / built[0]["object"]):
-            loops_found, gave_up = loop_rows([(r["file"], r["object"]) for r in built], out, args.jobs)
+            loops_found, gave_up = loop_rows([(r["file"], r["object"]) for r in built], out, args.jobs,
+                                             args.reuse)
         else:
             gave_up = "the objects are not ELF"
         if loops_found is None:

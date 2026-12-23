@@ -75,6 +75,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(HERE))
+import test_settings  # noqa: E402  (port/test_settings.py)
 SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
 NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_test.cpp",
                   "online_native_test.cpp")
@@ -467,6 +469,7 @@ def main():
         if not os.path.exists(os.path.join(shim, h)):
             open(os.path.join(shim, h), "w").close()
 
+    test_settings.own(os.path.join(out, "root"))
     env = dict(os.environ, LC_ALL="C", LANG="C")
     log = []
     objects = []

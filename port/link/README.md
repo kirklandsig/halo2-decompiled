@@ -16,31 +16,58 @@ here changes the game source.
 ## Building and running the port (a player's steps)
 
 What a player needs to build the port from this repository and run it on
-their own copy of the game. Round 320 (2026-12-15) checked each step
-below from a fresh copy of the repository (the files a clone has, with no
-`build` folder), on an x86-64 Ubuntu 24.04 host, with a `PATH` that held
-only the programs of the packages named here; the times are that check's,
-on a 32-thread machine other runs kept busy.
+their own copy of the game. Round 357 (2026-12-23) took each step below word
+for word from a fresh clone, on an x86-64 Ubuntu 24.04 host, with a home folder
+of its own and a `PATH` that held only the programs of the packages named here
+("A player's steps, from a fresh copy", below).
 
-What it gives today (checked again in round 346, "A player's steps, from
-a fresh copy", below): the game in a window with its menus, its campaign
+**What it takes**, on a 32-thread machine that other work kept busy (its load 61
+to 104), with 8 files compiled at once:
+
+| Step | Time | Disk space |
+| --- | --- | --- |
+| the source (`git clone --depth 1`) | 4 s here, a download of 13 MB | 64 MB |
+| the check of the tools | 1 s | none |
+| the first start with the one command: the build, then the game | about a minute and a half to the window | 105 MB for the build |
+| the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, up to about 1 GB in play |
+| each later start | about 10 s to the window | none |
+| the folder for a Windows PC, after that | 2 minutes | 40 MB, and 6 MB in the folder |
+
+So about 1.5 GB of free space is enough for all of it, beside the tools and your
+copy of the game's data. On a machine with fewer threads the build takes longer.
+
+What it gives today: the game in a window with its menus, its campaign
 from the first level and its sound, played with a gamepad or with the
 keyboard and mouse. Every game, a level of the campaign or one on a split
 screen, needs the user's own copy of the disc's executable beside the data
 (step 5 below).
 
 **The short way**, once the tools of step 1 and the source of step 2 are
-there, is one command, from a terminal of a desktop session:
+there, is one command, from a terminal of a desktop session, in the folder of
+the source:
 
     python3 port/window/demo.py --data /path/to/copy --sound
 
-It checks that the host has the 32-bit libraries the window and the
-graphics card need and says what to install when it has not, builds the
-game (optimised, as step 4 does), opens the window, says in the terminal
-what is wrong with the copy of the data when something is, and keeps the
-player's saves for the next start
-(`port/window/README.md`, "One command: the game in a window", has its
-options and the keys). The steps below are the same by hand.
+`/path/to/copy` is the folder that holds your copy of the disc's `maps`
+folder, with the disc's `default.xbe` beside `maps` (step 5). The command
+checks that the host has the 32-bit libraries the window and the graphics card
+need and says what to install when it has not, builds the game (optimised, as
+step 4 does), opens the window, says in the terminal what is wrong with the
+copy of the data when something is, and keeps the player's saves for the next
+start (`port/window/README.md`, "One command: the game in a window", has its
+options and the keys). It prints much on the way; what a player needs is the
+line "the window is open", the controls and the first steps in the game above
+it, and, at the very end, how the run ended. The game runs until you end it:
+from the main menu, which has no line for that, by closing its window, or with
+Ctrl+C in the terminal.
+
+The steps below are the same by hand. **Take one way or the other**: the one
+command keeps its build in `build/port/window-demo` and the steps by hand theirs
+in `build/port/play`, 105 MB and a whole build each. With `--tag play` after it
+the one command goes on with the build of the steps by hand. To be rid of
+everything, delete the source's folder, and `~/.local/share/halo2-port`, where
+the program started by hand keeps its drives (your saves are there; those of the
+one command are in `build/port/window-drives`).
 
 ### On Linux
 
@@ -78,8 +105,14 @@ options and the keys). The steps below are the same by hand.
 
 2. **The source:**
 
-       git clone https://github.com/kirklandsig/halo2-decompiled.git
+       git clone --depth 1 https://github.com/kirklandsig/halo2-decompiled.git
        cd halo2-decompiled
+
+   `--depth 1` leaves out the history, which the build does not need: 64 MB in
+   place of 196. Without `git` (`sudo apt install git`) the page's own download
+   as a ZIP file has the same files. For a later version run `git pull` there (with
+   no `--depth`: git refuses that one), then the one command again, which compiles
+   what changed.
 
 3. **Check the tools** (it builds nothing and makes no folder):
 
@@ -90,8 +123,10 @@ options and the keys). The steps below are the same by hand.
    build makes the same check first and, when a tool is missing, stops
    with one line for each, naming its package, before it builds anything.
 
-4. **Build** (every game file, 1,828, and the port's own code; 124 s here
-   with 8 files at once; `--jobs` sets how many, default 8):
+4. **Build** (every game file, 1,830, and the port's own code; 78 s here
+   with 8 files at once, about 6 minutes of one processor's time in all; `--jobs`
+   sets how many, default 8: the number of the processor's threads is best, with
+   about 150 MB of memory for each):
 
        python3 port/link.py --compiler clang --tag play --jobs 8 \
            --game-opt 2 --port-opt 3
@@ -100,7 +135,7 @@ options and the keys). The steps below are the same by hand.
    Without `--game-opt 2` the game's own code takes about half as long
    again for each frame ("What the optimised game is worth", below);
    without `--port-opt 3` the port's drawing is slower. The program is
-   `build/port/play/image-run.elf` (6.6 MB; about 11 MB without
+   `build/port/play/image-run.elf` (7 MB; about 11 MB without
    `--game-opt 2`). The file beside it, `image-run.elf.debug`, is for
    a debugger: the program does not need it ("The program's size and its
    start", below). The last lines printed say what was built: on main
@@ -362,7 +397,49 @@ Wine's, not the start file's. Not checked on Windows itself.)
 
 ### A player's steps, from a fresh copy
 
-Checked in round 346 (2026-12-22) as in round 320: a copy of the
+**Round 357 (2026-12-23)** took every command of the guide above as it stands, in
+its order, in a fresh clone of the repository with that round's files over it, as
+someone who has never seen the project: a home folder of its own, no setting in
+the environment, a `PATH` with only the packages' programs. The window library
+drew on its driver that shows nothing and the sound stayed off. The load was 61
+to 104 on 32 threads.
+
+| Step | Time | The source's folder after it | Result |
+| --- | --- | --- | --- |
+| `git clone` as the guide had it | 43 s | 196 MB | |
+| `git clone --depth 1` | 3.4 s | 64 MB | the guide's command since |
+| `--check-tools`, and with `--windows` | 0.7 s, 0.8 s | the same | every tool found, exit 0 |
+| the build by hand (step 4) | 78 s | 169 MB | the program of 7 MB |
+| the program by hand (step 6), 30 s | | 63 MB of drives in the home folder | the window opened, Vulkan drew, Ctrl+C ended it through `exit` |
+| the one command, its first start | the window open after 84 s | 404 MB, 131 of them the drives | a second whole build |
+| the one command again, nothing changed | the window open after 13 s; 15 to 29 s beside the game's own time | the same | now 8.4 s and 10 s, below |
+| the Windows build by hand | 179 s | 557 MB | both programs, 6 MB each |
+| `--windows-folder` | 110 s | 598 MB, and 7 MB in the folder | the five files; now 20 s with `--tag play` after the steps by hand |
+
+What was wrong, missing or slower than it had to be, and mended in that round:
+
+- The clone took the whole history: two thirds of the source's space and nearly
+  all of its time, for nothing the build reads.
+- Nothing said how long a step takes, or how much room it needs.
+- The one command and the steps by hand each made a whole build of their own, for
+  a reader who took the one after the other. The guide says to take one, and
+  `--tag play` has the one command go on with the other's (its first start then
+  compiles nothing).
+- **The one command ended the game after an hour**, in the middle of play; only
+  `port/window/README.md` said so. A player's game now goes on until the player
+  ends it (`--seconds N` for a time of its own).
+- The terminal gave the controls, but not what to press at the title, nor that
+  the main menu has no way out but closing the window: only the Windows folder's
+  page did. The one command prints both now.
+- A start with nothing to build asked the compiler for 141 files' record places
+  again before the game, and read every object's loops again after it. With
+  `--reuse` both answers are kept while nothing they come from is another.
+  (Tried and left out: the port's own files compiled beside the game's in place of
+  after them. With eight jobs it gained 1 to 2 s of 47 to 60.)
+- The files alone, with no `.git` (the ZIP download), build the same program: 114 s
+  with 6 files at once.
+
+Checked before in round 346 (2026-12-22) as in round 320: a copy of the
 repository's files with no `build` folder, a home folder of its own, no
 setting in the environment, and a `PATH` with only the programs of the
 packages of step 1. The window library drew on its driver that shows
@@ -3977,7 +4054,9 @@ unoptimised build does, 779 frames and 28,610 draws against 745 and
 25,807.
 
 **`loops.tsv`** (`port/link/loops.py`, about 15 s) is how the hang can be
-seen without a run. It reads the objects' code and lists every loop with
+seen without a run. With `--reuse` an object that is the same byte for byte as at
+the last link is not read again (`loops-kept.json` beside the list, since round
+357): on a link with nothing to build this was the longest step. It reads the objects' code and lists every loop with
 no call in it whose way out never changes inside the loop: `wait` when the
 test reads memory each time round, `endless` when nothing is read. With
 `--compare` the summary names each function whose wait became endless and
@@ -4153,9 +4232,10 @@ since round 331, when main's a7e39008e answered `collision` and `g_47d8f4`
 and `--reach` said both were gone; 10 since round 333, when main's
 b158c4066 answered `g_4771c8` the same way; 11 in round 340, with the
 first of a port file, below; 10 since round 341, when main's 8b868b5d3
-answered `actor_vector`, none of them a fault; 11 since round 352, with
-`g_5476cc`, a fault that shows nothing yet: "What only a run shows", below)
-holds these
+answered `actor_vector`, none of them a fault; 11 in round 352, with
+`g_5476cc`, "What only a run shows", below; 9 since round 355, when lane 5's
+02b399a60 put records of retail together again; 8 since round 357, when its
+13a3472b3 answered `g_5476cc`) holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -4466,7 +4546,8 @@ bounds build wrote down 47 places:
 | 1 | the ninth limit of the block allocator, below: **a fault of the Linux program** |
 
 The address build wrote down 11 places, two variables of them new to the
-readings above: `g_5476cc` (6 places) and `g_0047fda0` (1), both below. The
+readings above: `g_5476cc` (6 places; answered since) and `g_0047fda0` (1), both
+below. The
 others are `g_510580` (known, above), two parameters of two bytes read as four,
 whose low half is used, and the word before `function_269870`'s bitmap.
 
@@ -4493,16 +4574,16 @@ runtime's: place the memory the game asks for without an address below
 0x80000000 on Linux too. Lane 12's round 310 does that (none refused in its
 runs); main does not have it yet.
 
-**`g_5476cc`** (`src/unknown_170d70.cpp`) is declared as 16 bytes and read as
-24, a box with a lower and an upper z, by `function_163db0`,
-`function_1648d0`, `function_1652e0` and one constructor. The source's note
-calls it the zero bounds, and no name of the game lies in those 8 bytes. In
-the port's programs, for Linux and Windows both, two pool pointers follow it.
-Read as numbers they are -3.6e-37, so nothing shows today; an address of
-another range would move the boxes' start. Declared with its 24 bytes the
-question is gone. The code reaches it through a pointer that nothing ever
-changes, so `--reach` could learn to see it and has ("Variables shorter than
-their use", above): it is the only variable that reading added.
+**`g_5476cc`** (`src/unknown_170d70.cpp`), **answered on main** (13a3472b3,
+lane 5's round 352: it is six numbers long, and start-up fills it as the game's
+does; its row left `port/link/reach_known.tsv` in round 357). It was declared as
+16 bytes and read as 24, a box with a lower and an upper z, by `function_163db0`,
+`function_1648d0`, `function_1652e0` and one constructor. In the port's programs,
+for Linux and Windows both, two pool pointers followed it. Read as numbers they
+were -3.6e-37, so nothing showed; an address of another range would have moved
+the boxes' start. The code reaches it through a pointer that nothing ever
+changes, so `--reach` learned to see it ("Variables shorter than their use",
+above): it was the only variable that reading added.
 
 **`g_0047fda0`** (`src/unknown_0350e0.cpp`), the light an object's own shadow is
 drawn with, is declared as 0xb8 bytes. `function_3a550` reads the words at 0xdc
@@ -4622,27 +4703,59 @@ the port:
 | the lanes' own test programs, which use the compiler's check runtime: it exports every name, so game code that nothing uses stays in and its missing names with it | a version script that exports the memory calls alone, `malloc_usable_size` among them (without it a system library stops with "buffer overflow detected") |
 | a test that forks, or that puts its own library loader in the system's place | its stop is the check runtime's: "already joined thread", or a signal before `main` |
 
-#### The tests and the caller's settings (round 356)
+#### The tests and the caller's settings (rounds 356 and 357)
 
 A player's settings name the player's own folders: the copy of the data, the
 saves, a gamepad script. A test started from a terminal that has them set used
-to hand them on to every program it started. `link_test.py`, the library's two
-test scripts (`port/library/test.py` and `port/library/startup_test.py`) and
-`library_windows_test.py` now take them out first, as `port/runtime/test.py`
-does: every setting whose name begins as the port's do, the gamepad map
-settings, and the folders the port falls back on. `link_test.py` then gives its
-programs a root of its own, since a program with no setting has its drives in
-the user's home. The one kept is `HALO2_PORT_XBE` in the library's tests, whose
-last case is for it: there it reaches that case alone.
+to hand them on to every program it started. And a program of the port that is
+given no root has its drives in the user's home, so a test that hands on
+nothing at all writes there.
+
+`port/test_settings.py` is the one rule for both. It stands in `port` itself
+and needs nothing else, so the tests of each folder load it and none needs
+another folder. A script calls `own(FOLDER)` first in its main. Then every
+setting whose name begins as the port's do, the gamepad map settings and the
+folders the port falls back on are out of its environment, and
+`HALO2_PORT_ROOT` names the folder given, the script's own. What `keep` names
+stays: `HALO2_PORT_XBE` in the library's tests, whose last case is for it (there
+it reaches that case alone), and the name of the graphics card in the graphics
+tests. `fresh()` gives an environment with the root and no other setting, for a
+Windows program too.
+
+**A missing root is an error.** From the same call on, a program of the build
+folder that is started with no root, with an empty one, or with one outside the
+build folder and the system's temporary folder stops the script with `NoRoot`,
+which names the program and the root it was given. It does not matter which call
+starts it, nor whether another program does (Wine, `env`, `strace`). The rule
+sees what the script itself starts; a script started by it gets the root with
+its environment. These tests have it: `port/link`'s (`link_test.py`,
+`library_windows_test.py`), `port/library`'s (`test.py`, `startup_test.py`),
+`port/graphics/test.py`, `port/menus/test.py`, `port/online`'s
+(`build_test.py`, `system_link_test.py`, `system_link_game_test.py`,
+`online_service_test.py`), `port/play/test.py`, `port/sound/test.py`,
+`port/speed/test.py`, `port/window/test.py` and `port/winplay/test.py`.
+`port/runtime/test.py` and `port/platform/test.py` give each of their programs a
+root in their own way.
 
 `link_test.py`'s `settings` check starts the script with 38 settings naming
 another folder and looks at what a program gets by each of the ways the checks
-start one: none of them. All the scripts were also run once with every setting
-naming a stand-in for a player's folders, and the system asked to tell of every
-file opened, read or written there. There was none, and every check passed.
-Round 355's scripts, run the same way, touched none either, though the settings
-did reach their programs: what they did was fail a check of `link_test.py`, whose
-runs of the port then took the named folders for the player's and left them.
+start one: none of them. It then makes ten starts: with no root, an empty one and
+the player's, also through Wine and `env` (five refused), and with the script's
+own, `fresh()`'s, and a tool of the system's (five that go on).
+
+Round 356 ran its scripts with every setting naming a stand-in for a player's
+folders, with the system asked to tell of every file opened there. Round 357 ran
+17 of the port's 21 test scripts with no setting at all and a stand-in for the
+home folder, and wrote down each start of a program with its root; the other
+four (`link_test.py` and the system-link game's three) had given their programs
+a root before. Before the rule 11 of the scripts started programs with none, 517
+starts in all, and two of them (`port/graphics/test.py` and
+`port/longrun/test.py`) left a file of prepared shapes in the home folder. After
+it every start of the port has a root and nothing is written there; what is
+still started without one is no program of the port (32 starts in the window's
+tests, by the scripts those start: the lister of graphics cards and made-up
+games). `port/link/start_test.py` and `port/longrun`'s two scripts, newer than
+this round's tree, take the rule as the round is merged.
 
 #### The port's threads, checked (round 355)
 
@@ -4757,6 +4870,30 @@ a time, under the sound's lock; with them out a split-screen game ran at about 1
 ticks a second. The first of the two level runs had them in.
 
 ## Current numbers (2026-12-23, 1,830 game files)
+
+Round 357 (main b72d2c539, no define): 1,830, 1,826 and 336 objects; 188, 227
+and 458 names undefined, the same ones at the start and the end; 0 platform
+names; the one weak override; the "one name" lists and the names inside a record
+0 new and 0 gone; `--reach` 0 new and one gone at the start (`g_5476cc`), 0 and 0
+at the end; 33 names joined to 4 records, all at their place in every image. GCC
+takes five game files fewer than in round 356, since main's batch 702. Both
+Windows images lack no name (9,428,480 bytes each). The program is 10,839,880
+bytes unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: a start with nothing to build has its window open after 8.4 s where it took
+13, a first one after about a minute and a half ("A player's steps, from a fresh
+copy", above). Every test script of the port has a root of its own or stops ("The
+tests and the caller's settings"). A player's game no longer ends after an hour.
+
+The longer runs went side by side, three at the start and two at the end, under
+a load of 67 to 115, so the frames say nothing about speed. The data runs (150
+s) presented 422 and 424 frames at the start, 776 and 759 at the end, at least
+99.9 % of frame 200's pixels lit in all four. The level runs (420 s, 8 drawing
+threads) had 1,414 and 1,779 frames and had begun map C by 222.5 and 202.1 s;
+the second had begun the next level by 404.1 s. The census: 38 threads in the
+runs with the software drawing, 23 in the level runs. The Windows runs: 30 s
+with samples, 1,345 and 1,651 frames; 60 s with the game's data, 348 and 425
+frames.
 
 Round 356 (main e3f799f2b, no define): one game file more than in round 355, and
 it compiles everywhere: 1,830, 1,826 and 341 objects; 188, 227 and 455 names
@@ -4880,7 +5017,7 @@ New: two measuring builds were played for what no reading of the source sees
 show one fault of the Linux program (no animation is loaded ahead of time) and
 two declarations that are too short and do no harm yet. `--reach` now follows
 the pointers that keep their start value and lists 11 variables, one of them
-new (`g_5476cc`). The picture was held against the game's own records for a
+new (`g_5476cc`, answered on main since). The picture was held against the game's own records for a
 flag game of two teams and for four players on one screen, each on Linux and
 under Wine: of 21,045 readings 20,983 agree, and the other 62 are numbers
 that another part of the display covers, that fade in or that the game leaves

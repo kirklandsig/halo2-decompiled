@@ -64,6 +64,10 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GRAPHICS = ROOT / "port" / "graphics"
 OUT = ROOT / "build" / "port" / "graphics"
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
+# the one setting of the caller's these tests take: the host device they run on
+KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE",)
 
 TESTS = ["device_test.cpp"]
 
@@ -2083,7 +2087,7 @@ def run_outside_test(objs, log, report):
     every presented frame was compared and none differed)"""
     status = 0
     for mode in OUTSIDE_MODES:
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "4"
         if mode != "headless":
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -2131,7 +2135,7 @@ def run_merge_test(objs, log, report):
     if exe is None:
         report.append("%s: did not build" % MERGE_TEST)
         return 1
-    clean = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+    clean = test_settings.fresh()
     clean.update(HALO2_PORT_RASTER_THREADS="4", HALO2_PORT_GRAPHICS="vulkan",
                  HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
     checked = dict(clean, HALO2_PORT_GRAPHICS_CHECK="1")
@@ -2175,7 +2179,7 @@ def run_frames_test(objs, log, report):
     status = 0
     if not write_game_program():
         return 1  # (run_frame_tests has said so)
-    clean = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+    clean = test_settings.fresh()
     clean["HALO2_PORT_RASTER_THREADS"] = "4"
     title = "frames left out"
     exe = build_test(FRAMES_TEST, objs, log)
@@ -2280,7 +2284,7 @@ def run_behind_test(objs, log, report):
         for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
             if leftover.exists():
                 leftover.unlink()
-        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "1"
         if mode == "file":
             env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
@@ -2446,6 +2450,7 @@ def main():
     ap.add_argument("--require-vulkan", action="store_true",
                     help="fail when the host gives the frame test no Vulkan device")
     args = ap.parse_args()
+    test_settings.own(OUT / "root", keep=KEPT_SETTINGS)
     global COMPAT
     COMPAT = args.compat.rstrip("/")
     OUT.mkdir(parents=True, exist_ok=True)

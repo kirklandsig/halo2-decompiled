@@ -569,6 +569,14 @@ OPENING_SCENE = [
     "skips it, Escape (start) does not, and only once the game has copied the next level",
     "into its cache: that takes from under a minute to three and a half minutes at the",
     "first start. Later starts have the copy already."]
+# the first steps in the game and the way out of it, printed above that (the
+# Windows guide has its own, longer)
+FIRST_STEPS = [
+    "At the game's title press Escape (start). Then the arrow keys move, Enter chooses and",
+    "Backspace goes back. A new profile's name is picked on the screen's own keyboard, not",
+    "typed; Escape there takes the name offered. To leave a game press Escape and take the",
+    "last line of the menu that opens. The main menu has no line that ends the program:",
+    "close the window there."]
 WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
 ==============================
 
@@ -749,6 +757,10 @@ RENDERERS = ("auto", "accelerated", "software", "surface")
 FILTERS = ("nearest", "linear", "sharp")
 # the window library's video drivers that show nothing anywhere
 SILENT_DRIVERS = ("dummy", "offscreen")
+# how long a run goes on without --seconds: a game that is played until its
+# player ends it (the link asks for a number, so a day); one that nobody
+# sees an hour, so that a forgotten one ends
+PLAYED_SECONDS, UNSEEN_SECONDS = 86400.0, 3600.0
 DISPLAY_NAMES = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET")
 # the window's own keys, after the gamepad's (they never reach the game)
 WINDOW_KEYS = [
@@ -2143,10 +2155,10 @@ def main():
     ap.add_argument("--scale", default="auto", metavar="N",
                     help="the window is the frame's size times N, a whole number from 1 to 16 (default auto: the "
                          "largest that fits the display's free room)")
-    ap.add_argument("--seconds", type=float, default=None, help="the run is stopped after this long (default 3600; "
-                    "with the link's %s after --, which runs the Windows program under Wine for its own time, the "
-                    "Linux program is built but run only when --seconds is given, after the Windows one)" %
-                    WINDOWS_RUN_OPTION)
+    ap.add_argument("--seconds", type=float, default=None, help="the run is stopped after this long (default: a "
+                    "day, so until you end it; an hour with a --driver that shows nothing; with the link's %s after "
+                    "--, which runs the Windows program under Wine for its own time, the Linux program is built but "
+                    "run only when --seconds is given, after the Windows one)" % WINDOWS_RUN_OPTION)
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--card", metavar="NAME", help="the graphics device to draw on, by a part of its name (--cards "
@@ -2251,7 +2263,8 @@ def main():
     # it, then the Linux one (alone by default; after the Windows one only
     # with --seconds)
     windows_seconds = windows_run_asked(args.link)
-    linux_seconds = args.seconds if args.seconds is not None else 3600.0 if windows_seconds is None else None
+    longest = UNSEEN_SECONDS if args.driver in SILENT_DRIVERS else PLAYED_SECONDS
+    linux_seconds = args.seconds if args.seconds is not None else longest if windows_seconds is None else None
     images = (["windows"] if windows_seconds is not None else []) + (["linux"] if linux_seconds is not None else [])
     # the console's drives: kept between runs (KEPT_DRIVES, or --root's
     # folder), or a blank console with --fresh
@@ -2374,8 +2387,8 @@ def main():
         still = games_on(drives)
         if still:
             print("demo.py: a game of an earlier run still runs on the console's drives in %s (%s), so nothing was "
-                  "built or started: two games would write the same files. It ends by itself at its run's time limit; "
-                  "wait for that, or give --root DIR for another folder, or --fresh for a blank console" % (
+                  "built or started: two games would write the same files. Close its window (without one it ends at "
+                  "its run's time limit), or give --root DIR for another folder, or --fresh for a blank console" % (
                       drives, processes_text(still)), file=sys.stderr)
             return 2
     drives_before = drives_summary(drives) if drives is not None else None
@@ -2447,7 +2460,7 @@ def main():
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
-    print("\n".join(OPENING_SCENE))
+    print("\n".join(FIRST_STEPS + OPENING_SCENE))
     if args.dry_run:
         return 0
 
