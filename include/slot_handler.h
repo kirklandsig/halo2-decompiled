@@ -953,6 +953,14 @@ struct s_actor_view
 byte *ai_scratch_buffer_get(void);
 void ai_scratch_buffer_release(byte *address);
 
+/* the slot whose state a callback works on, NULL when it is given none */
+inline s_slot *slot_state_get(s_slot *slot)
+{
+	if (slot)
+		return slot;
+	return NULL;
+}
+
 inline s_actor_view *actor_get(long actor_index)
 {
 	return (s_actor_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_view));
