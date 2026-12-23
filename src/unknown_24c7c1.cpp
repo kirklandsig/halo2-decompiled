@@ -586,6 +586,12 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 // no change here: it matched with the option-less write helper declared in async.h, read 2 again once the rotation
 // helper was declared in vector_products.h as well, and matches with both in headers of their own. A layout effect
 // each time, not this body. No lead.
+// M3 lane 16 r298 (plain checks on the whole image, control 2; 0x24ce9d, 0x24cedf, 0x185be0 and 0x1c4590 MATCH each
+// time): both player lookups written as `&g_5023f4->players[local_player_index]` in place of the getter 2; the status
+// block's player declared at the drawing block's top and assigned where it is now 2; no state pointer local, the state
+// read through its global at each use 2; `height` as a short 2 (these four the same code as main's); `count` as
+// `4 - split_screen` 477 (1886 B, first +0x15); the count step as `count -= split_screen;` 286 (1888 B, first +0x12).
+// A larger change elsewhere (0x10b850's helper form, three helpers moved to shared headers) leaves it at 2. No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {
@@ -647,7 +653,8 @@ void function_24cf66(long local_player_index)
 			*(s_color_bits *)&color.red = *function_13927e(local_player_index);
 			color.alpha = function_1392a9(local_player_index);
 			long fade_ticks = g_510c54->field_2_3 / 4;
-			*(color3f *)&field_24.red = *(color3f *)g_468718;
+			color3f const *white = (color3f *)g_468718;
+			*(color3f *)&field_24.red = *white;
 			field_24.alpha = color.alpha;
 
 			short ticks = player->ticks_446;
@@ -721,7 +728,8 @@ void function_24cf66(long local_player_index)
 
 			*(s_color_bits *)&color.red = *function_13927e(local_player_index);
 			color.alpha = function_1392a9(local_player_index);
-			field_24 = *(color4f *)g_4686d4;
+			color4f const *shadow = (color4f *)g_4686d4;
+			field_24 = *shadow;
 			field_24.alpha = function_1392a9(local_player_index);
 
 			if (age > view->fade_time)
@@ -771,7 +779,8 @@ void function_24cf66(long local_player_index)
 		color4f color;
 		color4f field_24;
 		s_hud_player *status_player = hud_player_get(local_player_index);
-		field_24 = *(color4f *)g_4686d4;
+		color4f const *shadow = (color4f *)g_4686d4;
+		field_24 = *shadow;
 		long game_time = g_510c54->game_time;
 		long local_2 = g_4b9dd8.bottom - g_4b9dd0 - 0x28;
 		*(s_color_bits *)&color.red = *function_13927e(local_player_index);

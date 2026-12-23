@@ -71,14 +71,11 @@ extern s_network_observer *g_510570;
 extern c_class_58d20 *g_510574;
 s_network_session_list *g_510578;
 extern s_network_session_list *g_510550;
-extern void *g_4d8eb0;
 extern s_online_search_globals g_4d8ecc;
 extern s_search_value_globals g_509450;
 #include "online_round_state.h"
 extern bool g_510554;
 extern dword g_510558;
-extern bool g_510580;
-extern long g_510584;
 
 bool network_link_initialize(c_class_93590 *link);
 bool network_observer_initialize(s_network_observer *observer, void *unknown04,

@@ -413,6 +413,8 @@ class c_wma_codec;
 extern c_wma_codec g_47f0d0;
 
 // The codec stores the packet buffer pointer at offset 0x14.
+// At 0x10 it keeps the bytes of a sound address the driver's buffers take, which 0x21e4b0 also sets.
+#define g_47f0e0 (*(long *)((byte *)&g_47f0d0 + 0x10))
 #define g_47f0e4 (*(byte **)((byte *)&g_47f0d0 + 0x14))
 
 void function_2186b0(void);
@@ -2657,9 +2659,6 @@ long function_125f70(long definition_index, s_looping_detail_request *request, l
 }
 
 void function_191270(void);
-
-/* the bytes of a sound address the driver's buffers take (unknown_124f90) */
-long g_47f0e0;
 
 /* the sound globals tag the globals name (0x20) */
 struct s_globals_sound_globals_view
