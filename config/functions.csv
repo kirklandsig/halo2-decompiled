@@ -3348,7 +3348,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000f62f0,889,game,speed,a16 pad ebp,,,000b8d30 001201a0 00146320 001697c0 00175fa0 001763a0,src/vehicles.cpp,matched
 000f6670,1361,game,speed,a16 pad,,,000b8d30 000bba20 0011f470 00168f40 00182800 00189060 001dceb0,src/vehicles.cpp,matched
 000f6bd0,308,game,speed,a16 pad,,,,src/vehicles.cpp,matched
-000f6d10,2974,game,speed,a16 pad,,,00024590 000d1210 000e6fe0 000f5d70 000f78b0 000f78e0 000f8070 0011d580,src/vehicles.cpp,todo
+000f6d10,2974,game,speed,a16 pad,,,00024590 000d1210 000e6fe0 000f5d70 000f78b0 000f78e0 000f8070 0011d580,src/vehicles.cpp,matched
 000f78b0,38,game,speed,a16 pad,,,,src/vehicles.cpp,matched
 000f78e0,384,game,speed,a16 pad,,,,src/vehicles.cpp,matched
 000f7a60,562,game,unknown,a16,,,000baeb0,src/vehicles.cpp,matched
