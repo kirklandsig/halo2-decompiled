@@ -65,7 +65,7 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void)
    client). Every copy reads the same one, POSIX and Windows programs
    alike; the steady clock above is not shared so: under Wine a Windows
    program's steady clock is the host's raw monotonic clock, which drifts
-   from the POSIX programs' (by 67 s on a machine up 64 days, round 244).
+   from the POSIX programs' (by 67 s on a machine up 64 days).
    A step of the wall clock during a run would move such times; the steady
    clock stays the one for waits. */
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void)

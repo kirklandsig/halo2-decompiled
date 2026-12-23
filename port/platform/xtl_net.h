@@ -420,15 +420,18 @@ typedef struct port_xnqos
    listener per key: flag 1 starts it (0 on success; function_731d0 goes
    on only then), 4 sets the data to answer with (function_731d0's 5, up
    to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
-   8 the rate (its 9), 0x10 stops it. XNetQosLookup sends max(probes, 1)
-   probes to each target (8 from network_observer_channel_probe 0x77480,
-   0 from function_06f4b0 0x6f4b0, which wants only the data) and returns
+   8 the rate (its 9), 0x10 stops it. XNetQosLookup sends each target the
+   probes asked for (8 from network_observer_channel_probe 0x77480), one
+   after another over most of a second; for none (function_06f4b0
+   0x6f4b0, which wants only the data) it asks for the data, again and
+   again until it comes. It returns
    0 with a result whose fields fill in as the answers are read (each time
    the game polls XNetGetEthernetLinkStatus, every frame): a target
-   completes when all its probes are answered, or after 2 seconds,
+   completes when all its probes are answered or the data alone has come,
+   or after 2 seconds,
    contacted or not, so cxnqosPending always reaches 0 (function_06f4b0
    waits for that with no limit of its own). The round trips count from
-   the lookup to the frame an answer is read in; the rates are the
+   a probe's sending to the frame its answer is read in; the rates are the
    lookup's own (up) and the target's listener's (down), as the port
    measures no bandwidth. XNetQosRelease frees a result (0), and returns 1
    for one it did not hand out. */

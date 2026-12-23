@@ -14,7 +14,7 @@
    The words: "all", "no-placement" (the system lacks the two calls of a
    window's placement) or "refused" (it refuses to set one), then how the
    window takes its messages, as HALO2_PORT_WINDOW_THREAD says it (0, 1,
-   wait): with a thread of its own (round 306 of the runtime's lane) the
+   wait): with a thread of its own the
    made-up system has a queue, from which that thread alone is served, and
    an answer waited for that never comes fails the check. "busy" instead of
    the first word: frames, titles and switches on this thread while the
@@ -64,8 +64,12 @@ static void check(const char *part, const char *what, int passed)
 #define MAXIMISED_STYLE 0x01000000u
 #define THE_WINDOW ((void *)(uintptr_t)0x10)
 #define THE_DISPLAY ((void *)(uintptr_t)0x20)
+#define THE_SECOND_DISPLAY ((void *)(uintptr_t)0x30)
 
+/* the display, and a second one of half as many points again to the inch
+   (made_up.second: plugged in) */
 static const struct port_system_rect display_place = {0, 0, 1280, 1024}, work_place = {0, 0, 1280, 984};
+static const struct port_system_rect second_place = {1280, 0, 3840, 1440}, second_work = {1280, 0, 3840, 1400};
 static struct
 {
 	intptr_t (PORT_SYSTEM_CALL *procedure)(void *, uint32_t, uintptr_t, intptr_t);
@@ -78,6 +82,17 @@ static struct
 	int refuse_placement;
 	int left_held;          /* the mouse's left button is down */
 	unsigned long pictures; /* frames that reached the window */
+	/* the shortcut keys: the flags of the three helps (sticky,
+	   toggle and filter keys), the left control key's state, the presses
+	   of a shift key in a row, what the shortcuts opened, and what is
+	   asked of the display's rest */
+	uint32_t helps[3];
+	int control_held, shift_presses, questions, start_menus, focus;
+	int shifts[2]; /* the left and the right shift key are down */
+	int second;    /* the second display is there */
+	uint32_t display_kept;
+	intptr_t (PORT_SYSTEM_CALL *hook)(int code, uintptr_t message, intptr_t event);
+	unsigned long hooks;
 } made_up;
 /* held for as long as made_up is read or written, never while the
    backend's procedure is called */
@@ -94,6 +109,7 @@ struct sent
 	struct sent *next;
 };
 #define QUEUE_ROOM 256
+#define CALL_HOOK 0xffffffffu /* no message: the system's call of the keys' routine on its thread */
 static struct
 {
 	pthread_mutex_t lock;
@@ -116,7 +132,8 @@ static void run_sent(void)
 		if (!queue.sent)
 			queue.sent_end = NULL;
 		pthread_mutex_unlock(&queue.lock);
-		one->answer = made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
+		one->answer = one->message == CALL_HOOK ? made_up.hook ? made_up.hook(0, one->wparam, one->lparam) : 0 :
+			made_up.procedure(THE_WINDOW, one->message, one->wparam, one->lparam);
 		pthread_mutex_lock(&queue.lock);
 		one->done = 1;
 		pthread_cond_broadcast(&queue.told);
@@ -413,24 +430,38 @@ static int PORT_SYSTEM_CALL my_window_rect(void *window, struct port_system_rect
 	pthread_mutex_unlock(&made_up_lock);
 	return 1;
 }
+static int overlap(const struct port_system_rect *a, const struct port_system_rect *b)
+{
+	const int left = a->left > b->left ? a->left : b->left, right = a->right < b->right ? a->right : b->right;
+	const int top = a->top > b->top ? a->top : b->top, bottom = a->bottom < b->bottom ? a->bottom : b->bottom;
+	return right > left && bottom > top ? (right - left) * (bottom - top) : 0;
+}
+static int on_second(const struct port_system_rect *rect)
+{
+	return made_up.second && overlap(rect, &second_place) > overlap(rect, &display_place);
+}
 static int on_display(const struct port_system_rect *rect)
 {
-	return rect->left < display_place.right && rect->right > display_place.left && rect->top < display_place.bottom &&
-		rect->bottom > display_place.top;
+	return overlap(rect, &display_place) || on_second(rect);
 }
 static void *PORT_SYSTEM_CALL my_monitor_of(void *window, uint32_t flags)
 {
-	int there;
+	int there, second;
 	pthread_mutex_lock(&made_up_lock);
 	there = flags != 0 || on_display(&made_up.at);
+	second = on_second(&made_up.at);
 	pthread_mutex_unlock(&made_up_lock);
-	return there ? THE_DISPLAY : NULL;
+	return second ? THE_SECOND_DISPLAY : there ? THE_DISPLAY : NULL;
 }
 static int PORT_SYSTEM_CALL my_monitor_info(void *monitor, struct port_system_monitor *info)
 {
-	info->whole = display_place;
-	info->work = work_place;
+	info->whole = monitor == THE_SECOND_DISPLAY ? second_place : display_place;
+	info->work = monitor == THE_SECOND_DISPLAY ? second_work : work_place;
 	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_density(void *window)
+{
+	return my_monitor_of(window, 2) == THE_SECOND_DISPLAY ? 144 : 96;
 }
 static int PORT_SYSTEM_CALL my_fill(void *dc, int x, int y, int width, int height, uint32_t operation)
 {
@@ -440,10 +471,56 @@ static int PORT_SYSTEM_CALL my_metric(int index)
 {
 	return index == 0 ? display_place.right : index == 1 ? display_place.bottom : 0;
 }
+/* the work area, and the three helps for the keyboard: each a size and
+   flags (1: the help is on; 4: its shortcut works; 8: it asks first), the
+   third with four times after them */
 static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *value, uint32_t update)
 {
-	*(struct port_system_rect *)value = work_place;
+	const int help = what == 0x3a || what == 0x3b ? 0 : what == 0x34 || what == 0x35 ? 1 : what == 0x32 || what == 0x33 ?
+		2 : -1;
+	uint32_t *words = (uint32_t *)value;
+	if (what == 0x30)
+		*(struct port_system_rect *)value = work_place;
+	else if (help < 0 || words[0] != (help == 2 ? 24u : 8u) || ((what & 1) && update))
+		return 0; /* another one, a wrong size, or one written to the player's profile */
+	else
+	{
+		pthread_mutex_lock(&made_up_lock);
+		if (what == 0x3b || what == 0x35 || what == 0x33)
+			made_up.helps[help] = words[1];
+		else
+			words[1] = made_up.helps[help];
+		pthread_mutex_unlock(&made_up_lock);
+	}
 	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_execution_state(uint32_t state)
+{
+	uint32_t before;
+	pthread_mutex_lock(&made_up_lock);
+	before = made_up.display_kept;
+	made_up.display_kept = state;
+	pthread_mutex_unlock(&made_up_lock);
+	return before;
+}
+/* a routine the system calls with each key of the keyboard before any
+   window has it, on the thread that asked for it */
+static void *PORT_SYSTEM_CALL my_hook(int kind, void *routine, void *module, uint32_t thread)
+{
+	if (kind != 13 || thread || made_up.hook || port_host_thread_id() != queue.owner)
+		return NULL;
+	made_up.hooks++;
+	*(void **)&made_up.hook = routine;
+	return (void *)(uintptr_t)4;
+}
+static int PORT_SYSTEM_CALL my_unhook(void *hook)
+{
+	made_up.hook = NULL;
+	return hook == (void *)(uintptr_t)4;
+}
+static intptr_t PORT_SYSTEM_CALL my_next_hook(void *hook, int code, uintptr_t message, intptr_t event)
+{
+	return 0;
 }
 static void *PORT_SYSTEM_CALL my_desktop(void)
 {
@@ -466,7 +543,8 @@ static int16_t PORT_SYSTEM_CALL my_key_now(int key)
 {
 	int held;
 	pthread_mutex_lock(&made_up_lock);
-	held = key == PORT_SYSTEM_MOUSE_LEFT && made_up.left_held;
+	held = (key == PORT_SYSTEM_MOUSE_LEFT && made_up.left_held) || (key == 0x11 && made_up.control_held) ||
+		(key == PORT_SYSTEM_LEFT_SHIFT && made_up.shifts[0]) || (key == PORT_SYSTEM_RIGHT_SHIFT && made_up.shifts[1]);
 	pthread_mutex_unlock(&made_up_lock);
 	return held ? (int16_t)0x8000 : 0;
 }
@@ -478,11 +556,14 @@ static int PORT_SYSTEM_CALL my_title(void *window, const char *text)
 /* a maximised window covers the work area, its frame outside it */
 static void maximise(void)
 {
-	const struct port_system_rect all = {work_place.left - FRAME, work_place.top - FRAME, work_place.right + FRAME,
-		work_place.bottom + FRAME};
+	const struct port_system_rect *work;
 	pthread_mutex_lock(&made_up_lock);
+	work = on_second(&made_up.normal) ? &second_work : &work_place;
 	made_up.style |= MAXIMISED_STYLE;
-	made_up.at = all;
+	made_up.at.left = work->left - FRAME;
+	made_up.at.top = work->top - FRAME;
+	made_up.at.right = work->right + FRAME;
+	made_up.at.bottom = work->bottom + FRAME;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
 }
@@ -550,13 +631,16 @@ static void *made_up_call(void *library, const char *name)
 		{"StretchDIBits", (void *)my_stretch}, {"SetStretchBltMode", (void *)my_stretch_mode},
 		{"SetWindowLongA", (void *)my_set_long}, {"GetWindowRect", (void *)my_window_rect},
 		{"MonitorFromWindow", (void *)my_monitor_of}, {"GetMonitorInfoA", (void *)my_monitor_info},
+		{"GetDpiForWindow", (void *)my_density},
 		{"PatBlt", (void *)my_fill}, {"GetSystemMetrics", (void *)my_metric},
 		{"SystemParametersInfoA", (void *)my_parameter}, {"GetDesktopWindow", (void *)my_desktop},
 		{"IsIconic", (void *)my_iconic}, {"GetTickCount", (void *)my_ticks},
 		{"GetWindowPlacement", (void *)my_get_placement}, {"SetWindowPlacement", (void *)my_set_placement},
 		{"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post}, {"SendMessageTimeoutA", (void *)my_send},
 		{"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
-		{"SetWindowTextA", (void *)my_title}};
+		{"SetWindowTextA", (void *)my_title}, {"SetThreadExecutionState", (void *)my_execution_state},
+		{"SetWindowsHookExA", (void *)my_hook}, {"UnhookWindowsHookEx", (void *)my_unhook},
+		{"CallNextHookEx", (void *)my_next_hook}};
 	size_t i;
 	for (i = 0; i < 2; i++)
 		if (made_up.lacks[i] && strcmp(made_up.lacks[i], name) == 0)
@@ -573,11 +657,17 @@ static unsigned long notes, own_threads, loops_begun, loops_ended;
 static const char *thread_word = "1";
 
 void port_window_on_event(void) {}
-void port_window_on_key(unsigned key, int down) {}
+static unsigned long key_downs[256], key_ups[256];
+void port_window_on_key(unsigned key, int down)
+{
+	__atomic_add_fetch(&(down ? key_downs : key_ups)[key & 255], 1, __ATOMIC_RELAXED);
+}
 void port_window_on_button(unsigned button, int down) {}
+void port_window_on_message_time(unsigned milliseconds) {}
 void port_window_on_motion(int dx, int dy) {}
 void port_window_on_wheel(int steps) {}
 void port_window_on_close(void) {}
+void port_window_end(void) {}
 void port_window_on_resize(void) {}
 void port_window_on_refit(void) {}
 void port_window_on_event_part(int part, double seconds) {}
@@ -678,6 +768,228 @@ static void minimise(int on)
 	made_up.minimised = on;
 	pthread_mutex_unlock(&made_up_lock);
 	tell_size();
+}
+
+/* the player at another window, or back */
+static void go(int back)
+{
+	made_up.focus = back;
+	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
+}
+
+/* A key of the player's, as the system hands it on: first the routine
+   asked for with each key, which may keep it; then the system's own
+   shortcuts, whatever window has the focus (control with escape opens the
+   start menu; five presses of a shift key in a row bring the question of
+   the sticky keys, while their shortcut works); then the window. */
+static void key(uint32_t virtual_key, unsigned scan, int down)
+{
+	struct
+	{
+		uint32_t key, scan, flags, time;
+		uintptr_t extra;
+	} event = {virtual_key, scan, down ? 0 : 0x80, 0, 0};
+	uintptr_t kept = 0;
+	const int window_has_it = made_up.focus, right = scan == 0x36;
+	if (made_up.hook)
+		my_send(THE_WINDOW, CALL_HOOK, down ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, (intptr_t)&event, 0, 2000, &kept);
+	if (kept)
+		return;
+	pthread_mutex_lock(&made_up_lock);
+	if (virtual_key == 0x11)
+		made_up.control_held = down;
+	if (virtual_key == 0x10)
+		made_up.shifts[right] = down;
+	if (down)
+		made_up.shift_presses = virtual_key == 0x10 ? made_up.shift_presses + 1 : 0;
+	pthread_mutex_unlock(&made_up_lock);
+	if (down && virtual_key == 0x1b && made_up.control_held)
+	{
+		made_up.start_menus++;
+		if (window_has_it)
+			go(0);
+		return;
+	}
+	if (down && made_up.shift_presses == 5)
+	{
+		made_up.shift_presses = 0;
+		if ((made_up.helps[0] & 4) && !(made_up.helps[0] & 1))
+		{
+			made_up.questions++;
+			if (window_has_it)
+				go(0);
+			return;
+		}
+	}
+	if (window_has_it && !(virtual_key == 0x10 && !down && made_up.shifts[!right])) /* none for the first of two let go */
+		tell(down ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, virtual_key, (intptr_t)(((uint32_t)scan << 16) | 1u |
+			(down ? 0u : 0xc0000000u)));
+}
+
+/* the keys of the default map with which the system would take the player
+   out of the game: walk is the left shift key, crouch the left control
+   key, start escape */
+static void shortcut_checks(void)
+{
+	static const uint32_t usual[3] = {0x1fe, 0x1e, 0x7e}, used[3] = {0x1ff, 0x1f, 0x7f};
+	unsigned long downs, ups;
+	int i;
+	memcpy(made_up.helps, usual, sizeof(usual));
+	go(1);
+	for (i = 0; i < 10; i++)
+	{
+		key(0x10, 0x2a, i % 2 == 0);
+		later();
+	}
+	check("shortcuts", "five presses of the walk key (left shift) in a row bring no question of the system's, and the "
+		"game keeps the focus", !made_up.questions && made_up.focus);
+	go(0);
+	check("shortcuts", "the focus gone: the three helps' settings are the player's own again",
+		memcmp(made_up.helps, usual, sizeof(usual)) == 0);
+	made_up.questions = made_up.shift_presses = 0;
+	for (i = 0; i < 10; i++)
+		key(0x10, 0x2a, i % 2 == 0);
+	check("shortcuts", "and in another program five presses of shift bring the question", made_up.questions == 1);
+	made_up.questions = made_up.shift_presses = 0;
+	memcpy(made_up.helps, used, sizeof(used));
+	go(1);
+	check("shortcuts", "a player who plays with the helps on keeps them on", memcmp(made_up.helps, used, sizeof(used)) == 0);
+	go(0);
+	check("shortcuts", "and has them after the game too", memcmp(made_up.helps, used, sizeof(used)) == 0);
+	memcpy(made_up.helps, usual, sizeof(usual));
+
+	/* start pressed while crouched */
+	if (strcmp(thread_word, "1") != 0)
+	{
+		printf("the start menu's key is the window's own thread's to keep: not looked at here\n");
+		return;
+	}
+	go(1);
+	downs = key_downs[41];
+	ups = key_ups[41];
+	key(0x11, 0x1d, 1);
+	key(0x1b, 1, 1);
+	key(0x1b, 1, 1); /* held: the keyboard's repeats */
+	key(0x1b, 1, 1);
+	key(0x11, 0x1d, 0);
+	key(0x1b, 1, 0);
+	later();
+	check("shortcuts", "escape pressed while crouched (left control held) opens no start menu, and the game keeps the "
+		"focus", !made_up.start_menus && made_up.focus);
+	check("shortcuts", "and reaches the game, pressed once and let go", key_downs[41] == downs + 1 && key_ups[41] == ups + 1);
+	made_up.start_menus = made_up.control_held = 0;
+	if (!made_up.focus)
+		go(1);
+	key(0x1b, 1, 1);
+	key(0x1b, 1, 0);
+	check("shortcuts", "escape alone is the window's as before", key_downs[41] >= downs + 1 && key_ups[41] >= ups + 1 &&
+		made_up.focus);
+	go(0);
+	check("shortcuts", "no routine is left with the system's keys once the focus is gone", !made_up.hook);
+	key(0x11, 0x1d, 1);
+	key(0x1b, 1, 1);
+	key(0x1b, 1, 0);
+	key(0x11, 0x1d, 0);
+	check("shortcuts", "and in another program control with escape opens the start menu", made_up.start_menus == 1);
+	made_up.start_menus = 0;
+}
+
+/* both shift keys, the right one down since before the focus came: the
+   system tells of the left one's release by the state of the keys alone */
+static void shift_checks(void)
+{
+	unsigned long downs, ups;
+	int loop;
+	for (loop = 0; loop < 2; loop++)
+	{
+		go(loop);
+		key(0x10, 0x36, 1);
+		if (loop)
+		{
+			tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
+			tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
+		}
+		else
+			go(1);
+		downs = key_downs[225];
+		ups = key_ups[225];
+		key(0x10, 0x2a, 1);
+		later();
+		check("shifts", loop ? "the right shift key held over a hold of the title bar, then the walk key (left shift) "
+			"pressed: the game walks" : "the right shift key held as the player comes back to the window, then the walk "
+			"key (left shift) pressed: the game walks", key_downs[225] == downs + 1 && key_ups[225] == ups);
+		key(0x10, 0x2a, 0);
+		later();
+		check("shifts", "the walk key let go, the right shift key still down: the game walks no longer",
+			key_ups[225] == ups + 1);
+		key(0x10, 0x36, 0);
+	}
+	made_up.shift_presses = 0;
+	go(0);
+}
+
+/* full screen on a second display of another scale, which is unplugged (a
+   notebook taken from its dock) before the player leaves full screen */
+static void display_checks(void)
+{
+	const struct port_window_backend *window = &port_window_system_backend;
+	static const int lefts[2] = {1500, 1200};
+	const struct port_system_rect before = made_up.at;
+	struct port_system_rect at, inside;
+	int i, maximised;
+	for (i = 0; i < 2; i++)
+		for (maximised = 0; maximised < 2; maximised++)
+		{
+			made_up.second = 1;
+			/* an inside of 1050 x 600 there: 700 x 400 on the first display */
+			my_place(THE_WINDOW, NULL, lefts[i], 100, 1050 + 2 * FRAME, 600 + FRAME_TOP + FRAME, 0);
+			at = made_up.at;
+			made_up.style |= maximised ? MAXIMISED_STYLE : 0;
+			check("displays", "full screen on the second display covers it", window->fullscreen(1) &&
+				same(&made_up.at, &second_place));
+			window->fullscreen(0);
+			made_up.style &= ~MAXIMISED_STYLE;
+			check("displays", "and back with the display still there: the size and place from before",
+				same(maximised ? &made_up.normal : &made_up.at, &at));
+			made_up.style |= maximised ? MAXIMISED_STYLE : 0;
+			window->fullscreen(1);
+			made_up.second = 0;
+			pthread_mutex_lock(&made_up_lock);
+			made_up.at.left = made_up.at.top = 60; /* the system brings the window over */
+			made_up.at.right = 60 + 2560;
+			made_up.at.bottom = 60 + 1440;
+			pthread_mutex_unlock(&made_up_lock);
+			tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+			later();
+			window->fullscreen(0);
+			later();
+			if (maximised)
+				restore();
+			my_client(THE_WINDOW, &inside);
+			printf("back from the display that has gone: %d x %d inside, at %d, %d\n", (int)inside.right, (int)inside.bottom,
+				(int)made_up.at.left, (int)made_up.at.top);
+			check("displays", maximised ? "unplugged during full screen, a maximised window: its restore button gives the "
+				"same size to the eye as before" : "unplugged during full screen, and back: the same size to the eye as "
+				"before", inside.right >= 699 && inside.right <= 701 && inside.bottom >= 399 && inside.bottom <= 401);
+			check("displays", "and all of it on the display that is left", made_up.at.left >= work_place.left &&
+				made_up.at.top >= work_place.top && made_up.at.right <= work_place.right &&
+				made_up.at.bottom <= work_place.bottom);
+		}
+	my_place(THE_WINDOW, NULL, before.left, before.top, before.right - before.left, before.bottom - before.top, 0);
+}
+
+/* the display's rest: the display is kept on for a player at a gamepad,
+   not for a window put away in the task bar */
+static void rest_checks(void)
+{
+	check("rest", "the window open: the display is kept on", made_up.display_kept == 0x80000002u);
+	minimise(1);
+	later();
+	check("rest", "minimised and left: the display may go to its rest (and the PC lock itself)",
+		made_up.display_kept == 0x80000000u);
+	minimise(0);
+	later();
+	check("rest", "shown again: kept on again", made_up.display_kept == 0x80000002u);
 }
 
 /* ---- two threads at once ---- */
@@ -816,6 +1128,9 @@ int main(int count, char **words)
 	check("system", "and so does its restore button", !all || on_display(&made_up.at));
 	my_place(THE_WINDOW, NULL, first.left, first.top, first.right - first.left, first.bottom - first.top, 0);
 
+	if (all)
+		display_checks();
+
 	/* the pointer's room */
 	tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
 	check("system", "with the focus the pointer is held in the window's inside and hidden", is_held());
@@ -884,6 +1199,9 @@ int main(int count, char **words)
 	tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
 	check("system", "the focus gone: the pointer free and shown", same(&made_up.room, &display_place) &&
 		made_up.cursor == 0);
+	shortcut_checks();
+	shift_checks();
+	rest_checks();
 	check("system", "every call between the two threads was answered in time", queue.late == 0 && queue.full == 0);
 	printf("done %d\n", failures);
 	return failures ? 1 : 0;

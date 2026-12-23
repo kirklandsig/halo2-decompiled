@@ -38,6 +38,16 @@ int PORT_HOST_CALL port_gamepad_claim(void);
    right positive */
 void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
+/* 1 when the game's last XInputGetState of the port gave it the port's
+   newest state, 0 when a source has given one since, the game has not
+   read it, or a press still waits for a read. For what must stay until the
+   game has seen it: the scripted gamepad's tap (gamepad_script.c), the
+   window's keys (port/window/window.c). A button that a source's states show
+   down and up again between two reads reaches the next read without it
+   (port_gamepad_set_state keeps it), and pressed twice there it reaches the
+   next read, is up at the one after and down again at the third; a stick's
+   push is not kept */
+int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* the motor speeds the game last asked for (function_124ee0) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 
@@ -58,6 +68,19 @@ void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read
    before_read. port_gamepad_disconnect of the port takes the call away,
    so a source sets it after plugging its gamepad in. */
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port));
+/* A keyboard and mouse that play in PORT beside its gamepad, for a player
+   who has both and is one player: the port is plugged in while either is
+   there, and the game reads every button either holds and, of each stick,
+   the source that pushes it further. Each call gives the keyboard's state;
+   the first plugs it in (an insertion only when the port was empty).
+   port_gamepad_claim still hands the port to a gamepad, which joins the
+   keyboard. When that gamepad goes, the keyboard goes with it, so that the
+   game pauses and asks for it as it does on the console; the next call
+   plugs the keyboard in again, so the player may answer with a key and play
+   on. port_gamepad_beside_there says whether it is in. */
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y);
+int PORT_HOST_CALL port_gamepad_beside_there(int port);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and has the backend send them before the call returns. For the way out
    of the program: a host may leave a gamepad's motors running after the

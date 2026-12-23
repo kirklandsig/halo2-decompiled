@@ -66,6 +66,13 @@ struct s_unit_request
 			bool unknowna;
 			bool unknownb;
 		} type1c;
+		struct
+		{
+			short mode;
+			byte flags;
+			byte unknown7;
+			long target_index;
+		} type1b;
 		byte arguments[0x20 - 0x4];
 	};
 };

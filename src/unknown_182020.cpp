@@ -2,6 +2,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_1cec30.h"
+#include "contact_shape.h"
 
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component,
 	point3f const *point);
@@ -53,27 +54,10 @@ bool function_182020(long component_index, vector3f *previous_velocity, point3f 
 	return result;
 }
 
-struct s_shape_material
-{
-	byte unknown00[6];
-	short material;
-	long unknown08;
-	real friction;
-	real restitution;
-};
-
-class c_material_shape
+class c_material_shape : public c_contact_shape_view
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
-	virtual long shape_kind() { return 0; }
-	long unknown04;
-	s_shape_material *material;
-	byte unknown0c[0x30 - 0xc];
+	byte unknown10[0x30 - 0x10];
 	c_material_shape *child;
 };
 
@@ -124,24 +108,17 @@ short *function_1ee410(s_lookup_source const *source, short *result);
 long havok_entity_component_index_get(hkEntity const *entity);
 extern short g_54e898;
 
-/* the material index of a shape with its own material table */
-static inline short shape_material_index_get(c_material_shape *shape)
-{
-	short index;
-	return *function_1ee410((s_lookup_source *)shape, &index);
-}
-
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // @retail 0x182b90
 void function_182b90(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
 {
-	if (shape->shape_kind() == 0x17)
+	if (shape->type() == 0x17)
 		shape = shape->child;
-	if (shape->shape_kind() == 0x18)
+	if (shape->type() == 0x18)
 	{
-		short index = shape_material_index_get(shape);
+		short index = contact_index_of_material(shape);
 		s_material_properties *properties = 0;
 		if (index != NONE && index >= 0)
 		{
@@ -157,9 +134,9 @@ void function_182b90(c_material_shape *shape, hkEntity const *entity,
 		*restitution = properties->restitution;
 		return;
 	}
-	if (shape->material && PIN((long)shape->material, 1, 16) != (long)shape->material)
+	if (shape->user_data().value && PIN(shape->user_data().value, 1, 16) != shape->user_data().value)
 	{
-		s_shape_material *properties = shape->material;
+		s_shape_material *properties = shape->user_data().material;
 		*material = properties->material;
 		*friction = properties->friction;
 		*restitution = properties->restitution;

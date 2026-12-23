@@ -101,6 +101,8 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)        # (a test loads this file from another folder)
+import saves as keeping  # noqa: E402  (port/menus/saves.py)
+import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -169,7 +171,17 @@ GATE_MARGIN = 0.1
 # (below), the others go to port/play/run.py
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
                   "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
-                  "--game-start": 0, "--preferences": 1, "--ends": 1}
+                  "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
+                  "--saves-harm": 1}
+# Saves kept from one run to the next (round 276): a script's --saves NAME
+# gives its run the two drives the game keeps saves on (u: and t:) in
+# build/menus/saves/NAME (NAME-windows for the Windows program); --saves-new
+# NAME does the same and begins with them empty. So a path that changes
+# settings is followed by one that starts the game again on what it saved.
+# --saves-harm KIND (round 277) beside --saves NAME: the run gets a copy of
+# them with the newest save damaged (saves.py's HARMS), in NAME-KIND.
+SAVES = "saves"
+SAVES_DRIVES = ("u", "t")
 # The screen on top when a path's run ends (--ends SCREEN, or any): what the
 # last press opened, which no later press names. Every path comes back to the
 # main menu, so only a script that ends elsewhere, or that cannot say where,
@@ -981,6 +993,9 @@ def check_script(play, path):
             problems.append((0, "--preferences takes %s, not %s" % (", ".join(PREFERENCES), value)))
     if "--preferences" in own and "--cache" not in own:
         problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
+    for value in own.get("--saves-harm", []):
+        if value not in keeping.HARMS or "--saves" not in own:
+            problems.append((0, "--saves-harm takes %s beside --saves, not %s" % (", ".join(sorted(keeping.HARMS)), value)))
     for value in own.get("--ends", []):
         if value != "any" and not NUMBER_RE.match(value) and not re.match(ENDS_DASHBOARD + r"\d+$", value):
             problems.append((0, "--ends takes a screen id, any or %sREASON, not %s" % (ENDS_DASHBOARD, value)))
@@ -1224,9 +1239,11 @@ READY_FRAMES, READY_SHOWN = 60, 5.0
 # these screens were on top: the main menu, the title, the games list, a lobby,
 # the post-game statistics and the sign-in. One of them may still be there for
 # READY_GOES of the new level's ticks. A system link game opens behind the
-# joining screen (1 to 23 s of it, and again for a copy the game brings back
-# into the match), and takes no pause before it is gone.
-READY_MENUS, READY_GOES, READY_JOINING = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30, 0xe7
+# joining screen (0xe7: 1 to 23 s of it, and again for a copy the game brings
+# back into the match), and takes no pause before it is gone; and a pause screen
+# or dialog the step before closed is still there for a moment and takes the
+# press for itself, another player's too. So it waits until no screen is left.
+READY_MENUS, READY_GOES = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30
 READY_LEVEL = 300.0
 READY_FAILS = 2
 READY_END, READY_END_MOST = 12.0, 60.0
@@ -1265,7 +1282,7 @@ def ready_steps(play, path):
         screen = expected_screen(s["note"]) if press else None
         out.append({"line": s["line"], "level": level, "press": press, "pad": pad - 1,
                     "button": words[0] if press else None, "screen": screen if isinstance(screen, int) else None,
-                    "row": expected_row(s["note"]) if press else None,
+                    "row": expected_row(s["note"]) if press else None, "probe": measuring.probe_name(s["note"]),
                     "text": "level mark" if level else " ".join(
                         ["+0"] + (["pad %d" % pad] if pad != 1 else []) + ["tap" if press else s["action"]] + words)})
     return out, problems
@@ -1399,6 +1416,7 @@ class StepDriver:
         self.turns_level = self.turns_menus = None
         self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
         self.kept, self.moves = kept, []
+        self.prober = None      # a settings.Probe: measures before a step that names a measurement
 
     def see(self, now, top, row, tick):
         """The game's screen on top, its row with the focus and its tick."""
@@ -1433,7 +1451,7 @@ class StepDriver:
         if self.made_at is not None and not self.ran(now, self.made_at, self.turns_then, READY_TURNS):
             return False
         if step["button"] == "start-button" and step["screen"] is None and (
-                self.top == READY_JOINING or now - self.top_at < READY_SCREEN or not self.playing()):
+                self.top is not None or now - self.top_at < READY_SCREEN or not self.playing()):
             return False
         if self.pictures and step["press"] and self.still_at is None or \
                 self.still_at is not None and now - self.still_at < READY_KEPT:
@@ -1445,8 +1463,10 @@ class StepDriver:
             if step["row"] is not None and (self.row is None or now - self.row_at < READY_ROW or any(
                     w is not None and w != g for w, g in zip(step["row"], self.row))):
                 return False
-        return all(at is not None and now - at >= READY_SHOWN for at in [self.frames_at] + (
-            [] if self.dark_at is None else [self.dark_at]))
+        if not all(at is not None and now - at >= READY_SHOWN for at in [self.frames_at] + (
+                [] if self.dark_at is None else [self.dark_at])):
+            return False
+        return not step.get("probe") or self.prober is None or self.prober.done(step["probe"], step["pad"])
 
     def move(self, step, now, second):
         """Whether the main menu opened on another row than STEP, the
@@ -1502,7 +1522,8 @@ class StepDriver:
             if self.hold_from is None:
                 self.hold_from = now
                 self.clock.hold(self.who, now)
-            if self.move(step, now, second) or now - self.hold_from < (READY_LEVEL if step["level"] else self.most):
+            if self.move(step, now, second) or now - self.hold_from < (
+                    READY_LEVEL if step["level"] else self.most + (measuring.PROBE_MOST if step.get("probe") else 0)):
                 return
             self.failed.append(step["line"])
             if step["level"]:
@@ -1718,6 +1739,8 @@ SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s
 # screen->screen_id = 0xde), in the same procedure
 SCREEN_SET_RE = re.compile(r"\b(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
                            r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
+# a constructor that gives its screen another id for another window
+SCREEN_OWN_RE = re.compile(r"\n(\w+)::\1\([^{;]*\{(?:(?!\n\}).)*?\n\t+set_screen_id\((0x[0-9a-fA-F]+)\);", re.S)
 # a constructor that passes the base an inline function of its mode (the
 # emblem screens': emblem_screen_id(mode)); that function's cases give the
 # ids, read from its body (`screen_id = 0x31;` ...)
@@ -1779,6 +1802,11 @@ def screen_names(src=SRC):
                 add(m.group(2), m.group(1))
         if "screen->screen_id" in text:
             for m in SCREEN_SET_RE.finditer(text):
+                add(m.group(2), m.group(1))
+        # a constructor that gives itself another id in another window (the
+        # pause screen's stick and button layouts, round 276)
+        if "\tset_screen_id(0x" in text:
+            for m in SCREEN_OWN_RE.finditer(text):
                 add(m.group(2), m.group(1))
     return dict((k, "/".join(sorted(v))) for k, v in names.items())
 
@@ -2109,6 +2137,45 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     return rows
 
 
+def answers(rows, focus, watch, pictures):
+    """Puts into each press's row what the game answered it with (round 276):
+    [the second the game read it, the second the screens or the row in focus
+    were seen changed, the second the first picture made after that was there],
+    all from PICTURES, [(second, number)] of every picture the runner saw. A
+    press that changed nothing before the next one has none."""
+    turns = sorted([f[0] for f in focus] + [w[0] for w in watch])
+    reads = [r["read"]["second"] if r.get("read") else None for r in rows]
+    for i, r in enumerate(rows):
+        r["answer"] = None
+        if reads[i] is None:
+            continue
+        until = next((x for x in reads[i + 1:] if x is not None), float("inf"))
+        since = r["read"].get("before", reads[i] - 0.015)
+        turn = next((t for t in turns if since < t < until), None)
+        if turn is not None:
+            shown = [p for p in pictures if p[0] > turn]
+            # (the picture the change was seen beside was begun before it: the next number is the first made after)
+            newest = max([p[1] for p in pictures if p[0] <= turn] or [0])
+            first = next((p for p in shown if p[1] > newest + 1), None)
+            if first is not None:
+                r["answer"] = [round(reads[i], 3), round(turn, 3), round(first[0], 3)]
+
+
+def answer_lines(rows):
+    """The presses' times to their pictures in words, the slowest first."""
+    timed = sorted(((r["answer"][2] - r["run second"], r) for r in rows if r.get("answer") and r.get("run second")),
+                   key=lambda x: -x[0])
+    if not timed:
+        return []
+    out = ["press to picture: %d presses, median %.2f s, longest %.2f s" % (
+        len(timed), timed[len(timed) // 2][0], timed[0][0])]
+    for whole, r in timed[:5]:
+        read, turn, picture = r["answer"]
+        out.append("  %.2f s: %.2f to the game's read, %.2f to the change, %.2f to its picture; line %s, %s" % (
+            whole, read - r["run second"], turn - read, picture - turn, r["line"], r["note"]))
+    return out
+
+
 def own_pictures(rows):
     """[the presses with a picture taken after the game read them and before
     the next press, the presses with any picture]: a press whose next one
@@ -2254,6 +2321,8 @@ def table_text(name, settings, rows, order, report, extra=None):
                          ", ".join(facts_words(row) for row in extra["facts"])))
         lines += finish_lines(extra["facts"])
     lines += every_frame_lines(extra.get("every frame"))
+    lines += measuring.lines(filter(measuring.finished, extra.get("settings") or []))
+    lines += answer_lines(rows)
     own, pictures = own_pictures(rows)
     if pictures:
         lines.append("pictures: %d of %d presses have one kept after the game read them; the others' next press came "
@@ -2366,6 +2435,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                           watched.get("focus") or (), dict(m[:2] for m in (watched.get("ready") or {}).get("made", ())))
         if again or not settings.get("windows") or not windows.own_times(report, rows):
             break
+    if watched.get("pictures") and not settings.get("draw frames"):
+        answers(rows, watched.get("focus") or (), watch, watched["pictures"])
     # the script's presses that never came: the run ended before them
     came = set(r["line"] for r in rows)
     missed = [{"line": s["line"], "note": s["note"]} for s in steps
@@ -2403,7 +2474,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
             "taps": taps or None, "runtime levels": levels_runtime or None, "mark": mark,
             "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins"),
-            "ended": watched.get("ended"), "ready": watched.get("ready")}
+            "ended": watched.get("ended"), "ready": watched.get("ready"), "settings in the level": watched.get("settings"),
+            "measurements": [s["note"] for s in steps if measuring.probe_name(s["note"])]}
     if data["ended"] and data["stop"].startswith(STILL_ENDED):
         data["stop"] += " at %.1f s: %s" % (data["ended"]["second"], data["ended"]["why"])
     data["wrong"] = path_faults(data)
@@ -2440,7 +2512,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                                                             "facts": watched.get("facts"),
                                                             "builtins": watched.get("builtins"),
                                                             "stop": data["stop"], "wrong": data["wrong"],
-                                                            "ready": data["ready"]})
+                                                            "ready": data["ready"],
+                                                            "settings": data["settings in the level"]})
     write_whole(os.path.join(out_dir, name + ".txt"), text)
     return data, text
 
@@ -2501,6 +2574,13 @@ def path_faults(d):
     if black:
         out.append("%d press%s left a black picture, the first line %s (%s)" % (
             len(black), "" if len(black) == 1 else "es", black[0]["line"], black[0]["note"]))
+    # what the settings did in the level (settings.py)
+    measured = d.get("settings in the level") or []
+    asked = [measuring.probe_name(note) for note in d.get("measurements") or []]
+    done = [g for g in measured if measuring.finished(g)]
+    if len(done) < len(asked):
+        out.append("%d of %d measurements of the settings were not finished" % (len(asked) - len(done), len(asked)))
+    out += measuring.wrongs(filter(measuring.finished, measured))
     ends = d["settings"].get("ends")
     if isinstance(ends, int):
         last = d["screens"][-1] if d["screens"] else {"top": None, "screens": "no screen read"}
@@ -3536,6 +3616,10 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 addrs = dict((n, program.address(n)) for n in (
                     MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
                 t0 = program.started(game) or time.time()
+                if driver is not None and driver.prober is None:
+                    driver.prober = measuring.Probe(
+                        lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), program.address,
+                        lambda m: sess and read_word(m, sess + MANAGER_SESSION))
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -3588,6 +3672,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 stop = {"second": second(), "screen": None, "what": "blind",
                         "text": "it could not read the game's screens for %g s" % BLIND_AFTER}
                 break
+            if driver is not None and driver.prober is not None and driver.prober.active:
+                level = read_level(mem, addrs[TIME_GLOBALS]) if addrs.get(TIME_GLOBALS) is not None else None
+                driver.prober.look(mem, level[1] if level and level[0] else None, time.time() - t0)
             if driver is not None and state is not None and ended is None:
                 now = time.time()
                 top = top_screen(state[0])
@@ -3654,12 +3741,43 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "saves": saves,
             "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped,
+            "pictures": [f[:2] for f in pictures.frames] if pictures is not None else None,
             "focus": focus, "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins],
-            "ended": ended, "ready": None if driver is None else {
+            "ended": ended, "settings": None if driver is None or driver.prober is None else driver.prober.results,
+            "ready": None if driver is None else {
                 "made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves}}
 
 
 # ---------------------------------------------------------------- the runs
+
+def saves_folder(own, program="", out=None):
+    """The folder of a script's kept saves (its settings OWN), or None, with
+    the tables in OUT; each PROGRAM keeps its own, so that both can play the
+    paths at once."""
+    name = (own.get("--saves") or own.get("--saves-new") or [None])[-1]
+    harm = "-" + own["--saves-harm"][-1] if "--saves-harm" in own else ""
+    return name and os.path.join(out or MENUS_OUT, SAVES, name + harm + program)
+
+
+def ready_saves(own, folder, program="", out=None):
+    """The folder of a script's kept saves as its run finds it: empty for
+    --saves-new, a damaged copy for --saves-harm, else as it was left."""
+    if "--saves-new" in own or "--saves-harm" in own:
+        shutil.rmtree(folder, ignore_errors=True)
+    if "--saves-harm" in own:
+        source = saves_folder({"--saves": own["--saves"]}, program, out)
+        if not keeping.saves_in(source):
+            raise SystemExit("menus/run.py: no saves to damage in %s: play the path that makes them first" % source)
+        keeping.harm(source, folder, own["--saves-harm"][-1])
+    for letter in SAVES_DRIVES:
+        os.makedirs(os.path.join(folder, letter), exist_ok=True)
+
+
+def saves_env(folder, named=os.path.abspath):
+    """The settings that put the saves' drives in FOLDER, NAMED as the
+    program names a host path."""
+    return ["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), named(os.path.join(folder, letter))) for letter in SAVES_DRIVES]
+
 
 def play_command(args, path, name, own, gated=False, follow=False, play=None):
     """port/play/run.py's command for a script. A gated run leaves link.py's
@@ -3699,6 +3817,9 @@ def play_command(args, path, name, own, gated=False, follow=False, play=None):
     if getattr(args, "every_frame", False):
         for v in EVERY_FRAME_ENV:
             cmd.append("--env=%s" % v)
+    saves = saves_folder(own, out=args.menus_out)
+    if saves:
+        cmd += ["--env=%s" % v for v in saves_env(saves)]
     if follow:
         cmd.append("--env=%s" % FOLLOW_ENV)
     if getattr(args, "draw_frames", None):
@@ -3709,7 +3830,7 @@ def play_command(args, path, name, own, gated=False, follow=False, play=None):
         cmd.append(v)
     if args.out:
         cmd += ["--out", args.out]
-    settings = {"seconds": seconds, "tag": tag, "sample": sample, "every": every, "gate": gated,
+    settings = {"seconds": seconds, "tag": tag, "sample": sample, "every": every, "gate": gated, "saves": saves,
                 "every frame": bool(getattr(args, "every_frame", False)),
                 "own": dict((k, v) for k, v in own.items())}
     if plan:
@@ -3724,10 +3845,11 @@ def windows_command(args, path, name, own, seconds, tag, every, play):
     """The same path's run on the Windows program (--windows): port/winplay's
     command and the settings for the table, as play_command gives them."""
     bases = play.online_loopback(own["--online-loopback"][-1]) if "--online-loopback" in own else []
-    settings = {"seconds": seconds, "every": every, "gate": True, "windows": True, "sample": None,
+    saves = saves_folder(own, "-windows", args.menus_out)
+    settings = {"seconds": seconds, "every": every, "gate": True, "windows": True, "sample": None, "saves": saves,
                 "tag": tag if args.tags else windows.TAG_NATIVE if bases else windows.TAG,
                 "every frame": False, "own": dict((k, v) for k, v in own.items())}
-    env = list(own.get("--env", [])) + [FOLLOW_ENV]
+    env = list(own.get("--env", [])) + (saves_env(saves, windows.wine_path) if saves else []) + [FOLLOW_ENV]
     if args.draw_frames:
         env.append(draw_frames_env(args.draw_frames))
     folder = None
@@ -4076,6 +4198,8 @@ def main(argv=None):
                 settings["preferences"] = plan["mode"]
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
             since = time.time()
+            if settings["saves"]:
+                ready_saves(own, settings["saves"], "-windows" if args.windows else "", args.menus_out)
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
             guard_mode = False if args.no_guard else ("screens" if GAME_START in own else True)
             picture, held = os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"), None
@@ -4087,7 +4211,7 @@ def main(argv=None):
                     settings["preferences"] = held.did
             try:
                 watched = run_watched(cmd, program if args.windows else image, dpad_holds(steps), guard=guard_mode,
-                                      gate=gated, saves_root=os.path.join(run_dir, "root"),
+                                      gate=gated, saves_root=settings["saves"] or os.path.join(run_dir, "root"),
                                       frame_file=picture if args.every_frame else None,
                                       taps=(copy, tap_lines, line_map) if tap_lines else None, driver=driver,
                                       picture=picture)
@@ -4097,6 +4221,9 @@ def main(argv=None):
             if tap_lines and not watched.get("taps"):
                 say("menus/run.py: %s: the game never ran, so its %d taps were not appended" % (
                     name, len(tap_lines)))
+            if settings["saves"]:
+                measuring.keep(os.path.join(settings["saves"], measuring.KEPT_FILE), watched.get("settings"),
+                               "--saves-new" in own)
             status = watched["status"]
             guard = watched.get("guard")
             if guard:

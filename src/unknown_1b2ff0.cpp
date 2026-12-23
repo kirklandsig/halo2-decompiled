@@ -88,6 +88,17 @@ s_slot_handler_2 g_47e1c0 =
 	(t_slot_proc)function_1b3380, 0, function_1b3540
 };
 
+/* a squad's score: how near its point is to the way the actor faces, less a
+   tenth of its distance. The distance is a parameter because its call,
+   normalize3d, is also what makes the direction a unit vector: a parameter
+   is always worked out before the body, so the dot product is of the unit
+   direction with every compiler, as in retail. Written as one expression,
+   only the retail compiler takes the call first. */
+static __forceinline real squad_score(real distance, vector3f const *direction, vector3f const *facing)
+{
+	return (real)(dot3f(direction, facing) - distance * 0.1);
+}
+
 // @retail 0x1b3070
 bool __stdcall function_1b3070(long actor_index, s_squad_choice *choice)
 {
@@ -129,8 +140,7 @@ bool __stdcall function_1b3070(long actor_index, s_squad_choice *choice)
 					point = target->point;
 				vector3d_from_points3d(&actor->position, &point, &direction);
 			}
-			/* the normalization is evaluated first, so the dot product is of the unit direction */
-			real score = (real)(dot3f(&direction, &actor->unknown290) - normalize3d(&direction) * 0.1);
+			real score = squad_score(normalize3d(&direction), &direction, &actor->unknown290);
 			if (score > best_score)
 			{
 				best = current;

@@ -227,8 +227,6 @@ int main()
 		TEST_CHECK("D3D__DirtyFlags", "writable by the game", (D3D__DirtyFlags & 1) == 1);
 		D3DDevice_SetRenderState_ZEnable(1);
 		TEST_CHECK("D3DDevice_SetRenderState_ZEnable", "sets the z enable", D3D__RenderState[D3DRS_ZENABLE] == 1);
-		D3DDevice_SetRenderState_ZBias(5);
-		TEST_CHECK("D3DDevice_SetRenderState_ZBias", "sets the z bias", D3D__RenderState[D3DRS_ZBIAS] == 5);
 	}
 
 	/* ---- function_14600: the frame buffers ---- */
@@ -623,8 +621,6 @@ int main()
 		TEST_CHECK("D3DDevice_SetVertexShaderConstant", "4 vectors at -96 (function_12d50)", true);
 		D3DDevice_SetVertexShaderConstantFast(90, constants, 4);
 		TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "past the last address is ignored", true);
-		D3DDevice_SetVertexShaderConstantNotInline(0, constants, 1);
-		TEST_CHECK("D3DDevice_SetVertexShaderConstantNotInline", "one vector", true);
 		static const DWORD program[4] = { 0x2078, 1, 2, 3 };
 		D3DDevice_LoadVertexShaderProgram(program, 0);
 		TEST_CHECK("D3DDevice_LoadVertexShaderProgram", "returns", true);

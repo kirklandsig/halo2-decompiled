@@ -1,0 +1,164 @@
+# port/menus/scripts/saves-profiles.txt: a scripted gamepad (port/runtime's
+# format) for all that is done with a player's profile: made with the offered
+# name; made with a name of 17 capital letters (a name takes 16); made with the
+# name that one has (refused), and then with a letter less; renamed, first to
+# no letters (refused); a setting changed, which makes it the player's own;
+# deleting the player's own (refused) and another; the player's own renamed.
+# Each step's comment names the screen the press is meant for and, in brackets,
+# the screen id the game source gives it, with the row in focus
+# (port/menus/README.md); saves.py says what each step of the saving leaves on
+# the disk.
+# menus: --seconds 2400 --saves-new files
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6 5/5]: A on settings
+247   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
+272   tap dpad-up             # settings, profiles [0xc1 2/2]: focus up from the signed-in profile to the first entry (a new profile)
+284   press a-button 8        # settings, profiles [0xc1 1/2]: A on the new profile
+296   tap dpad-up             # profile name keyboard [0xa7 41/47]: focus up
+308   press a-button 8        # profile name keyboard [0xa7 43/47]: A on the key that changes the letters' size and stays
+320   tap dpad-right          # profile name keyboard [0xa7 43/47]: focus right
+332   press a-button 8        # profile name keyboard [0xa7 21/47]: A types letter 1
+344   tap dpad-right          # profile name keyboard [0xa7 21/47]: focus right
+356   press a-button 8        # profile name keyboard [0xa7 22/47]: A types letter 2
+368   tap dpad-right          # profile name keyboard [0xa7 22/47]: focus right
+380   press a-button 8        # profile name keyboard [0xa7 23/47]: A types letter 3
+392   tap dpad-right          # profile name keyboard [0xa7 23/47]: focus right
+404   press a-button 8        # profile name keyboard [0xa7 24/47]: A types letter 4
+416   tap dpad-right          # profile name keyboard [0xa7 24/47]: focus right
+428   press a-button 8        # profile name keyboard [0xa7 25/47]: A types letter 5
+440   tap dpad-right          # profile name keyboard [0xa7 25/47]: focus right
+452   press a-button 8        # profile name keyboard [0xa7 26/47]: A types letter 6
+464   tap dpad-right          # profile name keyboard [0xa7 26/47]: focus right
+476   press a-button 8        # profile name keyboard [0xa7 27/47]: A types letter 7
+488   tap dpad-right          # profile name keyboard [0xa7 27/47]: focus right
+500   press a-button 8        # profile name keyboard [0xa7 28/47]: A types letter 8
+512   tap dpad-right          # profile name keyboard [0xa7 28/47]: focus right
+524   press a-button 8        # profile name keyboard [0xa7 29/47]: A types letter 9
+536   tap dpad-right          # profile name keyboard [0xa7 29/47]: focus right
+548   press a-button 8        # profile name keyboard [0xa7 30/47]: A types letter 10
+560   tap dpad-up             # profile name keyboard [0xa7 30/47]: focus up
+572   tap dpad-right          # profile name keyboard [0xa7 20/47]: focus right
+584   tap dpad-right          # profile name keyboard [0xa7 42/47]: focus right
+596   press a-button 8        # profile name keyboard [0xa7 11/47]: A types letter 11
+608   tap dpad-right          # profile name keyboard [0xa7 11/47]: focus right
+620   press a-button 8        # profile name keyboard [0xa7 12/47]: A types letter 12
+632   tap dpad-right          # profile name keyboard [0xa7 12/47]: focus right
+644   press a-button 8        # profile name keyboard [0xa7 13/47]: A types letter 13
+656   tap dpad-right          # profile name keyboard [0xa7 13/47]: focus right
+668   press a-button 8        # profile name keyboard [0xa7 14/47]: A types letter 14
+680   tap dpad-right          # profile name keyboard [0xa7 14/47]: focus right
+692   press a-button 8        # profile name keyboard [0xa7 15/47]: A types letter 15
+704   tap dpad-right          # profile name keyboard [0xa7 15/47]: focus right
+716   press a-button 8        # profile name keyboard [0xa7 16/47]: A types letter 16
+728   tap dpad-right          # profile name keyboard [0xa7 16/47]: focus right
+740   press a-button 8        # profile name keyboard [0xa7 17/47]: A types letter 17 (one more than a name may have)
+752   press start-button 8    # profile name keyboard [0xa7 17/47]: start ends the name
+777   press b-button 8        # profile edit menu [0x26 1/6]: B saves the new profile and goes back to the list
+802   tap dpad-up             # settings, profiles [0xc1 3/3]: focus up
+814   tap dpad-up             # settings, profiles [0xc1 2/3]: focus up to the first entry
+826   press a-button 8        # settings, profiles [0xc1 1/3]: A on the new profile
+838   tap dpad-up             # profile name keyboard [0xa7 41/47]: focus up
+850   press a-button 8        # profile name keyboard [0xa7 43/47]: A on the key that changes the letters' size and stays
+862   tap dpad-right          # profile name keyboard [0xa7 43/47]: focus right
+874   press a-button 8        # profile name keyboard [0xa7 21/47]: A types letter 1
+886   tap dpad-right          # profile name keyboard [0xa7 21/47]: focus right
+898   press a-button 8        # profile name keyboard [0xa7 22/47]: A types letter 2
+910   tap dpad-right          # profile name keyboard [0xa7 22/47]: focus right
+922   press a-button 8        # profile name keyboard [0xa7 23/47]: A types letter 3
+934   tap dpad-right          # profile name keyboard [0xa7 23/47]: focus right
+946   press a-button 8        # profile name keyboard [0xa7 24/47]: A types letter 4
+958   tap dpad-right          # profile name keyboard [0xa7 24/47]: focus right
+970   press a-button 8        # profile name keyboard [0xa7 25/47]: A types letter 5
+982   tap dpad-right          # profile name keyboard [0xa7 25/47]: focus right
+994   press a-button 8        # profile name keyboard [0xa7 26/47]: A types letter 6
+1006  tap dpad-right          # profile name keyboard [0xa7 26/47]: focus right
+1018  press a-button 8        # profile name keyboard [0xa7 27/47]: A types letter 7
+1030  tap dpad-right          # profile name keyboard [0xa7 27/47]: focus right
+1042  press a-button 8        # profile name keyboard [0xa7 28/47]: A types letter 8
+1054  tap dpad-right          # profile name keyboard [0xa7 28/47]: focus right
+1066  press a-button 8        # profile name keyboard [0xa7 29/47]: A types letter 9
+1078  tap dpad-right          # profile name keyboard [0xa7 29/47]: focus right
+1090  press a-button 8        # profile name keyboard [0xa7 30/47]: A types letter 10
+1102  tap dpad-up             # profile name keyboard [0xa7 30/47]: focus up
+1114  tap dpad-right          # profile name keyboard [0xa7 20/47]: focus right
+1126  tap dpad-right          # profile name keyboard [0xa7 42/47]: focus right
+1138  press a-button 8        # profile name keyboard [0xa7 11/47]: A types letter 11
+1150  tap dpad-right          # profile name keyboard [0xa7 11/47]: focus right
+1162  press a-button 8        # profile name keyboard [0xa7 12/47]: A types letter 12
+1174  tap dpad-right          # profile name keyboard [0xa7 12/47]: focus right
+1186  press a-button 8        # profile name keyboard [0xa7 13/47]: A types letter 13
+1198  tap dpad-right          # profile name keyboard [0xa7 13/47]: focus right
+1210  press a-button 8        # profile name keyboard [0xa7 14/47]: A types letter 14
+1222  tap dpad-right          # profile name keyboard [0xa7 14/47]: focus right
+1234  press a-button 8        # profile name keyboard [0xa7 15/47]: A types letter 15
+1246  tap dpad-right          # profile name keyboard [0xa7 15/47]: focus right
+1258  press a-button 8        # profile name keyboard [0xa7 16/47]: A types letter 16
+1270  press start-button 8    # profile name keyboard [0xa7 16/47]: start: the name is taken, which a dialog says
+1295  press a-button 8        # dialog, the name is taken [0x8 1/1]: A closes it
+1307  press x-button 8        # profile name keyboard [0xa7 16/47]: X takes the last letter back
+1319  press start-button 8    # profile name keyboard [0xa7 16/47]: start ends the name (15 letters)
+1344  press b-button 8        # profile edit menu [0x26 1/6]: B saves the new profile and goes back to the list
+1369  tap dpad-up             # settings, profiles [0xc1 4/4]: focus up from the one just made
+1381  press a-button 8        # settings, profiles [0xc1 3/4]: A picks a profile
+1406  tap dpad-down           # profile actions [0xc2 1/3]: focus to the second action (the name)
+1418  press a-button 8        # profile actions [0xc2 2/3]: A on the name
+1430  tap dpad-up             # profile name keyboard [0xa7 41/47]: focus up
+1442  tap dpad-right          # profile name keyboard [0xa7 43/47]: focus right
+1454  press a-button 8        # profile name keyboard [0xa7 21/47]: A types letter 1
+1466  press x-button 8        # profile name keyboard [0xa7 21/47]: X takes the letter back: no name
+1478  press start-button 8    # profile name keyboard [0xa7 21/47]: start: a name needs a letter, which a dialog says
+1503  press a-button 8        # dialog, no such name [0x8 1/1]: A closes it
+1515  tap dpad-right          # profile name keyboard [0xa7 21/47]: focus right
+1527  press a-button 8        # profile name keyboard [0xa7 22/47]: A types a letter
+1539  tap dpad-right          # profile name keyboard [0xa7 22/47]: focus right
+1551  press a-button 8        # profile name keyboard [0xa7 23/47]: A types a letter
+1563  press start-button 8    # profile name keyboard [0xa7 23/47]: start ends the name
+1588  press a-button 8        # settings, profiles [0xc1 3/4]: A picks the renamed profile
+1613  press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+1638  press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry (the controller settings)
+1663  tap dpad-down           # controller settings [0x27 1/6]: focus to row 2
+1675  tap dpad-down           # controller settings [0x27 2/6]: focus to row 3
+1687  press a-button 8        # controller settings [0x27 3/6]: A on row 3 (the look speed)
+1712  tap dpad-down           # the look speed [0x2a 3/10]: focus to row 4
+1724  press a-button 8        # the look speed [0x2a 4/10]: A sets it and closes the page
+1749  press b-button 8        # controller settings [0x27 3/6]: B back to the edit menu
+1774  press b-button 8        # profile edit menu [0x26 1/6]: B writes the profile and goes back to the list
+1799  press a-button 8        # settings, profiles [0xc1 3/4]: A picks the changed profile, which is the player's own now (the edit menu, made anew as a page of it closes, gives it to the gamepad)
+1824  tap dpad-up             # profile actions [0xc2 1/3]: focus up from the first action to the last (delete; the list wraps)
+1836  press a-button 8        # profile actions [0xc2 3/3]: A on delete
+1861  press a-button 8        # dialog, a profile in use cannot be deleted [0x8 1/1]: A closes it
+1886  tap dpad-up             # settings, profiles [0xc1 3/4]: focus up to the first one made
+1911  press a-button 8        # settings, profiles [0xc1 2/4]: A picks the first one made
+1936  tap dpad-up             # profile actions [0xc2 1/3]: focus up from the first action to the last (delete; the list wraps)
+1948  press a-button 8        # profile actions [0xc2 3/3]: A on delete
+1973  tap dpad-up             # dialog, delete [0x7 2/2]: focus up to the first choice (delete)
+1985  press a-button 8        # dialog, delete [0x7 1/2]: A deletes it
+2010  tap dpad-down           # settings, profiles [0xc1 ?/3]: focus down
+2035  press a-button 8        # settings, profiles [0xc1 ?/3]: A picks a profile
+2060  press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+2085  press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry (the controller settings)
+2110  tap dpad-down           # controller settings [0x27 1/6]: focus to row 2
+2122  tap dpad-down           # controller settings [0x27 2/6]: focus to row 3
+2134  press a-button 8        # controller settings [0x27 3/6]: A on row 3 (the look speed)
+2159  tap dpad-down           # the look speed [0x2a 3/10]: focus to row 4
+2171  press a-button 8        # the look speed [0x2a 4/10]: A sets it and closes the page
+2196  press b-button 8        # controller settings [0x27 3/6]: B back to the edit menu
+2221  press b-button 8        # profile edit menu [0x26 1/6]: B writes the profile and goes back to the list
+2246  press a-button 8        # settings, profiles [0xc1 ?/3]: A picks the player's own profile
+2271  tap dpad-down           # profile actions [0xc2 1/3]: focus to the second action (the name)
+2283  press a-button 8        # profile actions [0xc2 2/3]: A on the name
+2295  tap dpad-up             # profile name keyboard [0xa7 41/47]: focus up
+2307  tap dpad-right          # profile name keyboard [0xa7 43/47]: focus right
+2319  tap dpad-right          # profile name keyboard [0xa7 21/47]: focus right
+2331  tap dpad-right          # profile name keyboard [0xa7 22/47]: focus right
+2343  tap dpad-right          # profile name keyboard [0xa7 23/47]: focus right
+2355  press a-button 8        # profile name keyboard [0xa7 24/47]: A types a letter
+2367  tap dpad-right          # profile name keyboard [0xa7 24/47]: focus right
+2379  press a-button 8        # profile name keyboard [0xa7 25/47]: A types a letter
+2391  press start-button 8    # profile name keyboard [0xa7 25/47]: start ends the name
+2416  press b-button 8        # settings, profiles [0xc1 ?/3]: B back to the settings
+2441  press b-button 8        # settings [0x13 1/2]: B back to the main menu
+2466  tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

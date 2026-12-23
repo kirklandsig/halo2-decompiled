@@ -2,7 +2,7 @@
 """port/online/menu_run.py: copies of the whole game, each with the port's
 own start-up (port/link.py's run image), driven through the game's menus by
 a scripted gamepad, on the loopback network, with the online service trace
-on (round 245).
+on.
 
 Each copy is the image port/link.py --run would run, started here so that
 two or more run side by side: its own console drives (a folder of its own
@@ -32,9 +32,9 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   presses asked of menu_pad.c;
 - <copy>/session.txt and results.txt: the session's owner state each time
   it changed, and the results as the game keeps them while the results
-  screen is shown (round 267);
+  screen is shown;
 - <copy>/fight.txt: with --fight, each score as it changed and how the
-  round ended (round 268);
+  round ended;
 - summary.txt: for each copy, how it ended (the stop, with the fault's
   place and its frame chain named from the image's symbols), the screens
   it showed, the presses, and the online service calls in the order the
@@ -77,7 +77,7 @@ The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
 summary; --until-cached SLOTS ends the run once every copy holds a finished
 copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). The summary
-gives each copy's frame times (FrameTimes, round 248), over the run, each
+gives each copy's frame times (FrameTimes), over the run, each
 minute and each join; --end-after-join SECONDS ends the run that long
 after a copy's join step has ended. --last-stay
 SECONDS changes the last wait of every plan; --taps makes every press a
@@ -86,7 +86,7 @@ see. A TERM or INT signal to the
 runner ends the run as the time limit does (the copies report where they
 were, the summary is written and the drives deleted unless --keep).
 
-A plan takes the title's list of profiles as it finds it (round 264; the
+A plan takes the title's list of profiles as it finds it (the
 plans' "profile" step, PLANS below): on a new drive the list has only
 "create new profile", and the name screen that follows takes the name the
 game offers; on a drive a run kept (--root-from without --root-files, or
@@ -99,7 +99,7 @@ kept takes a saved profile even when the focus starts on "create new
 profile" (drives seeded with u/ and without the preferences), and stops a
 plan only when the drive has none.
 
-The step reads the list from the copy's memory (round 265: ProfileList):
+The step reads the list from the copy's memory (ProfileList):
 its items in order, the profile each stands for (its name, and the
 account it remembers), and the item in focus. It moves the focus onto
 the item it wants with one dpad tap at a time, each checked in memory
@@ -118,17 +118,17 @@ first.
 A saved profile that remembers an account, with the console's automatic
 sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
 PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
-answer, that sign-in ends in the network problems dialog (round 265). The
+answer, that sign-in ends in the network problems dialog. The
 game tries its automatic sign-in once a run (function_24ab0c sets
 g_51ec90, which nothing clears; function_24aae8 then answers no). So when
 the plan goes on to the main menu (its next step is the list of
 accounts), the step answers the dialog with Cancel, where its focus
 starts, presses START on the title and takes the same profile again: the
 list of accounts follows, and the plan's next step answers it with "Don't
-sign in" (round 266). A plan that stays after the profile step
+sign in". A plan that stays after the profile step
 (title-profile) keeps the dialog on the screen, as before.
 
-A system link game to its end (round 267): the plans
+A system link game to its end: the plans
 system-link-host-game-end and system-link-join-game-end (GAME_PLANS).
 The host makes a game, waits for every joining copy, starts the game
 from the lobby, and after --game-seconds in the map ends it as a player
@@ -156,10 +156,9 @@ follows for the leader, and any other is asked whether to leave, answers
 with B and waits.
 With --games N the copies that stay go on: whichever of them leads the
 session (read from its memory: Session, the test function_592f0 makes)
-starts each next game from the lobby and ends it, and the others follow
-(round 268).
+starts each next game from the lobby and ends it, and the others follow.
 
-A game ended by its own rules (--fight, round 268): nobody opens a pause
+A game ended by its own rules (--fight): nobody opens a pause
 screen. Once a copy is in the map its player walks to the others and
 fights them (menu_fight.py, through the pad file's steer lines) until the
 game ends it: one player has the score to win, or the time limit has
@@ -168,14 +167,28 @@ COPY only COPY's player fires and strikes, and the others walk to it, so
 the points go to one player. The summary has the limits the game's
 options hold, every score as it changed, and how the round ended.
 
+Guests (--guests [COPY=]N): one to three more gamepads on a copy, whose
+players press START in the lobby, as people who share a television do. The
+game asks each for a profile there, and offers the drive's saved profiles
+that nobody on the machine has yet and its own "Default", which serves any
+number, but never "create new profile" (function_24a190). For guests with
+profiles of their own, --make-guests [COPY=]N makes them: that many more
+gamepads sign in on the sign-in screen before the lobby, each with a new
+profile. The host starts the game when every guest is in. In the map the
+guests walk, turn, jump, shoot and throw grenades. --next-map N and
+--next-type N have the session's leader move N items down the lobby's lists
+of maps and of game types before each game after the first; --map N and
+--type N do so before the first. The summary has the machines and players of
+the session, its game type and the map each time they changed.
+
 A drive with more saved profiles than the title's list has items (four:
 "create new profile" and three profiles) scrolls: a move down from the
 last item shows the next profile there, with the focus still on the last
-item. The profile step follows that since round 267 (it waits for the
+item. The profile step follows that (it waits for the
 item in focus to stand for another profile, not for the focus to change
 its place), so --profile-name finds a profile that is not shown at first.
 
-With --windows (round 263) the copies are Windows programs, run under
+With --windows the copies are Windows programs, run under
 Wine: the tag's Windows image (port/link.py --windows builds it beside the
 run image: windows/image-msvcrt.exe, or image-ucrtbase.exe with
 --windows-library ucrtbase), in a prefix that needs no update (the probe's
@@ -455,7 +468,7 @@ class Screens:
         return None if found is None else tuple(sorted(found))
 
 
-# The title's list of profiles in a copy's memory (round 265): the list's
+# The title's list of profiles in a copy's memory: the list's
 # items in its order, the profile each one stands for, and the item in
 # focus. The offsets are those of the matched classes as the port's clang
 # lays them out (Microsoft's layout, which is the console's), measured
@@ -483,7 +496,7 @@ WINDOW_FOCUS = 0x34               # c_window_channel::focus (function_148d91)
 MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
     [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
 NONE_WORD = 0xffffffff
-# The list of accounts (c_gamertag_select_screen, round 266), measured the
+# The list of accounts (c_gamertag_select_screen), measured the
 # same way: its list (c_gamertag_select_list, a c_class_1474e8 like the
 # profile list's) is the first member after c_screen_with_menu, and each
 # datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
@@ -608,7 +621,7 @@ class ProfileList:
 
 
 class AccountList(ProfileList):
-    """The list of accounts (c_gamertag_select_screen, round 266) as a
+    """The list of accounts (c_gamertag_select_screen) as a
     copy's memory holds it: its items in order, each "Don't sign in", an
     account (by its gamertag) or the new account item, and the item in
     focus, read as ProfileList reads the list of profiles."""
@@ -664,7 +677,7 @@ class AccountList(ProfileList):
             ("" if view["focus"] is not None else "; the focus not read")
 
 
-# The multiplayer pause screen's list and the choice dialog (round 267),
+# The multiplayer pause screen's list and the choice dialog,
 # measured the same way. The pause screen (c_mp_pause_game_screen, which
 # the window manager opens for START in a multiplayer game) has its list
 # (c_mp_pause_game_list) as its first member after c_screen_with_menu; the
@@ -707,8 +720,7 @@ LOBBY_SCREEN = "c_session_lobby_screen"
 
 
 class PauseList(ProfileList):
-    """The multiplayer pause screen's list (c_mp_pause_game_screen, round
-    267) as a copy's memory holds it: the items its widgets show, in
+    """The multiplayer pause screen's list (c_mp_pause_game_screen) as a copy's memory holds it: the items its widgets show, in
     order, each by the game's own item number, and the item in focus."""
 
     def read(self, copy):
@@ -765,7 +777,7 @@ class PauseList(ProfileList):
 
 
 class ChoiceDialog(ProfileList):
-    """A choice dialog (c_dialog_choice_screen, round 267) as a copy's
+    """A choice dialog (c_dialog_choice_screen) as a copy's
     memory holds it: the dialog's number, the choice its definition puts
     the focus on, its two items in order (each the choice it stands for,
     0 the first and 1 the second) and the item in focus."""
@@ -823,7 +835,7 @@ class ChoiceDialog(ProfileList):
 
 class ResultsScreen(ProfileList):
     """Whether the results screen a copy shows is the lobby's review of
-    the last game (round 267): c_postgame_statistics_screen's flag, set
+    the last game: c_postgame_statistics_screen's flag, set
     for screen 0xb9. True or False, or None when the copy shows no
     results screen or it cannot be read."""
 
@@ -843,14 +855,14 @@ class ResultsScreen(ProfileList):
 
 
 # The session manager's owner state (g_527330, s_session_states: the
-# initialized byte, then the state at +4), read with the screens (round
-# 267): 1 the pre-game state (the lobby), 2 the game's start, 3 in the
+# initialized byte, then the state at +4), read with the screens:
+# 1 the pre-game state (the lobby), 2 the game's start, 3 in the
 # game, 4 the post-game state (the results), 5 joining. Each change goes
 # to <copy>/session.txt and the summary, and the copy's history gets the
 # mark "=state N" with the time the state began, for the plans' steps.
 SESSION_MANAGER = "g_527330"
 SESSION_STATE = 4                 # s_session_states::state
-# whether the copy leads its session (round 268), as function_592f0 decides
+# whether the copy leads its session, as function_592f0 decides
 # it: the session (s_session_states::session_a) is live (its state over 2,
 # to 8) and its own member is the leader's. A change goes to
 # <copy>/session.txt and the summary; while the copy leads, its history has
@@ -860,6 +872,22 @@ SESSION_LIVE = 0x741c             # c_class_58d20::state
 SESSION_MEMBER = 0x72d8           # c_class_58d20::current_member
 SESSION_LEADER = 0x50             # c_class_58d20::value50
 SESSION_LEADS = "=leads"
+# the session's machines, players and game variant (c_class_58d20's
+# member_count, player_count and data4db0, the variant's type at +0x44 and its
+# team bit at +0x48), and the machine's own controllers (g_54e8e0, a
+# s_player_slot_view each: the signed-in bit, and the session's user it is).
+# Each change goes to <copy>/session.txt and the summary
+SESSION_MEMBERS = 0x54
+SESSION_PLAYERS = 0x1118
+SESSION_TYPE = 0x4db0 + 0x44
+SESSION_TEAMS = 0x4db0 + 0x48
+SESSION_LIVE_STATES = range(3, 9)
+SLOTS = "g_54e8e0"
+SLOT_SIZE = 0xc70
+SLOT_SIGNED_IN = 0x10
+# the map the copy has loaded (g_4e6948, the game's options: its name)
+MAP_OPTIONS = "g_4e6948"
+MAP_NAME = 0x24                   # its name
 SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
                  4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
 SESSION_MARK = "=state %d"
@@ -870,10 +898,73 @@ SESSION_PRE_GAME = 1
 
 class Session:
     def __init__(self, image):
-        self.address = None
+        self.address = self.slots = self.options = None
         for address, kind, name in image_symbols(image)[0]:
-            if kind in "bBdD" and Names.plain(name) == SESSION_MANAGER:
+            plain = Names.plain(name)
+            if kind in "bBdD" and plain == SESSION_MANAGER:
                 self.address = address
+            elif kind in "bBdD" and plain == SLOTS:
+                self.slots = address
+            elif kind in "bBdD" and plain == MAP_OPTIONS:
+                self.options = address
+
+    def house(self, copy):
+        """{"members", "players", "type", "teams": the session's, or None
+        each while there is none; "local": whether each of the machine's
+        four controllers is signed in and a player of the session}, or None
+        when the copy cannot be read."""
+        where = copy.memory()
+        if self.address is None or self.slots is None or where is None:
+            return None
+        pid, moved = where
+        out = {"members": None, "players": None, "type": None, "teams": None, "local": [False] * 4}
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                def word(address):
+                    mem.seek(address)
+                    data = mem.read(4)
+                    return struct.unpack("<i", data)[0] if len(data) == 4 else 0
+                base = self.address + moved
+                session = word(base + SESSION_OBJECT) & 0xffffffff if word(base) & 0xff else 0
+                if session >= 0x10000 and word(session + SESSION_LIVE) in SESSION_LIVE_STATES:
+                    out.update(members=word(session + SESSION_MEMBERS), players=word(session + SESSION_PLAYERS),
+                               type=word(session + SESSION_TYPE), teams=word(session + SESSION_TEAMS) & 1)
+                for i in range(4):
+                    slot = self.slots + moved + i * SLOT_SIZE
+                    out["local"][i] = bool(word(slot) & SLOT_SIGNED_IN) and word(slot + 4) != -1
+        except (OSError, ValueError, OverflowError, struct.error):
+            return None
+        return out
+
+    def look_house(self, copy, t):
+        """Notes the session's machines, players and game type, and the map
+        loaded, each time one of them changed."""
+        house = self.house(copy)
+        if house is None:
+            return
+        text = "no session" if house["members"] is None else \
+            "%d machine%s, %d player%s, game type %d%s" % (
+                house["members"], "" if house["members"] == 1 else "s", house["players"],
+                "" if house["players"] == 1 else "s", house["type"], " with teams" if house["teams"] else "")
+        text += "; this machine's own players: %d" % sum(house["local"])
+        if self.options is not None:
+            pid, moved = copy.memory()
+            try:
+                with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                    mem.seek(self.options + moved)
+                    at, = struct.unpack("<I", mem.read(4))
+                    if at >= 0x10000:
+                        mem.seek(at + MAP_NAME)
+                        name = mem.read(0x100).split(b"\0")[0].decode("latin-1")
+                        if name:
+                            text += "; the map loaded: %s" % name.replace("/", "\\").split("\\")[-1]
+            except (OSError, struct.error, ValueError, OverflowError):
+                pass
+        if copy.house_log and copy.house_log[-1][1] == text:
+            return
+        copy.house_log.append((t, text))
+        with open(os.path.join(copy.folder, "session.txt"), "a") as f:
+            f.write("%8.1f %s\n" % (t, text))
 
     def look(self, copy, t, history):
         where = copy.memory()
@@ -933,7 +1024,7 @@ class Session:
         return "no session manager" if state is None else "%d %s" % (state, SESSION_NAMES.get(state, ""))
 
 
-# The results the post-game statistics screen shows (round 267), as the
+# The results the post-game statistics screen shows, as the
 # game keeps them for it (function_232d77 fills them from the game's
 # results): the number of players (g_51ec08), the game's type (g_50224c)
 # and a row for each player (g_55caf0, s_postgame_player, 0x114 bytes):
@@ -1033,16 +1124,16 @@ class Results:
 #       with a message), A answers the message and the plan makes its main
 #       menu choice and the steps after it again, then joins again; the
 #       plan stops at the JOIN_FAILURES-th failed join (--join-failures; 1
-#       leaves the first failed join as it is, so the failure shows: round
-#       247).
+#       leaves the first failed join as it is, so the failure
+#       shows).
 #   ("stay", SECONDS): wait
 #   ("after", "*", MARK, SECONDS): the same for every other copy whose plan
-#       has a join step (round 267: a host with several clients)
+#       has a join step (a host with several clients)
 #   ("in-game", SECONDS): the copy has been in the game for SECONDS (None:
 #       --game-seconds): its session's owner state 3 (Session) and no
-#       screen shown (round 267)
+#       screen shown
 #   ("end-game",): the session's leader ends the game for everyone from the
-#       multiplayer pause screen (round 267, Planner.end_game_step): a tap
+#       multiplayer pause screen (Planner.end_game_step): a tap
 #       of START, the pause list read from the copy's memory (PauseList)
 #       and the focus moved onto its end game item a checked tap at a
 #       time, A, then the choice dialog read the same way (ChoiceDialog):
@@ -1051,7 +1142,7 @@ class Results:
 #       function_19a1bd). No press is made in a game on a list that could
 #       not be read: the pause list's first item quits the game.
 #   ("quit-game",): the copy quits the running game from its pause list
-#       (--quit COPY, round 267): the end-game step's way with the list's
+#       (--quit COPY): the end-game step's way with the list's
 #       first item, quit, and the dialog mp_pause_game_list_choose_quit
 #       asks with (one of DIALOG_QUIT), whose first choice is
 #       mp_pause_game_quit_confirmed. The step ends when the copy's
@@ -1061,10 +1152,10 @@ class Results:
 #       (c_postgame_statistics_screen) shown for SECONDS, then a tap of B:
 #       for the session's leader that is the way back to the lobby
 #       (handle_back: function_19a942); the step ends with the lobby shown
-#       and the session's owner state 1 (round 267)
+#       and the session's owner state 1
 #   ("end-if-leader",): the end-game step on a copy that may or may not
 #       lead the session (a copy that stays when the host quits a running
-#       game, round 267: with two or more left the game goes on and one
+#       game: with two or more left the game goes on and one
 #       of them leads). START and the pause list read as there; with the
 #       end game item in the list the copy leads and ends the game; with
 #       none, B closes the pause screen and the step ends. When the game
@@ -1072,29 +1163,29 @@ class Results:
 #       to do.
 #   ("results-any", SECONDS): the same on a machine that may or may not
 #       lead the session (the copies that stay when the host quits a
-#       running game, round 267): B after SECONDS; the lobby follows for
+#       running game): B after SECONDS; the lobby follows for
 #       the session's leader; any other machine is asked whether to leave
 #       (dialog 0x98), which the step reads and answers with B, the
 #       dialog's second choice, and then waits for the leader's way back
 #   ("fight",): once in the map, the copy's player walks to the others and
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
 #       rules; the step ends with the results shown and the session's owner
-#       state 4 (--fight, round 268, Planner.fight_step)
+#       state 4 (--fight, Planner.fight_step)
 #   ("start-if-leader", SECONDS): in the lobby a game came back to, on a
 #       copy that may or may not lead the session (one that stayed when the
 #       host quit): the copy whose memory says it leads taps A on the
 #       lobby's first item SECONDS after the lobby came back, any other
 #       waits; the step ends on each with the session in the next game
-#       (round 268, Planner.start_if_leader_step)
+#       (Planner.start_if_leader_step)
 #   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
-#       owner state STATE (a client's view of the game's end, round 267)
+#       owner state STATE (a client's view of the game's end)
 #   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
 #       START, the pause list read from the copy's memory and noted, then
 #       a tap of B, which closes the pause screen
 #       (c_mp_pause_game_list_item::v10); nothing is chosen (--pause-look:
-#       what a joining copy's pause list holds, round 267)
+#       what a joining copy's pause list holds)
 #   ("leave-results", SECONDS): a joining copy leaves from the results
-#       (--leave COPY, round 267): the results shown for SECONDS, a tap of
+#       (--leave COPY): the results shown for SECONDS, a tap of
 #       B, which for a machine that does not lead asks with choice dialog
 #       0x98; the dialog read from the copy's memory, the focus moved onto
 #       its first choice, A; the step ends when the copy's session has
@@ -1106,18 +1197,34 @@ class Results:
 #       function_2510aa, while the results have players), the screen read
 #       to be that review (ResultsScreen), shown for SECONDS, then B, which
 #       there only closes it; the step ends with the lobby alone again
-#       (--review, round 267)
+#       (--review)
+#   ("make-guests",): on the sign-in screen, --make-guests more gamepads sign
+#       in, one after another, each with a new profile: A, the list's "create
+#       new profile", START on the name screen, and B on the new profile's edit
+#       menu (Planner.guests_step)
+#   ("guests",): in the lobby, --guests more gamepads press START, one after
+#       another; each takes the item in focus of the list of profiles that
+#       opens for it, and the next one's turn comes when the copy's memory has
+#       its player in the session (Session.house). A list with no profile in it,
+#       which should not come since "Default" is always there, is noted and
+#       closed with B, and that guest stays out. The step ends with the mark
+#       "=guests" in the copy's history, which a host waits for
+#   ("lobby", MAP, TYPE): the leader's lobby: right and A open the squad
+#       settings; A on the first item, MAP taps down the list of maps, and A;
+#       then A again, one down and A, TYPE taps down the list of game types, A,
+#       and A on the type's first variant; left goes back to the start item.
+#       It is written out as presses and moves (lobby_steps)
 #   ("accounts", WANT, BUTTON, HOLD): the list of accounts
-#       (c_gamertag_select_screen, round 266): "Don't sign in" (WANT None)
+#       (c_gamertag_select_screen): "Don't sign in" (WANT None)
 #       or the machine's WANTth account, the focus moved onto it a checked
 #       tap at a time (AccountList), then BUTTON as a press (Planner.accounts_step)
 #   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
-#       new drive or on one a run kept (round 264). The game puts "create
+#       new drive or on one a run kept. The game puts "create
 #       new profile" first and the drive's saved profiles after it, with
 #       its own cached "Default" profile among them (function_24a190,
 #       function_215900's sorted list), and the focus on the profile the
 #       global preferences name as the gamepad's last (function_249fcc; on
-#       the first item when there is none). Round 265: the step reads the
+#       the first item when there is none). The step reads the
 #       list from the copy's memory (ProfileList) and moves the focus onto
 #       the item it wants first (--profile-name, --profile new and kept),
 #       a dpad tap at a time, each checked in memory. The step presses A
@@ -1173,8 +1280,7 @@ TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
     ("expect", "c_network_squad_browser_screen", 2),
 ]
-# the Xbox Live item with the first of the port's accounts (round 247:
-# PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+# the Xbox Live item with the first of the port's accounts (PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
 TO_SIGN_IN = TO_MAIN_MENU + [
     ("menu", 1),                                                 # Xbox Live
     ("accounts", 1, "a-button", 2),                              # the list of accounts: the first account
@@ -1202,25 +1308,25 @@ PLANS = {
         ("stay", 60),
     ],
     # the title's list of profiles and the main menu after it, then the run
-    # ends (round 265: drives with several profiles, made one run at a time)
+    # ends (drives with several profiles, made one run at a time)
     "main-menu": TO_MAIN_MENU + [
         ("stay", 5),
     ],
     # the title's list of profiles alone, and whatever the game opens after
-    # it for 60 s (round 265: a profile that remembers an account, with the
+    # it for 60 s (a profile that remembers an account, with the
     # console's automatic sign-in on, goes to the sign-in at once)
     "title-profile": [
         ("press", "c_press_start_screen", "start-button", 3),
         ("profile",),
         ("stay", 60),
     ],
-    # the sign-in and what the game makes of its end (round 248, with the
+    # the sign-in and what the game makes of its end (with the
     # presence cache whole: the network problems dialog)
     "xbox-live-sign-in": TO_SIGN_IN + [
         ("stay", 90),
     ],
     # the sign-in, then the game's failure dialog ("network problems": the
-    # troubleshooter or cancel, round 248) answered with its second item,
+    # troubleshooter or cancel) answered with its second item,
     # where the focus starts
     "xbox-live-sign-in-cancel": TO_SIGN_IN + [
         ("press", "c_dialog_choice_screen", "a-button", 2),          # cancel
@@ -1232,8 +1338,8 @@ PLANS = {
         ("press", "c_dialog_choice_screen", "a-button", 2),          # start the troubleshooter
         ("stay", 90),
     ],
-    # a sign-in that ends connected (only with answers no service gives
-    # here: round 248's scratch runs), then A on the profile screen that
+    # a sign-in that ends connected (only with answers that no
+    # service gives here), then A on the profile screen that
     # follows it ("press A to continue")
     "xbox-live-sign-in-continue": TO_SIGN_IN + [
         ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
@@ -1242,7 +1348,7 @@ PLANS = {
 }
 
 
-# A system link game from the menus to its end (round 267): the host
+# A system link game from the menus to its end: the host
 # starts the game from the lobby, ends it from the pause screen after
 # --game-seconds in the map, and takes the session back to the lobby from
 # the results; a client joins and watches the same. Each plan is a head,
@@ -1271,6 +1377,73 @@ GAME_PLANS = {
 }
 for _name, (_head, _block, _tail) in GAME_PLANS.items():
     PLANS[_name] = _head + _block + _tail
+
+
+SQUAD_SCREEN = "c_squad_settings_screen"          # the lobby's settings: the map, the game type, the options
+MAPS_SCREEN = "c_custom_game_maps_screen"         # the lobby's list of maps
+TYPES_SCREEN = "c_variant_game_engine_type_screen"  # and of game types
+VARIANTS_SCREEN = "c_custom_game_profile_screen"  # and of a type's variants
+SIGN_IN_SCREEN = "c_4way_signin_screen"
+EDIT_SCREEN = "c_profile_edit_menu_screen"        # a new profile's edit menu, which opens after its name
+GUESTS_MARK = "=guests"
+GUEST_WAIT = 60.0                                 # a guest's list or its player's coming, at most, after its press
+
+
+def lobby_steps(map_moves, type_moves):
+    """The leader's presses in the lobby for another map (MAP_MOVES items
+    down its list) and another game type (TYPE_MOVES items down): none for
+    a list with 0 moves. A map or a variant picked closes every screen back
+    to the lobby, with the focus on its second item."""
+    steps = []
+    if map_moves:
+        steps += [("press", LOBBY_SCREEN, "a-button", None), ("press", SQUAD_SCREEN, "a-button", None)] + \
+            [("move", MAPS_SCREEN, "dpad-down", None)] * map_moves + [("press", MAPS_SCREEN, "a-button", None)]
+    if type_moves:
+        steps += [("press", LOBBY_SCREEN, "a-button", None), ("move", SQUAD_SCREEN, "dpad-down", None),
+                  ("press", SQUAD_SCREEN, "a-button", None)] + \
+            [("move", TYPES_SCREEN, "dpad-down", None)] * type_moves + \
+            [("press", TYPES_SCREEN, "a-button", None), ("press", VARIANTS_SCREEN, "a-button", None)]
+    if not steps:
+        return []
+    return [("move", LOBBY_SCREEN, "dpad-right", None)] + steps + [("move", LOBBY_SCREEN, "dpad-left", None)]
+
+
+class Guests(threading.Thread):
+    """The guests' play in a map: while their copy is in the game and
+    nobody there is ending it, each guest's gamepad gets a steer line
+    (menu_pad.c) about once a second: it runs, turns, and in turn jumps,
+    shoots, throws a grenade and strikes, each guest at other times. X stays
+    up: a dead player's would ask the game to boot the machine that killed
+    it. What the players do is not aimed at anything; it is there so that
+    the session carries every player's moves."""
+
+    ACTS = ((), ("right-trigger",), ("a-button",), ("right-trigger",), ("left-trigger",), (), ("b-button",),
+            ("a-button", "right-trigger"))
+
+    def __init__(self, copy, playing, seed):
+        super().__init__(daemon=True)
+        self.copy, self.playing, self.seed = copy, playing, seed
+        self.lines = 0
+
+    def run(self):
+        import random
+        chance = random.Random(self.seed)
+        turn = 0
+        while self.copy.proc.poll() is None:
+            if not self.playing():
+                time.sleep(0.25)
+                continue
+            text = ""
+            for k in range(self.copy.guests):
+                act = self.ACTS[(turn + 3 * k) % len(self.ACTS)]
+                text += "pad %d steer 45%s left %.2f %.2f right %.2f 0\n" % (
+                    k + 2, "".join(" " + b for b in act), chance.uniform(-0.4, 0.4), chance.choice((1.0, 1.0, 1.0, -0.6)),
+                    chance.uniform(-0.5, 0.5))
+            with open(self.copy.planner.pad_file, "a") as f:
+                f.write(text)
+            self.lines += self.copy.guests
+            turn += 1
+            time.sleep(chance.uniform(0.7, 1.2))
 
 
 class Planner:
@@ -1306,7 +1479,7 @@ class Planner:
         self.moving_button = None  # and its button
         self.profile_item = None   # the item A was pressed on, as the list read then
         self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
-        self.profile_auto_dialog = None  # round 266: when the automatic sign-in's dialog was answered with Cancel
+        self.profile_auto_dialog = None  # when the automatic sign-in's dialog was answered with Cancel
         self.profile_retaken = False    # and the step took the profile again from the title's list
         self.read_accounts = None  # () -> the list of accounts as the copy's memory holds it (AccountList.read)
         self.accounts = None       # an "accounts" step's move under way: [time, taps, focus before, button]
@@ -1333,6 +1506,9 @@ class Planner:
         self.leave_move = None     # its move in the dialog under way: [time, taps, focus before, button]
         self.review = None         # a "review" step under way: [phase, time, taps]
         self.starting = None       # a "start-if-leader" step: [time, taps] of the leader's A, False for any other copy
+        self.read_house = None     # () -> the session's players and the machine's own, as Session.house reads them
+        self.guest = None          # a "guests" or "make-guests" step under way: [the guest, phase, time, presses]
+        self.guests_in = []        # (time, guest, how its sign-in ended)
 
     def halt(self):
         """The plan stops where it is (its note says why): no step after
@@ -1389,6 +1565,9 @@ class Planner:
             return
         if kind == "accounts":
             self.accounts_step(t, screens, settled, step[1])
+            return
+        if kind in ("guests", "make-guests"):
+            self.guests_step(t, screens, history, settled, kind == "make-guests")
             return
         if kind == "in-game":
             self.in_game_step(t, screens, history, GAME_SECONDS if step[1] is None else step[1])
@@ -1561,7 +1740,7 @@ class Planner:
         if phase == "moving":
             # a dpad tap in the list: wait until the focus the copy's memory holds has moved, then read again
             view = self.read_list() if PROFILE_LIST in screens else None
-            # (round 267: or until the item in focus stands for another profile: with more profiles
+            # (or until the item in focus stands for another profile: with more profiles
             # than the list's four items, a move down from the last item scrolls the list, and the
             # focus stays on the last item, which then shows the next profile)
             if view is not None and view["focus"] is not None and \
@@ -1622,7 +1801,7 @@ class Planner:
                 self.profile = ["named", screens, t, 1]
             elif any(n in screens for n in PROFILE_DIALOGS) and any(
                     PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= at):
-                # the online task screen came between A and the dialog (round 265): the game took the
+                # the online task screen came between A and the dialog: the game took the
                 # profile and signed it in at once with the account it remembers (function_24a30e, the
                 # console's automatic sign-in on: function_24ab0c), and the dialog is that sign-in's end
                 if PROFILE_WANT == "new":
@@ -1635,10 +1814,10 @@ class Planner:
                     return
                 after = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
                 if after is not None and after[0] == "accounts" and not self.profile_retaken:
-                    # round 266: the plan goes on to the main menu, which this sign-in cannot reach
+                    # the plan goes on to the main menu, which this sign-in cannot reach
                     # here (no service answers). The game tries its automatic sign-in once a run:
                     # function_24ab0c sets g_51ec90, which nothing clears, and function_24aae8 then
-                    # answers no. So Cancel on the dialog (its focus starts there, round 248), START
+                    # answers no. So Cancel on the dialog (its focus starts there), START
                     # on the title, and the same profile again: now the list of accounts follows
                     # (function_24b4a9), and the plan's next step answers it ("Don't sign in")
                     self.profile_auto_dialog = t
@@ -1698,7 +1877,7 @@ class Planner:
             else:
                 self.profile = ["title", screens, at, count]
         elif phase == "signin-cancel":
-            # Cancel on the automatic sign-in's dialog (round 266): the title again, or the list
+            # Cancel on the automatic sign-in's dialog: the title again, or the list
             if any(n in screens for n in PROFILE_DIALOGS):
                 self.profile = ["signin-cancel", screens, at, count]
             elif PROFILE_LIST in screens:
@@ -1733,7 +1912,7 @@ class Planner:
         self.profile = ["chosen", screens, t, 1]
 
     def accounts_step(self, t, screens, settled, want):
-        """("accounts", WANT, "a-button", HOLD), round 266: the list of
+        """("accounts", WANT, "a-button", HOLD): the list of
         accounts (c_gamertag_select_screen), read from the copy's memory
         (AccountList); the focus moved onto the item wanted a checked dpad
         tap at a time, then A, and the plan goes on when the screens
@@ -1815,15 +1994,125 @@ class Planner:
         self.account_moves += 1
         self.accounts = [t, 1, view["focus"], button]
 
-    def tap(self, t, buttons, why):
+    def tap(self, t, buttons, why, pad=1):
         """A tap (menu_pad.c): each button down for one of the game's reads
         of the gamepad."""
+        which = "" if pad == 1 else "pad %d " % pad
         with open(self.pad_file, "a") as f:
-            f.write("tap %s\n" % buttons)
-        self.note(t, "tap %s (%s)" % (buttons, why))
+            f.write("%stap %s\n" % (which, buttons))
+        self.note(t, "%stap %s (%s)" % (which, buttons, why))
+
+    def guests_step(self, t, screens, history, settled, make):
+        """("guests",) and ("make-guests",): see the list of steps. A press
+        that nothing follows is made again after CHANGE_WAIT, PRESSES times
+        at most; then the plan stops."""
+        n = self.index + 1
+        home = SIGN_IN_SCREEN if make else LOBBY_SCREEN
+        count = self.copy.made_guests if make else self.copy.guests
+        if self.guest is None:
+            if home not in screens or not settled:
+                return
+            self.guest = [0, "next", t, 0]
+        guest, phase, at, presses = self.guest
+        pad = guest + 2
+        house = self.read_house() if self.read_house else None
+        if phase == "next":
+            if guest >= count:
+                if not make:
+                    history.setdefault(self.copy.name, {})[GUESTS_MARK] = t
+                    self.note(t, "the guests: %d of %d are in" % (
+                        sum(1 for _, _, how in self.guests_in if how == "in"), count))
+                self.guest = None
+                self.index += 1
+                return
+            if home not in screens or PROFILE_LIST in screens or not settled:
+                return
+            with open(self.pad_file, "a") as f:
+                f.write("pad %d plug\n" % pad)
+            button = "a-button" if make else "start-button"
+            self.tap(t, button, "step %d, %s: guest %d" % (n, home, guest + 1), pad)
+            self.guest = [guest, "asked", t, 1]
+        elif phase == "asked":
+            if PROFILE_LIST in screens:
+                if t - self.since < END_SETTLE:
+                    return
+                view = self.read_list() if self.read_list else None
+                if view is None:
+                    if t - at >= GUEST_WAIT:
+                        self.note(t, "guest %d: the list of profiles was not read: the plan stops at step %d"
+                                  % (guest + 1, n))
+                        self.halt()
+                    return
+                self.list_views.append((t, "guest %d: %s" % (guest + 1, ProfileList.describe(view)
+                                                              if view["items"] else "no profile to take")))
+                self.note(t, "guest %d, the list of profiles (the copy's memory): %s" % (
+                    guest + 1, ProfileList.describe(view) if view["items"] else "no profile to take"))
+                if not view["items"]:
+                    self.tap(t, "b-button", "step %d, guest %d: no profile is left for it (the game offers only "
+                             "saved ones that nobody has): it stays out" % (n, guest + 1), pad)
+                    self.guest = [guest, "closing", t, 1]
+                    return
+                wanted = [i for i, item in enumerate(view["items"]) if item["index"] is None] if make else []
+                if make and wanted and view["focus"] not in (None, wanted[0]):
+                    self.tap(t, "dpad-up", "step %d, guest %d: towards \"create new profile\"" % (n, guest + 1), pad)
+                    self.since = t
+                    return
+                self.tap(t, "a-button", "step %d, guest %d: %s" % (
+                    n, guest + 1, "the item in focus" if view["focus"] is None
+                    else view["items"][view["focus"]]["name"]), pad)
+                self.guest = [guest, "taken", t, 1]
+            elif t - at >= CHANGE_WAIT:
+                if presses >= PRESSES:
+                    self.note(t, "guest %d: no list of profiles after %d presses: the plan stops at step %d" % (
+                        guest + 1, presses, n))
+                    self.guests_in.append((t, guest + 1, "no list of profiles"))
+                    self.halt()
+                    return
+                self.tap(t, "a-button" if make else "start-button", "step %d, guest %d: again" % (n, guest + 1), pad)
+                self.guest = [guest, "asked", t, presses + 1]
+        elif phase == "taken":
+            if make and PROFILE_NAME in screens:
+                if t - self.since < END_SETTLE:
+                    return
+                self.tap(t, "start-button", "step %d, guest %d: the name the game offers" % (n, guest + 1), pad)
+                self.guest = [guest, "named", t, 1]
+            elif not make and house is not None and house["local"][guest + 1] and PROFILE_LIST not in screens:
+                self.note(t, "guest %d is in: %d machine(s) and %d player(s) in the session, %.0f s after its A" % (
+                    guest + 1, house["members"] or 0, house["players"] or 0, t - at))
+                self.guests_in.append((t, guest + 1, "in"))
+                self.guest = [guest + 1, "next", t, 0]
+            elif any(d in screens for d in PROFILE_DIALOGS):
+                self.note(t, "guest %d: a dialog follows its A: the plan stops at step %d" % (guest + 1, n))
+                self.guests_in.append((t, guest + 1, "a dialog"))
+                self.halt()
+            elif t - at >= GUEST_WAIT:
+                self.note(t, "guest %d: not in %d s after its A (%s): the plan stops at step %d" % (
+                    guest + 1, GUEST_WAIT, ", ".join(screens), n))
+                self.guests_in.append((t, guest + 1, "not in after its profile"))
+                self.halt()
+        elif phase == "named":
+            if EDIT_SCREEN in screens:
+                if t - self.since < END_SETTLE:
+                    return
+                self.tap(t, "b-button", "step %d, guest %d: its new profile's edit menu, closed" % (n, guest + 1), pad)
+                self.guest = [guest, "closing", t, 1]
+            elif t - at >= CHANGE_WAIT:
+                if presses >= PRESSES:
+                    self.note(t, "guest %d: no edit menu after its name: the plan stops at step %d" % (guest + 1, n))
+                    self.halt()
+                    return
+                self.tap(t, "start-button", "step %d, guest %d: the name, again" % (n, guest + 1), pad)
+                self.guest = [guest, "named", t, presses + 1]
+        elif phase == "closing":
+            if home in screens and PROFILE_LIST not in screens and EDIT_SCREEN not in screens and settled:
+                self.guests_in.append((t, guest + 1, "made" if make else "no profile left"))
+                self.guest = [guest + 1, "next", t, 0]
+            elif t - at >= CHANGE_WAIT and presses < PRESSES:
+                self.tap(t, "b-button", "step %d, guest %d: B again" % (n, guest + 1), pad)
+                self.guest = [guest, "closing", t, presses + 1]
 
     def in_game_step(self, t, screens, history, seconds):
-        """("in-game", SECONDS), round 267: the copy has been in the game
+        """("in-game", SECONDS): the copy has been in the game
         for SECONDS: its session's owner state is 3 (the in-game state,
         which Session reads) and it shows no screen (the lobby stays up
         while the map loads). When the results come up first (the game
@@ -1853,7 +2142,7 @@ class Planner:
             self.index += 1
 
     def fight_step(self, t, screens, history):
-        """("fight",), round 268: the copy's player walks to the others and
+        """("fight",): the copy's player walks to the others and
         fights them (menu_fight.py's Fighter, which the runner's own thread
         for the copy moves on each frame) until the game ends by its rules:
         the score to win, or the time limit. The fighter presses nothing
@@ -1879,7 +2168,7 @@ class Planner:
             fighter.begin(t)
 
     def start_if_leader_step(self, t, screens, history, seconds, settled):
-        """("start-if-leader", SECONDS), round 268: in the lobby a game came
+        """("start-if-leader", SECONDS): in the lobby a game came
         back to, on a copy that may or may not lead the session (one that
         stayed when the host quit). The copy whose memory says it leads
         (Session: function_592f0's test) taps A on the lobby's first item
@@ -1918,7 +2207,7 @@ class Planner:
             self.starting = [t, self.starting[1] + 1]
 
     def end_game_step(self, t, screens, history=None, quit=False, if_leader=False):
-        """("end-game",), round 267: the session's leader ends the game for
+        """("end-game",): the session's leader ends the game for
         everyone, as a player does: START opens the multiplayer pause
         screen (window_manager_handle_multiplayer_event), whose list has
         the end game item for the leader (c_mp_pause_game_list's
@@ -2012,8 +2301,8 @@ class Planner:
                 self.note(t, "%s (the copy's memory): %s" % (what, text))
             if self.end_move is not None:
                 moved_at, taps, before, button = self.end_move
-                if view["focus"] != before:
-                    self.end_move = None
+                if (view["focus"], view["items"][view["focus"]].get("item")) != before:
+                    self.end_move = None            # another place, or, of a list that scrolled, another item there
                 elif t - moved_at >= MOVE_WAIT:
                     if taps >= PRESSES:
                         self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (taps, n))
@@ -2072,7 +2361,7 @@ class Planner:
             self.tap(t, button, "step %d, %s: from item %d towards item %d, %s" % (
                 n, what, view["focus"] + 1, target + 1, wanted))
             self.end_moves += 1
-            self.end_move = [t, 1, view["focus"], button]
+            self.end_move = [t, 1, (view["focus"], view["items"][view["focus"]].get("item")), button]
             return
         if phase == "chosen":
             if DIALOG_SCREEN in screens:
@@ -2138,7 +2427,7 @@ class Planner:
                 self.index += 1
 
     def results_step(self, t, screens, history, seconds, any_machine=False):
-        """("results", SECONDS), round 267: the post-game statistics screen
+        """("results", SECONDS): the post-game statistics screen
         (c_postgame_statistics_screen) shown for SECONDS, then a tap of B.
         For the session's leader B there is the way back to the lobby
         (handle_back: function_592f0, then function_19a942); for any other
@@ -2226,7 +2515,7 @@ class Planner:
             self.results = [t, count + 1]
 
     def pause_look_step(self, t, screens, history, seconds):
-        """("pause-look", SECONDS), round 267: what the copy's pause list
+        """("pause-look", SECONDS): what the copy's pause list
         holds. In the game (owner state 3, no screen) for SECONDS more: a
         tap of START, the pause list read from the copy's memory and
         noted, then a tap of B, which closes the pause screen and chooses
@@ -2295,7 +2584,7 @@ class Planner:
                 self.look = ["closing", t, count + 1]
 
     def leave_results_step(self, t, screens, history, seconds):
-        """("leave-results", SECONDS), round 267: a machine that does not
+        """("leave-results", SECONDS): a machine that does not
         lead the session leaves from the results. B on the post-game
         statistics screen asks such a machine whether to leave (handle_back:
         choice dialog 0x98, whose first choice is function_233786:
@@ -2385,7 +2674,7 @@ class Planner:
                 self.halt()
 
     def review_step(self, t, screens, history, seconds, settled):
-        """("review", SECONDS), round 267: the lobby's review of the last
+        """("review", SECONDS): the lobby's review of the last
         game's results. In the lobby a signed-in player's white button
         opens the post-game statistics again as screen 0xb9
         (c_session_lobby_screen::v10, button 5: function_2510aa, when the
@@ -2504,7 +2793,7 @@ class Planner:
             if not settled or browser not in screens or lobby in screens:
                 return
             # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
-            # browser's list has no time to change in between (round 248: with two taps, three
+            # browser's list has no time to change in between (with two taps, three
             # reads apart, the focus was often back on the first item when A came)
             with open(self.pad_file, "a") as f:
                 f.write("tap dpad-down a-button\n")
@@ -2521,8 +2810,7 @@ class Planner:
                 return
             if lobby not in screens:
                 if "c_dialog_ok_screen" in screens and "c_main_menu_screen" in screens:
-                    # the join failed: the game went back to the main menu with a message (round 246,
-                    # g4: the key given up 13 s after the host had made the client's address)
+                    # the join failed: the game went back to the main menu with a message
                     self.join_failures += 1
                     self.join_windows.append((at, t, "failed"))
                     if self.join_failures >= JOIN_FAILURES:
@@ -2636,7 +2924,7 @@ class Watch:
 
 # ---------------------------------------------------------------- frame times
 
-# The copy's frames (round 248): menu_pad.c counts the game's reads of its
+# The copy's frames: menu_pad.c counts the game's reads of its
 # gamepad (menu_pad_reads), which the game makes once a frame (its input
 # update, XInputGetState for the port); the runner reads the count with the
 # screens, once a second, and the summary gives the seconds a frame over the
@@ -2759,7 +3047,10 @@ class Copy:
         self.lines = []           # (seconds, line) of the standard error
         self.proc = None
         self.lead_log = []        # (seconds, whether the copy leads its session), each change (Session)
-        self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan (round 268)
+        self.house_log = []       # (seconds, the session's machines, players, type and map), each change (Session)
+        self.guests = 0           # --guests: the gamepads beside the first
+        self.made_guests = 0      # --make-guests
+        self.fighter = None       # menu_fight.py's Fighter, with a "fight" step in the plan
         self.frames = 0
         self.frame_seen = None
         self.status = None
@@ -2770,7 +3061,7 @@ class Copy:
         self.base = None          # where the Windows image is mapped in the copy's process
         self.asked_end = False    # --windows: the pad's "end" line has been written
         self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
-        self.profiles_start = None  # and each one's name and remembered account (profile_accounts, round 266)
+        self.profiles_start = None  # and each one's name and remembered account (profile_accounts)
         self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
         self.results_log = []     # (seconds, the results as the game keeps them) while the results screen is shown (Results)
         self.results_shown = False
@@ -2846,7 +3137,7 @@ class Copy:
 SAVE_NAME_FILE = "savename.port"    # port/runtime: each save is a folder of the drive, its display name in this file
 
 
-# the game's profile file in a save folder (round 266): it begins with the
+# the game's profile file in a save folder: it begins with the
 # profile's settings, the name at +0x8 and the account it remembers at
 # +0x48 (function_190001 writes it: the gamertag when a sign-in ends
 # connected, an empty name when the profile is signed in with no account)
@@ -2981,7 +3272,7 @@ def fight_log(copy):
 
 
 def summarise_fight(copy):
-    """The fights of a copy's games (round 268): the limits the game's
+    """The fights of a copy's games: the limits the game's
     options hold, each score as it changed, and how each game ended."""
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
@@ -3037,6 +3328,10 @@ def summarise(copy, names, seconds):
         if copy.lead_log:
             out.append("  leads its session (function_592f0's test on the copy's memory, each change): %s" % "; ".join(
                 "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
+        if copy.house_log:
+            out.append("  the session as the copy has it (each change): %d" % len(copy.house_log))
+            for t, text in copy.house_log:
+                out.append("    %7.1f s  %s" % (t, text))
         # each game: in the game, then the post-game state, then the pre-game state again
         games = []
         log = copy.state_log
@@ -3081,6 +3376,9 @@ def summarise(copy, names, seconds):
             out.append("  the title's list of profiles, read from the copy's memory each time the step acted:")
             for t, text in copy.planner.list_views:
                 out.append("    %7.1f s  %s" % (t, text))
+        if copy.planner.guests_in:
+            out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t)
+                                                      for t, g, how in copy.planner.guests_in))
         if copy.planner.account_views:
             out.append("  the list of accounts, read from the copy's memory each time the step acted:")
             for t, text in copy.planner.account_views:
@@ -3111,7 +3409,7 @@ def summarise(copy, names, seconds):
                 else "a new one, made at the title (the name screen)", when,
                 "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
     if copy.profiles_start is not None:
-        # round 266: what the game's own profile files say at the end (a profile signed in with no
+        # what the game's own profile files say at the end (a profile signed in with no
         # account forgets the one it remembered: function_190001 with an empty name)
         end = profile_accounts(os.path.join(copy.folder, "root"))
         before = dict(copy.profiles_start)
@@ -3148,7 +3446,7 @@ def summarise(copy, names, seconds):
             " <- ".join(names.where(a - 1 - copy.moved()) for a in key[1]) or "?"))
     errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
     if errors:
-        out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
+        out.append("  the port's error lines (a port the copy could not bind): %d" % len(errors))
         for t, l in errors:
             out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
     return out
@@ -3222,6 +3520,21 @@ def main():
                     help="the game-end plans: nobody opens a pause screen; each copy's player walks to the others "
                          "and fights them (menu_fight.py, on its gamepad alone) until the game ends by its own "
                          "rules, the score to win or the time limit")
+    ap.add_argument("--fight-games", type=int, metavar="N",
+                    help="with --fight: only the first N games; the host ends the others after --game-seconds")
+    ap.add_argument("--guests", action="append", default=[], metavar="[COPY=]N",
+                    help="the game-end plans: N guests (0 to 3) press START in the lobby of every copy, or of COPY, "
+                         "each on a gamepad of its own, and play in the map (repeatable)")
+    ap.add_argument("--make-guests", action="append", default=[], metavar="[COPY=]N",
+                    help="the plans that go to system link: on the sign-in screen N more gamepads sign in, each with "
+                         "a new profile, which the drive keeps (repeatable)")
+    ap.add_argument("--map", type=int, default=0, metavar="N",
+                    help="the game-end plans: before the first game the leader moves N items down the lobby's list "
+                         "of maps")
+    ap.add_argument("--type", type=int, default=0, metavar="N", help="and N items down its list of game types")
+    ap.add_argument("--next-map", type=int, default=0, metavar="N",
+                    help="the same before each game after the first, for the map")
+    ap.add_argument("--next-type", type=int, default=0, metavar="N", help="and for the game type")
     ap.add_argument("--fight-copy", action="append", default=[], metavar="COPY",
                     help="with --fight: only COPY's player fires and strikes, the others walk to it (repeatable)")
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
@@ -3275,6 +3588,13 @@ def main():
     for name in args.fight_copy:
         if name not in copy_names:
             sys.exit("--fight-copy %s: no copy of that name" % name)
+    guests, made_guests = {}, {}
+    for option, specs, counts in (("--guests", args.guests, guests), ("--make-guests", args.make_guests, made_guests)):
+        for spec in specs:
+            copy_name, eq, count = spec.rpartition("=")
+            if eq and copy_name not in copy_names or count not in ("0", "1", "2", "3"):
+                sys.exit("%s %s: [COPY=]N with a copy of the run and N from 0 to 3" % (option, spec))
+            counts.update({copy_name: int(count)} if eq else dict((n, int(count)) for n in copy_names))
     if args.fight_copy and not args.fight:
         sys.exit("--fight-copy goes with --fight")
     if args.fight and not any(spec.partition("=")[2] in GAME_PLANS for spec in args.copy):
@@ -3360,16 +3680,34 @@ def main():
         if script in PLANS:
             c = Copy(name, None, folder)
             plan = list(PLANS[script])
+            c.guests, c.made_guests = guests.get(name, 0), made_guests.get(name, 0)
             if script in GAME_PLANS:
                 head, block, tail = GAME_PLANS[script]
                 game = block
+                if guests:
+                    # the guests come in once their copy is in a lobby, and a host waits for all of them
+                    lobby = max(i for i, step in enumerate(head) if step[0] in ("press", "join"))
+                    head = head[:lobby + 1] + [("guests",)] + head[lobby + 1:]
+                    if block is HOST_GAME:
+                        head += [("after", "*", GUESTS_MARK, 5)]
                 if args.pause_look and block is CLIENT_GAME:
                     game = game[:1] + [("pause-look", 15)] + game[1:]
+                timed = game
                 if args.fight:
                     # the fight in place of the time in the map and the end from the pause screen
                     game = [step for step in game if step != ("end-game",)]
                     game = [("fight",) if step[0] == "in-game" else step for step in game]
-                plan = head + game * args.games + ([("review", 10)] if args.review else []) + tail
+                # which of the games are fought to their own end, and which the host ends
+                blocks = [game if args.fight_games is None or k < args.fight_games else timed for k in range(args.games)]
+                if block is HOST_GAME:
+                    # another map and another kind of game, before the lobby's start item (the block's second step)
+                    first, later = lobby_steps(args.map, args.type), lobby_steps(args.next_map, args.next_type)
+                    plan = list(head)
+                    for k, steps in enumerate(blocks):
+                        plan += steps[:1] + (later if k else first) + steps[1:]
+                else:
+                    plan = head + [step for steps in blocks for step in steps]
+                plan += ([("review", 10)] if args.review else []) + tail
                 if name in args.leave:
                     if block is HOST_GAME:
                         sys.exit("--leave %s: a joining copy (the host's B on the results is the way back to "
@@ -3392,7 +3730,7 @@ def main():
                            ("results-any", RESULTS_SECONDS + QUIT_STAGGER * k)]
                     plan = head + [("in-game", 0), ("after", quitters[0], "=left", QUIT_AFTER + QUIT_STAGGER * k),
                                    ("end-if-leader",)] + end
-                    # the games after it (round 268): started from the lobby by the copy that leads now, and
+                    # the games after it: started from the lobby by the copy that leads now, and
                     # ended by it, or fought to their end
                     for _ in range(args.games - 1):
                         plan += [("start-if-leader", LEADER_SECONDS)]
@@ -3400,6 +3738,9 @@ def main():
                             [("in-game", None), ("after", name, SESSION_MARK % SESSION_IN_GAME,
                                                  GAME_SECONDS + QUIT_STAGGER * k), ("end-if-leader",)] + end
                     plan += ([("review", 10)] if args.review else []) + tail
+            if c.made_guests:
+                at = plan.index(("press", SIGN_IN_SCREEN, "a-button", 2))
+                plan.insert(at, ("make-guests",))
             if args.last_stay is not None:
                 last = max(i for i, s in enumerate(plan) if s[0] == "stay")
                 plan[last] = ("stay", args.last_stay)
@@ -3432,6 +3773,7 @@ def main():
             c.planner.read_pause = (lambda c=c: pause_lists[c.windows is not None].read(c))
             c.planner.read_choice = (lambda c=c: dialogs[c.windows is not None].read(c))
             c.planner.read_review = (lambda c=c: reviews[c.windows is not None].read(c))
+            c.planner.read_house = (lambda c=c: sessions[c.windows is not None].house(c))
             c.planner.peers = [o.name for o in copies if o is not c and o.planner and
                                any(step[0] == "join" for step in o.planner.steps)]
             c.planner.profile_name = profile_names.get(c.name, profile_names.get(None))
@@ -3523,14 +3865,29 @@ def main():
             c.name, c.proc.pid, " (a Windows program, under Wine)" if c.windows is not None else "",
             env["PORT_ONLINE_PORT_BASE"], env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
-    for c in copies:
+    history = {}                  # copy -> {screen: since when it has been shown}
+
+    def playing(c):
+        """Whether the guests of copy C play now: its session is in the
+        game, no screen is up, and its own player neither ends the game nor
+        is in a fight that is over. Not by the plan's step alone: a joining
+        copy's waits for the results from the game's first second."""
+        if (SESSION_MARK % SESSION_IN_GAME) not in history.get(c.name, {}) or not c.screen_log or c.screen_log[-1][1]:
+            return False
+        p = c.planner
+        step = p.steps[p.index][0] if p.index < len(p.steps) else None
+        if step == "fight":
+            return p.game_since is not None and bool(c.fighter.games) and not c.fighter.games[-1]["ended"]
+        return step not in ("end-game", "end-if-leader", "quit-game", "pause-look")
+    for i, c in enumerate(copies):
         if c.fighter:
             threading.Thread(target=c.fighter.run, args=(start, c.proc), daemon=True).start()
+        if c.guests:
+            Guests(c, lambda c=c: playing(c), i).start()
     next_frame = start + args.frame_every
     ended_why = None
     next_note = start + 60
     next_look = start + 1
-    history = {}                  # copy -> {screen: since when it has been shown}
     while any(c.proc.poll() is None for c in copies):
         now = time.time()
         if now >= next_look:
@@ -3544,6 +3901,7 @@ def main():
                 cache.look(c, t)
                 frame_times[kind].look(c, t)
                 sessions[kind].look(c, t, history)
+                sessions[kind].look_house(c, t)
                 shown = screens[kind].read(c)
                 if shown is None:
                     continue

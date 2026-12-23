@@ -151,6 +151,12 @@
      returns 0 at once, as the game's program does where nothing is wrong
      with the player's files; test.py reads what the start file says after
      each and which logs it keeps;
+   - "window-open", "window-short", "window-deaf" and "window-stuck": main
+     opens a window and serves it for 60 s (short: 15 s), then returns 21.
+     Its close button ends the program as the game's window does
+     (port_host_interrupt), or, in the last two, is not answered; in the
+     last an exit-time function does not finish either. For the helper that runs
+     the port's Windows programs for a set time (windows/run_program.py);
    - "new-threads": with HALO2_PORT_WINDOWS_NEW_THREADS=1, main prints its
      thread's id and the address of a word on its stack, starts a thread
      that does the same and ends, and waits for its end: test.py finds a
@@ -441,7 +447,7 @@ static void __cdecl port_local_thread(void *argument)
 	port_local_done = 1;
 	/* and waits for the program's end: main exits soon after this, and
 	   under Wine a process that exits while one of its threads is still
-	   ending can lose its exit status (round 294: 20 of 2,400 of these
+	   ending can lose its exit status (20 of 2,400 of these
 	   runs ended with 0 in place of main's 7 while this thread returned
 	   here) */
 	for (;;)
@@ -556,6 +562,84 @@ __attribute__((noinline)) static int port_overflow(int level)
 	if (port_overflow_never)
 		return room[0];
 	return port_overflow(level + 1) + room[999];
+}
+
+/* ---- a window of the test's (window-open, -deaf, -stuck), by the
+   system's calls found by name ---- */
+
+struct port_window_class
+{
+	unsigned int style;
+	long (__stdcall *procedure)(void *window, unsigned int message, unsigned int word, long data);
+	int class_extra, window_extra;
+	void *program, *icon, *cursor, *background;
+	const char *menu, *name;
+};
+
+struct port_window_message
+{
+	void *window;
+	unsigned int message, word;
+	long data;
+	unsigned long time;
+	int x, y;
+};
+
+static long (__stdcall *port_window_rest)(void *window, unsigned int message, unsigned int word, long data);
+static int port_window_deaf;
+
+static long __stdcall port_window_procedure(void *window, unsigned int message, unsigned int word, long data)
+{
+	if (message != 0x0010)           /* its close button */
+		return port_window_rest(window, message, word, data);
+	printf("the window is asked to close\n");
+	_flushall();
+	if (!port_window_deaf)
+		port_host_interrupt();
+	return 0;
+}
+
+static int port_window_run(int deaf, int seconds)
+{
+	void *user = LoadLibraryA("user32.dll");
+	unsigned short (__stdcall *add)(const struct port_window_class *) = 0;
+	void *(__stdcall *create)(unsigned long, const char *, const char *, unsigned long, int, int, int, int, void *, void *,
+		void *, void *) = 0;
+	int (__stdcall *peek)(struct port_window_message *, void *, unsigned int, unsigned int, unsigned int) = 0;
+	long (__stdcall *dispatch)(const struct port_window_message *) = 0;
+	struct port_window_class one;
+	struct port_window_message message;
+	void *window;
+	int turn;
+	if (user)
+	{
+		add = (unsigned short (__stdcall *)(const struct port_window_class *))GetProcAddress(user, "RegisterClassA");
+		create = (void *(__stdcall *)(unsigned long, const char *, const char *, unsigned long, int, int, int, int, void *,
+			void *, void *, void *))GetProcAddress(user, "CreateWindowExA");
+		peek = (int (__stdcall *)(struct port_window_message *, void *, unsigned int, unsigned int, unsigned int))GetProcAddress(
+			user, "PeekMessageA");
+		dispatch = (long (__stdcall *)(const struct port_window_message *))GetProcAddress(user, "DispatchMessageA");
+		port_window_rest = (long (__stdcall *)(void *, unsigned int, unsigned int, long))GetProcAddress(user,
+			"DefWindowProcA");
+	}
+	if (!add || !create || !peek || !dispatch || !port_window_rest)
+		return 0;
+	port_window_deaf = deaf;
+	memset(&one, 0, sizeof(one));
+	one.procedure = port_window_procedure;
+	one.name = "port start-up test";
+	add(&one);
+	/* a visible window with a title and a close button */
+	window = create(0, one.name, one.name, 0x10cf0000ul, 0, 0, 200, 100, 0, 0, 0, 0);
+	port_check(window != 0, "the window is open");
+	_flushall();
+	for (turn = 0; window && turn < seconds * 100; turn++)
+	{
+		while (peek(&message, 0, 0, 0, 1))
+			dispatch(&message);
+		SleepEx(10, 0);
+	}
+	return window != 0;
 }
 
 /* ---- main ---- */
@@ -700,6 +784,13 @@ int __cdecl main(int argc, char **argv, char **environment)
 		SleepEx(60000, 0);
 		printf("no end came\n");
 		return 1;
+	}
+	if (strcmp(mode, "window-open") == 0 || strcmp(mode, "window-short") == 0 || strcmp(mode, "window-deaf") == 0 ||
+		strcmp(mode, "window-stuck") == 0)
+	{
+		if (strcmp(mode, "window-stuck") == 0)
+			atexit(port_hangs);
+		return port_window_run(mode[7] == 'd' || mode[8] == 't', strcmp(mode, "window-short") == 0 ? 15 : 60) ? 21 : 1;
 	}
 	if (strcmp(mode, "crash-data") == 0)
 	{

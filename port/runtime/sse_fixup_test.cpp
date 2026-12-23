@@ -32,7 +32,7 @@
    child processes: with the default action the child ends by the
    interrupt signal, also when the signal was ignored or blocked on the
    calling thread, and a handler the child has set runs as at Ctrl+C.
-   And on Linux a stack overflow (round 290), in child processes too: the
+   And on Linux a stack overflow, in child processes too: the
    alternate signal stack each thread is given (port_host_fault_stack: the
    main thread's at the start, a game thread's from CreateThread, a host
    thread's from its own call; HALO2_PORT_FAULT_STACK=0 gives none), and a
@@ -839,7 +839,7 @@ int main()
 
 	/* the count line on the standard error, at 1000 moves and each power
 	   of ten after: moves at the first place alone (the load above's) up to
-	   1000 ("at 1 place", round 296), then at a second up to 10000 ("at 2
+	   1000 ("at 1 place"), then at a second up to 10000 ("at 2
 	   places"); test.py reads both lines */
 	{
 		unsigned long made = test_moves(), at = test_places();

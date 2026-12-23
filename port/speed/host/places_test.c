@@ -1,5 +1,5 @@
 /* port/speed/host/places_test.c: the corners' places
-   (graphics_raster.c's port_assemble_places, round 257) against the
+   (graphics_raster.c's port_assemble_places) against the
    assembly, the device's cuts and its cull, a host C test of
    port/speed/test.py's. It links with graphics_raster.c alone (the parts
    it reaches; the four things of other files they read are here).

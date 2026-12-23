@@ -1,0 +1,187 @@
+# A kept way for run.py --level-way: the campaign's fifth level (the one with
+# 117 trigger volumes), given beside level-way.txt and level-way-2.txt.
+
+level 117
+
+# the places below are the world's own coordinates (a frame at its origin),
+# each a unit's centre as runs of round 352 stood at it or passed it
+start 0 0 0 0
+
+# the volumes the level's story leads through, by its scripts' own first
+# waits (round 352). 81 first, by the first script that waits: a run sent
+# straight to 3 was held at its first place by the two vehicles beside the
+# start. s1 is the change to the level's second structure, by volume 0. After
+# 20 the scripts wait for either of 21 and 90: 21's box is in the air over the
+# road, and the run that went for it searched under it, so 90 is the goal.
+# Volume 100, which the scripts wait for too, is no goal:
+# that wait ends in a value that is never true, and a run stood for it in
+# round 351 to its end. 14, 15, 78 and 79 are asked for on the bridge too; the
+# runs went on without them
+goals 81 3 4 5 6 7 8 9 11 13 16 17 73 71 69 70 s1 20 90 24 25 104 31 33 61 89 85
+
+# the other ways are planned as the run goes. These three are here because
+# loose things stand where the level's mesh says the way is free, and each
+# planned way ended at them
+
+# out from the start, south of the two vehicles beside it
+way 81  -423.2 320.3 -3.5  -421.2 320.1 -3.5  -419.2 319.9 -3.5  -417.2 319.9 -3.5
+way 81  -415.2 319.9 -3.5
+
+# from volume 73 up on the raised walk to its west, and off it again to the
+# east before what stands on it at (248 256.6)
+run 71
+avoid 71  248.0 256.6 1.8
+way 71  241.5 264.8 -15.5  240.3 264.4 -15.5  239.9 263.6 -15.4  240.8 262.6 -14.9
+way 71  241.9 261.5 -14.3  243.3 260.6 -14.3  244.9 259.9 -14.3  246.0 258.7 -14.3
+way 71  247.2 258.0 -14.3  248.4 257.6 -14.4  249.6 257.4 -15.2  250.8 257.4 -15.5
+way 71  252.5 256.5 -15.5  254.3 255.0 -15.5  255.0 253.5 -15.5  255.8 252.3 -15.5
+
+# from volume 70 south along the floor, up on the raised walk by a jump off
+# its sloped side at its south end (its north half is shut at (252 247) by
+# what stands on it), and by the steps west of it into volume 0, the box that
+# changes the structure
+run 0
+avoid 0  252.0 246.6 2.2
+jump 0  252.1 231.3 -14.3
+way 0  256.2 246.0 -15.5  256.6 244.4 -15.5  256.8 242.8 -15.5  256.2 241.2 -15.5
+way 0  255.7 239.9 -15.5  255.6 238.4 -15.5  255.5 236.6 -15.5  255.3 234.8 -15.5  254.6 233.2 -15.5
+way 0  253.6 232.5 -15.4  252.7 232.0 -14.7  252.1 231.3 -14.3  251.4 230.0 -14.3
+way 0  250.5 228.4 -14.3  249.5 227.3 -14.3  248.3 226.9 -14.3  246.1 226.7 -14.0
+way 0  244.1 226.7 -13.8  242.3 227.5 -13.8  240.7 228.5 -13.5  240.3 228.9 -13.1
+way 0  239.3 228.3 -12.6  238.3 226.7 -12.6  237.1 225.3 -12.3  236.1 224.7 -12.3
+way 0  235.1 224.2 -12.1
+
+# from 20 down to 90, by the planner's way over the level's own floors, 2.3 longer
+# than its shortest: by a rifle with 60 rounds, a long-range weapon with 24 and
+# three grenades that the level lays out before the road (units came to it with
+# next to no rounds)
+way 90  234.5 219.3 -11.1  234.5 217.1 -10.6  234.5 215.1 -10.1
+way 90  234.5 213.3 -10.1  233.9 211.3 -10.5  233.9 209.3 -11.5
+way 90  233.9 207.3 -12.4  233.5 206.3 -12.6  231.7 206.1 -12.6  229.7 206.1 -12.6
+way 90  228.6 205.9 -12.6  227.6 205.9 -12.6  226.7 206.1 -12.5  225.1 205.3 -12.9
+way 90  223.7 204.1 -13.3  222.3 202.7 -13.4  220.9 201.3 -13.3  219.5 199.9 -13.7
+way 90  218.9 199.1 -13.7  218.3 198.5 -16.0  218.3 196.5 -16.1  218.3 194.5 -16.2
+way 90  217.9 192.7 -16.2  216.5 191.3 -16.1  215.1 189.9 -16.0  213.7 188.5 -16.0
+way 90  212.3 187.1 -16.0  211.3 185.5 -16.0  210.5 183.7 -16.0  210.1 181.9 -15.9
+way 90  210.1 179.9 -16.0  210.1 177.9 -16.0  210.1 175.9 -16.0  210.1 173.9 -16.1
+way 90  210.1 171.9 -16.3  210.1 169.9 -16.3  210.1 167.9 -16.3
+
+# the road from 90 to 24, by the planner's way. Vehicles go to and fro on it: a
+# run that had no round left ran by them, there in 82 s with its body whole;
+# one with 52 rounds stopped to fight and lost three lives, and came through at
+# the first try, in 58 s, once this line was here
+run 24
+
+# after 104 script 316 waits twice for a squad's end, for 3,600 and 1,800 steps
+# of the game at most, and only then is 31 asked for. The door before 31 is
+# shut till then: a unit that went after the squad, and one that waited at the door,
+# were lost to what drives on the road. So back at once by the road it came,
+# where no enemy was met, to beside volume 25; 27 is no goal, its number only
+# names the way
+run 27
+onward 104 27 0
+way 27  354.4 93.4 -16.5  352.1 93.5 -16.4  350.1 93.5 -16.4  348.1 93.5 -16.6
+way 27  346.1 93.5 -16.6  344.1 93.5 -16.6  342.1 93.5 -16.4  340.3 93.1 -16.4
+way 27  338.3 93.1 -16.4  336.3 93.1 -16.4  334.3 93.1 -16.4  332.3 93.1 -16.4
+way 27  330.3 93.1 -16.4  328.3 93.1 -16.4  327.5 93.3 -16.1  326.1 94.7 -16.1
+way 27  325.7 96.5 -16.1  325.1 98.3 -16.1  323.7 99.7 -16.5  323.7 101.7 -16.4
+way 27  323.7 103.7 -16.3  323.7 105.7 -16.2  323.7 107.7 -16.2  323.7 109.7 -16.4
+way 27  323.7 111.7 -16.7  323.7 113.7 -16.9  323.7 115.7 -17.3  323.5 117.1 -17.5
+way 27  322.1 118.5 -17.6  320.7 119.9 -17.9  319.3 121.3 -18.1  317.9 122.7 -18.5
+way 27  316.5 124.1 -19.0  315.1 125.3 -19.6  313.3 126.1 -19.8  311.5 126.9 -19.9
+way 27  309.7 127.7 -20.0  308.1 128.5 -19.6  306.3 129.3 -19.6
+
+# then from 104 to 31, up in the building at the road's end, as the planner
+# gives it; the door is at (399 81)
+run 31
+way 31  354.7 93.4 -16.5  356.7 93.5 -16.4  358.5 92.7 -16.4  360.5 92.7 -16.4
+way 31  362.3 92.5 -16.4  364.3 92.5 -16.4  366.3 92.5 -16.4  368.3 92.5 -16.4
+way 31  370.3 92.5 -16.4  372.3 92.5 -16.4  374.3 92.5 -16.6  376.3 92.5 -16.6
+way 31  378.3 92.5 -16.6  380.3 92.5 -16.4  382.1 92.1 -16.4  383.9 91.3 -16.4
+way 31  385.7 91.1 -16.4  387.3 89.9 -16.4  388.7 88.5 -16.4  390.1 87.1 -16.4
+way 31  391.5 85.7 -16.4  392.9 84.5 -16.4  394.7 84.5 -16.4  396.3 83.5 -16.4
+way 31  397.9 82.7 -16.4  399.3 81.3 -16.4  401.1 80.5 -15.9  401.3 79.9 -15.9
+way 31  401.3 77.9 -15.9  402.1 77.3 -15.8  404.1 77.3 -14.8  405.7 77.5 -14.2
+way 31  406.1 78.9 -13.8  406.1 80.7 -12.9
+
+# up the ramp inside the building to 61, as the first unit's search found it.
+# The planner's way turns off the ramp a place too early, at (393.7 76.1), where
+# a wall still stands: four of its ways in a row ended there
+run 61
+way 61  392.6 81.7 -10.8  393.6 79.8 -10.8  393.7 78.0 -10.0  393.7 76.5 -9.3
+way 61  393.7 75.4 -9.2  395.8 75.3 -9.1  398.0 75.3 -8.9  400.1 75.3 -8.6
+way 61  401.9 76.3 -8.9  402.9 76.7 -9.1  405.1 76.7 -9.1  407.2 76.8 -9.1
+way 61  408.4 77.0 -9.1  408.5 78.1 -9.1  409.1 78.8 -9.1  410.6 78.9 -9.1
+way 61  412.2 78.9 -9.1  413.6 79.5 -9.1  415.8 79.7 -9.1
+
+# after 61 a great object walks by on its own track, under the bridge its crew
+# draws the unit to, at (441 71.6), and then stands and waits for the player in
+# 89, at the end of the gallery beside that track. 84 to 86 are boxes on the
+# object itself; 85, on its deck, is the one the level's end waits for
+run 89
+avoid 89  438.1 71.4 0.9
+way 89  441.0 71.6 -5.2  439.4 72.3 -5.2  438.3 71.85 -5.2  437.6 71.9 -5.2
+way 89  436.0 71.6 -5.2  434.0 71.6 -5.2
+way 89  432.0 71.4 -5.2  431.2 70.0 -5.2  431.3 68.2 -5.2  430.5 67.2 -5.2
+# (the level lays weapons out along here: a unit within 0.6 of one of a kind it
+# holds is given its rounds, by the game's own rule. These rests stand by a rifle
+# with 36 rounds each, and the first two by grenades)
+rest 89  438.3 71.85 -5.2
+rest 89  437.6 71.9 -5.2
+rest 89  431.3 68.2 -5.2
+way 89  430.5 65.5 -5.2  430.5 63.5 -5.2  430.5 61.5 -5.2  430.5 59.5 -5.2
+way 89  430.5 57.5 -5.2  430.5 55.5 -5.2  430.5 53.5 -5.2  430.5 51.5 -5.2
+way 89  430.5 49.5 -5.2  430.5 47.5 -5.2  430.5 45.5 -5.2  430.5 43.5 -5.2
+way 89  430.5 41.5 -5.2  430.5 39.3 -5.2
+
+# after 89 the object goes on for 40 s and stands for good at (485 2). From 89
+# along the gallery, round the crate at (431.9 19), to the ledge above the object's
+# deck, and from its far edge a leap down to the object's sloped roof, 1.9 lower,
+# and off its low side onto the deck, where the box is. The ledge
+# begins at x 480: seven units that left the gallery at 479.2 to 479.5 fell past
+# its side, most onto a part of the object from which no jump reached the deck
+run 85
+avoid 85  431.9 19.0 1.2
+way 85  430.5 39.3 -5.2  430.3 36.5 -5.2  429.8 34.3 -5.2  431.0 34.3 -5.2  431.5 33.1 -5.2  431.5 31.1 -5.2
+way 85  431.5 29.1 -5.2  431.5 27.1 -5.2  431.5 25.1 -5.2  431.0 23.3 -5.2
+way 85  430.6 21.3 -5.2  430.6 19.3 -5.2  430.6 17.3 -5.2  431.0 15.5 -5.2
+way 85  431.1 13.9 -5.2  431.8 12.8 -5.2  433.4 12.5 -5.2  435.2 12.6 -5.2  438.5 12.9 -5.2
+way 85  440.5 13.3 -5.2  442.5 13.3 -5.2  444.5 13.3 -5.2  446.5 13.3 -5.2
+way 85  448.5 13.3 -5.2  450.5 13.3 -5.2  452.5 13.3 -5.2  454.5 13.3 -5.2
+way 85  456.3 13.1 -5.2  458.1 12.3 -5.2  459.9 11.5 -5.2  461.7 11.3 -5.2
+way 85  463.7 11.3 -5.2  465.7 11.3 -5.2  467.7 11.4 -5.2  469.7 11.6 -5.2
+way 85  471.7 11.7 -5.2  473.7 11.5 -5.2  475.7 11.3 -5.2  477.7 11.3 -5.2
+way 85  479.6 11.2 -5.2  481.0 10.6 -5.2  480.5 9.2 -5.2  480.6 8.6 -5.2
+way 85  482.0 8.7 -5.2  483.0 8.4 -5.2
+# (two rifles with 36 rounds at the first of these, two more and two weapons
+# of 12 on the ledge's west rim, 0.4 from the other two)
+rest 85  429.8 34.3 -5.2
+rest 85  480.5 9.2 -5.2
+rest 85  480.6 8.6 -5.2
+way 85  483.1 3.0 -7.1  483.6 3.0 -7.1  483.9 1.9 -6.9  482.6 1.6 -7.3
+way 85  482.0 1.7 -8.0  480.5 2.6 -9.0
+rest 85  483.0 8.4 -5.2
+leap 85  483.1 3.0 -7.1  1.4
+jump 85  483.9 1.9 -6.9
+stand 85  480.6 2.2 -9.0
+
+# the fight on the object once the unit is on it (round 353), in the frame of
+# what carries 85, the unit's centre 0.35 over the floor: its upper floor is at
+# 2.96, the lower one at the back at 1.2, a slope between walls 0.8 apart leads
+# from the one to the other, a lane goes by on either side of it and a roof lies
+# over it. The post is at the upper floor's front, 4 to 6 in line with the
+# slope's head, so that whoever comes up comes singly
+# (by the object's own surfaces: from the upper floor, the roof over it and the
+# ledge beside it no place of the lower floor can be seen but the slope's foot,
+# and that only from the slope and its head. The volume begins on the slope, at
+# x -2.9, where 14 of the lower floor's 123 half-unit cells see the unit; at
+# -4.0 it is 24)
+deck 85  -6.0 -2.9 0.95  7.0 2.9 6.9
+deck 85 post  0.8 1.6 3.31  3.4 1.5 3.31  3.7 0.6 3.31  4.0 0.0 3.31
+deck 85 down  4.0 0.0 3.31  2.0 0.0 3.31  -0.6 0.0 3.31  -1.2 0.0 3.23  -2.6 0.0 2.39  -3.3 0.0 1.79  -4.0 0.0 1.55
+deck 85 call  4.0 0.0 3.31  2.0 0.0 3.31  0.4 0.0 3.31  -0.5 0.0 3.31
+deck 85 roof  3.4 1.5 3.31  0.8 1.6 3.31  -3.8 1.4 3.91  -4.2 0.6 3.91  -3.6 0.0 4.07  -2.4 -0.1 4.65
+deck 85 hide  3.6 0.8 3.31  2.45 0.7 3.31
+deck 85 off  -2.4 -0.1 4.65  0.2 -0.3 5.24  2.2 -0.3 5.24  4.2 0.0 3.31
+deck 85 face  -1.2 0.0 3.55
+deck 85 foot  -4.3 0.0 1.3

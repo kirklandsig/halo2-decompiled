@@ -1478,11 +1478,107 @@ static void port_read_ids(struct port_fragment *f, DWORD stage, int cube, uint32
 		out[c] = port_extract(s, result, c);
 }
 
+/* the anisotropic filter (graphics_pixel.c's port_spread_of and
+   port_sample_flat, step for step): how many reads, their level and the
+   step they lie along come from the coordinates' changes at the pixel
+   (point, from the triangle's planes), and the mean is the first read plus
+   the others' differences from it over the count. Each read after the first
+   is behind a branch in the one before it, so a pixel that needs one read
+   makes one.
+
+   Not a loop round one piece of code, though that is half as long to
+   compile: with two such stages in one shader the driver that draws on the
+   processor (Mesa 25.2, LLVM 20) read a few blocks of pixels at the middle
+   of the strip alone, 3 to 6 pixels in half of the test's frames
+   (spread_test.cpp), while the count and the step it had for them were
+   right and the shader was a valid one. */
+static void port_sample_spread_ids(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
+{
+	/* a read's place along the step by the count of reads and its number:
+	   its number from 1 over the count and one, less a half */
+	static float const places[PORT_SPREAD_READS + 1][PORT_SPREAD_READS] = {
+		{ 0.0f }, { 0.0f }, { -1.0f / 6.0f, 1.0f / 6.0f }, { -0.25f, 0.0f, 0.25f }, { -0.3f, -0.1f, 0.1f, 0.3f }
+	};
+	struct port_spirv *s = &f->s;
+	DWORD most = PORT_FIXED_SPREAD_OF(f->key->fixed[stage]), k, i;
+	uint32_t const (*point)[4] = (uint32_t const (*)[4])f->point[stage];
+	uint32_t zero = port_f(s, 0.0f), one = port_f(s, 1.0f), half = port_f(s, 0.5f);
+	uint32_t n0 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 0), n1 = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 1);
+	uint32_t ux = port_xmul(s, point[1][0], n0), vx = port_xmul(s, point[1][1], n1);
+	uint32_t uy = port_xmul(s, point[2][0], n0), vy = port_xmul(s, point[2][1], n1);
+	uint32_t a = port_xadd(s, port_xmul(s, ux, ux), port_xmul(s, vx, vx));
+	uint32_t b = port_xadd(s, port_xmul(s, uy, uy), port_xmul(s, vy, vy));
+	uint32_t across = port_cmp(s, OP_FGREATER, a, b);
+	uint32_t rho = port_select(s, across, a, b), shorter = port_select(s, across, b, a), least, over = one, step[2];
+	uint32_t several = port_cmp(s, OP_FGREATER, rho, one);
+	uint32_t more[PORT_SPREAD_READS + 1];    /* whether the pixel takes so many reads at least */
+	uint32_t joined[PORT_SPREAD_READS + 1], first[4], sum[PORT_SPREAD_READS + 1][4], ends[PORT_SPREAD_READS + 1], from;
+	int c;
+	for (k = 2; k <= most; k++)
+		more[k] = port_bool2(s, OP_AND, several, port_cmp(s, OP_FGREATER, rho, port_xmul(s, port_f(s,
+			(float)((k - 1) * (k - 1))), shorter)));
+	least = port_xmul(s, rho, port_f(s, 1.0f / (float)(most * most)));
+	least = port_select(s, port_cmp(s, OP_FGREATER, shorter, least), shorter, least);
+	f->lods[stage] = port_stage_lod_ids(f, stage, least, port_xmul(s, half, port_log2_ids(s, least)));
+	for (c = 0; c < 2; c++)
+		step[c] = port_select(s, more[2], port_select(s, across, point[1][c], point[2][c]), zero);
+	for (k = 2; k <= most; k++)
+		over = port_select(s, more[k], port_f(s, 1.0f / (float)k), over);
+	for (i = 0; i < most; i++)
+	{
+		uint32_t at = zero, texel[4];
+		for (k = i ? i + 1 : 2; k <= most; k++)
+			at = k == i + 1 ? port_f(s, places[k][i]) : port_select(s, more[k], port_f(s, places[k][i]), at);
+		if (i)
+		{
+			uint32_t behind = port_id(s);
+			/* (the block this branch ends, for the joining below) */
+			from = port_id(s);
+			PORT_OP(s, &s->code, OP_BRANCH, from);
+			PORT_OP(s, &s->code, OP_LABEL, from);
+			ends[i] = from;
+			joined[i] = port_id(s);
+			PORT_OP(s, &s->code, OP_MERGE, joined[i], 0);
+			PORT_OP(s, &s->code, OP_BRANCH_IF, more[i + 1], behind, joined[i]);
+			PORT_OP(s, &s->code, OP_LABEL, behind);
+		}
+		port_read_ids(f, stage, 0, port_xadd(s, u, port_xmul(s, step[0], at)), port_xadd(s, v, port_xmul(s, step[1], at)), 0, texel);
+		for (c = 0; c < 4; c++)
+			if (!i)
+			{
+				first[c] = texel[c];
+				sum[0][c] = zero;
+			}
+			else
+				sum[i][c] = port_xadd(s, sum[i - 1][c], port_xsub(s, texel[c], first[c]));
+	}
+	/* out again, the last read's branch first */
+	for (i = most - 1; i > 0; i--)
+	{
+		from = port_id(s);
+		PORT_OP(s, &s->code, OP_BRANCH, from);
+		PORT_OP(s, &s->code, OP_LABEL, from);
+		PORT_OP(s, &s->code, OP_BRANCH, joined[i]);
+		PORT_OP(s, &s->code, OP_LABEL, joined[i]);
+		for (c = 0; c < 4; c++)
+		{
+			uint32_t value = port_id(s);
+			PORT_OP(s, &s->code, OP_PHI, s->t_float, value, sum[i][c], from, sum[i - 1][c], ends[i]);
+			sum[i - 1][c] = value;
+		}
+	}
+	for (c = 0; c < 4; c++)
+		out[c] = port_xadd(s, first[c], port_xmul(s, sum[0][c], over));
+}
+
 /* a flat texture at u, v (in texels for a linear texture, else in
    fractions of its size) */
 static void port_sample_flat_ids(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4])
 {
-	port_read_ids(f, stage, 0, u, v, 0, out);
+	if (PORT_FIXED_SPREAD_OF(f->key->fixed[stage]) > 1)
+		port_sample_spread_ids(f, stage, u, v, out);
+	else
+		port_read_ids(f, stage, 0, u, v, 0, out);
 }
 
 /* a depth texture through the shadow compare (round 344, graphics_pixel.c's
@@ -2502,7 +2598,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		{
 			f->lods[stage] = loaded[6][stage];
-			if (f->samplers[stage] && !port_pixel_mode_looks_up(key->modes[stage]))
+			if (f->samplers[stage] && PORT_FIXED_SPREAD_OF(key->fixed[stage]) > 1)
+				needs |= 1u << stage;    /* (its level goes with its reads: port_sample_spread_ids) */
+			else if (f->samplers[stage] && !port_pixel_mode_looks_up(key->modes[stage]))
 				flat |= 1u << stage;
 		}
 		if (flat || needs)

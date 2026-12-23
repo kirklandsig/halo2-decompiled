@@ -151,6 +151,7 @@ static int __stdcall fake_send(test_socket s, const char *buffer, int length, in
 #define NOTICE_EXPIRED 0x9800000fu
 #define INTERFACES 0x4004747fu
 #define UP 0x3 /* up, with a broadcast address */
+#define UP_TUNNEL 0x11 /* up, and one far end in its place */
 
 struct adapter
 {
@@ -633,7 +634,12 @@ static void test_adapters(void)
 		{ 0, { 192, 168, 1, 50 }, { 255, 255, 255, 0 } },
 		{ UP | 0x4, { 127, 0, 0, 1 }, { 255, 0, 0, 0 } },
 	};
+	static const struct adapter private_network[] = {
+		{ UP_TUNNEL, { 203, 0, 113, 130 }, { 255, 255, 255, 255 } },
+		{ UP, { 203, 0, 113, 20 }, { 255, 255, 255, 128 } },
+	};
 	static const unsigned char player[4] = { 192, 168, 1, 50 }, tunnel[4] = { 10, 8, 0, 2 };
+	static const unsigned char loopback[4] = { 127, 0, 0, 1 };
 	unsigned char address[4], broadcast[4];
 	stand_in("connect", (void *)fake_connect, &real_connect);
 	stand_in("getsockname", (void *)fake_own, &real_own);
@@ -656,6 +662,20 @@ static void test_adapters(void)
 	adapter_count = 2;
 	way_out = player;
 	check(port_net_host_scan(address) == -1, "one that is off, and the loopback one, are not");
+	check(!port_net_host_holds(player) && !port_net_host_holds(loopback), "nor do they hold an address for the port");
+	/* a private network's tunnel, which the system sends everything through */
+	adapters = private_network;
+	way_out = private_network[0].own;
+	check(!port_net_host_scan(address) && !memcmp(address, private_network[1].own, 4),
+		"a tunnel that cannot broadcast is not taken, though it is the way out: no search for games would get through");
+	check(port_net_host_holds(private_network[0].own) && port_net_host_holds(private_network[1].own),
+		"an address is held while an adapter that is up has it");
+	adapter_count = 1;
+	check(!port_net_host_holds(private_network[1].own), "and not once it has gone");
+	check(!port_net_host_scan(address) && !memcmp(address, private_network[0].own, 4), "a tunnel is taken when there is no other");
+	adapter_count = -1;
+	check(!port_net_host_holds(private_network[0].own), "nor when the system does not give its list");
+	way_out = player;
 	/* the scan's own calls failing half way: the socket it asks the way
 	   out with, and the list itself */
 	adapters = pc;

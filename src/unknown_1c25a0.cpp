@@ -9,6 +9,7 @@
 #include "unknown_1cec30.h"
 #include "object_iterator.h"
 #include "havok_reference.h"
+#include "contact_shape.h"
 #include "object_tag_definitions.h"
 #include <xtl.h>
 
@@ -29,33 +30,6 @@ struct s_1c4261
 
 #include <stdio.h>
 #include <stdarg.h>
-
-class c_contact_shape_view
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual long type() = 0;
-	long unknown04;
-	long metadata;
-};
-
-struct s_contact_body_view
-{
-	/* the shape at this level of the body */
-	c_contact_shape_view *get_shape() const { return shape; }
-	c_contact_shape_view *shape;
-	long key;
-	long unknown08;
-	s_contact_body_view const *parent;
-	byte unknown10[8];
-	long type;
-	long unknown1c;
-	hkEntity *entity;
-};
 
 class c_world_contact_filter
 {
@@ -137,53 +111,13 @@ public:
 	long excluded_component;
 };
 
-PRIVATE __forceinline long contact_metadata_pin(long value, long lower, long upper)
-{
-	return value < lower ? lower : value > upper ? upper : value;
-}
-
-PRIVATE __forceinline bool contact_shape_has_material(s_contact_body_view const *body)
-{
-	if (body->get_shape()->type() == 0x18)
-		return false;
-	long metadata = body->get_shape()->metadata;
-	if (!metadata)
-		return false;
-	if (contact_metadata_pin(body->get_shape()->metadata, 1, 16) == metadata)
-		return false;
-	return *(byte *)(metadata + 0x1e) != 0xff;
-}
-
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
-PRIVATE __forceinline long function_1d4884(long arg_0)
-{
- return arg_0 < 1 ? 1 : arg_0 > 16 ? 16 : arg_0;
-}
-
-PRIVATE __forceinline bool function_1d4885(s_contact_body_view const *arg_0)
-{
- if (arg_0->get_shape()->type() == 0x18)
-  return false;
- long local_0 = arg_0->get_shape()->metadata;
- if (!local_0)
-  return false;
- long bounded = function_1d4884(local_0);
- _ReadWriteBarrier();
- if (bounded == local_0)
-  return false;
- return *(byte *)(local_0 + 0x1e) != 0xff;
-}
-
-
-#pragma function(_ReadWriteBarrier)
 // @retail 0x1d4880
 void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 {
 	s_contact_body_view const *root = body;
 	while (root->parent)
 		root = root->parent;
-	if (root->type == 1 && root->entity && !function_1d4885(body))
+	if (root->type == 1 && root->entity && !contact_shape_has_material(body))
 		found = true;
 }
 
@@ -1348,10 +1282,10 @@ public:
 
 /* the flag bit of a contact shape's material data; retail's dead stack byte
    is this helper's returned hkBool */
-PRIVATE __forceinline hkBool contact_metadata_flag(long metadata)
+PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *material)
 {
  hkBool result;
- result.m_bool = *(byte *)(metadata + 0x1f) & 1;
+ result.m_bool = material->flags & 1;
  return result;
 }
 
@@ -1372,10 +1306,9 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
    shape = *(c_contact_shape_view **)((byte *)shape + 0x30);
   if (shape->type() != 0x18 && function_182180((hkShape *)shape))
   {
-   long metadata = shape->metadata;
-   if (metadata && contact_metadata_pin(shape->metadata, 1, 16) != metadata)
+   if (shape->user_data().value && PIN(shape->user_data().value, 1, 16) != shape->user_data().value)
    {
-    if (contact_metadata_flag(metadata).m_bool)
+    if (contact_metadata_flag(shape->user_data().material).m_bool)
     {
      root = a;
      while (root->parent)

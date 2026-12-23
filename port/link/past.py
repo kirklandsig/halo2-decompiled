@@ -12,8 +12,11 @@ largest definition in the link declares.
 
 An unoptimised object says such a place as the source does: the variable's
 name and the distance. An optimised one also has names of places outside that
-are never read (a loop that counts up to zero starts from the end), so
-port/link.py asks only for the unoptimised build. A place reached through a
+are never read (a loop that counts up to zero starts from the end; an index
+that starts at 12 is added to the place 8 bytes before the table), so
+port/link.py asks only for the unoptimised build of the game, and names the
+port's C files, which are always optimised, as such: of those only the start
+values are held to the variables. A place reached through a
 pointer or an index is not in a relocation at all: port/link/reach.py follows
 the fixed ones through the calls, and port/link/README.md ("Past a variable's
 end") says what neither sees.
@@ -27,13 +30,13 @@ Place = collections.namedtuple("Place", "object section name size at")
 
 ABSOLUTE, RELATIVE, BASED = 1, 2, 9          # the relocations that name a place in memory: by its address, from
                                              # the instruction, from the image's own base (a Linux object's)
-ALLOCATED = 2                                # a section the program has in memory
+ALLOCATED, CODE = 2, 4                       # a section the program has in memory; one it runs
 
 
 def read(data):
-    """({variable: its declared bytes}, [(section, name, distance)]) of a
-    32-bit ELF object's bytes: every variable it defines under a name the
-    link sees, and every place it names by one."""
+    """({variable: its declared bytes}, [(section, name, distance, whether
+    it is code)]) of a 32-bit ELF object's bytes: every variable it defines
+    under a name the link sees, and every place it names by one."""
     if data[:7] != b"\x7fELF\x01\x01\x01":
         raise ValueError("not a 32-bit ELF object")
     shoff, = struct.unpack_from("<I", data, 32)
@@ -66,7 +69,7 @@ def read(data):
                 distance += 4                # from the end of the four bytes, as a call has it
             if where is None:
                 where = text(strings, heads[h[7]][0])
-            places.append((where, text(table[6], symbol[0]), distance))
+            places.append((where, text(table[6], symbol[0]), distance, bool(heads[h[7]][2] & CODE)))
     return sizes, places
 
 
@@ -79,11 +82,12 @@ def read_file(path):
         return None
 
 
-def outside(paths, jobs=1):
+def outside(paths, jobs=1, optimised=()):
     """(the Places outside the variables they name, how many places name a
-    variable, the objects not read) of a link's objects. A variable no object defines has
-    no size here, and its places are not judged."""
-    paths = list(paths)
+    variable, the objects not read) of a link's objects. A variable no object
+    defines has no size here, and its places are not judged; nor are those the
+    code of an optimised object names (optimised: some of the paths)."""
+    paths, optimised = list(paths), set(optimised)
     if jobs > 1 and len(paths) > 100:
         with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
             read_ = list(pool.map(read_file, [str(p) for p in paths], chunksize=16))
@@ -98,7 +102,9 @@ def outside(paths, jobs=1):
             size[name] = max(size.get(name, 0), bytes_)
     found = set()
     for path, got in zip(paths, read_):
-        for section, name, at in (got[1] if got else ()):
+        for section, name, at, code in (got[1] if got else ()):
+            if code and path in optimised:
+                continue
             total += name in size
             if name in size and not 0 <= at < size[name]:
                 found.add(Place(path, section, name, size[name], at))

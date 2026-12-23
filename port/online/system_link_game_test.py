@@ -42,7 +42,7 @@ of the port's start-up. Then:
    that had a try which met those conditions must then have sat in a
    vehicle (give it --map-seconds 60 or more). In every cycle a copy
    presses X only while its own player is alive (a dead player's X asks
-   for the game's betrayal boot: README.md, round 248); --actions 4
+   for the game's betrayal boot: README.md); --actions 4
    is the vehicle fire (thirty seconds of game time a turn): the players
    take turns as the shooter, each put beside a vehicle with a weapon
    until its X button gives it a gunner's seat, the host puts the others
@@ -50,7 +50,7 @@ of the port's start-up. Then:
    the right trigger; on a map with vehicles some shooter must hurt
    another player from its seat, and every client must see each hurt the
    host saw (give it --map-seconds 100 or more for three turns). With
-   --kill-edge as well (round 258) the host first moves the fire's first
+   --kill-edge as well the host first moves the fire's first
    vehicle to the edge of a kill volume, and must refuse the places in it
    that the first cycle would otherwise give (a check of the place rules).
 
@@ -74,16 +74,16 @@ of the port's start-up. Then:
    make a pause a little longer or shorter.
 
    With --map-seconds of 12 and the file's length and 2 more (and no
-   --actions), the host speaks the file again in the map (round 251):
+   --actions), the host speaks the file again in the map:
    after 10 s of the walk the gamepads rest, the host puts the others just
    inside its voice's reach where it finds level ground there, and talks
    from 12 s on. Each copy judges by where its player stood: inside the
    reach it must hear the talk, outside it nothing of it may reach the
-   speakers. In such a run the host's walk keeps off drops (round 255):
+   speakers. In such a run the host's walk keeps off drops:
    a walk that took the host's player off a ledge left it with no unit
    when the talk began, and then nobody was moved.
 
-   With --speakers as well (round 251) the last client has no headset at
+   With --speakers as well the last client has no headset at
    all, so its game plays the host's talk on the speakers (the engine's
    port 4): the copy checks that the game turned the talker on there (in
    the map with the bins the game gives from the talker's place), that
@@ -95,7 +95,7 @@ of the port's start-up. Then:
    The sound files are deleted after they are judged, unless
    --keep-drives.
 
-   With --host-sound as well (round 255 of this folder; --wave-devices
+   With --host-sound as well (--wave-devices
    is the same option) the game copies play through the host's own sound
    calls, as a player's copy would, with one library in their place for
    all of them: the sound headset test's stand-in
@@ -169,13 +169,8 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
-The game source as it is stopped on the map's first tick at two places
-(README.md, stops 5 and 6). Since round 252 the test runs on it as it is,
-with no scratch patch. Rounds 252 to 261 asked port/link.py for its
-stand-in for the first (--stand-in g_484b38); the game source now fills
-that global itself and link.py has retired the stand-in, so the test asks
-for none (round 262). The second still needs the physics library's
-start-up values, which the port's loader reads in place from the player's
+A map's first tick needs the physics library's
+start-up values (README.md, stop 6), which the port's loader reads in place from the player's
 executable: name it in HALO2_PORT_XBE (a Windows copy gets it as Z: and
 the path), or put default.xbe beside maps/ in the --drive-d folder. The
 script notes a copy that had none.
@@ -224,16 +219,13 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 RUN_SECONDS = 150
 MAP_SECONDS = 10
-# The game source as it is stopped on a map's first tick at two places
-# (README.md, "A system link game, as far as it goes": stops 5 and 6, which
-# port/link/README.md numbers 8 and 9). Rounds 252 to 261 asked link.py for
-# its stand-in for the first (--stand-in g_484b38). The game source now
-# fills that global itself, through its own start-up registration, and
-# link.py leaves the stand-in out (it is retired), so the test asks for
-# none (round 262). The second still needs the physics library's
-# start-up values, which the port's loader reads from the player's executable
+# A map's first tick needs the physics library's start-up values (README.md,
+# "A system link game, as far as it goes": stop 6, which
+# port/link/README.md numbers 9), which the port's loader reads from the player's executable
 # (HALO2_PORT_XBE, or default.xbe beside maps/ on the --drive-d folder);
 # the script only says when a copy had none.
 STAND_INS = ()
@@ -281,7 +273,7 @@ def speech_levels(path, header=44):
 
 
 # the speakers' copy's whole sound output has the game's own sound in it
-# too, so its mark is lower than an earpiece's (round 251)
+# too, so its mark is lower than an earpiece's
 SPEAKERS_ALIKE = 0.6
 
 
@@ -353,7 +345,7 @@ WAVE_DEVICE_LINE = re.compile(r"^device (\d+) (opened|closed): (recording|playin
 
 # --host-sound on a POSIX host: the stand-in's line for each stream at its
 # first read or write, made on the thread that reads or writes it (its
-# PORT_TEST_SERVER_STACKS, round 263): the stream's number in the same
+# PORT_TEST_SERVER_STACKS): the stream's number in the same
 # count as the list above, and the alternate signal stack its thread has
 THREAD_STACK_LINE = re.compile(r"^stream (\d+) (recording|playing): alternate signal stack (\d+) bytes$")
 THREAD_STACK_LEAST = 0x10000      # the runtime's port_host_fault_stack gives 64 KB at least
@@ -569,7 +561,7 @@ def main():
                     "menu: the main menu copy; game: the host and the client")
     ap.add_argument("--way-in", choices=("menu", "direct"), default="menu",
                     help="menu (the default): the host and the client load the main menu first, as the "
-                    "game does; direct: they leave it out (round 228's way while its load stopped)")
+                    "game does; direct: they leave it out")
     ap.add_argument("--map-id", type=int, default=0,
                     help="the id of the multiplayer map the host chooses, in the level tables (default: 0)")
     ap.add_argument("--map", default=None,
@@ -594,8 +586,8 @@ def main():
     ap.add_argument("--voice", action="store_true",
                     help="every copy gets the scripted headset on its first port: the copies talk at once in "
                     "the lobby, and in the map the players take turns of eight seconds to talk; each copy "
-                    "counts the frames it hears through the game's own voice code (give it --map-seconds 30 "
-                    "or more for a turn each)")
+                    "counts the frames it hears through the game's own voice code (give it --map-seconds 62 "
+                    "or more with two copies, 85 with three, 110 with four)")
     ap.add_argument("--speak", default=None, metavar="FILE",
                     help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
                     "8,000 a second, at most five minutes) in the lobby, and every client must hear it; with "
@@ -626,7 +618,7 @@ def main():
                     "random part of JITTER more, and LOSS in a thousand are dropped, on every copy "
                     "(default: the host's own link)")
     ap.add_argument("--no-client-stick", action="store_true",
-                    help="the client plugs no gamepad in (as before round 233)")
+                    help="the client plugs no gamepad in")
     ap.add_argument("--no-end", action="store_true",
                     help="stop after the frames in the map: the host does not end the game")
     ap.add_argument("--one-game", action="store_true",
@@ -653,9 +645,9 @@ def main():
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
     ap.add_argument("--no-stand-in", action="store_true",
                     help="kept so that older command lines run: the test asks port/link.py for no stand-in "
-                    "since round 262 (the game source fills g_484b38 itself, and link.py retired its stand-in "
-                    "for stop 5)")
+                    "(the game source fills g_484b38 itself)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
         sys.exit("--map-seconds must be 1 or more")
@@ -998,14 +990,14 @@ def main():
             if problems:
                 status = 1
             if not on_windows:
-                # the threads behind those devices (round 263): the headset's
+                # the threads behind those devices: the headset's
                 # two are this folder's (voice_sound.c), and each must have the
                 # runtime's alternate signal stack, so that a stack overflow on
                 # it is reported. The sound output's is the sound device's own:
-                # it was only told while it had none (round 263), and is
+                # it was only told while it had none, and is
                 # judged as well since the link gives every thread the port's
                 # code starts that stack and the sound device's files ask for
-                # it themselves (round 264: 65,536 bytes in every copy)
+                # it themselves (65,536 bytes in every copy)
                 # (a device closed before its thread's first block has no line)
                 stacks = thread_stacks(os.path.join(folder, "thread-stacks.txt"))
                 ours = sorted(earpieces + microphones)

@@ -60,11 +60,24 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
-/* an IPv4 interface that is up and is not the loopback one: on a POSIX
-   host the first that is running, on Windows the one the system sends to
-   far hosts from, when there is one (online_host_windows.c). 0 with its
-   address (4 bytes, network order), -1 with none */
+/* What an interface is worth to the port, from its own address, whether it
+   can broadcast, and whether it is the one the system sends to far hosts
+   from; the first of the best is taken. The search for system link games
+   and its answers are broadcasts, so one that cannot (a private network's
+   tunnel) comes last, though the system may send everything through it;
+   then the way out, which is not a virtual machine's network; then an
+   address that was given, before one an interface gave itself
+   (169.254.x.y) */
+static __inline int port_net_interface_worth(const unsigned char *own, int broadcasts, int way_out)
+{
+	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
+}
+/* the address of the best IPv4 interface that is up (on a POSIX host: and
+   running) and is not the loopback one. 0 with it (4 bytes, network
+   order), -1 with none */
 int port_net_host_scan(unsigned char *address);
+/* 1 while an interface that port_net_host_scan could take holds address */
+int port_net_host_holds(const unsigned char *address);
 /* the broadcast address of the interface that holds address, or
    255.255.255.255 when no interface does or it has none */
 void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast);

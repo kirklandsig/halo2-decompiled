@@ -8,6 +8,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 LIBRARY = ROOT / "port" / "library"
 OUT = ROOT / "build" / "port" / "library"
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
@@ -20,6 +22,9 @@ CALLERS = {"movie": ("unknown_155ea0", "unknown_01e930", "unknown_03d380"),
            "pages": ("unknown_081780", "unknown_096e90", "unknown_1a1940")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
+# The one setting of the caller's these tests take: a player's executable named
+# for the loader's last case, which is read there alone.
+KEPT_SETTING = "HALO2_PORT_XBE"
 
 
 def run(command, log, cwd=ROOT):
@@ -152,10 +157,9 @@ def main():
     args = parser.parse_args()
     base = args.port_base.resolve()
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "host").mkdir(exist_ok=True)
     (OUT / "tmp").mkdir(exist_ok=True)
     os.environ["TMPDIR"] = str(OUT / "tmp")
-    os.environ["HALO2_PORT_ROOT"] = str(OUT / "host")
+    test_settings.own(OUT / "host", keep=(KEPT_SETTING,))
     game = game_flags(base)
     result = []
     total = 0

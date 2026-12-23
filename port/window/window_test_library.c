@@ -31,6 +31,7 @@
 #include "window_backend.h"
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
+#include "../runtime/host_player.h"
 
 static int failures;
 
@@ -69,6 +70,7 @@ static struct
 	unsigned char analog[8];
 	int left_x, left_y, right_x, right_y;
 	unsigned buttons;
+	int unread;
 } pad;
 static unsigned long interrupts;
 
@@ -93,7 +95,25 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	pad.left_y = left_y;
 	pad.right_x = right_x;
 	pad.right_y = right_y;
+	pad.unread = 1;
 	pthread_mutex_unlock(&pad_lock);
+}
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	int read;
+	pthread_mutex_lock(&pad_lock);
+	read = !pad.unread;
+	pthread_mutex_unlock(&pad_lock);
+	return read;
+}
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	return 1;
 }
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before)(int port))
 {
@@ -105,6 +125,10 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 	interrupts++;
 }
+void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
+{
+	fprintf(stderr, "message: %s%s\n", prefix, text);
+}
 
 /* the game's read of the window's port */
 static void read_pad(void)
@@ -115,6 +139,9 @@ static void read_pad(void)
 	pthread_mutex_unlock(&pad_lock);
 	if (before)
 		before(0);
+	pthread_mutex_lock(&pad_lock);
+	pad.unread = 0;
+	pthread_mutex_unlock(&pad_lock);
 }
 
 static int nothing_held(void)
@@ -183,12 +210,19 @@ static struct
 	double back_takes;
 	long long back_at;
 	unsigned long let_go, taken; /* how often the mouse was */
+	int captured;       /* the mouse is the window's now */
+	int saver;          /* the display may go to its rest now */
 	char driver[32], drivers[64]; /* the driver asked for, and all that were started */
+	char title[128];              /* the window's title as it was last set */
 	const char *no_driver; /* one that does not start */
 	long uses;
 	void *real;
 	intptr_t failure;
 } library = {.fails_for = -1};
+/* set by the random walk (window_test_library_walk.c): its own surface and
+   its own way in and out of full screen */
+static struct surface *(*other_surface)(void);
+static void (*other_fullscreen)(int on);
 static unsigned char surface_pixels[1024 * 768 * 4];
 
 static int my_start(uint32_t parts)
@@ -246,6 +280,11 @@ static void my_minimum(void *window, int width, int height)
 static int my_fullscreen(void *window, uint32_t flags)
 {
 	static int old_x, old_y;
+	if (other_fullscreen)
+	{
+		other_fullscreen(flags != 0);
+		return 0;
+	}
 	if (flags)
 	{
 		old_x = library.x;
@@ -279,6 +318,8 @@ static struct surface *my_surface(void *window)
 {
 	static struct format format = {XRGB32, NULL, 32, 4};
 	static struct surface surface;
+	if (other_surface)
+		return other_surface();
 	surface.format = &format;
 	surface.width = library.width;
 	surface.height = library.height;
@@ -305,7 +346,20 @@ static int my_relative(int on)
 		library.taken++;
 	else
 		library.let_go++;
+	library.captured = on;
 	return 0;
+}
+static int my_saver(void)
+{
+	return library.saver;
+}
+static void my_saver_on(void)
+{
+	library.saver = 1;
+}
+static void my_saver_off(void)
+{
+	library.saver = 0;
 }
 static uint32_t my_flags(void *window)
 {
@@ -315,9 +369,10 @@ static uint32_t my_number(void *window)
 {
 	return 1;
 }
+static const char *driver_name = "made-up";
 static const char *my_driver(void)
 {
-	return "made-up";
+	return driver_name;
 }
 static int my_convert(int width, int height, uint32_t from, const void *pixels, int pitch, uint32_t to, void *out,
 	int out_pitch)
@@ -338,6 +393,7 @@ static int my_usable(int display, struct place *place)
 }
 static void my_title(void *window, const char *title)
 {
+	snprintf(library.title, sizeof(library.title), "%s", title);
 }
 static void my_hide(void *window)
 {
@@ -453,7 +509,8 @@ static const struct
 	{"SDL_RenderCopy", (void *)my_copy, -1, 2}, {"SDL_RenderPresent", (void *)my_present, 0, 2},
 	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
 	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayMode", (void *)my_mode, -1, 0},
-	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}};
+	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}, {"SDL_IsScreenSaverEnabled", (void *)my_saver, 0, 0},
+	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
 /* the call that fails: through to the made-up one but for its failures
@@ -604,7 +661,7 @@ static void run_part(void (*part)(void))
 		failures += WEXITSTATUS(status);
 }
 
-/* ---- round 278: a player's first hour ---- */
+/* ---- a player's first hour ---- */
 
 static void frames(double seconds)
 {
@@ -693,6 +750,79 @@ static void part_late_mouse(void)
 	check("late-mouse", "a motion without the focus takes nothing", library.taken == taken);
 }
 
+/* the mouse taken again fails once (the third use of the call:
+   the opening's capture, then this one's letting go and taking) */
+static void part_capture_fails_once(void)
+{
+	library.fails = "SDL_SetRelativeMouseMode";
+	library.fails_after = 2;
+	library.fails_for = 1;
+	present();
+	check("late-mouse", "the window opens with the mouse captured", library.captured);
+	frames(5);
+	push_motion(3, 0);
+	present();
+	push_motion(3, 0);
+	present();
+	push_button(1, 1);
+	push_button(1, 0);
+	present();
+	frames(5);
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "the mouse could not be taken again after a rest, once: a motion or a click after that takes it",
+		library.captured);
+}
+
+/* a player who puts the window away and leaves */
+static void part_minimised_rest(void)
+{
+	present();
+	frames(1);
+	check("rest", "the window open: the display is kept from its screen saver", !library.saver);
+	push_focus(0);
+	push_window(7);
+	present();
+	check("rest", "minimised: the display may go to its rest", library.saver);
+	push_window(9);
+	push_focus(1);
+	present();
+	check("rest", "shown again: kept from it again", !library.saver);
+}
+static void part_minimised_rest_asked(void)
+{
+	library.saver = 1; /* SDL_VIDEO_ALLOW_SCREENSAVER=1 */
+	present();
+	push_window(7);
+	present();
+	push_window(9);
+	present();
+	check("rest", "a player who lets the screen saver come keeps it", library.saver);
+}
+
+/* the game's frames of another size from while the window has
+   no inside on (Windows gives a minimised one none) */
+static void part_size_while_minimised(void)
+{
+	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
+	int width, height, i;
+	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	width = library.width;
+	height = library.height;
+	library.width = library.height = 0;
+	for (i = 0; i < 3; i++)
+		present();
+	if (!library.width)
+	{
+		library.width = width;
+		library.height = height;
+	}
+	for (i = 0; i < 3; i++)
+		present();
+	check("size", "the game's frames changed their size while the window was minimised: shown again, the window follows "
+		"them", library.width == width / 2 && library.height == height / 2);
+}
+
 /* the click that brings the player back to the window */
 static void part_return_click(void)
 {
@@ -758,6 +888,64 @@ static void part_no_wayland(void)
 	unsetenv("WAYLAND_DISPLAY");
 	unsetenv("SDL_VIDEODRIVER");
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
+}
+
+/* a window nobody can see, and none at all: the runtime's call for the
+   player is told (in the runtime it ends a player's program) */
+static char told[300];
+static int times_told;
+void PORT_HOST_CALL port_host_player_no_window(const char *why)
+{
+	snprintf(told, sizeof(told), "%s", why);
+	times_told++;
+}
+
+static void unseen(const char *driver, const char *setting, int want, const char *what)
+{
+	unsetenv("WAYLAND_DISPLAY");
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("SDL_VIDEO_DRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	if (setting)
+		setenv(setting, driver, 1);
+	driver_name = driver;
+	/* a script reads the state from a file: a window nobody sees is none there too */
+	{
+		char name[] = "/tmp/port-window-state-XXXXXX", state[400] = "";
+		int shown, file = mkstemp(name);
+		ssize_t got;
+		setenv("HALO2_PORT_WINDOW_STATE_FILE", name, 1);
+		shown = present();
+		got = read(file, state, sizeof(state) - 1);
+		close(file);
+		unlink(name);
+		unsetenv("HALO2_PORT_WINDOW_STATE_FILE");
+		check("unseen", what, shown && times_told == want && (!want || (strstr(told, "no display: ") == told &&
+			strstr(told, driver))) && got > 0 && strstr(state, want ? "none: no display: " : "open: ") == state);
+	}
+}
+static void part_unseen(void)
+{
+	unseen("offscreen", NULL, 1, "with no display the library takes a driver that shows nothing: the player is told");
+}
+static void part_unseen_asked(void)
+{
+	unseen("offscreen", "SDL_VIDEODRIVER", 0, "one that a setting asks for is a window like any other");
+}
+static void part_unseen_asked_here(void)
+{
+	unseen("dummy", "HALO2_PORT_WINDOW_DRIVER", 0, "by the port's own setting too");
+}
+static void part_unseen_not(void)
+{
+	unseen("x11", NULL, 0, "and so is one on a display");
+}
+static void part_unseen_none(void)
+{
+	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
+	present();
+	check("unseen", "no window at all: the player is told the reason", times_told == 1 &&
+		strcmp(told, "the window library libSDL2-2.0.so.0 is not there") == 0);
 }
 
 /* ---- the mouse and the focus ---- */
@@ -840,6 +1028,206 @@ static void part_script(void)
 	unlink(name);
 	check("focus", "a scripted mouse still turns, presses and gives a notch in a window without the focus",
 		turned >= 8 && pressed >= 4 && notch >= 1);
+}
+
+/* ---- a script that is followed, and the close ---- */
+
+static void add_line(const char *name, const char *text)
+{
+	FILE *file = fopen(name, "ab");
+	if (file)
+	{
+		fputs(text, file);
+		fclose(file);
+	}
+}
+
+/* frames and reads for so many seconds; how many reads had A held */
+static int play_on(double seconds)
+{
+	int i, held = 0;
+	for (i = 0; i < seconds * 60; i++)
+	{
+		present();
+		read_pad();
+		held += pad.analog[0] == 255;
+	}
+	return held;
+}
+
+static void part_follow(void)
+{
+	const char *name = file_of("+0 tap space\n+0 ta");
+	char lines[2200 * 13 + 1];
+	int i;
+	struct port_window_status status;
+	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
+	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW", "1", 1);
+	check("follow", "a followed script's first step is made", play_on(1) == 1);
+	check("follow", "a line without its end is left until it is whole", play_on(1) == 0 && !said("line 2 left out"));
+	add_line(name, "p space\n");
+	check("follow", "and then made", play_on(1) == 1);
+	play_on(3600);
+	add_line(name, "+0 press space 3r\n+0 jump\n+6r tap enter\n");
+	check("follow", "lines written an hour later are made at once, one that cannot be read said by its number",
+		play_on(1) == 4 && said("line 4 left out") == 1);
+	/* more steps than there are places */
+	for (i = 0; i < 2200; i++)
+		strcpy(lines + i * 13, "+0 tap space\n");
+	for (i = 0; i < 2200; i += 200)
+	{
+		char end = lines[(i + 200) * 13];
+		lines[(i + 200) * 13] = 0;
+		add_line(name, lines + i * 13);
+		lines[(i + 200) * 13] = end;
+		play_on(15);
+	}
+	port_window_read_status(&status);
+	check("follow", "a script followed for an evening has no last place", status.key_script_steps == 2204 &&
+		status.key_script_made == 2204 && status.key_script_refused == 1);
+	add_line(name, "+0 close\n+0 tap space\n");
+	check("follow", "its close is the window's", play_on(1) == 0 && interrupts == 1);
+	unlink(name);
+}
+
+/* the game's own words, which the window's part reads and sets: what is
+   played (1 a campaign level, 2 a split screen game, 3 the menus) and the
+   main loop's request to leave it */
+static unsigned char options[64];
+unsigned char *volatile test_options __asm__("?g_4e6948@@3PAUs_game_options_view@@A") = options;
+unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
+#define QUIT test_requests[0x49]
+
+static void play(int state)
+{
+	memcpy(options + 8, &state, sizeof(state));
+}
+
+/* the title bar's cross, as the library tells it: the window's, and at once
+   the program's */
+static void push_cross(void)
+{
+	push_window(14);
+	event_of(0x100);
+}
+
+static void part_close_level(void)
+{
+	struct port_window_status status;
+	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	play(1);
+	play_on(2);
+	push_cross();
+	present();
+	port_window_read_status(&status);
+	check("close", "the cross in a campaign level: the window stays, and the game is asked to leave the level, which "
+		"saves it", QUIT == 1 && !interrupts && status.state == PORT_WINDOW_OPEN);
+	play_on(3);
+	check("close", "the title says what is going on, not the frame rate", strstr(library.title, "saving your campaign") != NULL);
+	play(3);
+	play_on(4);
+	check("close", "the menus stand while the save is written", !interrupts);
+	play_on(4);
+	port_window_read_status(&status);
+	check("close", "then the program ends, once", interrupts == 1 && status.state == PORT_WINDOW_CLOSED);
+}
+
+static void part_close_twice(void)
+{
+	play(1);
+	play_on(1);
+	push_cross();
+	play_on(1);
+	check("close", "the cross in a campaign level waits", !interrupts);
+	push_cross();
+	play_on(0.1);
+	check("close", "pressed again it ends the program at once", interrupts == 1);
+}
+
+static void part_close_elsewhere(void)
+{
+	/* the menus, a split screen game, and the time before any of them; each
+	   in a program of its own would say no more: a close happens once */
+	play(3);
+	play_on(1);
+	push_cross();
+	present();
+	check("close", "in the menus the cross ends the program at that frame", interrupts == 1 && !QUIT);
+}
+
+static void part_close_shared(void)
+{
+	play(2);
+	play_on(1);
+	push_cross();
+	present();
+	check("close", "in a split screen game too: there is nothing to save", interrupts == 1 && !QUIT);
+}
+
+/* a level being loaded: no frame for seconds, only the answers the game's
+   long waits give */
+static void part_close_loading(void)
+{
+	play(3);
+	play_on(1);
+	push_cross();
+	pass(0.1);
+	check("close", "in a loading screen that shows no new frame the cross is taken by the answer within it",
+		port_window_answer() == 1 && interrupts == 1);
+}
+
+static void part_close_opening(void)
+{
+	/* (the window's first frame is the title's: the cross in its first moment) */
+	present();
+	push_cross();
+	present();
+	check("close", "at the first frames the cross ends the program", interrupts == 1);
+}
+
+/* ---- a PC that sleeps ---- */
+
+static void part_sleep(void)
+{
+	struct port_window_status before, after;
+	const char *name = file_of("0.5 down w\n0.6 mouse 600 0\n");
+	int i, turned = 0;
+	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
+	play(1);
+	play_on(3);
+	port_window_read_status(&before);
+	pass(8 * 3600.0); /* (the clock of Windows goes on while the PC sleeps) */
+	present();
+	read_pad();
+	port_window_read_status(&after);
+	check("sleep", "after a night's sleep the window is open and nothing ends the game", after.state == PORT_WINDOW_OPEN &&
+		!interrupts && !QUIT);
+	check("sleep", "a key held before it is held after it", pad.left_y == 32767);
+	for (i = 0; i < 30; i++)
+	{
+		present();
+		read_pad();
+		turned += pad.right_x > 9000 && pad.right_x < 32767;
+	}
+	check("sleep", "the mouse turns at its speed again, not at a night's motion at once", turned >= 28);
+	play_on(2);
+	port_window_read_status(&after);
+	check("sleep", "the title gives the rate of the frames since, not of the night's",
+		strstr(library.title, ", 0.0 frames") == NULL && after.title_updates > before.title_updates);
+	push_cross();
+	present();
+	pass(8 * 3600.0);
+	play_on(3);
+	check("sleep", "asleep while a closed level is left: it goes on being left", !interrupts && QUIT == 1);
+	play(3);
+	play_on(1);
+	pass(8 * 3600.0);
+	play_on(3);
+	check("sleep", "and asleep while its save is written: that is waited for", !interrupts);
+	play_on(4);
+	check("sleep", "before the end", interrupts == 1);
+	unlink(name);
 }
 
 /* ---- the map ---- */
@@ -1221,8 +1609,11 @@ int main(int argc, char **argv)
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,
 		part_place, part_place_without,
-		part_late_mouse,
+		part_late_mouse, part_capture_fails_once, part_minimised_rest, part_minimised_rest_asked, part_size_while_minimised,
 		part_return_click,
+		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
+		part_close_opening, part_sleep,
+		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
 		part_wayland, part_wayland_not_there, part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)

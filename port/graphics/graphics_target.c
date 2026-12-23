@@ -284,7 +284,9 @@ unsigned long port_memory_epoch = 1;
 
 void port_memory_changes(void)
 {
-	port_memory_epoch++;
+	/* (0 says "none" in a texture's entry: not when the count comes round) */
+	if (!++port_memory_epoch)
+		port_memory_epoch = 1;
 }
 
 /* round 362: the epoch moved for some memory alone (graphics.h): only the
@@ -1038,12 +1040,13 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    number, or infinite, at a corner makes the whole triangle's none, and the
    weights its texels are weighed by. What came of it was an accident of each
    path's arithmetic: a colour of no number, drawn as 0 by the one and at
-   times as 1 by the other. The campaign's fourth level begins with such
-   draws: the light of its objects' shadows has no distance yet (the starting
-   values of the game's light frame are not in the source: README.md, "The
-   object shadow pass and its corners of no number"), and the draw that
-   darkens the floor under an object by the shadow texture made all of the
-   floor black in the software path and left it as it was in the backend.
+   times as 1 by the other. The campaign's fourth level began with such
+   draws while the starting values of the game's light frame were not in the
+   source (they are now; README.md, "The object shadow pass and its corners
+   of no number"): the light of its objects' shadows had no distance, and the
+   draw that darkens the floor under an object by the shadow texture made all
+   of the floor black in the software path and left it as it was in the
+   backend.
 
    The port's choice, for both paths (port/speed/README.md): it is a place
    far before the texture's first texel, the whole triangle over, so
@@ -1099,7 +1102,9 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	   wanted (port_target_window_answer) */
 	port_target_window_answer();
 	/* round 373: by its triangles' places, where no cut touches it */
-	if (port_target_draw_places(primitive, vertices, count, &target, mask))
+	/* (its triangles are the vertices' own numbers, with one colour a
+	   vertex: not with the back's colours on) */
+	if (!port_two_sided() && port_target_draw_places(primitive, vertices, count, &target, mask))
 		return;
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
@@ -1511,9 +1516,7 @@ static struct port_vertex_out const *port_places_vertices;   /* the check's draw
    no number is a matter of the whole triangle, which shares its corners
    with others: such a draw is written out. The third, the depth bias, is
    the triangle's own slope: a draw with one is written out from the
-   start. All of it is there with lane 2's round alone (its
-   PORT_TARGET_NOWHERE says so): before it, neither path has these steps */
-#ifdef PORT_TARGET_NOWHERE
+   start */
 static void port_places_step(struct port_vertex_out const *vertices, unsigned count)
 {
 	struct port_vertex_out *own = (struct port_vertex_out *)vertices;
@@ -1557,7 +1560,6 @@ static int port_places_nowhere(struct port_vertex_out const *vertices, unsigned 
 	}
 	return 0;
 }
-#endif
 
 /* 1 when the draw was made from its places (or none of its triangles was
    left to make) */
@@ -1596,10 +1598,8 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 	if (!made)
 		return 1;
 	port_target_counts.triangles += made;
-#ifdef PORT_TARGET_NOWHERE
 	port_places_step(vertices, count);
 	nowhere = pixel_on && port_places_nowhere(vertices, count, &pixel);
-#endif
 	port_viewport_rectangle(target, &x0, &y0, &x1, &y1);
 	made = port_places_inside(vertices, count, port_places, made, x0, y0, x1, y1);
 	if (!made)
@@ -1628,13 +1628,11 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 		}
 		for (i = 0; i < made; i++)
 			port_place_triangle(vertices, (unsigned const *)port_places[i], &triangles[i]);
-#ifdef PORT_TARGET_NOWHERE
 		if (nowhere)
 		{
 			port_target_places(triangles, made, &pixel);
 			done = port_vulkan_pixel_draw(target, triangles, made, x0, y0, x1, y1, mask, &pixel);
 		}
-#endif
 		if (!done)
 		{
 			port_places_counts[2]++;
@@ -1658,9 +1656,7 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 	int same;
 	if (!port_places_vertices)
 		return;
-#ifdef PORT_TARGET_NOWHERE
 	port_places_step(port_places_vertices, vertex_count);
-#endif
 	made = port_places_inside(port_places_vertices, vertex_count, port_places, port_places_made, x0, y0, x1, y1);
 	port_outside_counts[0] = before[0];
 	port_outside_counts[1] = before[1];
@@ -1668,12 +1664,8 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 	for (i = 0; i < made && same; i++)
 	{
 		port_place_triangle(port_places_vertices, (unsigned const *)port_places[i], &one);
-#ifdef PORT_TARGET_NOWHERE
 		if (pixel)
 			port_target_places(&one, 1, pixel);
-#else
-		(void)pixel;
-#endif
 		same = !memcmp(&one, &triangles[i], sizeof(one));
 	}
 	port_places_counts[3]++;
@@ -1894,11 +1886,76 @@ struct port_frame_job
 	struct port_notes notes;
 };
 
-/* the picture file's bytes from a frame's rows (the top row first, pitch
-   bytes apart, width * 4 bytes of each) */
-static int port_frame_picture(struct port_frame_job *job, unsigned char const *pixels, DWORD width, DWORD height,
-	size_t pitch)
+/* the gamma ramp (D3DDevice_SetGammaRamp) works on the picture that is
+   shown, never on the back buffer's memory. The window and the frame file
+   can be handed a frame a few presents late, so each present keeps the ramp
+   it was made with, by its number (port_gamma_present). NULL: no ramp was
+   sent, or it leaves every colour as it is; and for the number 0, a picture
+   that has been through its ramp already */
+enum { PORT_GAMMA_KEPT = 64 };
+static struct { int bent; D3DGAMMARAMP ramp; } port_gamma_kept[PORT_GAMMA_KEPT];
+
+static void port_gamma_present(void)
 {
+	unsigned const at = (unsigned)((port_graphics.swaps + 1) % PORT_GAMMA_KEPT);
+	D3DGAMMARAMP const *ramp = &port_graphics.gamma;
+	int i, bent = 0;
+	for (i = 0; port_graphics.gamma_set && i < 256 && !bent; i++)
+		bent = ramp->red[i] != i || ramp->green[i] != i || ramp->blue[i] != i;
+	port_gamma_kept[at].bent = bent;
+	if (bent)
+		port_gamma_kept[at].ramp = *ramp;
+}
+
+static D3DGAMMARAMP const *port_gamma_of(unsigned long frame)
+{
+	return frame && port_gamma_kept[frame % PORT_GAMMA_KEPT].bent ? &port_gamma_kept[frame % PORT_GAMMA_KEPT].ramp : NULL;
+}
+
+/* a row of 32-bit pixels (blue first) through a ramp */
+static void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char const *from, DWORD width)
+{
+	DWORD x;
+	for (x = 0; x < width; x++, to += 4, from += 4)
+	{
+		to[0] = ramp->blue[from[0]];
+		to[1] = ramp->green[from[1]];
+		to[2] = ramp->red[from[2]];
+		to[3] = from[3];
+	}
+}
+
+/* the frame through its ramp, in memory of its own; the pixels as they are
+   where it has none (or there is no memory for them) */
+static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD height, DWORD *pitch, unsigned long frame)
+{
+	static unsigned char *shown;
+	static size_t room;
+	D3DGAMMARAMP const *ramp = port_gamma_of(frame);
+	size_t const bytes = (size_t)width * height * 4;
+	DWORD row;
+	if (!ramp)
+		return pixels;
+	if (bytes > room)
+	{
+		unsigned char *more = realloc(shown, bytes);
+		if (!more)
+			return pixels;
+		shown = more;
+		room = bytes;
+	}
+	for (row = 0; row < height; row++)
+		port_gamma_row(ramp, shown + (size_t)row * width * 4, (unsigned char const *)pixels + (size_t)row * *pitch, width);
+	*pitch = width * 4;
+	return shown;
+}
+
+/* the picture file's bytes from a frame's rows (the top row first, pitch
+   bytes apart, width * 4 bytes of each), through the frame's ramp */
+static int port_frame_picture(struct port_frame_job *job, unsigned char const *pixels, DWORD width, DWORD height,
+	size_t pitch, unsigned long frame)
+{
+	D3DGAMMARAMP const *const ramp = port_gamma_of(frame);
 	size_t bytes = (size_t)width * height * 4, row;
 	unsigned char *header;
 	if (job->picture_room < 54 + bytes)
@@ -1922,7 +1979,10 @@ static int port_frame_picture(struct port_frame_job *job, unsigned char const *p
 	header[28] = 32;                       /* bits a pixel; no compression */
 	port_put32(header + 34, (DWORD)bytes);
 	for (row = 0; row < height; row++)
-		memcpy(job->picture + 54 + (size_t)(height - 1 - row) * width * 4, pixels + row * pitch, (size_t)width * 4);
+		if (ramp)
+			port_gamma_row(ramp, job->picture + 54 + (size_t)(height - 1 - row) * width * 4, pixels + row * pitch, width);
+		else
+			memcpy(job->picture + 54 + (size_t)(height - 1 - row) * width * 4, pixels + row * pitch, (size_t)width * 4);
 	job->picture_bytes = 54 + bytes;
 	return 1;
 }
@@ -1954,7 +2014,7 @@ static int port_frame_write(char const *path, unsigned char const *pixels, DWORD
 	struct port_frame_job job;
 	int ok;
 	memset(&job, 0, sizeof(job));
-	ok = port_frame_picture(&job, pixels, width, height, (size_t)width * 4) &&
+	ok = port_frame_picture(&job, pixels, width, height, (size_t)width * 4, 0) &&
 		port_file_put(path, job.picture, job.picture_bytes, "wb");
 	free(job.picture);
 	return ok;
@@ -2502,6 +2562,19 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"\t%lu, %lu, %lu, %lu; %lu\n", shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]);
 		}
 		{
+			unsigned long code[3];
+			port_vulkan_code_counts(code);
+			PORT_NOTE(file, "the driver's finished code: bytes this run began with, bytes written last, times written\t%lu, "
+				"%lu, %lu\n", code[0], code[1], code[2]);
+		}
+		{
+			/* round 378 */
+			unsigned long own[3];
+			port_vulkan_own_counts(own);
+			PORT_NOTE(file, "shapes of the game's own passes on the list, made ahead, taken by a draw\t%lu, %lu, %lu\n", own[0],
+				own[1], own[2]);
+		}
+		{
 			/* round 377 */
 			struct port_vulkan_level_counts level;
 			struct port_level_counts read;
@@ -2519,6 +2592,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "pipelines given back: drawn with, undrawn, an earlier level's; made again; there now, drawn "
 				"with and made ahead\t%lu, %lu, %lu; %lu; %lu, %lu\n", given[0], given[1], level.unused, given[2], given[3],
 				given[4]);
+			{
+				/* round 380 */
+				unsigned long handed[2], asked[3];
+				port_vulkan_level_handed(handed);
+				port_vulkan_room_asks(asked);
+				PORT_NOTE(file, "pipelines undrawn when their level went: taken by the next one, kept for a later one\t%lu, "
+					"%lu\n", handed[0], handed[1]);
+				PORT_NOTE(file, "the window's questions for a free piece of the host device's memory; those that had something "
+					"let go first; those answered no\t%lu, %lu, %lu\n", asked[0], asked[1], asked[2]);
+			}
 		}
 		PORT_NOTE(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 			c[11], c[12], c[13]);
@@ -2739,6 +2822,7 @@ static struct
 	unsigned long ticket;
 	DWORD width, height;
 	int queued;               /* a copy is out: its notes are in port_frame_job */
+	unsigned long frame;      /* the frame it is of */
 } port_frame_queued;
 
 /* HALO2_PORT_FRAME_FILE_QUEUE: unset or 1, the copy in the queue; 0, the
@@ -2783,7 +2867,7 @@ static void port_frame_queued_hand(void)
 	port_raster_copy_wait(port_frame_queued.ticket);
 	port_frame_queued.queued = 0;
 	if (port_frame_picture(&port_frame_job, port_frame_queued.pixels, port_frame_queued.width, port_frame_queued.height,
-		(size_t)port_frame_queued.width * 4))
+		(size_t)port_frame_queued.width * 4, port_frame_queued.frame))
 		port_frame_hand();
 	else
 	{
@@ -2858,6 +2942,7 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 		{
 			clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
 			port_frame_queued.queued = 1;
+			port_frame_queued.frame = port_graphics.swaps + 1;
 			port_frame_queued.width = target->width;
 			port_frame_queued.height = target->height;
 			port_target_counts.frames_written++;
@@ -2897,7 +2982,8 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 		if (!port_vulkan_on())
 		{
 			/* the headless device: the back buffer's memory as it is */
-			if (port_frame_picture(&port_frame_job, target->bits, target->width, target->height, target->pitch))
+			if (port_frame_picture(&port_frame_job, target->bits, target->width, target->height, target->pitch,
+				port_graphics.swaps + 1))
 			{
 				port_frame_hand();
 				return;
@@ -2907,7 +2993,8 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 		{
 			/* no copy went with the present (no image yet): read back */
 			int taken = port_backend_read_back_buffer(pixels, (unsigned)bytes) == bytes &&
-				port_frame_picture(&port_frame_job, pixels, target->width, target->height, (size_t)target->width * 4);
+				port_frame_picture(&port_frame_job, pixels, target->width, target->height, (size_t)target->width * 4,
+					port_graphics.swaps + 1);
 			free(pixels);
 			if (taken)
 			{
@@ -2925,7 +3012,8 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 	if (!pixels)
 		return;
 	if (port_backend_read_back_buffer(pixels, (unsigned)bytes) == bytes &&
-		port_frame_picture(&port_frame_job, pixels, target->width, target->height, (size_t)target->width * 4) &&
+		port_frame_picture(&port_frame_job, pixels, target->width, target->height, (size_t)target->width * 4,
+			port_graphics.swaps + 1) &&
 		port_file_put(port_frame_path, port_frame_job.picture, port_frame_job.picture_bytes, "wb"))
 	{
 		port_frame_any = 1;
@@ -2945,7 +3033,7 @@ static void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD heig
 {
 	if (!port_frame_awaited || frame < port_frame_awaited)
 		return;
-	if (frame == port_frame_awaited && port_frame_picture(&port_frame_job, pixels, width, height, (size_t)width * 4))
+	if (frame == port_frame_awaited && port_frame_picture(&port_frame_job, pixels, width, height, (size_t)width * 4, frame))
 		port_frame_hand();
 	else
 		port_target_counts.frames_written--;
@@ -3032,6 +3120,16 @@ void port_target_window_answer_counts(unsigned long long counts[2])
 	counts[1] = port_window_answer_counts[1];
 }
 
+static int port_window_show(void const *pixels, DWORD width, DWORD height, DWORD pitch, DWORD format,
+	unsigned long frame)
+{
+	pixels = port_gamma_picture(pixels, width, height, &pitch, frame);
+	if (!port_window_present(pixels, width, height, pitch, format))
+		return 0;
+	port_window_frame_file(pixels, width, height, pitch, frame);
+	return 1;
+}
+
 static void port_window_frame(struct port_target const *target)
 {
 	static unsigned char *pixels;
@@ -3065,8 +3163,7 @@ static void port_window_frame(struct port_target const *target)
 		if (queued[other])
 		{
 			port_raster_copy_wait(tickets[other]);
-			if (port_window_present(copies[other], widths[other], heights[other], widths[other] * 4, formats[other]))
-				port_window_frame_file(copies[other], widths[other], heights[other], widths[other] * 4, numbers[other]);
+			port_window_show(copies[other], widths[other], heights[other], widths[other] * 4, formats[other], numbers[other]);
 			shown = numbers[other];
 			queued[other] = 0;
 		}
@@ -3098,8 +3195,7 @@ static void port_window_frame(struct port_target const *target)
 			return;
 		}
 		port_raster_wait(PORT_STEP_FRAME);
-		if (port_window_present(target->bits, target->width, target->height, target->pitch, target->format))
-			port_window_frame_file(target->bits, target->width, target->height, target->pitch, number);
+		port_window_show(target->bits, target->width, target->height, target->pitch, target->format, number);
 		shown = number;
 		return;
 	}
@@ -3114,8 +3210,8 @@ static void port_window_frame(struct port_target const *target)
 		unsigned long frame;
 		if (port_vulkan_window_frame(number, shown, &copy, &width, &height, &format, &frame))
 		{
-			if (window && port_window_present(copy, width, height, width * 4, format))
-				port_window_frame_file(copy, width, height, width * 4, frame);
+			if (window)
+				port_window_show(copy, width, height, width * 4, format, frame);
 			port_frame_copy(copy, width, height, frame);
 			shown = frame;
 		}
@@ -3131,8 +3227,7 @@ static void port_window_frame(struct port_target const *target)
 	}
 	if (port_backend_read_back_buffer(pixels, (unsigned)room) == bytes)
 	{
-		if (port_window_present(pixels, target->width, target->height, target->width * 4, target->format))
-			port_window_frame_file(pixels, target->width, target->height, target->width * 4, number);
+		port_window_show(pixels, target->width, target->height, target->width * 4, target->format, number);
 		shown = number;
 	}
 }
@@ -3176,8 +3271,7 @@ void port_target_present(void)
    between two frames without one of those waits before the write and
    after the last draw that reads that memory (a lock, an unlock, a busy
    test of that memory, a block, a callback, the device's busy test), and
-   the game's code holds to that (README.md, "The present's move as the
-   default (round 363)"): every write of its own into a texture's memory
+   the game's code holds to that: every write of its own into a texture's memory
    follows a lock in the same function (function_1d5e0's glyphs and level
    images, function_1d0e0, function_023540's curve, function_1568d0's
    movie frames, a palette's lock); the texture cache reads a bitmap only
@@ -3257,6 +3351,7 @@ static void port_target_present_timed(void)
 	}
 	port_presents_left_out = 0;
 	port_window_copied = 0;
+	port_gamma_present();
 	file_due = port_frame_due();
 	/* the frame is the back buffer as the game left it: what the game
 	   wrote into the memory since the backend last worked on its image

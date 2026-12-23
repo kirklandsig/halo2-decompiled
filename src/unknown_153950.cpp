@@ -1236,6 +1236,23 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
             amount = 1.0f;
         s_random_globals *random = g_4e7408;
         g_502120->value228 = amount;
+#if GAME_BUILD
+        /* retail steps the seed three times before it reads any of the three
+           results, so the three angles share the last draw, and so do the
+           three offsets; a compiler that reads each result as it is drawn
+           gives every axis a draw of its own */
+        _random(&random->seed, 0, 0);
+        _random(&random->seed, 0, 0);
+        real shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
+        function_141ce0(shake * speed->angles[0] * amount, shake * speed->angles[1] * amount,
+            shake * speed->angles[2] * amount, &transform);
+        point3f pos_offset;
+        _random(&random->seed, 0, 0);
+        _random(&random->seed, 0, 0);
+        shake = random_real_1546f0(&random->seed) * 2.0f - 1.0f;
+        point_set_1546f0(&pos_offset, shake * speed->point.y * amount, shake * speed->point.x * amount,
+            shake * speed->point.z * amount);
+#else
         function_141ce0((random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[0] * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[1] * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->angles[2] * amount, &transform);
@@ -1243,6 +1260,7 @@ void __stdcall function_1546f0(long local_index, transform4x3f *matrix)
         point_set_1546f0(&pos_offset, (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.y * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.x * amount,
             (random_real_1546f0(&random->seed) * 2.0f - 1.0f) * speed->point.z * amount);
+#endif
         real_point3d_set(&transform.position, pos_offset.x, pos_offset.y, pos_offset.z);
         function_142a60(matrix, &transform, matrix);
     }

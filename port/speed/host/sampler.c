@@ -184,7 +184,7 @@ static void speed_copy_maps(void)
 }
 
 /* every thread's name and processor time, appended as rows:
-   milliseconds, thread id, user ticks, system ticks, name, and (round 249)
+   milliseconds, thread id, user ticks, system ticks, name, and
    the milliseconds the thread has waited, ready to run, for a processor
    (the host's scheduler counts; -1 where the host keeps none) */
 static void speed_threads(FILE *rows)
@@ -225,7 +225,7 @@ static void speed_threads(FILE *rows)
 		/* after the name: state, then 10 numbers, then utime and stime */
 		if (sscanf(close_paren + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &system) != 2)
 			continue;
-		/* round 249: the second of the scheduler's three counts, in
+		/* the second of the scheduler's three counts, in
 		   nanoseconds */
 		waited = -1;
 		snprintf(path, sizeof path, "/proc/self/task/%s/schedstat", entry->d_name);
@@ -340,7 +340,7 @@ __attribute__((destructor)) static void speed_end(void)
 		speed_drain();
 }
 
-/* round 260: the whole game never gets there. Its main gives exit a function
+/* the whole game never gets there. Its main gives exit a function
    that ends the process at once with _exit (port/link/start.cpp), before any
    destructor and before every exit-time function given earlier; this file's
    constructor runs before main, so one of its own would be among those. So

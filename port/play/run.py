@@ -57,7 +57,7 @@ LINK = os.path.join(ROOT, "port", "link.py")
 BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]
-ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark")
+ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark", "drop")
 # the gamepads a script may name (pad N before the action; lane 12's round 283)
 PADS = 4
 
@@ -86,8 +86,12 @@ def read_amount(word):
 def read_when(word):
     """A step's time word as the runtime reads it: an amount, +amount, level
     (the next level after the line before) or levelN (the Nth level since
-    the script started, from 1; lane 12's round 283). Returns (value, clock,
-    relative), clock "levels" for the level words; ValueError if none."""
+    the script started, from 1; lane 12's round 283), or now and now+amount
+    (from the moment the runtime reads the line; its round 311). Returns
+    (value, clock, relative), clock "levels" for the level words, relative
+    "now" for the now ones; ValueError if none."""
+    if word == "now" or word.startswith("now+"):
+        return read_amount("0" if word == "now" else word[4:]) + ("now",)
     if word.startswith("level"):
         if word == "level":
             return 1, "levels", True
@@ -111,7 +115,8 @@ def read_script(path):
     "levels"), pad (1 to 4), action, words and note (the line's comment).
     A +TIME on the other clock than the line before counts from the moment
     that line is made, which only the run knows: its time is None (and so
-    is the time of each +TIME after it on the same clock)."""
+    is the time of each +TIME after it on the same clock), as is that of a
+    now line and of each +TIME after one."""
     steps, problems = [], []
     previous, previous_clock = 0.0, "seconds"
     with open(path) as f:
@@ -127,7 +132,9 @@ def read_script(path):
                 problems.append((number, "the time is not a number (seconds, or reads or ticks with an r or a t; "
                                          "level, or levelN from 1): %s" % word))
                 continue
-            if not relative:
+            if relative == "now":
+                at = None  # the moment it is read: only the run knows it
+            elif not relative:
                 at = value
             elif previous_clock == clock and previous is not None:
                 at = previous + value
@@ -233,6 +240,27 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
             return "\n".join(lines[:i] + add + lines[i:])
     raise ValueError("no line of the script names the difficulty screen (%r in its comment, a time in "
                      "seconds)" % DIFFICULTY_LINE)
+
+
+# the driver's own way through the menus (drive.py's menus option, round 412): each of these kept scripts' presses before its
+# level, whose comments name their screens, are taken out of a driven run's copy, and the driver makes them as the screens come
+MENU_SCRIPTS = {"campaign": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels"}
+MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "main menu", "campaign options", "select level",
+              "choose difficulty", "difficulty screen", "spare")
+
+
+def menu_cut(text):
+    """(the text without the presses its comments name a menu's screen for, how many they were): lines timed in seconds with
+    a press or a tap; each is kept as a comment, so that the lines' numbers stay."""
+    out, n = [], 0
+    for l in text.split("\n"):
+        step, _, note = l.partition("#")
+        words = step.split()
+        if len(words) >= 3 and re.match(r"^\d+(\.\d+)?$", words[0]) and words[1] in ("press", "tap") and \
+                any(name in note for name in MENU_NOTES):
+            l, n = "# by its screen: " + l, n + 1
+        out.append(l)
+    return "\n".join(out), n
 
 
 def drive_cut(text):
@@ -1683,6 +1711,9 @@ def main(argv=None):
                          "the driver's watches added and a sample every 0.12 s unless --sample says otherwise")
     ap.add_argument("--drive-opt", action="append", default=[], metavar="NAME=VALUE",
                     help="a driver option (drive.py's DEFAULTS; repeatable)")
+    ap.add_argument("--menus", choices=("screens", "timed"), default="screens",
+                    help="with --drive and a script that begins at the title: the menus' presses made by the driver as each "
+                         "screen comes up (screens, the default), or at the script's own seconds (timed)")
     ap.add_argument("--difficulty", choices=DIFFICULTIES,
                     help="the campaign's difficulty: taps of the direction pad on the difficulty screen before the "
                          "script's press there, counted from the entry the screen opens on (the difficulty chosen "
@@ -1772,6 +1803,11 @@ def main(argv=None):
             if copy is None:
                 with open(script) as f:
                     copy = f.read()
+            way = MENU_SCRIPTS.get(os.path.splitext(os.path.basename(script))[0])
+            asked = [o for o in args.drive_opt if o.partition("=")[0] == "menus"]
+            if way and not asked and args.menus == "screens":
+                copy, cut = menu_cut(copy)
+                args.drive_opt = list(args.drive_opt) + ["menus=" + way + (":" + args.difficulty if args.difficulty else "")]
             first, held, replaced = drive_cut(copy)
         except ValueError as e:
             raise SystemExit("run.py: --drive: %s" % e)

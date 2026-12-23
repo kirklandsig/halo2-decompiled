@@ -4,6 +4,7 @@
 #include "unknown_0259a0.h"
 #include "unknown_20fe20.h"
 #include "normalize3d.h"
+#include "dot_product_jki.h"
 #include <float.h>
 
 real function_30bf0(vector3f *v);
@@ -181,16 +182,6 @@ short function_26fe20(long object_index, s_object_marker *markers, short capacit
 }
 
 /* the point at distance t along a vector from a point */
-/* Dot product of two vectors, with the components summed in the order j, k, i
-   (the same helper as src/path.cpp's; 0x26f3f0's projections sum in this order). */
-static inline real dot3f_jki(vector3f const *a, vector3f const *b)
-{
-	real sum = a->j * b->j;
-	sum += a->k * b->k;
-	sum += a->i * b->i;
-	return sum;
-}
-
 static inline void point_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
     result->x = vector->i * t + point->x;
