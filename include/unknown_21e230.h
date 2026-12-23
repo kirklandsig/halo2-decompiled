@@ -9,10 +9,15 @@
 
 /* mix bin volume pairs and the DSMIXBINS naming them (also used by
    unknown_221490.cpp) */
+struct s_mixbin_list;
 struct s_mixbin_settings
 {
 	DSMIXBINVOLUMEPAIR pairs[8];
 	DSMIXBINS mixbins;
+
+	/* 0x2216f0 and 0x2215d0: only what differs from the list the voice has now is sent */
+	void set_on_buffer(s_mixbin_list *list, LPDIRECTSOUNDBUFFER buffer);
+	void set_on_stream(s_mixbin_list *list, LPDIRECTSOUNDSTREAM stream);
 };
 
 /* a constant level in decibels: a plain record, so it can sit in read-only data */
@@ -87,7 +92,9 @@ real function_12aff0(real a, real b, real c, bool flag);
 /* decibels (-64 to 0) to a DirectSound volume (-6400 to 0) */
 inline long sound_decibels_to_volume(s_decibels decibels)
 {
-	return (long)(function_12aff0(-64.0f, 0.0f, decibels.value, true) * 6400.0f - 6400.0f);
+	real fraction = function_12aff0(-64.0f, 0.0f, decibels.value, true);
+
+	return (long)(fraction * 6400.0f - 6400.0f);
 }
 
 inline void sound_mixbins_initialize(s_mixbin_settings *settings)
