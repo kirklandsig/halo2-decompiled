@@ -64,6 +64,12 @@ struct s_d5b60_tag
 	long first;
 };
 
+struct s_d5b60_definition
+{
+	byte unknown00[0x38];
+	long model_index;
+};
+
 struct s_d5b60_tag_instance
 {
 	byte unknown00[8];
@@ -91,12 +97,11 @@ long function_d5b60(long object_index)
 	if (object_index != NONE)
 	{
 		s_d5b60_object *object = ((s_d5b60_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-		byte *definition = g_4e3b44[object->tag_index & 0xffff].bytes;
-		long tag_index = *(long *)(definition + 0x38);
+		s_d5b60_definition *definition = (s_d5b60_definition *)g_4e3b44[object->tag_index & 0xffff].bytes;
 
-		if (tag_index != NONE)
+		if (definition->model_index != NONE)
 		{
-			s_d5b60_tag *tag = (s_d5b60_tag *)g_4e3b44[tag_index & 0xffff].bytes;
+			s_d5b60_tag *tag = (s_d5b60_tag *)g_4e3b44[definition->model_index & 0xffff].bytes;
 			if (tag->count > 0)
 				result = tag->first;
 		}

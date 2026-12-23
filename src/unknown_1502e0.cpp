@@ -1659,7 +1659,7 @@ void function_a8f10(long index, long target, short value);
 bool function_138880(void);
 
 // @retail 0x151940
-bool function_151940(long player_index, s_target_candidate *candidate, bool primary)
+bool function_151940(long player_index, bool primary, s_target_candidate *candidate)
 {
 	s_tail_player *player = tail_player_get(player_index);
 	bool result = false;

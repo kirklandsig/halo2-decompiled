@@ -56,6 +56,8 @@ bool function_14480(long tag, short stage, short index);
 void function_14bc0(short index, short element, bool use_depth);
 void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 dword function_1cc30(long index);
+PRIVATE inline dword select_shader_slot_default(long index);
+PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program);
 void function_1cf50(void);
 void function_14f60(short stage, short index);
 bool function_143c0(long tag, short index, short stage, real priority);
@@ -124,7 +126,7 @@ void __stdcall function_46230(short target, real const *bounds)
     g_4b82ec = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
     g_4b8438 = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
     g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0xc), 0);
+    select_shader_slot_default(1);
     function_1c710(g_51f0f0);
     real constants[32] = {
         bounds[1] - bounds[0], 0.0f, 0.0f, bounds[0],
@@ -145,7 +147,7 @@ void __stdcall function_46230(short target, real const *bounds)
     g_484f68.PSAlphaOutputs[0] = 0x100c0;
     g_484f68.PSFinalCombinerInputsABCD = 0x18;
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    apply_pixel_shader_program(&g_484f68);
     function_14bc0(target, 0, false);
     function_1cf50();
 
@@ -1038,6 +1040,19 @@ bool function_1cd30(D3DSurface *target, D3DSurface *depth, bool flag)
 	return true;
 }
 
+PRIVATE inline real clamp_callback(real x, real low, real high);
+
+PRIVATE inline void vertex_constants_apply(long first, real const *values, long count)
+{
+	D3DDevice_SetVertexShaderConstant(first, values, count);
+}
+
+PRIVATE inline void apply_vertex_alpha(real alpha)
+{
+	alpha = clamp_callback(alpha, 0.0f, 1.0f);
+	D3DDevice::SetVertexData2f(8, alpha, 0.0f);
+}
+
 // @retail 0x1c290
 dword *function_1c290(real value)
 {
@@ -1086,6 +1101,12 @@ void function_151c0(real const *constants)
 bool function_1ccf0(D3DPIXELSHADERDEF const *program)
 {
 	D3DDevice_SetPixelShaderProgram(program);
+	return true;
+}
+
+PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program)
+{
+	D3DDevice::SetPixelShaderProgram(program);
 	return true;
 }
 
@@ -1399,6 +1420,13 @@ inline dword function_1cbe0(long mode, dword index, long slot_index)
 
 // @retail 0x1cc30
 dword function_1cc30(long index)
+{
+	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[index];
+	function_1c590((s_shader_cache *)g_51f0f0, slot->tag, 0);
+	return function_1cb70(slot->tag, 0);
+}
+
+PRIVATE inline dword select_shader_slot_default(long index)
 {
 	s_shader_slot *slot = &(*(s_shader_slot **)(g_485a80 + 0x5c))[index];
 	function_1c590((s_shader_cache *)g_51f0f0, slot->tag, 0);
@@ -2333,6 +2361,16 @@ void function_1e370(void)
 			index = 16;
 		D3DDevice_SetStipple(g_487288[index]);
 		g_4b8494 = 1.0f;
+	}
+}
+
+PRIVATE inline void apply_stipple_opacity(real opacity)
+{
+	opacity = clamp_callback(opacity, 0.0f, 1.0f);
+	if (!(fabs(g_4b8494 - opacity) < 0.0001f))
+	{
+		D3DDevice_SetStipple(function_1c290(opacity));
+		g_4b8494 = opacity;
 	}
 }
 
@@ -3515,13 +3553,11 @@ void __stdcall function_1e930(long opaque)
         function_0222d0(D3DRS_ALPHATESTENABLE, 0);
         function_0222d0(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
         function_0222d0(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        opaque = D3DRS_BLENDOP;
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&opaque, D3DBLENDOP_ADD);
-        opaque = D3DRS_ZWRITEENABLE;
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&opaque, 0);
+        function_0222d0(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+        function_0222d0(D3DRS_ZWRITEENABLE, 0);
         g_484f68.PSFinalCombinerInputsEFG = 0x1400;
     }
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x14), 0);
+    select_shader_slot_default(2);
     function_1c710(g_51f0f0);
     function_15180(&g_484f68);
     function_14bc0((short)g_4858b8, 0, true);
@@ -3645,7 +3681,7 @@ void function_1eb00()
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
     function_0222d0(D3DRS_ZENABLE, 0);
     function_0222d0(D3DRS_ZBIAS, 0);
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x6c), 0);
+    select_shader_slot_default(13);
     function_1c710(g_51f0f0);
     short width = g_48564e - g_48564a;
     short height = g_48564c - g_485648;
@@ -3661,7 +3697,7 @@ void function_1eb00()
     g_484f68.PSTextureModes = 0;
     g_484f68.PSCombinerCount = 1;
     g_484f68.PSFinalCombinerInputsABCD = 4;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    apply_pixel_shader_program(&g_484f68);
     function_1cf50();
     g_4b6298 = 0;
     g_4b6294 = true;
@@ -3704,7 +3740,7 @@ void function_36580()
     g_484f68.PSAlphaInputs[0] = 0x20140000;
     g_484f68.PSFinalCombinerInputsABCD = 0xc;
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    apply_pixel_shader_program(&g_484f68);
     function_1cc60(0);
 }
 
@@ -3762,7 +3798,7 @@ short __stdcall function_467c0(short first, short second, short count)
         function_0222d0(D3DRS_ALPHATESTENABLE, 0);
         function_0222d0(D3DRS_ZENABLE, 0);
         function_0222d0(D3DRS_ZBIAS, 0);
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0xc), 0);
+        select_shader_slot_default(1);
         function_1c710(g_51f0f0);
         real constants[32] = {
             1.0f,0.0f,0.0f,-0.0078125f, 0.0f,1.0f,0.0f,-0.0078125f,
@@ -3782,7 +3818,7 @@ short __stdcall function_467c0(short first, short second, short count)
         g_484f68.PSRGBInputs[0] = 0x0aa00ba0;
         g_484f68.PSRGBInputs[1] = 0x1c110c11;
         g_484f68.PSFinalCombinerInputsABCD = 0xc;
-        D3DDevice_SetPixelShaderProgram(&g_484f68);
+        apply_pixel_shader_program(&g_484f68);
         for (short i = 0; i < count; ++i)
         {
             short source = i & 1 ? second : first;
@@ -3803,7 +3839,7 @@ short __stdcall function_467c0(short first, short second, short count)
             }
             function_14bc0(target, 0, false);
             g_484f68.PSConstant0[0] = (i > 0 ? 0x7fu : 0xffu) << 24;
-            D3DDevice_SetPixelShaderProgram(&g_484f68);
+            apply_pixel_shader_program(&g_484f68);
             function_1cf50();
             D3DDevice_Begin(D3DPT_TRIANGLEFAN);
             D3DDevice_SetVertexData2s(3, 0, 0);
@@ -3861,11 +3897,8 @@ void function_4d720(short index, long mode, bool texture_applied)
 {
     /* read from the stack: retail passes index there, and mode in edi */
     s_44940_entry *entry = &g_4ba138[*(short const volatile *)&index];
-    if (entry->unknown10[10] != 0xff && !(fabs(g_4b8494 - 1.0f) < 0.0001f))
-    {
-        D3DDevice_SetStipple(function_1c290(1.0f));
-        g_4b8494 = 1.0f;
-    }
+    if (entry->unknown10[10] != 0xff)
+        apply_stipple_opacity(1.0f);
     if (entry->unknown00 & 0x800)
         function_12d50(false, NULL, NULL);
     if ((mode == 1 || mode == 3) && ((entry->unknown00 & 0x4000) || g_485a75 || g_485a76))
@@ -3952,11 +3985,7 @@ void function_2dd30()
     function_16b10((s_render_reset_state *)g_485b48);
     function_14bc0(g_485602, 0, true);
     function_15370(0);
-    if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
-    {
-        D3DDevice_SetStipple(function_1c290(1.0f));
-        g_4b8494 = 1.0f;
-    }
+    apply_stipple_opacity(1.0f);
     function_0222d0(D3DRS_CULLMODE, 0);
     function_0222d0(D3DRS_COLORWRITEENABLE, 0);
     function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
@@ -3975,8 +4004,8 @@ void function_2dd30()
     g_484f68.PSCombinerCount = 0x11001;
     g_484f68.PSFinalCombinerInputsABCD = 0;
     g_484f68.PSFinalCombinerInputsEFG = 0;
-    D3DDevice_SetPixelShaderProgram(&g_484f68);
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
+    apply_pixel_shader_program(&g_484f68);
+    select_shader_slot_default(10);
     function_1c710(g_51f0f0);
     if (g_485898 < 4 || g_485898 > 7)
         function_20bb0(g_4b9ed4, 0x1f, NULL, 0, true, (visibility_draw_callback)function_2e540);
@@ -4254,7 +4283,6 @@ bool function_45ce0(short index, byte *out, short part, short transform_index)
 __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 
 // MATCH (was 67): ARGB scale order, short width/height locals in constants[20] and vertex tail, and retail pixel-shader store order.
-#pragma inline_depth(0)
 // @retail 0x40890
 void function_40890(void)
 {
@@ -4270,7 +4298,6 @@ void function_40890(void)
 	inverse.blue = (1.0f - g_485884) * g_485874;
 	dword packed = pack_color4f(&color);
 	dword constant = pack_color4f(&inverse);
-#pragma inline_depth(255)
 	function_0222d0(D3DRS_CULLMODE, 0x901);
 	function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
 	function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
@@ -4306,7 +4333,6 @@ void function_40890(void)
 		function_0222d0(D3DRS_SRCBLEND, 0x307);
 		function_0222d0(D3DRS_DESTBLEND, 0x8002);
 		function_0222d0(D3DRS_BLENDOP, 0x8007);
-#pragma inline_depth(0)
 		function_0222d0(D3DRS_BLENDCOLOR, packed);
 		constant = packed;
 		rgb_inputs = 0x1201120;
@@ -4333,14 +4359,8 @@ void function_40890(void)
 		__assume(0);
 	}
 	function_0222d0(D3DRS_ALPHATESTENABLE, 0);
-	{
-		/* retail has function_0222d0 inlined here, the library call left out of line */
-		extern dword g_4b81fc[];
-		g_4b81fc[D3DRS_ZENABLE] = 0;
-		D3DDevice_SetRenderState_ZEnable(0);
-		g_4b81fc[D3DRS_ZBIAS] = 0;
-		D3DDevice_SetRenderState_ZBias(0);
-	}
+	function_0222d0(D3DRS_ZENABLE, 0);
+	function_0222d0(D3DRS_ZBIAS, 0);
 	function_1cc30(13);
 	function_1c710(g_51f0f0);
 	short width = g_48564e - g_48564a;
@@ -4352,7 +4372,7 @@ void function_40890(void)
 		0.0f, 0.0f, 0.0f, 1.0f,
 		0.0f, 0.0f, 0.0f, 1.0f
 	};
-	D3DDevice_SetVertexShaderConstantNotInline(81 + 96, constants, 4 * 5);
+	D3DDevice_SetVertexShaderConstant(81, constants, 5);
 	memset(&g_484f68, 0, sizeof(g_484f68));
 	g_484f68.PSAlphaInputs[0] = local_617c45;
 	g_484f68.PSCombinerCount = 1;
@@ -4373,7 +4393,6 @@ void function_40890(void)
 	D3DDevice_SetVertexData2s(0, 0, height);
 	D3DDevice_End();
 }
-#pragma inline_depth()
 
 bool function_48b00(point3f const *point, real radius, real *screen, real *extent);
 void function_1cf50();
@@ -4540,477 +4559,15 @@ extern dword g_4b82e8, g_4b82f4, g_4b82f8;
 dword g_4b8438, g_4b82e0, g_4b82fc, g_4b82ec;
 #endif
 void function_48010(real const *color);
-// MiniMax I (11-16): no new form, no lower score (244): the first difference is still at +0xa, where this build saves esi in the prologue and loads the mode into esi later where retail copies the mode parameter into ebp and dispatches on it with a compare chain, and retail keeps six of its eighteen function_0222d0 calls out of line where this build inlines all six; the forms tried (the if/else chain for the modes, the switch with a case 0, all eighteen sites called out of line) measure 244 or worse.
-// MiniMax S (11-15): no new form, no lower score (244).
-// MiniMax H (11-13): no new form, no lower score (244).
-// MiniMax I (11-11): no new form, no lower score (244): retail loads the `mode` parameter into ebp at the entry (`mov ebp, dword ptr [esp + 0x3c]`) and keeps its copy of the flags in esi, while we copy the flags into ebp and read `mode` from the stack where it is first used; the switch on the mode writes its states in the other order.
-
-// MiniMax B (11-11): no new form, no lower score (244); the mode switch rewritten as an if/else-if chain scores 288
-// at 1348 bytes, and a copy of the mode parameter into a local of its own compiles to the same code (244), so retail's
-// prologue copy of the mode into ebp and its out-of-line function_0222d0 calls are still not reproduced.
-// MiniMax E (11-11, run 80): no new form, no lower score (244): the switch on the mode still writes its states in the other order and the case bodies' calls and arguments still differ from the first difference; retail copies the mode parameter into ebp in the prologue and keeps six of its eighteen function_0222d0 calls out of line where we inline all six, and the only lever (inline_depth) may not be added.
-// MiniMax E (11-10, run 73): no new form, no lower score (244); retail copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi where we load the mode later, and retail keeps six of its eighteen function_0222d0 calls out of line (the default arm's four, the blend op and the alpha test off) where we inline all six; the only lever (inline_depth) may not be added.
-// MiniMax D (11-11): no new form, no lower score (244): the switch on the mode still writes its states in the other order and the case bodies' calls still differ from the first difference on.
-// MiniMax G (11-11): no new form, no lower score (244): retail copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi where ours loads the mode later, and retail keeps six of its eighteen function_0222d0 calls out of line (the default arm's four, the blend op and the alpha test off) where ours inlines all six; the only lever (inline_depth) may not be added.
-// MiniMax S (11-10): no new form, no lower score (244): retail copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi where ours loads the mode later, and retail keeps six of its eighteen function_0222d0 calls out of line (the default arm's four, the blend op and the alpha test off) where ours inlines all six, which is most of the remaining score; the only lever (inline_depth) may not be added.
-// MiniMax D (11-10): no new form, no lower score (244).
-// MiniMax D (11-01): no new form tried, no lower score.
-// MiniMax H (11-12): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and keeps six of its function_0222d0 calls out of line where this build inlines all six, and the switch on the mode still writes its states in the other order.
-// MiniMax I (11-14): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue where this build loads it later, and retail still keeps its function_0222d0 calls out of line where this build inlines all six; that helper's inline-ness is set in another file.
-// MiniMax D (11-14): no new form, no lower score (244): retail still copies the mode parameter into ebp in the
-// prologue where this build loads it later, and retail still keeps six of its function_0222d0 calls out of line
-// where this build inlines all six; that helper's inline-ness is set in another file.
-// MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
-// MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 193 (was 202): mode now dispatches through a switch (case 0 and default), the last combiner arm is written out
-// in full as an else-if/else pair, and only two member pixel-program binds remain (one in case 0 and one after the
-// combiner chain in default, tail-duplicated by the compiler into all four nonzero arms). Exact 1392/1392 B (plain
-// check confirmed, 0 lost), with the entire combiner and five-bind tail (+0x301..+0x56d) matching retail byte-for-byte.
-// Left: at +0x135 format still uses a single branch (retail checks 0 then 1 in a three-way switch with identical 0 and
-// 2/default arms) and the 4/5 arm's blend-op state still expands as a 13th function_0222d0 expansion where retail stops
-// at 12.
-// Before that, 202 (was 207): every state goes through function_0222d0, the blend group is an if/else-if chain and each of
-// the five arms binds the program itself. The 0x30 frame and 1392 bytes agree, but at +0x135 format still has one
-// test where retail checks zero then one. Retail leaves six state calls out of line and expands five program binds
-// into one common tail; here five state calls stay out of line (the 4/5 arm's blend op expands), only the zero arm's
-// bind expands, and the zero arm is laid out first where retail lays it out last.
-// Before that, 207 (was 228): a single program bind through function_1ccf0 after the arms, the mode group as a switch
-// (a jump table) and twelve state setters written out in place, all of them expanding. The late flag output chains
-// keep mode in EBP and flag scratch in ESI. Every number below this line was measured on that body or an older one.
-// M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
-// through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
-// calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
-// more (the 4/5 arm's blend op) than retail; that plus the mode chain as if/else-if with || (retail's compare chain)
-// 308 [112]; plus the chain as the if-arm and the zero mode as the else-arm (retail lays the zero arm out last)
-// 294 [110]; plus the format as a switch with case 0 and default copies 259 [97] (held as a patch); the 4/5 arm as
-// function_142f0(0) (its table row 0 is 0x302, 0x303, 0x8006) 335, 366 with the other states as calls; the shader
-// loads through function_1cc30(10) and (4) 294 (called out of line). Diagnostic: the late flag tests on the low
-// byte puts the mode in EBP as retail does [82], but the flags then arrive in EAX and matched 0x4fe20 breaks.
-// Round 2 of #1066: logic walk against retail 0x47930-0x47e9d found no behaviour difference (cull, colour write, depth
-// states, the 2f vertex data, stipple, format and mode arms, every pixel shader field and constant checked). Retail's
-// layout: `switch (format)` with case 0 and default as two separate copies of the 0x54 arm (so that is a switch, laid out
-// default, case 1, case 0), and the mode dispatch is a compare chain 0,1,2,3,4,5 on ebp (copied from the stack in the
-// prologue), bodies laid out default, 4/5, 1-3, zero. Retail also inlines only 12 of its 18 function_0222d0 sites (the six
-// calls are default's four, 4/5's blend op and the alpha test off); ours inlines all six calls we write, which is most of
-// the remaining score. Tried: switch (format) with the default copy (253, that region then matches exactly), if (mode)
-// plus an if/else-if chain for 1-3 / 4-5 (287; 252 with the switch), a mode switch with case 0 (256, ours uses a jump
-// table), all 18 sites as function_0222d0 calls (259, all inlined), the 1e930-style `*(D3DRENDERSTATETYPE const *)&state`
-// at the six calls (288). None below 244, so the source is unchanged.
-// Permuter (25 min on #1066, about 850 variants): 228 only with the cull value stored through a word cast and a
-// word read of a long field; not kept.
-// MiniMax R (11-16): no new form, no lower score (244): the first difference is at +0xa, where this build saves esi
-// in the prologue and retail loads ebp from the argument, and the mode's dispatch stays a jump table here against
-// retail's compare chain.
-// MiniMax A (11-12): no new form, no lower score (244); retail copies the mode parameter into ebp in the prologue and
-// dispatches on it with a compare chain, while this build keeps the flag scratch in ebp and reaches the mode through
-// a jump table, and the forms tried (the if/else chain for the modes, the switch with a case 0, all eighteen sites
-// called out of line) measure 244 or worse.
-// MiniMax S (11-16): no new form, no lower score (244): this build saves esi in the prologue and loads the mode
-// later where retail copies the mode into ebp and dispatches on it with a compare chain, and retail keeps six of
-// its eighteen calls out of line where this build inlines them.
-// MiniMax R (11-17): no new form, no lower score (244): the prologue differs - this build pushes esi where retail loads the stack parameter into ebp - and the register choices follow from that.
-// M3 lane GA r55 (56 fast trials with 0x4fe20 MATCH; control 244 at 1392/1392 B, +0xa, aligned 114): replacing the two shift expressions `((flags & 0x10) << 12) | 0xd0` and `((flags & 0x40) << 10) | 0xd0` with plain if/else-if drops the live `movzx ebp, bx`, putting mode in EBP and flags scratch in ESI in the prologue while keeping flags in EBX (0x4fe20 MATCH): alone on main 228 (1356 B, +0x135, aligned 80); with `if (mode != 0)` + if/else-if compare chain (dropping main's jump table, no format duplication) 233 (1347 B, aligned 55; all 18 states via function_0222d0 244 at 1339 B, aligned 54); with retail's `switch (format)` (separate case 0 and default) 179 (1369 B, +0x21e, aligned 42, 144 matching opening insns; all 18 states via function_0222d0 193 at 1361 B, aligned 41, 4 out-of-line 0x222d0 calls; `if (mode == 0)` first 211 at 1349 B, 5 out-of-line 0x222d0 calls); alpha output local matches all 27 insns of the 3/5/8 block (189 at 1360 B); 5-branch D3DDevice_SetPixelShaderProgram leaves 2 out-of-line calls (163-175), 5-branch function_15180/1ccf0 stay out of line (163-170), 5-branch D3DDevice::SetPixelShaderProgram inlines all 5 (188-195, 1357-1363 B) but keeps `&g_484f68` in EDX instead of 1; function_142f0 313-316. Held as a lead (non-matching forms move length away from 1392 B, and the 179/193 forms duplicate case 0 and default); body unchanged.
-// M3 lane 16 r220 (fast screens; out-of-line 0x222d0 calls counted, retail 6): the mode switch as an if/else-if chain
-// with `||` 288 (no calls); all eighteen states through function_0222d0 298 (5 calls: the default arm's four and the
-// trailing alpha test; retail also calls the 4/5 arm's blend op), with the chain 308, with `switch (format)` case 0
-// and default copies 270, both 275 (5 calls each). Diagnostics: folding tests around the non-zero-mode branch leave
-// every site expanded (244); more expanded head code ahead of the chain leaves them expanded too; one or two extra
-// head 0x222d0 calls give 4 then 5 calls, so it is neither a frequency limit nor a plain size budget. The two flag
-// outputs as constant ternaries (`(flags & 0x10) ? 0x100d0 : 0xd0`) 244 (same code). Retail re-extends the low byte
-// for the late flag tests (`movzx ecx, bl`); ours keeps the head's zero-extended word in EBP, so mode loses EBP.
-// AO r8 (fast; control 244): the flag outputs as bit extracts (`((flags >> 4) & 1) << 16`) 244 (same code); flags
-// declared short 244; the shader block as a force-inline helper taking `word flags` 244, taking `byte flags` 335 (NOT
-// kept: one-caller helper); `(byte)flags` in the late tests and shifts 335, in the shifts only 335 (casts). Lead: with
-// the late flag uses narrowed to the low byte, the head is retail's (mode in EBP from the prologue, `movzx esi, bx`
-// scratch, EDI for 0x203), so the zero-extended word kept live for the shifts is what takes EBP, but LTCG then passes
-// flags in EAX and copies it into BX (`push ebx; mov bx, ax`, 1356 B); with that, the mode chain as if/else-if 341,
-// `switch (format)` with case 0 and default copies 302 (1392 B).
-// M3 lane 3 r352 (reduced-image screen with 0x4fe20 listed and matching; control 244 at 1392 B). KEPT: the two late
-// flag outputs as if/else-if chains storing 0x200d0, 0x100d0 or 0xd0 in each arm, in place of the shift expressions
-// (`((flags & 0x10) << 12) | 0xd0`): 228 (1356 B, first difference +0x135; confirmed in the plain check). The compiler
-// turns the chains back into retail's `movzx ecx, bl; and ecx, 0x10; shl ecx, 0xc; or ecx, 0xd0`, re-reading the low
-// byte in each arm; the shift expressions instead share one zero-extended copy of flags with the head, and that copy
-// outranks both flags and the mode for EBP in the first colouring pass (a forced low rank for the copy only spills
-// it to the stack, so retail has no such shared copy). On the kept form: the texture modes
-// as an if/else with two stores 228 (same code); every state through function_0222d0 250 (1336 B); the mode switch
-// as an if/else-if chain 240 (1346 B); both 258 (1327 B). On main's form: the outputs as nested ternaries shifted by
-// 12 287; `(dword)flags` or unsigned masks in the shifts or in the head 244 each (four spellings, same code);
-// re-measured: `(byte)flags` in the shifts 335, the mode chain 288, every state through function_0222d0 298.
-// Match-only composites (not kept: they need the duplicated case 0 and default arms, the non-zero arm written
-// first, and a one-store local for the alpha output): the format switch with case 0 and default copies, `if (mode
-// == 0)` and the compare chain 255 (1370 B); that with both outputs as chains (alpha through a local) 201 (1359 B,
-// first difference +0x21c: the whole head and the 3/5/8 block are then retail's); that with the texture modes as a
-// ternary 257 (1368 B); with every state through function_0222d0 and the program setter written in each of the five
-// arms 190 (1403 B); the same with the non-zero arm first 172 (1392 B, first difference +0x21e); the program setter
-// through the device object's member wrapper in the five arms 214 (1346 B) zero arm first, 194 (1358 B) non-zero
-// first; through function_15180 in the five arms 199 (1366 B) and 183 (1392 B). Diagnostic, reverted: the non-zero
-// part as a separate function, plain or static, is not expanded at its one call (997, 689 B).
-// What is left on the 172 form is the link's choice of expansions. Retail expands twelve state setters (the head's
-// six, the zero arm's two, the 1-3 arm's one, the 4/5 arm's first three: the first twelve in source order with the
-// zero arm first, though it lays the zero arm out last) and all five program setters; each arm loads the device and
-// forms the address at +0x924 itself, stores 1 from EDX (the constant has six stores in the non-zero arms, so it
-// earns a register) and jumps to one merged tail (the +0x92c store with the program's address as an immediate, the
-// +0x928 store, the call). Ours expands thirteen state setters with the zero arm first and fourteen with it last,
-// and one program setter (the first in source order), calling the other four with the address in EDX; through the
-// member wrapper it expands all five, but the wrapper's argument copy then shares a register (EDX) with the
-// address the clear uses, so the constant 1 gets none and the five tails merge whole. One expansion model does not
-// fit both orders (with a per-site cost, the zero-first build needs the program setter to cost more than a state
-// setter and the non-zero-first build less).
-// AC682 (fast, control 228): +0x135 still lacks the separate format-zero path. Typed shader slots 228. With all
-// states through function_0222d0, function_142f0(10) for both disables 323, with a comparison chain 309, active
-// mode first 240. On the chain (state setter / blend helper), one clear with mode zero first 249/312 or active
-// first 258/312, shared format selection 279/307, common disable for modes 0-3 270/305. Typed slots and a program
-// bind per mode arm 208/244 via C or 258/309 via the member. NOT kept: repeated bind, five exits at 208 instead
-// of retail's one. Forced inline format, nonzero blend, depth and cull, or setup through flush 258/226/288/288.
-// NOT kept: one-caller helpers. The 226 is also only two points better.
-// Slot choice in the bind 259, through function_1cc30 274, shared slot table 262. Shared texture test
-// 247, groups by texture count 236, common alpha output 240. Single member bind 228, function_15180 or
-// function_1ccf0 207 in preview. All states through function_0222d0 with the latter 223, equality chain
-// 226 or active first 204. NOT kept: order. Both rows of function_142f0 for disable and alpha blend
-// 374 or active first 294, common disable 370, row index 402. Common states with destination selected
-// by mode 315, signed ranges active or zero first 262/276.
-// Device members for the vertex attribute, identity upload or all setup 207 each. All cached state
-// calls with those members 223, mode comparisons zero first 226 or active first 204. NOT kept: order.
-// Common member program on those three 250/258/244, just one device update instead of five.
-// Comparisons with the current setters 211, cached mode states only 209 or 228 with comparisons,
-// cached head only 207/211. All cached with comparisons and two texture stores 226, single stores
-// for each flag output 277 or 308 via the device. The latter two lose the mode in EBP at +0xa.
-// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
-// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
-// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
-// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
-// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
-// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
-// and order. At 204 four state calls remain out of line and all five returns remain.
-// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
-// Nonzero first / zero first with cached states and comparisons, tag and descriptor chosen
-// together 287/293, slot pointer and descriptor 273/286, format pairs 267/271 (frame 0x40).
-// Three identity rows 204/226, zero matrix with diagonal set 271/291. At submission, select
-// the count as in 0x52d40 292/308, final RGB 281/311, both 320/334. One return, but the
-// device update stays in function_1ccf0.
-// Final combiner words together on nonzero paths 211/300, with count 302/318. Count at
-// the single device call 259/274, one device load where retail has five.
-// Alpha blend pair tested first 212/235, additive states before alpha blend 214/233.
-// Shared blend enable 276/284, separate destinations with shared operation 277/310.
-// Common alpha and final RGB choice for one combiner 247/271, texture field as selector
-// 232/241. Still one format test at +0x135. NOT kept: order, 204 with five returns.
-// At +0x135, map formats outside the range or outside the named pair to zero before the
-// typed slots 234/246 each (nonzero/zero first). Both reload format in ECX. Using it as
-// descriptor offset 318/331 each, RET 4. Program pointer from clear through function_1ccf0
-// 218/232, device member or C call 239/232 each. One second alpha output on the pointer
-// path 225/239 or 249/239 via member. Choose count before texture modes and dispatch on it,
-// local or field 244/260 each, member 266/283 each. One device update in the latter two
-// where retail has five, still four or five state calls. NOT kept: order and field locals.
-// With the single bind, function_1cbe0 for both formats 268, cached states 250, comparisons
-// zero first 255 or last 242, identity first 241. Typed slots and identity first 229,
-// with cached comparisons 251/236. One alpha write 218, shared texture choice 277,
-// selecting from PSTextureModes 269, with cached comparisons 243/221, 253/239, 241/232.
-// Shared disable, alpha test and clear 235/231. Inline nonzero program, blend selection
-// or two-stage setup 226/204, whole nonzero arm 226/235. NOT kept: one-caller helpers
-// and order. At 204 four state calls remain out of line and all five returns remain.
-// Vertex defaults and stipple inline 226/204, with the six initial states 254/228.
-// F559 (207). The first format test still differs at +0x135. Zero / nonzero first with cached
-// states and comparisons, clear result through all stores and bind 310/295, C or member 310/293.
-// Inline final RGB and submit via C or member 262/246, via function_1ccf0 234/213.
-// Include count with RGB 244/181 via C or member. The 181 gets all five device updates and one
-// tail at 1392 bytes but keeps the address in EDX and leaves four state calls. Held as a patch.
-// Inline cull and colour 259/181, depth alone 275/195, separate groups 275/225. At 259 all six
-// state calls are at the right sites but only two device updates remain. At 225 two calls are
-// on mode zero. Vertex defaults through flush 244 zero first, depth through stipple 275, all
-// three groups 275. Nonzero first, identity prepared early 224, optional transform pointer 299,
-// static or local table with slot, descriptor and row count 314/323.
-// With nonzero first, inline zero arm 181, textured arm 260, blend through alpha 222, clear
-// through textured submission 181. Blend group with destination 205/195 or both disables via
-// function_142f0(10) 295/239. NOT kept: one-caller helpers and order.
-// GD88 (31 fast trials, 0x4fe20 MATCH): the C device-pointer program call single 228, 5-arm
-// zero/nonzero first 262/246 (194 with duplicated format switch); if/else-if format 276;
-// switch(format) case 0/2 287; range mode 1..3 221; alpha local on 207 214; 5-arm function_1ccf0
-// or C program bind on 207 210/214 (230 with 18 state calls); early-return mode 0 (alone or all
-// arms) with duplicated format switch 190/214/199 (C/member/function_1ccf0 or function_15180;
-// 209/236 on single-test format). Moved to /O2 without /Ob1 (flag diagnostic, NOT kept): 174-201
-// (expands 16/18 state calls, still 1/5 program binds); with /Op 248-255 (regresses at +0x105).
-// M3 lane 13 r235 (fast screen with 0x4fe20 MATCH; control 207): `switch (format)` with case 0 and 2 on the
-// 0x54 arm, case 1 and `default: __assume(0)` gives retail's format dispatch without written-out copies (zero
-// test, one test, the other copy jumping into the shared load call) but loses EBP for the mode: 280 (1400 B,
-// +0xa); case 0 alone 273. With the mode switch as an if/else-if compare chain the head is retail's through
-// +0x13b (mode in EBP from the prologue): 233 (1396 B); case 0 alone 230 (1392 B); case 1 written first 233;
-// plus the non-zero mode arm first 235. Left there: the zero arm laid out first, and the expansion choices.
-// Body unchanged.
-// F625. Format still compares the stack argument with one at +0x135. Outer resource record with
-// typed slots 207, function_1cbb0 on the tags 251. Cache flush through function_1cd90 204 (NOT kept,
-// only three better and the call stays out of line), with function_1cc30 at both slots 241, also
-// using function_0222d0 throughout 259. Paired RGB and alpha assignments 207. Texture modes from the
-// completed stage count 314 (two returns), per program 256, PS_TEXTUREMODES with one shared test 274.
-// PS_COMBINEROUTPUTS for both scales 329. Blend enable from the destination factor 268, common blend
-// calls with textures from the count 361 or per program 312. No inline device updates in these forms.
-// F639. Grouping formats zero and two with the fallback restores the load at +0x135 but
-// decrements at +0x139 without the zero test. With cached mode comparisons 241, selecting
-// the descriptor after the slot calls 238, paired final inputs 271. Selecting the slot
-// first 272. Slot or descriptor as key for both calls and upload 277/272, slot through
-// function_1cc30 282. Those three change to RET 4 and lose 0x4fe20. Separate upload test
-// 207. Value initialization 342, flag expressions at the state calls 223. Paired final
-// inputs in an inline routine 246, with value initialization 322 or direct call 218.
-// Running stage index with one count store 254, with the count field as index 303,
-// publishing per program 210. The last two with cached comparisons and member submission
-// 318/244. One device update in each, against five.
-// M3 lane 15 r230 (207; fast screens with 0x4fe20 matching). Base: `switch (format)` with case 0 and 2 on the 0x54
-// arm, case 1 and `default: __assume(0)`, the mode tests as an if/else-if chain with `||`, both flag outputs as
-// chains, and the program bind written in each of the five arms. Bind through the C device call: mode zero first 222
-// (1392 B), non-zero first 241 (1370 B), the mode as `switch` with case 0, cases 1-8 and an unreachable default 226
-// (1392 B); with the six head states through function_0222d0 240 (1405 B) and 241 (switch). Bind through
-// function_1ccf0: 249, 241, 243; with the head states through function_0222d0 245 zero first and 244 switch
-// (function_15180 the same). Bind through the device member: head through function_0222d0 270 zero first, 255
-// non-zero first, 268 switch. The format arms through function_1cc30(10) and (4): 232 (C, 1392 B), 296 (member); it
-// stays out of line. Every one differs first at +0x13b: retail pushes the load call's zero and sets the cache
-// address before its zero and one tests, and the three arms share one call; ours tests first and sends zero and two
-// to one arm with its own call. Expansions on the zero-first form with the head through function_0222d0: thirteen
-// state setters (retail twelve; ours adds the 4/5 arm's blend op) and one program bind (retail five); with
-// function_1ccf0 none; the member form expands all five but merges the tails whole. Body unchanged.
-// M3 lane 1 r251 (fast screens with 0x4fe20 MATCH; control 207). Retail binds the program by the SDK's setter expanded
-// in each of five arms (each arm stores the first device word and jumps to a shared tail), keeps the blend group as a
-// compare chain (default, then 4/5, then 1-3 laid out) and calls 0x222d0 at the default arm, the 4/5 arm's blend op
-// and the alpha test, where ours expands 0x222d0 at all of them. Forms: the final bind through the SDK's C setter 228
-// (1356 B, expanded once at the join), through the device member 228; the non-zero arm first (`if (mode)`, an arm swap,
-// match-only) 190 (1392 B), that with the C setter 228; the blend group as an if/else-if chain with `||` 211 (1392 B;
-// retail's compare chain, 0x222d0 still expanded), with the C setter 240 (1346 B), with the non-zero arm first 201,
-// with both 233. Body unchanged.
-// M3 lane 5 r342 (fast screen with 0x4fe20 MATCH each run unless said; control 207 at 1392 B, +0x135). The parameters declared
-// (format, mode, flags) or (format, flags, mode) 207 (the same code); (mode, format, flags) 208 and 0x4fe20 2. The cache
-// commit call inside each format arm 207 (the same code); `switch (format)` with 0 and 2 on one arm, 1, and an unreachable
-// default 280 (1400 B) with the commit in the arms or after; with `default: break;` or no default 287 (1408 B). Every state
-// through function_0222d0 223 (1368 B); that with the stipple block in a file-local inline 223 (the same code); with the
-// slot loads through function_1cc30 259 (1352 B, +0x139); with the program bound by the C setter in each of the five arms
-// 237 (1392 B, +0xa), by function_1ccf0 in each 232 (1360 B). Grid on every state through function_0222d0 and the C
-// setter in each arm (format test / mode group / first arm): if, switch, zero 237; if, switch, non-zero 227 (1356 B);
-// if, if-chain, zero 202 (1392 B, +0x135; the repository's fast check also 202); if, if-chain, non-zero 215 (1368 B);
-// function_1cc30, switch, zero 232; non-zero 291 (1340 B); function_1cc30, if-chain, zero 234; non-zero 266 (1339 B);
-// format switch, switch, zero 326 (1408 B); non-zero 262 (1420 B); format switch, if-chain, zero 240 (1405 B, +0x13b);
-// non-zero 252 (1416 B). At the 202: thirteen state setters expand (retail twelve: the 4/5 arm's blend op is a call
-// there) and one bind (the zero arm's; retail all five, each arm storing the first device word and jumping to one
-// tail), and the zero arm is laid out first. On the 202: the slot loads, the vertex alpha and the commit each in a
-// file-local inline 202 (the same code: small inlines do not move what expands); the bind in each arm through
-// function_15180 or function_1ccf0 234 (1353 B); through the device member 262 (1324 B), non-zero first 246, with the
-// format switch 270 and 255. Pieces of the 202 alone, against 207: every state through function_0222d0 with the
-// chain and one bind 226 (1362 B); the written-out setters with the chain and five binds 228 (1356 B), with the switch
-// and five binds 214 (1368 B), with the chain and one bind 211. Kept at 202 (plain check 202 at 1392 B, 0x4fe20 MATCH):
-// the twelve written-out copies of function_0222d0's body are gone and the count is five lower.
-// M3 lane 16 r287 (fast screens with 0x4fe20 MATCH each run; control 202 at 1392 B, +0x135; expansions counted from
-// the listing: retail calls 0x222d0 six times and expands the program setter in all five arms). The existing
-// helpers called where the body writes their code out (function_1cc30(10) and (4) for the slot loads,
-// function_1cd90 for the commit, function_1ccf0 in each of the five arms), with the keyword `inline` on those three
-// definitions (match-only, not kept): the format and mode tests as main has them 202 (1392 B, the same score: the
-// slot loads and the commit expand, 0x222d0 is called five times, function_1ccf0 expands once and is called four
-// times); function_1ccf0 alone, `inline`, in the five arms 202; `switch (format)` with 0 and 2 on one arm, 1, and an
-// unreachable default, and `switch (mode)` with case 0, cases 1-8 and an unreachable default 241 (1405 B, +0x13b);
-// that with the commit once after the format switch 241 (the same code); with the mode tests as main's if/else 240;
-// with no default on the mode switch 250 (1420 B); the same switches with no `inline` (every helper called) 266
-// (1342 B). On the 241: the stipple block as a file-local inline taking the opacity 241, and the vertex data call as
-// one too 241 (the same code each). Diagnostic: one and three more expansions of that stipple inline ahead of the
-// format test (317, 466) leave the same five 0x222d0 calls and the one expanded program setter, so what the link
-// expands is not a growth allowance shared by the whole function. Body unchanged.
-// M3 lane 15 r246 (fast screens with 0x4fe20 MATCH each run; control 202 at 1392 B, +0x135, 116 aligned differing
-// rows): the mode test as `switch (mode)` with case 0 (the zero arm, still written first) and default (the rest)
-// 201 (1392 B, +0x135, 75 aligned rows): the zero arm is then laid out last behind `cmp ebp, edi; je`, as retail
-// has it, with no arm swap; not kept (one point). On that: format and mode unsigned 201 (the same code); `switch
-// (format)` with 0 and 2 on the 0x54 arm, 1, and an unreachable default 241 (1405 B, +0x13b), case 1 written first
-// 241 (the same code); case 0 and default as copies of the 0x54 arm (match-only: identical arms) 169 (1412 B,
-// +0x21e): both dispatches are then retail's, and what is left is the 4/5 arm's blend op expanded where retail
-// calls 0x222d0 and the program setter called where retail expands it in each arm. Body unchanged.
-// M3 lane GA r177 (15 compiled untried fast trials with 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0,
-// 0x1c590, 0x1c710, 0x48010 and 0x1c290 all MATCH every run, 0 caveats; control 202 at 1392/1392 B, +0x135): a program
-// pointer local at all five binds ties 202 (same code); explicit mode 1..8 range guard 214 (1405 B); switch(mode) case
-// 0/default with inner combiner switch 257 (1436 B) or with the C device-pointer program setter 238 (1428 B); format
-// switch with case 1 then default fallthrough into case 0 (as 0x132d0) 240 (1405 B, +0x13b), with switch(mode) 241,
-// plus 5-arm member program setter 268 (1340 B); single function_1c590 after format tag switch 242 (1405 B, +0x13b);
-// switch(mode) with one C or member program setter after the switch 258 each (1328 B); factored blend enable/source/op
-// with ternary destination 261 (1324 B); 5-arm C device-pointer program setter on HEAD 262 (1324 B), on switch(mode)
-// 261 (1325 B), and 5-arm member program setter or a file-local forced-inline program bind on switch(mode) 261 each
-// (1325 B; all five expand and merge the entire bind tail whole). Body unchanged.
-// M3 lane GB r182 (22 compiled untried fast trials across 2 batches with all 12 matched peers 0x4fe20, 0x1f2b0,
-// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
-// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD: two-bind C program setter (zero
-// arm plus once after the combiner chain) 208 (`1399 B`), one-bind C setter at exit 258 (`1327 B`), alpha-output or
-// both output ternaries 250 / 249 (`+0xa`), alpha ternary on `switch (mode)` 245; separate `case 0:` and `case 2:`
-// format switch (held as a patch, match-only: identical arms) gives 201 (`1412 B, +0x21d, al=99`) on HEAD, 169 (`1412
-// B, +0x21e, al=58`, same with `case 1..8` or per-arm `return`) on `switch (mode)` (matching bytes `0..+0x21d`
-// verbatim), 150 (`1392 B, +0x21e, al=63`, all five calls out of line) with one C setter at exit, 179 (`1421 B`) with
-// two C setters, 184 (`1347 B, +0x21e, al=35`, matching the second output-flag branch verbatim while tail-merging all
-// five expanded binds before colouring) with the 5-arm member or interface program setter (179 at `al=40` with two
-// member binds), and 335 / 204 with an inner blend `switch (mode)` (C / member setter). Moving the body to the
-// contiguous non-Ob1 peer file (diagnostic, 6 trials) still leaves 13 state expansions and 1 C program bind (255 HEAD,
-// 282 / 252 separate / shared format switch on `switch (mode)`, 266 / 237 with `function_1cc30` + `function_1cd90` +
-// `function_1ccf0` / C setter, 335 with `case 1..8` + alpha ternary), adding `/Op` spills at `+0x105`. Body unchanged
-// at 202.
-// M3 lane GA r186 (10 untried compiled fast trials + 1 diagnostic with all 12 matched peers 0x4fe20, 0x1f2b0,
-// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
-// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD: `switch (mode)` with `case 0:`
-// and `case 1..8:` + unreachable default 201 (`1392 B`, zero arm laid out last, still 13 state expansions and 1
-// program bind), same with `if/else` texture modes 201 (`1392 B`), without default 214 (`1405 B`), with `case 0:`
-// last 226 (`1416 B`); combining the 3/5/8 texture-mode check with the 3/5/8 combiner branch on `switch (mode)` 199
-// (`1369 B`, -3 under bar and drops retail's second 3/5/8 check); device member calls for vertex data, stipple and
-// identity upload tie 202 (`1392 B`); program reference local on `switch (mode)` 208 (`1392 B`); range blend tests
-// `mode <= 3` / `mode <= 5` 213 (`1367 B`); inner combiner `switch (mode)` 215 on HEAD (`1400 B`) and 277 on outer
-// `switch (mode)` (`1452 B`). Diagnostic `#pragma auto_inline(off)` ties 202 (`1392 B`). Body unchanged at 202.
-// M3 lane GB r190 (18 valid untried compiled fast trials across 2 batches with all 12 matched peers 0x4fe20, 0x1f2b0,
-// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
-// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD (13 trials): replacing the member
-// render-state call inside `function_0222d0` with the void C render-state setter keeps `0x222d0` matched while
-// lowering its inline cost so `0x47930` expands 16/18 state sites and 3/5 program binds with retail's `+0x92c` before
-// `+0x928` tail order at 235 (`1350 B`), whereas the interface render-state wrapper (with a null or global device
-// pointer) and the device-pointer member call keep the same inline cost and tie 202 (`1392 B`, 13/18 state sites and
-// 1/5 program bind); depth-enable and depth-write ternaries, per-arm `return`, and `inline` `function_1ccf0` calling
-// the member program setter all tie 202 (`1392 B`); `if/else-if/else` format dispatch scores 237 (`1420 B, +0x139`,
-// 234 with `switch (mode)`); explicit `if (mode == 0) return; if (mode > 0 && mode <= 8)` with member binds and
-// per-arm `return` scores 244 (`1339 B`); per-arm `return` with member binds scores 262 on HEAD (`1324 B`) and 261 on
-// `switch (mode)` (`1325 B`, still merging all five binds into one); a non-inline file-local stipple helper outlines at
-// 285 (`1339 B, +0xf8`). On separate `case 0:`/`case 2:` format switch + `switch (mode)` (`case 0:` + `case 1..8:` +
-// unreachable default) + `if/else` texture modes (5 trials, NOT kept: identical format arms): C program setter with
-// per-arm `return` and depth ternaries, with the interface render-state wrapper in `function_0222d0`, or with `inline`
-// `function_1cc30` + `function_1cd90` + `function_1ccf0` (calling the member program setter) all score 169 (`1412 B,
-// +0x21e`, 13/18 state sites and 1/5 program bind); member program setter with per-arm `return` or with the interface
-// render-state wrapper both score 184 (`1347 B, +0x21e`, still merging all five binds before colouring). Body unchanged
-// at 202.
-// M3 lane GA r192 (16 valid untried compiled fast trials across 2 batches on HEAD with all 12 matched peers 0x4fe20,
-// 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH unless
-// noted, 0 caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): default-first RGB/alpha output
-// stores in the 3/5/8 arm 200 (`1392 B`, -2 under bar) and 198 on `switch (mode)` (`1392 B`, -4 under bar, NOT kept);
-// `const real` opacity local ties 202 (`1392 B`, same code); blend 6/7/8 first 202 (`1393 B`); combiner 3/5/8 first
-// 202 (`1394 B`); flat 4-way combiner `else if` 207 (`1392 B`); full shader-descriptor pointer for clear, stores and
-// C or member binds 208 each (`1392 B`); blend 4/5 first 210 (`1392 B`); `format == 0 || format == 2` 243 (`1407 B,
-// +0x139`); member or interface program setter with `if/else` texture modes 262 each on HEAD (`1324 B`) and 261 on
-// `switch (mode)` (`1325 B`, same with mixed C zero / member nonzero binds); shared blend enable/source/op with
-// `if/else` destination 283 (`1302 B`); cull/color-mask `if` locals 309 (`1392 B, +0x0`, loses `0x4fe20`). Body
-// unchanged at 202.
-// F659. At +0x135 the two offsets through function_1cbe0 give 229, typed tags through
-// function_1cbb0 248. With function_1cd90 and five binds, typed slots 204, function_1cc30
-// 238 (format load only agrees), function_1cbe0 229. One tag operand 243, through
-// function_1cbb0 273, one slot operand through function_1cbe0 242. Still five state calls.
-// Separate cull, color, depth and depth-write calls per value 321/318/427/289, all seven
-// state calls (both destination and operation for modes 4/5). Color loses 0x4fe20.
-// Common clear with shared or separate blend disables 261/242. With five binds, blend
-// row zero, ten or both 258/252/312. Three or four bind groups each 208 direct (five
-// exits), 268 via member (one exit but only one device update). With four groups and
-// common one-stage alpha output 211. No change to the shared setters.
-// M3 lane 1 r271 (fast screens with 0x4fe20, 0x222d0, 0x1ccf0, 0x1cc30 and 0x1cd90, all MATCH unless said; control 202
-// at 1392 B, +0x135). Retail expands the first twelve of the eighteen state setters in source order (the zero arm's
-// among them) and all five program binds; this body expands thirteen and one. (a) Only the setter 0x222d0's body
-// changed, this function's body as it is: the C form of the SDK's setter call 235 (1350 B); the member call through a
-// `__forceinline` wrapper 300 (1285 B, nine states expand); through a `static inline` wrapper 284 (1300 B, and 0x222d0
-// stops matching); the cache store through an inline 202; the value read back from the cache for the call 245 (1425 B,
-// +0x3d); the store chained into the argument 202; a pointer local to the cache entry 202. (b) With no arm written
-// twice: `switch (mode)` with case 0 and default, or with cases 1 to 8 and an unreachable default, C bind 201 / 201
-// (1392 B), member bind 261 / 261 (1325 B), bind through function_1ccf0 230 / 230 (1357 B); the if/else arms with the
-// member bind 262 (1324 B); the format with 0 and 2 on one arm, C / member bind 241 (1405 B, +0x13b) / 268 (1340 B).
-// (c) With the format's case 0 and default as two copies of the 0x54 arm (identical arms, so match-only) and the mode
-// switch with cases 1 to 8, first difference +0x21e: C bind 169 (1412 B, 58 aligned rows), member bind 184 (1347 B, 35
-// aligned rows: all five binds expand as in retail); that with function_1cc30 and function_1cd90 called and marked
-// `inline` 184. Bind forms on it: a `__forceinline` helper with no argument around the C or the member call, the
-// device pointer's own method, a reference or a pointer parameter, the result tested for failure 184 each; the
-// `__forceinline` helper around function_1ccf0 158 (1392 B, the binds stay calls); a plain `static inline` helper with
-// no argument 149 (1393 B, one bind expands). (d) 0x222d0's body on the member-bind form of (c): a trailing `return;`,
-// a const type local, the device pointer's method, a result local, the cache store by pointer plus index 184 each; the
-// texture modes as if/else 184; the value held in a local, or the value and the type, 150 / 150 (1392 B, thirteen
-// states expand); the C setter call 195 (1357 B); the `__forceinline` wrapper 266 (1292 B). (e) 0x222d0's body on the
-// C-bind form of (c): the C setter call 172 (1373 B, every state expands), with the type or the value in a local 172
-// each, with the value read back from the cache 177 (+0x3d), through a `__forceinline` wrapper 169; the member call
-// with the value in a local 235 (1447 B), through a `__forceinline` wrapper 250 (1308 B). (f) On the member-bind form
-// of (c), aimed at the program's address taking EDX where retail keeps it immediate and holds the constant 1 there:
-// the clear or the bind through the first member's address, the clear through an inline, as a counted loop or through
-// a local pointer, a `return` after each bind 184 each; the last arm's three stores in the other order 184 (39 aligned
-// rows); the program in a local pointer at each bind 169 (1412 B). Reading: the linker expands these setters in source
-// order until an allowance is spent, and 0x222d0's own size decides where it stops; retail's binds do not count
-// against it, as `__forceinline` ones do not, and what is left on the member form is one expansion too many (the 4/5
-// arm's blend op) and the register of the constant 1. Body unchanged.
-// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 202 at 1392 B, +0x135): the texture modes
-// set in each program arm 204 (1392 B). On the match-only form with the copied default arms and the member bind, 184
-// (1347 B, +0x21e, 27 rows unpaired) with the unreachable default and 193 (1362 B) without it: the setter's index as a
-// long or its slot by pointer arithmetic 193 each, the texture modes by if/else or by a return per arm 193 each, case
-// 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
-// many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
-// Body unchanged.
-// F670. At +0x135 one indexed slot and one descriptor call recover the format load, then
-// miss the zero test at +0x139. Typed index 232, function_1cc30 234, immediate descriptor
-// with the index 290. Two fixed tags or function_1cbe0 then one descriptor 233/231.
-// Immediate descriptor in both arms with typed tags or function_1cc30 310/294. All leave
-// five state calls. A final cost of 64 to 70 would expand here and stay a call in retail,
-// but the cost of the extra blend expansion is unknown. One blend pass 272, with one test
-// disable 258 (two state calls). Add the second texture bit separately 212, via member
-// submission 251 (two device updates), in the two-texture program 221. Share the first
-// alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
-// second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
-// M3 lane GA r201 (25 compiled rewrite trials + 1 size-opt diagnostic across 2 batches with all 12 matched peers
-// 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0
-// MATCH every run, 0 caveats on 0x47930; main 202 at 1392/1392 B, +0x135, al=120; clean rewrite best 198 at
-// 1392/1392 B, +0x135, al=131 and 201 at 1392/1392 B, +0x135, al=113; body unchanged). Inline-limit diagnosis:
-// retail's limit of 64 vs our build's 71 makes our build expand 13 of 18 calls to `function_0222d0` (expanding the
-// 4/5 arm's blend-op state where retail stops at 12 and calls `0x222d0`), exhausting the caller growth budget before
-// the four nonzero C pixel-program binds (1 of 5 expands here vs 5 of 5 in retail). Writing `case 1..8:` ahead of
-// `case 0:` in `switch (mode)` (`230` at `1352 B, al=92`, member bind `246` at `1336 B`) confirms the budget order:
-// 14 state calls expand (leaving `case 0:`'s two calls out of line) while 3 of 5 C pixel-program binds then expand
-// with retail's `+0x92c` ahead of `+0x928` tail order. Other clean rewrites without identical format arms: `switch
-// (mode)` (`case 0:` / `case 1..8:` / unreachable `default:`) with `if/else` texture mode `201` (`1392 B, al=113`;
-// swapped `mode != 2` arm `201`; 6/7/8 blend ahead of 4/5 `198` at `1392 B`, -4 under bar, NOT kept; default-first
-// RGB or alpha output `198`/`199` at `1394 B`; `switch (format)` `case 1:`/`default:` `221` at `1392 B, +0x139,
-// al=114`, moving first diff past the format load to `dec eax` vs `sub eax, edi`; `if (format == 1)` first `225`;
-// range blend checks `214`; `bool` two-stage local `224` C / `267` member; 2 C binds `208`; `switch` texture mode +
-// ternary alpha output `249`; shared `switch (format)` + inner blend `switch (mode)` `295`); early-return `if (mode
-// == 0)` flat nonzero path `202` (`1392 B`, same with flat early-return combiner arms `202`, default-first outputs
-// `200`, local output temps `208`, 2 C binds `208`, inner blend `switch` `209`, `function_1ccf0` `234`, inner
-// combiner `switch` `244`, member bind `262`); diagnostic size optimization `729` (`963 B`, loses `0x4fe20`). Cause
-// of first differing row on the best clean rewrites (`+0x135`): `if (!(format == 1))` compares `format` in memory
-// (`cmp [esp+0x40], 1`) where retail loads `format` into `eax` for its three-way format dispatch (`sub eax, edi; push
-// edi; mov esi, 0x51f0f0; je; dec eax; je; <slot 10 load>; jmp`); followed by the 13th vs 12th `0x222d0` expansion
-// and the 1 vs 5 C pixel-program bind expansions (inline limit 64 vs 71). Body unchanged at 202.
-// M3 lane GA r202 (limit-64 measurement only; inline threshold temporarily set to 74, giving limit 64 with the ballast
-// object rebuilt, then restored cleanly with empty diff; all 12 matched peers MATCH every run, 0 caveats):
-// main scores 202 (1392/1392 B, first diff +0x135), r201's 198 form (6/7/8 blend before 4/5) scores 198 (1392/1392 B,
-// first diff +0x135), and r201's 201 form (`switch (mode)` with 4/5 before 6/7/8) scores 201 (1392/1392 B, first diff
-// +0x135) — all three are byte-for-byte identical at limit 64 as at limit 71, still expanding 13/18 calls to 0x222d0
-// and 1/5 C pixel-program binds. Verification sweep: 0x156090 (245 -> 331) and 0x1e55d0 (262 -> 317) confirmed limit
-// 64 took effect on the reduced image; on 0x47930, thresholds 70 (limit 60) and 64 (limit 54) also stayed 202
-// (1392/1392 B, +0x135), and only threshold 50 (limit 40) moved 0x47930 to 391 (1299/1392 B, +0x3) while also
-// breaking 0x222d0 (515/542 B) and 0x4fe20. Conclusion: the 71 vs 64 inline limit is NOT what blocks 0x47930; the 13
-// vs 12 expansions of 0x222d0 and 1 vs 5 pixel-program binds are driven by the function's own text and caller growth
-// budget (starting at the +0x135 format dispatch). NOT kept: measurement only; body unchanged at 202.
-// F670. At +0x135 one indexed slot and one descriptor call recover the format load, then
-// miss the zero test at +0x139. Typed index 232, function_1cc30 234, immediate descriptor
-// with the index 290. Two fixed tags or function_1cbe0 then one descriptor 233/231.
-// Immediate descriptor in both arms with typed tags or function_1cc30 310/294. All leave
-// five state calls. A final cost of 64 to 70 would expand here and stay a call in retail,
-// but the cost of the extra blend expansion is unknown. One blend pass 272, with one test
-// disable 258 (two state calls). Add the second texture bit separately 212, via member
-// submission 251 (two device updates), in the two-texture program 221. Share the first
-// alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
-// second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
-// M3 lane GA r203 (69 compiled untried fast trials across 8 batches + 2 plain full-image checks, all 12 matched peers
-// 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 plus
-// layout flippers 0x185be0, 0x1c4590 and 0x24cf66 MATCH, 0 caveats on 0x47930; baseline 202 at 1392/1392 B, +0x135):
-// KEPT 202 -> 193 (-9, plain confirmed at exact 1392/1392 B, +0x135, 0 lost): keeping main's format guard without
-// copied format arms, using switch (mode) with case 0 and default, writing the mode == 2 and final combiner arms out in
-// full, and placing two calls to the member pixel-program setter (one in case 0 and one after the combiner chain in
-// default); all five pixel-program binds and combiner arms from +0x301 to the return match retail byte-for-byte (with
-// 1 in EDX and the descriptor address immediate). Ablations on 193: if (!mode) 246 (1336 B); nested last combiner arm
-// 258 (1328 B); five member binds 204 (1392 B); switch (format) case 1/default without copied arms 215 (+0x139);
-// if (format == 1) first 217; switch (mode) case 0 and case 1..8 without default 204 (1402 B), with unreachable default
-// 193 (1392 B); main's five C binds with flat last arm 207 (1392 B). Byte-match diagnosis (NOT kept: copied format arms
-// and diagnostic inline-depth pragmas): carrying over the three-way switch (format) (case 1, default, case 0; or case
-// 0, case 1, case 2, unreachable default) with five member binds scores 150 (1399 B, +0x21e), and with two member binds
-// (one in case 0, one after the combiner chain) scores 158 in both fast and plain checks (1409/1392 B, +0x21e), matching
-// every single instruction of retail except the single 13th expansion of function_0222d0 (the 4/5 arm's blend-op state);
-// with two C binds and no pragma it scores 183 (1419 B, only 1 bind expands). Limiting function_0222d0 to retail's 12
-// expansions via diagnostic inline-depth pragmas on the six retail-called state sites (NOT kept) with five member binds
-// scores 99 (1392 B: seven descriptor references promote the descriptor address into EDX and bump 1 to ESI), while with
-// TWO pixel-program binds (either the member setter or the C setter) BOTH MATCH 0x47930 BYTE-FOR-BYTE (0 diffs, 13/13
-// peers, 111 verified, 0 differ; nested last arm or a single post-switch bind regresses to 166 at 1333 B because 1
-// loses register promotion). Probing the 13th function_0222d0 expansion (all stayed at 13 expansions unless noted): five
-// C binds with only 9 state expansions still expands only 3/5 binds (stops at depth-4 mode 2/else); wrapping the head
-// vertex-data, stipple, shader-slot, vertex-descriptor, commit and bind calls in file-local inline helpers 183 (1419 B,
-// still 13 state expansions); using member calls for all head setters, writing the 12 identity matrix stores separately,
-// if/else texture-mode store, +40/+100 dead stores, -70 B shrunk body, +1 vertex-data call, and range-guarded mode
-// checks all stayed at 13 expansions (158); adding one extra function_0222d0 call inside 0x47930 (even an unexpanded
-// alpha-test call at the end, 19 total) drops expanded state sites from 13 to 11 or 12, showing a per-caller/per-callee
-// cap; editing function_0222d0 (unsigned index cast breaks 0x37a60, inline keyword ties at 13, sign check breaks
-// 0x222d0, swapped store order breaks 7 peers) did not move 13 to 12.
+// MATCH (was 193): retail's three-way format switch has all three arms in the listing (dispatch at 0x47a65..0x47a78:
+// case 0 at 0x47b25..0x47b3f loading slot 10 and descriptor 39, case 1 at 0x47a8a..0x47b23 loading slot 4, descriptor
+// 40 and the identity matrix constants, case 2 at 0x47a7a..0x47a85 loading slot 10 and jumping into 0x47b31). Leaving
+// function_1cc30 and function_1ccf0 non-inline preserves every out-of-line caller (0x46ea0, 0x43a40, 0x2df00 and the
+// other program-bind callers), while shared file-local inline helpers for the shader-slot lookup (also used by 0x46230,
+// 0x1e930, 0x1eb00, 0x467c0, 0x2dd30 and 0x2df00), pixel-program bind (also used by 0x46230, 0x1eb00, 0x36580, 0x467c0
+// and 0x2dd30), stipple opacity (also used by 0x4d720, 0x2dd30 and 0x2df00; 0x4d640 stays unclamped), vertex alpha, and
+// the file's existing float-clamping helper (also used by 0x37a60 and 0x4f010, plain inline) put site 13 past the
+// inliner's 9000-tuple cutoff without pragmas.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5020,25 +4577,30 @@ void function_47930(word flags, long format, long mode)
     function_0222d0(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
     function_0222d0(D3DRS_ZWRITEENABLE, (flags >> 2) & 1);
     function_0222d0(D3DRS_ZBIAS, 0);
-    D3DDevice_SetVertexData2f(8, 1.0f, 0.0f);
+    apply_vertex_alpha(1.0f);
     function_48010((real const *)g_4686cc);
-    if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
+    apply_stipple_opacity(1.0f);
+    switch (format)
     {
-        D3DDevice_SetStipple(function_1c290(1.0f));
-        g_4b8494 = 1.0f;
-    }
-    if (!(format == 1))
-    {
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
+    case 0:
+        select_shader_slot_default(10);
         function_1ccb0(39);
-    }
-    else
-    {
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x24), 0);
+        break;
+    case 1:
+        select_shader_slot_default(4);
         function_1ccb0(40);
-        real identity[12] = { 1.0f, 0.0f, 0.0f, 0.0f,
-            0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
-        D3DDevice_SetVertexShaderConstant(78, identity, 3);
+        {
+            real identity[12] = { 1.0f, 0.0f, 0.0f, 0.0f,
+                0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+            vertex_constants_apply(78, identity, 3);
+        }
+        break;
+    case 2:
+        select_shader_slot_default(10);
+        function_1ccb0(39);
+        break;
+    default:
+        __assume(0);
     }
     function_1c710(g_51f0f0);
     switch (mode)
@@ -5049,7 +4611,7 @@ void function_47930(word flags, long format, long mode)
         memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSCombinerCount = 1;
         g_484f68.PSFinalCombinerInputsABCD = 0x20;
-        D3DDevice::SetPixelShaderProgram(&g_484f68);
+        apply_pixel_shader_program(&g_484f68);
         break;
     default:
         if (mode == 1 || mode == 2 || mode == 3)
@@ -5127,7 +4689,7 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSFinalCombinerInputsABCD = 0xc;
             g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
         }
-        D3DDevice::SetPixelShaderProgram(&g_484f68);
+        apply_pixel_shader_program(&g_484f68);
         break;
     }
 }
@@ -7233,11 +6795,7 @@ void function_2df00()
     function_16b10((s_render_reset_state *)g_485b48);
     function_14bc0(g_485602, 0, true);
     function_15370(0);
-    if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
-    {
-        D3DDevice_SetStipple(function_1c290(1.0f));
-        g_4b8494 = 1.0f;
-    }
+    apply_stipple_opacity(1.0f);
     g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
     g_4b8308 = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
     g_4b82e8 = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -7266,7 +6824,7 @@ void function_2df00()
     fields[0x20 / 4] = 0x50f0004;
     fields[0x24 / 4] = 0xc0d1400;
     function_1ccf0(&g_484f68);
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
+    select_shader_slot_default(10);
     function_1c710(g_51f0f0);
     g_4c19c0 = false;
     g_4c19c4.count = 0;
@@ -7432,7 +6990,7 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_1cf80();
 
-PRIVATE __forceinline real clamp_callback(real x, real low, real high);
+PRIVATE inline real clamp_callback(real x, real low, real high);
 
 // @retail 0x37a60
 bool __stdcall function_37a60(void *context)
@@ -7685,7 +7243,7 @@ dword __cdecl pack_color4f(color4f const *color);
 void function_4ff50(byte const *definition, byte const *state, bool facing, real time,
     real cosine, real *strength, real *horizontal, real *vertical, real *out);
 
-PRIVATE __forceinline real clamp_callback(real x, real low, real high)
+PRIVATE inline real clamp_callback(real x, real low, real high)
 {
     return low > x ? low : x > high ? high : x;
 }
