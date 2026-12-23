@@ -43,15 +43,22 @@
        SECONDS      after the script starts (the game's XInitDevices, early
                     in its start-up)
        +SECONDS     after the time of the line before
+       now          the moment the script read this line, whatever the
+                    lines before it wait for: in the file as it was at the
+                    script's start that start, in a line added to a
+                    followed file (below) the read that found it
+       now+SECONDS  after that moment
        READSr       after the game has read the first pad READS times
                     since the script started: the step is made just before
                     the next read, so that read is the first to see it
        +READSr      READS reads after the line before was made (or after
                     its time, when that is in reads too)
+       now+READSr   READS reads after the script read this line
        TICKSt       after the game has run TICKS ticks since the script
                     started (its game time, counted level by level)
        +TICKSt      TICKS ticks after the line before was made (or after
                     its time, when that is in ticks too)
+       now+TICKSt   TICKS ticks after the script read this line
        level        the start of the next level after the line before was
                     made: the moment the game sets up its tick count for a
                     new level, at the level's tick 0, or begins a level
@@ -134,11 +141,17 @@
    it was read (the first of the lines read together; the others count from
    the line before, as in the file), and a time that has passed is made at
    once. So a program outside the game can append "+0 tap a-button" when it
-   sees the screen it waits for. An added line is made at its own time,
-   whatever the lines before it still wait for, but those lines are made
-   at theirs too, on top of the added ones; "+0 drop" first drops them,
-   so the program takes the pad over from that moment (lane 3's round 401
-   request). The followed script never ends.
+   sees the screen it waits for. A program that appends again and again
+   cannot know which of its lines are read together, and a +TIME at the
+   start of one lot then counts from the last line of the lot before, late
+   by all the times in it: "now" and "now+TIME" count from the read itself
+   (lane 3's request, round 311), so each lot begins with one and goes on
+   with +TIME. "now mark" makes the same of a level: "level" on the next
+   line is the next one to begin after the read. An added line is made at
+   its own time, whatever the lines before it still wait for, but those
+   lines are made at theirs too, on top of the added ones; "now drop"
+   first drops them, so the program takes the pad over from that moment
+   (lane 3's round 401 request). The followed script never ends.
 
    A line the script cannot read is reported on the standard error with
    its number and left out; the rest still runs. Each step is written to
@@ -226,10 +239,19 @@ static const struct
 };
 #define PORT_SCRIPT_BUTTONS ((int)(sizeof(port_script_buttons) / sizeof(port_script_buttons[0])))
 
+/* what a time counts from: its clock's start, the line before (+TIME, or
+   level), or the moment the line was read (now) */
+enum port_script_from
+{
+	PORT_SCRIPT_FROM_START,
+	PORT_SCRIPT_FROM_LINE,
+	PORT_SCRIPT_FROM_READ
+};
+
 /* a time as the file gives it */
 struct port_script_time
 {
-	int relative;    /* +TIME, or level */
+	enum port_script_from from;
 	int clock;       /* enum port_script_clock */
 	double value;
 };
@@ -263,7 +285,8 @@ struct port_script
 	int count;
 	int capacity;
 	/* the line before (its first step), which a +TIME counts from; -1:
-	   the moment the lines were read, at base on each clock */
+	   the moment the lines were read, at base on each clock, which a now
+	   counts from on every line */
 	int previous;
 	double base[PORT_SCRIPT_CLOCKS];
 	int quiet;       /* lines it cannot read not reported (the ports' look) */
@@ -341,24 +364,31 @@ static int port_script_amount(const char *word, struct port_script_time *time)
 	return port_script_number(word, &time->value);
 }
 
-/* a step's time: an amount, +amount, level or levelN; 0 when the word is
-   none of them */
+/* a step's time: an amount, +amount, now, now+amount, level or levelN; 0
+   when the word is none of them */
 static int port_script_when(const char *word, struct port_script_time *time)
 {
-	time->relative = word[0] == '+';
+	time->from = word[0] == '+' ? PORT_SCRIPT_FROM_LINE : PORT_SCRIPT_FROM_START;
+	if (strncmp(word, "now", 3) == 0)
+	{
+		time->from = PORT_SCRIPT_FROM_READ;
+		time->clock = PORT_SCRIPT_SECONDS;
+		time->value = 0;
+		return !word[3] || (word[3] == '+' && port_script_amount(word + 4, time) && time->value >= 0);
+	}
 	if (strncmp(word, "level", 5) == 0)
 	{
 		time->clock = PORT_SCRIPT_LEVELS;
 		if (!word[5])
 		{
 			/* the next level: one level after the line before */
-			time->relative = 1;
+			time->from = PORT_SCRIPT_FROM_LINE;
 			time->value = 1;
 			return 1;
 		}
 		return port_script_whole(word + 5, strlen(word + 5), &time->value) && time->value >= 1;
 	}
-	return port_script_amount(word + time->relative, time) && time->value >= 0;
+	return port_script_amount(word + (word[0] == '+'), time) && time->value >= 0;
 }
 
 static int port_script_button(const char *word)
@@ -396,8 +426,8 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	}
 	if (!port_script_when(words[0], when))
 	{
-		*problem = "not a time (seconds; a whole number of reads or ticks with an r or a t after it; level, or "
-			"levelN from 1)";
+		*problem = "not a time (seconds; a whole number of reads or ticks with an r or a t after it; now, or now+ and "
+			"one of those; level, or levelN from 1)";
 		*word_at = words[0];
 		return 0;
 	}
@@ -440,7 +470,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 			*word_at = action[1];
 			return 0;
 		}
-		hold->relative = 1;
+		hold->from = PORT_SCRIPT_FROM_LINE;
 		hold->clock = PORT_SCRIPT_SECONDS;
 		hold->value = PORT_SCRIPT_DEFAULT_HOLD;
 		if (extra == 2 && (press ? !port_script_amount(action[2], hold) || hold->value <= 0 :
@@ -519,9 +549,10 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 	return 0;
 }
 
-/* a step's time from the file's: an absolute time is known at once; a
-   relative one counts from the step it follows (anchor, or the moment the
-   lines were read when -1): from its time when that is known and on the
+/* a step's time from the file's: an absolute time is known at once, and so
+   is one that counts from the moment the lines were read; a relative one
+   counts from the step it follows (anchor, or that moment too when -1):
+   from its time when that is known and on the
    same clock, from the moment it was made when it has been, and otherwise
    once it is made (port_script_resolve) */
 static void port_script_place(struct port_script *script, struct port_script_step *step,
@@ -532,9 +563,9 @@ static void port_script_place(struct port_script *script, struct port_script_ste
 	step->resolved = 1;
 	step->anchor = -1;
 	step->offset = 0;
-	if (!time->relative)
+	if (time->from == PORT_SCRIPT_FROM_START)
 		step->at = time->value;
-	else if (!a)
+	else if (time->from == PORT_SCRIPT_FROM_READ || !a)
 		step->at = script->base[time->clock] + time->value;
 	else if (a->resolved && a->clock == time->clock)
 		step->at = a->at + time->value;
@@ -1342,7 +1373,8 @@ static void *port_script_thread(void *unused)
 		now = port_script_now();
 		if (added)
 		{
-			/* the lines added since: a +TIME counts from now */
+			/* the lines added since: a now counts from this moment, and
+			   so does a +TIME on the first of them */
 			int before = script->count, i;
 			long used = 0;
 			if (port_script_counts_game(script))

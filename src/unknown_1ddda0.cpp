@@ -3,6 +3,7 @@
 #include "segment_sphere.h"
 #include "unknown_0259d0.h"
 #include "globals.h"
+#include "projection_axis.h"
 #include <xmmintrin.h>
 
 struct s_bsp3d;
@@ -141,13 +142,7 @@ long function_1dea00(s_bsp3d const *arg_0, long arg_1, point3f const *arg_6,
   if ((local_15 & 0x7fff) == arg_4)
   {
    plane3f const *local_5 = &local_0->field_c[arg_4];
-   real local_6 = (real)fabs(local_5->i);
-   real local_7 = (real)fabs(local_5->j);
-   real local_8 = (real)fabs(local_5->k);
-   short local_9;
-   if (local_8 >= local_7 && local_8 >= local_6) local_9 = 2;
-   else if (local_7 >= local_6) local_9 = 1;
-   else local_9 = 0;
+   short local_9 = vector3f_projection_axis(&local_5->n);
    bool local_10 = plane3f_axis_positive(local_5, local_9) != ((local_15 & 0x8000) != 0);
    point3f local_11;
    local_11.x = arg_7->i * arg_5 + arg_6->x;

@@ -1,0 +1,179 @@
+# port/longrun: what a long session wears out
+
+A player leaves the game on for an evening and a menu on for days. This
+folder holds the list of the port's counters that come round (how long each
+takes, and what happens then) and a test that starts the graphics device's
+counters just below their edge, so that days pass in a second.
+
+    python3 port/longrun/test.py            # one to three minutes
+    python3 port/longrun/test.py --list     # the counters it starts late
+
+The test copies `port/` to `build/port/longrun/`, gives each counter there a
+start value from the environment, and compares the device's own test
+programs with a run from zero. It needs no game data and no window. The
+port's own files are only read.
+
+An edge whose mend is not in the port's sources yet is printed as "waits for
+its mend" and does not fail the test. Once the mend is in, the same result
+fails it.
+
+## The rule
+
+A counter of 32 bits may come round when everything that compares two of its
+values takes their difference: `(long)(a - b) >= 0`, never `a >= b`. A table
+indexed by a counter needs a size that is a power of two. Picking the oldest
+of a table by the smallest number is a comparison as well.
+
+## Counters that break something
+
+Rates: a level gives about 570 draws a frame, and a level is shown at 30
+frames a second at most. "Days" are of play without a break.
+
+| counter | where | comes round after | what the player then sees |
+| --- | --- | --- | --- |
+| pixel stage draws | the Vulkan backend | about 3 days in a level | the game gets slow and stays so: 10 frames a second instead of 25 in a campaign level, 19 instead of 28 on a split screen map (below) |
+| queued draws | the software path | 3 days at 30 frames a second, 11 at 8 | the game can stop for good, every thread asleep: it did in 17 of 24 runs of the test, whose draws keep the queue full. Two crossings in the whole game, one in the menus and one in a level, played on |
+| vertical blanks | the device's frame pace | 828 days | the game can stop for good when a frame is late just there (4 of 16 runs of the test) |
+| submissions | the Vulkan backend | about 550 days | one visibility test may be read too early (a light's glow wrong for a frame) |
+| image uses | the Vulkan backend | about 1.5 days in a level | with all 24 images in use, a draw may lose its own image to its depth buffer; the software path then draws it: slower for a moment, the picture right (read in the code; no difference in one run across the edge) |
+| memory epochs | the memory's change marks | 35 days at least | nothing found in one run across the edge |
+
+The first of them, measured: textures last used before the edge look newer
+than all others and keep their places in a table that is always full, so the
+textures in use push each other out and are made anew. Two runs of 18
+minutes over the same levels, half the frames drawn, on the software Vulkan
+driver, two other copies of the game running beside each:
+
+| after the edge | campaign level | split screen map |
+| --- | --- | --- |
+| frames a second, visit by visit | 6.0 to 15.9, mean 10.3 | 5.8 to 30.1, mean 18.5 |
+| the same with the mend | 22.7 to 26.9, mean 25.1 | 27.0 to 30.2, mean 28.3 |
+| textures made anew a frame | 23.25 | 5.02 |
+| the same with the mend | 0.08 | 0.02 |
+
+It had not got better 17 minutes after the edge.
+
+One fault needs no counter to come round. When the program is stopped, or a
+Windows PC sleeps, the vertical blanks missed meanwhile come all at once
+after it: 1,291 within 11 ms after a stop of 22 seconds. In the game a
+sleep of 8 hours, simulated, gave 110 game ticks a second for the next six
+seconds instead of 30.
+
+## Counters that are safe
+
+| counter | edge | why |
+| --- | --- | --- |
+| the game's milliseconds | 49.7 days | the console's own edge; the port only takes differences |
+| the performance counter, file times, the sound device's frames, voice phases, gamepad times | centuries | 64 bits |
+| the reverberation's frame count | 24.9 hours | used through power-of-two masks alone (the sound test gives the same bytes from just below the edge) |
+| the online code's milliseconds | 49.7 days | differences alone (the online test passes from just below the edge) |
+| frames handed over | 4.5 years | differences alone |
+| the draw streams' stamps | 2^32 draws | the table is cleared when the stamp comes round |
+| the window's status microseconds | 71 minutes | unsigned differences of a short time |
+| the sound file's length | 6.2 hours at two speakers | the file is closed whole at 4 GB and the sound goes on as silence; only when a file is asked for |
+| handles, address regions, video blocks | 4,096, 1,024 and 4,096 at a time | given back when closed |
+
+## Tables that only grow
+
+The Vulkan backend keeps every pixel shape (2,048) and every pipeline
+(4,096) it has made until the game ends; a draw that needs one more is drawn
+by the software path. Twenty loads over the menus, two campaign levels and a
+split screen game made 226 shapes and 233 pipelines, nearly all of them the
+first time each map was seen.
+
+What a pipeline costs is the driver's business. The software Vulkan driver
+keeps 5.4 MB of the program's own memory for each (the heap in use and the
+pipelines rose together, correlation 0.9998, over 100 looks at one run), so
+there the addresses of a 32-bit program run out long before the table is
+full: after about 15 loads over three maps the Windows program had 929 MB of
+them left (its pipelines were not counted). With the room cut to 40 MB, the
+game closed at the next load with a fault inside that driver.
+
+A person's evening gets there. Every map seen for the first time takes about
+100 MB more of the addresses with that driver, a map seen before takes
+little. On Linux 90 minutes over eight split screen maps and the campaign's
+beginning left 94 MB in one piece. The Windows program under Wine, where Wine
+holds some 700 MB itself, ended after 35 minutes with 18 MB left, and once
+more after 15 minutes of the plan `maps` (below), each time with a fault on
+one of the driver's own threads and no word to the player. With the port's
+software drawing the same evening stays at about 1.2 GB. A graphics card's
+own driver was not measured.
+
+`HALO2_PORT_RASTER_FLIGHT` must be a power of two for the software queue to
+come round safely (its default is).
+
+## An evening, played by a program
+
+`evening.py` plays the whole game in one session as a person does: it
+changes settings and saves them, plays two split screen games with a change
+of players, map and game type between them, begins the campaign, leaves it
+half way, rests in the menu, goes on where it left off, and starts again
+until its time is over. It needs your own copy of the game's data and runs
+inside `port/link.py`'s run, which calls it once a second:
+
+    echo "100000 pad 2 release" > pad.txt; echo "100000 pad 3 release" >> pad.txt
+    HALO2_PORT_GAMEPAD_SCRIPT=$PWD/pad.txt HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1 \
+    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --run 5700 --sample 1 \
+        --sample-module "port/longrun/evening.py evening $PWD/pad.txt OUT 5000"
+
+It waits for the screen each press is meant for, read from the running
+game, so a slow machine only makes it slower. A press with no answer is made
+again and counted as lost. `events.tsv` has all it did and saw, with the
+word `FAULT` where the game did not do what it should: a setting forgotten,
+a stick not read, a dialog that stays, a campaign that goes on elsewhere.
+`stops.tsv` measures the same places each time round (sounds playing,
+memory, files, threads, game ticks a second), so the first hour can be held
+against the last. With `HALO2_PORT_FRAME_FILE` set it also keeps pictures
+of those places. They show your copy of the game: look, then delete them.
+
+Where a campaign goes on is the game's own rule, and it can look like lost
+progress. Leaving goes back to the last save first and keeps that; only when
+the level has saved nothing yet does it keep the very place. Going on makes
+a save of its own. So the first time a new campaign is left it goes on where
+it was left, and after that where it last went on, until the level's next
+checkpoint. `events.tsv` has both game times (`CONTINUED`).
+
+The two lines in the script's file keep the second and third gamepad's
+ports for the program. The window's keyboard would take one of them
+otherwise.
+
+| plan | what it plays |
+| --- | --- |
+| `evening` | the session above |
+| `plugs` | gamepads pulled out and put back in the menus, a lobby, a split screen game, the campaign and its pause screen; both at once; a second and a third one arriving in the middle |
+| `late` | the game begun with the keyboard (the window's scripted keys), then a first gamepad put in at the main menu, then three more |
+| `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
+| `again` | the game started once more on the drives an evening left (`--port-root`, and the evening's `OUT` in place of the seconds): the saved player, the settings and the campaign must be as they were left |
+
+`plugs` and `late` can use gamepads the runtime's own Linux code finds, reads
+and loses, in place of the script. `pads.py` makes them from terminal pairs,
+and `host/stand_in_pads.c`, loaded ahead of the C library, answers for them
+as a gamepad's driver does. Set `HALO2_PORT_INPUT_DIR` to an empty folder,
+`LD_PRELOAD` to the library `pads.build(FOLDER)` makes, and no gamepad
+script. `plugs` wants its first gamepad to be player one, so give it no
+window: the window opens before the game asks for its gamepads, and its
+keyboard then has the first port, whatever is plugged in.
+These gamepads hold a button for 0.9 seconds: the game reads a gamepad once
+a frame, so a press that begins and ends within one long frame is not seen.
+
+    python3 port/longrun/evening_test.py      # some seconds; no data, no window
+
+checks the places in memory both files read against the game's own headers,
+the made-up gamepads against a small reader, and the player against a
+made-up game that forgets a setting and loses a press.
+
+## What the game asks for when a gamepad goes
+
+From the game's own code, and seen in the runs:
+
+| where | the gamepad of a player who is signed in | one with no player |
+| --- | --- | --- |
+| menus, lobby, statistics | a dialog names the port and asks for it back; A closes it, once every gamepad asked for is in again | nothing |
+| split screen game | the same dialog; the game goes on behind it | nothing |
+| campaign level, and its pause screen | the same dialog, and the level stands still | nothing |
+| a scene that plays | nothing: the scene goes on, and the gamepad is read again when it is back | nothing |
+
+With two out, the dialog names one at a time and closes when both are back.
+Out and in again within one look of the game: nothing is asked. A gamepad
+that arrives in a game is seen, and its start button does nothing there:
+players join in the lobby.

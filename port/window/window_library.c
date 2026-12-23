@@ -81,6 +81,7 @@
 #define PORT_LIBRARY_SHOWN 0x4u
 #define PORT_LIBRARY_HIDDEN 0x8u
 #define PORT_LIBRARY_MINIMISED 0x40u
+#define PORT_LIBRARY_MAXIMISED 0x80u
 #define PORT_LIBRARY_RESIZABLE 0x20u
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
 #define PORT_LIBRARY_INPUT_FOCUS 0x200u
@@ -242,6 +243,8 @@ static void (*port_library_version)(struct port_library_version *version);
 static void (*port_library_stop_text)(void); /* optional */
 static int (*port_library_usable)(int display, struct port_library_rect *rect); /* optional */
 static void (*port_library_set_title)(void *window, const char *title); /* optional: the frame rate's title */
+static void (*port_library_get_place)(void *window, int *x, int *y); /* optional, both: the window's place */
+static void (*port_library_set_place)(void *window, int x, int y);
 static void (*port_library_hide_window)(void *window); /* optional: the window off the display at the close */
 
 /* the 2-D renderer's calls: all of them, or no renderer */
@@ -502,11 +505,30 @@ static uint32_t (__attribute__((stdcall)) *port_library_last_error)(void);
 #define PORT_LIBRARY_WRONG_KIND 193u
 #endif
 
+#ifndef _WIN32
+/* round 278: on a Wayland desktop the library from 2.30 on opens the
+   window by Wayland itself, where its own choice is the X server inside
+   the desktop. Through that one the pointer was left outside the window
+   after full screen in 7 returns of 12, and the game then got no motion
+   and no click; by Wayland in none. SDL_VIDEODRIVER or
+   HALO2_PORT_WINDOW_DRIVER still picks another */
+static int port_library_wants_wayland(void)
+{
+	struct port_library_version version = {0, 0, 0};
+	const char *display = getenv("WAYLAND_DISPLAY"), *asked = getenv("SDL_VIDEODRIVER");
+	if (!display || !*display || (asked && *asked))
+		return 0;
+	port_library_version(&version);
+	return version.major > 2 || (version.major == 2 && version.minor >= 30);
+}
+#endif
+
 static int port_library_open(char *why, size_t room)
 {
 	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
 	struct port_library_rect usable;
 	unsigned width, height, free_width = 0, free_height = 0;
+	int started = 0;
 	port_library_file = port_window_setting("HALO2_PORT_WINDOW_LIBRARY");
 	if (!port_library_file)
 		port_library_file = PORT_WINDOW_LIBRARY_FILE;
@@ -593,7 +615,20 @@ static int port_library_open(char *why, size_t room)
 #endif
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
-	if (port_library_start(PORT_LIBRARY_VIDEO) != 0)
+#ifndef _WIN32
+	else if (port_library_wants_wayland())
+	{
+		/* tried first; where it does not start, the library's own choice */
+		port_library_set("SDL_VIDEODRIVER", "wayland");
+		started = port_library_start(PORT_LIBRARY_VIDEO) == 0;
+		if (!started)
+		{
+			port_library_stop();
+			port_library_set("SDL_VIDEODRIVER", "");
+		}
+	}
+#endif
+	if (!started && port_library_start(PORT_LIBRARY_VIDEO) != 0)
 	{
 		snprintf(why, room, "no display: the window library could not start its video (%s)", port_library_error());
 		port_library_stop();
@@ -630,6 +665,10 @@ static int port_library_open(char *why, size_t room)
 	*(void **)&port_library_set_title = dlsym(port_library, "SDL_SetWindowTitle");
 	/* the call that hides the window, for the player's close */
 	*(void **)&port_library_hide_window = dlsym(port_library, "SDL_HideWindow");
+	/* the calls that tell and set its place, for the way back from full
+	   screen */
+	*(void **)&port_library_get_place = dlsym(port_library, "SDL_GetWindowPosition");
+	*(void **)&port_library_set_place = dlsym(port_library, "SDL_SetWindowPosition");
 	port_library_choose_drawing();
 	if (port_window_refresh_wanted() && !port_library_renderer)
 		port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
@@ -924,11 +963,81 @@ const char *port_window_library_renderer(void)
 	return port_library_renderer ? port_library_renderer_name : NULL;
 }
 
+/* round 278: the window's place and size before full screen, and from and
+   until when the way back is looked at. The library put the window's
+   inside where its frame had been, so the window came back lower by its
+   title bar (36 pixels on the desktop measured) and lower again each time.
+   Once the window has its old size, a shift no larger than a frame is
+   undone; a larger one is another place, chosen by the window system */
+static int port_library_place_x, port_library_place_y, port_library_place_width, port_library_place_height;
+static int port_library_place_kept;
+static double port_library_back_from, port_library_back_until;
+#define PORT_LIBRARY_BACK_FROM 0.15 /* the size may still be the one before the change until then */
+#define PORT_LIBRARY_BACK_UNTIL 2.0
+#define PORT_LIBRARY_BACK_MOST 100
+
+static void port_library_place_back(void)
+{
+	int x = 0, y = 0, width = 0, height = 0;
+	double now;
+	if (!port_library_back_from)
+		return;
+	now = port_window_clock();
+	if (now < port_library_back_from)
+		return;
+	port_library_get_size(port_library_window, &width, &height);
+	if (width != port_library_place_width || height != port_library_place_height)
+	{
+		if (now >= port_library_back_until)
+			port_library_back_from = 0;
+		return;
+	}
+	port_library_back_from = 0;
+	port_library_get_place(port_library_window, &x, &y);
+	x -= port_library_place_x;
+	y -= port_library_place_y;
+	if ((x || y) && abs(x) <= PORT_LIBRARY_BACK_MOST && abs(y) <= PORT_LIBRARY_BACK_MOST)
+		port_library_set_place(port_library_window, port_library_place_x, port_library_place_y);
+}
+
+/* the mouse is captured (port_library_capture), and when its last motion
+   came */
+static int port_library_captured;
+static double port_library_moved_at;
+#define PORT_LIBRARY_STILL 1.0
+
+/* round 278: a motion. The first after a second without one takes the
+   captured mouse again. A Wayland desktop locks the pointer only for a
+   mouse that is there at the capture, and nothing says when it could not:
+   with one plugged in, or awake, only later, the view stopped turning at
+   the window's edge and a click there went to another window */
+static void port_library_motion_came(double now)
+{
+	if (port_library_captured && now - port_library_moved_at >= PORT_LIBRARY_STILL)
+	{
+		port_library_relative_mouse(0);
+		port_library_captured = port_library_relative_mouse(1) == 0;
+	}
+	port_library_moved_at = now;
+}
+
+/* round 278: when the window last had the focus again after it was gone, on
+   the library's own clock. A press within a moment of it is the click that
+   brought the player back to the window: the library's X window leaves it
+   out, its Wayland one gives it on, and the game fired a shot. A loss
+   counts only when the window had the focus as the last look at the events
+   ended: as it opens the library may make the window a second time, with
+   the focus, none and the focus again in one go */
+static uint32_t port_library_return_time;
+static int port_library_focus_now, port_library_focus_had, port_library_focus_gone;
+#define PORT_LIBRARY_RETURN_CLICK 50 /* milliseconds */
+
 static void port_library_pump(void)
 {
 	union port_library_event event;
 	int taken;
 	double asked, got;
+	port_library_place_back();
 	/* at most this many a frame, so a flood cannot hold the game; each ask
 	   of the library's queue and each event's handling timed (README.md
 	   "Where the events' time goes") */
@@ -954,9 +1063,19 @@ static void port_library_pump(void)
 				event.window.what == PORT_LIBRARY_EXPOSED)
 				port_window_on_resize();
 			else if (event.window.what == PORT_LIBRARY_FOCUS_GAINED)
+			{
+				if (port_library_focus_gone)
+					port_library_return_time = event.window.time;
+				port_library_focus_gone = 0;
+				port_library_focus_now = 1;
 				port_window_on_focus(1);
+			}
 			else if (event.window.what == PORT_LIBRARY_FOCUS_LOST)
+			{
+				port_library_focus_gone = port_library_focus_had;
+				port_library_focus_now = 0;
 				port_window_on_focus(0);
+			}
 			else if (event.window.what == PORT_LIBRARY_CLOSE)
 				port_window_on_close();
 			break;
@@ -968,11 +1087,15 @@ static void port_library_pump(void)
 			break;
 		case PORT_LIBRARY_MOUSE_MOTION:
 			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
+			port_library_motion_came(got);
 			port_window_on_motion(event.motion.dx, event.motion.dy);
 			break;
 		case PORT_LIBRARY_BUTTON_DOWN:
 		case PORT_LIBRARY_BUTTON_UP:
 			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
+			if (event.kind == PORT_LIBRARY_BUTTON_DOWN && port_library_return_time &&
+				event.button.time - port_library_return_time < PORT_LIBRARY_RETURN_CLICK)
+				break;
 			port_window_on_button(event.button.button, event.kind == PORT_LIBRARY_BUTTON_DOWN);
 			break;
 		case PORT_LIBRARY_WHEEL:
@@ -1002,16 +1125,33 @@ static void port_library_pump(void)
 		}
 		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
 	}
+	port_library_focus_had = port_library_focus_now;
 }
 
 static int port_library_capture(int on)
 {
-	return port_library_relative_mouse(on ? 1 : 0) == 0;
+	int done = port_library_relative_mouse(on ? 1 : 0) == 0;
+	port_library_captured = on && done;
+	return done;
 }
 
 static int port_library_fullscreen(int on)
 {
-	return port_library_set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
+	int places = port_library_get_place && port_library_set_place, done;
+	if (on && places && !port_library_back_from) /* else the place kept is still the one to come back to */
+	{
+		port_library_get_place(port_library_window, &port_library_place_x, &port_library_place_y);
+		port_library_get_size(port_library_window, &port_library_place_width, &port_library_place_height);
+		port_library_place_kept = !(port_library_window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
+	}
+	done = port_library_set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
+	port_library_back_from = 0;
+	if (!on && done && places && port_library_place_kept)
+	{
+		port_library_back_from = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+		port_library_back_until = port_window_clock() + PORT_LIBRARY_BACK_UNTIL;
+	}
+	return done;
 }
 
 static int port_library_has_focus(void)

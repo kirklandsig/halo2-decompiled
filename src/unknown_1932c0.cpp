@@ -7,7 +7,7 @@
 #include "unknown_0259d0.h"
 #include "files.h"
 #include "pending_messages.h"
-#include "game_variants.h"
+#include "matchmaking_hopper.h"
 #include "unknown_19d220.h"
 #include "physical_memory.h"
 
@@ -25,15 +25,15 @@ long function_1932c0(s_surface_description* p)
 	switch (p->type)
 	{
 	case 1:
-		return p->width;
+		return p->players.minimum_count;
 	case 2:
-		return p->width;
+		return p->players.minimum_count;
 	case 3:
-		return p->height * p->width;
+		return p->teams.minimum_size * p->teams.count;
 	case 4:
-		return p->height * p->width;
+		return p->teams.minimum_size * p->teams.count;
 	case 5:
-		return p->height * p->width;
+		return p->teams.minimum_size * p->teams.count;
 	default:
 		__assume(0);
 	}
@@ -45,9 +45,9 @@ long function_193300(s_surface_description* p)
 	switch (p->type)
 	{
 	case 1:
-		return p->height;
+		return p->players.maximum_count;
 	case 2:
-		return p->height;
+		return p->players.maximum_count;
 	case 3:
 		break;
 	case 4:
@@ -57,7 +57,7 @@ long function_193300(s_surface_description* p)
 	default:
 		__assume(0);
 	}
-	return p->depth * p->width;
+	return p->teams.maximum_size * p->teams.count;
 }
 
 // @retail 0x00193340
@@ -70,11 +70,11 @@ long function_193340(s_surface_description* p)
 	case 2:
 		return 1;
 	case 3:
-		return p->height;
+		return p->teams.minimum_size;
 	case 4:
-		return p->height;
+		return p->teams.minimum_size;
 	case 5:
-		return p->height;
+		return p->teams.minimum_size;
 	default:
 		__assume(0);
 	}
@@ -90,11 +90,11 @@ long function_193370(s_surface_description* p)
 	case 2:
 		return 1;
 	case 3:
-		return p->depth;
+		return p->teams.maximum_size;
 	case 4:
-		return p->depth;
+		return p->teams.maximum_size;
 	case 5:
-		return p->depth;
+		return p->teams.maximum_size;
 	default:
 		__assume(0);
 	}
@@ -106,11 +106,11 @@ long function_1933a0(s_surface_description* p)
 	long result = 0;
 	if (p->type == 5)
 	{
-		result = p->depth;
+		result = p->teams.maximum_size;
 	}
-	else if (p->type == 4 && p->flag_604)
+	else if (p->type == 4 && p->teams.party_team_limits)
 	{
-		result = p->field_60c;
+		result = p->teams.party_team_maximum;
 	}
 	return result;
 }
@@ -121,11 +121,11 @@ long function_1933d0(s_surface_description* p)
 	long result = 0;
 	if (p->type == 5)
 	{
-		result = p->height;
+		result = p->teams.minimum_size;
 	}
-	else if (p->type == 4 && p->flag_604)
+	else if (p->type == 4 && p->teams.party_team_limits)
 	{
-		result = p->field_608;
+		result = p->teams.party_team_minimum;
 	}
 	return result;
 }
@@ -141,16 +141,16 @@ long function_193400(s_surface_description* p)
 	case 2:
 		break;
 	case 3:
-		if (*(byte*)&p->field_5f8)
+		if (*(byte*)&p->teams.maximum_imbalance)
 		{
 			result = 1;
 		}
 		break;
 	case 4:
-		result = p->field_5f8;
+		result = p->teams.maximum_imbalance;
 		break;
 	case 5:
-		result = p->field_5f8;
+		result = p->teams.maximum_imbalance;
 		break;
 	default:
 		__assume(0);
@@ -169,13 +169,13 @@ long function_193440(s_surface_description* p)
 	case 2:
 		break;
 	case 3:
-		result = p->width;
+		result = p->teams.count;
 		break;
 	case 4:
-		result = p->width;
+		result = p->teams.count;
 		break;
 	case 5:
-		result = p->width;
+		result = p->teams.count;
 		break;
 	default:
 		__assume(0);
@@ -203,7 +203,7 @@ bool function_1934b0(s_surface_description* p)
 // @retail 0x001934d0
 bool function_1934d0(s_surface_description* p)
 {
-	return (p->type == 4 && p->flag_604) || p->type == 5;
+	return (p->type == 4 && p->teams.party_team_limits) || p->type == 5;
 }
 
 // @retail 0x1931a0
@@ -213,7 +213,7 @@ long function_1931a0(long count, s_surface_description *p)
 
 	while (index > 0)
 	{
-		long value = p->field_51c[index - 1];
+		long value = p->highest_matched_rating[index - 1];
 
 		if (value < count)
 			break;
@@ -232,7 +232,7 @@ long function_1931d0(s_surface_description *p, long place)
 		return 0x7fffffff;
 	if (place == last)
 		return 0;
-	return p->points[place - 1];
+	return p->start_delays[place - 1];
 }
 
 // @retail 0x193250
@@ -247,9 +247,9 @@ long function_193250(s_surface_description *p)
 	case 3:
 		goto upper_place;
 	case 4:
-		return p->field_600;
+		return p->teams.maximum_party_size;
 	case 5:
-		return p->depth;
+		return p->teams.maximum_size;
 	default:
 		__assume(0);
 	}
@@ -291,13 +291,13 @@ bool function_1934f0(s_surface_description *p)
 // @retail 0x192db0
 bool function_192db0(long index)
 {
-	return game_variant_valid(index);
+	return matchmaking_hopper_valid(index);
 }
 
 // @retail 0x193f50
 bool function_193f50(void)
 {
-	return game_variants_available();
+	return matchmaking_hoppers_available();
 }
 
 bool pending_message_request_get_progress(s_pending_message_header *header, real *progress);
@@ -324,7 +324,7 @@ long function_1945c0(long index)
 {
 	long result = 0;
 
-	if (game_variant_valid(index))
+	if (matchmaking_hopper_valid(index))
 	{
 		result = g_551ae8[index].field_5e4;
 	}
@@ -336,7 +336,7 @@ bool function_194610(long index)
 {
 	bool result = false;
 
-	if (game_variant_valid(index))
+	if (matchmaking_hopper_valid(index))
 	{
 		result = g_551ae8[index].flag_5e8;
 	}
@@ -361,8 +361,9 @@ void function_193fa0(s_type_acf665 *file)
 	file->flags |= 1;
 }
 
-/* the game variants file: the 16 variants, then one block per variant */
-/* one map of a variant's map list (0x37c bytes) */
+/* the hopper file ("multiplayer_hopper.dat"): the 16 hoppers, then one block
+   per hopper */
+/* one map of a hopper's map list (0x37c bytes) */
 struct s_game_variant_map
 {
 	long unknown000;
@@ -423,7 +424,7 @@ bool game_variant_block_read(long index, s_game_variant_block *block)
 {
 	bool result = false;
 
-	if (game_variants_available() && function_1934f0(&g_551ae8[index]))
+	if (matchmaking_hoppers_available() && function_1934f0(&g_551ae8[index]))
 	{
 		s_type_acf665 file;
 		dword error;
@@ -450,7 +451,7 @@ bool game_variant_get_name(long index, word *name)
 {
 	bool result = false;
 
-	if (game_variant_valid(index))
+	if (matchmaking_hopper_valid(index))
 	{
 		utf8_string_to_utf16_string(g_551ae8[index].names[get_current_language()], name, 0x10);
 		result = true;
@@ -463,7 +464,7 @@ bool game_variant_get_description(long index, word *description)
 {
 	bool result = false;
 
-	if (game_variant_valid(index))
+	if (matchmaking_hopper_valid(index))
 	{
 		utf8_string_to_utf16_string(g_551ae8[index].descriptions[get_current_language()], description, 0x80);
 		result = true;
@@ -480,7 +481,7 @@ long game_variant_check_maps(long index)
 	s_game_variant_block block;
 	long status = 0;
 
-	if (game_variants_available())
+	if (matchmaking_hoppers_available())
 	{
 		if (game_variant_block_read(index, &block))
 		{
@@ -497,7 +498,7 @@ long game_variant_check_maps(long index)
 		}
 	}
 
-	g_551ae8[index].field_4 = status;
+	g_551ae8[index].map_status = status;
 	return status;
 }
 
@@ -508,15 +509,15 @@ long game_variant_get_map_status(long index)
 
 	if (index != NONE)
 	{
-		if (game_variant_valid(index))
+		if (matchmaking_hopper_valid(index))
 		{
 			s_surface_description *variant = &g_551ae8[index];
 
-			if (function_1934f0(variant) && variant->field_4 == 0)
+			if (function_1934f0(variant) && variant->map_status == 0)
 				game_variant_check_maps(index);
 			if (function_1934f0(variant))
 			{
-				status = variant->field_4;
+				status = variant->map_status;
 				goto done;
 			}
 		}
@@ -834,7 +835,7 @@ static inline short pending_request_last_result(s_pending_message_header const *
 	return ((short const *)&header->unknown0c)[1];
 }
 
-/* a received game variants file: decompressed into a fresh buffer and saved */
+/* a received hopper file: decompressed into a fresh buffer and saved */
 // @retail 0x194260
 bool __stdcall game_variants_received(s_pending_message_header *header)
 {

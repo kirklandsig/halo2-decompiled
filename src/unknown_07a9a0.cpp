@@ -934,7 +934,7 @@ void function_07c5a0(s_bitstream *stream, const void *source)
 
 #include "unknown_059ad0.h"
 #include "unknown_058dd0.h"
-#include "game_variants.h"
+#include "matchmaking_hopper.h"
 
 long function_1931a0(long count, s_surface_description *variant);
 long function_193250(s_surface_description *variant);
@@ -983,16 +983,16 @@ static inline long ratings_party_spread(s_surface_description *variant)
 	long result = 0;
 	if (variant->type == 5)
 	{
-		result = variant->field_5f8;
+		result = variant->teams.maximum_imbalance;
 	}
-	else if (variant->type == 4 && variant->flag_604)
+	else if (variant->type == 4 && variant->teams.party_team_limits)
 	{
-		result = *(long *)variant->unknown610;
+		result = variant->teams.party_team_spread;
 	}
 	return result;
 }
 
-/* the text of 0x63220: retail expands it here only (0x6e910 calls it), with the variant lookup expanded too, while
+/* the text of 0x63220: retail expands it here only (0x6e910 calls it), with the hopper lookup expanded too, while
    0x63220 itself calls 0x192e60 */
 static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
@@ -1012,7 +1012,7 @@ static inline long summary_get_player_value(s_session_summary *summary, long pla
 	return result;
 }
 
-// Matches retail. The nested `if (result)` blocks, the else-chain over the variant's limits and the `while` loop over
+// Matches retail. The nested `if (result)` blocks, the else-chain over the hopper's limits and the `while` loop over
 // the parties are here for tools/build.py's inline limit of 71; at retail's 64 a `for` loop and one condition for each
 // group of tests match too (docs/INLINE_LIMIT.md).
 // @retail 0x7e210
@@ -1175,7 +1175,7 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 				{
 					if (function_1934b0(variant))
 					{
-						long minimum = variant->type > 3 ? (variant->type != 4 ? variant->height : variant->field_5fc) : 1;
+						long minimum = variant->type > 3 ? (variant->type != 4 ? variant->teams.minimum_size : variant->teams.minimum_party_size) : 1;
 						long maximum = function_193250(variant);
 						if (function_1934d0(variant))
 							maximum = function_1933d0(variant) - 1;

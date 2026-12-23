@@ -3,9 +3,12 @@
    results and error values the game's callers test (files.cpp,
    unknown_136770.cpp, unknown_1a08d0.cpp, unknown_2accd0.cpp,
    unknown_216a50.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
-   that holds only the three files of y/times, whose times it set. */
+   that holds only the three files of y/times, whose times it set, and its
+   mark. The test writes on d: too, so it does not start with any other
+   folder there (test_root.h). */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_paths.h"
 
 /* the host's own calls, to look at where the console paths landed
@@ -69,6 +72,7 @@ static HANDLE create(const char *path, DWORD access_mode, DWORD disposition, DWO
 
 int main()
 {
+	test_own_root();
 	char buffer[1000];
 	char back[1000];
 	DWORD count;

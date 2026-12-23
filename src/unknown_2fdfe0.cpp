@@ -10,6 +10,8 @@
 #include "shape_collection_2fbcc0.h"
 
 extern descriptor_callback const g_413394[6];
+struct object_480414;
+extern object_480414 g_480414;
 
 // The creation description carries the tree code after the child reference.
 static s_2d95e0_entry const tree_members[] = {
@@ -22,7 +24,8 @@ struct object_480504
 };
 
 object_480504 g_480504 = {
-	eight_values_2d96c0(0, 0, g_413394, 12, 0, 0, (long)tree_members, 1)
+	// the parent verified at 0x378f70
+	eight_values_2d96c0(0, (long)&g_480414, g_413394, 12, 0, 0, (long)tree_members, 1)
 };
 
 // @retail 0x2fdfe0
