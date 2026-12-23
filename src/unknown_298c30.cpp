@@ -1270,7 +1270,7 @@ struct s_29946c
 	short field_0;
 	short field_2;
 	byte field_4[8];
-	s_299460 field_c[1];
+	s_299460 field_c[64]; // 0x2c0d00 adds no more than 64; verified at 0x2c0d04
 };
 
 short function_2108a0(long arg_0);

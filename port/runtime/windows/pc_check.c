@@ -14,7 +14,7 @@
    folder, and nothing out of the game's files: every line is a text of
    this file with numbers in it. Only three kinds of word come from
    outside, a graphics card's name, a drive's kind of file system and the
-   file name of a library that sits in the game's memory, and each goes
+   file name of what sits in the game's memory, and each goes
    through outside_words, which lets plain letters and digits through and
    leaves out a name with a user's or the computer's name, a folder or an
    address in it.
@@ -24,9 +24,10 @@
    pipe. So a driver that crashes ends its own part only, and the text
    says so. A part that does not come back in its time ends itself, by a
    thread it started first; nothing is ended from outside. The parts use
-   the port's own code where the question is about it: the runtime's
-   reservation of the game's memory, made before main as in the game, the
-   two views of the graphics memory, the host layer's files, folder lock
+   the port's own code where the question is about it: the runtime's hold
+   on the fixed places of the game's memory, taken before main as in the
+   game, with the same new start when something sits in one
+   (port/runtime/places_windows.c), the two views of the graphics memory, the host layer's files, folder lock
    and clocks, the system's sound calls and the network's host part.
 
    What it does to the PC: a folder "drives" beside the program (or
@@ -34,21 +35,41 @@
    for a moment, and goes again when it was not there before; half a second
    of silence is played; sockets are opened for this PC alone, so no
    firewall asks; a microphone is counted, never opened; the game's files
-   are opened, and not one byte of them is read.
+   are opened, and not one byte of them is read. The game's own program is
+   started three times for its look at the folder of the game's files
+   (HALO2_PORT_DATA_CHECK, port/link/data_folder.c), which ends before the
+   game begins. Of Windows's settings three are read and none is changed:
+   the microphone's switches, the protected folders' and the firewall's
+   rules for the game's program. Of the last game's log.txt and window.txt
+   lines are counted; no word of them is given.
+
+   The list for a person (by-hand.txt) has items that not every PC needs,
+   such as the one on two displays: a part that sees so names the item
+   (needless), and the text ends with their numbers.
 
    Settings for the test (pc_check.py): HALO2_PORT_SOUND_WINDOWS_LIBRARY and
    HALO2_PORT_GAMEPAD_LIBRARY name other libraries, as for the game;
    PORT_PC_CHECK_GRAPHICS names another graphics loader;
-   PORT_PC_CHECK_NETWORK is "none" (no network) or "refused" (no socket);
-   PORT_PC_CHECK_SECONDS sets every part's time. A text file made with one
+   PORT_PC_CHECK_NETWORK is "none" (no network), "refused" (no socket),
+   "two" (two networks) or "tunnel" (the one that leads out is a tunnel);
+   PORT_PC_CHECK_REGISTRY is a file read in place of Windows's settings,
+   a line "HKCU|key|name|text" for each; PORT_PC_CHECK_PC has words for
+   other things of a PC (stands_in below); PORT_PC_CHECK_SECONDS sets every
+   part's time. A text file made with one
    of them says so. With PORT_PC_CHECK_STAND_IN defined this source is the
-   test's graphics loader instead (at the end). */
+   test's graphics loader instead, and with PORT_PC_CHECK_GAME or
+   PORT_PC_CHECK_PAD its game or its gamepad library, with
+   PORT_PC_CHECK_SITS a part of the test's own check-pc.exe that maps a
+   file into it before its first instruction (at the end). */
 
 #include "../host_windows.h"
 
 #include "../../graphics/vulkan_api.h"
 
-#ifndef PORT_PC_CHECK_STAND_IN
+intptr_t __cdecl _get_osfhandle(int file);
+
+#if !defined(PORT_PC_CHECK_STAND_IN) && !defined(PORT_PC_CHECK_GAME) && !defined(PORT_PC_CHECK_PAD) && \
+	!defined(PORT_PC_CHECK_SITS)
 
 #include "../host_memory.h"
 #include "../host_wave.h"
@@ -77,14 +98,6 @@ struct port_process
 	unsigned long process_id, thread_id;
 };
 
-struct port_place
-{
-	void *base, *allocation;
-	unsigned long first_protection;
-	size_t size;
-	unsigned long state, protection, kind;
-};
-
 struct port_version
 {
 	unsigned long size, major, minor, build, platform;
@@ -103,9 +116,6 @@ PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int letters, unsigned lon
 	int from_size, char *to, int to_size, const char *instead, int *lost);
 PORT_IMPORT int __stdcall TerminateProcess(void *process, unsigned int status);
 PORT_IMPORT void *__stdcall GetCurrentProcess(void);
-PORT_IMPORT size_t __stdcall VirtualQueryEx(void *process, const void *address, struct port_place *place, size_t size);
-PORT_IMPORT unsigned long __stdcall K32GetMappedFileNameW(void *process, void *address, port_wide *name,
-	unsigned long size);
 PORT_IMPORT int __stdcall GetVolumePathNameW(const port_wide *path, port_wide *volume, unsigned long size);
 PORT_IMPORT int __stdcall GetVolumeInformationW(const port_wide *volume, port_wide *label, unsigned long label_size,
 	unsigned long *serial, unsigned long *longest, unsigned long *flags, port_wide *kind, unsigned long kind_size);
@@ -119,9 +129,9 @@ PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size)
 PORT_IMPORT unsigned long __stdcall GetConsoleProcessList(unsigned long *list, unsigned long size);
 PORT_IMPORT int __stdcall IsProcessorFeaturePresent(unsigned long feature);
 PORT_IMPORT long __stdcall NtClose(void *handle);
+PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
 
 int __cdecl _pipe(int *ends, unsigned int size, int mode);
-intptr_t __cdecl _get_osfhandle(int file);
 int __cdecl _putenv(const char *setting);
 struct port_file_times
 {
@@ -133,6 +143,8 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 #define HANDLE_INHERITED 1
 #define STILL_RUNNING 259
 #define NOT_THERE 0xffffffffu
+/* a new process's console has no window */
+#define NO_WINDOW 0x08000000
 
 /* ---- results ---- */
 
@@ -144,6 +156,13 @@ int __cdecl _futime64(int file, struct port_file_times *times);
 #define FAILED 'F'
 #define TO_KNOW 'N'
 #define NOT_CHECKED 'S'
+/* no line of the text: an item of the list for a person this PC does not
+   need */
+#define NEEDLESS 'B'
+/* no line of its own: this start of the part found a place of the game's
+   memory taken, and the program started again: how many times, and by
+   what */
+#define AGAIN 'A'
 
 /* a result's line starts with this, so a library that prints does not make
    one */
@@ -165,6 +184,23 @@ static void result(char kind, const char *format, ...)
 		more = (int)sizeof(line) - 2 - length;
 	line[length + more] = '\n';
 	_write(1, line, (unsigned int)(length + more + 1));
+}
+
+static void needless(int item) { result(NEEDLESS, "%d", item); }
+
+/* whether the test has put something in the place of a part of this PC:
+   PORT_PC_CHECK_PC holds words with a space between them */
+static int stands_in(const char *word)
+{
+	const char *set = getenv("PORT_PC_CHECK_PC"), *at = set;
+	size_t length = strlen(word);
+	while (at && (at = strstr(at, word)) != NULL)
+	{
+		if ((at == set || at[-1] == ' ') && (!at[length] || at[length] == ' '))
+			return 1;
+		at += length;
+	}
+	return 0;
 }
 
 static long milliseconds_since(const struct timespec *start)
@@ -373,6 +409,134 @@ static unsigned long attributes(const char *path)
    read, and off line */
 static int on_the_net(unsigned long marks) { return marks != NOT_THERE && (marks & 0x441000) != 0; }
 
+/* ---- Windows's settings (the registry, read only) ---- */
+
+#define SETTING_ROOM 2048
+
+struct settings_calls
+{
+	long (__stdcall *open)(void *root, const port_wide *key, unsigned long options, unsigned long access, void **opened);
+	long (__stdcall *value)(void *key, const port_wide *name, unsigned long *unused, unsigned long *kind, void *data,
+		unsigned long *size);
+	long (__stdcall *each)(void *key, unsigned long index, port_wide *name, unsigned long *name_size, unsigned long *unused,
+		unsigned long *kind, void *data, unsigned long *size);
+	long (__stdcall *close)(void *key);
+};
+
+static const struct settings_calls *settings(void)
+{
+	static struct settings_calls calls;
+	void *library = calls.close ? NULL : dlopen("advapi32.dll", RTLD_NOW);
+	if (library)
+	{
+		*(void **)&calls.open = dlsym(library, "RegOpenKeyExW");
+		*(void **)&calls.value = dlsym(library, "RegQueryValueExW");
+		*(void **)&calls.each = dlsym(library, "RegEnumValueW");
+		*(void **)&calls.close = dlsym(library, "RegCloseKey");
+	}
+	return calls.open && calls.value && calls.each && calls.close ? &calls : NULL;
+}
+
+static void widen(port_wide *to, size_t size, const char *from)
+{
+	size_t i;
+	for (i = 0; from[i] && i + 1 < size; i++)
+		to[i] = (unsigned char)from[i];
+	to[i] = 0;
+}
+
+/* a key of the user's settings or the PC's (its 64-bit half) */
+static void *open_key(const struct settings_calls *calls, int of_pc, const char *key)
+{
+	port_wide wide[300];
+	void *opened = NULL;
+	widen(wide, 300, key);
+	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
+}
+
+/* a value as text: words as they are, a number in decimal */
+static void value_text(char *text, size_t size, unsigned long kind, const void *data, unsigned long bytes)
+{
+	port_wide wide[SETTING_ROOM];
+	*text = 0;
+	if (kind == 4 && bytes >= 4)
+		snprintf(text, size, "%lu", *(const unsigned long *)data);
+	else if (kind == 1 || kind == 2)
+	{
+		if (bytes > sizeof(wide) - sizeof(wide[0]))
+			bytes = sizeof(wide) - sizeof(wide[0]);
+		memcpy(wide, data, bytes);
+		wide[bytes / sizeof(wide[0])] = 0;
+		narrow(text, size, wide);
+	}
+}
+
+/* the values of a key, one after another: 1 with the index's text, 0 past
+   the last; name NULL, or the one value to read (at index 0) */
+static int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
+{
+	static unsigned char data[SETTING_ROOM * 2];
+	static const char *opened_name;
+	static void *opened;
+	const char *file_name = getenv("PORT_PC_CHECK_REGISTRY");
+	const struct settings_calls *calls;
+	unsigned long bytes = sizeof(data), kind = 0, letters = 512;
+	port_wide wide[512];
+	long answer;
+	*text = 0;
+	if (file_name && *file_name)
+	{
+		/* the test's settings */
+		static char line[SETTING_ROOM];
+		char start[400];
+		FILE *file = fopen(file_name, "rb");
+		int found = 0;
+		snprintf(start, sizeof(start), "%s|%s|", of_pc ? "HKLM" : "HKCU", key);
+		while (file && !found && fgets(line, sizeof(line), file))
+		{
+			char *at = line + strlen(start), *end;
+			for (end = line; *end && *end != '\r' && *end != '\n'; end++)
+				;
+			*end = 0;
+			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
+				continue;
+			*end = 0;
+			if (name ? strcmp(at, name) != 0 : index-- != 0)
+				continue;
+			snprintf(text, size, "%s", end + 1);
+			found = 1;
+		}
+		if (file)
+			fclose(file);
+		return found;
+	}
+	calls = settings();
+	if (!calls)
+		return 0;
+	/* the same key stays open from one value to the next */
+	if (opened_name != key)
+	{
+		if (opened)
+			calls->close(opened);
+		opened = open_key(calls, of_pc, key);
+		opened_name = key;
+	}
+	if (!opened)
+		return 0;
+	if (name)
+	{
+		widen(wide, 512, name);
+		answer = calls->value(opened, wide, NULL, &kind, data, &bytes);
+	}
+	else
+		answer = calls->each(opened, index, wide, &letters, NULL, &kind, data, &bytes);
+	if (answer == 0)
+		value_text(text, size, kind, data, bytes);
+	/* (234: a value longer than the room is there, and is no rule for the
+	   game's program) */
+	return answer == 0 || (!name && answer == 234);
+}
+
 /* ---- the parts ---- */
 
 static void part_system(void)
@@ -409,73 +573,63 @@ static void part_system(void)
 		result(FAILED, "The processor lacks the SSE2 instructions, without which the game cannot run.");
 }
 
-/* what sits at an address, for a range that is not the game's */
-static void say_who(uintptr_t address, const char *what)
+/* what sits in a place, from the runtime's words for it ("the library NAME
+   sits there", port_host_place_holder), with the name as the text file may
+   hold it */
+#define HOLDER_ROOM 100
+static const char *who_sits(char *to, size_t size, const char *words)
 {
-	struct port_place place;
-	port_wide wide[600];
-	char name[600], plain[80], *last = name, *at;
-	memset(&place, 0, sizeof(place));
-	VirtualQueryEx(GetCurrentProcess(), (const void *)address, &place, sizeof(place));
-	if (place.kind != 0x20000 && K32GetMappedFileNameW(GetCurrentProcess(), (void *)address, wide, 600))
+	static const char *const kinds[] = {"the library ", "the file "}, *const said[] = {"a library, ", "a file, "};
+	static const char end[] = " sits there";
+	char name[HOLDER_ROOM], plain[80];
+	size_t i, length = strlen(words), start;
+	for (i = 0; i < 2; i++)
 	{
-		wide[599] = 0;
-		narrow(name, sizeof(name), wide);
-		for (at = name; *at; at++)
-			if (*at == '\\')
-				last = at + 1;
-		result(FAILED, "%s could not be had: a library sits there, %s. It may belong to a program that puts itself into "
-			"others (an overlay, a screen recorder, a virus scanner): end that program and try again.", what,
-			outside_words(plain, sizeof(plain), last));
+		start = strlen(kinds[i]);
+		if (strncmp(words, kinds[i], start) || length < start + sizeof(end) || strcmp(words + length - sizeof(end) + 1, end))
+			continue;
+		snprintf(name, sizeof(name), "%.*s", (int)(length - start - sizeof(end) + 1), words + start);
+		snprintf(to, size, "%s%s", said[i], outside_words(plain, sizeof(plain), name));
+		return to;
 	}
-	else
-		result(FAILED, "%s could not be had: something else of this process sits there (kind %lx).", what, place.kind);
+	snprintf(to, size, "%s", !strncmp(words, "nothing", 7) ? "nothing by now" : "other memory of the program");
+	return to;
 }
 
-/* the game's own memory, reserved before main by the runtime as in the
-   game, then the graphics memory's two views, where the graphics device
-   puts them; says what is wrong and gives 1, or 0 */
+/* the places of the game's memory, which the runtime holds before main as
+   in the game, then the graphics memory's two views, where the graphics
+   device puts them; says what is wrong and gives 1, or 0 */
 static int look_at_memory(void)
 {
-	/* the runtime reserves the range in two pieces, the second from the last
-	   64 KB boundary in it (memory.c) */
-	const uintptr_t start = 0x80061000u, end = 0x83145000u, tail = 0x83140000u;
-	const size_t length = 0x4000000u - 0x3145000u;
-	struct port_place place;
-	uintptr_t at;
-	int twin;
-	if (port_host_highest_address() < end)
+	const struct port_host_place *places;
+	const char *before;
+	char words[HOLDER_ROOM], who[120], starts[60] = "";
+	int count, i, twin, lacking = 0, again = port_host_places_again(&before);
+	places = port_host_places(&count);
+	if (again)
+		snprintf(starts, sizeof(starts), " in %d starts, one after another", again + 1);
+	if (port_host_highest_address() < 0x83145000u)
 	{
 		result(FAILED, "The game's fixed memory lies past the highest address this Windows gives a program. It needs a "
 			"64-bit Windows.");
 		return 1;
 	}
-	for (at = start; at < end; at = (uintptr_t)place.base + place.size)
+	for (i = 0; i < count; i++)
 	{
-		if (!VirtualQueryEx(GetCurrentProcess(), (const void *)at, &place, sizeof(place)) || !place.size)
-			break;
-		if (place.state != PORT_HOST_MEM_RESERVE || (uintptr_t)place.allocation != (at < tail ? start & ~0xffffu : tail))
-		{
-			if (place.state == 0x10000)
-				result(FAILED, "The game's fixed memory could not be had, though nothing sits there now.");
-			else
-				say_who(at, "The game's fixed memory");
-			return 1;
-		}
+		if (places[i].held)
+			continue;
+		lacking = 1;
+		port_host_place_holder(places[i].start, places[i].length, words, sizeof(words));
+		result(FAILED, "%s could not be had%s: something sits there (%s). It may belong to a program that puts itself into others (an "
+			"overlay, a screen recorder, a virus scanner): end that program and try again.",
+			i ? "The graphics memory's fixed place" : "The game's fixed memory", starts, who_sits(who, sizeof(who), words));
 	}
-	twin = port_host_map_twin((void *)0x83145000u, (void *)0xf3145000u, length);
+	if (lacking)
+		return 1;
+	twin = port_host_map_twin((void *)0x83145000u, (void *)0xf3145000u, 0x4000000u - 0x3145000u);
 	if (twin != 0)
 	{
-		if (twin != PORT_HOST_TWIN_TAKEN)
-			result(FAILED, "The graphics memory could not be made (error %d): the PC may be out of memory.", errno);
-		else
-		{
-			for (at = 0xf3140000u; at < 0xf4000000u; at = (uintptr_t)place.base + place.size)
-				if (!VirtualQueryEx(GetCurrentProcess(), (const void *)at, &place, sizeof(place)) || !place.size ||
-					place.state != 0x10000)
-					break;
-			say_who(at < 0xf4000000u ? at : 0x83145000u, "The graphics memory's fixed place");
-		}
+		result(FAILED, "The graphics memory could not be made (error %d): the PC may be out of memory.", errno);
 		return 1;
 	}
 	*(volatile unsigned long *)0x83145000u = 0x68616c6fu;
@@ -484,6 +638,8 @@ static int look_at_memory(void)
 		result(FAILED, "The graphics memory's two views do not show the same bytes.");
 		return 1;
 	}
+	if (again)
+		result(AGAIN, "%d %s", again, who_sits(who, sizeof(who), before));
 	return 0;
 }
 
@@ -501,13 +657,44 @@ static int marked_as_downloaded(const char *path)
 	return GetFileAttributesW(wide) != NOT_THERE;
 }
 
-static void part_program(void)
+/* the game's program beside this one, image-LIBRARY.exe: 1, 0 when there
+   is none, or -1 when the folder cannot be listed */
+static int find_image(char *image, size_t size)
 {
-	char own[PATH_ROOM], path[PATH_ROOM + 300], image[PATH_ROOM + 300] = "";
+	char own[PATH_ROOM];
 	DIR *folder;
 	struct dirent *entry;
-	int file;
+	*image = 0;
+	if (own_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
+		return -1;
+	while ((entry = readdir(folder)) != NULL)
+	{
+		size_t length = strlen(entry->d_name);
+		if (length < 240 && length > 10 && strncmp(entry->d_name, "image-", 6) == 0 &&
+			strcasecmp(entry->d_name + length - 4, ".exe") == 0)
+			snprintf(image, size, "%s\\%s", own, entry->d_name);
+	}
+	closedir(folder);
+	return *image != 0;
+}
+
+/* 1 when a file can be opened and begins as a Windows program does, else
+   0 with errno (0: it can be opened) */
+static int looks_whole(const char *image)
+{
 	unsigned char start[2] = {0, 0};
+	int file = open(image, O_RDONLY), good;
+	if (file < 0)
+		return 0;
+	good = read(file, start, 2) == 2 && start[0] == 'M' && start[1] == 'Z';
+	close(file);
+	errno = 0;
+	return good;
+}
+
+static void part_program(void)
+{
+	char own[PATH_ROOM], path[PATH_ROOM + 300], image[PATH_ROOM + 300];
 	if (inside_folder_of(L"TEMP"))
 	{
 		/* a program opened inside a ZIP file runs from there, alone */
@@ -515,19 +702,11 @@ static void part_program(void)
 			"whole ZIP file into a folder of your own first, and start check-pc.exe there.");
 		return;
 	}
-	if (own_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
+	if (find_image(image, sizeof(image)) < 0 || own_folder(own, sizeof(own)) != 0)
 	{
 		result(FAILED, "This program's own folder cannot be listed (error %d).", errno);
 		return;
 	}
-	while ((entry = readdir(folder)) != NULL)
-	{
-		size_t length = strlen(entry->d_name);
-		if (length < 240 && length > 10 && strncmp(entry->d_name, "image-", 6) == 0 &&
-			strcasecmp(entry->d_name + length - 4, ".exe") == 0)
-			snprintf(image, sizeof(image), "%s\\%s", own, entry->d_name);
-	}
-	closedir(folder);
 	snprintf(path, sizeof(path), "%s\\play.cmd", own);
 	if (!*image && !is_file(path))
 	{
@@ -541,17 +720,203 @@ static void part_program(void)
 			"scanner's list, and allow the file.");
 		return;
 	}
-	file = open(image, O_RDONLY);
-	if (file < 0 || read(file, start, 2) != 2 || start[0] != 'M' || start[1] != 'Z')
+	if (!looks_whole(image))
 		result(FAILED, "The game's program cannot be opened (error %d): a virus scanner may hold it back, or its copy is cut "
-			"short.", file < 0 ? errno : 0);
+			"short.", errno);
 	else if (marked_as_downloaded(image))
 		result(TO_KNOW, "Windows has marked the game's program as downloaded, and may ask before its first start: choose "
 			"\"More info\", then \"Run anyway\".");
 	else
 		result(PASSED, "The game's program is here and can be opened.");
-	if (file >= 0)
-		close(file);
+}
+
+#define IMAGE_STARTS 3
+#define IMAGE_SECONDS 25
+#define NOT_ENDED (-1)
+
+/* starts the game's program once, with what it says going nowhere (it may
+   name folders): 0 with its status and how long it took, Windows's error
+   when it would not start it, or NOT_ENDED */
+static long start_image(const char *image, unsigned long *status, long *took)
+{
+	static port_wide program[PORT_HOST_WIDE_SIZE], line[PORT_HOST_WIDE_SIZE + 3];
+	struct port_start_up start;
+	struct port_process process;
+	struct timespec began;
+	size_t length = 0;
+	long answer = NOT_ENDED;
+	int nowhere;
+	if (port_host_wide_name(image, program, PORT_HOST_WIDE_SIZE) != 0)
+		return errno;
+	line[0] = '"';
+	for (; program[length]; length++)
+		line[length + 1] = program[length];
+	line[length + 1] = '"';
+	line[length + 2] = 0;
+	nowhere = open("NUL", O_RDWR);
+	memset(&start, 0, sizeof(start));
+	start.size = sizeof(start);
+	start.flags = START_USES_HANDLES;
+	if (nowhere >= 0)
+	{
+		start.input = start.output = start.errors = (void *)_get_osfhandle(nowhere);
+		SetHandleInformation(start.output, HANDLE_INHERITED, HANDLE_INHERITED);
+	}
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	if (!CreateProcessW(program, line, NULL, NULL, 1, NO_WINDOW, NULL, NULL, &start, &process))
+		answer = (long)RtlGetLastWin32Error();
+	else
+	{
+		while (milliseconds_since(&began) < IMAGE_SECONDS * 1000L)
+		{
+			if (GetExitCodeProcess(process.process, status) && *status != STILL_RUNNING)
+			{
+				answer = 0;
+				break;
+			}
+			pause_ms(2);
+		}
+		if (answer == NOT_ENDED)
+			TerminateProcess(process.process, STATUS_TOO_LONG);
+		NtClose(process.process);
+		NtClose(process.thread);
+	}
+	*took = milliseconds_since(&began);
+	if (nowhere >= 0)
+		close(nowhere);
+	return answer;
+}
+
+/* the game's own program, started as play.cmd starts it for its look at
+   the folder of the game's files, after which it ends: everything Windows,
+   a scanner or a missing library could have against the program shows
+   there. The time limit is for a program that would go on */
+static void part_start(void)
+{
+	char image[PATH_ROOM + 300], folder[PATH_ROOM], setting[PATH_ROOM + 20];
+	unsigned long status = 0;
+	long took = 0, slowest = 0, error = 0;
+	int i;
+	if (inside_folder_of(L"TEMP") || find_image(image, sizeof(image)) <= 0 || !looks_whole(image))
+		return; /* said by the part before */
+	/* with play.cmd's drives: the program looks at them too (drives.c) */
+	if (drives_folder(folder, sizeof(folder)) == 0)
+	{
+		snprintf(setting, sizeof(setting), "HALO2_PORT_ROOT=%s", folder);
+		_putenv(setting);
+	}
+	_putenv("HALO2_PORT_DATA_CHECK=1");
+	_putenv("HALO2_PORT_WINDOW=0");
+	_putenv("HALO2_PORT_WINDOWS_SECONDS=20");
+	for (i = 0; i < IMAGE_STARTS; i++)
+	{
+		error = start_image(image, &status, &took);
+		if (error || status > 1)
+			break;
+		if (took > slowest)
+			slowest = took;
+	}
+	if (i == IMAGE_STARTS)
+		result(PASSED, "The game's program starts here: %d of %d times, the slowest in %ld ms.", i, IMAGE_STARTS, slowest);
+	else if (error == NOT_ENDED || (!error && status == 5))
+		result(FAILED, "The game's program started and did not come back from its look at the game's files in %d s.",
+			error ? IMAGE_SECONDS : 20);
+	else if (error == 225 || error == 226)
+		result(FAILED, "A virus scanner does not let the game's program start. Allow the file in the scanner's settings.");
+	else if (error == 4551 || error == 1260 || error == 786)
+		result(FAILED, "This Windows starts only programs it knows (Smart App Control, or a rule of the PC's owner), and the "
+			"game's is not one (error %ld).", error);
+	else if (error == 193 || error == 216 || error == 11)
+		result(FAILED, "The game's program is not whole: its copy was cut short. Unpack the ZIP file again.");
+	else if (error)
+		result(FAILED, "Windows does not start the game's program (error %ld): a virus scanner may hold it back, or you may not "
+			"start programs in this folder.", error);
+	else if (status == 0xc0000135ul)
+		result(FAILED, "The game's program does not start: Windows lacks a library it needs.");
+	else
+		result(FAILED, "The game's program ended at its start (status %lx, start %d of %d): a program that puts itself into "
+			"others (an overlay, a virus scanner) may be the reason.", status, i + 1, IMAGE_STARTS);
+}
+
+/* how the last game went, by the lines it left in log.txt and window.txt
+   beside play.cmd. They may name folders, so only their kinds are told */
+static int count_lines(const char *own, const char *name, const char *const *words, unsigned long *counts, int kinds)
+{
+	static char line[4096];
+	char path[PATH_ROOM + 32];
+	FILE *file;
+	int i, lines = 0;
+	snprintf(path, sizeof(path), "%s\\%s", own, name);
+	file = fopen(path, "rb");
+	if (!file)
+		return -1;
+	while (fgets(line, sizeof(line), file))
+	{
+		lines++;
+		for (i = 0; i < kinds; i++)
+			counts[i] += strstr(line, words[i]) != NULL;
+	}
+	fclose(file);
+	return lines;
+}
+
+static void part_last(void)
+{
+	enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
+		FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, LOG_KINDS };
+	static const char *const log_words[] = {"port windows: start-up done", "port windows: crash: exception",
+		"graphics: Vulkan backend on", "graphics: Vulkan backend off", "output: no sound device now",
+		"output: a sound device opened", "cannot bind the game's port", " is full: the ", "drives: the game may not write in ",
+		" is no longer there: its drive was unplugged", "The drive was unplugged, its network is down, or it is failing.",
+		"port runtime: a fixed place of the program was taken as it started", "'s fixed place ("};
+	enum { OPENED, NOT_OPENED, WINDOW_KINDS };
+	static const char *const window_words[] = {"open: ", "none: "};
+	unsigned long log[LOG_KINDS] = {0}, window[WINDOW_KINDS] = {0};
+	char own[PATH_ROOM];
+	if (own_folder(own, sizeof(own)) != 0)
+		return;
+	if (count_lines(own, "log.txt", log_words, log, LOG_KINDS) < 0 || !log[BEGAN])
+	{
+		result(NOT_CHECKED, "No game was played from this folder yet. Start this program again after one: it then says how "
+			"that game went.");
+		return;
+	}
+	count_lines(own, "window.txt", window_words, window, WINDOW_KINDS);
+	if (window[OPENED])
+		result(PASSED, "The last game opened its window.");
+	else if (window[NOT_OPENED])
+		result(FAILED, "The last game could open no window: window.txt, beside this program, says why.");
+	else
+		result(FAILED, "The last game ended before its window opened: log.txt, beside this program, may say why.");
+	if (log[FAULT])
+		result(FAILED, "The last game stopped at a fault. Send log.txt, beside this program, too: it says where (and may name "
+			"your folders).");
+	if (log[NO_PLACE])
+		result(FAILED, "The last game could not have a place in memory it needs, in any of its starts: see above, \"The game's "
+			"fixed memory\", and log.txt, which names what sat there.");
+	else if (log[STARTED_AGAIN])
+		result(TO_KNOW, "The last game found one of its places in memory taken as it began, and started again by itself. That is "
+			"no fault.");
+	if (log[DISK_FULL])
+		result(FAILED, "The disk ran full in the last game. The game's own words for that are a dirty or damaged disc, or a "
+			"profile that cannot be saved. Make room, 1.5 GB and more, on the disk of the game's folder.");
+	if (log[NOT_WRITABLE])
+		result(FAILED, "The last game could not write in the folder it keeps its saves and its copies of the maps in. Move the "
+			"game's folder to another place, such as a new folder on the drive C.");
+	if (log[FOLDER_GONE] || log[DISK_FAILS])
+		result(FAILED, "In the last game a disk went away or failed: its stick was pulled out, or its network was down. Copy "
+			"the game's files to a disk inside the PC.");
+	if (log[BY_PROCESSOR])
+		result(FAILED, "The processor drew the last game, many times slower than a graphics card. The card's current driver, from "
+			"the card's maker, brings what the game needs.");
+	else if (log[BY_CARD])
+		result(PASSED, "The last game was drawn through the graphics driver.");
+	if (log[LOST_SOUND])
+		result(TO_KNOW, "The last game was without a sound device %lu times and found one again %lu times.", log[LOST_SOUND],
+			log[SOUND_BACK]);
+	if (log[PORT_TAKEN])
+		result(TO_KNOW, "%lu of the last game's network ports were taken: a second copy of the game ran, or another program holds "
+			"them.", log[PORT_TAKEN]);
 }
 
 /* whether one of a folder's own folders holds a maps folder: the player
@@ -795,6 +1160,41 @@ static void look_at_drive(const char *folder)
 	}
 }
 
+/* Windows's protection of a user's own folders (Documents, Pictures, the
+   desktop) against programs it does not know: whether it is on */
+static int folders_protected(void)
+{
+	char text[32];
+	return setting_at(1, "SOFTWARE\\Microsoft\\Windows Defender\\Windows Defender Exploit Guard\\Controlled Folder Access",
+		"EnableControlledFolderAccess", 0, text, sizeof(text)) && !strcmp(text, "1");
+}
+
+#define PROTECTED_WORDS "Windows keeps programs from writing here: its protection of folders against ransomware is on, and it " \
+	"covers Documents, Pictures and the desktop. Copy the game's folder to another place, such as a new folder on the drive C, " \
+	"or allow the game's program in Windows's security settings."
+
+/* the files' second names (port~...) an earlier game left: a game that
+   ended by itself or was closed leaves none */
+static unsigned long names_left(const char *folder, int depth)
+{
+	char path[PATH_ROOM + 300];
+	DIR *list = depth < 12 ? opendir(folder) : NULL;
+	struct dirent *entry;
+	unsigned long count = 0;
+	while (list && (entry = readdir(list)) != NULL)
+	{
+		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+			continue;
+		if (strncmp(entry->d_name, "port~", 5) == 0)
+			count++;
+		else if (snprintf(path, sizeof(path), "%s\\%s", folder, entry->d_name) < (int)sizeof(path) && is_folder(path))
+			count += names_left(path, depth + 1);
+	}
+	if (list)
+		closedir(list);
+	return count;
+}
+
 static void part_drives(void)
 {
 	char root[PATH_ROOM], folder[PATH_ROOM + 40];
@@ -814,9 +1214,20 @@ static void part_drives(void)
 			"which would all be sent to the net, and it cannot write a file while the sync holds it. Better copy the game's "
 			"folder to a place that is not synced.");
 	was_there = is_folder(root);
+	if (was_there)
+	{
+		unsigned long left = names_left(root, 0);
+		if (left)
+			result(FAILED, "%lu files with a name that begins with port~ are left in \"drives\" from an earlier game: a game that "
+				"was cut off (or one that runs now) leaves them, no other should.", left);
+		else
+			result(PASSED, "Earlier games left no half-written files.");
+	}
 	if (!was_there && mkdir(root, 0777) != 0)
 	{
-		if (errno == EACCES || errno == EPERM || errno == EROFS)
+		if (folders_protected())
+			result(FAILED, PROTECTED_WORDS);
+		else if (errno == EACCES || errno == EPERM || errno == EROFS)
 			result(FAILED, "Windows does not let a program write here (as under Program Files), so the game could keep no saves. "
 				"Copy the game's folder to a place of your own, such as Documents.");
 		else
@@ -826,7 +1237,7 @@ static void part_drives(void)
 	snprintf(folder, sizeof(folder), "%s\\%s", root, letters);
 	if (!is_folder(folder) && mkdir(folder, 0777) != 0)
 	{
-		result(FAILED, errno == EACCES || errno == EPERM || errno == EROFS ?
+		result(FAILED, folders_protected() ? PROTECTED_WORDS : errno == EACCES || errno == EPERM || errno == EROFS ?
 			"Windows does not let a program write into the folder for saves and settings. Copy the game's folder to a place of "
 			"your own, such as Documents. (Error %d.)" : "A folder could not be made there (error %d).", errno);
 	}
@@ -855,9 +1266,9 @@ static void part_drives(void)
 		rmdir(root);
 }
 
-/* ---- the lock on the saves, between two processes ---- */
-
 static int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds);
+
+/* ---- the lock on the saves, between two processes ---- */
 
 static int lock_folder(char *folder, size_t size)
 {
@@ -947,27 +1358,132 @@ static void part_lock(void)
 		rmdir(root);
 }
 
-static void part_clock(void)
+/* 200 waits of a millisecond: how long they took, and the longest */
+static long wait_often(long *worst)
 {
-	struct timespec start;
-	long took, worst = 0, one;
+	struct timespec start, from;
+	long one;
 	int i;
-	struct timespec from;
+	*worst = 0;
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	for (i = 0; i < 200; i++)
 	{
 		clock_gettime(CLOCK_MONOTONIC, &from);
 		pause_ms(1);
 		one = milliseconds_since(&from);
-		if (one > worst)
-			worst = one;
+		if (one > *worst)
+			*worst = one;
 	}
-	took = milliseconds_since(&start);
+	return milliseconds_since(&start);
+}
+
+struct port_power
+{
+	unsigned char plugged_in, kind, percent, saver;
+	unsigned long left, whole;
+};
+
+static void part_clock(void)
+{
+	void *user = dlopen("user32.dll", RTLD_NOW), *kernel = dlopen("kernel32.dll", RTLD_NOW);
+	void *(__stdcall *create)(unsigned long, const char *, const char *, unsigned long, int, int, int, int, void *, void *,
+		void *, void *) = NULL;
+	int (__stdcall *destroy)(void *) = NULL;
+	int (__stdcall *power_of)(struct port_power *) = NULL;
+	struct port_power power;
+	void *window = NULL;
+	long took, worst, hidden = 0;
+	int tries;
+	memset(&power, 0, sizeof(power));
+	power.plugged_in = 1;
+	if (kernel)
+		*(void **)&power_of = dlsym(kernel, "GetSystemPowerStatus");
+	if (power_of)
+		power_of(&power);
+	if (stands_in("saver"))
+		power.saver = 1;
+	if (power.saver == 1)
+		result(TO_KNOW, "The battery saver is on, which slows the whole PC: plug it in, or switch the saver off, to play.");
+	else if (!power.plugged_in)
+		result(TO_KNOW, "This PC runs on its battery: many are slower then.");
+	took = wait_often(&worst);
 	if (took <= 600)
 		result(PASSED, "Short waits are short: 200 waits of a millisecond took %ld ms, the longest %ld ms.", took, worst);
 	else
 		result(FAILED, "200 waits of a millisecond took %ld ms (up to 600 is right), the longest %ld ms: the game would run "
 			"unevenly. End programs that keep the PC busy, take a notebook off its battery saver, and try again.", took, worst);
+	/* the same with a window nobody sees, as the game's is while another
+	   one covers it: Windows 11 then takes short waits from a program that
+	   has not said it needs them (the start-up does, start.c) */
+	if (user)
+	{
+		*(void **)&create = dlsym(user, "CreateWindowExA");
+		*(void **)&destroy = dlsym(user, "DestroyWindow");
+	}
+	if (create)
+		window = create(0, "STATIC", "", 0x80000000ul, 0, 0, 64, 64, NULL, NULL, NULL, NULL);
+	if (!window)
+	{
+		result(NOT_CHECKED, "No window could be made, so the waits of a covered game were not looked at.");
+		return;
+	}
+	pause_ms(300);
+	/* a PC busy for a moment is no reason to speak: Windows's rule lengthens
+	   every try, a burst of other work seldom three */
+	for (tries = 0; tries < 3; tries++)
+	{
+		long once = wait_often(&worst) + (stands_in("covered") ? 2900 : 0);
+		if (tries == 0 || once < hidden)
+			hidden = once;
+		if (hidden <= 600 || hidden <= took + took / 2)
+			break;
+		pause_ms(500);
+	}
+	if (destroy)
+		destroy(window);
+	if (hidden <= 600 || hidden <= took + took / 2)
+		result(PASSED, "They stay short in a program whose window nobody sees (%ld ms).", hidden);
+	else
+		result(FAILED, "They get long in a program whose window nobody sees (%ld ms): the game would slow down while another window "
+			"covers it.", hidden);
+}
+
+/* ---- the text window ---- */
+
+/* the port's program at Ctrl+C, in a console of its own that has no
+   window: it sends itself one, and its end must come through exit */
+static void at_the_end(void) { _write(1, "the end\n", 8); }
+
+static void part_break_self(void)
+{
+	void *kernel = dlopen("kernel32.dll", RTLD_NOW);
+	int (__stdcall *send)(unsigned long, unsigned long) = NULL;
+	if (kernel)
+		*(void **)&send = dlsym(kernel, "GenerateConsoleCtrlEvent");
+	atexit(at_the_end);
+	if (stands_in("abrupt")) /* as with no handler of the port's */
+		TerminateProcess(GetCurrentProcess(), 0xc000013aul);
+	if (send && !stands_in("deaf"))
+		send(0, 0);
+	pause_ms(6000);
+	TerminateProcess(GetCurrentProcess(), STATUS_LET_GO);
+}
+
+static void part_break(void)
+{
+	char text[256];
+	unsigned long status = 0;
+	struct timespec start;
+	long took;
+	int answer;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	answer = run_part("break-self", text, sizeof(text), &status, 10);
+	took = milliseconds_since(&start);
+	if (answer == 0 && status == 0xc000013aul && strstr(text, "the end"))
+		result(PASSED, "Ctrl+C in the text window ends a program of the port, after it has put its things away (%ld ms).", took);
+	else
+		result(FAILED, "Ctrl+C did not end a program of the port as it should (status %lx%s): close the game by its window.", status,
+			answer == 0 && status == 0xc000013aul ? ", its things not put away" : "");
 }
 
 static const char *card_kind(unsigned long type)
@@ -1124,6 +1640,27 @@ static void part_microphone(void)
 		*(void **)&count_of = dlsym(library, "waveInGetNumDevs");
 	if (count_of)
 		result(TO_KNOW, "Microphones: %u (counted, not opened).", count_of());
+	{
+		/* Windows's switches for all of the PC, for the user, and for
+		   programs that did not come from its store */
+#define MICROPHONE "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
+		char text[64];
+		int known = 0, off = 0;
+		static const struct { int of_pc; const char *key; } switches[] = {{1, MICROPHONE}, {0, MICROPHONE},
+			{0, MICROPHONE "\\NonPackaged"}};
+		size_t i;
+		for (i = 0; i < sizeof(switches) / sizeof(switches[0]); i++)
+			if (setting_at(switches[i].of_pc, switches[i].key, "Value", 0, text, sizeof(text)))
+			{
+				known++;
+				off += !strcmp(text, "Deny");
+			}
+		if (off)
+			result(FAILED, "The microphone is switched off for programs in Windows's privacy settings: the others in a network game "
+				"would not hear you. Switch on \"let desktop apps access your microphone\" there. You hear them all the same.");
+		else if (known)
+			result(PASSED, "Windows's privacy settings let the game use a microphone.");
+	}
 }
 
 static void part_gamepads(void)
@@ -1131,8 +1668,10 @@ static void part_gamepads(void)
 	static const char *const names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
 	const char *set = getenv("HALO2_PORT_GAMEPAD_LIBRARY");
 	unsigned long (__stdcall *state_of)(unsigned long, void *) = NULL;
+	unsigned long (__stdcall *motors_of)(unsigned long, void *) = NULL;
+	unsigned long (__stdcall *battery_of)(unsigned long, unsigned char, void *) = NULL;
 	void *library = NULL;
-	unsigned long state[8], port, found = 0;
+	unsigned long state[8], port, found = 0, no_motors = 0, low = 0;
 	size_t i;
 	if (set && *set)
 		library = dlopen(set, RTLD_NOW);
@@ -1140,19 +1679,92 @@ static void part_gamepads(void)
 		for (i = 0; !library && i < sizeof(names) / sizeof(names[0]); i++)
 			library = dlopen(names[i], RTLD_NOW);
 	if (library)
+	{
 		*(void **)&state_of = dlsym(library, "XInputGetState");
+		*(void **)&motors_of = dlsym(library, "XInputSetState");
+		*(void **)&battery_of = dlsym(library, "XInputGetBatteryInformation");
+	}
 	if (!state_of)
 	{
 		result(FAILED, "Windows's gamepad library is not here: gamepads will not work. The keyboard and the mouse do.");
 		return;
 	}
 	for (port = 0; port < 4; port++)
-		found += state_of(port, state) == 0;
+	{
+		unsigned short still[2] = {0, 0};
+		unsigned char battery[2] = {0, 0}; /* its kind and its level */
+		if (state_of(port, state) != 0)
+			continue;
+		found++;
+		/* a speed of nothing: the motors stay still, and the gamepad has
+		   answered */
+		no_motors += !motors_of || motors_of(port, still) != 0;
+		low += battery_of && battery_of(port, 0, battery) == 0 && (battery[0] == 2 || battery[0] == 3) && battery[1] <= 1;
+	}
 	if (found)
+	{
 		result(PASSED, "Gamepads found: %lu.", found);
+		if (no_motors)
+			result(FAILED, "%lu of them did not take a speed for the motors: they will not rumble.", no_motors);
+		if (low)
+			result(TO_KNOW, "The battery is low in %lu of them.", low);
+	}
 	else
+	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
+		needless(9);
+	}
+}
+
+/* ---- the keyboards ---- */
+
+/* whether a keyboard layout has letters behind the right alt key, and
+   whether it is one whose text goes through a window of its own */
+static void part_keyboards(void)
+{
+	static const port_wide signs[] = L"@{[]}\\~|#\x20ac";
+	void *user = dlopen("user32.dll", RTLD_NOW);
+	int (__stdcall *list)(int, void **) = NULL;
+	short (__stdcall *key_of)(port_wide, void *) = NULL;
+	void *layouts[32];
+	int count = 0, i, letters = 0, written = 0;
+	size_t k;
+	if (user)
+	{
+		*(void **)&list = dlsym(user, "GetKeyboardLayoutList");
+		*(void **)&key_of = dlsym(user, "VkKeyScanExW");
+	}
+	if (list && key_of)
+		count = list(32, layouts);
+	for (i = 0; i < count && i < 32; i++)
+	{
+		unsigned int language = (unsigned int)(uintptr_t)layouts[i] & 0x3ff;
+		int behind = 0;
+		for (k = 0; signs[k]; k++)
+		{
+			short key = key_of(signs[k], layouts[i]);
+			behind |= key != -1 && (key & 0x600) == 0x600; /* with ctrl and alt */
+		}
+		letters += behind;
+		written += language == 0x04 || language == 0x11 || language == 0x12;
+	}
+	if (stands_in("german"))
+		letters = 1;
+	if (stands_in("japanese"))
+		written = 1;
+	if (count <= 0 && !letters && !written)
+		return;
+	if (letters)
+		result(TO_KNOW, "A keyboard layout of this PC has signs behind the right alt key: please try item 22 of the list for you.");
+	if (written)
+		result(TO_KNOW, "A keyboard layout of this PC writes in a window of its own (Chinese, Japanese or Korean): please try item 22 "
+			"of the list for you.");
+	if (!letters && !written)
+	{
+		result(PASSED, "The keyboard layouts have no key that means two things to the game.");
+		needless(22);
+	}
 }
 
 /* ---- the network ---- */
@@ -1233,6 +1845,99 @@ static int ports_held(unsigned int first, unsigned int last)
 	return held;
 }
 
+/* a network of this PC, as the system lists them (only the places used
+   here have names) */
+struct port_adapter
+{
+	struct port_adapter *next;
+	unsigned long unused;
+	char name[260], words[132];
+	unsigned long key_size;
+	unsigned char key[8];
+	unsigned long index, kind, automatic;
+	void *now;
+	void *more_addresses;
+	char address[16], mask[16];
+	unsigned long context;
+	unsigned char rest[640 - 468];
+};
+
+/* how many networks the PC is on, and whether the one with this address is
+   a tunnel (a provider's or an office's private way through the net) */
+static int networks(const unsigned char *own, int *tunnel)
+{
+	static struct port_adapter list[32];
+	static const char *const tunnels[] = {"TAP-", "VPN", "WireGuard", "Wintun", "Tunnel"};
+	const char *fault = getenv("PORT_PC_CHECK_NETWORK");
+	void *library = dlopen("iphlpapi.dll", RTLD_NOW);
+	unsigned long (__stdcall *list_of)(struct port_adapter *, unsigned long *) = NULL, size = sizeof(list);
+	struct port_adapter *at;
+	char text[16];
+	int count = 0;
+	size_t i;
+	*tunnel = 0;
+	snprintf(text, sizeof(text), "%u.%u.%u.%u", own[0], own[1], own[2], own[3]);
+	if (fault && (!strcmp(fault, "two") || !strcmp(fault, "tunnel")))
+	{
+		/* the test's PC */
+		memset(list, 0, sizeof(list));
+		list[0].next = &list[1];
+		snprintf(list[0].address, 16, "%s", text);
+		snprintf(list[0].words, sizeof(list[0].words), !strcmp(fault, "two") ? "A network card" : "Somebody's VPN card");
+		snprintf(list[1].address, 16, "203.0.113.56");
+	}
+	else
+	{
+		if (library)
+			*(void **)&list_of = dlsym(library, "GetAdaptersInfo");
+		if (!list_of || list_of(list, &size) != 0)
+			return 0;
+	}
+	for (at = list; at; at = at->next)
+	{
+		if (!at->address[0] || !strcmp(at->address, "0.0.0.0"))
+			continue;
+		count++;
+		if (strcmp(at->address, text))
+			continue;
+		*tunnel = at->kind == 131 || at->kind == 23 || at->kind == 53;
+		for (i = 0; i < sizeof(tunnels) / sizeof(tunnels[0]); i++)
+			*tunnel |= holds(at->words, tunnels[i]);
+	}
+	return count;
+}
+
+/* Windows's firewall's rules for the game's program, for what comes in:
+   after a "no" to its question there is one that refuses, and it does not
+   ask again */
+static void look_at_firewall(void)
+{
+	static const char *const key = "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules";
+	static char rule[SETTING_ROOM * 2];
+	char image[PATH_ROOM + 300], word[PATH_ROOM + 310];
+	unsigned long i, rules = 0;
+	int allowed = 0, refused = 0;
+	if (find_image(image, sizeof(image)) <= 0)
+		return;
+	snprintf(word, sizeof(word), "|App=%s|", image);
+	for (i = 0; i < 20000 && setting_at(1, key, NULL, i, rule, sizeof(rule)); i++)
+	{
+		rules++;
+		if (!holds(rule, word) || !strstr(rule, "|Active=TRUE|") || !strstr(rule, "|Dir=In|"))
+			continue;
+		allowed |= strstr(rule, "|Action=Allow|") != NULL;
+		refused |= strstr(rule, "|Action=Block|") != NULL;
+	}
+	if (refused)
+		result(FAILED, "Windows's firewall keeps other PCs and consoles from the game, as after a \"no\" to its question, and does not "
+			"ask again. In the firewall's settings, allow the game's program on private networks.");
+	else if (allowed)
+		result(PASSED, "Windows's firewall lets the game's program take part in network games.");
+	else if (rules)
+		result(TO_KNOW, "Windows's firewall has no rule for the game's program yet. It asks at the first system link game: allow "
+			"private networks there.");
+}
+
 static void look_at_packets(void)
 {
 	struct port_net_address here, there, from;
@@ -1303,7 +2008,7 @@ static void part_network(void)
 	const char *fault = getenv("PORT_PC_CHECK_NETWORK"), *set = getenv("PORT_ONLINE_PORT_BASE");
 	unsigned int base = set && *set ? (unsigned int)atoi(set) : PORT_NET_PORT_BASE_DEFAULT;
 	unsigned char own[4];
-	int s, held;
+	int s, held, count, tunnel;
 	if (fault && !strcmp(fault, "none"))
 		port_net_host_stand_in("WSAIoctl", (void *)no_networks, &real_control);
 	if (fault && !strcmp(fault, "refused"))
@@ -1327,6 +2032,19 @@ static void part_network(void)
 	else
 		result(TO_KNOW, "This PC is on a network that is not a home network's usual kind (a tunnel, or straight on the net): system "
 			"link games on your own network may not be found while it is on.");
+	if (port_net_host_scan(own) == 0)
+	{
+		count = networks(own, &tunnel);
+		if (tunnel)
+			result(FAILED, "The way out of this PC is a tunnel (a VPN), and the game would look for others through it. End it for system "
+				"link games.");
+		else if (count > 1)
+			result(TO_KNOW, "This PC is on %d networks at once (a virtual machine's count too); the game takes the one that leads out. "
+				"Please try item 16 of the list for you.", count);
+		else if (count == 1)
+			needless(16);
+	}
+	look_at_firewall();
 	held = ports_held(base + 1000, base + 1006);
 	if (held > 0)
 		result(FAILED, "%d of the 7 ports the game uses (%u to %u) are held by another program, or a copy of the game is running. End "
@@ -1399,8 +2117,12 @@ static void part_displays(void)
 		differ |= scales[i] != scales[0];
 	if (differ)
 		result(TO_KNOW, "The displays have different scales: please try item 17 of the list for you.");
-	if (metric(0x1000))
+	else if (displays == 1)
+		needless(17);
+	if (metric(0x1000) || stands_in("remote"))
 		result(TO_KNOW, "This is a remote desktop: please try item 21 of the list for you.");
+	else
+		needless(21);
 }
 
 /* ---- the list of parts ---- */
@@ -1418,21 +2140,26 @@ static const struct part parts[] = {
 	{"system", "Windows", "1, 2", 30, part_system},
 	{"memory", "The game's fixed memory", "1", 30, part_memory},
 	{"program", "The game's program", "5", 30, part_program},
+	{"start", NULL, "1", 90, part_start},
+	{"last", "The last game", "1, 11, 15", 30, part_last},
 	{"data", "Your copy of the game's files", "10", 120, part_data},
 	{"drives", "The folder for saves and settings", "2, 3, 4, 5", 120, part_drives},
 	{"lock", NULL, "23", 60, part_lock},
 	{"clock", "Keeping time", "6", 60, part_clock},
+	{"break", "The text window", "8", 40, part_break},
 	{"graphics", "The graphics card", "", 60, part_graphics},
 	{"sound", "Sound", "11, 12, 13", 40, part_sound},
 	{"microphone", NULL, "", 30, part_microphone},
-	{"gamepads", "Gamepads", "9", 30, part_gamepads},
+	{"gamepads", "Gamepads and keyboards", "9, 22", 30, part_gamepads},
+	{"keyboards", NULL, "", 30, part_keyboards},
 	{"network", "Network", "14, 15, 16", 60, part_network},
 	{"displays", "Displays", "17, 21", 30, part_displays},
-	/* a part of a part */
+	/* parts of a part */
 	{"lock-holder", "", "", 10, part_lock_holder},
+	{"break-self", "", "", 10, part_break_self},
 };
 #define PARTS (sizeof(parts) / sizeof(parts[0]))
-#define SHOWN_PARTS (PARTS - 1)
+#define SHOWN_PARTS (PARTS - 2)
 
 static int part_seconds(const struct part *part)
 {
@@ -1477,7 +2204,7 @@ static int run_part(const char *name, char *text, size_t size, unsigned long *st
 	struct port_process process;
 	struct timespec began;
 	unsigned long there;
-	size_t length, used = 0, i;
+	size_t length, used = 0, i, plain = 0;
 	int ends[2], errors, answer = -1, last = 0;
 	text[0] = 0;
 	*status = 0;
@@ -1501,7 +2228,7 @@ static int run_part(const char *name, char *text, size_t size, unsigned long *st
 	SetHandleInformation(start.output, HANDLE_INHERITED, HANDLE_INHERITED);
 	if (start.errors)
 		SetHandleInformation(start.errors, HANDLE_INHERITED, HANDLE_INHERITED);
-	if (CreateProcessW(program, line, NULL, NULL, 1, 0, NULL, NULL, &start, &process))
+	if (CreateProcessW(program, line, NULL, NULL, 1, strcmp(name, "break-self") ? 0 : NO_WINDOW, NULL, NULL, &start, &process))
 	{
 		answer = 1;
 		clock_gettime(CLOCK_MONOTONIC, &began);
@@ -1535,6 +2262,11 @@ static int run_part(const char *name, char *text, size_t size, unsigned long *st
 	close(ends[1]);
 	if (errors >= 0)
 		close(errors);
+	/* the part's lines end in Windows's way; the report has its own */
+	for (i = 0; i < used; i++)
+		if (text[i] != '\r')
+			text[plain++] = text[i];
+	text[plain] = 0;
 	return answer;
 }
 
@@ -1543,6 +2275,8 @@ static int run_part(const char *name, char *text, size_t size, unsigned long *st
 static char report[65536], wrong[32768];
 static size_t report_used, wrong_used;
 static unsigned long counts[4]; /* passed, not passed, to know, not checked */
+/* the items of the list for a person this PC does not need, a bit each */
+static unsigned long spared;
 
 static void add(char *to, size_t size, size_t *used, const char *text)
 {
@@ -1615,7 +2349,11 @@ static void tell_part(const struct part *part, char *text, int answer, unsigned 
 		end = strchr(at, '\n');
 		if (end)
 			*end = 0;
-		if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && strlen(at) > sizeof(RESULT_MARK) + 1)
+		if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && strlen(at) > sizeof(RESULT_MARK) + 1 &&
+			at[sizeof(RESULT_MARK) - 1] == NEEDLESS)
+			spared |= 1ul << (atoi(at + sizeof(RESULT_MARK) + 1) & 31);
+		else if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && strlen(at) > sizeof(RESULT_MARK) + 1 &&
+			at[sizeof(RESULT_MARK) - 1] != AGAIN)
 			tell(at[sizeof(RESULT_MARK) - 1], at + sizeof(RESULT_MARK) + 1);
 		at = end ? end + 1 : NULL;
 	}
@@ -1631,6 +2369,33 @@ static void tell_part(const struct part *part, char *text, int answer, unsigned 
 	{
 		snprintf(line, sizeof(line), "This part ended at a fault (status %lx) in what it asked of Windows or of a driver.", status);
 		tell(FAILED, line);
+	}
+}
+
+/* the starts in which a place was taken at first (AGAIN): how many, the
+   most new starts one of them made, and by what in the first of them */
+static struct
+{
+	int starts, most;
+	char who[120];
+} taken_at_first;
+
+static void note_again(const char *text)
+{
+	const char *at = strstr(text, RESULT_MARK), *who, *end;
+	int times;
+	for (; at; at = strstr(at + 1, RESULT_MARK))
+	{
+		const char *kind = at + sizeof(RESULT_MARK) - 1;
+		if (kind[0] != AGAIN || kind[1] != ' ')
+			continue;
+		times = atoi(kind + 2);
+		who = strchr(kind + 2, ' ');
+		end = strchr(kind, '\n');
+		if (!taken_at_first.starts++ && who && end > who)
+			snprintf(taken_at_first.who, sizeof(taken_at_first.who), "%.*s", (int)(end - who - 1), who + 1);
+		if (times > taken_at_first.most)
+			taken_at_first.most = times;
 	}
 }
 
@@ -1653,7 +2418,7 @@ static void *start_once(void *argument)
 static void ten_starts(const struct part *part, int first)
 {
 	static struct one_start starts[9];
-	char line[200];
+	char line[500];
 	pthread_t threads[9];
 	int good = first, told = !first, i;
 	for (i = 0; i < 9; i++)
@@ -1666,6 +2431,7 @@ static void ten_starts(const struct part *part, int first)
 	{
 		if (threads[i])
 			pthread_join(threads[i], NULL);
+		note_again(starts[i].text);
 		if (starts[i].answer == 0 && starts[i].status == 0)
 			good++;
 		else if (!told)
@@ -1678,6 +2444,12 @@ static void ten_starts(const struct part *part, int first)
 		"Only %d of 10 starts got the game's memory and the graphics memory where they must be: the game may need several "
 		"starts.", good);
 	tell(good == 10 ? PASSED : FAILED, line);
+	if (!taken_at_first.starts)
+		return;
+	snprintf(line, sizeof(line), "In %d of the 10 something was in one of these places first (%s), and the program started again "
+		"by itself until it had them, %d time%s at most. The game does the same, so there is nothing to do.", taken_at_first.starts,
+		taken_at_first.who, taken_at_first.most, taken_at_first.most == 1 ? "" : "s");
+	tell(TO_KNOW, line);
 }
 
 /* the report with Windows's line ends, whole or not at all; 0, or -1 */
@@ -1698,12 +2470,19 @@ static int write_report(const char *path)
 }
 
 /* the console's window is this program's alone, as after a double click: it
-   would close with the last line unread */
+   would close with the last line unread. (A program that has its places by
+   a new start is two processes: the first one waits for this one.) */
 static void wait_for_enter(void)
 {
-	unsigned long list[4];
+	unsigned long list[4], own = 1;
 	char key;
-	if (GetConsoleProcessList(list, 4) != 1)
+	int count, i, held = 1;
+	const struct port_host_place *places = port_host_places(&count);
+	for (i = 0; i < count; i++)
+		held &= places[i].held;
+	if (held && port_host_places_again(NULL))
+		own = 2;
+	if (GetConsoleProcessList(list, 4) != own)
 		return;
 	printf("\nPress Enter to close this window.");
 	fflush(stdout);
@@ -1713,7 +2492,8 @@ static void wait_for_enter(void)
 int __cdecl main(int count, char **words)
 {
 	static const char *const stand_ins[] = {"HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_GAMEPAD_LIBRARY",
-		"PORT_PC_CHECK_GRAPHICS", "PORT_PC_CHECK_NETWORK", "PORT_PC_CHECK_SECONDS"};
+		"PORT_PC_CHECK_GRAPHICS", "PORT_PC_CHECK_NETWORK", "PORT_PC_CHECK_SECONDS", "PORT_PC_CHECK_REGISTRY",
+		"PORT_PC_CHECK_PC"};
 	static char text[16384];
 	char folder[PATH_ROOM], path[PATH_ROOM + 32], line[300];
 	const char *temporary = getenv("TEMP");
@@ -1753,6 +2533,7 @@ int __cdecl main(int count, char **words)
 			fflush(stdout);
 		}
 		answer = run_part(parts[i].name, text, sizeof(text), &status, part_seconds(&parts[i]));
+		note_again(text); /* (tell_part cuts the text up) */
 		tell_part(&parts[i], text, answer, status);
 		if (!strcmp(parts[i].name, "memory"))
 			ten_starts(&parts[i], answer == 0 && status == 0);
@@ -1766,6 +2547,19 @@ int __cdecl main(int count, char **words)
 		{
 			add(report, sizeof(report), &report_used, "What did not pass:\n");
 			add(report, sizeof(report), &report_used, wrong);
+		}
+		if (spared)
+		{
+			int length = snprintf(line, sizeof(line), "Of the list for you, by-hand.txt, these have nothing to show on this PC now:"), n;
+			const char *between = " ";
+			for (n = 1; n < 32; n++)
+				if (spared >> n & 1)
+				{
+					length += snprintf(line + length, sizeof(line) - length, "%s%d", between, n);
+					between = ", ";
+				}
+			add(report, sizeof(report), &report_used, line);
+			add(report, sizeof(report), &report_used, ".\n");
 		}
 		fputs(report + before, stdout);
 	}
@@ -1792,6 +2586,112 @@ int __cdecl main(int count, char **words)
 	wait_for_enter();
 	return !where ? 2 : counts[1] ? 1 : 0;
 }
+
+#elif defined(PORT_PC_CHECK_GAME)
+
+/* the test's game: what the check starts in the place of the game's
+   program. PORT_PC_CHECK_PC has "game-fault" (it ends at a fault),
+   "game-stuck" (it does not end) or "game-second" (the second start ends
+   at a fault: a file beside it counts them); without the settings the
+   check must give it ends with a status of its own */
+int __cdecl main(int count, char **words)
+{
+	const char *how = getenv("PORT_PC_CHECK_PC"), *look = getenv("HALO2_PORT_DATA_CHECK"), *window = getenv("HALO2_PORT_WINDOW");
+	const char *mark = getenv("PORT_PC_CHECK_MARK");
+	(void)count;
+	(void)words;
+	if (!look || strcmp(look, "1") || !window || strcmp(window, "0") || !getenv("HALO2_PORT_WINDOWS_SECONDS"))
+		return 9;
+	if (how && strstr(how, "game-stuck"))
+		for (;;)
+			;
+	if (how && strstr(how, "game-second") && mark)
+	{
+		int file = open(mark, O_WRONLY | O_CREAT | O_EXCL, 0666);
+		if (file < 0)
+			*(volatile int *)4 = 1;
+		close(file);
+	}
+	if (how && strstr(how, "game-fault"))
+		*(volatile int *)4 = 1;
+	return 1; /* something is wrong with the made files, which is no fault of the start's */
+}
+
+#elif defined(PORT_PC_CHECK_PAD)
+
+/* the test's gamepad library: one gamepad in the first place.
+   PORT_PC_CHECK_PC has "pad-still" (its motors take no speed) or "pad-low"
+   (its battery is low) */
+static int pad_has(const char *word) { return getenv("PORT_PC_CHECK_PC") && strstr(getenv("PORT_PC_CHECK_PC"), word); }
+
+unsigned long __stdcall stand_in_state(unsigned long port, void *state)
+{
+	if (port)
+		return 1167;
+	memset(state, 0, 16);
+	return 0;
+}
+
+unsigned long __stdcall stand_in_motors(unsigned long port, void *speeds)
+{
+	const unsigned short *two = speeds;
+	return port || pad_has("pad-still") || two[0] || two[1] ? 1167 : 0;
+}
+
+unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind, void *answer)
+{
+	unsigned char *battery = answer;
+	battery[0] = 2;
+	battery[1] = pad_has("pad-low") ? 0 : 3;
+	return port || kind ? 1167 : 0;
+}
+
+#elif defined(PORT_PC_CHECK_SITS)
+
+/* linked into the test's own check-pc.exe beside the rest: what another
+   program does that puts something of its own into this one. Before the
+   program's first instruction (a thread-local callback) it maps the file
+   PORT_PC_CHECK_SITS names in the graphics memory's second place, or as
+   far as that is free. (Wine loads a library nowhere above 2 GB, so it is
+   the file and not a library.) With a "*" after the name no new start
+   helps: the program is told that it has made them all. With a "+" nothing
+   is mapped, and the program is told that a library of that name made it
+   start again */
+static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unused)
+{
+	const char *set = getenv("PORT_PC_CHECK_SITS"), *name;
+	void *(__stdcall *make)(void *, void *, unsigned long, unsigned long, unsigned long, const char *) = NULL;
+	void *(__stdcall *view)(void *, unsigned long, unsigned long, unsigned long, size_t, void *) = NULL;
+	void *kernel = dlopen("kernel32.dll", RTLD_NOW), *mapping = NULL;
+	char path[1200], told[1300];
+	size_t length = set ? strlen(set) : 0;
+	int file, kind;
+	(void)image;
+	(void)unused;
+	if (reason != 1 || !length || length >= sizeof(path) || getenv("HALO2_PORT_START_AGAIN"))
+		return;
+	kind = set[length - 1];
+	snprintf(path, sizeof(path), "%.*s", (int)(length - (kind == '*' || kind == '+')), set);
+	name = strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
+	if (kind == '+')
+	{
+		snprintf(told, sizeof(told), "HALO2_PORT_START_AGAIN=1 the library %s sits there", name);
+		_putenv(told);
+		return;
+	}
+	*(void **)&make = dlsym(kernel, "CreateFileMappingA");
+	*(void **)&view = dlsym(kernel, "MapViewOfFileEx");
+	file = open(path, O_RDONLY);
+	if (file >= 0 && make && view)
+		mapping = make((void *)_get_osfhandle(file), NULL, 2, 0, 0, NULL);
+	if (mapping)
+		view(mapping, 4, 0, 0, 0, (void *)0xf3800000u);
+	if (kind == '*')
+		_putenv("HALO2_PORT_START_AGAIN=20 other memory of the program sits there");
+}
+#pragma section(".CRT$XLC", read)
+__declspec(allocate(".CRT$XLC")) __attribute__((used)) void (__stdcall *const stand_in_sits_first)(void *, unsigned long, void *) =
+	stand_in_sits;
 
 #else /* PORT_PC_CHECK_STAND_IN */
 

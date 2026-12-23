@@ -76,7 +76,9 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void);
    took, or -1 (no free port, or a bad stream; the stream stays the
    caller's then). Once attached, the stream is the backend's: it closes it
    when it ends, and the gamepad is taken out. HALO2_PORT_GAMEPAD_SWAP_XY=1
-   when a gamepad is attached swaps its BTN_X and BTN_Y. A stream whose
+   when a gamepad is attached swaps its BTN_X and BTN_Y, 0 leaves them;
+   unset, a PlayStation or Nintendo pad has them swapped, whose driver
+   names them by their place and not by their letter. A stream whose
    device has a line in SDL's mapping format (HALO2_PORT_GAMEPAD_MAP and
    the rest, gamepad_evdev.c) follows the line instead. A stream open for
    writing whose device reports FF_RUMBLE gets the game's motor speeds as

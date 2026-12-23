@@ -1497,6 +1497,69 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // condition 390 (1787 B); the neighbour's direction transformed into its own local, as the primary hit's is, 392 (1792
 // B). Repeats: the excluded index set first and used to index the bounds 409, the published point and the center
 // assigned in one chain 363. Body unchanged.
+// M3 lane 5 r355 (fast screens; control 363 at 1787 B, +0x1). A BYTE MATCH exists and is NOT kept: it needs 0x17ed70,
+// another contributor's finished function, to take the destination first and return it. Confirmed by a full check with 0
+// lost; 0x17ed70 and every caller still MATCH. It starts from a 14 form by andrewnakas: that copy, a bool sixth
+// parameter (both callers' declarations follow), typed 0xc8-byte mesh records, the first query's record in its own
+// scope with the source tested again after the query, the radius tested first, a direction of its own in the
+// neighbour loop, `sizeof` as the axes bound. What kept its two -1 stores late:
+// - `world_hit`, `excluded` and `cluster` belong ahead of the deterministic test. With them there the 14 form reads 411
+//   (1796 B, +0x11): the center's three components stay live across the mesh arm's transforms, rank 56 each and take
+//   EBP from the vector (53).
+// - Retail reads the center back from memory after those transforms. The compiler does that only when a callee stores
+//   through a pointer that cannot be traced to one of its parameters.
+// - That callee is 0x1428b0, whose only caller is this function: its normal stored through a stepped pointer (`real
+//   *component = &out->n.i; *component++ = ...`) keeps 0x1428b0 MATCH and gives the match here. Its distance
+//   cleared through one matches too. 0x142700's zero arm stepped or looped also gives the match here, but looped it
+//   loses 0x10b850 (2) and 0x14a8e0 (17) in a full check; 0x1427f0 with a stepped store loses 0x129aa0.
+// Other forms of the callees, on the 411 form: 0x1428b0 with the normal stored in a loop over the axes (four spellings)
+// matches here but reads 3 itself; its normal through an inline vector transform 411, the same returning the result 411,
+// through a named normal 411, as a whole vector 413 (0x1428b0 itself 105), `inline` 413, a distance setter 411; 0x142700
+// clearing by constant index 413; `inline` on 0x1427f0 411 (loses 0x210770).
+// With 0x17ed70 as it is (the rest of the matching form, NOT kept: match-only forms): 230 (1787 B, +0x11e), where only
+// the copy's two argument moves differ. Retail sets the source first and the destination second, which this parameter
+// order does not give. The compare written the other way 231, a named source record 230, no scope of its own 259, the
+// record chosen in the query's branch 364. An inline assignment operator around the copy 2 with the address compare
+// outside it, 231 with the compare inside: NOT kept, it would only reorder argument setup.
+// Dropping one part of the matching form (these with 0x142700's store): 0x17ed70 returning nothing 305 (0x17ed70 itself
+// 42), no scope 71, the record chosen in the query's branch 364, byte-offset meshes 375, the deterministic flag tested
+// first 424, the neighbour's bound on the right of its compare 1, a signed axes counter 1. The start through
+// point_offset_along_vector still matches.
+// On the 411 form, all NOT kept: chained -1 stores 409, an enclosing enable test 411, the first query taking `excluded`
+// and `cluster` 411, short-circuit in place of `found` 409, the record by conditional expression 409, a switch on the
+// kind 411 (1787 B), the published point set by components 247 (+0x11e), by memcpy 411, by a vector copy 409; the center
+// through a pointer 411, through a copy helper 381 (1776 B), by components 285 (+0x21), from the copied record 367; the
+// center declared later 411, with its reals overlapping it 411, as an array 411, as reals 411, in one record with the
+// cluster 409; the start scoped with the record 411; the working pointer moved to the copied record 407 and, for the
+// transforms only, 407 (1792 B), without the repeated test 369, with the late -1 stores 90. One helper for the two record
+// transforms in both arms 364 (1749 B), in the mesh arm only 316 (1772 B), for all three transforms 434, with late stores
+// 438. A forced-ranking search found no useful single decision (best 410). Body unchanged.
+// M3 lane 16 r300 (body written again from the listing, block by block; fast screens, all nine matched peers MATCH each
+// run; control 363 at 1787 B, first differing row +0x1, 194 rows differ once aligned, 126 with the stack offsets masked,
+// 64 with the registers masked too). Best 16 (1787 B, +0x4e, 5 rows aligned), NOT kept: it needs 0x17ed70 to return its
+// output pointer, with the output as its second parameter, and that function is matched as it is. Its parts: a bool sixth
+// parameter for the deterministic flag; the supplied hit's default above the seed block and the seed in its own block;
+// the missing-or-type-4 test repeated once a hit is found; the mesh as a byte pointer with 0x70 added at both calls; the
+// last guard in the order radius, deterministic, hit; the bound on the left of the neighbour's address test; both axes
+// loops through one helper with the world vector first; and the neighbour's offset as its own vector, made by
+// vector3d_from_points3d and turned by the existing helpers. Steps on the way: 158 (+0x21), 132 (1788 B), 191, 196, 199,
+// 230. Without the change to 0x17ed70 the same parts give 243 (1787 B, +0x4e, 8 rows aligned); of those the bool
+// parameter, the guard order and the repeated test are kept only with a match, and without them: no repeated test 378,
+// main's long parameter copied to a local 349 (1773 B), main's guard order and address test 425 (1772 B), that without
+// the inner scope 410, that with the long parameter 422. With the -1 values ahead of the test, 0x17ed70 changed too:
+// 406, from each other 412, with both ahead of the hit or in one chain 411, 409, 411, with one joined condition 409, a
+// short cluster 407, the vector copied with memcpy 411, the hit chosen by a conditional expression 407 or defaulted and
+// then replaced 411, the hit published through one helper 411, the center copied with memcpy 411, the kind stored first
+// 410.
+// 0x1697c0 reading its point and vector directly, not through their own addresses (that read keeps a caller's locals live
+// to its end; it was the whole frame difference of 0x1f6090), is not the cause here: main's body 415 (1770 B), the
+// 243 form 331 (1774 B), the 411 form 417 (1793 B), the 16 form 331 (1774 B), and 0x1697c0 and 0x17ee20 lose their
+// matches (155, 95).
+// What is left at 16: retail stores -1 to the excluded index and the cluster from one register ahead of the
+// deterministic test; the form at 16 stores them after the seed block, and moving them up gives that constant the
+// register retail keeps for the vector. The first differing row of main's body (+0x1) is the frame, 0x1178 where retail
+// has 0x1170: the long sixth parameter's local copy takes 4 of the 8 bytes (every form with a bool parameter has
+// retail's frame, the forms that keep the long one have 0x1174). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

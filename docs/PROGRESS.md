@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11298 functions match
+
+```
+matched 11298 of 11326 game functions (2718283 of 2786206 bytes, 97.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 703 (#2299): `0x195a40` match.
+
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2717183 of 2786206 bytes, 97.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2297: `0x21fa80` (534 to 0, 1,901 bytes, a playing sound channel's update) matches, written from the listing; two of its callees became members of the settings record they fill, and its file no longer needs its own floating-point switch.
+
+## 2026-12-23: 11296 functions match
+
+```
+matched 11296 of 11326 game functions (2715282 of 2786206 bytes, 97.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, `0x54590` and `0x185be0` lost for now (two layout flippers whose matches come and go; their source is unchanged; accepted):
+- @andrewnakas's #2293, #2296: `0x297d30` (4 to 0, 924 bytes, an idle actor's look away from a wall) matches, and the matchmaking hopper's record has one definition instead of two (names only); `0x54590` and `0x185be0`, two functions that come and go with unrelated layout, are lost for now.
+
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2718717 of 2786206 bytes, 97.58%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 702 (#2291): `0x38450` match.
+
 ## 2026-12-22: 11296 functions match
 
 ```
