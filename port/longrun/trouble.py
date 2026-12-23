@@ -3,10 +3,14 @@
 sleeps, a sound card that goes and comes back another one, a folder for the saves that is full or may not be written to.
 
     python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE [--only NAME ...] [--out FOLDER]
+    python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
     python3 port/longrun/trouble.py --list
 
-Linux, headless (the window is on the library's driver that shows nothing), with the player's own files. The image is started as a
-player's start file does, with no link before it, two at a time (--jobs). The player is evening.py's: it reads the running game and
+Headless, with the player's own files: the Linux program with its window on the library's driver that shows nothing, or the
+Windows program (an image that ends in .exe, its map file beside it) with the system's own window calls under Wine, on a desktop
+of its own with no display driver. The image is started as a player's start file does, with no link before it, two at a time
+(--jobs). Every start has a time limit that ends the game; under Wine the game ends itself then, and nothing of Wine's is ever
+stopped from here. The player is evening.py's: it reads the running game and
 presses when the screen it wants is there. Each case is judged by the functions below, which evening_test.py tries on made-up runs
 with no data. What each case does and must show is in README.md, "What a player and a PC do to it".
 
@@ -14,14 +18,17 @@ with no data. What each case does and must show is in README.md, "What a player 
                                                     the list, sees on its way that the player, the settings and the campaign are
                                                     as the start before left them, and closes the window there
     sleep-stop      the program stood still for some seconds, in the menus, in a loading screen, in a level and in a shared game
-    sleep-night     the steady clock eight hours further in the same places (host/stand_in_clock.c)
-    card            the sound card gone in a level for some seconds, and back with six speakers for two (host/stand_in_card.c)
+    sleep-night     the steady clock eight hours further in the same places (host/stand_in_clock.c; under Wine its server's too)
+    card            the sound card gone in a level for some seconds, and back with six speakers for two (host/stand_in_card.c, as
+                    the sound server's library or as the wave library of Windows)
     folder-closed   the saves' folder made read-only while a level is played, and open again
     folder-full     the disk of the drives full while a level is played, and with room again (a small disk of the run's own)
 """
 
 import argparse
 import concurrent.futures
+import ctypes
+import importlib.util
 import os
 import pathlib
 import re
@@ -40,22 +47,28 @@ import evening                                                                  
 from evening import CAMPAIGN, MENU, SHARED, GaveUp                                                          # noqa: E402
 
 CLOSES = {"closes-menus": ("name", "title", "players", "main", "settings", "controller", "saving", "sign-in", "lobby", "maps"),
-          "closes-campaign": ("campaign menu", "difficulty", "loading", "scene", "level", "pause", "question"),
+          "closes-campaign": ("campaign menu", "difficulty", "loading", "scene", "level", "scene in the level", "pause",
+                              "question"),
           "closes-shared": ("shared loading", "shared game", "shared pause", "statistics")}
 CASES = tuple(CLOSES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-full")
-LEVEL = ("scene", "level", "pause", "question")         # where a close leaves the level first
+LEVEL = ("scene", "level", "scene in the level", "pause", "question")       # where a close leaves the level first
+# what the game's own script call sets as a scene begins (src/unknown_13ca80.cpp, 0x13bff0): (the record, where, what)
+SCENE_BEGINS = (("g_510c50", 0x4, 1), ("g_510c50", 0x5, 1), ("g_4e8c20", 0x6, 1), ("g_4de2f4", 0x80, 1), ("g_4de2f4", 0x81, 1),
+                ("g_4f55d0", 0x20, 0), ("g_50934c", 0x0, 1), ("g_4e6948", 0x11f8, 1), ("g_4ed288", 0x240, 1))
+NAMES = tuple(dict.fromkeys(evening.NAMES + (campaign.STORE,) + tuple(name for name, _, _ in SCENE_BEGINS)))
 RATE = 30                                               # the game's ticks a second
 CLOCK_NIGHT = 8 * 3600
 
 
 # ---- what is judged: each gives the faults it finds
-def judge_close(place, seconds, status, lines):
-    """A start whose window was closed at PLACE, SECONDS before the program was gone with STATUS (none: it had to be ended)."""
+def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
+    """A start whose window was closed at PLACE, SECONDS before the program was gone with STATUS (none: it had to be ended; USUAL:
+    how the system says that a program ended as at Ctrl+C)."""
     faults = []
     waits = place in LEVEL
     if status is None:
         faults.append("the program did not end")
-    elif status != -signal.SIGINT:
+    elif status != usual:
         faults.append("the program ended with %s, not as at Ctrl+C" % status)
     if status is not None and seconds > (45 if waits else 10):
         faults.append("the program took %.0f s to end" % seconds)
@@ -111,10 +124,16 @@ def judge_cards(times, lines):
     return [] if counted == [times] else ["the card went %d times, the port counted %s" % (times, counted or "none")]
 
 
+def drives_said(lines):
+    """What the port told the player of the folders the game writes in."""
+    return [line.split("drives: ", 1)[1] for line in lines if "port runtime: drives: " in line]
+
+
 def judge_folder(kind, kept, found, lines):
     """A level saved and left while the saves' folder could not take it, then with the folder as it was. KEPT: (map, tick) of
     the last save that did get there; FOUND: what the campaign goes on with. That save must not be lost (a newer one may have
-    been written over it where it lay), and the player be told why."""
+    been written over it where it lay), and the player be told why a folder takes nothing. (On a full disk a save that is there
+    already is written over in its place, so it may be that nothing failed and there is nothing to tell.)"""
     faults = []
     if found is None:
         faults.append("the campaign does not go on")
@@ -122,8 +141,8 @@ def judge_folder(kind, kept, found, lines):
         faults.append("another map (%s) than the last whole save's (%s)" % (found[0], kept[0]))
     elif kept and found[1] < kept[1]:
         faults.append("an older place (tick %d) than the last whole save's (%d)" % (found[1], kept[1]))
-    if not any("port runtime: drives: " in line for line in lines):
-        faults.append("nobody said that the folder is %s" % ("full" if kind == "folder-full" else "closed to writing"))
+    if kind != "folder-full" and not drives_said(lines):
+        faults.append("nobody said that the folder is closed to writing")
     return faults + crashes(lines)
 
 
@@ -283,9 +302,18 @@ class Careful(evening.Player):
         elif place in LEVEL:
             yield from self.to_level(kept)
             yield from self.in_level()
+            if kept.get("scene") and self.game.scene:       # (each start of the save made in it has it again)
+                self.note("the scene goes on where the level was left")
+                kept["scene"] = "seen"
+                yield from self.scene(False)
+            elif kept.get("scene") is True:
+                self.fault("the scene the level was left in is over")
             if place != "scene":
                 yield from self.played()                # (no pause screen in a scene that plays, either)
                 yield from self.walk(12, [1], fire=False)
+            if place == "scene in the level":
+                yield from self.scene(True)
+                kept["scene"] = not self.saved      # (with no save yet the level keeps this very place)
             if place in ("pause", "question"):
                 yield from self.press("start-button", evening.PAUSE)
             if place == "question":
@@ -316,6 +344,18 @@ class Careful(evening.Player):
                 self.tap("a-button")
                 yield from self.until(lambda: self.game.state != SHARED, 25)
             yield from self.until(lambda: self.shows(evening.STATISTICS), 60)
+
+    def scene(self, plays):
+        """A scene in the middle of the level, begun or ended as a level's script does it: its marks are set from outside."""
+        memory, tick = self.game.memory, self.game.tick
+        with open("/proc/%d/mem" % memory.pid, "r+b", buffering=0) as f:
+            for name, where, what in SCENE_BEGINS:
+                f.seek(memory.word(memory.at(name)) + where)
+                f.write(bytes([what if plays else 1 - what]))
+        yield from self.wait(4)
+        if bool(self.game.scene) != plays or self.game.tick <= tick:
+            raise GaveUp("no scene %s in the level" % ("began" if plays else "ended"))
+        self.note("a scene %s in the level" % ("begins" if plays else "ends"))
 
     def close_at(self, place, kept):
         yield from self.to(place, kept)
@@ -400,7 +440,8 @@ class Careful(evening.Player):
             ticks = ((self.game.tick or 0) - (tick or 0)) / (self.now - began)
             yield from self.wait(8)
             words = "CARD gone for %d s, back with %s: %.1f ticks a second meanwhile, %.1f before; %d sounds before, %d after" % (
-                wait, "the same speakers" if not speakers else "%d speakers" % len(speakers.split(",")), ticks, usual, before,
+                wait, "the same speakers" if not speakers else "%s speakers" % (
+                    speakers.split(":")[0] if ":" in speakers else len(speakers.split(","))), ticks, usual, before,
                 self.game.sounds()[0])
             self.note(words)
             self.run.told.append(words)
@@ -451,6 +492,8 @@ class Careful(evening.Player):
             found = self.game.map_key, self.game.tick
         self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (
             found and found[1], kept["place"] and kept["place"][1]))
+        self.run.told.append("the port told the player %s" % (
+            "why" if drives_said(self.run.lines()) else "nothing: every write had its room in the file that was there"))
         for fault in judge_folder(kind, kept["place"], found, self.run.lines()):
             self.fault(fault)
         if found:
@@ -478,6 +521,8 @@ class Run:
         self.step, self.seconds, self.faults, self.told, self.after = step, seconds, [], [], 0.0
         self.process = self.closed_at = self.memory = self.player = self.key = None
         self.cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))      # card: seconds without one, the speakers of the next
+
+    usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
 
     def environment(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
@@ -512,9 +557,9 @@ class Run:
     def sleep(self, player):
         """The PC asleep: the program stopped for some seconds, or its steady clock a night further on."""
         if self.case == "sleep-stop":
-            os.kill(self.process.pid, signal.SIGSTOP)
+            os.kill(self.game_pid(), signal.SIGSTOP)
             time.sleep(self.args.stopped)
-            os.kill(self.process.pid, signal.SIGCONT)
+            os.kill(self.game_pid(), signal.SIGCONT)
         else:
             ahead = int((self.folder / "clock.txt").read_text()) + CLOCK_NIGHT
             (self.folder / "clock.new").write_text("%d\n" % ahead)
@@ -524,7 +569,7 @@ class Run:
 
     def inside(self, path):
         """A path as the program sees it (a small disk of its own is mounted for it alone)."""
-        return "/proc/%d/root%s" % (self.process.pid, path) if self.case == "folder-full" else str(path)
+        return "/proc/%d/root%s" % (self.game_pid(), path) if self.case == "folder-full" else str(path)
 
     def block(self, closed):
         if self.case == "folder-full":
@@ -547,6 +592,32 @@ class Run:
             if top != str(self.drives):
                 os.chmod(top, 0o555 if closed else 0o755)
 
+    # what the Windows program has its own way for (UnderWine)
+    def game_pid(self):
+        """The game's process, once it is there."""
+        return self.process.pid
+
+    def command(self):
+        return [str(self.args.image)]
+
+    def attach(self):
+        """The game's memory, once the program is there, or None."""
+        if self.args.image.name in os.path.realpath("/proc/%d/exe" % self.process.pid):
+            return evening.Memory(self.process.pid, self.args.symbols)
+        return None
+
+    def status(self):
+        return self.process.poll()
+
+    def end(self):
+        """A start that has to be ended from here."""
+        self.process.terminate()
+        try:
+            self.process.wait(30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+
     def go(self):
         """Starts the program, plays, waits for its end; gives (seconds from the close to the end, status or None)."""
         f = self.folder
@@ -555,7 +626,7 @@ class Run:
         self.drives.mkdir(parents=True, exist_ok=True)
         (f / "pad.txt").write_text("".join("100000 pad %d release\n" % pad for pad in (2, 3, 4)))
         (f / "keys.txt").write_text("")
-        command = [str(self.args.image)]
+        command = self.command()
         if self.case == "folder-full":
             command = ["unshare", "-rm", "sh", "-c", 'mount -t tmpfs -o size=%s none "$1" && shift && exec "$@"' % self.args.disk, "sh",
                        str(self.drives)] + command
@@ -564,12 +635,15 @@ class Run:
         self.began = time.monotonic()
         steps = player = None
         try:
-            while self.process.poll() is None:
+            while self.status() is None:
                 now = time.monotonic() - self.began
                 if now > self.seconds or (self.closed_at and time.monotonic() - self.closed_at > 80):
                     break
-                if player is None and now > 2 and self.args.image.name in os.path.realpath("/proc/%d/exe" % self.process.pid):
-                    self.memory = evening.Memory(self.process.pid, self.args.symbols)
+                if player is None and now > 2:
+                    self.memory = self.attach()
+                    if self.memory is None:
+                        time.sleep(0.5)
+                        continue
                     player = self.player = Careful(evening.Game(self.memory), self)
                     player.look(now)
                     steps = self.step(player)
@@ -587,32 +661,189 @@ class Run:
                         break
                 time.sleep(0.2)
         finally:
-            ended, status = time.monotonic(), self.process.poll()
+            ended, status = time.monotonic(), self.status()
             if status is None:
-                self.process.terminate()
-                try:
-                    self.process.wait(30)
-                except subprocess.TimeoutExpired:
-                    self.process.kill()
-                    self.process.wait()
+                self.end()
         if player:
             player.events.close()
             self.faults += ["the campaign's rules: %s" % n for n in [player.progress.faults] if n]
         return ended - (self.closed_at or ended), status
 
 
+# ---- the same with the Windows program under Wine
+IMAGE_BASE = 0x400000                   # where the map file has the image
+
+
+def wine_path(path):
+    """A path of this system as a program under Wine sees it."""
+    return "Z:" + str(path).replace("/", "\\")
+
+
+def windows_symbols(image):
+    """{name: address} of NAMES from the image's map file."""
+    got = {}
+    for line in image.with_suffix(".map").read_text(errors="replace").splitlines():
+        part = line.split()
+        if len(part) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", part[0]) and re.match(r"^[0-9a-f]{8,16}$", part[2]):
+            for name in NAMES:
+                if part[1].startswith("?%s@@" % name) or part[1] in (name, "_" + name):
+                    got.setdefault(name, int(part[2], 16))
+    lacking = [name for name in NAMES if name not in got]
+    if lacking:
+        sys.exit("trouble.py: the image's map file has no %s" % ", ".join(lacking))
+    return got
+
+
+def below(top):
+    """Every process below TOP."""
+    children, got, todo = {}, [], [top]
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            try:
+                with open("/proc/%s/stat" % name) as f:
+                    children.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(name))
+            except (OSError, ValueError, IndexError):
+                pass
+    while todo:
+        for pid in children.get(todo.pop(), ()):
+            got.append(pid)
+            todo.append(pid)
+    return got
+
+
+def image_at(pid, image):
+    """Where the process, if it is the image's own, has the image file's first page, or None. (The batch file's interpreter has the
+    file in its memory too for a moment, as it starts the program.)"""
+    try:
+        with open("/proc/%d/comm" % pid) as f:
+            if f.read().strip() != image.name[:15]:
+                return None
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                part = line.split(None, 5)
+                if len(part) == 6 and part[5].strip() == str(image) and int(part[2], 16) == 0:
+                    return int(part[0].split("-")[0], 16)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def own_prefix(of, folder):
+    """A Wine folder for one case: the registry of OF copied, its drive C: linked. So each case has a Wine server of its own,
+    which the case's clock and its small disk need, and none meets another's."""
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "dosdevices").mkdir(parents=True)
+    for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
+        shutil.copy2(of / name, folder / name)
+    (folder / "drive_c").symlink_to((of / "drive_c").resolve())
+    (folder / "dosdevices" / "c:").symlink_to("../drive_c")
+    (folder / "dosdevices" / "z:").symlink_to("/")
+    return folder
+
+
+class UnderWine(Run):
+    """A start of the Windows program: on a desktop of its own with no display driver, through a batch file that keeps what the
+    program writes and its status. The program ends itself at the time limit (HALO2_PORT_WINDOWS_SECONDS)."""
+    usual_end = 0xC000013A - (1 << 32)      # (the system's own status for Ctrl+C, as a batch file writes it)
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.game = None                # (pid, where the image is)
+        self.prefix = self.args.out / self.case / "prefix"
+        self.cards = ((8, ""), (3, "6:3f"), (3, "2:3"))
+
+    def environment(self):
+        env = super().environment()
+        f = self.folder
+        for name in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_WINDOW_KEY_SCRIPT",
+                     "HALO2_PORT_FRAME_FILE", "STAND_IN_CARD_ASK"):
+            if env.get(name):
+                env[name] = wine_path(env[name])
+        for name in ("HALO2_PORT_WINDOW_DRIVER", "SDL_VIDEODRIVER", "HALO2_PORT_SOUND_PULSE_LIBRARY", "SOUND_STAND_IN_LOST"):
+            env.pop(name, None)
+        card = wine_path(self.args.out / "card.dll")
+        env.update(WINEPREFIX=str(self.prefix), WINEDEBUG="-all", LC_ALL="C", WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d",
+                   HALO2_PORT_WINDOWS_SECONDS="%d" % (self.seconds + 30), HALO2_PORT_SOUND_OUTPUT="windows",
+                   HALO2_PORT_SOUND_WINDOWS_LIBRARY=card, HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=card, SOUND_STAND_IN_SPEAKERS="2:3")
+        if self.case == "sleep-night":
+            env["LD_PRELOAD"] = "%s:%s" % (self.args.out / "clock.so", self.args.out / "clock64.so")
+        (f / "start.bat").write_text('@echo off\r\n"%s" > "%s" 2> "%s"\r\necho %%errorlevel%% > "%s"\r\n' % tuple(
+            wine_path(p) for p in (self.args.image, f / "game.txt", f / "game-errors.txt", f / "status.txt")))
+        return env
+
+    def command(self):
+        return ["wine", "explorer", "/desktop=trouble-%s,800x600,null" % self.case, "cmd", "/c", wine_path(self.folder / "start.bat")]
+
+    def lines(self):
+        try:
+            return (self.folder / "game-errors.txt").read_text(errors="replace").splitlines()
+        except OSError:
+            return []
+
+    def game_pid(self):
+        return self.game[0]
+
+    def attach(self):
+        """The process in which the game has begun. (The port's start-up may start the program a second time, for the addresses it
+        needs, and the first one then only waits for it.)"""
+        mark = b"WINEPREFIX=" + os.fsencode(str(self.prefix))
+        for pid in below(os.getpid()):
+            at = image_at(pid, self.args.image)
+            try:
+                with open("/proc/%d/environ" % pid, "rb") as f:
+                    ours = at is not None and mark in f.read().split(b"\0")
+            except OSError:
+                continue
+            if not ours:
+                continue
+            memory = evening.Memory(pid, self.args.symbols, at - IMAGE_BASE, evening.SOUND_WINDOWS)
+            if memory.pointed(evening.TIME, evening.TIME_TICK) is not None:
+                self.game = pid, at
+                return memory
+        return None
+
+    def status(self):
+        """The program's status, from the batch file; what Wine started for it may stay a while."""
+        try:
+            word = (self.folder / "status.txt").read_text().split()
+        except OSError:
+            word = []
+        if word:
+            return int(word[0])
+        if self.game and image_at(self.game[0], self.args.image) is None:
+            time.sleep(1.5)             # (its end comes just before the batch file's next line)
+            try:
+                return int((self.folder / "status.txt").read_text().split()[0])
+            except (OSError, ValueError, IndexError):
+                return "no status"
+        return None
+
+    def end(self):
+        """The window closed twice, which ends the game at once; else its own time limit does."""
+        for _ in range(2):
+            with open(self.folder / "keys.txt", "a") as f:
+                f.write("+0 close\n")
+            time.sleep(2)
+        until = self.began + self.seconds + 90
+        while self.status() is None and time.monotonic() < until:
+            time.sleep(1)
+
+
 def one(args, case):
     """A case from its first start to its last: (faults, what is to be told)."""
+    kind = UnderWine if args.windows else Run
     top = args.out / case
     drives, kept, faults, told = top / "drives", {}, [], []
     shutil.rmtree(drives, ignore_errors=True)
+    if args.windows:
+        own_prefix(args.wine_prefix, top / "prefix")
     if case in CLOSES:
         places = [p for p in CLOSES[case] if not args.place or p in args.place]
         for number, place in enumerate(places):
-            run = Run(args, case, place, top / place.replace(" ", "-"), drives,
+            run = kind(args, case, place, top / place.replace(" ", "-"), drives,
                       lambda p, place=place: p.close_at(place, kept), kept, 600)
             seconds, status = run.go()
-            run.faults += judge_close(place, seconds, status, run.lines()) if run.closed_at else \
+            run.faults += judge_close(place, seconds, status, run.lines(), run.usual_end) if run.closed_at else \
                 ["the close did not come"] + crashes(run.lines())
             faults += ["%s: %s" % (place, fault) for fault in run.faults]
             told.append("%-15s closed: gone after %4.1f s with %s%s" % (
@@ -620,9 +851,9 @@ def one(args, case):
             print("%s: %s" % (case, told[-1]), flush=True)
     else:
         step = {"card": Careful.card, "sleep-stop": Careful.sleeps, "sleep-night": Careful.sleeps}.get(case, Careful.folder)
-        run = Run(args, case, case, top / "run", drives, lambda p: step(p, kept), kept, 1500)
+        run = kind(args, case, case, top / "run", drives, lambda p: step(p, kept), kept, 1500)
         seconds, status = run.go()
-        run.faults += judge_close("level" if case == "card" else "", seconds, status, run.lines()) if run.closed_at else \
+        run.faults += judge_close("level" if case == "card" else "", seconds, status, run.lines(), run.usual_end) if run.closed_at else \
             ["it did not come to its end"] + crashes(run.lines())
         run.faults += judge_cards(len(run.cards), run.lines()) if case == "card" else []
         faults, told = run.faults, run.told
@@ -646,10 +877,61 @@ def build(out):
     subprocess.run(flags + ["-std=gnu99", str(host / "stand_in_clock.c"), "-o", str(out / "clock.so"), "-ldl"], check=True)
 
 
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+    return module
+
+
+def build_windows(out):
+    """The same two for the Windows program: the card as the wave library of Windows, linked as port/sound/test.py links its own,
+    and the clock for the 64-bit programs of Wine (its server) as well."""
+    probe, sound = load("probe", ROOT / "port" / "probe.py"), load("sound_test", ROOT / "port" / "sound" / "test.py")
+    tools, libraries = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
+    if not tools or not libraries:
+        sys.exit("trouble.py: the stand-in card for Windows needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit Windows DLLs")
+    subprocess.run(["clang", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror", "-std=gnu99", str(HERE / "host" / "stand_in_clock.c"),
+                    "-o", str(out / "clock64.so"), "-ldl"], check=True)
+
+    def quiet(command):
+        p = subprocess.run([str(c) for c in command], cwd=str(ROOT), capture_output=True, text=True, errors="replace")
+        if p.returncode:
+            sys.exit("trouble.py: %s\n%s" % (" ".join(map(str, command)), (p.stdout + p.stderr)[-2000:]))
+        return p.stdout
+    card, host = out / "card.obj", out / "host.obj"
+    quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-DSTAND_IN_WAVE", "-c", "port/longrun/host/stand_in_card.c", "-o", card])
+    quiet(probe.WINDOWS_START_CC + ["-c", "port/runtime/host_windows.c", "-o", host])
+    wanted, listed = {}, quiet([tools["nm"], card])         # the system's calls, by their argument bytes
+    there = set(line.split()[-1] for line in listed.splitlines() if " T " in line)
+    for line in listed.splitlines() + quiet([tools["nm"], host]).splitlines():
+        found = re.search(r" U __imp__(\w+)@(\d+)$", line)
+        if found:
+            wanted[found.group(1)] = found.group(2)
+    imports = []
+    for name in ("msvcrt",) + tuple(probe.WINDOWS_DECORATED_LIBRARIES):
+        names = re.findall(r"^\s*Name: (\S+)$", quiet([tools["readobj"], "--coff-exports", os.path.join(libraries, name + ".dll")]), re.M)
+        definition, library = out / (name + ".def"), out / (name + ".lib")
+        definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(
+            "%s@%s" % (e, wanted[e]) if name != "msvcrt" and e in wanted else e for e in names)))
+        quiet([tools["dlltool"], "-m", "i386", "-k", "-d", definition, "-l", library, "-D", name + ".dll"])
+        imports.append(library)
+    exports = {name: at for name, at in sound.WINDOWS_STAND_IN_EXPORTS.items() if at in there}
+    quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO", "/OUT:%s" % (out / "card.dll")] +
+          ["/EXPORT:%s=%s" % pair for pair in sorted(exports.items())] + [card, host] + imports)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="the cases and their places; run nothing")
-    parser.add_argument("--image", type=pathlib.Path, help="the linked game (image-run.elf of a port/link.py tag)")
+    parser.add_argument("--image", type=pathlib.Path, help="the linked game (image-run.elf of a port/link.py tag, or its "
+                        "windows/image-ucrtbase.exe, which runs under Wine)")
+    parser.add_argument("--wine-prefix", type=pathlib.Path, help="the Windows program: a Wine folder that has been started before (its "
+                        "registry is copied for each case and its drive C: linked; nothing is written to it but there)")
     parser.add_argument("--data", help="the folder that holds the maps folder")
     parser.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE", ""), help="the player's executable, read in place")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "build" / "port" / "longrun" / "trouble")
@@ -669,8 +951,17 @@ def main():
         parser.error("needs --image and --data, the folder with the player's own maps folder")
     args.image, args.out = args.image.resolve(), args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
+    args.windows = args.image.suffix == ".exe"
     build(args.out)
-    args.symbols = campaign.symbols(str(args.image))
+    if args.windows:
+        if not args.wine_prefix or not (args.wine_prefix / "system.reg").exists():
+            parser.error("the Windows program needs --wine-prefix, a Wine folder that has been started before")
+        args.wine_prefix = args.wine_prefix.resolve()
+        build_windows(args.out)
+        args.symbols = windows_symbols(args.image)
+        ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)     # what Wine leaves without a parent comes to this process, which may then read it
+    else:
+        args.symbols = evening.symbols(str(args.image), NAMES)
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
         results = list(pool.map(lambda case: one(args, case), args.only or CASES))
     faults = sum(len(f) for f, _ in results)

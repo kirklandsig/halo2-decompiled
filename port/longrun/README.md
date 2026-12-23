@@ -178,10 +178,12 @@ player waits for the scene to begin and presses again while it goes on.
 ## What a player and a PC do to it
 
     python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE
+    python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe \
+        --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
     python3 port/longrun/trouble.py --list
 
 starts the linked game as a player's start file does, headless, and does
-what no evening had: the window closed on every screen, a PC that sleeps, a
+what no evening does: the window closed on every screen, a PC that sleeps, a
 sound card that goes, a folder that takes no save. `evening.py`'s player
 finds the screens; the window is closed by a step of the window's key script
 that is written while the game runs. `--only` takes the names, `--place` the
@@ -191,37 +193,50 @@ places of a `closes` case, `--jobs` the copies at a time (2). It exits with
 | case | what is done | what must come of it |
 | --- | --- | --- |
 | `closes-menus` | the window closed while a new player's name is typed, at the title, in the list of players, the main menu, the settings, the controller's page with a change taken, in the moment the profile is written, at the sign-in, in the lobby, in its list of maps | the program ends as at Ctrl+C within 10 seconds, no crash; the next start on the same drives finds the player, and the settings as before the change or with it, nothing else |
-| `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, its pause screen, the question behind "save and quit" | from the scene on the level is left first (`port/window/README.md`, "Closed in a campaign level"); the next start goes on at the save the rules of `campaign.py` name |
+| `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, a scene in the middle of it, its pause screen, the question behind "save and quit" | from the scene on the level is left first (`port/window/README.md`, "Closed in a campaign level"); the next start goes on at the save the rules of `campaign.py` name |
 | `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
 | `sleep-stop` | the program stopped for 40 seconds and let go again, as a laptop's lid does it: in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen, a split screen game | the game is where it was, at 30 ticks a second at the most: it neither goes on in its sleep nor makes up for it; the pause screen still stands |
 | `sleep-night` | the steady clock eight hours further on in the same places, the program not stopped (Windows counts a sleep that way) | the same |
 | `card` | the sound card gone in a level for 8 seconds and back; gone for 3 and back with six speakers; and back with two | the game goes on meanwhile, one line says that the card is gone and one that a card plays again (the first time; all are counted at the end), sounds play after it |
 | `folder-closed` | the drives' folders made read-only in a level; the level left, a setting changed; then open again | the player is told; the save from before is whole and the campaign goes on with it; then saving works again |
-| `folder-full` | the same with a small disk that is filled | the same |
+| `folder-full` | the same with a small disk that is filled | the save from before is not lost; where a write failed, the player is told |
 
-In round 355, on the software Vulkan driver and a busy machine, every case
-came out as the table asks:
+With the software Vulkan driver, on a busy machine, every case comes out as
+the table asks, for the Linux program and for the Windows program under Wine:
 
-- The 21 closes: 0.4 to 3.6 seconds to the end in the menus, a loading
-  screen, a split screen game and its statistics; 8 to 15 where a level is
-  left first. A level closed at tick 332 went on from there in the next
-  start, and closed again behind its pause screen and behind the question it
-  still had that place.
-- After 40 seconds asleep, or eight hours on the clock, the game had gone on
-  by 0 to 16 ticks and then ran at its own pace (30 ticks a second at the
-  most); the pause screen's level stood still.
-- With the card away for 8, 3 and 3 seconds the level went on at 21 to 24
-  ticks a second, as before it, and the ten sounds of the place played after
-  it.
-- With the folder closed the level's save cannot be written, and the one
-  before it stays, whole. With the disk full nothing was lost: a save that is there
-  already is written over where it lies. The game's own menus say nothing
-  when a level's save fails; the port's line does.
+- **The closes** take 0.4 to 4.3 seconds to the end in the menus, a loading
+  screen, a split screen game and its statistics, and 7 to 18 where a level is
+  left first. A level goes on at its last save in the next start. One that has
+  no save yet keeps the very place, a scene that plays included.
+- **Asleep** for 40 seconds, or eight hours on the clock, the game goes on by 0
+  to 16 ticks and then runs at its own pace (30 ticks a second at the most); the
+  pause screen's level stands still.
+- **With the card away** for 8, 3 and 3 seconds the level goes on, and the ten
+  sounds of the place play after it.
+- **With the folder closed** a level's save cannot be written, and the one
+  before it stays, whole. On a full disk a save that is there already is written
+  over where it lies, so nothing is lost and there may be nothing to tell. The
+  game's own menus say nothing when a level's save fails; the port's line does.
+
+The scene in the middle of a level is made: a level's script begins one by a
+call that sets nine marks in the game's records, and `trouble.py` sets the
+same nine from outside. The camera stays where it is; for the game a scene
+plays.
 
 `host/stand_in_clock.c` is loaded before the C library and adds the seconds
 in a file to the steady clock, for its readers and its waits;
 `host/stand_in_card.c` is the sound test's stand-in for the sound server's
-library with a card that is taken away when a file asks for it.
+library, or for Windows's wave output, with a card that is taken away when a
+file asks for it.
+
+**The Windows program** needs Wine and a Wine folder of yours that has been
+started before. Each case gets one of its own, with that folder's registry
+copied and its drive C: linked, so that cases side by side and other Wine
+programs do not disturb each other. The game runs on a desktop of Wine's own
+that shows nothing, and ends itself: by the window's close, or at the time
+limit it is given (`HALO2_PORT_WINDOWS_SECONDS`) when something went wrong.
+Nothing of Wine is ever stopped. The clock is moved for Wine's own server
+too, which counts the game's waits.
 
 ## What holds the addresses
 

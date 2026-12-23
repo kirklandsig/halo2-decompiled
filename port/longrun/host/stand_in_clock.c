@@ -5,7 +5,8 @@
    does. The threads' waits until a time by that clock are taken back by as
    much, so that they end when they would have. The date is left alone.
    Built with 64 bits for a time, as the port's own files are; the calls
-   have the C library's names for that. */
+   have the C library's names for that. A second build, for a 64-bit
+   program (Wine's server), has the names there. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -18,14 +19,28 @@ struct old_time
 	int seconds, parts;
 };
 
-int clock_gettime_64(clockid_t clock, struct timespec *time) __asm__("__clock_gettime64");
+#ifdef __LP64__
+#define NAME_READ "clock_gettime"
+#define NAME_SLEEP "clock_nanosleep"
+#define NAME_WAIT "pthread_cond_timedwait"
+#define NAME_CLOCKWAIT "pthread_cond_clockwait"
+#else
+#define NAME_READ "__clock_gettime64"
+#define NAME_SLEEP "__clock_nanosleep_time64"
+#define NAME_WAIT "__pthread_cond_timedwait64"
+#define NAME_CLOCKWAIT "__pthread_cond_clockwait64"
+#endif
+
+int clock_gettime_64(clockid_t clock, struct timespec *time) __asm__(NAME_READ);
+#ifndef __LP64__
 int clock_gettime_32(clockid_t clock, struct old_time *time) __asm__("clock_gettime");
+#endif
 int clock_nanosleep_64(clockid_t clock, int flags, const struct timespec *time, struct timespec *left)
-	__asm__("__clock_nanosleep_time64");
+	__asm__(NAME_SLEEP);
 int cond_timedwait_64(pthread_cond_t *condition, pthread_mutex_t *mutex, const struct timespec *time)
-	__asm__("__pthread_cond_timedwait64");
+	__asm__(NAME_WAIT);
 int cond_clockwait_64(pthread_cond_t *condition, pthread_mutex_t *mutex, clockid_t clock, const struct timespec *time)
-	__asm__("__pthread_cond_clockwait64");
+	__asm__(NAME_CLOCKWAIT);
 
 static int (*own_read)(clockid_t, struct timespec *);
 static int (*own_sleep)(clockid_t, int, const struct timespec *, struct timespec *);
@@ -36,10 +51,10 @@ static int looked_at; /* twentieths of a second */
 
 __attribute__((constructor)) static void start(void)
 {
-	*(void **)&own_read = dlsym(RTLD_NEXT, "__clock_gettime64");
-	*(void **)&own_sleep = dlsym(RTLD_NEXT, "__clock_nanosleep_time64");
-	*(void **)&own_wait = dlsym(RTLD_NEXT, "__pthread_cond_timedwait64");
-	*(void **)&own_clockwait = dlsym(RTLD_NEXT, "__pthread_cond_clockwait64");
+	*(void **)&own_read = dlsym(RTLD_NEXT, NAME_READ);
+	*(void **)&own_sleep = dlsym(RTLD_NEXT, NAME_SLEEP);
+	*(void **)&own_wait = dlsym(RTLD_NEXT, NAME_WAIT);
+	*(void **)&own_clockwait = dlsym(RTLD_NEXT, NAME_CLOCKWAIT);
 }
 
 static int steady(clockid_t clock)
@@ -77,6 +92,7 @@ int clock_gettime_64(clockid_t clock, struct timespec *time)
 	return result;
 }
 
+#ifndef __LP64__
 int clock_gettime_32(clockid_t clock, struct old_time *time)
 {
 	struct timespec whole;
@@ -85,6 +101,7 @@ int clock_gettime_32(clockid_t clock, struct old_time *time)
 	time->parts = (int)whole.tv_nsec;
 	return result;
 }
+#endif
 
 /* a time by the clock put forward, as the host has it; one by the date,
    which is decades past the steady clock's, stays */

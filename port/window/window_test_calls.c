@@ -5,8 +5,8 @@
    program's objects, is counted on the calling thread before it goes on to
    the host's own; window_test_calls gives the calling thread's counts. So
    a check can tell, without timing anything, that a call of the window's
-   did no such work: port_window_answer with no window open (round 346,
-   lane 4's round 365) reads neither. */
+   did no such work: port_window_answer with no window open
+   reads neither. */
 
 #define _GNU_SOURCE
 #include <pthread.h>

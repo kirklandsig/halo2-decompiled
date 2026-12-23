@@ -1,0 +1,1227 @@
+/* port/window/window_test_walk.c: a made-up player's long random walk over
+   the window on Windows. The common part (window.c) and the system's own
+   window calls (window_system.c) are the real ones; the PC under them is
+   made up here: two displays of different scales, the second of which is
+   plugged in and out, a keyboard, a mouse, and another program to go to.
+   After every step the rules a player counts on are checked: a key that is
+   held plays and one that is up does not, the pointer is held only while
+   the window has the focus, the window has the size the player gave it and
+   lies on a display, full screen covers its display.
+
+       window_test_walk SEED STEPS [v]
+
+   A seed always gives the same steps. The first rule broken is printed with
+   the steps before it (v: every step as it is made). HALO2_PORT_WINDOW_THREAD
+   says who takes the window's messages, as in the game. */
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+
+static unsigned long port_host_thread_id(void)
+{
+	return (unsigned long)syscall(SYS_gettid);
+}
+static void *made_up_open(const char *name, int flags);
+static void *made_up_call(void *library, const char *name);
+static int made_up_close(void *library);
+#define dlopen made_up_open
+#define dlsym made_up_call
+#define dlclose made_up_close
+#define _WIN32 1
+#include "window.c"
+#include "window_system.c"
+#undef _WIN32
+#undef dlopen
+#undef dlsym
+#undef dlclose
+
+typedef struct port_system_rect rect_t;
+#define FRAME 8      /* the window's border at the usual density, and its title bar */
+#define FRAME_TOP 31
+#define MAXIMISED 0x01000000u /* the styles: maximised, with a title bar */
+#define TITLED 0x00c00000u
+#define USUAL 96u
+#define THE_WINDOW ((void *)(uintptr_t)0x10)
+#define THE_DISPLAYS 0x20
+#define CALL_HOOK 0xffffffffu /* no message: the keys' routine called on the window's thread */
+#define F11 0x7a
+#define F11_SCAN 0x57
+
+/* ---- the made-up PC ---- */
+
+static struct display
+{
+	rect_t whole, work;
+	unsigned density;
+	int there;
+} displays[2] = {{{0, 0, 1280, 1024}, {0, 0, 1280, 984}, USUAL, 1}, {{1280, 0, 3840, 1440}, {1280, 0, 3840, 1400}, 144, 1}};
+
+static struct
+{
+	intptr_t (PORT_SYSTEM_CALL *procedure)(void *, uint32_t, uintptr_t, intptr_t);
+	uint32_t style;
+	rect_t at, normal; /* the window, and where its restore button puts it */
+	rect_t room;       /* the pointer's */
+	int room_was_none; /* it had none at all once */
+	int minimised, cursor, focus;
+	int looping;       /* held by its title bar or a border */
+	int left;          /* the mouse's left button is down */
+	unsigned density;
+	int density_depth;
+	int keys[256];     /* what is down, by the system's number */
+	uint32_t helps[3];
+	intptr_t (PORT_SYSTEM_CALL *hook)(int, uintptr_t, intptr_t);
+} pc;
+static pthread_mutex_t pc_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void hold(void)
+{
+	pthread_mutex_lock(&pc_lock);
+}
+static void let(void)
+{
+	pthread_mutex_unlock(&pc_lock);
+}
+
+/* the message queue of the window's thread: messages posted, and messages
+   whose sender waits for the answer */
+struct sent
+{
+	uint32_t message;
+	uintptr_t wparam;
+	intptr_t lparam, answer;
+	int done;
+	struct sent *next;
+};
+#define QUEUE_ROOM 256
+static struct
+{
+	pthread_mutex_t lock;
+	pthread_cond_t told;
+	struct port_system_message posted[QUEUE_ROOM];
+	int count, waiting;
+	struct sent *sent, **sent_end;
+	unsigned long owner, late, full;
+} queue = {.lock = PTHREAD_MUTEX_INITIALIZER, .told = PTHREAD_COND_INITIALIZER};
+
+static intptr_t handle(uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	if (message == CALL_HOOK)
+		return pc.hook ? pc.hook(0, wparam, lparam) : 0;
+	return pc.procedure(THE_WINDOW, message, wparam, lparam);
+}
+
+static void run_sent(void)
+{
+	while (queue.sent)
+	{
+		struct sent *one = queue.sent;
+		queue.sent = one->next;
+		if (!queue.sent)
+			queue.sent_end = NULL;
+		pthread_mutex_unlock(&queue.lock);
+		one->answer = handle(one->message, one->wparam, one->lparam);
+		pthread_mutex_lock(&queue.lock);
+		one->done = 1;
+		pthread_cond_broadcast(&queue.told);
+	}
+}
+
+static int take_posted(struct port_system_message *message, uint32_t first, uint32_t last, int remove)
+{
+	int i;
+	for (i = 0; i < queue.count; i++)
+	{
+		if ((first || last) && (queue.posted[i].message < first || queue.posted[i].message > last))
+			continue;
+		*message = queue.posted[i];
+		if (remove)
+		{
+			queue.count--;
+			memmove(&queue.posted[i], &queue.posted[i + 1], (size_t)(queue.count - i) * sizeof(queue.posted[0]));
+		}
+		return 1;
+	}
+	return 0;
+}
+
+static int PORT_SYSTEM_CALL my_wait(struct port_system_message *message, void *window, uint32_t first, uint32_t last)
+{
+	pthread_mutex_lock(&queue.lock);
+	for (;;)
+	{
+		run_sent();
+		if (take_posted(message, first, last, 1))
+			break;
+		queue.waiting = 1;
+		pthread_cond_broadcast(&queue.told);
+		pthread_cond_wait(&queue.told, &queue.lock);
+		queue.waiting = 0;
+	}
+	pthread_mutex_unlock(&queue.lock);
+	return 1;
+}
+
+static int PORT_SYSTEM_CALL my_peek(struct port_system_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove)
+{
+	int taken;
+	pthread_mutex_lock(&queue.lock);
+	run_sent();
+	taken = take_posted(message, first, last, (int)(remove & 1));
+	pthread_mutex_unlock(&queue.lock);
+	return taken;
+}
+
+static int PORT_SYSTEM_CALL my_post(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	int posted;
+	pthread_mutex_lock(&queue.lock);
+	posted = queue.count < QUEUE_ROOM;
+	if (posted)
+	{
+		struct port_system_message *one = &queue.posted[queue.count++];
+		memset(one, 0, sizeof(*one));
+		one->window = window;
+		one->message = message;
+		one->wparam = wparam;
+		one->lparam = lparam;
+	}
+	else
+		queue.full++;
+	pthread_cond_broadcast(&queue.told);
+	pthread_mutex_unlock(&queue.lock);
+	return posted;
+}
+
+static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam, uint32_t how,
+	uint32_t milliseconds, uintptr_t *result)
+{
+	struct sent *one;
+	struct timespec until;
+	int late = 0;
+	if (port_host_thread_id() == queue.owner)
+	{
+		*result = (uintptr_t)handle(message, wparam, lparam);
+		return 1;
+	}
+	clock_gettime(CLOCK_REALTIME, &until);
+	until.tv_sec += 20; /* a busy host is no fault of the window's */
+	one = calloc(1, sizeof(*one));
+	one->message = message;
+	one->wparam = wparam;
+	one->lparam = lparam;
+	pthread_mutex_lock(&queue.lock);
+	if (queue.sent)
+		*queue.sent_end = one;
+	else
+		queue.sent = one;
+	queue.sent_end = &one->next;
+	pthread_cond_broadcast(&queue.told);
+	while (!one->done && !late)
+		late = pthread_cond_timedwait(&queue.told, &queue.lock, &until) != 0;
+	late = !one->done;
+	queue.late += (unsigned long)late;
+	*result = (uintptr_t)one->answer;
+	pthread_mutex_unlock(&queue.lock);
+	if (!late)
+		free(one);
+	return !late;
+}
+
+static intptr_t tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	uintptr_t answer = 0;
+	my_send(THE_WINDOW, message, wparam, lparam, 0, 2000, &answer);
+	return (intptr_t)answer;
+}
+
+/* the display with the most of a rectangle; else the nearest, or -1 */
+static int display_of(const rect_t *rect, int nearest)
+{
+	int i, best = -1;
+	int64_t most = 0, near = -1;
+	for (i = 0; i < 2; i++)
+	{
+		const rect_t *whole = &displays[i].whole;
+		const int64_t width = (rect->right < whole->right ? rect->right : whole->right) -
+			(rect->left > whole->left ? rect->left : whole->left);
+		const int64_t height = (rect->bottom < whole->bottom ? rect->bottom : whole->bottom) -
+			(rect->top > whole->top ? rect->top : whole->top);
+		if (displays[i].there && width > 0 && height > 0 && width * height > most)
+		{
+			most = width * height;
+			best = i;
+		}
+	}
+	if (best >= 0 || !nearest)
+		return best;
+	for (i = 0; i < 2; i++)
+	{
+		const int64_t way = rect->left + (int64_t)rect->right - displays[i].whole.left - displays[i].whole.right;
+		const int64_t far = way < 0 ? -way : way;
+		if (displays[i].there && (near < 0 || far < near))
+		{
+			near = far;
+			best = i;
+		}
+	}
+	return best;
+}
+
+static rect_t desktop(void)
+{
+	rect_t all = displays[0].whole;
+	if (displays[1].there)
+	{
+		all.right = displays[1].whole.right;
+		all.bottom = displays[1].whole.bottom;
+	}
+	return all;
+}
+
+static int titled(void)
+{
+	return (pc.style & TITLED) != 0;
+}
+
+static void frame_of(unsigned density, int *side, int *top)
+{
+	*side = (int)(FRAME * density / USUAL);
+	*top = (int)(FRAME_TOP * density / USUAL);
+}
+
+/* the window has come to a place: what the system tells it. On a display of
+   another density first that, with the place that keeps its size to the eye */
+static void placed(int size_too)
+{
+	int now, kind;
+	hold();
+	now = display_of(&pc.at, 1);
+	kind = pc.minimised ? 1 : pc.style & MAXIMISED ? 2 : 0;
+	if (displays[now].density != pc.density && !pc.minimised && pc.density_depth < 3)
+	{
+		const unsigned density = displays[now].density;
+		rect_t suggested = pc.at;
+		if (!(pc.style & MAXIMISED))
+		{
+			suggested.right = pc.at.left + (int)((int64_t)(pc.at.right - pc.at.left) * density / pc.density);
+			suggested.bottom = pc.at.top + (int)((int64_t)(pc.at.bottom - pc.at.top) * density / pc.density);
+		}
+		pc.density = density;
+		pc.density_depth++;
+		let();
+		tell(PORT_SYSTEM_DENSITY_CHANGE, density | density << 16, (intptr_t)&suggested);
+		hold();
+		pc.density_depth--;
+	}
+	let();
+	tell(PORT_SYSTEM_MOVE, 0, 0);
+	if (size_too)
+		tell(PORT_SYSTEM_SIZE, (uintptr_t)kind, 0);
+}
+
+static void on_a_display(rect_t *rect)
+{
+	const int width = rect->right - rect->left, height = rect->bottom - rect->top;
+	if (display_of(rect, 0) >= 0)
+		return;
+	rect->left = rect->top = 0;
+	rect->right = width;
+	rect->bottom = height;
+}
+
+static void maximise(void)
+{
+	const struct display *display;
+	int side, top;
+	hold();
+	display = &displays[display_of(&pc.at, 1)];
+	frame_of(display->density, &side, &top);
+	pc.style |= MAXIMISED;
+	pc.at.left = display->work.left - side;
+	pc.at.top = display->work.top - side;
+	pc.at.right = display->work.right + side;
+	pc.at.bottom = display->work.bottom + side;
+	let();
+	placed(1);
+}
+
+static void restore(void)
+{
+	hold();
+	pc.style &= ~MAXIMISED;
+	on_a_display(&pc.normal);
+	pc.at = pc.normal;
+	let();
+	placed(1);
+}
+
+/* the system's calls the window makes, by name */
+
+static void *PORT_SYSTEM_CALL my_module(const char *name)
+{
+	return (void *)1;
+}
+static uint16_t PORT_SYSTEM_CALL my_register(const struct port_system_class *class)
+{
+	pc.procedure = class->procedure;
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class, const char *title, uint32_t style, int x, int y,
+	int width, int height, void *parent, void *menu, void *instance, void *argument)
+{
+	const rect_t at = {x, y, x + width, y + height};
+	queue.owner = port_host_thread_id();
+	pc.style = style;
+	pc.at = pc.normal = at;
+	pc.density = USUAL;
+	return THE_WINDOW;
+}
+static int PORT_SYSTEM_CALL my_show(void *window, int how)
+{
+	if (how == PORT_SYSTEM_SHOW)
+	{
+		pc.focus = 1;
+		handle(PORT_SYSTEM_SET_FOCUS, 0, 0);
+	}
+	return 1;
+}
+static intptr_t PORT_SYSTEM_CALL my_dispatch(const struct port_system_message *message)
+{
+	return handle(message->message, message->wparam, message->lparam);
+}
+static intptr_t PORT_SYSTEM_CALL my_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	return 0;
+}
+static int PORT_SYSTEM_CALL my_adjust_for(rect_t *rect, uint32_t style, int menu, uint32_t extended, uint32_t density)
+{
+	int side, top;
+	frame_of(density, &side, &top);
+	rect->left -= side;
+	rect->top -= top;
+	rect->right += side;
+	rect->bottom += side;
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_adjust(rect_t *rect, uint32_t style, int menu, uint32_t extended)
+{
+	return my_adjust_for(rect, style, menu, extended, USUAL);
+}
+static int PORT_SYSTEM_CALL my_place(void *window, void *after, int x, int y, int width, int height, uint32_t flags)
+{
+	rect_t old, now;
+	int size;
+	hold();
+	old = now = pc.at;
+	if (!(flags & 2)) /* else the place stays */
+	{
+		now.left = x;
+		now.top = y;
+	}
+	now.right = now.left + (flags & 1 ? old.right - old.left : width);
+	now.bottom = now.top + (flags & 1 ? old.bottom - old.top : height);
+	if (pc.minimised)
+	{
+		pc.normal = now;
+		let();
+		return 1;
+	}
+	pc.at = now;
+	if (!(pc.style & MAXIMISED) && titled())
+		pc.normal = now;
+	size = now.right - now.left != old.right - old.left || now.bottom - now.top != old.bottom - old.top || (flags & 0x20);
+	let();
+	placed(size);
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_dc(void *window)
+{
+	return (void *)3;
+}
+static int PORT_SYSTEM_CALL my_release(void *window, void *dc)
+{
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_cursor(void *instance, const char *name)
+{
+	return NULL;
+}
+static int PORT_SYSTEM_CALL my_clip(const rect_t *rect)
+{
+	hold();
+	if (rect && (rect->right <= rect->left || rect->bottom <= rect->top))
+		pc.room_was_none = 1;
+	pc.room = rect ? *rect : desktop();
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_clip_now(rect_t *rect)
+{
+	hold();
+	*rect = pc.room;
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_client(void *window, rect_t *rect)
+{
+	int side, top;
+	memset(rect, 0, sizeof(*rect));
+	hold();
+	frame_of(pc.density, &side, &top);
+	if (!pc.minimised)
+	{
+		rect->right = pc.at.right - pc.at.left - (titled() ? 2 * side : 0);
+		rect->bottom = pc.at.bottom - pc.at.top - (titled() ? top + side : 0);
+		rect->right = rect->right < 0 ? 0 : rect->right;
+		rect->bottom = rect->bottom < 0 ? 0 : rect->bottom;
+	}
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_to_screen(void *window, struct port_system_point *point)
+{
+	int side, top;
+	hold();
+	frame_of(pc.density, &side, &top);
+	point->x += pc.minimised ? -32000 : pc.at.left + (titled() ? side : 0);
+	point->y += pc.minimised ? -32000 : pc.at.top + (titled() ? top : 0);
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_show_cursor(int show)
+{
+	int count;
+	hold();
+	count = pc.cursor += show ? 1 : -1;
+	let();
+	return count;
+}
+static void *PORT_SYSTEM_CALL my_focus(void)
+{
+	return pc.focus ? THE_WINDOW : NULL;
+}
+static int PORT_SYSTEM_CALL my_raw(const struct port_system_raw_device *devices, uint32_t count, uint32_t size)
+{
+	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_raw_data(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
+{
+	return (uint32_t)-1;
+}
+static int PORT_SYSTEM_CALL my_stretch(void *dc, int x, int y, int width, int height, int from_x, int from_y, int from_width,
+	int from_height, const void *bits, const struct port_system_bitmap *info, uint32_t use, uint32_t operation)
+{
+	return height;
+}
+static int PORT_SYSTEM_CALL my_stretch_mode(void *dc, int mode)
+{
+	return 1;
+}
+static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t value)
+{
+	int32_t before;
+	hold();
+	before = (int32_t)pc.style;
+	pc.style = (uint32_t)value;
+	let();
+	return before;
+}
+static int PORT_SYSTEM_CALL my_window_rect(void *window, rect_t *rect)
+{
+	static const rect_t away = {-32000, -32000, -31840, -31972}; /* where a minimised window is said to be */
+	hold();
+	*rect = window != THE_WINDOW ? displays[0].whole : pc.minimised ? away : pc.at;
+	let();
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_monitor_of(void *window, uint32_t flags)
+{
+	int display;
+	hold();
+	display = display_of(pc.minimised ? &pc.normal : &pc.at, flags != 0);
+	let();
+	return display < 0 ? NULL : (void *)(uintptr_t)(THE_DISPLAYS + display);
+}
+static int PORT_SYSTEM_CALL my_monitor_info(void *monitor, struct port_system_monitor *info)
+{
+	const struct display *display = &displays[(uintptr_t)monitor - THE_DISPLAYS];
+	hold();
+	info->whole = display->whole;
+	info->work = display->work;
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_fill(void *dc, int x, int y, int width, int height, uint32_t operation)
+{
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_metric(int index)
+{
+	return index == 0 ? displays[0].whole.right : index == 1 ? displays[0].whole.bottom : 0;
+}
+static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *value, uint32_t update)
+{
+	const int help = what >= 0x3a ? 0 : what >= 0x34 ? 1 : 2;
+	uint32_t *words = value;
+	if (what == 0x30)
+	{
+		*(rect_t *)value = displays[0].work;
+		return 1;
+	}
+	if (what < 0x32 || what > 0x3b)
+		return 0;
+	hold();
+	if (what & 1)
+		pc.helps[help] = words[1];
+	else
+		words[1] = pc.helps[help];
+	let();
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_desktop(void)
+{
+	return (void *)2;
+}
+static int PORT_SYSTEM_CALL my_iconic(void *window)
+{
+	return pc.minimised;
+}
+static uint32_t PORT_SYSTEM_CALL my_ticks(void)
+{
+	static uint32_t now;
+	return __atomic_add_fetch(&now, 60, __ATOMIC_RELAXED);
+}
+static int16_t PORT_SYSTEM_CALL my_key_now(int key)
+{
+	int held;
+	hold();
+	held = key == 1 ? pc.left : key == 0x10 ? pc.keys[0xa0] || pc.keys[0xa1] : key == 0x11 ? pc.keys[0xa2] : pc.keys[key & 255];
+	let();
+	return held ? (int16_t)0x8000 : 0;
+}
+static int PORT_SYSTEM_CALL my_title(void *window, const char *title)
+{
+	return 1;
+}
+static uintptr_t PORT_SYSTEM_CALL my_timer(void *window, uintptr_t number, uint32_t milliseconds, void *routine)
+{
+	return 1;
+}
+static void *PORT_SYSTEM_CALL my_hook(int kind, void *routine, void *module, uint32_t thread)
+{
+	if (pc.hook)
+		return NULL;
+	*(void **)&pc.hook = routine;
+	return (void *)4;
+}
+static int PORT_SYSTEM_CALL my_unhook(void *hook)
+{
+	pc.hook = NULL;
+	return 1;
+}
+static intptr_t PORT_SYSTEM_CALL my_next_hook(void *hook, int code, uintptr_t message, intptr_t event)
+{
+	return 0;
+}
+static int PORT_SYSTEM_CALL my_aware(void *context)
+{
+	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_density(void *window)
+{
+	return pc.density;
+}
+static uint32_t PORT_SYSTEM_CALL my_first_density(void)
+{
+	return displays[0].density;
+}
+static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_placement *placement)
+{
+	hold();
+	placement->show = pc.minimised ? 2 : pc.style & MAXIMISED ? 3 : 1;
+	placement->flags = pc.minimised && pc.style & MAXIMISED ? 2 : 0;
+	placement->normal = pc.normal;
+	let();
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_set_placement(void *window, const struct port_system_placement *placement)
+{
+	hold();
+	pc.normal = placement->normal;
+	on_a_display(&pc.normal);
+	pc.at = pc.normal;
+	let();
+	if (placement->show == 3)
+		maximise();
+	else
+		restore();
+	return 1;
+}
+
+static void *made_up_open(const char *name, int flags)
+{
+	return strcmp(name, "imm32.dll") == 0 ? NULL : (void *)1;
+}
+static int made_up_close(void *library)
+{
+	return 0;
+}
+static void *made_up_call(void *library, const char *name)
+{
+	static const struct
+	{
+		const char *name;
+		void *call;
+	} calls[] = {{"GetModuleHandleA", (void *)my_module}, {"RegisterClassExA", (void *)my_register},
+		{"CreateWindowExA", (void *)my_create}, {"ShowWindow", (void *)my_show}, {"PeekMessageA", (void *)my_peek},
+		{"DispatchMessageA", (void *)my_dispatch}, {"DefWindowProcA", (void *)my_default},
+		{"AdjustWindowRectEx", (void *)my_adjust}, {"SetWindowPos", (void *)my_place}, {"GetDC", (void *)my_dc},
+		{"ReleaseDC", (void *)my_release}, {"LoadCursorA", (void *)my_cursor}, {"ClipCursor", (void *)my_clip},
+		{"GetClipCursor", (void *)my_clip_now}, {"GetClientRect", (void *)my_client}, {"ClientToScreen", (void *)my_to_screen},
+		{"ShowCursor", (void *)my_show_cursor}, {"GetFocus", (void *)my_focus}, {"RegisterRawInputDevices", (void *)my_raw},
+		{"GetRawInputData", (void *)my_raw_data}, {"StretchDIBits", (void *)my_stretch},
+		{"SetStretchBltMode", (void *)my_stretch_mode}, {"SetWindowLongA", (void *)my_set_long},
+		{"GetWindowRect", (void *)my_window_rect}, {"MonitorFromWindow", (void *)my_monitor_of},
+		{"GetMonitorInfoA", (void *)my_monitor_info}, {"PatBlt", (void *)my_fill}, {"GetSystemMetrics", (void *)my_metric},
+		{"SystemParametersInfoA", (void *)my_parameter}, {"GetDesktopWindow", (void *)my_desktop},
+		{"IsIconic", (void *)my_iconic}, {"GetTickCount", (void *)my_ticks}, {"GetWindowPlacement", (void *)my_get_placement},
+		{"SetWindowPlacement", (void *)my_set_placement}, {"GetMessageA", (void *)my_wait}, {"PostMessageA", (void *)my_post},
+		{"SendMessageTimeoutA", (void *)my_send}, {"SetTimer", (void *)my_timer}, {"GetAsyncKeyState", (void *)my_key_now},
+		{"SetWindowTextA", (void *)my_title}, {"SetWindowsHookExA", (void *)my_hook},
+		{"UnhookWindowsHookEx", (void *)my_unhook}, {"CallNextHookEx", (void *)my_next_hook},
+		{"SetProcessDpiAwarenessContext", (void *)my_aware}, {"GetDpiForWindow", (void *)my_density},
+		{"GetDpiForSystem", (void *)my_first_density}, {"AdjustWindowRectExForDpi", (void *)my_adjust_for}};
+	size_t i;
+	for (i = 0; i < sizeof(calls) / sizeof(calls[0]); i++)
+		if (strcmp(calls[i].name, name) == 0)
+			return calls[i].call;
+	return NULL;
+}
+
+/* ---- the runtime's side: what the game reads ---- */
+
+static struct
+{
+	unsigned char analog[8];
+	int left_y;
+	unsigned buttons;
+} pad;
+static int pad_read = 1; /* since the last state was given */
+static void (PORT_HOST_CALL *before_read)(int port);
+static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int PORT_HOST_CALL port_gamepad_claim(void)
+{
+	return 0;
+}
+void PORT_HOST_CALL port_gamepad_connect(int port)
+{
+}
+int PORT_HOST_CALL port_gamepad_script_port(void)
+{
+	return -1;
+}
+void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8], short left_x,
+	short left_y, short right_x, short right_y)
+{
+	pthread_mutex_lock(&pad_lock);
+	memcpy(pad.analog, analog, 8);
+	pad.buttons = buttons;
+	pad.left_y = left_y;
+	pad_read = 0;
+	pthread_mutex_unlock(&pad_lock);
+}
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	int read;
+	pthread_mutex_lock(&pad_lock);
+	read = pad_read;
+	pthread_mutex_unlock(&pad_lock);
+	return read;
+}
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8], short left_x,
+	short left_y, short right_x, short right_y)
+{
+	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	return 1;
+}
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before)(int port))
+{
+	before_read = before;
+}
+void PORT_HOST_CALL port_host_interrupt(void)
+{
+}
+int PORT_HOST_CALL port_host_fault_stack(void)
+{
+	return 1;
+}
+
+/* no window library on this PC */
+static int no_library(char *why, size_t room)
+{
+	snprintf(why, room, "none");
+	return 0;
+}
+const struct port_window_backend port_window_library_backend = {.name = "none", .open = no_library};
+const char *port_window_library_renderer(void)
+{
+	return NULL;
+}
+const char *port_window_library_unseen(void)
+{
+	return NULL;
+}
+
+/* ---- the player ---- */
+
+#define TRAIL 16
+static unsigned seed;
+static int every_step, step_number, broken_rules;
+static char trail[TRAIL][120];
+
+static void did(const char *form, ...) __attribute__((format(printf, 1, 2)));
+static void did(const char *form, ...)
+{
+	va_list words;
+	va_start(words, form);
+	vsnprintf(trail[step_number % TRAIL], sizeof(trail[0]), form, words);
+	va_end(words);
+	if (every_step)
+		printf("%d %s\n", step_number, trail[step_number % TRAIL]);
+}
+
+static int pick(int n)
+{
+	return (int)(rand_r(&seed) % (unsigned)n);
+}
+
+enum { WALK_ON, JUMP, SLOW, OTHER_SHIFT, CROUCH, START, KEYS };
+static const struct
+{
+	unsigned key, side; /* the system's numbers: as messages have it, and of the key by its side */
+	unsigned scan;
+	const char *name;
+} key[KEYS] = {{'W', 'W', 0x11, "W"}, {0x20, 0x20, 0x39, "space"}, {0x10, 0xa0, 0x2a, "left shift"},
+	{0x10, 0xa1, 0x36, "right shift"}, {0x11, 0xa2, 0x1d, "left control"}, {0x1b, 0x1b, 1, "escape"}};
+static int down[KEYS]; /* on the keyboard */
+static int want[KEYS], want_shot; /* the game should have it */
+static int wide, high; /* the window's inside as the player made it, at the usual density */
+
+static void nothing_wanted(void)
+{
+	memset(want, 0, sizeof(want));
+	want_shot = 0;
+}
+
+static void go(int back)
+{
+	if (pc.focus == back)
+		return;
+	hold();
+	pc.focus = back;
+	let();
+	if (!back)
+	{
+		nothing_wanted();
+		my_clip(NULL); /* the system takes the hold off with the focus */
+	}
+	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
+}
+
+/* a key, as the system hands it on: to the routine that sees each key
+   first, to the system's own shortcut, then to the window with the focus */
+static void press(int which, int on)
+{
+	const int other = which == SLOW ? OTHER_SHIFT : which == OTHER_SHIFT ? SLOW : -1;
+	struct port_system_key_event event = {key[which].side, key[which].scan, on ? 0 : PORT_SYSTEM_EVENT_UP, 0, 0};
+	const int kept = pc.hook && tell(CALL_HOOK, on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, (intptr_t)&event);
+	down[which] = on;
+	hold();
+	pc.keys[key[which].side] = on;
+	let();
+	if (kept)
+	{
+		want[which] = on;
+		return;
+	}
+	if (which == START && on && down[CROUCH])
+	{
+		did("control and escape: the start menu");
+		go(0);
+		return;
+	}
+	want[which] = on && pc.focus && !pc.looping;
+	if (!pc.focus || (!on && other >= 0 && down[other])) /* no message for the first of two shifts let go */
+		return;
+	tell(on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, key[which].key,
+		(intptr_t)((key[which].scan << 16) | 1u | (on ? 0u : 0xc0000000u)));
+}
+
+/* ten frames of the game, each with its read, and the turns of the window's
+   own thread between them */
+static void later(void)
+{
+	static unsigned char pixels[640 * 480 * 4];
+	int i;
+	for (i = 0; i < 11; i++)
+	{
+		port_window_present(pixels, 640, 480, 640 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+		if (before_read)
+			before_read(0);
+		pthread_mutex_lock(&pad_lock);
+		pad_read = 1;
+		pthread_mutex_unlock(&pad_lock);
+		if (port_system_threaded != 1)
+			continue;
+		my_post(THE_WINDOW, PORT_SYSTEM_TIMER, 1, 0);
+		pthread_mutex_lock(&queue.lock);
+		while (queue.count || queue.sent || !queue.waiting)
+			pthread_cond_wait(&queue.told, &queue.lock);
+		pthread_mutex_unlock(&queue.lock);
+	}
+}
+
+/* ---- the rules ---- */
+
+static int broken(const char *rule)
+{
+	int i;
+	printf("step %d: %s\n  focus %d minimised %d held %d full screen %d style %08x at %d,%d-%d,%d density %u pointer in "
+		"%d,%d-%d,%d shown %d\n", step_number, rule, pc.focus, pc.minimised, pc.looping, port_window.fullscreen, pc.style,
+		pc.at.left, pc.at.top, pc.at.right, pc.at.bottom, pc.density, pc.room.left, pc.room.top, pc.room.right,
+		pc.room.bottom, pc.cursor);
+	for (i = step_number >= TRAIL ? step_number - TRAIL + 1 : 0; i <= step_number; i++)
+		printf("  %d %s\n", i, trail[i % TRAIL]);
+	broken_rules++;
+	return 0;
+}
+
+static int input_rules(void)
+{
+	if ((pad.left_y > 0) != want[WALK_ON])
+		return broken(want[WALK_ON] ? "W is held and the game does not walk" : "W is up and the game walks on");
+	if (want[WALK_ON] && (pad.left_y < 32000) != want[SLOW])
+		return broken(want[SLOW] ? "the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
+	if ((pad.analog[0] == 255) != want[JUMP])
+		return broken("space and the game's A differ");
+	if (((pad.buttons & 0x40) != 0) != want[CROUCH])
+		return broken("control and the left stick's press differ");
+	if (((pad.buttons & 0x10) != 0) != want[START])
+		return broken("escape and the game's start differ");
+	if ((pad.analog[7] == 255) != want_shot)
+		return broken(want_shot ? "the left button is held and nothing shoots" : "the left button is up and the game shoots on");
+	return 1;
+}
+
+static int pointer_rules(void)
+{
+	const rect_t all = desktop();
+	rect_t inside;
+	const int has_inside = port_system_inside(&inside);
+	if (pc.room_was_none)
+		return broken("the pointer was given no room at all");
+	if (!pc.focus && pc.cursor != 0)
+		return broken("the pointer is hidden without the focus");
+	if (!pc.focus && !port_system_same(&pc.room, &all))
+		return broken("the pointer is held without the focus");
+	if (pc.looping && !port_system_same(&pc.room, &all))
+		return broken("the window is held by its title bar and the pointer is not free");
+	if (pc.focus && !pc.looping && !pc.left && has_inside && !pc.minimised)
+	{
+		if (!port_system_same(&pc.room, &inside))
+			return broken("the pointer is not held in the window's inside with the focus");
+		if (pc.cursor != -1)
+			return broken("the pointer is shown with the focus");
+	}
+	return 1;
+}
+
+static int window_rules(void)
+{
+	rect_t inside;
+	if (pc.minimised)
+		return 1;
+	if (port_window.fullscreen)
+		return port_system_same(&pc.at, &displays[display_of(&pc.at, 1)].whole) || broken("full screen does not cover its display");
+	if (!titled())
+		return broken("the window has no frame");
+	if (display_of(&pc.at, 0) < 0)
+		return broken("the window is on no display");
+	if (pc.style & MAXIMISED || pc.looping)
+		return 1;
+	my_client(THE_WINDOW, &inside);
+	if (abs(inside.right - (int)((int64_t)wide * pc.density / USUAL)) > 60 ||
+		abs(inside.bottom - (int)((int64_t)high * pc.density / USUAL)) > 60)
+	{
+		char text[160];
+		snprintf(text, sizeof(text), "the window's inside is %d x %d at density %u, the player gave it %d x %d at %u", inside.right,
+			inside.bottom, pc.density, wide, high, USUAL);
+		return broken(text);
+	}
+	return 1;
+}
+
+static int rules(void)
+{
+	return pointer_rules() && input_rules() && window_rules() &&
+		((!queue.late && !queue.full) || broken("a call between the two threads was not answered"));
+}
+
+/* ---- the steps ---- */
+
+/* the title bar or a border held: the system's own loop */
+static void loop_begins(void)
+{
+	nothing_wanted();
+	pc.looping = 1;
+	tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
+}
+static void loop_ends(void)
+{
+	pc.looping = 0;
+	nothing_wanted();
+	tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
+}
+
+static void drag(void)
+{
+	int x = pick(3000) - 100;
+	const int y = pick(600), width = pc.at.right - pc.at.left, height = pc.at.bottom - pc.at.top;
+	did("dragged by its title bar to %d, %d", x, y);
+	pc.left = 1;
+	if (!pc.focus)
+	{
+		tell(PORT_SYSTEM_MOUSE_ACTIVATE, 0, 2 | 0x201 << 16);
+		go(1);
+	}
+	loop_begins();
+	later();
+	if (!rules())
+		return;
+	if (!displays[1].there && x > 1100)
+		x = 1100;
+	hold();
+	pc.at.left = x;
+	pc.at.top = y;
+	pc.at.right = x + width;
+	pc.at.bottom = y + height;
+	pc.normal = pc.at;
+	let();
+	placed(0);
+	pc.normal = pc.at;
+	loop_ends();
+	pc.left = 0;
+}
+
+static void size_by_border(void)
+{
+	const int width = 200 + pick(900), height = 200 + pick(600);
+	rect_t inside;
+	did("sized by its border to %d x %d", width, height);
+	go(1);
+	loop_begins();
+	hold();
+	pc.at.right = pc.at.left + width;
+	pc.at.bottom = pc.at.top + height;
+	pc.normal = pc.at;
+	let();
+	placed(1);
+	loop_ends();
+	my_client(THE_WINDOW, &inside);
+	wide = (int)((int64_t)inside.right * USUAL / pc.density);
+	high = (int)((int64_t)inside.bottom * USUAL / pc.density);
+}
+
+/* the second display gone: the system brings what was on it over to the
+   first and cuts the pointer's room to the desktop there is */
+static void unplug(void)
+{
+	int moved;
+	hold();
+	displays[1].there = 0;
+	moved = display_of(&pc.at, 0) < 0 || (pc.style & MAXIMISED && pc.at.left > 1000);
+	if (moved && titled() && pc.style & MAXIMISED)
+	{
+		pc.normal.right = pc.normal.left + (pc.normal.right - pc.normal.left) * (int)USUAL / (int)pc.density;
+		pc.normal.bottom = pc.normal.top + (pc.normal.bottom - pc.normal.top) * (int)USUAL / (int)pc.density;
+		pc.at = displays[0].work;
+		on_a_display(&pc.normal);
+		let();
+		maximise();
+		hold();
+	}
+	else if (moved)
+	{
+		const int width = pc.at.right - pc.at.left, height = pc.at.bottom - pc.at.top;
+		pc.at.left = pc.at.top = 60;
+		pc.at.right = 60 + width;
+		pc.at.bottom = 60 + height;
+		if (titled())
+			pc.normal = pc.at;
+	}
+	if (pc.room.right > displays[0].whole.right)
+		pc.room = displays[0].whole;
+	let();
+}
+
+static void plug_in(void)
+{
+	hold();
+	displays[1].there = 1;
+	if (!pc.focus || port_system_same(&pc.room, &displays[0].whole))
+		pc.room = desktop();
+	let();
+}
+
+static void step(void)
+{
+	const int still = pc.minimised || pc.style & MAXIMISED || !titled();
+	int which;
+	switch (pick(24))
+	{
+	case 0:
+		did("away to another program");
+		go(0);
+		break;
+	case 1:
+	case 2:
+		did("back to the window");
+		if (!pc.minimised)
+			go(1);
+		break;
+	case 3:
+		did("minimised");
+		pc.minimised = 1;
+		tell(PORT_SYSTEM_SIZE, 1, 0);
+		go(0);
+		break;
+	case 4:
+	case 5:
+		did("shown again");
+		if (!pc.minimised)
+			break;
+		hold();
+		pc.minimised = 0;
+		if (titled() && !(pc.style & MAXIMISED))
+		{
+			on_a_display(&pc.normal);
+			pc.at = pc.normal;
+		}
+		let();
+		placed(1);
+		go(1);
+		break;
+	case 6:
+	case 7:
+		did("the full-screen key");
+		if (!pc.focus || pc.minimised)
+			break;
+		tell(PORT_SYSTEM_KEY_DOWN, F11, F11_SCAN << 16 | 1);
+		tell(PORT_SYSTEM_KEY_UP, F11, (intptr_t)(0xc0000001u | F11_SCAN << 16));
+		break;
+	case 8:
+		did("the maximise button");
+		if (pc.minimised || !titled())
+			break;
+		if (pc.style & MAXIMISED)
+			restore();
+		else
+			maximise();
+		break;
+	case 9:
+		if (still)
+			did("no drag");
+		else
+			drag();
+		break;
+	case 10:
+		if (still)
+			did("no sizing");
+		else
+			size_by_border();
+		break;
+	case 11:
+		if (pick(3))
+		{
+			did("nothing");
+			break;
+		}
+		did(displays[1].there ? "the second display unplugged" : "the second display plugged in");
+		if (displays[1].there)
+			unplug();
+		else
+			plug_in();
+		if (!pc.minimised)
+			placed(0); /* perhaps on the other display now, with its density */
+		tell(PORT_SYSTEM_DISPLAY_CHANGE, 32, 0);
+		break;
+	case 12:
+		did("another program takes the pointer's hold off");
+		my_clip(NULL);
+		break;
+	case 13:
+		did("nothing");
+		break;
+	case 14:
+		if (pc.minimised || !pc.focus)
+		{
+			did("no click");
+			break;
+		}
+		pc.left = want_shot = !pc.left;
+		did("the left button %s", pc.left ? "down" : "up");
+		tell(pc.left ? PORT_SYSTEM_LEFT_DOWN : PORT_SYSTEM_LEFT_UP, 0, 0);
+		break;
+	default:
+		which = pick(KEYS);
+		did("%s %s", key[which].name, down[which] ? "up" : "down");
+		press(which, !down[which]);
+		break;
+	}
+	if (!pc.focus)
+		pc.left = 0; /* a button held as the focus goes comes up elsewhere */
+}
+
+int main(int count, char **words)
+{
+	const int steps = count > 2 ? atoi(words[2]) : 1000;
+	rect_t inside;
+	seed = count > 1 ? (unsigned)atoi(words[1]) : 1;
+	every_step = count > 3;
+	setenv("HALO2_PORT_WINDOW", "1", 1);
+	pc.helps[0] = 0x1fe;
+	pc.helps[1] = 0x1e;
+	pc.helps[2] = 0x7e;
+	pc.room = desktop();
+	did("the window opens");
+	later();
+	my_client(THE_WINDOW, &inside);
+	wide = inside.right;
+	high = inside.bottom;
+	for (rules(); step_number < steps && !broken_rules;)
+	{
+		step_number++;
+		step();
+		if (broken_rules)
+			break;
+		later();
+		rules();
+	}
+	printf("%s walk seed %s: %d steps, %s\n", broken_rules ? "FAIL" : "PASS", count > 1 ? words[1] : "1", step_number,
+		broken_rules ? "a rule broken" : "no rule broken");
+	printf("done %d\n", broken_rules);
+	return broken_rules != 0;
+}

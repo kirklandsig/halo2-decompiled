@@ -15,10 +15,12 @@
   the leaving at the end;
 - trouble.py: its player's ways to the first screens and what it finds missing there, against a made-up game; each of its
   rules against a run that keeps it and runs that do not; the two libraries it puts before the game (a steady clock that
-  goes on by a night, a sound card that is taken away) against small programs; and the folder it closes and the small
-  disk it fills, against real folders.
+  goes on by a night, a sound card that is taken away) against small programs; the folder it closes and the small disk it
+  fills, against real folders; and its Windows way: the settings a program under Wine gets, its Wine folder, its names
+  from a map file, its status from the batch file, and the sound card as the wave library of Windows (nothing runs Wine).
 """
 
+import mmap
 import os
 import pathlib
 import re
@@ -52,6 +54,8 @@ PLACES = [("c_window_channel", "focus", "%d + (int)offsetof(c_window_channel, cu
           ("s_player_profile_settings", "look_sensitivity", evening.SETTING_LOOK),
           ("s_player_slots_storage", "reconnect", evening.ASKED_BACK),
           ("s_game_state_globals", "flag2", campaign.STORE_SAVED), ("s_game_state_globals", "time", campaign.STORE_TIME)]
+PLACES += [(struct, field, dict((name, where) for name, where, _ in trouble.SCENE_BEGINS)[name]) for struct, field, name in (
+    ("s_ai_globals", "unknown20", "g_4f55d0"), ("s_game_options_view", "flag11f8", "g_4e6948"), ("s_looping_sound_globals", "flag240", "g_4ed288"))]
 SIZES = [("s_type_ff3a2a", evening.INPUT_STATE_SIZE), ("s_player_slot_view", evening.SLOT_SIZE)]
 
 ASKER = r"""
@@ -109,9 +113,13 @@ def game_places(folder):
                 "; ".join(lines[int(n) - 1] for n in wrong) or p.stderr[:300])
     # a record joined with another loses its name: the run would then find nothing
     text = "".join(f.read_text(errors="replace") for d, k in (("include", "*.h"), ("src", "*.cpp")) for f in sorted((ROOT / d).glob(k)))
-    gone = [n for n in evening.NAMES + (campaign.STORE,) if n != evening.SOUND and
+    gone = [n for n in trouble.NAMES if n != evening.SOUND and
             (not re.search(r"\b%s\b[^;(]{0,40};" % n, text) or re.search(r"#define %s \(+[a-z(]" % n, text) and n != evening.SLOTS)]
-    return bad + check(not gone, "the game's records still have the names both files look for", ", ".join(gone))
+    bad += check(not gone, "the game's records still have the names both files look for", ", ".join(gone))
+    begins = re.search(r"@retail 0x13bff0\n.*?\n}\n", text, re.S).group(0)
+    return bad + check((begins.count("= true;"), begins.count("= false;")) == (len([1 for m in trouble.SCENE_BEGINS if m[2]]), 2) and
+                       len([1 for m in trouble.SCENE_BEGINS if not m[2]]) == 1,
+                       "a scene's marks are the ones the game's own call sets (but for the one that is clear in a level already)")
 
 
 def sound_places(folder):
@@ -414,6 +422,8 @@ def rules():
             ("a close in a level that is not left first", trouble.judge_close("level", 1, -2, [said]), 1),
             ("a close that crashes", trouble.judge_close("maps", 1, -11, [said, "port runtime: crash: signal 11"]), 2),
             ("a close that never ends", trouble.judge_close("maps", 80, None, [said]), 1),
+            ("a close under Wine", trouble.judge_close("main", 1, -1073741510, [said], trouble.UnderWine.usual_end), 0),
+            ("an end under Wine that was no close", trouble.judge_close("main", 1, 0, [said], trouble.UnderWine.usual_end), 1),
             ("a close that takes long", trouble.judge_close("maps", 30, -2, [said]), 1),
             ("a sleep", trouble.judge_sleep("x", 100, 340, 8.0, "m", "m"), 0),
             ("a sleep on a slow machine", trouble.judge_sleep("x", 100, 160, 8.0, "m", "m"), 0),
@@ -428,7 +438,8 @@ def rules():
             ("a full disk", trouble.judge_folder("folder-full", ("k", 90), ("k", 91), [drives]), 0),
             ("a full disk that brings an older save back", trouble.judge_folder("folder-full", ("k", 90), ("k", 80), [drives]), 1),
             ("a full disk that costs the save", trouble.judge_folder("folder-full", ("k", 90), None, [drives]), 1),
-            ("a full disk nobody speaks of", trouble.judge_folder("folder-full", ("k", 90), ("j", 1), []), 2)):
+            ("a full disk where every write had room", trouble.judge_folder("folder-full", ("k", 90), ("k", 90), []), 0),
+            ("a closed folder nobody speaks of, and another map", trouble.judge_folder("folder-closed", ("k", 90), ("j", 1), []), 2)):
         bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
     return bad
 
@@ -563,11 +574,84 @@ def folders(folder):
     return bad
 
 
+def windows(folder):
+    """trouble.py's Windows way without Wine."""
+    of, image = folder / "wine", folder / "image.exe"
+    (of / "drive_c").mkdir(parents=True)
+    for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
+        (of / name).write_text(name)
+    names = trouble.NAMES
+    image.with_suffix(".map").write_text(" Address         Publics by Value              Rva+Base       Lib:Object\n\n" + "".join(
+        " 0003:%08x       %s 00000000%08x     one.obj\n" % (i * 4, "?%s@@3HA" % n if i % 2 else "_" + n, 0x500000 + i * 4)
+        for i, n in enumerate(names)))
+    bad = check(trouble.windows_symbols(image) == {n: 0x500000 + i * 4 for i, n in enumerate(names)},
+                "the names of a Windows image from its map file")
+    program = folder / "one image.exe"          # (a program of that name, and another one that only reads its file)
+    shutil.copy(os.path.realpath(sys.executable), program)
+    game = subprocess.Popen([str(program), "-c", "print(1, flush=True); input()"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            env=dict(os.environ, PYTHONHOME=sys.base_prefix))
+    game.stdout.readline()
+    with open(program, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ):
+        bad += check(trouble.image_at(game.pid, program) and trouble.image_at(os.getpid(), program) is None,
+                     "the game's own process is found, not one that has its file in memory")
+    game.communicate(b"\n")
+    class Begun:
+        def __init__(self, pid, *_):
+            self.pid = pid
+
+        def pointed(self, *_):
+            return None if self.pid == waits.pid else 7
+    keep = trouble.below, trouble.image_at, trouble.evening.Memory
+    try:
+        run = trouble.UnderWine.__new__(trouble.UnderWine)
+        run.prefix, run.args = folder, type("A", (), {"image": image, "symbols": {}})
+        waits, plays = [subprocess.Popen(["sleep", "20"], env=dict(os.environ, WINEPREFIX=str(folder))) for _ in range(2)]
+        time.sleep(0.2)
+        trouble.below, trouble.image_at, trouble.evening.Memory = lambda top: [waits.pid, plays.pid], lambda pid, image: 0x400000, Begun
+        bad += check(run.attach().pid == plays.pid and run.game[0] == plays.pid,
+                     "of two processes of the program the one is taken in which the game has begun")
+    finally:
+        trouble.below, trouble.image_at, trouble.evening.Memory = keep
+        for p in (waits, plays):
+            p.kill()
+            p.wait()
+
+    class Args:
+        out, data, xbe, pictures, windows, wine_prefix = folder / "out", "/games", "/games/one.xbe", False, True, of
+    Args.image = image
+    for case in ("closes-menus", "sleep-night"):
+        run = trouble.UnderWine(Args, case, case, folder / case, folder / (case + "-drives"), None, {}, 100)
+        run.folder.mkdir()
+        trouble.own_prefix(of, run.prefix)
+        env, batch = run.environment(), (run.folder / "start.bat").read_text()
+        drive = "Z:" + str(folder).replace("/", "\\")
+        bad += check(env["HALO2_PORT_ROOT"] == drive + "\\" + case + "-drives" and env["HALO2_PORT_WINDOWS_SECONDS"] == "130" and
+                     env["HALO2_PORT_DRIVE_D"] == "Z:\\games" and env["WINEPREFIX"] == str(run.prefix) and
+                     not [n for n in env if n.startswith("SDL_") or n in ("DISPLAY", "HALO2_PORT_WINDOW_DRIVER")] and
+                     ("LD_PRELOAD" in env) == (case == "sleep-night") and drive + "\\image.exe" in batch,
+                     "%s: the settings of the Windows program, its paths as it sees them and a time limit" % case)
+        none = run.status()
+        (run.folder / "status.txt").write_text("0 \n")
+        bad += check(none is None and run.status() == 0, "%s: its status from the batch file" % case)
+        bad += check((run.prefix / "user.reg").read_text() == "user.reg" and (run.prefix / "drive_c").resolve() == (of / "drive_c").resolve(),
+                     "%s: a Wine folder of its own" % case)
+    try:
+        trouble.build_windows(folder)
+    except SystemExit as e:
+        print("not tried: the sound card for Windows (%s)" % str(e).splitlines()[0])
+        return bad
+    probe = trouble.load("probe", ROOT / "port" / "probe.py")
+    listed = subprocess.run([probe.windows_tools()["readobj"], "--coff-exports", str(folder / "card.dll")], capture_output=True, text=True).stdout
+    return bad + check(set(re.findall(r"Name: (wave\w+)", listed)) == {"waveOut" + n for n in (
+        "Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart")},
+        "the sound card as the wave library of Windows", listed[-200:])
+
+
 def main():
     folder = pathlib.Path(tempfile.mkdtemp(prefix="evening-test-", dir=str((ROOT / "build")) if (ROOT / "build").is_dir() else None))
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + person(folder) + addresses() + saved_progress()
-        bad += closes(folder) + rules() + stand_ins(folder) + folders(folder)
+        bad += closes(folder) + rules() + stand_ins(folder) + folders(folder) + windows(folder)
     finally:
         shutil.rmtree(folder)
     print("%d failed" % bad)

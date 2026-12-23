@@ -18,15 +18,15 @@ WAYLAND_DISPLAY taken out of its environment and its runtime folder
 (XDG_RUNTIME_DIR) a fresh empty one, so no driver can find a display
 server either. The library's other parts are not started (window.c starts
 its video part only). The Linux test program is linked with the linker's
-wrapping of the host's clock call and its lock call (window_test_calls.c,
-round 346), which count each call on the calling thread: off, no-library,
-no-display and answer check that 1000 answers with no window open make
+wrapping of the host's clock call and its lock call
+(window_test_calls.c), which count each call on the calling thread: off,
+no-library, no-display and answer check that 1000 answers with no window open make
 neither, with nothing timed. The modes:
 
   off          HALO2_PORT_WINDOW not set: nothing shown, nothing loaded
                (and no state file written)
   no-library   the library's file not there: one line, the run goes on;
-               the state file (HALO2_PORT_WINDOW_STATE_FILE, round 345)
+               the state file (HALO2_PORT_WINDOW_STATE_FILE)
                holds "none: " and the line's words; one that cannot be
                written gets one line more and the run goes on
   no-display   the library's X11 driver with no DISPLAY: one line, the run
@@ -74,7 +74,7 @@ neither, with nothing timed. The modes:
   cost         the window's own time a frame and a read, by its own account,
                and its showing's parts (the frame's copy, the drawing, the
                hand-over; the numbers are printed and kept in summary.txt)
-  identical    every presented picture byte for byte (round 341): frames
+  identical    every presented picture byte for byte: frames
                of noise with noise in their fourth bytes and their rows'
                room, both formats, at the window's first size, two of the
                player's sizes with bars, the first size again and a frame
@@ -217,7 +217,7 @@ neither, with nothing timed. The modes:
 
 Also checked without a build or a run of the game: demo.py's controls
 table against the default map, what its dry run would set (the sound off
-unless --sound, and with it lane 11's host output and a queue within the
+unless --sound, and with it the host output and a queue within the
 limits the tree's sound takes, or none where the output's own default
 is measured for the whole game, the Windows image's too; the link's
 stand-in for stop 8, left out
@@ -228,7 +228,7 @@ whose graphics device does not call the window, the lines it picks out
 of a run's logs,
 and its ways out (an interrupt goes to the running game and the link ends its run as
 usual; with no game yet it stops the link), with stand-ins for the link
-and the game. Round 345, whether the window opens (README.md, "Whether
+and the game. Whether the window opens (README.md, "Whether
 the window opened"): demo.py's search for the window library's 32-bit
 form (made-up library files, so it reads the same on a host without the
 library), its dry run's word on it and its refusal to run without it, and
@@ -237,7 +237,7 @@ whose stand-in game writes it: a window that could not open ends the run
 as Ctrl+C does and is said last with what to do (status 4), an open one
 is said at once. The frames modes check the state file's "open: " line
 too, and with --wine the Windows program's frames and no-display modes
-check theirs, written by a Windows path. Round 347, what draws the game
+check theirs, written by a Windows path. What draws the game
 (README.md, "Which graphics card draws"): the program demo.py lists the
 graphics devices with, against a stand-in for the host's Vulkan loader
 (window_test_vulkan.c), the device a run takes and what a player without
@@ -259,7 +259,7 @@ close also checks, in an exit-time function of the test's that the
 close's exit runs, that the window was hidden, the mouse let go and the
 gamepad's state nothing held.
 
-With --wine --windows-library FILE (round 344; FILE your own copy of the
+With --wine --windows-library FILE (FILE your own copy of the
 window library's DLL for 32-bit Windows: the tree holds none, this host
 has none, and without the option a note says the run was not made) the
 keys mode runs once more as keys-library, with the window opened through
@@ -302,7 +302,7 @@ counted too. The programs of one Wine prefix share the display's size,
 which reads as none for a moment while another of them starts; the test
 program writes a line each time it does, and a mode with a check that
 failed in a run with such a moment is run again (three runs at most, with
-a note), while one that failed without stands (round 347).
+a note), while one that failed without stands.
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -369,35 +369,44 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 # the system DLLs its objects import from, its modes, and the status of a
 # program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_TEST = "window_test_windows.c"
-# round 346: the Linux test program's counts of two host calls on the
+# the Linux test program's counts of two host calls on the
 # calling thread (window_test_calls.c), the calls wrapped by the linker in
 # every object of the program
 TEST_CALLS = "window_test_calls.c"
 TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
-# round 347: a stand-in for the host's Vulkan loader, for demo.py's word on
+# a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
 TEST_VULKAN = "window_test_vulkan.c"
-# round 301 of the runtime's lane: the window library with a renderer that
+# the window library with a renderer that
 # can fail for a while (window_test_lost.c), on Linux
 TEST_LOST = "window_test_lost.c"
-# round 273 of lane 1: two programs with everything outside the window's own
+# two programs with everything outside the window's own
 # files made up, so they run on any Linux host and a call can fail when a
 # check needs it (made_up_runs): the library backend and the common part, on
 # a made-up window library and clock; the Windows backend's file, on a
 # made-up window system. The calls the first takes from the window's objects
 TEST_LIBRARY = "window_test_library.c"
 TEST_SYSTEM = "window_test_system.c"
+# long random walks of a made-up player over each backend, always from the
+# same seeds: the window system's with each way of taking its messages, the
+# library's with a renderer and on the window's own surface
+TEST_WALK = "window_test_walk.c"
+TEST_LIBRARY_WALK = "window_test_library_walk.c"
+WALK_STEPS = 1500
+WALK_SEEDS = {"walk": (1, 2, 3, 4, 5, 6), "library_walk": (1, 2, 3)}
 TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror")
-# round 354 of lane 8: the watch on the program's addresses (window_room.c)
+# the watch on the program's addresses (window_room.c)
 # with a made-up game: a program a case, each with its setting
 TEST_ROOM = "window_test_room.c"
 ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
-              ("menu", ""), ("refused", ""), ("driver", ""), ("sleep", ""),
-              # the player's close (round 355): in a campaign level it waits for the save
+              ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
+              # the player's close: in a campaign level it waits for the save
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
-              ("close-off", "0"))
+              ("close-off", "0"),
+              # and with other machines in the session until they are told
+              ("close-others", ""), ("close-lobby", ""), ("close-alone", ""), ("close-deaf", ""), ("others-room", ""))
 WINE_C_LIBRARY = "msvcrt"
-# round 347: how often a mode is run in all when a check failed while the
+# how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
 # for each time it did (wine_checks)
 WINE_TRIES = 3
@@ -407,7 +416,7 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscre
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "wrong-library")
-# round 302 of the runtime's lane, the window's own thread (README.md, "Held
+# the window's own thread (README.md, "Held
 # by its title bar"). The modes above post a message and look at the next
 # frame's or read's answer, so they run with the events taken there: once by
 # the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
@@ -424,7 +433,7 @@ WINE_MODES += tuple(HELD_MODES)
 THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
                        r"last line, ([\d.]+) ms in them; held by its title bar, a border or its menu (\d+) times so far, "
                        r"([\d.]+) s, (\d+) frames shown meanwhile( \(held now\))?$")
-# round 301 of the runtime's lane, the pc modes: a map whose bindings show
+# the pc modes: a map whose bindings show
 # the keys two of which share a code, one only European keyboards have,
 # the walk key and the wheel
 PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,"
@@ -446,7 +455,7 @@ MAP_LINES = "\n".join([
 SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6\n"
 
 
-# round 344, the walk key (README.md "The map"): what a held key of the
+# the walk key (README.md "The map"): what a held key of the
 # left stick gives with the walk key down, for a part of the stick's travel
 # as the game sees it: past the game's dead zone (9000 of 32767 on each
 # axis, unknown_1248b0.cpp), cut to a whole number as window.c cuts it; at
@@ -466,7 +475,7 @@ WALK_MAP_NONE = "keyboard,no walk,-lefty:w,+lefty:s,-leftx:a,+leftx:d,-righty:i,
                 "righttrigger:mouseleft,"
 WALK_REFUSED = ("2", "0", "half", "-0.5", "0.5x")
 MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early,x:e,\nkeyboard,file map,x:a,\n"
-# round 343, the keys mode (README.md "A scripted keyboard and mouse"): the
+# the keys mode (README.md "A scripted keyboard and mouse"): the
 # same steps for the runtime's scripted gamepad (port 0) and for the
 # window's scripted keyboard and mouse (port 1), timed on the game's reads:
 # (time, the gamepad script's action, the key script's). The key script's
@@ -514,7 +523,7 @@ KEYS_TWINS = (
     ("+1r", "stick left 0 1", "down w"),
     ("+3r", "stick left 0 0", "up w"),
 ) + tuple((t, pad.replace("H", WALK_STICK), keys) for t, pad, keys in (
-    # round 344, the walk key (README.md "The map"; left shift in the
+    # the walk key (README.md "The map"; left shift in the
     # default map): while it is down the left stick's keys push it half the
     # travel the game sees, which the gamepad script gives as the stick's
     # own number H (WALK_STICK); the key alone moves nothing, and let go
@@ -576,7 +585,7 @@ def key_states_differ(ours, theirs):
     stick is the mouse's measured speed, the same too, but it may begin or
     end one read earlier or later: a program with a thread of its own for
     the window, on a busy host, has the motion ready before the read it was
-    scripted for (round 313 of lane 12: 6 of 45 such runs, load 90)"""
+    scripted for (6 of 45 such runs, load 90)"""
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):
@@ -740,7 +749,7 @@ def build(log):
         if p.returncode != 0:
             problems.append("%s did not compile for Linux: %s" % (src.name, p.stderr.strip()[-600:]))
         window_objs.append(str(obj))
-    # round 346: the test's counts of the host's clock reads and lock
+    # the test's counts of the host's clock reads and lock
     # takings on the calling thread (window_test_calls.c), through the
     # linker's wrapping of the two calls (TEST_WRAPPED)
     calls_obj = OUT / "obj" / "window_test_calls.o"
@@ -806,7 +815,7 @@ def demo_checks(log, notes):
         if name in CLEARED or name.startswith("HALO2_PORT"):
             env.pop(name)
     env.update(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_GAMEPAD_SCRIPT="presses.txt", LC_ALL="C")
-    # round 345: demo.py looks for the window library's 32-bit form before
+    # demo.py looks for the window library's 32-bit form before
     # it builds; the checks below name a made-up one (an ELF header alone),
     # so they read the same on a host without the library
     made_up_library = OUT / "demo-library" / "made-up-32" / WINDOW_LIBRARY_NAME
@@ -835,7 +844,7 @@ def demo_checks(log, notes):
     command = next((line for line in lines if line.startswith("  command: ")), "")
     checks.append(("PASS" if "port/link.py" in command and "--run 3600" in command else "FAIL", "demo",
                    "demo.py's dry run names the one link command it would start (an hour's run)"))
-    # how the program is built (lane 7's round 347): the game's files and
+    # how the program is built: the game's files and
     # the port's own optimised, by the link's two options, and neither of
     # them with --unoptimised. A demo.py from before that round has no such
     # choice, and a note says that it was not checked
@@ -855,7 +864,7 @@ def demo_checks(log, notes):
                        "demo.py's dry run asks the link for the optimised build (--game-opt 2 --port-opt 3), and for "
                        "neither with --unoptimised; --windows-folder's dry run the same"))
     else:
-        notes.append("demo: this tree's demo.py has no optimised build to ask for (lane 7's round 347): its options for "
+        notes.append("demo: this tree's demo.py has no optimised build to ask for: its options for "
                      "the link were not checked")
     checks.append(("PASS" if command and "--flag" not in command else "FAIL", "demo",
                    "demo.py's link command adds no compile flag of its own (port/compat gives the game's min and max)"))
@@ -883,7 +892,7 @@ def demo_checks(log, notes):
                    not any("HALO2_PORT_WINDOW_VSYNC" in line for line in lines) and pv.returncode == 2 else "FAIL",
                    "demo", "demo.py --vsync sets HALO2_PORT_WINDOW_VSYNC=1; without it nothing is set (no wait); it "
                    "takes no value"))
-    # round 344: the walk key's part of the stick's travel
+    # the walk key's part of the stick's travel
     p = run(dry + ["--driver", "dummy", "--walk", "0.3"], log, env=env)
     pw = run(dry + ["--driver", "dummy", "--walk", "0"], log, env=env)
     pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_WALK="0.7"))
@@ -1011,7 +1020,7 @@ def demo_end(log, demo, env, data, fake):
         "the Windows program": ("status\t5\tstill going after 300 s (the start-up ended it)\t304.2 s\t\ndesktop\tx\n",
                                 "the Windows program ended with status 5: still going after 300 s (the start-up "
                                 "ended it)"),
-        # the link's own row of it (round 325 of port/link.py): read before
+        # the link's own row of it: read before
         # the first line's notes, whole, whatever the first line says
         "the ended row": (DEMO_END_HEAD + "stand-ins asked\nthread\t1 (main)\tx\t\t\nended\tfault\t" +
                           DEMO_END_FAULT + "\t\t\n", DEMO_END_FAULT),
@@ -1135,11 +1144,11 @@ def demo_end(log, demo, env, data, fake):
     return checks
 
 
-# round 345, whether the window opens (README.md, "Whether the window
+# whether the window opens (README.md, "Whether the window
 # opened"): the window library's name and setting (window_library.c), and a
 # stand-in for the link in a made-up tree that starts a "game" (a copy of
 # the system's sleep program, with the interrupt ignored, as port/link.py
-# since lane 7's round 322) and writes the window's state file as the
+# does) and writes the window's state file as the
 # game's window would at its first frame: "none" (the game would go on 30 s
 # with nothing to see), "open" (the game ends by itself after a second) or
 # "partial" (a line with no end yet: not taken). At an interrupt the link
@@ -1350,7 +1359,7 @@ def demo_window_opens(log, demo, env, data, fake):
     return checks
 
 
-# round 348: the Windows program's run (the link's --windows-run after --).
+# the Windows program's run (the link's --windows-run after --).
 # A stand-in for the link in a made-up tree goes through the programs its
 # options name in the link's order, the Windows one first: for each it
 # writes the window's state (a program named by PORT_WINDOW_TEST_SILENT
@@ -1404,7 +1413,7 @@ time.sleep(30)
 
 
 def demo_windows_run(log, demo, env, data, fake):
-    """demo.py in a run of the Windows program (round 348, README.md "The
+    """demo.py in a run of the Windows program (README.md "The
     Windows program under Wine"): what the dry run says runs and hands the
     link; each window's state read in its turn; an interrupt handed to the
     link and the program; and the console's drives refused while a game
@@ -1567,7 +1576,7 @@ for name in ("check-pc.exe", "by-hand.txt"):
 
 
 def demo_windows_folder(log, demo, env, fake):
-    """demo.py --windows-folder (round 348, README.md "On a Windows PC"):
+    """demo.py --windows-folder (README.md "On a Windows PC"):
     the Windows program the link makes put in the folder with a start file
     and a guide in Windows's line ends, demo.py's options in the start file,
     the folder's other files left alone; nothing put there when the link
@@ -1614,7 +1623,7 @@ def demo_windows_folder(log, demo, env, fake):
                    "demo.py --windows-folder: the Windows program with a start file holding the options given and a "
                    "guide with the controls, in Windows's line ends, the drives kept there left alone; the dry run "
                    "makes nothing (exit %d)" % p.returncode))
-    # the check of the PC (round 352): beside the start file in every folder,
+    # the check of the PC: beside the start file in every folder,
     # the guide's first step, and a folder without it is a failed one
     unchecked = make("folder-unchecked", ["--windows-folder", str(folder / "unchecked")],
                      {"PORT_WINDOW_TEST_CHECK": "4"})
@@ -1629,7 +1638,7 @@ def demo_windows_folder(log, demo, env, fake):
                    "guide's first step (byte %d, play.cmd at %d); where they cannot be made, status %d and the reason, "
                    "the game's own files there" % (first, play, unchecked.returncode)))
     # the words the start file looks for in the game's log are the ones the
-    # game writes there (round 354)
+    # game writes there
     there = [(name, file) for name, file, came in PLAY_LOG_WORDS if (ROOT / came).exists()]
     lacking = [name for name, file in there if getattr(demo, name) not in (ROOT / file).read_text(errors="replace") or
                getattr(demo, name).strip().encode() not in start]
@@ -1671,7 +1680,7 @@ def made_up_card(folder, number, kind, maker, driver):
 
 
 def demo_cards(log, demo, env, data):
-    """demo.py on what will draw the game (round 347): the program that
+    """demo.py on what will draw the game: the program that
     lists the graphics devices, built and run against a stand-in for the
     host's Vulkan loader (window_test_vulkan.c: devices made up by the
     environment, no driver, a driver that faults or never answers), the
@@ -1866,7 +1875,7 @@ def demo_cards(log, demo, env, data):
     return checks
 
 
-# round 346: demo.py keeps the console's drives between runs. A stand-in
+# demo.py keeps the console's drives between runs. A stand-in
 # for the link in a made-up tree (it takes --port-root and
 # --keep-run-files as port/link.py does) writes as the game would: a line
 # more in a file of drive z each run, and a sparse file of a megabyte on
@@ -1899,7 +1908,7 @@ sys.exit(0)
 
 
 def demo_kept_drives(log, demo, env, data, fake):
-    """demo.py keeps the console's drives between runs (round 346, README.md
+    """demo.py keeps the console's drives between runs (README.md
     "Kept between runs"): the link told to use build/port/window-drives and
     keep its files, or --root's folder, or (--fresh) its own fresh folder;
     what the drives hold counted in drives, files and bytes on disk; the
@@ -2106,12 +2115,11 @@ def demo_level(log, demo, env, data, lines, fake):
     try:
         spec.loader.exec_module(link)
         offered = link.stand_ins_offered(ROOT)
-    except Exception as e:              # noqa: BLE001 (any failure of another lane's file is reported, not raised)
+    except Exception as e:              # noqa: BLE001 (any failure of another part's file is reported, not raised)
         offered = None
         log.append("port/link.py could not be read for its stand-ins: %r" % e)
     ours = [name for name, _ in demo.stand_ins(ROOT)]
-    # the globals this tree's game source fills itself (none on main as of
-    # round 337): their stand-ins are left out
+    # the globals this tree's game source fills itself (there may be none): their stand-ins are left out
     own_here = demo.own_answers(ROOT)
     passed = [name for name in ours if name not in own_here]
     command = next((line for line in lines if line.startswith("  command: ")), "")
@@ -2209,7 +2217,7 @@ def demo_level(log, demo, env, data, lines, fake):
 
 
 def demo_sound(log, demo, env):
-    """demo.py's sound: off unless --sound; with it, lane 11's host output
+    """demo.py's sound: off unless --sound; with it, the host output
     (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
     sound takes (read here from port/sound/host_output.c on its own); the
     sound's lines picked out of a run's log. Dry runs only: nothing plays"""
@@ -2306,7 +2314,7 @@ def demo_sound(log, demo, env):
     checks.append(("PASS" if p.returncode == 0 and settings(p).get("HALO2_PORT_SOUND_QUEUE_MS") ==
                    str(limits[1] if limits else 2000) else "FAIL", "demo",
                    "demo.py's --sound-queue rules over the environment's queue"))
-    # another tree's sound: its limits are the ones taken (lane 11's queue
+    # another tree's sound: its limits are the ones taken (a queue
     # with a lead takes up to 10000), the default stays at 2000 without the
     # device's clock and 1000 with it; a tree whose limits cannot be read
     # gives demo.py's own
@@ -2350,7 +2358,7 @@ def demo_sound(log, demo, env):
                    queue("auto", "6000", {}, wide, True) == "6000"
                    else "FAIL", "demo",
                    "with the sound device's own clock in another tree's sound (its mixer.c reads the clock's "
-                   "setting) the default queue is at most 1000 ms (lane 11's measures of the first level on a busy "
+                   "setting) the default queue is at most 1000 ms (by measures of the first level on a busy "
                    "host), and the tree's most below that; at 2000 ms without it or with the setting at 0; "
                    "--sound-queue and the environment's queue still rule"))
     # the same through demo.py's own dry run, in a made-up tree whose sound
@@ -2376,10 +2384,10 @@ def demo_sound(log, demo, env):
     checks.append(("PASS" if queues == ["1000", "2000", "2000"] else "FAIL", "demo",
                    "demo.py --sound's dry run in a made-up tree: a queue of 1000 ms where its sound has the clock, "
                    "2000 ms with the clock's setting at 0 and where it has none (%s)" % ", ".join(map(str, queues))))
-    # lane 11's round 260: a host output whose own default is measured for
+    # a host output whose own default is measured for
     # the whole game (the name whole_game_queue_ms in its host_output.c).
-    # demo.py then leaves the queue unset, for the Windows image too since
-    # lane 11's round 261 (no dry spell under Wine through the default);
+    # demo.py then leaves the queue unset, for the Windows image too
+    # (no dry spell under Wine through the default);
     # this tree's own reading first
     named = re.search(r"\bwhole_game_queue_ms\b", source) is not None
     own = re.search(r"\bdefault_queue_ms\s*=\s*(\d+)", source)
@@ -2423,7 +2431,7 @@ def demo_sound(log, demo, env):
                    else "FAIL", "demo",
                    "with a host output whose default is measured for the whole game (whole_game_queue_ms, read "
                    "only as a whole name, its default_queue_ms read when given) demo.py leaves the queue unset, "
-                   "for the windows output as for the others (lane 11's round 261), with or without the clock; "
+                   "for the windows output as for the others, with or without the clock; "
                    "the environment's queue and --sound-queue still rule and are still held to the limits; a tree "
                    "without the name keeps 1000 ms (2000 without the clock), the windows output too"))
     tree = OUT / "demo-sound-whole-run-tree"
@@ -2755,8 +2763,8 @@ def demo_sound(log, demo, env):
 
 # demo.py's ways out are tested with stand-ins, so nothing is built and no
 # game runs: a "link" that starts a "game" from its output folder (a copy of
-# the system's sleep program) and waits for it as port/link.py did before
-# lane 7's round 322 (1), or as it does since (2: the game started with the
+# the system's sleep program) and waits for it as an older port/link.py did
+# (1), or as it does now (2: the game started with the
 # interrupt ignored, and the link itself ends the run at an interrupt as at
 # its time limit, with the signal the time limit sends), or that only waits
 # (the build, 0), and a driver that calls demo.py's run_link
@@ -2849,8 +2857,8 @@ def demo_ways_out(log):
     checks.append(("PASS" if result == "the link ended the run as at its time limit: the game ended with status %d" %
                    -signal.SIGTERM and "link status 0" in text and "the interrupt goes to the link" in text else
                    "FAIL", "demo",
-                   "with a link that starts the game with the interrupt ignored and ends the run itself (port/link.py "
-                   "since lane 7's round 322), an interrupt to demo.py goes to the link, which ends the run as at its "
+                   "with a link that starts the game with the interrupt ignored and ends the run itself (port/link.py's "
+                   "way), an interrupt to demo.py goes to the link, which ends the run as at its "
                    "time limit and goes on to its own end"))
     shutil.rmtree(work, ignore_errors=True)
     return checks
@@ -2890,16 +2898,14 @@ PLAY_CASES = [
       "port link: game data: a stand-in's folder is missing", "The game ended by itself."],
      ["the processor did", "stopped at a fault", "nothing: the game"]),
     # a log and a window's line that name a folder with letters outside
-    # ASCII, on a console with another code page (round 306 of the runtime's
-    # lane)
+    # ASCII, on a console with another code page
     ("data-page", "data", "data page on", {}, 0,
      ["What is wrong with the folder of the game's files:", "open: a stand-in's window in " + PLAY_LETTERS + "\n",
       'port link: game data: there is no maps folder in "%s", a stand-in\'s\n' % PLAY_LETTERS,
       "port link: game data: a stand-in's folder is missing", "graphics: Vulkan backend on (a stand-in)",
       "The game ended by itself."], ["\ufffd", "nothing: the game"]),
     # a line on the folders the game writes in: the program shows it itself
-    # (port/runtime/drives.c), the start file waits before the game (round 308
-    # of the runtime's lane)
+    # (port/runtime/drives.c), the start file waits before the game
     ("drives", "data", "drives on", {}, 0, ["Read the line above first.", "The game starts", "The game ended by itself."],
      ["stopped at a fault", "nothing: the game"]),
     ("second", "data", "second on", {}, 2, ["The game did not start: another copy of it runs with the same folder."],
@@ -2916,10 +2922,10 @@ PLAY_CASES = [
     ("no-maps", "empty", "own on", {}, 2, ["There is no maps folder in"], ["The game starts", "ended by itself"]),
 ]
 # what the start file says of the data's folder, and only when the game's
-# log has a line on it (lane 7's round 347; the data-lines case)
+# log has a line on it (the data-lines case)
 PLAY_DATA_WORDS = "What is wrong with the folder of the game's files"
-# and of its music, only when the log says that it was silent (round 354 of
-# lane 7; the music case)
+# and of its music, only when the log says that it was silent
+# (the music case)
 PLAY_MUSIC_WORDS = "The game's music was silent: this Windows has no decoder for it."
 # a cause the start file knows, and its request for the log, which comes
 # after it (the fault case)
@@ -2965,7 +2971,7 @@ def on_terminal(command, env, folder=ROOT, seconds=120):
     return re.sub(r"\x1b\[[?0-9;]*[A-Za-z]|\r", "", shown.decode("utf-8", "replace"))
 
 
-# round 307 of the runtime's lane: folders with odd names dropped on the start
+# folders with odd names dropped on the start
 # file. The Explorer gives a name with a space in quotation marks and any
 # other name bare, and the command interpreter reads the signs in it itself:
 # (case, the data folder's name, the name of the game's own folder). A name
@@ -3118,21 +3124,21 @@ def play_checks(wine, exe, out, windows_path, env, log, notes):
                                    "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
     if not hasattr(demo, "DATA_LINE"):
         cases = [case for case in cases if case[0] not in ("data-lines", "data-page")]
-        notes.append("play data-lines, data-page: this tree's start file says nothing of the data's folder (lane 7's "
-                     "round 347): not checked")
+        notes.append("play data-lines, data-page: this tree's start file says nothing of the data's folder: "
+                     "not checked")
     if not hasattr(demo, "DRIVES_LINE"):
         cases = [case for case in cases if case[0] not in ("drives", "second")]
-        notes.append("play drives, second: this tree's start file has no words on the folders the game writes in (round 308 "
-                     "of the runtime's lane): not checked")
+        notes.append("play drives, second: this tree's start file has no words on the folders the game writes in: "
+                     "not checked")
     if "goto noimage" not in start:
         cases = [case[:5] + ([words for words in case[5] if "press Escape" not in words],) + case[6:] for case in cases
                  if case[0] not in ("no-image", "a-file")]
-        notes.append("play no-image, a-file and the title's keys: this tree's start file has no words on them (round 306 of "
-                     "the runtime's lane): not checked")
+        notes.append("play no-image, a-file and the title's keys: this tree's start file has no words on them: "
+                     "not checked")
     if "CMDCMDLINE" not in start:
         names = []
-        notes.append("play drop: this tree's start file does not read a dropped folder's whole name (round 307 of the "
-                     "runtime's lane): not checked")
+        notes.append("play drop: this tree's start file does not read a dropped folder's whole name: "
+                     "not checked")
     base = dict((name, value) for name, value in env.items() if not name.startswith("HALO2_PORT_"))
     checks = []
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
@@ -3205,7 +3211,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         return [("FAIL", "windows", "the Windows test did not link: %s" % (p.stdout + p.stderr).strip()[-1500:])], [], None
     checks.append(("PASS", "windows", "the Windows test links with the window's objects, the runtime's host layer and "
                    "the port's Windows start-up (%s)" % WINE_C_LIBRARY))
-    # round 354 of lane 8: the watch on the program's addresses with the
+    # the watch on the program's addresses with the
     # system's own calls for them, its cases one after another in one batch
     # (they open no window)
     room_exe, room_obj = out / "window_test_room.exe", out / "window_test_room.obj"
@@ -3262,7 +3268,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             "frames" if mode in ("vsync", "wrong-library") else mode
         more = ""
         if mode.startswith("walk"):
-            # round 344: the walk key at the default half, and at a quarter
+            # the walk key at the default half, and at a quarter
             # by the setting; the value a held key must then give
             program_mode = "walk"
             more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
@@ -3283,7 +3289,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         elif mode in ("title", "answer"):
             mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1")
         elif mode == "events":
-            # round 342: the title's rate on, a line of counts every 40 frames
+            # the title's rate on, a line of counts every 40 frames
             mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1", HALO2_PORT_WINDOW_COUNTS="40")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
@@ -3314,7 +3320,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         elif mode == "walk-quarter":
             mode_env = dict(env, HALO2_PORT_WINDOW_WALK="0.25")
         elif mode == "keys-library":
-            # round 344: the keys mode once more, the window through the
+            # the keys mode once more, the window through the
             # window library's own DLL (--windows-library) in place of the
             # system's calls; the same key script
             script = out / "keys-key-script.txt"
@@ -3322,12 +3328,12 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script),
                             HALO2_PORT_WINDOW_LIBRARY=windows_path(library_dll))
         elif mode == "keys":
-            # round 343: the key script the Linux test runs, by its Windows path
+            # the key script the Linux test runs, by its Windows path
             script = out / "keys-key-script.txt"
             script.write_text(keys_scripts()[1])
             mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script))
         if mode in ("frames", "no-display"):
-            # round 345: the window's state at the first frame, in a file
+            # the window's state at the first frame, in a file
             # named by its Windows path
             state = out / (mode + ".state")
             if state.exists():
@@ -3506,7 +3512,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                            else "FAIL", "windows", "title: the opening line names the frame rate in the title, and "
                                                    "no line says the system lacks the call that sets it"))
         if mode == "events":
-            # round 342: the line of the events by part beside each line of
+            # the line of the events by part beside each line of
             # counts, each counting the 40 frames' takings
             counts = [line for line in error_text.splitlines() if " frames shown (" in line]
             parts = [m for m in map(EVENTS_RE.match, error_text.splitlines()) if m]
@@ -3518,7 +3524,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                            "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
                                len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
         if mode == "keys-library":
-            # round 344: the window opened through the library's DLL, not
+            # the window opened through the library's DLL, not
             # through the system's calls (its opening line says which)
             opening = [line for line in error_text.splitlines()
                        if line.startswith("port window: ") and "keyboard and mouse map" in line]
@@ -3532,7 +3538,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                                                       if line.startswith("port window: no window")
                                                       or "window library" in line)[:300] or "no opening line")))
         if mode in ("keys", "keys-library"):
-            # round 343: the Windows program's reads of the key script
+            # the Windows program's reads of the key script
             # against the Linux program's (window_test.cpp's keys mode, there
             # equal read for read to the runtime's scripted gamepad)
             steps = len(KEYS_TWINS) + len(KEYS_ALONE)
@@ -3608,8 +3614,8 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
             return text
         return finish(started)
 
-    # round 347: the programs of one Wine prefix share the display's size,
-    # and while another of them starts (any lane's on this machine) it reads
+    # the programs of one Wine prefix share the display's size,
+    # and while another of them starts (anybody's on this machine) it reads
     # as none for some 30 to 150 ms, and a window the system places in that
     # moment is cut to nothing (README.md, "Full screen and the display's
     # size"). The test program writes a MOMENT line each time that happens.
@@ -3795,7 +3801,7 @@ def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
 
 
-# round 345: the window's state at the first frame, in the file
+# the window's state at the first frame, in the file
 # HALO2_PORT_WINDOW_STATE_FILE names (window.c, port_window_state_write;
 # demo.py reads it while the run goes)
 STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
@@ -3825,7 +3831,7 @@ def state_said(path, lines, kind):
     return len(opening) == 1 and text == "open: %s\n" % opening[0][len("port window: "):], text
 
 
-# round 342: the line of the events by part that follows each line of
+# the line of the events by part that follows each line of
 # counts: the takings at the frames and the frames left to the next read,
 # then the parts there and at the reads
 EVENTS_RE = re.compile(r"^port window: the events by part since the last line: at the frames \((\d+) takings, (\d+) left to "
@@ -3835,7 +3841,7 @@ EVENTS_RE = re.compile(r"^port window: the events by part since the last line: a
                        r"other\); at the reads \((\d+) takings\) ")
 
 
-# round 343: the line of the unanswered stretches after it: the longest
+# the line of the unanswered stretches after it: the longest
 # stretch between two takings of the events since the last line and in the
 # run, the stretches of half a second or more since the last line and in
 # the run, and the answers within frames so far
@@ -3849,7 +3855,7 @@ UNANSWERED_RE = re.compile(r"^port window: unanswered: the longest stretch betwe
 # second over the last K)") and the rate mode's own account of the same
 # frames (window_test.cpp, mode_rate)
 RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
-# round 341, the identical mode: (driver, scale, HALO2_PORT_WINDOW_RENDERER;
+# the identical mode: (driver, scale, HALO2_PORT_WINDOW_RENDERER;
 # None the default, which takes the off-screen driver's accelerated
 # renderer where the host has one)
 IDENTICAL_RUNS = (("dummy", "1", "surface"), ("dummy", "2", "surface"), ("dummy", "3", "surface"),
@@ -3997,7 +4003,7 @@ def lost_run(exe, driver, log):
 
 def made_up_runs(window_objs, log):
     """the checks on a made-up window library and on a made-up window
-    system (round 306 of the runtime's lane: the system with each way of
+    system (the system with each way of
     taking the window's messages), and each one's threads under the
     compiler's race detector (64-bit programs; a note when this host has no
     detector)"""
@@ -4009,6 +4015,10 @@ def made_up_runs(window_objs, log):
         ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "system": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_SYSTEM],
         "room": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_ROOM, "port/window/window_room.c"],
+        "walk": RUNTIME_CC + ["-std=gnu99", "-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_WALK,
+                              "port/window/window_room.c"],
+        "library_walk": RUNTIME_CC + ["-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_LIBRARY_WALK] +
+        window_objs + ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "library_threads": detector + ["port/window/" + TEST_LIBRARY, "port/window/window.c",
                                        "port/window/window_room.c", "port/window/window_library.c"] +
         ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
@@ -4021,6 +4031,10 @@ def made_up_runs(window_objs, log):
              ("made-up-system-threads", "system_threads", ["busy", "1"]),
              ("made-up-system-threads-wait", "system_threads", ["busy", "wait"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
+    runs += [("made-up-walk-%d-thread-%s" % (seed, thread), "walk", [str(seed), str(WALK_STEPS), thread])
+             for seed in WALK_SEEDS["walk"] for thread in ("0", "1")]
+    runs += [("made-up-library-walk-%d-%s" % (seed, way), "library_walk", [str(seed), str(WALK_STEPS), way])
+             for seed in WALK_SEEDS["library_walk"] for way in ("surface", "renderer")]
     runs = [r for r in runs if asked_for(r[0])]
     builds = {name: command for name, command in builds.items() if any(r[1] == name for r in runs)}
     checks, notes = [], []
@@ -4036,6 +4050,8 @@ def made_up_runs(window_objs, log):
             extra = dict({"HALO2_PORT_WINDOW_CLOSE": "now"} if args[0] == "close-now" else {},
                          **({"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}))
             args = args[:1]
+        if name == "walk":
+            args, extra = args[:2], {"HALO2_PORT_WINDOW_THREAD": args[2]}
         c, out, err = run_mode(exes[name], label, args, extra, said)
         c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
              for state, part, what in c]
@@ -4122,7 +4138,7 @@ def main():
     if asked_for("demo"):
         checks.take(demo_checks(log, notes))
     skipped = []
-    # round 306 of the runtime's lane: the programs under Wine run beside
+    # the programs under Wine run beside
     # the Linux ones (which share neither their folder nor their display),
     # still one after another
     linux_done, wine, wine_log = threading.Event(), None, []
@@ -4211,7 +4227,7 @@ def main():
                                "%s: the opening line says the window's port and the one left to the script" % label))
                 checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
                                else "FAIL", "script", "%s: the runtime's script ran in the first port" % label))
-            # round 343: the scripted keyboard and mouse beside the scripted
+            # the scripted keyboard and mouse beside the scripted
             # gamepad, the same steps: every read the same state (README.md,
             # "A scripted keyboard and mouse")
             pad_script = OUT / "keys-gamepad-script.txt"
@@ -4254,7 +4270,7 @@ def main():
                                          for line in window_lines(err)) else "FAIL", "keys",
                            "keys-missing: a key script that cannot be read is said once, and the window opens as "
                            "without one"))
-            # round 344: the walk key (README.md "The map"): the default map's
+            # the walk key (README.md "The map"): the default map's
             # left shift (position 225) at the default half on both drivers,
             # the setting's values, the values it refuses, and two maps
             said = "HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1"
@@ -4339,7 +4355,7 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (label, len(counts))))
-            # round 342: where the events' time goes, on each driver (the
+            # where the events' time goes, on each driver (the
             # events by part, the takings, the messages by kind; the line of
             # the events by part beside each line of counts)
             for name in ("dummy", "offscreen"):
@@ -4351,7 +4367,7 @@ def main():
                 notes += ["%s: %s" % (label, line[13:]) for line in out.splitlines() if line.startswith("NOTE events: ")]
                 counts = [line for line in window_lines(err) if "the window's own time" in line]
                 parts = [m for m in map(EVENTS_RE.match, window_lines(err)) if m]
-                # round 343: the line of the unanswered stretches after it
+                # the line of the unanswered stretches after it
                 waits = [m for m in map(UNANSWERED_RE.match, window_lines(err)) if m]
                 checks.append(("PASS" if len(waits) == len(counts) == 2 and
                                all(float(m.group(1)) <= float(m.group(2)) and int(m.group(3)) <= int(m.group(4))
@@ -4367,7 +4383,7 @@ def main():
                                "line of counts, each counting 40 takings at the frames and none left to the next read "
                                "(the library's own pump is always made) (%s)" % (
                                    label, ", ".join("%s and %s" % m.group(1, 2) for m in parts) or "no line")))
-            # round 341: every presented picture byte for byte, each way of
+            # every presented picture byte for byte, each way of
             # drawing on each driver, the surface at scales 1 to 4 (the
             # window's rows written at scale 1, 2, 3 and 4), the renderers at
             # 1 to 3 (the software renderer's clear left out under a

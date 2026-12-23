@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, size_t size, unsigned long type, unsigned long protection);
+__declspec(dllimport) int __stdcall VirtualFree(void *address, size_t size, unsigned long type);
 #endif
 
 /* the game's own: its options (what is played at 8) and the main loop's requests */
@@ -23,6 +24,17 @@ static unsigned char options[64];
 unsigned char *volatile test_options __asm__("?g_4e6948@@3PAUs_game_options_view@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 #define QUIT test_requests[0x49]
+
+/* its sessions with other machines: the manager's record, the two sessions
+   (their state at the end), the machines in the one that is on, and the
+   leave, which the made-up game does in so many seconds */
+unsigned char test_sessions[0x4000] __asm__("?g_527330@@3Us_session_states@@A");
+static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
+static int machines, left, left_at_once;
+static double leave_takes = 1.0, left_at;
+int __attribute__((fastcall)) test_machines(void) __asm__("?function_199f34@@YIJXZ");
+int __attribute__((fastcall)) test_machines(void) { return machines; }
+void __attribute__((fastcall)) test_leave(_Bool at_once) __asm__("?function_199e2e@@YIX_N@Z");
 
 static int failed, closes, says, notes;
 static char said[600];
@@ -43,6 +55,24 @@ void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text)
 	snprintf(said, sizeof(said), "%s", text);
 }
 
+void __attribute__((fastcall)) test_leave(_Bool at_once)
+{
+	left++;
+	left_at_once += at_once;
+	left_at = now;
+}
+
+/* the session the player is in, with so many machines */
+static void join(int state, int count)
+{
+	void *a = &session_a, *b = &session_b;
+	test_sessions[0] = 1;
+	memcpy(test_sessions + 0x34, &a, sizeof(a));
+	memcpy(test_sessions + 0x3c, &b, sizeof(b));
+	session_a.state = state;
+	machines = count;
+}
+
 static void *take(unsigned megabytes)
 {
 #ifdef _WIN32
@@ -50,6 +80,16 @@ static void *take(unsigned megabytes)
 #else
 	void *piece = mmap(NULL, (size_t)megabytes << 20, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	return piece == MAP_FAILED ? NULL : piece;
+#endif
+}
+
+static void give(void *piece, unsigned megabytes)
+{
+#ifdef _WIN32
+	(void)megabytes;
+	VirtualFree(piece, 0, 0x8000);
+#else
+	munmap(piece, (size_t)megabytes << 20);
 #endif
 }
 
@@ -69,13 +109,24 @@ static void frames(double seconds)
 {
 	int i, n = (int)(seconds * 10 + 0.5);
 	for (i = 0; i < n; i++)
+	{
 		port_window_room_step(now += 0.1);
+		if (left && session_a.state && now - left_at >= leave_takes)
+			session_a.state = machines = 0;
+	}
 }
 
+/* driver_lets_go: what the driver can make again, given back when it is asked */
 static int asked[3], driver_fits = 1;
+static void *driver_lets_go;
 static int PORT_WINDOW_CALL driver(int what, unsigned megabytes)
 {
 	asked[what] += megabytes != 0;
+	if (what == PORT_WINDOW_ROOM_FITS && driver_lets_go)
+	{
+		give(driver_lets_go, 96);
+		driver_lets_go = NULL;
+	}
 	return driver_fits;
 }
 
@@ -165,6 +216,34 @@ int main(int count, char **words)
 		frames(2);
 		check(QUIT == 1 && asked[PORT_WINDOW_ROOM_LET_GO] == 1, "its no is enough, and its piece is let go");
 	}
+	else if (!strcmp(mode, "driver-room"))
+	{
+		port_window_room_driver(driver);
+		driver_lets_go = take(96);
+		eat(48);
+		frames(3);
+		check(!driver_lets_go && port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT,
+			"no room by the system's word: the driver lets go what it can make again, and the game goes on");
+		eat(48);
+		frames(2);
+		check(QUIT == 1 && port_window_room() == PORT_WINDOW_ROOM_SHORT,
+			"a driver that says yes and has let nothing go is not taken at its word");
+	}
+	else if (!strcmp(mode, "driver-gone"))
+	{
+		int holds;
+		port_window_room_driver(driver);
+		port_window_room_driver(NULL);
+		holds = asked[PORT_WINDOW_ROOM_FITS];
+		driver_fits = 0;
+		frames(5);
+		check(asked[PORT_WINDOW_ROOM_FITS] == holds && port_window_room() == PORT_WINDOW_ROOM_ENOUGH,
+			"a driver that is gone (a card that was lost) is asked nothing, and its word is none");
+		driver_fits = 1;
+		port_window_room_driver(driver);
+		frames(2);
+		check(asked[PORT_WINDOW_ROOM_HOLD] == 2 && asked[PORT_WINDOW_ROOM_FITS] > holds, "opened again it holds its piece and is asked");
+	}
 	else if (!strcmp(mode, "sleep"))
 	{
 		/* the PC asleep for a night, twice: while the level is left, and while the save is written */
@@ -235,6 +314,72 @@ int main(int count, char **words)
 		port_window_close_waits(now);
 		frames(1);
 		check(QUIT == 1, "with the look at the addresses off the close waits all the same");
+	}
+	else if (!strcmp(mode, "close-others"))
+	{
+		play(2);
+		join(3, 3);
+		check(port_window_close_waits(now) == 1 && port_window_closing() == PORT_WINDOW_CLOSING_ASKED,
+			"closed in a game with other machines: the close waits");
+		frames(0.1);
+		check(left == 1 && !left_at_once && port_window_closing() == PORT_WINDOW_CLOSING_SESSION && !QUIT,
+			"the session is left as the pause screen's quit leaves it, with the others told");
+		frames(0.8);
+		check(!closes, "the program waits while they are");
+		frames(0.5);
+		check(!closes, "and a moment more: the last message is on its way");
+		frames(0.5);
+		check(closes >= 1 && left == 1 && !says, "then it ends, with nothing more to say");
+	}
+	else if (!strcmp(mode, "close-lobby"))
+	{
+		play(3);
+		join(5, 2);
+		check(port_window_close_waits(now) == 1, "closed in a lobby with another machine: the close waits");
+		frames(0.1);
+		check(left == 1 && !left_at_once, "and the session is left");
+		check(port_window_close_waits(now + 1) == 0, "a second close ends the game at once");
+	}
+	else if (!strcmp(mode, "close-alone"))
+	{
+		play(3);
+		join(5, 1);
+		check(port_window_close_waits(now) == 0, "in a lobby with nobody else there a close ends the game at once");
+		play(2);
+		check(port_window_close_waits(now) == 0, "in a game with nobody else too");
+		join(0, 2);
+		check(port_window_close_waits(now) == 0, "and with no session at all");
+		frames(1);
+		check(!left && !closes, "nothing is asked of the game for it");
+	}
+	else if (!strcmp(mode, "close-deaf"))
+	{
+		play(2);
+		join(5, 2);
+		leave_takes = 1e9;
+		port_window_close_waits(now);
+		frames(10);
+		check(left == 1 && !closes, "a session that does not end is waited for");
+		now += 8 * 3600;
+		frames(0.5);
+		check(!closes, "a night's sleep is not counted");
+		frames(3);
+		check(closes >= 1, "after some seconds the program ends all the same");
+	}
+	else if (!strcmp(mode, "others-room"))
+	{
+		play(2);
+		join(5, 2);
+		eat(48);
+		frames(2);
+		check(!left && !closes, "with the piece held back given to the driver a game with other machines goes on");
+		eat(12);
+		frames(1.5);
+		check(left == 1 && !closes && !says, "the addresses used up in a game with other machines: they are told first");
+		frames(2);
+		check(closes == 1 && says == 1 && strstr(said, "before it could"), "then the player, and the game is closed");
+		frames(5);
+		check(closes == 1 && says == 1 && left == 1, "once");
 	}
 	else
 		check(0, "no such case");

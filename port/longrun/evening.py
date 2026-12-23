@@ -84,9 +84,9 @@ PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the row that leaves: the last one 
 NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
 
 
-def symbols(image):
-    """{name: address} of the globals named above, from the image's symbol table."""
-    want = set(NAMES)
+def symbols(image, names=NAMES):
+    """{name: address} of the globals named above, or of NAMES, from the image's symbol table."""
+    want = set(names)
     got = {}
     for line in subprocess.run(["nm", str(image)], capture_output=True, text=True).stdout.splitlines():
         part = line.split()
@@ -94,7 +94,7 @@ def symbols(image):
             name = part[2].lstrip("?_").replace("~~", "@@").split("@@")[0]
             if name in want and (part[2].startswith("?") or part[2].lstrip("_") == name):
                 got.setdefault(name, int(part[0], 16))
-    lacking = [name for name in NAMES if name not in got]
+    lacking = [name for name in names if name not in got]
     if lacking:
         raise SystemExit("evening.py: the image does not have %s: the game's record has another name now" % ", ".join(lacking))
     return got

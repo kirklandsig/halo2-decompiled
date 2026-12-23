@@ -155,13 +155,13 @@ struct port_window_status
 	unsigned long title_frames;     /* the frames the last rate counted: handed to the window, drawn or not */
 	unsigned long title_microseconds; /* and the time they took by the window's clock */
 	unsigned long title_same;       /* of the updates, those whose text the title already read: the system was not
-	                                   asked (round 342) */
+	                                   asked */
 	char title[64];           /* the title as the window last set it (empty before the window opens) */
 	int hidden_at_close;      /* 1 once the player's close has hidden the window (state PORT_WINDOW_CLOSED;
 	                             README.md "What it does", the close) */
 	unsigned long answers;    /* the times port_window_answer took the events (within frames) */
 	unsigned long answer_microseconds; /* and the time it took for them (wall clock) */
-	/* the showing's time by its parts (round 341; parts of show_microseconds,
+	/* the showing's time by its parts (parts of show_microseconds,
 	   the picture's fit and the backend's own questions the rest): */
 	unsigned long copy_microseconds;     /* the frame's pixels read into the window's or the library's memory
 	                                        (the window's surface drawn, the renderer's texture taken, the
@@ -170,8 +170,8 @@ struct port_window_status
 	                                        surface of another format, the renderer's clear and copy, the bars) */
 	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
 	                                        present, the system's device context let go) */
-	/* the events' time by where they were taken and by part (round 342,
-	   README.md "Where the events' time goes"), microseconds, indexed
+	/* the events' time by where they were taken and by part
+	   (README.md "Where the events' time goes"), microseconds, indexed
 	   [PORT_WINDOW_AT_...][PORT_WINDOW_EVENT_...]; the takings, and the
 	   messages taken from the queue by kind [PORT_WINDOW_AT_...]
 	   [PORT_WINDOW_MESSAGE_...] */
@@ -180,19 +180,19 @@ struct port_window_status
 	unsigned long messages[3][3];
 	unsigned long left_to_read; /* frames whose events were left to the game's next read: it reads the window's
 	                               port every frame and the system's queue held nothing (the system's own calls
-	                               only; round 342) */
-	/* how long the window went unanswered (round 343, README.md "Answered
+	                               only) */
+	/* how long the window went unanswered (README.md "Answered
 	   within a long frame"): the stretches between two takings of the
 	   backend's events (a frame's, a read's, an answer's; a frame left to
 	   the read is not a taking), from the window's first taking on */
 	unsigned long unanswered_longest_microseconds; /* the longest stretch */
 	unsigned long unanswered_half_seconds;         /* the stretches of half a second or more */
 	/* the scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT, README.md
-	   "A scripted keyboard and mouse"; round 343) */
+	   "A scripted keyboard and mouse") */
 	int key_script_steps;                /* the steps read from the file; 0 with no script; -1 a file not read */
 	unsigned long key_script_made;       /* the steps made so far (a press's release is not a step) */
 	unsigned long key_script_refused;    /* the lines the script could not read, left out */
-	/* round 346: the events' time by where and by part as above, in whole
+	/* the events' time by where and by part as above, in whole
 	   nanoseconds of the same running sums, kept modulo 2 to the 32nd (they
 	   go round after 4.29 s of a part, which a difference over less time
 	   than that does not mind: b - a in unsigned arithmetic). The whole
@@ -201,7 +201,7 @@ struct port_window_status
 	   (Whole numbers, not a double: the game's objects, which read this
 	   too, align a double otherwise than the window's own code does) */
 	unsigned long event_part_nanoseconds[3][6];
-	/* a thread of the window's own (round 302 of the runtime's lane, README.md
+	/* a thread of the window's own (README.md
 	   "Held by its title bar"; Windows's own window calls only) */
 	int own_thread;                      /* 1 when the window has one: the takings above then take nothing */
 	unsigned long thread_messages[3];    /* the messages it took, by kind [PORT_WINDOW_MESSAGE_...] */
