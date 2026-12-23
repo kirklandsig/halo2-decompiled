@@ -586,6 +586,12 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 // no change here: it matched with the option-less write helper declared in async.h, read 2 again once the rotation
 // helper was declared in vector_products.h as well, and matches with both in headers of their own. A layout effect
 // each time, not this body. No lead.
+// M3 lane 16 r298 (plain checks on the whole image, control 2; 0x24ce9d, 0x24cedf, 0x185be0 and 0x1c4590 MATCH each
+// time): both player lookups written as `&g_5023f4->players[local_player_index]` in place of the getter 2; the status
+// block's player declared at the drawing block's top and assigned where it is now 2; no state pointer local, the state
+// read through its global at each use 2; `height` as a short 2 (these four the same code as main's); `count` as
+// `4 - split_screen` 477 (1886 B, first +0x15); the count step as `count -= split_screen;` 286 (1888 B, first +0x12).
+// A larger change elsewhere (0x10b850's helper form, three helpers moved to shared headers) leaves it at 2. No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

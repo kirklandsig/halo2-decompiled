@@ -546,7 +546,6 @@ long __stdcall function_74800(const s_match_player_rating_collection *collection
 }
 
 #include "online_round_state.h"
-s_online_round_state g_online_round_state;
 
 // @retail 0x73dc0
 void function_73dc0(long value)

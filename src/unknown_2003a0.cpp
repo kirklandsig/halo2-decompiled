@@ -1442,7 +1442,8 @@ struct s_squad_difficulty_values
 };
 
 long character_get_difficulty_values(long index);
-bool g_4f55df;
+#include "hud_messages.h"
+#define g_4f55df (g_4f55dc[3])
 
 // @retail 0x2036c0
 void function_2036c0(long definition_index, short mode, bool *enabled, bool *forced, real *value)
