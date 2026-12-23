@@ -729,7 +729,9 @@ def make_drives_folders(root, stem):
     # one, one that another program may be making just now, two that a folder
     # kept the same on two PCs has not whole yet, two with empty files, one of
     # them with a byte in another, a folder with a name the runtime gives
-    # none, and a file with a save folder's name
+    # none, and a file with a save folder's name; then two whose files have
+    # nothing in them, a new name whose campaign is a copy of the whole
+    # save's, and one with a campaign that is its own
     (root / "u").mkdir()
     long_ago, today = time.time() - 2 * 86400, time.time() - 3600
     for name, files, when in (("00000001", ("savename.port",), long_ago), ("00000002", (), long_ago),
@@ -745,6 +747,16 @@ def make_drives_folders(root, stem):
         os.utime(folder, (when, when))
     (root / "u" / "00000005").write_bytes(b"")
     os.utime(root / "u" / "00000005", (long_ago, long_ago))
+    (root / "u" / "00000003" / "auxilary.bin").write_bytes(b"campaign" * 8)
+    for name, profile, campaign in (("0000000A", b"\0" * 500, b""), ("0000000B", b"\0" * 500, b"campaign" * 8),
+                                    ("0000000C", b"\0" * 500, b"another " * 8)):
+        folder = root / "u" / name
+        folder.mkdir()
+        for file, data in (("savename.port", name.encode("utf-16-le")), ("SaveImage.xbx", b"picture"), ("profile", profile),
+                           ("auxilary.bin", campaign)):
+            if data:
+                (folder / file).write_bytes(data)
+        os.utime(folder, (long_ago, long_ago))
 
 
 def room_line_checks(output, lines, mode):

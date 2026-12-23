@@ -182,7 +182,7 @@ The console's own drives are folders on the PC. All of them lie in one place:
 
 | Folder | What it holds |
 | --- | --- |
-| `u` | your profiles and saved games: the folder to keep a copy of |
+| `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z` | the game's copies of its maps, up to 1.5 GB. They can be deleted: the game makes them again |
 | `n`, `t` and other letters | settings, and what the game works with |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
