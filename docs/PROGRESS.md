@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11306 functions match
+
+```
+matched 11306 of 11326 game functions (2728423 of 2786206 bytes, 97.93%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2306: `0x156090` matches (#2306): the function that opens a movie, with its block of memory, its sound and its texture. Retail clears a dword in two records on the frame that nobody reads afterwards; here these are the constructors of two small records, which are a guess, and the source says so. The file builds with `/arch:SSE`, as retail's own instructions in this function show.
+
 ## 2026-12-23: 11305 functions match
 
 ```
