@@ -146,15 +146,16 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 	sine_axis.j = axis->j * sine;
 	sine_axis.k = axis->k * sine;
 	matrix->forward.i = (1.0f - squares.i) * cosine + squares.i;
-	matrix->forward.j = (1.0f - cosine) * axis->i * axis->j;
+	real t = 1.0f - cosine;
+	matrix->forward.j = t * axis->i * axis->j;
 	matrix->left.i = matrix->forward.j - sine_axis.k;
 	matrix->forward.j += sine_axis.k;
 	matrix->left.j = (1.0f - squares.j) * cosine + squares.j;
-	matrix->forward.k = (1.0f - cosine) * axis->k * axis->i;
+	matrix->forward.k = ((1.0f - cosine) * axis->k * axis->i);
 	matrix->up.i = matrix->forward.k + sine_axis.j;
 	matrix->forward.k -= sine_axis.j;
 	matrix->up.k = (1.0f - squares.k) * cosine + squares.k;
-	matrix->left.k = (1.0f - cosine) * axis->k * axis->j;
+	matrix->left.k = ((1.0f - cosine) * axis->k * axis->j);
 	matrix->up.j = matrix->left.k - sine_axis.i;
 	matrix->left.k += sine_axis.i;
 }
