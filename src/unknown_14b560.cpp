@@ -471,7 +471,7 @@ struct s_player_action
 			char weapon_index;
 			char grenade_index;
 		};
-		s_unit_weapon_set weapon_set;
+		s_unit_weapon_set desired_weapons;
 	};
 	short unknown22;
 	short unknown24;
@@ -2401,7 +2401,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 
 	if (held->current_weapon_index != NONE && held->next_weapon_index != NONE)
 	{
-		action->weapon_set = unit->wanted_weapons;
+		action->desired_weapons = unit->wanted_weapons;
 	}
 	else
 	{
@@ -2409,7 +2409,7 @@ void __stdcall function_14f820(long player_index, long unit_index, s_player_acti
 
 		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & 0xffff].object)->flag3))
 		{
-			action->weapon_set = unit->wanted_weapons;
+			action->desired_weapons = unit->wanted_weapons;
 			if (action->buttons & 0x4010000)
 				function_151b80(player_index, true);
 		}
