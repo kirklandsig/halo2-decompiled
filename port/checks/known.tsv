@@ -1,0 +1,26 @@
+# port/checks/known.tsv: what the checkers find that is known, for port/checks/run.py.
+# One line for a place: the checker (address or undefined), the kind of finding, the file,
+# the function, what it is (console: the console does the same; harmless: harmless on a PC;
+# port: the port's own code, for its folder) and the reason. Tabs between them. A row holds
+# for its kind of finding in its function alone: there is no row for a kind or for a file.
+undefined	bounds	src/unknown_023540.cpp	function_26ca0	console	the address of the table's row for the mode is formed before the mode is looked at (15 came); only modes 1 to 4, rows of the table, read through it
+undefined	overflow	src/unknown_0bffa0.cpp	function_c0b00	console	a seed times 4999 for a light's own start time: the product wraps and its top bit is masked off, on the console and here
+undefined	bounds	src/unknown_13d170.cpp	function_13d370	console	index 8 of 8 limits (the animation cache's first priority) reads the word behind the table, the address of the manager's own blocks; the game's page allocator gives that below 0x80000000 on the console and here, so it is a limit that never refuses, on both
+undefined	bounds	src/unknown_124f90.cpp	sound_voice_free	console	the bits of the streams are 128 (the game clears 0x80 of them there at its start, the function at 0x1253d0 of the same file); the view of the structure in this file names the first 64 and leaves the rest unnamed
+undefined	bounds	src/unknown_e70e0.cpp	function_e70e0	console	the short at +0x346 of a unit is the offset of a block of the unit (other files read unit + offset + 0x36); the file writes the read of that block's byte at +0xc as an index into an array of bytes
+address	stack-buffer-overflow	src/unknown_07f720.cpp	function_7f790	harmless	4 bytes are read at a parameter of 2 (the console keeps 4 for it); the 2 more are the function's own stack and only the low 16 bits are used
+undefined	bounds	src/unknown_17d2a0.cpp	decal_link	console	the table of 7 rows of 512 cells is read as one row: the index is row * 512 + column, inside the table for the rows there are
+undefined	bounds	src/unknown_17d2a0.cpp	function_17d860	console	the same table of cells written as one row when a decal leaves its cell
+undefined	shift	src/unknown_219110.cpp	function_219110	console	1 shifted by a set's count of 32: the processor's shift takes the count's low 5 bits for both compilers, so the mask of used ones is 0 and the marks are forgotten at every pick, as on the console
+address	stack-buffer-overflow	src/unknown_195720.cpp	function_1955d0	console	the bit writer, where the stream is not at a whole byte, reads one word of its source more than the bits asked for and masks those bits off again: here the 4 bytes behind a search message of 12 on its sender's stack
+undefined	bounds	src/network_messages_membership.cpp	message_membership_update_encode	console	a player's table of 4 rows of 4 values is written to the message as one row of 16, inside the table
+undefined	bounds	src/network_messages_membership.cpp	message_membership_update_decode	console	the same table of a player read from the message as one row of 16
+undefined	bounds	src/network_messages_membership.cpp	message_peer_properties_encode	console	the same table of 4 rows of 4 values in a peer's own message, written as one row of 16
+undefined	bounds	src/network_messages_membership.cpp	message_peer_properties_decode	console	the same table of a peer's own message, read as one row of 16
+undefined	bounds	src/unknown_24de80.cpp	c_game_engine::v18	console	the multiplayer globals' table of one record for each of 16 players (0x18 bytes each, +0x558 to +0x6d8) is declared by its first record with the rest as unnamed bytes; the second player's record is inside it
+undefined	bounds	src/unknown_072c70.cpp	c_game_engine::v19	console	the same table of the players' records, written for the player an update names
+undefined	bounds	src/unknown_1967d0.cpp	function_198540	console	three tables of 4 rows of 4 (devices, entries, addresses) are walked as one row of 16 to make an update of what changed between two records, inside each table
+undefined	bounds	src/unknown_1967d0.cpp	function_197680	console	the same three tables of an update walked as one row of 16 when it is written to a message
+undefined	bounds	src/unknown_1967d0.cpp	function_197d80	console	the same three tables of an update walked as one row of 16 when it is read from a message
+undefined	bounds	src/unknown_1967d0.cpp	function_1988e0	console	the same three tables walked as one row of 16 when an update is put into a record
+undefined	bounds	src/unknown_059ad0.cpp	function_61050	console	the address of the 8 bytes at +0x180 of the remote machine's record (the join's random number) is written as an index into an unnamed field before it; inside the record

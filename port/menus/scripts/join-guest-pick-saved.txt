@@ -1,29 +1,27 @@
 # port/menus/scripts/join-guest-pick-saved.txt: a scripted gamepad in
 # port/runtime's format for the joining copy of a two-copy system link game on
-# one machine whose second player picks a saved profile from the member's
-# lobby (run with join-host-waits.txt, which hosts, at the same time:
-# python3 port/menus/run.py join-host-waits join-guest-pick-saved --parallel;
-# this copy is on base 51600 and names the host's, 51500; never with the other
-# join scripts, which take the same bases). Lane 3's slow presses to the main
-# menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is
-# up), a gamepad plugged into port 2, the online account choice and system
+# one machine whose second player picks a saved profile from the member's lobby
+# (run with join-host-waits.txt, which hosts, at the same time: python3
+# port/menus/run.py join-host-waits join-guest-pick-saved --parallel; this copy
+# is on base 51600 and names the host's, 51500; never with the other join
+# scripts, which take the same bases). The slow presses to the main menu (those
+# of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen
+# is up), a gamepad plugged into port 2, the online account choice and system
 # link; on its sign-in the second gamepad signs in with a new profile and out
 # again (as lobby-pick-saved.txt), the first gamepad's A goes on to the games
 # list, where one down and A join the host's game: its lobby as a member. There
 # the second gamepad's A opens its own profile choice, which opens on the
 # profile it made (function_249fcc), and its A signs it in with it (the host's
-# session: two members, three players). Its B on the lobby then signs a player
-# out (round 247 saw a second player who had never signed in before sign the
-# first player out instead: join-guest-join-in.txt), and the first player's B,
-# with the host's copy still in, asks whether to leave (choice dialog 0x8b);
-# up and A leave, and B goes back out of the games list and the sign-in, B on
-# the main menu opens the sign-out dialog and B keeps the profile signed in. A
-# step for the second gamepad has "pad 2" (port/menus/README.md, "A second
-# player"). Times are seconds after the game's input start-up; each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
-# down for exactly one of the game's reads, so it moves the focus once at any
-# frame rate.
+# session: two members, three players). Its B on the lobby then signs it out,
+# and the first player's B, with the host's copy still in, asks whether to
+# leave (choice dialog 0x8b); up and A leave, and B goes back out of the games
+# list and the sign-in, B on the main menu opens the sign-out dialog and B
+# keeps the profile signed in. A step for the second gamepad has "pad 2"
+# (port/menus/README.md, "A second player"). Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant for
+# and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 820 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

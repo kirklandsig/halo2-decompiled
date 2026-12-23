@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """port/compat/console_results_test.py: builds and runs
-console_results_test.cpp, four places where a source line can give another
-result in the port than on the console, each from the game's own file at both
-build levels: -O0, as port/link.py builds the game by default, and -O2 with
+console_results_test.cpp, places where a source line can give another result
+in the port than on the console, each from the game's own file at both build
+levels: -O0, as port/link.py builds the game by default, and -O2 with
 the flags of the player's build (link.py's --game-opt 2).
 
     python3 port/compat/console_results_test.py
@@ -21,7 +21,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ((1, "the sound driver's fixed point"), (2, "the camera shake"), (3, "random points"),
-         (4, "a real too large for its byte"))
+         (4, "a real too large for its byte"), (5, "an object in no cluster"), (6, "a vector made unit length"),
+         (7, "the shared copies of it"), (8, "a new particle's random words"), (9, "a box's corners"),
+         (10, "the direction a player faces"), (11, "a direction's angles"),
+         (12, "a unit's aim"), (13, "a rigid body's step"), (14, "a player's movement"),
+         (15, "a direction from two angles"), (16, "the fog's"), (17, "a projectile's"), (18, "a camera's"),
+         (19, "another camera's"), (20, "an angle pair's"), (21, "a player's controls"),
+         (23, "a second body's step"), (24, "a third body's step"), (25, "a unit's limits"),
+         (26, "the nearest points of two edges"), (27, "a triangle against an edge"),
+         (29, "an actor's choice of a squad"), (30, "the root of a sum of products"),
+         (31, "a path round an obstacle"), (32, "a script's truth value"),
+         (33, "a rotation's product"), (34, "a rotation set from a matrix"),
+         (35, "a body's speed from its surfaces"))
 
 
 def load(name, path):
@@ -53,8 +64,10 @@ def main():
                 stem = "%s/%d%s" % (folder, number, level[1:3])
                 build = game_command(probe, "port/compat/console_results_test.cpp", folder) + flags + \
                     ["-DPORT_RESULT_TEST=%d" % number, "-c", "-o", stem + ".o"]
+                # The linker cuts a name at its "@", so two classes' functions of one name look like
+                # one twice defined; no test calls such a function.
                 join = ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--unresolved-symbols=ignore-all",
-                        stem + ".o", "-o", stem, "-lm"]
+                        "-Wl,-z,muldefs", stem + ".o", "-o", stem, "-lm"]
                 for command in (build, join, [stem]):
                     p = subprocess.run(command, capture_output=True, text=True, errors="replace")
                     if p.returncode:

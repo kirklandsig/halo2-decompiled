@@ -1,21 +1,21 @@
 # port/menus/scripts/game-link-host-two-guest.txt: a scripted gamepad in
-# port/runtime's format for the guest of a two-copy system link game whose
-# host has two players and quits the game one player after the other (round
-# 256; run with game-link-host-two-quits.txt, which hosts, at the same time:
-# python3 port/menus/run.py game-link-host-two-quits game-link-host-two-guest
+# port/runtime's format for the guest of a two-copy system link game whose host
+# has two players and quits the game one player after the other (run with
+# game-link-host-two-quits.txt, which hosts, at the same time: python3
+# port/menus/run.py game-link-host-two-quits game-link-host-two-guest
 # --parallel; base 51900, naming the host's 51800). One down and A join the
-# host's lobby at 530 s (the host's two players are in it), and the host
-# starts the game. In the game (steps counted from this copy's own level
-# start, each a tap): start and A on the pause screen's first entry (quit):
-# the dialog of a copy that does not lead (0x37), B closes it. The host's
-# first player quits: the host's copy stays with its second player, so two
-# players are left and the game goes on: the dialog again (0x37 still), B.
-# Then the host's second player quits, which takes the host's copy out of the
-# session: this copy takes it over, its player is the game's last and the
-# game ends by itself. B on the post-game statistics takes this copy, the
-# leader now, back to its lobby; B leaves it, B back out of the games list
-# and the sign-in, and B and B on the main menu's sign-out dialog. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# host's lobby at 530 s (the host's two players are in it), and the host starts
+# the game. In the game (steps counted from this copy's own level start, each a
+# tap): start and A on the pause screen's first entry (quit): the dialog of a
+# copy that does not lead (0x37), B closes it. The host's first player quits:
+# the host's copy stays with its second player, so two players are left and the
+# game goes on: the dialog again (0x37 still), B. Then the host's second player
+# quits, which takes the host's copy out of the session: this copy takes it
+# over, its player is the game's last and the game ends by itself. B on the
+# post-game statistics takes this copy, the leader now, back to its lobby; B
+# leaves it, B back out of the games list and the sign-in, and B and B on the
+# main menu's sign-out dialog. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 1180 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

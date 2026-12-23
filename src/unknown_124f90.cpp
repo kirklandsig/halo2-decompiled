@@ -389,7 +389,14 @@ struct s_sound_definition_flags
 	byte format;
 	byte unknown06[2];
 	short pitch_range_index;
+#if GAME_BUILD
+	/* the level's data keeps a count here (2 in the first level's sounds), which
+	   the console's test of the whole byte takes for true; a bool is 0 or 1 to
+	   another compiler, which may test its lowest bit alone */
+	byte has_pitch_ranges;
+#else
 	bool has_pitch_ranges;
+#endif
 };
 
 struct s_sound_globals_entries_view
@@ -1525,7 +1532,14 @@ real function_11cf50(vector3f const *a, vector3f const *b);
 // @retail 0x12ad30
 real function_12ad30(s_sound const *sound, vector3f const *offset, long definition_index, vector3f const *direction)
 {
+#if GAME_BUILD
+	/* retail adds this sum one rounded step at a time and takes the root of the real: the other roots of a length add
+	   their products unrounded (port/README.md, "Host differences") */
+	real offset_length_squared = length_sq3f(offset);
+	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(offset_length_squared));
+#else
 	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(length_sq3f(offset)));
+#endif
 	real cone_gain = 1.0f;
 	if ((TEST_FIELD_BIT(sound->override_inner_cone_angle) || TEST_FIELD_BIT(sound->override_outer_cone_angle) ||
 		!(sound_definition_get(definition_index)->flags & 0x1000)) &&

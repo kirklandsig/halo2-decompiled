@@ -1,6 +1,6 @@
 # port/menus/scripts/game-link-leader-quits-third.txt: a scripted gamepad in
 # port/runtime's format for the third copy of a three-copy system link game
-# whose leader, the second copy, quits the game (round 255; run with
+# whose leader, the second copy, quits the game (run with
 # game-link-leader-quits-host.txt, which hosts, and
 # game-link-leader-quits-guest.txt at the same time: python3 port/menus/run.py
 # game-link-leader-quits-host game-link-leader-quits-guest
@@ -9,13 +9,13 @@
 # before the second copy, which gets the lead and starts the game. In the game
 # (steps counted from this copy's own level start, each a tap): start and A on
 # the pause screen's first entry (quit): the dialog of a copy that does not
-# lead (0x37), B closes it. The second copy quits and the lead goes to the
-# host (member 0), not here: start, the pause list's last entry is still the
+# lead (0x37), B closes it. The second copy quits and the lead goes to the host
+# (member 0), not here: start, the pause list's last entry is still the
 # handicap, A, up and A (handicap 3, back to the pause screen), B. The host
-# ends the game: B on the post-game statistics gives this copy the leave
-# choice (0x98), up and A leave the session; B out of the games list, the
-# sign-in and the sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# ends the game: B on the post-game statistics gives this copy the leave choice
+# (0x98), up and A leave the session; B out of the games list, the sign-in and
+# the sign-out dialog. Needs the player's executable (port/menus/README.md, "A
+# game start").
 # menus: --seconds 1100 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

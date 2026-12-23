@@ -1,7 +1,7 @@
-# port/menus/scripts/lobby-pick-saved.txt: a scripted gamepad in
-# port/runtime's format for the split screen path where a second player picks
-# a saved profile from the lobby: lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), a
+# port/menus/scripts/lobby-pick-saved.txt: a scripted gamepad in port/runtime's
+# format for the split screen path where a second player picks a saved profile
+# from the lobby: the slow presses to the main menu (those of port/play's
+# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), a
 # gamepad plugged into port 2, the split screen entry, and on the sign-in the
 # second gamepad signs in with a new profile (its profile choice, name keyboard
 # and edit menu, as split-screen-two.txt), then signs out again (its B there
@@ -11,18 +11,15 @@
 # (c_session_lobby_screen's v10), which with a session lists only the saved
 # profiles no player is using (function_24a190) and opens on the profile that
 # controller used last (function_249fcc): the one it made. Its A signs it in
-# with it (function_24a30e). Its B on the lobby then signs a player out
-# (function_2511b6, function_251242): round 247 saw a second player who had
-# never signed in before sign the first player out instead (lobby-join-in.txt
-# says why); this one's slot was set up by its own sign-in on the sign-in
-# screen. Then the first player's B leaves the lobby, B back to the main menu,
-# B there (the sign-out dialog) and B again (the profile stays signed in). A
-# step for the second gamepad has "pad 2" (port/menus/README.md, "A second
-# player"). Times are seconds after the game's input start-up; each step's
-# comment names the screen the press is meant for and, in brackets, the screen
-# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
-# down for exactly one of the game's reads, so it moves the focus once at any
-# frame rate.
+# with it (function_24a30e). Its B on the lobby then signs it out
+# (function_2511b6, function_251242). Then the first player's B leaves the
+# lobby, B back to the main menu, B there (the sign-out dialog) and B again
+# (the profile stays signed in). A step for the second gamepad has "pad 2"
+# (port/menus/README.md, "A second player"). Times are seconds after the game's
+# input start-up; each step's comment names the screen the press is meant for
+# and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 680
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

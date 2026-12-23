@@ -504,7 +504,11 @@ static inline bool structure_section_get_vertex(s_structure_section const *secti
 
 	/* retail leaves the result unset on a miss: its three expanded calls share the
 	   flag's byte and only ever store true to it */
+#if GAME_BUILD
+	bool result = false; /* the caller keeps the shared flag */
+#else
 	bool result;
+#endif
 	if (vertices && index >= 0 && index < block->count)
 	{
 		*point = vertices[index];
@@ -558,6 +562,12 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 		do {} while (false);
 	}
 
+#if GAME_BUILD
+	/* retail's flag byte, one for all the corners of every surface and only ever set to true, and its three corners,
+	   which keep the surface before's points */
+	bool any_corner = false;
+	point3f vertices[3] = {};
+#endif
 	triangle->unknown18 = 0;
 	if (section)
 	{
@@ -585,13 +595,23 @@ bool structure_get_lightmap_triangle(s_structure_collision_result const *collisi
 			long unknown;
 			long part_index;
 			long part_offset;
+#if !GAME_BUILD
 			point3f vertices[3];
+#endif
 			bool valid = true;
 
 			function_16e1b0(reference->first_index, (s_16e1b0_list const *)section, &unknown, &part_index, &part_offset);
 			for (long vertex = 0; vertex < 3; vertex++)
 			{
+#if GAME_BUILD
+				if (valid)
+				{
+					any_corner |= structure_section_get_vertex(section, indices[vertex], &vertices[vertex]);
+					valid = any_corner;
+				}
+#else
 				valid = valid && structure_section_get_vertex(section, indices[vertex], &vertices[vertex]);
+#endif
 			}
 			if (valid && function_11e800(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{

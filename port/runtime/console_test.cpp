@@ -192,7 +192,7 @@ static void saves_half_way()
 /* another program's hold on a file of a save in v: (a virus scanner, a
    backup): against its deletion, or against its reading too. Windows has
    such a hold, taken here with the C library's own open; on Linux, which
-   has none, the test's own unlink refuses that name, and the file loses its
+   has none, the test's own unlink and rename refuse that name, and the file loses its
    permissions. The host path of the drive is the runtime's */
 extern "C" char *__cdecl getenv(const char *name);
 static char held_path[1200];
@@ -204,7 +204,7 @@ extern "C" int __cdecl unlinkat(int folder, const char *path, int flags);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl fdatasync(int file);
-/* the runtime's calls of these two come here: a program's own come before
+/* the runtime's calls of these come here: a program's own come before
    the C library's */
 extern "C" int __cdecl unlink(const char *path)
 {
@@ -214,6 +214,16 @@ extern "C" int __cdecl unlink(const char *path)
 		return -1;
 	}
 	return unlinkat(-100 /* the current folder */, path, 0);
+}
+extern "C" int __cdecl renameat(int from_folder, const char *from, int to_folder, const char *to);
+extern "C" int __cdecl rename(const char *from, const char *to)
+{
+	if (held_from_delete && test_same(from, held_path))
+	{
+		*__errno_location() = 13;
+		return -1;
+	}
+	return renameat(-100, from, -100, to);
 }
 extern "C" int __cdecl fsync(int file)
 {

@@ -1,23 +1,24 @@
 # port/menus/scripts/player-two-pages.txt: a scripted gamepad (port/runtime's
-# format) for each page of a second player's profile edit menu: lane 3's slow
-# presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the
-# title screen is up), a second gamepad plugged into port 2, the split screen
-# entry, and on the sign-in screen the second gamepad's A, a new profile and its
-# name keyboard, after which the game opens the new profile's edit menu (0x26,
-# finish_profile_create), which answers the second controller alone. The second
-# player then opens each of its six entries (c_profile_edit_menu_screen: the
-# controller settings 0x27, and in them the thumbsticks 0x29; the multiplayer
-# settings 0x2f, and in them the model 0x34; the voice output 0x37, the voice
-# mask 0x36, appear offline 0x3a and the subtitles 0xf2), B back from each and
-# one down to the next, and B on the edit menu: the sign-in with two signed in.
-# Its B there asks whether to sign it out (the sign-out dialog for the second
-# controller), up and A sign it out, and the first player's B (one signed in)
-# goes back to the main menu. A step for the second gamepad has "pad 2"
-# (port/menus/README.md, "A second player"). Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
-# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate.
+# format) for each page of a second player's profile edit menu: the slow
+# presses to the main menu (those of port/play's campaign-slow.txt, at 60, 105
+# and 150 s, once the title screen is up), a second gamepad plugged into port
+# 2, the split screen entry, and on the sign-in screen the second gamepad's A,
+# a new profile and its name keyboard, after which the game opens the new
+# profile's edit menu (0x26, finish_profile_create), which answers the second
+# controller alone. The second player then opens each of its six entries
+# (c_profile_edit_menu_screen: the controller settings 0x27, and in them the
+# thumbsticks 0x29; the multiplayer settings 0x2f, and in them the model 0x34;
+# the voice output 0x37, the voice mask 0x36, appear offline 0x3a and the
+# subtitles 0xf2), B back from each and one down to the next, and B on the edit
+# menu: the sign-in with two signed in. Its B there asks whether to sign it out
+# (the sign-out dialog for the second controller), up and A sign it out, and
+# the first player's B (one signed in) goes back to the main menu. A step for
+# the second gamepad has "pad 2" (port/menus/README.md, "A second player").
+# Times are seconds after the game's input start-up; each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame
+# rate.
 # menus: --seconds 940
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

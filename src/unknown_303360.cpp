@@ -238,6 +238,12 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 		return 0;
 	}
 	float const *old_dot = old_dots.m128_f32;
+#ifdef GAME_BUILD
+	// The console compares the products on its float unit, without rounding.
+	typedef double kept;
+#else
+	typedef float kept;
+#endif
 	if (inside == 6)
 	{
 		goto drop_first;
@@ -252,7 +258,7 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 	}
 	if (inside == 1)
 	{
-		if ((edge_dot[1] - old_dot[1]) * old_dot[2] > (edge_dot[2] - old_dot[2]) * old_dot[1])
+		if (((kept)edge_dot[1] - old_dot[1]) * old_dot[2] > ((kept)edge_dot[2] - old_dot[2]) * old_dot[1])
 		{
 			goto drop_third;
 		}
@@ -260,7 +266,7 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 	}
 	if (inside == 2)
 	{
-		if ((edge_dot[2] - old_dot[2]) * old_dot[0] > (edge_dot[0] - old_dot[0]) * old_dot[2])
+		if (((kept)edge_dot[2] - old_dot[2]) * old_dot[0] > ((kept)edge_dot[0] - old_dot[0]) * old_dot[2])
 		{
 			goto drop_first;
 		}
@@ -268,7 +274,7 @@ int class_303360::function_3037a0(segment_3037a0 *segment, triangle_3037a0 *tria
 	}
 	if (inside == 4)
 	{
-		if ((edge_dot[0] - old_dot[0]) * old_dot[1] > (edge_dot[1] - old_dot[1]) * old_dot[0])
+		if (((kept)edge_dot[0] - old_dot[0]) * old_dot[1] > ((kept)edge_dot[1] - old_dot[1]) * old_dot[0])
 		{
 			goto drop_second;
 		}

@@ -4077,7 +4077,11 @@ static __forceinline void vector_scale_in_place(vector3f *v, real scale)
    too short to normalize (items.cpp expands the same normalization) */
 static inline real vector_normalize_in_place(vector3f *v)
 {
+#if GAME_BUILD
+	real length = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* no rounded sum: port/README.md, "Host differences" */
+#else
 	real length = (real)sqrt(length_sq3f(v));
+#endif
 
 	if (!(fabs(length) < 0.0001f))
 	{
@@ -5070,7 +5074,11 @@ bool __stdcall function_c5460(long object_index, long ignore_index, point3f cons
 	return moved;
 }
 
+#if GAME_BUILD
+static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch);
+#else
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch);
+#endif
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
 static void unit_vector_from_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v);
@@ -5643,7 +5651,14 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		}
 		transform4x3f matrix;
 		function_1420f0(&matrix, g_468788, &forward, &up);
+#if GAME_BUILD
+		/* the order in which retail adds here: the last bit of a sum depends on it */
+		forward.i = matrix.forward.k * direction->k + matrix.forward.j * direction->j + matrix.forward.i * direction->i;
+		forward.j = matrix.left.k * direction->k + matrix.left.j * direction->j + matrix.left.i * direction->i;
+		forward.k = matrix.up.k * direction->k + matrix.up.j * direction->j + matrix.up.i * direction->i;
+#else
 		unit_vector_to_frame(&forward, &matrix, direction);
+#endif
 		vector2f angles; /* the yaw in i, the pitch in j */
 
 		angles.i = (real)atan2(forward.j, forward.i);
@@ -5671,10 +5686,23 @@ bool __stdcall function_cba50(long unit_index, vector3f *direction, bool looking
 		}
 		if (clamped)
 		{
+#if GAME_BUILD
+			/* on the float unit in retail: only the three results are rounded. Rounded earlier, the direction can lie on
+			   the other side of the limit when it is tested the next time. */
+			double cosine = cos((double)angles.j);
+			double forward_part = cos((double)angles.i) * cosine;
+			double left_part = sin((double)angles.i) * cosine;
+			double up_part = sin((double)angles.j);
+
+			direction->i = (real)(matrix.up.i * up_part + matrix.left.i * left_part + matrix.forward.i * forward_part);
+			direction->j = (real)(matrix.up.j * up_part + matrix.left.j * left_part + matrix.forward.j * forward_part);
+			direction->k = (real)(matrix.up.k * up_part + matrix.left.k * left_part + matrix.forward.k * forward_part);
+#else
 			vector3f clamped_direction;
 
 			unit_direction_from_angles(&clamped_direction, angles.i, angles.j);
 			unit_vector_from_frame(direction, &matrix, &clamped_direction);
+#endif
 		}
 	}
 	return clamped;
@@ -8276,6 +8304,17 @@ bool __stdcall function_c60c0(long unit_index)
 }
 
 /* a direction from a yaw and a pitch */
+#if GAME_BUILD
+/* retail expands this on the float unit: neither the angles nor a factor is rounded there */
+static void unit_direction_from_angles(vector3f *direction, double yaw, double pitch)
+{
+	double cosine = cos(pitch);
+
+	direction->i = (real)(cos(yaw) * cosine);
+	direction->j = (real)(sin(yaw) * cosine);
+	direction->k = (real)sin(pitch);
+}
+#else
 static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch)
 {
 	real cosine = (real)cos(pitch);
@@ -8284,6 +8323,7 @@ static void unit_direction_from_angles(vector3f *direction, real yaw, real pitch
 	direction->j = (real)sin(yaw) * cosine;
 	direction->k = (real)sin(pitch);
 }
+#endif
 
 /* a world vector in a frame's axes, and back */
 static void unit_vector_to_frame(vector3f *out, transform4x3f const *frame, vector3f const *v)
@@ -8780,6 +8820,10 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	{
 		unit_vector_to_frame(&local_263186, frame, current);
 		unit_vector_to_frame(&local_0588e7, frame, desired);
+#if GAME_BUILD
+		/* the order in which retail adds here: the last bit of the sum depends on it */
+		local_0588e7.j = frame->left.i * desired->i + frame->left.k * desired->k + frame->left.j * desired->j;
+#endif
 	}
 	else
 	{
@@ -8843,14 +8887,24 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	if (speed_magnitude != 0.0f)
 	{
 		vector3f predicted;
+#if GAME_BUILD
+		double angle = (double)speed_magnitude * rate; /* unrounded in retail, as are the next two angles below */
+#else
 		real angle = speed_magnitude * rate;
+#endif
 
 		predicted = local_263186;
 		rotate_vector_170d70(&predicted, &axis, (real)sin(angle), (real)cos(angle));
 		vector2f predicted_angles;
 		function_11df30(&predicted_angles, &predicted);
+#if GAME_BUILD
+		real inverse_rate = 1.0f / rate; /* retail divides once and multiplies both */
+		speed.i = (predicted_angles.i - current_angles.i) * inverse_rate;
+		speed.j = (predicted_angles.j - current_angles.j) * inverse_rate;
+#else
 		speed.i = (predicted_angles.i - current_angles.i) / rate;
 		speed.j = (predicted_angles.j - current_angles.j) / rate;
+#endif
 	}
 	else
 	{
@@ -8920,10 +8974,19 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	vector3f direction;
 	vector3f next;
 	unit_direction_from_angles(&direction, angles.i, angles.j);
+#if GAME_BUILD
+	double next_yaw = (double)new_speed.i * rate + angles.i;
+	double next_pitch = (double)new_speed.j * rate + angles.j;
+#else
 	real next_yaw = new_speed.i * rate + angles.i;
 	real next_pitch = new_speed.j * rate + angles.j;
+#endif
 	unit_direction_from_angles(&next, next_yaw, next_pitch);
+#if GAME_BUILD
+	real dot = next.k * direction.k + next.j * direction.j + next.i * direction.i; /* retail's order: near 1 the last bit shows */
+#else
 	real dot = dot3f(&next, &direction);
+#endif
 	if (-1.0f > dot)
 	{
 		dot = -1.0f;
@@ -8934,7 +8997,11 @@ void function_c7840(transform4x3f const *frame, vector3f *current, vector3f cons
 	}
 	cross3f(&direction, &next, velocity);
 	function_30bf0(velocity);
+#if GAME_BUILD
+	real turn = (real)(acos(dot) / rate); /* function_50650's result, which retail divides unrounded; dot is held to its range above */
+#else
 	real turn = function_50650(dot) / rate;
+#endif
 	if (turn > max_speed)
 	{
 		turn = max_speed;

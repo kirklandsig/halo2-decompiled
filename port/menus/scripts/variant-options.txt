@@ -1,21 +1,21 @@
 # port/menus/scripts/variant-options.txt: a scripted gamepad (port/runtime's
-# format) for editing a game variant's options: lane 3's slow presses to the
-# main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen
-# is up), then the settings, their game variants, the first game type's variant
-# list and a new variant (as variants.txt), whose editing screen lists six
-# entries (c_variant_editing_options_list::handle_item: each opens the
-# variant's settings of one category, c_screen_45d140, screen 0xdd, the runner
-# reads which category). The first entry's first setting gets a new value (its
-# values' screen 0xdf: one down from the current value, A sets it); then each
-# of the six entries is opened and closed with B, B saves the variant back to
-# the list, and the new variant is deleted (its actions, the choice dialog)
-# before B back out of each screen to the main menu. No level is started. Times
-# are seconds after the game's input start-up; each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one
-# of the game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# format) for editing a game variant's options: the slow presses to the main
+# menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the
+# title screen is up), then the settings, their game variants, the first game
+# type's variant list and a new variant (as variants.txt), whose editing screen
+# lists six entries (c_variant_editing_options_list::handle_item: each opens
+# the variant's settings of one category, c_screen_45d140, screen 0xdd, the
+# runner reads which category). The first entry's first setting gets a new
+# value (its values' screen 0xdf: one down from the current value, A sets it);
+# then each of the six entries is opened and closed with B, B saves the variant
+# back to the list, and the new variant is deleted (its actions, the choice
+# dialog) before B back out of each screen to the main menu. No level is
+# started. Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the screen
+# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
+# down for exactly one of the game's reads, so it moves the focus once at any
+# frame rate (the runner appends the taps to the followed script once the game
+# runs; port/menus/README.md).
 # menus: --seconds 1105
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

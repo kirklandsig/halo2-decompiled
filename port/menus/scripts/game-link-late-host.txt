@@ -1,12 +1,12 @@
-# port/menus/scripts/game-link-late-host.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a system link game that a guest joins while it
-# is going (round 252; run with game-link-late-guest.txt at the same time, never
-# with the other pairs on these bases: python3 port/menus/run.py
+# port/menus/scripts/game-link-late-host.txt: a scripted gamepad in
+# port/runtime's format for the hosting copy of a system link game that a guest
+# joins while it is going (run with game-link-late-guest.txt at the same time,
+# never with the other pairs on these bases: python3 port/menus/run.py
 # game-link-late-host game-link-late-guest --parallel; this copy is on base
 # 51500 and names the guest's, 51600). As join-host.txt to a new game's lobby:
-# lane 3's slow presses to the main menu, the online account choice, system link
-# and a new game; then, alone in the lobby, A on its start entry starts the game
-# at once. In the game (steps counted from the level's start, each a tap): start
+# the slow presses to the main menu, the online account choice, system link and
+# a new game; then, alone in the lobby, A on its start entry starts the game at
+# once. In the game (steps counted from the level's start, each a tap): start
 # opens the pause screen and B closes it; while the guest finds the game in its
 # games list and joins it, this copy plays on; start again (the pause screen
 # with the guest in) and B; then end game for both copies, the post-game

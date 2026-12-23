@@ -90,14 +90,14 @@ the game's; leave the tests out. `port/link.py` does it.
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
-| `saves_test.cpp`, `saves_test.py` | the program ended at each step of a save and at random moments (`--kills N` for more of them); each step refused; two programs that save into one folder |
+| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the disk full from each call on, a name another program holds, ends at any moment (`test.py --kills N`: how many) |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
 | `input_test.cpp`, `game_input_test.cpp` | the four ports, taps between two reads, rumble; the game's input code |
 | `gamepad_test.cpp`, `gamepad_map_test.cpp` | the Linux backend with stand-in devices; maps; which port a pad gets |
 | `gamepad_windows_test.cpp` | the Windows backend with a stand-in library; the motors on each way out |
 | `gamepad_script_test.cpp` | the scripted gamepad |
-| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move; a stack overflow; the interrupt; a Linux that refuses the calls that read another place's bytes |
+| `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move; a stack overflow; the interrupt; a system that refuses the calls the fix-up reads memory with |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
 | `host_review_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
@@ -276,55 +276,49 @@ A save is a folder of `u:` named by 8 hex digits, with its display name in
 number, and a search gives them in the order of their folders' names, so the game
 lists the profiles in one order on every system.
 
-- **Whole or not at all.** A save that cannot be made (a full disk, no room for
-  another open file) leaves nothing. Its name is on the disk before the call
-  returns. A delete takes the name first, so a delete that ends half way leaves no
-  save.
+- **Whole or not at all.** The game writes a save's file over the old one. The runtime
+  gives it a file beside that (`NAME.port-new-NUMBER`), puts it on the disk as the game
+  closes it, and renames it to `NAME.port-whole`, from where on it is the save, and then
+  to `NAME`. So a crash, a program ended in the task list or a power cut leaves the save
+  before or the new one. A name another program holds is tried again for a second, and
+  then the whole file is copied into the old one's place.
+- **A new name.** The game makes a new save, deletes the old one, and only then writes the
+  new one's file. The runtime keeps the old one, without its name (`savename.old-` and the
+  new folder's number), until the new file is whole. After an end in between the old save
+  has its name back at the next start.
+- **A new save that cannot be made** (a full disk, no room for another open file) leaves
+  nothing, and the game says so. A delete takes the name first and finishes at the next
+  start when it was cut off.
+- **A full disk.** The game does not say when a campaign could not be saved: its screen
+  shows the same words. So the runtime keeps the room for one more campaign beside the
+  saves (`port~saves.room`, 4 MB) and gives it up when a save finds none. The old save's
+  room then takes its place. It never takes the 4.6 MB that the game wants to find free
+  as a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none
+  and the disk is full, a save is written over the old one in place: gathered in memory,
+  and in one go as the game closes it. Only an end in that write costs the save.
 - **One call at a time.** Making, deleting and searching lock the folder against
   the program's other threads and against other programs. A lock held for longer
   than two seconds is not waited for any further.
-- **Leftovers.** At its start the game's runtime takes away each folder of `u:`
-  that is named as a save, holds at most its display name, the game's picture and
-  empty files, and has not changed for a day: a program that was killed left it.
-  (A day, since a folder kept the same on two PCs may get a save's name long
-  before its files.)
+- **Leftovers.** A save that a program ended in the middle of making is not listed, and
+  its name is free. The start takes away each folder of `u:` that is named as a save, has
+  not changed for a day and holds nothing of the player's: a name, a picture, files that
+  are empty or all zeros, or a new name's copy of another save's campaign. (A day, since a
+  folder kept the same on two PCs may get a save's name long before its files.)
 - **Downloaded content** is found, not downloaded: each folder in `content` on
   `t:` is one package (a map pack: its maps with their `patch.lvl`), and its
   display name is the folder's name.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
 
-- **An end in the middle of a save** (a crash, the list of tasks, a power cut)
-  leaves the save before or the new one. The game would write over the old file
-  in place, so a file of a save that it opens for writing alone is written beside
-  the old one (`files.c`, "a save's files"), and as the game closes it:
-
-| Step | An end after it leaves |
-| --- | --- |
-| `NAME.port-new-NUMBER` is written and flushed to the disk | the save before |
-| it is renamed to `NAME.port-whole` | the new one: that file is the save from here on, and is put in its place when the saves are listed or it is opened |
-| it is renamed to `NAME`, and the folder is flushed | the new one |
-
-A write or a flush that fails leaves the old save. Where another program holds the
-old file (on Windows a virus scanner or a backup), the call waits for up to a
-second, then copies the bytes into `NAME`; the whole file goes only when the copy
-is on the disk. Files that ended programs left go at a later save, after a minute
-at the earliest.
-
-What can still be lost: without room for a second file (4 MB) a save is written in
-place, and there an end in the middle costs it; so does a save whose file is a
-link. A real power cut, a PC with Windows, a FAT stick and a server's folder were
-not tried: the test checks the order of the steps, with stand-ins for the host's
-calls. The game's other files (settings, copied fonts and maps, checkpoints) may
-be cut short or full of zeros at the next start: none of them stops it, and what
-is damaged is made again.
+A save whose bytes the disk itself has spoiled is listed, and the game calls it damaged
+and offers to delete it. One whose name is spoiled is not listed, and its files stay.
 
 ## The program's end
 
-- **A save under way is waited for** (`port_files_finish` in `files.c`): until no
-  call that writes one is running and none has ended in the last 250 ms. After one
-  second no other thread may begin a new one; after three the program ends
-  whatever is under way, since Windows gives five after its text window was
-  closed. That holds for the window's close, Ctrl+C and the game's own end.
+- **A save under way is waited for** (`port_files_finish` in `files.c`): until no call that
+  writes one is running and none has ended in the last 250 ms. After one second no other
+  thread may begin a new one; after three the program ends whatever is under way, since
+  Windows gives five after its text window was closed, and the save before stays ("Saved
+  games"). That holds for the window's close, Ctrl+C and the game's own end.
 - **The motors stop**, on every way out ("Rumble").
 - **On Windows no library is told of the end** (`port_end_process` in
   `windows/start.c`), since one that waits for a thread of its own would keep the
@@ -856,7 +850,7 @@ fall behind at another pace: use reads, ticks and levels.
 ## What is not done
 
 - **No real Windows PC, no other Linux PC and no real gamepad with motors or a map's line was tried.**
-- Saves are written in place, so a power cut can cost the one under way ("Saved games").
+- No power cut, no stick and no server's folder was tried with a save under way.
 - Two pads that report one number and one place are not told apart ("Gamepads").
 - On Windows gamepads the system's library does not know need a backend of their own.
 - Keyboard and mouse need the window (`port/window/`).

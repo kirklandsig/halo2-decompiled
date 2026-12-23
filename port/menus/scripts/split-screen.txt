@@ -1,14 +1,14 @@
 # port/menus/scripts/split-screen.txt: a scripted gamepad (port/runtime's
-# format) for the split screen path: lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
-# then the split screen entry, the sign-in screen where each controller joins,
-# A on to the split screen lobby, B back out of each screen to the main menu, B
-# there (the sign-out dialog) and B again (the profile stays signed in). Times
-# are seconds after the game's input start-up; each step's comment names the
-# screen the press is meant for and, in brackets, the screen id the game source
-# gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one
-# of the game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
+# format) for the split screen path: the slow presses to the main menu (those
+# of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen
+# is up), then the split screen entry, the sign-in screen where each controller
+# joins, A on to the split screen lobby, B back out of each screen to the main
+# menu, B there (the sign-out dialog) and B again (the profile stays signed
+# in). Times are seconds after the game's input start-up; each step's comment
+# names the screen the press is meant for and, in brackets, the screen id the
+# game source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame rate
+# (the runner appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 463
 60    press start-button 8    # title screen [0x9 1/1]: start

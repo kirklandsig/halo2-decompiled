@@ -1,19 +1,18 @@
-# port/menus/scripts/game-split-screen-two.txt: a scripted gamepad (port/runtime's
-# format) that starts a split screen game with two players and has the second
-# leave it (round 251): lane 3's slow presses to the main menu, split screen,
-# the second gamepad's sign-in with a new profile (as split-screen-two.txt), A
-# on to the lobby with two players and A on its start entry. In the game (steps
+# port/menus/scripts/game-split-screen-two.txt: a scripted gamepad
+# (port/runtime's format) that starts a split screen game with two players and
+# has the second leave it: the slow presses to the main menu, split screen, the
+# second gamepad's sign-in with a new profile (as split-screen-two.txt), A on
+# to the lobby with two players and A on its start entry. In the game (steps
 # counted from the level's start): the second player's start opens its own
 # pause screen (in its own window) and its B closes it; the first player's
-# start and B the same; the second player's start, A on its first entry
-# (quit), whose dialog's first choice (0xa1) signs that player out; the game
-# then ends by itself (round 251: 18 s later, one player left), and the
-# post-game statistics' B takes the host back to the lobby; B out of the lobby,
-# the sign-in and the main menu's sign-out dialog. Each step in the game is a
-# tap. Needs the player's executable (port/menus/README.md, "A game start").
-# Round 251 ran it with five more steps after the leave (start and A on the
-# second gamepad, the first player's end game), which met the post-game
-# statistics; they are gone and the later steps keep their seconds.
+# start and B the same; the second player's start, A on its first entry (quit),
+# whose dialog's first choice (0xa1) signs that player out; the game then ends
+# by itself (18 s later, one player left), and the post-game statistics' B
+# takes the host back to the lobby; B out of the lobby, the sign-in and the
+# main menu's sign-out dialog. Each step in the game is a tap. Needs the
+# player's executable (port/menus/README.md, "A game start"). Nothing is
+# pressed between the leave and the statistics: the game has ended by then, and
+# a press would meet them.
 # menus: --seconds 1100 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

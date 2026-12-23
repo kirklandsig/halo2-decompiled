@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Plans ways over a level's floors for drive.py's HINTS, before any run has been there (round 407).
+"""Plans ways over a level's floors for drive.py's HINTS, before any run has been there.
 
 It reads the user's own map file in place, as the game lays it out in memory: the level's trigger volumes, its
 placed machines, and one structure's collision mesh. The mesh is laid out on a grid by port/online/menu_fight.py
-(lane 14's round 268), and the cheapest way between two places is printed in the start's frame, as HINTS has them
+and the cheapest way between two places is printed in the start's frame, as HINTS has them
 (x forward, y left, z from the start's floor). A machine that carries a floor (the big gun of the third level, whose
 arm is the only way over a gap) is not in the structure's mesh: --machines adds such shapes, each with its parts
 where the model first has them.
@@ -15,7 +15,7 @@ It prints numbers only, never a name out of the file, and writes nothing.
     ... --list          the machines in the region: their number, type, script object number, place and size, and
                         which are set not to open by themselves
     ... --weapons       the weapons the level keeps in the region: their number, type, script object number and place
-                        (round 408; drive.py's ARMS)
+                        (drive.py's ARMS)
     ... --boxes 21,26   those trigger volumes' corners and heights
 """
 

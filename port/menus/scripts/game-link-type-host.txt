@@ -1,7 +1,7 @@
 # port/menus/scripts/game-link-type-host.txt: a scripted gamepad in
 # port/runtime's format for the hosting copy of a system link pair that changes
-# the game type between two games (round 257; run with game-link-type-guest.txt
-# at the same time: python3 port/menus/run.py game-link-type-host game-link-
+# the game type between two games (run with game-link-type-guest.txt at the
+# same time: python3 port/menus/run.py game-link-type-host game-link-
 # type-guest --parallel; base 51800, naming the guest's 51900, tags menus-f and
 # menus-g). As game-link-again-host.txt through the first game and B on its
 # post-game statistics, which brings both copies back to the lobby. There, with

@@ -1,16 +1,16 @@
 # port/menus/scripts/game-link-guest.txt: a scripted gamepad in port/runtime's
-# format for the joining copy of a two-copy system link game that starts (round
-# 251; run with game-link-host.txt at the same time: python3 port/menus/run.py
+# format for the joining copy of a two-copy system link game that starts (run
+# with game-link-host.txt at the same time: python3 port/menus/run.py
 # game-link-host game-link-guest --parallel; this copy is on base 51600 and
-# names the host's, 51500). As join-guest.txt to the host's lobby: lane 3's slow
+# names the host's, 51500). As join-guest.txt to the host's lobby: the slow
 # presses to the main menu, the online account choice, system link, the games
 # list, one down to the host's game and A on it. The host then starts the game.
 # In the game (steps counted from the level's start): start opens this copy's
 # pause screen, its second entry (the player's settings) and B back, B closes
-# it; then start, A on its first entry (quit), whose dialog's first choice takes
-# this copy out of the host's game while the host plays on; then B back out of
-# whatever the game shows (the games list, the sign-in and the main menu's
-# sign-out dialog). Each step in the game is a tap. Needs the player's
+# it; then start, A on its first entry (quit), whose dialog's first choice
+# takes this copy out of the host's game while the host plays on; then B back
+# out of whatever the game shows (the games list, the sign-in and the main
+# menu's sign-out dialog). Each step in the game is a tap. Needs the player's
 # executable (port/menus/README.md, "A game start").
 # menus: --seconds 1700 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d --ends any
 60    press start-button 8    # title screen [0x9 1/1]: start

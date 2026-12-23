@@ -551,9 +551,15 @@ struct s_follow_input_23de50
 
 PRIVATE __forceinline void camera_direction_23de50(s_observer_state const *observer, vector3f *direction)
 {
+#if GAME_BUILD
+	double cosine = cos(observer->pitch); /* unrounded, as on retail's float unit */
+	direction->i = (real)(cos(observer->yaw) * cosine);
+	direction->j = (real)(sin(observer->yaw) * cosine);
+#else
 	real cosine = (real)cos(observer->pitch);
 	direction->i = (real)cos(observer->yaw) * cosine;
 	direction->j = (real)sin(observer->yaw) * cosine;
+#endif
 	direction->k = (real)sin(observer->pitch);
 }
 

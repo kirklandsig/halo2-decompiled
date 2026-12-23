@@ -2,12 +2,12 @@
 # format for the hosting copy of a two-copy system link game on one machine
 # whose guest takes longer before it joins (run with join-guest-four.txt or
 # join-guest-pick-saved.txt at the same time, never with the other join
-# scripts, which take the same bases: python3 port/menus/run.py
-# join-host-waits join-guest-four --parallel; this copy is on base 51500 and
-# names the guest's, 51600). As join-host.txt: lane 3's slow presses to the
-# main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen
-# is up), the online account choice, system link and a new game's lobby, where
-# it waits, never starting the game, while the other copy signs its players in,
+# scripts, which take the same bases: python3 port/menus/run.py join-host-waits
+# join-guest-four --parallel; this copy is on base 51500 and names the guest's,
+# 51600). As join-host.txt: the slow presses to the main menu (those of
+# port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen is
+# up), the online account choice, system link and a new game's lobby, where it
+# waits, never starting the game, while the other copy signs its players in,
 # finds the game in the games list, joins it and leaves again; its B comes at
 # 840 s, after the guest has left. Then B back out of the games list and the
 # sign-in to the main menu, B there (the sign-out dialog) and B again (the

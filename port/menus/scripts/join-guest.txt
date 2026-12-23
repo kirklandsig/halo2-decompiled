@@ -1,25 +1,25 @@
 # port/menus/scripts/join-guest.txt: a scripted gamepad in port/runtime's
 # format for the joining copy of a two-copy system link join on one machine
 # (run with join-host.txt at the same time; port/play's --online-loopback
-# BASE,OTHER with the bases swapped). Lane 3's slow presses to the main menu,
-# the online account choice, system link and its games list, where it waits
-# until the hosting copy's lobby has been open for about 100 s (so the host's
-# game is in the list, second after the new-game entry), then one d-pad down to
-# the host's game and A at once: the A is a tap too, so the runtime makes it
-# only after the move's release has been read, two reads after the move (the
-# list shows a game only while its latest reply has come, and lane 3's round
-# 392 saw the focus fall back to the new-game entry within 5 s of a move).
-# Then the joining screen (0xe7) and the host's lobby as a member. B there asks
-# whether to leave (the choice dialog 0x8b when one player is signed in:
-# function_2511b6, function_251284; it opens with its second choice, stay,
-# focused), so one up and A take the first (leave); then B back out of the
-# games list and the sign-in to the main menu, B there (the sign-out dialog)
-# and B again (the profile stays signed in). The member never presses A on the
-# lobby. Times are seconds after the game's input start-up; each step's comment
-# names the screen the press is meant for and, in brackets, the screen id the
-# game source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame rate
-# (the runner appends the taps to the followed script once the game runs;
+# BASE,OTHER with the bases swapped). The slow presses to the main menu, the
+# online account choice, system link and its games list, where it waits until
+# the hosting copy's lobby has been open for about 100 s (so the host's game is
+# in the list, second after the new-game entry), then one d-pad down to the
+# host's game and A at once: the A is a tap too, so the runtime makes it only
+# after the move's release has been read, two reads after the move (the list
+# shows a game only while its latest reply has come, and the focus falls back
+# to the new-game entry within 5 s of a move). Then the joining screen (0xe7)
+# and the host's lobby as a member. B there asks whether to leave (the choice
+# dialog 0x8b when one player is signed in: function_2511b6, function_251284;
+# it opens with its second choice, stay, focused), so one up and A take the
+# first (leave); then B back out of the games list and the sign-in to the main
+# menu, B there (the sign-out dialog) and B again (the profile stays signed
+# in). The member never presses A on the lobby. Times are seconds after the
+# game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
 # port/menus/README.md).
 # menus: --seconds 690 --tag menus-d --online-loopback 51600,51500
 60    press start-button 8    # title screen [0x9 1/1]: start

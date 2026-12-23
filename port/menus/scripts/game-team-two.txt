@@ -1,21 +1,21 @@
 # port/menus/scripts/game-team-two.txt: a scripted gamepad (port/runtime's
 # format) that starts a split screen team game with two players, changes the
-# first player's team in the game and ends the game by the second player's leave
-# (round 252): lane 3's slow presses to the main menu, the second gamepad in,
-# split screen, the second player's sign-in with a new profile (as
+# first player's team in the game and ends the game by the second player's
+# leave: the slow presses to the main menu, the second gamepad in, split
+# screen, the second player's sign-in with a new profile (as
 # game-split-screen-two.txt); in the lobby the squad settings, the game types,
 # three ups to the fifth type (engine 1: teams always on; its built-in variants
-# allow team changes, round 252), A, A on its first variant (back to the lobby,
-# the second entry focused), one left to the start entry and A: the countdown.
-# In the game (steps counted from the level's start, each a tap): the first
-# player's start, three downs to change teams (0xc6) and A, one down and A on
-# the next team (the runner reads each slot's team); B. The second player's
-# start (its pause screen in channel 5's window 1), three downs and A: its own
-# change teams page, B back and B. Then the second player quits through its
-# pause screen's first entry and dialog: one player left, the game ends by
-# itself after the finish countdown (round 252: 7 s of ticks, function_15ba20);
-# the post-game statistics' B back to the lobby and B out to the main menu.
-# Needs the player's executable (port/menus/README.md, "A game start").
+# allow team changes), A, A on its first variant (back to the lobby, the second
+# entry focused), one left to the start entry and A: the countdown. In the game
+# (steps counted from the level's start, each a tap): the first player's start,
+# three downs to change teams (0xc6) and A, one down and A on the next team
+# (the runner reads each slot's team); B. The second player's start (its pause
+# screen in channel 5's window 1), three downs and A: its own change teams
+# page, B back and B. Then the second player quits through its pause screen's
+# first entry and dialog: one player left, the game ends by itself after the
+# finish countdown (7 s of ticks, function_15ba20); the post-game statistics' B
+# back to the lobby and B out to the main menu. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 1300 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
@@ -48,7 +48,7 @@ level mark                    # [any]: the game's level begins (its tick 0)
 +1    tap a-button            # pause screen [0xc3 4/5]: A on change teams
 +20   tap dpad-down           # change teams [0xc6 1/2]: focus down to the next team
 +1    tap a-button            # change teams [0xc6 2/2]: A picks it (the page and the pause screen close)
-+20   tap b-button            # [any]: B in the game (the A closed the pause screen too, round 252)
++20   tap b-button            # [any]: B in the game (the A closed the pause screen too)
 +15   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
 +15   pad 2 tap dpad-down     # pause screen [0xc3 1/5]: the second player's focus to the second entry
 +5    pad 2 tap dpad-down     # pause screen [0xc3 2/5]: to the third

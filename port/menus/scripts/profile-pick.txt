@@ -1,20 +1,19 @@
 # port/menus/scripts/profile-pick.txt: a scripted gamepad (port/runtime's
-# format) for signing out and picking a profile the player already has: lane 3's
-# slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once
-# the title screen is up; the first profile made at the start), B there and the
-# sign-out dialog's other choice (sign out) taken, the title screen again, and
-# the profile list, where the profile made before is picked this time. The list
-# has three entries here: the new-profile entry, the profile made before and one
-# built-in profile; it opens with the focus on the profile the controller used
-# last (function_249fcc), and it wraps at both ends (round 247's runs: one down
-# gave the built-in profile, two downs, five, eight and one up the new-profile
-# entry, three downs the profile made before; rounds 242 to 246 took one down,
-# the built-in profile), so three downs come back round to it and A picks it.
-# Times are seconds after the game's input start-up; each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame rate
-# (the runner appends the taps to the followed script once the game runs;
+# format) for signing out and picking a profile the player already has: the
+# slow presses to the main menu (those of port/play's campaign-slow.txt, at 60,
+# 105 and 150 s, once the title screen is up; the first profile made at the
+# start), B there and the sign-out dialog's other choice (sign out) taken, the
+# title screen again, and the profile list, where the profile made before is
+# picked this time. The list has three entries here: the new-profile entry, the
+# profile made before and one built-in profile; it opens with the focus on the
+# profile the controller used last (function_249fcc), and it wraps at both ends
+# (one down is the built-in profile, two downs or one up the new-profile
+# entry), so three downs come back round to it and A picks it. Times are
+# seconds after the game's input start-up; each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 440
 60    press start-button 8    # title screen [0x9 1/1]: start

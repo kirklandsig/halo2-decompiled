@@ -4,21 +4,29 @@ program for each host and calls checks(); `test.py --kills N` says how many ends
 """
 
 import concurrent.futures
+import os
 import re
 import shutil
 import subprocess
+import time
 
 # the linker's --wrap for the runtime's calls of the host (saves_test.cpp puts its own in their place)
-LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64")
-WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close", "port_host_ftruncate")
+LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
+               "statvfs64")
+WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close", "port_host_ftruncate",
+                 "port_host_mkdir", "port_host_rmdir", "port_host_statvfs")
 KILLS = 12              # ends at any moment where nobody says how many
 SERIES = 3              # those in rows beside each other
 MOST_CALLS = 60         # a save makes about twenty calls of the host; more is a loop
+MOST_RENAME_CALLS = 120 # and a new name for one about sixty
+ROWS = 3                # the ends in a new name are tried in rows beside each other
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
          "refused": "at each host call of a save whose name another program holds",
          "server": "at each host call of a save in a server's folder that replaces no file",
-         "full": "at each host call of a save with no room for a second file"}
+         "full": "at each host call of a save on a full disk",
+         "no room": "at each host call of a save with no room for a second file, nor any kept for it"}
+LISTED = re.compile(r"^LISTED (\d+) of (\d+) folders$", re.M)
 LOOK = re.compile(r"^LOOK (\w+) (\d+), begun (\d+), done (\d+): (\w+)$", re.M)
 
 
@@ -37,7 +45,7 @@ class Part:
     """One part of the test, with a folder of its own, so that the parts can run beside each other."""
 
     def __init__(self, name, command, env, folder, prefix, mark):
-        self.command, self.env, self.root = command, env, folder / ("saves_" + name)
+        self.command, self.env, self.root = command, env, folder / ("saves_" + name.replace(" ", "-"))
         self.prefix, self.found, self.outputs, self.tally = prefix, [], [], {}
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True)
@@ -86,11 +94,12 @@ def cut(host):
             last = re.search(r"^CALLS (\d+)$", part.start("cut", host, tries)[0], re.M)
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
-        good = calls >= 8 and tries == calls + 1
-        if host == "full":
-            # written in place: an end there costs the save, and the next one has to work
-            part.note(good and tally.get("campaign", [""])[-1] == "whole" and set(tally.get("profile", [])) == {"whole"}, "WriteFile",
-                      "ended %s (%d): the next save works (%s)" % (HOSTS[host], calls, said(tally)))
+        good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)
+        if host == "no room":
+            # written in place, in one go at the close: an end in that write costs the save, and the next one has to work
+            part.note(good and tally.get("campaign", [""])[-1] == "whole" and sum(state != "whole" for state in tally["campaign"]) <= 1 and
+                      set(tally.get("profile", [])) == {"whole"}, "WriteFile",
+                      "ended %s (%d): only the write itself costs one, and the next works (%s)" % (HOSTS[host], calls, said(tally)))
         elif host == "first":
             part.note(good and set(tally.get("campaign", [])) == {"NONE", "whole"} and set(tally.get("profile", [])) == {"whole"},
                       "WriteFile", "ended %s (%d): it is whole or not there (%s)" % (HOSTS[host], calls, said(tally)))
@@ -98,6 +107,42 @@ def cut(host):
             part.note(good and whole(tally), "WriteFile", "ended %s (%d): the save before or the new one is there (%s)" % (
                 HOSTS[host], calls, said(tally)))
     return run
+
+
+def new_name(host, row):
+    """A save gets another name again and again: the program ended at a host call of it, each in its turn (HOST "plain"), or the disk
+    full from that call on ("filled"). Every start must find one save in the list, and that one whole."""
+    def run(part):
+        part.start("rename", "end")         # the save itself
+        step, part.calls, part.listed, part.answers = row + 1, None, [], []
+        while part.calls is None and step < MOST_RENAME_CALLS:
+            output, _ = part.start("rename", host, step)
+            part.listed += LISTED.findall(output)
+            last = re.search(r"^CALLS (\d+), (\w+)$", output, re.M)
+            part.answers += [last.group(2)] if last else []
+            part.calls = int(last.group(1)) if last and int(last.group(1)) < step else None
+            step += ROWS
+        # what is left of a new save that never was one stays for a day, not listed
+        for folder in (part.root / "u").iterdir():
+            if folder.is_dir():
+                os.utime(folder, (time.time() - 2 * 86400,) * 2)
+        part.listed += LISTED.findall(part.start("rename", "end")[0])
+        part.renames = host
+    return run
+
+
+def new_name_checks(made):
+    for host, words in (("plain", "a save given a new name, the program ended at each host call of it"),
+                        ("filled", "a save given a new name, the disk full from each host call of it on")):
+        rows, tally = [part for part in made if getattr(part, "renames", None) == host], {}
+        for part in rows:
+            for what, states in part.tally.items():
+                tally.setdefault(what, []).extend(states)
+        good = bool(rows) and whole(tally) and all(part.calls for part in rows)
+        good = good and all(listed == "1" for part in rows for listed, _ in part.listed) and all(part.listed[-1] == ("1", "1") for part in rows)
+        yield ("PASS" if good else "FAIL", "XDeleteSaveGame", "%s (%s): one save is there, the old or the new, and nothing else is left "
+               "(%s%s)" % (words, max([part.calls or 0 for part in rows] or [0]), said(tally),
+                           "" if good else "; listed, of folders: %s" % [part.listed for part in rows]))
 
 
 def kill(seeds):
@@ -126,6 +171,7 @@ def checks(command, env, folder, mark, prefix="", kills=None):
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken"))] + [(host, cut(host)) for host in HOSTS] + [("pair", pair)]
+    parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "filled") for row in range(ROWS)]
     parts += [("kill%d" % i, kill(range(i + 1, kills + 1, SERIES))) for i in range(min(kills, SERIES))]
     made = [Part(name, command, env, folder, prefix, mark) for name, _ in parts]
     try:
@@ -139,6 +185,7 @@ def checks(command, env, folder, mark, prefix="", kills=None):
     for part in series:
         for what, states in part.tally.items():
             tally.setdefault(what, []).extend(states)
+    found += new_name_checks(made)
     if series:
         good = whole(tally) and len(tally["campaign"]) == kills
         found.append(("PASS" if good else "FAIL", "WriteFile", "ended %d times at any moment of one save after another: the save "

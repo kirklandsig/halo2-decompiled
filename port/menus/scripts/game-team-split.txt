@@ -1,23 +1,23 @@
 # port/menus/scripts/game-team-split.txt: a scripted gamepad (port/runtime's
 # format) that starts a split screen game of a team game type and reads the
-# pause list's team entries and the handicap's values (round 252): lane 3's slow
-# presses to the main menu, split screen, the sign-in; in the lobby the squad
-# settings, the game types (0xcf), three ups from the first type to the fifth
-# (the list wraps: engine 1, whose variants always have teams on), A, A on its
-# first variant (back to the lobby, the second entry focused); the squad settings
-# again, two downs to the game options (0xde, the runner reads each row's setting
-# index), B (the squad settings afresh), A on the map and A on the focused map
-# (the same map: back to the lobby, its second entry focused), one left to the
-# start entry and A: the countdown. In the game (steps counted from the level's
-# start, each a tap): start opens the pause screen; three downs to its fourth
-# entry and A: change teams (0xc6) when the variant allows team changes, or else
-# end game's dialog (0xaf, whose second choice is focused: B leaves it); B, B. The
-# handicap (0x2d) twice: one down and A (handicap 1, the page closes), then two
-# downs and A (handicap 3); the runner reads each slot's handicap. Then end game,
-# the post-game statistics' B back to the lobby, and B out to the main menu. A
-# start here is a game, never the campaign: the guard still stops the run at a
-# campaign screen. Needs the player's executable (port/menus/README.md, "A game
-# start").
+# pause list's team entries and the handicap's values: the slow presses to the
+# main menu, split screen, the sign-in; in the lobby the squad settings, the
+# game types (0xcf), three ups from the first type to the fifth (the list
+# wraps: engine 1, whose variants always have teams on), A, A on its first
+# variant (back to the lobby, the second entry focused); the squad settings
+# again, two downs to the game options (0xde, the runner reads each row's
+# setting index), B (the squad settings afresh), A on the map and A on the
+# focused map (the same map: back to the lobby, its second entry focused), one
+# left to the start entry and A: the countdown. In the game (steps counted from
+# the level's start, each a tap): start opens the pause screen; three downs to
+# its fourth entry and A: change teams (0xc6) when the variant allows team
+# changes, or else end game's dialog (0xaf, whose second choice is focused: B
+# leaves it); B, B. The handicap (0x2d) twice: one down and A (handicap 1, the
+# page closes), then two downs and A (handicap 3); the runner reads each slot's
+# handicap. Then end game, the post-game statistics' B back to the lobby, and B
+# out to the main menu. A start here is a game, never the campaign: the guard
+# still stops the run at a campaign screen. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 1500 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
