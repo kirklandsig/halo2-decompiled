@@ -1655,76 +1655,6 @@ static inline bool results_machine_is_connected(byte const *address)
 }
 
 /* starts the game results: clears them and fills in the options, the players, the teams and the machines */
-// score 265 (was 265): the first body below; what differs and what was tried follow.
-// First body, from the listing (2026-12-17; unmatched, 265 in a build with stand-in SDK headers). The variant tests are 0x193470 and 0x1934b0, inlined. Left: retail
-// computes the two flags they give in ECX and stores CL, ours stores 0 or 1 to each byte; and the team entry's setup, where
-// retail keeps the team times 3 in EBX for the store to unknown04. g_510ca4 and g_510ca8 are fields of the results object: as
-// symbols of their own the entry block's stores come out in another order. The player records are read as
-// s_results_player_195ed0, as 0x195ed0 reads them: s_input_device_view keeps the identity and the configuration in one
-// array that starts elsewhere. The options copy runs from unknown13c over the named fields up to +0x26c.
-// Lab notes (2026-12-17, stand-in SDK headers, reduced image unless "full" is said; lock/dist/sem). On the first body of #2194
-// (4c409ee), not this one: each variant flag computed in a `long` local of its own (one-use locals, match-only) gives retail's
-// xor / mov 1 / mov [..],cl and 2/2/0 (full: nothing lost), against 264 without them. On that 2 the one difference is at +0x217:
-// retail computes the second team * 3 (`lea ebx,[ecx+ecx*2]`) ahead of the address of unknown08 (`lea eax,[eax*8+..]`), ours
-// after it. The scheduler has the two tied; retail's order needs the long store at +8 and the word store at +4 of the team entry
-// not to alias, or the second team * 3 created ahead of the +8 address. About 160 forms leave it: either store first, chained
-// stores, team or slot at each index, entry or table at each store, index locals, a value pointer, memset, helpers by pointer
-// and by reference, the team loop in an inline function (394), the whole body through a local pointer to the results (138-146),
-// unsigned types and the header table's type. On this body: the team index as long, char or short 265/263/266 (long kept: retail
-// sign-extends once and compares ECX), unknown08 and unknown04 stored in the other order 265, unknown04 through g_511a74[team] 281.
-// M3 lane 5 r342 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B). The
-// host copy: a reference to the returned value, the compare in a helper taking it by const reference or by value, a nested
-// local-machine wrapper, an out-parameter getter, a pointer compare helper, the copy assigned after its declaration, 265 each.
-// The two variant flags on this body: long locals 286 (1116 B, test / setne), `? true : false` 286, `!= false` 286,
-// `(long)f != 0` 286, bool locals 231 (1087 B, an 8-bit xor), the destination written as a byte 265; a long local for each
-// and the destination written as a byte, 173 at 1100 B, with retail's xor / mov 1 / mov [..],cl. File-local copies of the two
-// tests (diagnostic): if / return 231, a ternary 265, a result variable 248 (1084 B), a switch 240, a long return 286, a byte
-// return with a bool destination 273 (1103 B) and with a byte destination 265; a long return with a long local and a byte
-// destination 173. On that 173, the team entry: a char local for the team index beside the long one and unknown04 stored
-// through g_511a74[<the char>] gives 4 (1100 B, first +0xc4, retail's 0x14 frame and its second team * 3); the entry pointer
-// with g_511a74[team].unknown04 163 (1084 B); every field by index 163; a char team alone 182 (a byte compare with 0xff);
-// char with unknown04 by index 160; the configuration field read again for unknown04 203 (1116 B). On the 4: unknown04
-// cleared first 5, copied first 94, both 95; the two clears chained 4 and 5; the variant's names through a pointer local, or
-// a source cursor stepped in the loop, 2 (first +0x218: the one difference named above, the two lea swapped). On the 2: a
-// pointer to unknown04 formed after the memset 166; an entry pointer by the char index for unknown04 174 (declared first or
-// second); both id stores by index 184; the two stores of a pair in a helper taking the two field pointers 83 (1102 B), the
-// first pair alone 2 (the same code); unknown04 stored by a helper taking the index, long with the long team 161 (1084 B),
-// long with the char 2 (the same code), char or short 171 (1105 B). In the scheduler's ordering the two lea tie at 10
-// (height 9 with one successor against height 8 with two) and the earlier-generated one goes first; the +8 store ranks one
-// above the +4 store, which waits for it. Every form here is a one-use local, a second local for one value or a pointer
-// local to a field, so none is kept without a match. Body unchanged.
-// M3 lane 16 r287 (the same fast screen plus 0x193470, 0x1934b0 and 0x192e60, all MATCH each run; control 265, 1100 B).
-// The order of the two team locals decides the 4: the char declared first and the long taken from it, or both read from
-// the field with the char first, 4; the long first and the char cast from it, at the top or inside the block, 173
-// (1105 B, a second movsx); the long first and the char read from the field, at the top or inside the block, 199 (1116 B).
-// With the names pointer the char-first form is the 2 above. On that 2: unknown04 cleared first 3 (the lea pair then in
-// retail's order but the two clears swapped: the clears keep their source order, so retail's source clears +8 first); the
-// entry by the char index and unknown04 by the long 161 (1084 B, one team * 3 for all); the test alone by the char index
-// 161; a short beside the long in place of the char 196 (1114 B); the +8 clear as a 4-byte memset of 0xff 2 (the same
-// code) and with unknown04 cleared first 3; the two clears in one comma statement 2. The two flags without locals:
-// `? 1 : 0` to a byte destination 286 (1116 B), `(byte)(long)` of the call 265. Body unchanged.
-// M3 lane 15 r246 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B,
-// aligned rows 129): file-local copies of the two variant tests returning `long`, stored into the flags as bytes with no
-// local, 265 (the same code: the inlined value is still stored as 0 then 1 in the arm, so only a named local keeps it in a
-// register); the team test nested as 0x195ed0 has it (`if (team != NONE)`, the entry, then `if (!entry->active)`) 309 (1054
-// B, first +0x3b); both player-loop counters `long` 290 (1084 B, aligned 165); the team loop's record reached through the
-// input view as 0x195ed0 forms it 265 (the same code); the address loop's counter `long` 259 (1109 B, aligned 207: not a
-// gain). Body unchanged.
-// M3 lane 16 r289 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B).
-// On the 2 form (flag locals, names pointer, char-first team), the two flag bytes declared `byte` in the results
-// header in place of the byte casts at the stores 2 (same code). On that: the +8 clear through the long index 184
-// (first +0x2, frame back to 0x10); the copy arm's +4 store through the entry 134 (first +0x1a8); the +4 clear through
-// the entry 151 (1105 B); the entry pointer taken from a reference to the table element 2 (same code); the copy arm's
-// +4 store through the long index 154 (1087 B). The two lea stay in our order. Body unchanged.
-// M3 lane 16 r301 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run): main's score 265 (1100 B,
-// aligned rows 97), the rewrite's best 2 (flags in locals, the names through a pointer, the character read before the
-// team, both +4 stores through the table: match-only forms, NOT kept). Its first and only differing row, +0x217, is the
-// order of the last two address steps: retail has the second team * 3 ahead of the address of the +8 field. On that form
-// the fields from +4 on through a sub-record pointer 138; the sub-record taken from the table by team, by character, or
-// only for the pair 161, 161, 161 (1084 B); one team local 161, with only the clear through it 161; that without the
-// flag and names forms 281. About 20,000 compile-only forms of the team block (record, long or character index per field,
-// clear and copy orders, helpers by pointer, reference, value and index, chained and conditional stores, address
-// spellings): none gives retail's order of the two steps. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {
@@ -1745,10 +1675,13 @@ void function_195a40(void)
 			if (variant)
 			{
 				g_game_results.flag13a = variant->type == _matchmaking_hopper_type_teams_party_of_team;
-				g_game_results.flag138 = function_193470(variant);
-				g_game_results.flag139 = function_1934b0(variant);
+				long flag138 = function_193470(variant);
+				*(byte *)&g_game_results.flag138 = (byte)flag138;
+				long flag139 = function_1934b0(variant);
+				*(byte *)&g_game_results.flag139 = (byte)flag139;
+				char const (*names)[0x10] = variant->names;
 				for (long i = 0; i < k_matchmaking_hopper_language_count; i++)
-					utf8_string_to_utf16_string(variant->names[i], g_game_results.names[i], 0x10);
+					utf8_string_to_utf16_string(names[i], g_game_results.names[i], 0x10);
 			}
 		}
 		g_game_results.id_a = options->id_a;
@@ -1790,13 +1723,15 @@ void function_195a40(void)
 						entry->unknown01 = 0xff;
 						entry->value = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
+						/* an entry is three rows of four shorts; unknown04 is the third short of its first row */
+						long row = team * 3;
 						entry->unknown08 = NONE;
-						entry->unknown04 = NONE;
+						((short (*)[4])g_511a74)[row][2] = NONE;
 						if (g_game_results.flag13a && memcmp(record->configuration.team_identity, g_440070, sizeof(g_440070)) != 0)
 						{
 							memcpy(entry->identity, record->configuration.team_identity, sizeof(entry->identity));
 							entry->unknown08 = record->configuration.unknown8c;
-							entry->unknown04 = record->configuration.unknown8a;
+							((short (*)[4])g_511a74)[row][2] = record->configuration.unknown8a;
 						}
 					}
 				}
