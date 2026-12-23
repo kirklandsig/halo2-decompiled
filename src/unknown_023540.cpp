@@ -2712,7 +2712,6 @@ void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     texture_corner_rotate(1.0f, -1.0f, second_cosine, second_sine, second_scale, &second_coordinates[2]);
     texture_corner_rotate(1.0f, 1.0f, second_cosine, second_sine, second_scale, &second_coordinates[4]);
     texture_corner_rotate(-1.0f, 1.0f, second_cosine, second_sine, second_scale, &second_coordinates[6]);
-#pragma inline_depth(0)
     D3DDevice_Begin(D3DPT_TRIANGLEFAN);
     D3DDevice_SetVertexData2f(1, first_coordinates[0], first_coordinates[1]);
     D3DDevice_SetVertexData2f(2, second_coordinates[0], second_coordinates[1]);
@@ -2728,7 +2727,6 @@ void __stdcall function_29b00(long tag, long first_bitmap, real first_alpha,
     D3DDevice_SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice_End();
 }
-#pragma inline_depth(255)
 
 struct s_bitmap_view;
 struct s_type_7ba8e9;
@@ -2875,8 +2873,8 @@ void __stdcall function_2a2f0(long tag, real alpha)
             D3DDevice_SetVertexData4f(0, bounds.x1, bounds.y1, 16777215.0f, 16777215.0f);
             D3DDevice_SetVertexData2f(1, offset, 1.0f);
             D3DDevice_SetVertexData4f(0, bounds.x0, bounds.y1, 16777215.0f, 16777215.0f);
-            D3DDevice_End();
 #pragma inline_depth(255)
+            D3DDevice_End();
         }
     }
 }
