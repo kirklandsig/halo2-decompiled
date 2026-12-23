@@ -218,8 +218,7 @@ void function_2c560(short left, short top, short right, short bottom,
     *(long *)(frame.unknown26c + 4) = 0;
     *(long *)(frame.unknown26c + 0x1c) = 0;
     frame.unknown26c[0x28] = false;
-    union { real clip[4]; double clip_alignment; } clip_storage;
-    real *clip = clip_storage.clip;
+    real clip[4];
     function_2f970((s_2f970_view const *)frame.view, clip);
     function_2fd90((s_2f800_view const *)frame.view, (box2f const *)clip, frame.projection);
     g_4ba019 = true;

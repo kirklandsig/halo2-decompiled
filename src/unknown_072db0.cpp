@@ -277,7 +277,7 @@ long function_746b0(long current, long previous, long first, long second)
 	return result;
 }
 
-#include "game_variants.h"
+#include "matchmaking_hopper.h"
 
 // @retail 0x75790
 bool __stdcall function_75790(dword identifier, long *index)
@@ -286,7 +286,7 @@ bool __stdcall function_75790(dword identifier, long *index)
 	for (long i = 0; i < 16 && !result; i++)
 	{
 		s_surface_description *variant = matchmaking_hopper_at(i);
-		if (variant && variant->field_8 == identifier)
+		if (variant && variant->identifier == identifier)
 		{
 			*index = i;
 			result = true;
@@ -806,7 +806,7 @@ bool function_73a10(long player, long group_index, long field, long *value)
 {
 	bool result = false;
 	s_search_value_group *group = &g_509454[group_index];
-	if (game_variant_valid(player))
+	if (matchmaking_hopper_valid(player))
 	{
 		s_search_player_values *values = &group->players[player];
 		if (values->state == 3)
@@ -1339,7 +1339,7 @@ void __stdcall function_741f0(s_match_player_rating_collection *collection, s_qu
     s_surface_description *variant = function_192e60(key);
     batch->attribute_count = 0;
     batch->operation_count = 0;
-    long players[3] = { variant->field_8, variant->field_8 + 32, variant->field_8 + 64 };
+    long players[3] = { variant->identifier, variant->identifier + 32, variant->identifier + 64 };
     if (variant->type != 5)
     {
         for (long i = 0; i < 16; ++i)
@@ -1419,9 +1419,9 @@ void __stdcall function_741f0(s_match_player_rating_collection *collection, s_qu
             {
             case 1: break;
             case 2: break;
-            case 3: count = variant->width; break;
-            case 4: count = variant->width; break;
-            case 5: count = variant->width; break;
+            case 3: count = variant->teams.count; break;
+            case 4: count = variant->teams.count; break;
+            case 5: count = variant->teams.count; break;
             default: __assume(0);
             }
             if (i >= count)
@@ -1495,12 +1495,12 @@ static inline long query_time_since(long time)
 	return query_time_get() - time;
 }
 
-/* the identifier of a game variant, or NONE without a variant */
+/* the identifier of a hopper, or NONE without one */
 static inline long variant_get_identifier(const s_surface_description *variant)
 {
 	long result = NONE;
 	if (variant)
-		result = variant->field_8;
+		result = variant->identifier;
 	return result;
 }
 
