@@ -20,11 +20,21 @@ Microsoft, Bungie or 343 Industries. **Read [LEGAL.md](LEGAL.md)** for the
 project's scope, what it does not contain, and its rules for contributions,
 and [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
-**The recreated code already runs.** The project's native port builds the
-game from this repository's source for a PC and runs it on the game data from
-the player's own copy. These are its first frames: the game's own menus,
-drawn by the port on Linux through Vulkan (on a software device, off-screen).
-[Recompiling](#recompiling) has the progress.
+**The decompilation is nearly finished.** All but a handful of the game's own
+functions match, and all of Havok's do; [Status](#status) has the numbers.
+
+**The recreated code runs, and you can try it.** The project's native port
+builds the game from this repository's source for a PC and runs it on the game
+data from the player's own copy. There is an early
+[test build for Windows](https://github.com/kirklandsig/halo2-decompiled/issues/2316):
+bring your own Halo 2 for the original Xbox, play, and tell us there how it went.
+The first tester with a graphics card of their own played the campaign at a
+steady 30 pictures a second, as many as the console draws. It is a test build:
+expect faults. [Recompiling](#recompiling) has the progress, and
+[port/README.md](port/README.md) says how to build and start it yourself.
+
+These are the port's first frames: the game's own menus, drawn on Linux through
+Vulkan (on a software device, off-screen).
 
 <p>
 <a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png" width="400" alt="The game's main menu, drawn by the native port"></a>
@@ -79,13 +89,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11319 retail functions now match byte for
+Decompilation is under way, and 11325 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12790 of 17654 functions in scope (3054644 of 3904218 bytes, 78.24%)
+matched 12796 of 17654 functions in scope (3074964 of 3904218 bytes, 78.76%)
 ```
 
 Matched code so far includes:
@@ -331,7 +341,16 @@ So the work runs in stages:
 
 ## How to help
 
-Halo 2 has about 11,300 game functions, so there is room for many people.
+**Play the test build.** With nearly every function matched, what helps most now
+is people who try the port on their own PC. Take the newest build from
+[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
+and say there how it ran, or
+[open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml).
+
+**Work on the port.** [port/README.md](port/README.md) and the README of each
+folder under `port/` say what works and what is missing.
+
+**Decompile.** Few functions are still open.
 [docs/START_HERE.md](docs/START_HERE.md) walks through these steps and has a
 ready-made prompt for AI coding agents.
 1. Get set up as in [Build and check](#build-and-check), with your own
@@ -542,6 +561,9 @@ People who took part without a merged pull request of their own:
   functions (#1115).
 - [applesauceman](https://github.com/applesauceman): offered an early pull
   request (#49).
+- [ConeLordDaytona](https://github.com/ConeLordDaytona): the first to play the
+  Windows test build on a PC with a graphics card of its own, and heard that every
+  sound played too slow and too low (#2316), fixed in #2320.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

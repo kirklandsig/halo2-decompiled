@@ -441,7 +441,7 @@ void function_23643f(void)
 		options.state = 1;
 		options.single_player = false;
 		options.value14 = value14;
-		strncpy(options.map_name, *(char const *volatile *)&map_name, sizeof(options.map_name));
+		strncpy(options.map_name, map_name, sizeof(options.map_name));
 		options.map_name[sizeof(options.map_name) - 1] = 0;
 		options.time = function_1462b0();
 		function_23654b(options.players, &address, &count);

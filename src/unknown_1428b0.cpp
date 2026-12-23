@@ -348,8 +348,11 @@ plane3f *function_1428b0(
 		vj = inv * vj;
 		vk = inv * vk;
 	}
-	out->n.i = matrix->rotation.forward.k * vk + matrix->rotation.forward.j * vj + matrix->rotation.forward.i * vi;
-	out->n.j = matrix->rotation.left.k * vk + matrix->rotation.left.j * vj + matrix->rotation.left.i * vi;
-	out->n.k = matrix->rotation.up.k * vk + matrix->rotation.up.j * vj + matrix->rotation.up.i * vi;
+	/* stored through a stepped pointer: 0x17e670, the only caller, reads its
+	   own point back from memory after this call, as retail does */
+	real *component = &out->n.i;
+	*component++ = matrix->rotation.forward.k * vk + matrix->rotation.forward.j * vj + matrix->rotation.forward.i * vi;
+	*component++ = matrix->rotation.left.k * vk + matrix->rotation.left.j * vj + matrix->rotation.left.i * vi;
+	*component = matrix->rotation.up.k * vk + matrix->rotation.up.j * vj + matrix->rotation.up.i * vi;
 	return out;
 }

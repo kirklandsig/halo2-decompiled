@@ -969,26 +969,6 @@ extern "C" DWORD g_dwDirectSoundDeltaPanicCount;
 
 void function_1915f0(void);
 
-PRIVATE inline s_sound_stream *function_21ec01(s_sound_stream *arg_0)
-{
-	return arg_0;
-}
-
-PRIVATE inline s_sound_stream *function_21ec02(s_sound_stream *arg_0)
-{
-	return arg_0;
-}
-
-PRIVATE inline s_sound_stream *function_21ec03(s_sound_stream *arg_0)
-{
-	return arg_0;
-}
-
-PRIVATE inline s_sound_stream *function_21ec04(s_sound_stream *arg_0)
-{
-	return arg_0;
-}
-
 // @retail 0x21ec00
 void function_21ec00(void)
 {
@@ -1018,22 +998,18 @@ void function_21ec00(void)
 			}
 		}
 
-		switch (((s_sound_stream const volatile *)stream)->state)
+		switch (stream->state)
 		{
 		case 0:
-			stream = function_21ec01(stream);
 			i++;
 			break;
 		case 1:
-			stream = function_21ec02(stream);
 			i++;
 			break;
 		case 2:
-			stream = function_21ec03(stream);
 			i++;
 			break;
 		case 3:
-			stream = function_21ec04(stream);
 			i++;
 			break;
 		default:

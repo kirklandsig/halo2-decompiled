@@ -9,6 +9,7 @@
 #include "unknown_1cec30.h"
 #include "object_iterator.h"
 #include "havok_reference.h"
+#include "contact_shape.h"
 #include "object_tag_definitions.h"
 #include <xtl.h>
 
@@ -29,33 +30,6 @@ struct s_1c4261
 
 #include <stdio.h>
 #include <stdarg.h>
-
-class c_contact_shape_view
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual long type() = 0;
-	long unknown04;
-	long metadata;
-};
-
-struct s_contact_body_view
-{
-	/* the shape at this level of the body */
-	c_contact_shape_view *get_shape() const { return shape; }
-	c_contact_shape_view *shape;
-	long key;
-	long unknown08;
-	s_contact_body_view const *parent;
-	byte unknown10[8];
-	long type;
-	long unknown1c;
-	hkEntity *entity;
-};
 
 class c_world_contact_filter
 {
@@ -136,23 +110,6 @@ public:
 	byte unknown09[3];
 	long excluded_component;
 };
-
-PRIVATE __forceinline long contact_metadata_pin(long value, long lower, long upper)
-{
-	return value < lower ? lower : value > upper ? upper : value;
-}
-
-PRIVATE __forceinline bool contact_shape_has_material(s_contact_body_view const *body)
-{
-	if (body->get_shape()->type() == 0x18)
-		return false;
-	long metadata = body->get_shape()->metadata;
-	if (!metadata)
-		return false;
-	if (contact_metadata_pin(body->get_shape()->metadata, 1, 16) == metadata)
-		return false;
-	return *(byte *)(metadata + 0x1e) != 0xff;
-}
 
 // @retail 0x1d4880
 void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
@@ -996,7 +953,7 @@ struct s_1c4040
 {
 	byte field_0[3];
 	bool field_3;
-	volatile long field_4;
+	long field_4;
 	long field_8;
 	s_simulation_island_array *field_c;
 	long field_10;
@@ -1269,21 +1226,8 @@ struct s_world_bounds_view
 void function_1c55e0(real const *bounds)
 {
 	s_world_bounds_query query;
-	real *local_0 = (real *)&query.lower;
-    real *local_1 = (real *)&query.upper;
-    real local_2 = *(volatile real const *)&bounds[0];
-    local_1[0] = *(volatile real const *)&bounds[1];
-    real local_3 = *(volatile real const *)&bounds[3];
-    local_0[0] = local_2;
-    real local_4 = *(volatile real const *)&bounds[2];
-    local_1[1] = local_3;
-    real local_5 = *(volatile real const *)&bounds[5];
-    local_0[1] = local_4;
-    real local_6 = *(volatile real const *)&bounds[4];
-    local_0[2] = local_6;
-    local_1[2] = local_5;
-    local_0[3] = 0.0f;
-    local_1[3] = 0.0f;
+	query.lower.set(bounds[0], bounds[2], bounds[4]);
+	query.upper.set(bounds[1], bounds[3], bounds[5]);
 	query.flags = 0;
 	__m128 half = _mm_set_ss(0.5f);
 	query.half_extent.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_sub_ps(query.upper.m_quad, query.lower.m_quad));
@@ -1325,10 +1269,10 @@ public:
 
 /* the flag bit of a contact shape's material data; retail's dead stack byte
    is this helper's returned hkBool */
-PRIVATE __forceinline hkBool contact_metadata_flag(long metadata)
+PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *material)
 {
  hkBool result;
- result.m_bool = *(byte *)(metadata + 0x1f) & 1;
+ result.m_bool = material->flags & 1;
  return result;
 }
 
@@ -1349,10 +1293,9 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
    shape = *(c_contact_shape_view **)((byte *)shape + 0x30);
   if (shape->type() != 0x18 && function_182180((hkShape *)shape))
   {
-   long metadata = shape->metadata;
-   if (metadata && contact_metadata_pin(shape->metadata, 1, 16) != metadata)
+   if (shape->user_data().value && PIN(shape->user_data().value, 1, 16) != shape->user_data().value)
    {
-    if (contact_metadata_flag(metadata).m_bool)
+    if (contact_metadata_flag(shape->user_data().material).m_bool)
     {
      root = a;
      while (root->parent)

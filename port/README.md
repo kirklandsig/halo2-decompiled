@@ -41,8 +41,13 @@ lists what to look at.
 
 ## Getting it and starting it
 
-There is no download. The program is built from this repository on a 64-bit
-Linux PC, also the one for Windows, which is then copied over.
+For Windows there is a test build: the ZIP file linked in
+[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
+Unpack the whole of it and go on at step 3 of [On Windows](#on-windows). It holds
+none of the game's data.
+
+Everything else is built from this repository on a 64-bit Linux PC, also the
+program for Windows, which is then copied over.
 
 You need:
 

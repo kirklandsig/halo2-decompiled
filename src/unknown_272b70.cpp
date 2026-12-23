@@ -2647,7 +2647,7 @@ real function_2760a0(long actor_index, long script_index, long name, long sound_
 	else
 	{
 		s_actor_datum *actor = actor_datum_get(actor_index);
-		long ticks = *(volatile long *)&duration;
+		long ticks = *(long *)&duration;
 		if (actor->value620 < (short)ticks)
 			actor->value620 = (short)ticks;
 	}

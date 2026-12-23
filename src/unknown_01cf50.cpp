@@ -165,9 +165,6 @@ void __stdcall function_46230(short target, real const *bounds)
     function_14bc0((short)g_4858b8, 0, true);
 }
 
-// score 52 (was 127): the failure branch jumps to an exit next to it instead of the one at the
-// end of the function, and the two render state calls are inlined here while retail calls
-// 0x222d0 out of line.
 // @retail 0x32ac0
 bool function_32ac0(void)
 {
@@ -195,30 +192,18 @@ bool function_32ac0(void)
         g_484f68.PSAlphaOutputs[0] = 0xc0;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
         D3DDevice_SetPixelShaderProgram(&g_484f68);
-        g_4b8448 = 0;
-        D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-        g_4b8308 = 0x1010101;
-        D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-        g_4b82e0 = D3DCMP_LESSEQUAL;
-        D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        g_4b8438 = 2;
-        D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
-        g_4b8450 = 0;
-        D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-        g_4b82fc = 0;
-        D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-        g_4b843c = 0;
-        D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-        g_4b82e8 = 1;
-        D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_4b82ec = 0;
-        D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-        g_4b82f4 = 0;
-        D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0);
-        dword destblend_state = D3DRS_DESTBLEND;
-        dword blendop_state = D3DRS_BLENDOP;
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&destblend_state, 0x303);
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&blendop_state, 0x8006);
+        function_0222d0(D3DRS_CULLMODE, 0);
+        function_0222d0(D3DRS_COLORWRITEENABLE, 0x1010101);
+        function_0222d0(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+        function_0222d0(D3DRS_ZENABLE, 2);
+        function_0222d0(D3DRS_ZBIAS, 0);
+        function_0222d0(D3DRS_ZWRITEENABLE, 0);
+        function_0222d0(D3DRS_STENCILENABLE, 0);
+        function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+        function_0222d0(D3DRS_ALPHATESTENABLE, 0);
+        function_0222d0(D3DRS_SRCBLEND, 0);
+        function_0222d0(D3DRS_DESTBLEND, 0x303);
+        function_0222d0(D3DRS_BLENDOP, 0x8006);
         function_1cc30(23);
         result = true;
     }
@@ -715,10 +700,9 @@ bool function_14480(long tag, short stage, short index)
     if (tag != NONE)
     {
         byte *group = g_4e3b44[tag & 0xffff].bytes;
-        long count = *(long const volatile *)(group + 0x44);
-        if (count > 0)
+        if (*(long const *)(group + 0x44) > 0)
         {
-            s_type_7ba8e9 *bitmap = function_137550(tag, (short)(index % count));
+            s_type_7ba8e9 *bitmap = function_137550(tag, (short)(index % *(long const *)(group + 0x44)));
             if (bitmap)
             {
                 if (function_12360((s_bitmap_view *)bitmap, 0.0f))
@@ -1644,7 +1628,7 @@ void function_1cdd0(real const *bounds, long flags)
 			constants[2] = (bounds[5] - bounds[4]) * 0.5f;
 			constants[3] = 1.0f;
 			constants[4] = (bounds[1] + bounds[0]) * 0.5f;
-			constants[5] = (*(real const volatile *)(bounds + 2) + bounds[3]) * 0.5f;
+			constants[5] = (bounds[2] + bounds[3]) * 0.5f;
 			constants[6] = (bounds[4] + bounds[5]) * 0.5f;
 			constants[7] = 0.0f;
 		}
@@ -2154,7 +2138,7 @@ __declspec(noinline) hash_table *function_13e1a0(char const *name, long data_siz
 // @retail 0x1e110
 bool function_1e110(void)
 {
-    volatile bool result = true;
+    bool result = true;
     void *buffer = VirtualAlloc(0, 0x1c000, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
     g_4b6280.records = (s_cache_record *)buffer;
@@ -4182,7 +4166,6 @@ typedef char assert_45ce0_result_size[(sizeof(s_45ce0_result) == 0x2c) ? 1 : -1]
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
-    out = *(byte *volatile *)&out;
     s_45ce0_result *context = (s_45ce0_result *)out;
     s_44940_entry *entry = &g_4ba138[index];
     byte *definition = visible_entry_geometry(index);
@@ -6570,15 +6553,15 @@ void function_46ea0(long tag, point3f const *position)
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     function_1ccf0(&g_484f68);
     function_1cf50();
-    D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-    D3DDevice_SetVertexData2s(3, 0, 0);
-    D3DDevice_SetVertexData4f(0, bounds[0], bounds[2], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 1, 0);
-    D3DDevice_SetVertexData4f(0, bounds[1], bounds[2], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 1, 1);
-    D3DDevice_SetVertexData4f(0, bounds[1], bounds[3], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 0, 1);
-    D3DDevice_SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
+    D3DDevice::Begin(D3DPT_TRIANGLEFAN);
+    D3DDevice::SetVertexData2s(3, 0, 0);
+    D3DDevice::SetVertexData4f(0, bounds[0], bounds[2], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 1, 0);
+    D3DDevice::SetVertexData4f(0, bounds[1], bounds[2], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 1, 1);
+    D3DDevice::SetVertexData4f(0, bounds[1], bounds[3], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 0, 1);
+    D3DDevice::SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice::End();
     function_46230(16, filter_bounds);
     function_46230(17, filter_bounds);
@@ -6625,16 +6608,16 @@ void function_46ea0(long tag, point3f const *position)
     {
         real offset = (i / 16.0f) * 80.0f - 4.0f;
         function_1cf50();
-        D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-        D3DDevice_SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / (i + 1));
-        D3DDevice_SetVertexData2s(3, 0, 0);
-        D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 1, 0);
-        D3DDevice_SetVertexData4f(0, bounds[1] + offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 1, 1);
-        D3DDevice_SetVertexData4f(0, bounds[1] + offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 0, 1);
-        D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
+        D3DDevice::Begin(D3DPT_TRIANGLEFAN);
+        D3DDevice::SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / (i + 1));
+        D3DDevice::SetVertexData2s(3, 0, 0);
+        D3DDevice::SetVertexData4f(0, bounds[0] - offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 1, 0);
+        D3DDevice::SetVertexData4f(0, bounds[1] + offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 1, 1);
+        D3DDevice::SetVertexData4f(0, bounds[1] + offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 0, 1);
+        D3DDevice::SetVertexData4f(0, bounds[0] - offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
         D3DDevice::End();
     }
 }
@@ -7116,7 +7099,6 @@ bool __stdcall function_37a60(void *context)
         function_1cf80();
         function_1cbe0(0, 0, 0x15);
         function_1c710(g_51f0f0);
-        #pragma inline_depth(0)
         D3DDevice_Begin((D3DPRIMITIVETYPE)9);
         D3DDevice_SetVertexData2f(1, vertices[0].x, vertices[0].y);
         D3DDevice_SetVertexData2f(2, vertices[0].coordinates[0].x, vertices[0].coordinates[0].y);
@@ -7139,7 +7121,6 @@ bool __stdcall function_37a60(void *context)
         D3DDevice_SetVertexData2f(4, vertices[3].coordinates[2].x, vertices[3].coordinates[2].y);
         D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertices[3].x, vertices[3].y, z, w);
         D3DDevice_End();
-        #pragma inline_depth(255)
         D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
         D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
@@ -8508,11 +8489,15 @@ void function_22590()
         effects->unknown180[3] = 1.0f;
         effects->unknown3f8 = 1.0f;
     }
-    *(volatile long *)g_50934c = 0;
-    *(volatile real *)(g_50934c + 0x10) = 0.5f;
-    *(volatile real *)(g_50934c + 0x18) = 0.5f;
-    *(volatile real *)(g_50934c + 0x28) = 0.5f;
-    *(volatile real *)(g_50934c + 0x30) = 0.5f;
+    struct s_50934c_entry { real unknown00[2]; real unknown08[2]; real unknown10[2]; };
+    struct s_50934c_view { long unknown00; s_50934c_entry entries[2]; };
+    s_50934c_view *s = (s_50934c_view *)g_50934c;
+    s->unknown00 = 0;
+    for (long i = 0; i < 2; ++i)
+    {
+        s->entries[i].unknown08[1] = 0.5f;
+        s->entries[i].unknown10[1] = 0.5f;
+    }
     ((byte *)g_5093e4)[0] = 0;
     ((byte *)g_5093e4)[1] = 0;
     real *value = (real *)(((byte *)g_5093e4) + 4);
@@ -8620,7 +8605,7 @@ long __fastcall function_14280(void const *data)
     if (((dword const *)data)[1] != g_55e6b8)
     {
         result = (long)(*(volatile unsigned __int64 *)&g_485ab0 - *(volatile unsigned __int64 *)&g_485ab8);
-        *(volatile unsigned __int64 *)&g_485ab8 = *(volatile unsigned __int64 *)&g_485ab0;
+        *(unsigned __int64 *)&g_485ab8 = *(volatile unsigned __int64 *)&g_485ab0;
         g_55e6b8 = ((dword const *)data)[1];
     }
     return result;
@@ -8671,7 +8656,7 @@ void __stdcall function_1f5c0(long character);
 void __stdcall function_1f490(long unused, long font, long character, long color, long shadow,
     real x, real y, real u, real v, real width, real height, real scale, long callback, long context)
 {
-    volatile real positions[2];
+    real positions[2];
     long index = font_cache_find_character(g_4e28f4[font], character);
     if (index == NONE)
     {

@@ -122,7 +122,7 @@ long *function_1fa5e0(s_tree2d const *tree, long index, long unknown)
 
 /* the unit vector of the first axis direction set in the flags */
 // @retail 0x1fa600
-void function_1fa600(vector3f *vector, word flags)
+inline void function_1fa600(vector3f *vector, long flags)
 {
 	if (flags & 0x10)
 	{
