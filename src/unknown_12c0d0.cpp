@@ -2370,6 +2370,27 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `result = shared` once before `if (g_4e6470 > 0)` scores 224 (671 B, +0xe) and clean split `g_4e6474` 221 (686 B).
 // Main score 153 (kept), partial-lead best 65 (78/76 single-store moved; first diff +0x38 on 65 from `result`/`restricted`
 // slot swap, +0xcd on 78 from moved `result = shared`, +0x18f from missing post-call EBX zero). Body unchanged at 153.
+// M3 lane GB r206 (44 compiled untried fast trials across 3 batches with all 27 matched peers in this file checked
+// every run, 0 caveats; control 153 at 661/658 B, +0x16, Al=161, Mk=87; body unchanged): targeted the post-0x12c990
+// zero in EBX and the two 16-bit masks on both main (153) and the diagnostic loop-isolated base (78, 658/658 B, +0xcd,
+// Al=97, Mk=37; NOT kept: moved result store and pre-build getter). Two-lookup / getter forms (all 27 peers MATCH
+// unless noted): non-inline static texture_cache_entry_get alone, paired with a non-inline 4-site block-touch helper,
+// or paired with a non-inline 4-site block-lookup helper all tie 153 / 78 (still 1xAND, time in EBX, no zero in EBX);
+// cross-file allocator block-touch and block-lookup members tie 153 / 78 (breaking 0x12c770 and 0x12d520); a template
+// pool-element getter is not inlined (188 / 221, breaking 11 peers); a shared bitmap-level touch-and-get helper across
+// 0x12cc10 and 0x12c990 scores 147 (664 B) / 133 (660 B, still 1xAND, breaking 0x12cc10 and 0x12c990); a local 4-byte
+// index view struct, a NONE-guarded touch helper, reading local_4 before the NONE test cleanly, blocks/block locals,
+// dword local_4, and modulo 0x10000u all tie 153 / 78 (1xAND). Diagnostic proof: splitting 0x12c990's else branch into
+// local_4 before the NONE test for texture_cache_entry_get with a direct or by-reference block_indices read for the
+// touch produces two 0xffff masks inside standalone 0x12c990 too (breaking 0x12c990 36 at 383/375 B and pushing it past
+// the inline cap in 0x12ce00 even when marked inline, 298 at 572 B, breaking 0x12c450), confirming retail's 0x12c990
+// did not carry two Pass-A-distinct masks on its own. Post-call / loop / switch forms: outer null-initialised
+// candidate, null-initialised loaded, nested wait and null-result ifs, case 1 ahead of case 0, function-scope loop
+// counter, i != 3, and while (i < 3) all tie 153 / 78 (same code); cross-file default-texture helper on main ties 153
+// (169 with failed = true); late priority flag bools 179 (664 B); if (wait) wait assignment 204 (666 B); clean
+// from-scratch retail-style single-exit rewrite (untouched 0x12c960/0x12c990) 191 (664/658 B, +0xe). Main score 153
+// (kept), clean rewrite best 191 (diagnostic loop base 78; first diff +0x16 on main / +0xe on rewrite from uncoloured
+// result and bitmap in ESI, and +0x18f from missing post-call EBX zero and folded 0xffff mask). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
