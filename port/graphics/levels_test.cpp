@@ -21,6 +21,17 @@
              gone
      few     a level come and nothing drawn, with room for fewer pipelines
              than were made for it: which ones go
+     late    a level whose shapes come long after its draws asked for them,
+             each just before the pipelines not used for long are given back
+             (round 379; the stand-in loader makes the pipelines slow, or
+             refuses some, in this part and the four after it)
+     left    so many levels, each left as soon as it has come (with the three
+             below from lane 1's review, its round 280)
+     refused a level some of whose pipelines the host device refuses, and the
+             same level come again
+     place   the same, and then every pipeline given back and another level
+             drawn, whose shaders take the places of the first one's
+     ends    a device lost for good while a level's shapes are being made
      damage  a level's tables with one word after another changed: the walk
              through them ends every time, with the device's states as they
              were */
@@ -62,6 +73,7 @@ struct level_pass
 	unsigned chance;
 };
 extern "C" void __cdecl port_vulkan_level_counts(level_counts *out);
+extern "C" void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
 extern "C" void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 extern "C" int __cdecl port_vulkan_state_stale(void);
 extern "C" int __cdecl port_vulkan_out_of_turn(void);
@@ -501,14 +513,15 @@ static DWORD frame(int level, int small)
 	return hash;
 }
 
-static void levels_part(int levels, int whole)
+/* (from: the first level's number, for a start whose list has it at its end) */
+static void levels_part(int levels, int whole, int from)
 {
 	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
 	DWORD first = 0;
 	int others = 0;
 	for (int n = 0; n <= levels; n++)
 	{
-		int const level = n == levels ? 0 : n;
+		int const level = from + (n == levels ? 0 : n);
 		level_counts counts;
 		unsigned long pipelines[5], at_once;
 		DWORD hashes[2];
@@ -518,6 +531,12 @@ static void levels_part(int levels, int whole)
 		{
 			clear_all(0xff000000 | i * 0x020202);
 			D3DDevice_Swap(0);
+		}
+		if (n == 0)
+		{
+			unsigned long list[5];
+			port_vulkan_shapes_counts(list);
+			printf("list %lu %lu\n", list[0], list[1]);
 		}
 		DWORD const tags = build(level);
 		level_there(tags);
@@ -621,6 +640,138 @@ static void few_part(void)
 	printf("few %lu %lu %d\n", before[4], after[4], port_vulkan_out_of_turn());
 }
 
+/* ---- late, left, refused, place and ends (round 379) ---- */
+
+/* the program's threads */
+static long threads_now(void)
+{
+	char word[64];
+	long n = 0;
+	void *file = fopen("/proc/self/status", "r");
+	while (file && fscanf(file, "%63s", word) == 1)
+		if (!strcmp(word, "Threads:"))
+		{
+			fscanf(file, "%ld", &n);
+			break;
+		}
+	if (file)
+		fclose(file);
+	return n;
+}
+
+/* a level comes: its materials there, and the first clear */
+static void arrive(int level)
+{
+	level_there(0);
+	clear_all(0xff000000);
+	D3DDevice_Swap(0);
+	level_there(build(level));
+	clear_all(0xff000000);
+}
+
+/* the draws of a level's frame that the card drew */
+static unsigned long frame_drawn(int level)
+{
+	static unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+	port_vulkan_pixel_counts(before);
+	clear_all(0xff203040);
+	level_draw(level, 0);
+	D3DDevice_Swap(0);
+	port_vulkan_pixel_counts(after);
+	return after[0] - before[0];
+}
+
+/* every frame has all the level's draws, so none of their shapes is long
+   unused; before every sixteenth present, when the backend looks for those
+   that are, the thread has the time to make one or two */
+static void late_part(int pause)
+{
+	enum { LOOK = 16 };
+	level_counts counts;
+	unsigned long pipelines[5];
+	DWORD hashes[2];
+	int frames = 0;
+	arrive(0);
+	frame(0, 0);                         /* (the first draws of the level: its shapes asked for) */
+	hashes[0] = frame(0, 0);
+	for (port_vulkan_level_counts(&counts); frames < 2000 && counts.standing; frames++)
+	{
+		clear_all(0xff203040);
+		level_draw(0, 1);
+		level_draw(0, 0);
+		if (frames % LOOK == LOOK - 4)       /* (this present is the fourth when frames is 0) */
+			usleep(pause * 1000);
+		D3DDevice_Swap(0);
+		port_vulkan_level_counts(&counts);
+	}
+	hashes[1] = frame(0, 0);
+	port_vulkan_pipeline_counts(pipelines);
+	printf("late %d %lu %lu %lu %lu\n", frames, counts.stood, counts.standing, counts.own, pipelines[1]);
+	TEST_CHECK("late", "a shape's own pipeline draws what the open one drew before it", hashes[0] == hashes[1]);
+}
+
+/* what is made of a level that is left is what was in time, and what the
+   threads had in hand then */
+static void left_part(int levels)
+{
+	level_counts counts;
+	unsigned long in_time = 0;
+	for (int n = 0; n <= levels; n++)
+	{
+		arrive(n);
+		port_vulkan_level_counts(&counts);
+		if (n < levels)
+			in_time += counts.in_time;
+	}
+	printf("left %lu %lu %lu\n", counts.told, in_time, counts.unused);
+}
+
+static void refused_part(int again)
+{
+	unsigned long before, after;
+	DWORD hash[2];
+	arrive(0);
+	frame(0, 0);
+	hash[0] = frame(0, 0);
+	before = frame_drawn(0);
+	/* (presents alone: with room for one pipeline all but one go) */
+	for (int i = 0; !again && i < 80; i++)
+	{
+		D3DDevice_Swap(0);
+		usleep(4000);
+	}
+	arrive(again ? 0 : 1);
+	frame(again ? 0 : 1, 0);
+	hash[1] = frame(again ? 0 : 1, 0);
+	after = frame_drawn(again ? 0 : 1);
+	printf("refused %lu %lu\n", before, after);
+	TEST_CHECK("refused", "the level come again has the picture it had", !again || hash[0] == hash[1]);
+}
+
+/* the threads beside the first end with the wait for a level, and the first
+   when the device is lost for good */
+static void ends_part(void)
+{
+	level_counts counts;
+	unsigned long made;
+	long threads;
+	arrive(0);
+	threads = threads_now();
+	usleep(600000);
+	printf("threads %ld %ld\n", threads, threads_now());
+	for (int i = 0; i < 200 && port_vulkan_on(); i++)
+	{
+		clear_all(0xff000000 | i);
+		D3DDevice_Swap(0);
+	}
+	usleep(600000);
+	port_vulkan_level_counts(&counts);
+	made = counts.made;
+	usleep(900000);
+	port_vulkan_level_counts(&counts);
+	printf("ends %d %lu %lu %lu\n", port_vulkan_on(), counts.told, made, counts.made);
+}
+
 /* ---- damage ---- */
 
 static DWORD seed = 377;
@@ -714,11 +865,19 @@ int main(int count, char **words)
 	printf("backend %s\n", port_backend_name());
 	base = (DWORD)port_video_alloc(ROOM + 32, 4096);
 	if (!strcmp(part, "levels"))
-		levels_part(count > 2 ? atoi(words[2]) : 12, count > 3 && !strcmp(words[3], "whole"));
+		levels_part(count > 2 ? atoi(words[2]) : 12, count > 3 && !strcmp(words[3], "whole"), count > 4 ? atoi(words[4]) : 0);
 	else if (!strcmp(part, "quiet"))
 		quiet_part();
 	else if (!strcmp(part, "few"))
 		few_part();
+	else if (!strcmp(part, "late"))
+		late_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "left"))
+		left_part(count > 2 ? atoi(words[2]) : 2);
+	else if (!strcmp(part, "refused") || !strcmp(part, "place"))
+		refused_part(!strcmp(part, "refused"));
+	else if (!strcmp(part, "ends"))
+		ends_part();
 	else if (!strcmp(part, "damage"))
 		damage_part(count > 2 ? atoi(words[2]) : 3000);
 	else

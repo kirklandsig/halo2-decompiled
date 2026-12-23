@@ -152,6 +152,7 @@ int port_shapes_open(size_t size, int room)
 	unsigned char *bytes = NULL, *kept = NULL;
 	size_t step = sizeof(struct port_shapes_entry) + size, length = 0;
 	int entries = 0, whole = 1, foreign = 0, count = 0, i, k;
+	int unread = 0;              /* no memory for it: the file stays as it is (round 379) */
 	long end;
 	FILE *file;
 	port_shapes_close();
@@ -175,7 +176,8 @@ int port_shapes_open(size_t size, int room)
 			length = (size_t)end - sizeof(head);
 			bytes = malloc(length);
 			places = malloc((length / step + 1) * sizeof(*places));
-			if (bytes && places && fread(bytes, 1, length, file) == length)
+			unread = !bytes || !places;
+			if (!unread && fread(bytes, 1, length, file) == length)
 			{
 				entries = (int)(length / step);
 				whole = length % step == 0;
@@ -224,12 +226,15 @@ int port_shapes_open(size_t size, int room)
 		whole = 0;
 	kept = count ? malloc((size_t)count * size) : NULL;
 	if (count && !kept)
+	{
 		count = 0;
+		unread = 1;
+	}
 	for (i = 0; i < count; i++)
 		memcpy(kept + (size_t)i * size, bytes + (size_t)places[i].at * step + sizeof(struct port_shapes_entry), size);
 	port_shapes_records = kept;
 	port_shapes_count = count;
-	if (whole)
+	if (whole || unread)
 	{
 		/* (a file that is not there yet is begun) */
 		port_shapes_file = fopen(port_shapes_path, "ab");

@@ -202,6 +202,7 @@ struct port_graphics_state
 	struct D3DSurface *depth_target;
 	D3DVIEWPORT8 viewport;
 	D3DGAMMARAMP gamma;
+	int gamma_set;               /* a ramp was sent */
 	DWORD flicker_filter;
 	BOOL soft_display_filter;
 	float back_buffer_scale[2];
@@ -306,7 +307,17 @@ struct port_vertex_out
 	float texture[4][4];
 	float fog;
 	float point_size;            /* a point's size in pixels: the point size output's first part, else 1 */
+	/* the back's two colour outputs (7 and 8), each part kept within 0 to
+	   1: written only while D3DRS_TWOSIDEDLIGHTING is on (port_two_sided) */
+	float back[2][4];
 };
+/* the game turns it on for the small plants alone (function_4e260), whose
+   program writes output 7 */
+#define port_two_sided() (D3D__RenderState[D3DRS_TWOSIDEDLIGHTING] != 0)
+/* the bytes of a vertex a check compares: the back's colours only while
+   they are written */
+#define port_vertex_out_bytes() (port_two_sided() ? sizeof(struct port_vertex_out) : \
+	offsetof(struct port_vertex_out, back))
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
@@ -1593,10 +1604,13 @@ unsigned long port_vulkan_given_left_out(void);
    driver was updated or started again, the PC slept, the card is gone).
    port_vulkan_lost: 1 from the call that said so until the device is open
    again or given up; the backend is off then and the software path draws.
+   port_vulkan_away (round 379): 1 while another card than the lost one
+   draws; the lost one is still asked for.
    port_vulkan_again: a present's end, by the game's thread: opens the device
    again when it is time to try. port_vulkan_loss_counts: devices lost,
    opened again, tries that failed */
 int port_vulkan_lost(void);
+int port_vulkan_away(void);
 void port_vulkan_again(void);
 void port_vulkan_loss_counts(unsigned long counts[3]);
 /* round 376: the frames neither the window nor the frame file got because a
@@ -1968,6 +1982,10 @@ void port_visibility_software(unsigned long pixels, int answer);
    draw given to it, 1 its triangles past the cull (triangles), 2 a draw
    either path drew */
 void port_visibility_draw(int what, unsigned long triangles);
+/* round 379: a draw given a vertex at a time begins, in a frame left out
+   too: whether it is the one whose count says if the game draws its water
+   (function_3bf20's, which marks the stencil) */
+void port_visibility_drawing(void);
 /* the backend made a query for the test with this serial, and later read
    its result */
 void port_visibility_query_made(unsigned long serial);

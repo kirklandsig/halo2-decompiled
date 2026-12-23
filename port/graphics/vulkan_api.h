@@ -53,6 +53,8 @@ typedef int32_t VkResult;      /* 0 is success; an error is negative */
 typedef uint32_t VkBool32;
 
 #define VK_SUCCESS 0
+#define VK_ERROR_OUT_OF_HOST_MEMORY (-1)
+#define VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)
 #define VK_ERROR_DEVICE_LOST (-4)
 #define VK_NULL_HANDLE 0
 #define VK_QUEUE_FAMILY_IGNORED (~0u)

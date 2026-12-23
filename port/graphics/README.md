@@ -565,7 +565,19 @@ run, `2` all; unset, all on a graphics card and `1` where the processor
 draws). Where only a part of a level's shapes is made, the likeliest come
 first by a better rule. And a number or an address the device cannot hold
 no longer rests on what a compiler makes of it (lane 7's round 353). The
-tests: steps 61 to 63. The section on round 378, at the end.
+tests: steps 61 to 63. The section on round 378, below.
+
+Since round 379 a run with fewer frames drawn shows the game's water in every
+one of them. A graphics card that was lost is asked for as long as the game
+runs, on a thread of its own, and the processor's own driver never takes its
+place; another card does after ten seconds, until the first is back. The
+backend goes on after a shortage of the card's memory, takes the next card
+where one cannot be opened, and gives everything back when it is turned off
+for good. The whole file of shapes is known to a level's arrival, not only
+as much of it as there is room for. A plant's leaves seen from behind take
+the light of that side, and the brightness curve the game sends changes the
+picture that is shown (lane 13's patches). The tests: steps 64 to 68. The
+section on round 379, at the end.
 
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
@@ -1443,6 +1455,39 @@ is described in the section on round 354, below.
 63. (round 378) the host C programs once more on a build of the device that
     stops at a number too large for the whole number it is turned into, and
     at an address past the end of the address space.
+64. (round 379) `frames_test.cpp` has a part on the water: a test whose draw
+    marks the stencil, in a frame left out, is answered with one pixel where
+    no count is known and where the last one is 0, and a flare's test beside it
+    with the last count (29 checks, on both paths and with the backend's
+    check).
+65. (round 379) `watch_test.cpp` loses the card with other cards in its place,
+    with a build whose seconds are 50 ms: seven runs with another card, only
+    the processor's own driver, the first card back after a while, back under
+    a new name, a card of the same maker beside it, lost again at once, and
+    both lost. Each looks at which device draws, at the lines of the log it
+    must have and those it must not, and at the pictures.
+66. (round 379) `levels_test.cpp` under the watch, with a device that takes
+    long or refuses: shapes asked for by draws that come late ("late"), levels
+    left before their shapes are made ("left"), pipelines refused once and the
+    level come again ("refused"), a refused one's shader's place taken by
+    another ("place"), and the backend given up while threads work ("ends").
+    The runs under the watch are 91 with these. In step 59's program one part
+    more: a second start whose list is longer than the room, on the level
+    that stands last on it ("behind").
+67. (round 379) time and too little memory. `room_test.cpp` (lane 15's tests)
+    runs the made-up level of step 59 under the watch with a clock the program
+    can move on (`host/watch_ask.c`): ten minutes of play, a shape given back
+    and wanted again, textures a little too many for the device, the backend
+    turned off for good, the program ended just then, a first card that cannot
+    be opened, and a submission, an image and a pipeline refused once for want
+    of memory. 12 runs.
+68. (round 379) lane 13's tests: `twosided_test.cpp` draws triangles of both
+    turns with a colour for each side, as lists, strips, fans, quads, through
+    indices and with a corner behind the eye, for both front faces and with
+    the cull on, in nine ways (both paths, the check, and the vertex stage's
+    runners one by one: 234 checks); `gamma_test.cpp` compares the frame file
+    and the window's picture with the curve sent before the frame, for frames
+    1, 2, 3 and 64 on both paths.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -1521,8 +1566,10 @@ run: no Windows host ran the image this round.)
 | `behind_test.cpp` | frames handed on, and one resource's memory waited for, while the drawing thread is behind (round 370): whole-frame blended quads on one drawing thread, the frame file's and the window's frames compared with the same scenes read through a lock, a lock and a busy test that must not wait and a lock that must (step 43) |
 | `outside_test.cpp` | the triangles left out because they lie outside the draw's rectangle (round 370): random triangles in and around a small viewport, drawn with the leaving out and with every triangle, the pictures and the depth buffers compared, on both paths and with the backend's check (step 44) |
 | `stipple_test.cpp` | the 32 by 32 stipple pattern's holes (round 373): random patterns on random draws, on both paths and with the backend's check (step 50) |
-| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55); since round 376 the card lost and opened again, and the program stopped for seconds (step 56); since round 377 the counts that come round after days (step 58) |
-| `levels_test.cpp` | levels one after another (round 377, step 59): a made-up level's materials laid in the console's memory, its shapes made ahead and drawn, damaged materials passed over, and the program's memory level from one level to the next as pipelines are given back |
+| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55); since round 376 the card lost and opened again, and the program stopped for seconds (step 56); since round 377 the counts that come round after days (step 58); since round 379 which card draws after a loss (step 65) |
+| `levels_test.cpp` | levels one after another (round 377, step 59): a made-up level's materials laid in the console's memory, its shapes made ahead and drawn, damaged materials passed over, and the program's memory level from one level to the next as pipelines are given back; since round 379 a device that is slow or refuses, and a list longer than the room (step 66) |
+| `room_test.cpp`, `host/watch_ask.c` | the backend as time passes and as the card's memory runs short (round 379, step 67): lane 15's tests, with `levels_test.cpp`'s level and a clock the program moves on; the small library through which the program asks the watch and tells it what to refuse |
+| `twosided_test.cpp`, `gamma_test.cpp` | the colours of a triangle's two sides, and the brightness curve the game sends (round 379, step 68): lane 13's tests |
 | `own_test.cpp` | the game's own passes (round 378, step 61): each drawn on real pictures, on both paths, with its pipeline made ahead, given back and made again for a level |
 | `water_test.cpp` | the game's water (round 376): texture mode 6 and textures of pairs of signed bytes, on both paths and with the backend's check (step 57) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once; since round 364 the fourth frame (the frame file's) presented straight after its draws and read after the present, and the list from the streams reading every other kind of part into registers the game's program does not read (step 37) |
@@ -5866,8 +5913,8 @@ What the device does:
   test's draw is drawn at once as before (the backend's queries are its
   counts).
 - Since round 371 a test of a frame left out
-  (`HALO2_PORT_DRAW_FRAMES`) answers the last count known for its slot,
-  and while frames are left out, or with `HALO2_PORT_VISIBILITY_WAIT=0`,
+  (`HALO2_PORT_DRAW_FRAMES`) answers the last count known for its slot
+  (since round 379 the water's test one pixel where that is 0), and while frames are left out, or with `HALO2_PORT_VISIBILITY_WAIT=0`,
   no read waits: a count not there yet is answered with the slot's last
   known one. A count that comes after its index has gone to a later test
   still becomes the slot's.
@@ -7655,8 +7702,9 @@ known one and becomes the slot's when it comes, even where its index has
 gone to a later test by then. `HALO2_PORT_VISIBILITY_WAIT`: `0`, no read
 waits in a run with every frame drawn either; `1`, every read of a drawn
 frame's test waits, as before, with frames left out too. The counts go to
-the brightness of the lens flares and of one screen effect alone
-(function_020770, function_3c270), never to the game's rules, so a run
+the brightness of the lens flares (function_020770) and to whether the
+water is drawn (function_3c270; see round 379's section), never to the
+game's rules, so a run
 plays the same. With every frame drawn a scratch build turned the wait off
 in eight frames of every sixteen: on the first level a frame took 234 ms
 in place of 305 (71 less, +- 16, 82 pairs, load 42 to 106). The wait
@@ -7806,8 +7854,8 @@ buffer made larger, a frame read back, the end. The notes list how many
 there were and their time.
 
 **What a late answer would show a player.** The counts go to the
-brightness of the lens flares (function_020770) and of one screen effect
-(function_3c270), and nowhere else. The game reads a test's count two
+brightness of the lens flares (function_020770) and to whether the water is
+drawn (function_3c270: round 379), and nowhere else. The game reads a test's count two
 frames after the test. Two ways to answer without a wait were weighed:
 - the last count known for the slot (what frames left out do). A slot
   freed and given to another flare would be answered with the old flare's
@@ -8612,7 +8660,9 @@ the next start of the game, many times slower (lane 1's review, its round
 - Where the card is not there yet, it is asked for again after 1, 2, 4 and
   8 seconds and then every 15, for as long as the game runs. For the first
   ten seconds only the card that was lost is taken, so that one whose driver
-  is being replaced does not lose its place to a slower one.
+  is being replaced does not lose its place to a slower one. (After them any
+  device was taken, the processor's own driver too, and the card was never
+  asked for again: round 379's section has the rules since.)
 - A card lost five times, each within a minute of its opening, is given up:
   something the port asks of it brings it down.
   `HALO2_PORT_VULKAN_AGAIN=0` gives up at the first loss, as before.
@@ -8624,7 +8674,7 @@ A player reads one of these:
 | the graphics card was lost (NAME: WHAT). A driver that was updated or started again does that, or a PC that slept. | at once |
 | the processor draws until the card can be opened again | with it |
 | the graphics card is open again (NAME) after N s, at try K | when it is |
-| the graphics card cannot be opened yet (WHY): it is tried again every few seconds | once, at the first try in vain |
+| the graphics card cannot be opened yet (WHY): it is tried again every few seconds | once, at the first try in vain (round 379 has three lines more) |
 | that was the 5th time, each within a minute: the processor draws from here on. A new start of the game tries the card again | when it is given up |
 
 What cannot be had back is what only the card held: a target the game drew
@@ -8814,7 +8864,8 @@ is for and not a measurement.
 **Pipelines given back.** A pipeline keeps the host's memory: 2.5 MB each on
 the software host as made, more once it has drawn (lane 8 counted 5.4 MB a
 shader over an evening). None was ever given back, so a run grew with every
-level. Now a pipeline no draw has used for ten minutes goes; and with more
+level. Now a pipeline no draw has used for ten minutes goes (since round 379
+not on a card with room, nor one made for the level that is played); and with more
 than the room full (1,024 on a card, 160 where the processor draws) those
 longest unused go, but none used in the last twenty seconds. Both only after
 thirty presents without it, and once the host device has finished the last
@@ -8956,8 +9007,8 @@ each, with the menus in each of them:
 | G (by the lobby) | 45 of 50 (90%) |
 | I (by the lobby) | 43 of 52 (83%) |
 
-The list is read only as far as the room, 160 shapes where the processor
-draws. Of map B's 14 made at a draw in that run, every form counted, 13
+The list was read only as far as the room, 160 shapes where the processor
+draws (whole since round 379). Of map B's 14 made at a draw in that run, every form counted, 13
 stood behind that place, on a list of 175.
 
 **The likeliest first.** Where the processor draws, only a part of a
@@ -9053,3 +9104,195 @@ first 160 is not known to a level's arrival. The water's texture mode and the
 alpha kill's other colour checks in the shader wait for lane 2's rounds in the
 same tree, and `graphics_memory.c`'s extra part for lane 12's. A card's own
 time for all of this: no computer here has one.
+
+### The water in runs with fewer frames, a lost card's place, shapes that came late, and the whole list (round 379)
+
+**The water in a frame drawn after frames left out.** The game draws its
+water only if a visibility test of it, two frames earlier, counted a pixel
+(function_3c270, asked by function_3c3c0). In a run with fewer frames drawn
+(`HALO2_PORT_DRAW_FRAMES`) such a test falls in a frame left out, and it was
+answered with the last count known: 0 after a turn to the sea, so the drawn
+frame had no water. This text and the one at the top of
+`graphics_frames.c` said that the counts change the brightness of flares
+alone, which was wrong. Now the one test whose answer decides whether
+something is drawn at all is told by its draw, which marks the stencil
+(always, with replace: function_3bf20), and where its count is not known, or
+the last known one is 0, the answer is one pixel. A sea that is not in view
+costs one draw that nobody sees. The flares keep the last known count. With
+every frame drawn nothing changes: each count is waited for.
+
+On map H, the player turning on one spot at the shore with one frame drawn a
+second, a scratch switch gave the old answer and the new one in turns of 17 to 30
+seconds (four runs, load 63 to 106; one of them began indoors).
+Frames in which the sea came newly into view, its test having counted nothing
+in the drawn frame before:
+
+| Answer | Such frames | With the water |
+| --- | --- | --- |
+| the last count known | 10 | 0 |
+| one pixel where that is 0 | 8 | 8 |
+
+Two of them show the same view, one with each answer: with the old one the sea,
+15,132 pixels of it, is a flat grey-blue patch, and the next drawn frame has it
+again. Three of the ten are a level's first frame, which is still black.
+
+**The sky's far plane**, the rule of round 375, on the backend. In two runs on
+map H a scratch switch turned the rule off and on every twelve seconds while
+the player stood still; a frame was drawn every two seconds, load 77 to 112.
+The largest single colour in the top half of the picture:
+
+| Place | Frames with the rule | Frames without it |
+| --- | --- | --- |
+| at the shore, facing the open sky | 0.4% in 50 of 55 | 69.0% in 51 of 57 |
+| between walls, little sky in view | 0.4% in 50 of 57 | 9.4 to 13.6% in 45 of 54 |
+
+(The others have the other column's number, and all of them lie within three and
+a half seconds of a switch: a frame's file is written after the frame was drawn,
+so its time is a little late.) The single colour is the sky's own background,
+(71, 91, 99), in place of its clouds.
+
+**A card that stays away** (lane 1's round 279). After ten seconds any device
+was taken for a lost card, the processor's own driver too, and with that one
+open the card was never asked for again. The rules now:
+
+- The first try is at the end of the frame the card was lost in, for the
+  same card alone. The same card is one of the same type with the maker's
+  and its own number, or of the same name, so a new driver may name it anew.
+- The later tries, after 1, 2, 4, 8 seconds and then every 15, are made on a
+  thread of their own; the game goes on meanwhile. Asking what cards there
+  are took 9 to 24 ms, with a device opened 16 to 85 ms (load 70), and a
+  real card's driver may take longer: on the game's thread that was a stop
+  every 15 seconds. The game's thread takes the opened device at a present.
+- After ten seconds another graphics card may draw, never the processor's
+  own driver: the software path is what stands in for it. The first card is
+  still asked for, every 15 seconds and after five minutes once a minute,
+  and when it is back it takes over: what only the other card held is copied
+  to the memory first.
+- If the first card is lost again within a minute of coming back, the other
+  one keeps the place for good at the next loss.
+- The log's lines name what draws: "the processor's own graphics driver"
+  where that is what was open, else the card by its name. "Another graphics
+  card draws (NAME) after N s", "the first graphics card is there again and
+  draws (NAME)", and "cannot be opened yet after N s (WHY): the processor
+  goes on drawing" are new.
+
+**Late shapes: the code, not the check.** On joined trees the watch's part
+"levels: ahead" failed in one of three runs at a load of 60: one shape was
+made at its draw. The pipeline had been in time. A draw asks for its own
+shape, a thread makes it, and until then the open one stands in. On a slow
+computer the thread finished after the level's frames had moved on, the
+pipeline had no draw yet, and with the room full it counted as unused since
+it was *asked for* and was given back before the draw it was made for. That
+draw then found it gone and made it itself. Now a shape a draw has asked for
+is counted from the moment it is made, and stays until it is drawn with. The
+new part "late" makes this happen in every run: a thread that takes 120 ms a
+pipeline, a room of 20, and the draws 150 ms apart. As before, 17 shapes were
+made at their draws and 23 given back undrawn; now none is made at one.
+
+**The whole list.** The file's list was read only as far as there was room,
+160 shapes where the processor draws. A first start on map B, the menus
+with it, leaves 195 already, so a second start did not know the last of
+them. Now the whole file is known, up to 512 shapes. As many as fit are made
+at the start; the others are made when a level comes whose materials may
+draw with them, before its first frame, or taken up by a draw.
+
+Two second starts of map B side by side, each with the list of 195 that one
+first start left (load 80 to 106):
+
+| Different shapes of materials at their first draw | The list whole | The list cut at 160, as before |
+| --- | --- | --- |
+| the menus | 27 of 27 ready | 28 of 28 ready |
+| the first level | 56 of 58 ready, 2 made at the draw | 58 of 59 ready, 1 made at the draw |
+| the level after it | 19 of 19 ready | 13 of 49 ready, 15 drawn with an open one first, 21 made at the draw |
+
+The level after it was drawn last on the first start, so its shapes stood last
+on the list. (The run with the whole list had come less far into it. What the
+other drew there would have been on the whole list in 46 of 56 cases, on its
+first 160 in 14.)
+
+**The shapes past the first 120.** Only where the processor draws is a
+level's list cut; a card gets all of them.
+
+On first starts with no list on maps B and G, 36 passes of four levels (the
+menus, map B's first level and the next, map G) were first wanted at a draw with
+nothing ready, all of them past the first 120 of 409 to 593, at places 126 to
+392. 20 were wanted in their level's first frame. What it would take to have
+them, worked out from the runs:
+
+| Shapes made ahead of a level | Of the 36 there before the frame | By a second wave, made beside the game after the first 120 | More pipelines in the four levels | Their memory |
+| --- | --- | --- | --- | --- |
+| 120, as it is | 0 | 0 | 0 | 0 |
+| 160 | 7 | 7 | 160 | 400 MB |
+| 240 | 23 | 18 | 480 | 1,200 MB |
+| 320 | 30 | 21 | 800 | 2,000 MB |
+| all | 36 | 24 | 1,586 | 3,970 MB |
+
+A pipeline made at a draw took 31 ms there (the median of 53; 8 to 123, load 80
+to 106), so all 36 together are little more than a second in four levels, beside
+the half second the software driver puts off to each pipeline's first draw anyway
+(round 376's table). In a program with 32-bit addresses that is not worth hundreds
+of megabytes a level, so the 120 stay and there is no second wave. What was drawn
+once is on the list, and with the list read whole the next start has it.
+
+**What two readings of the backend found.** Lane 1 (its round 280), lane 15
+(its round 254: `graphics_vulkan.c`) and lane 13 (its round 264: the other
+files) read this folder. Each fault below had a failing test of theirs; the
+tests are in this folder now, and all pass:
+
+| Fault | Now |
+| --- | --- |
+| a level left early kept the next one waiting for every pipeline not yet made, 0.8 to 3.7 s | all that wait are struck off at once |
+| a pipeline refused once stayed refused for the run, and the refusal passed to another shape that got its shader's place | forgotten when a level comes or its shader goes; asked for again after 30 s, four times at most |
+| the threads went on making pipelines after the backend was off for good, and at the program's end | they stop; what the backend had of the card goes at the next present |
+| ten minutes into a level every shape it had not shown yet was given back, on a card too | on a card with room nothing goes for its age, and where the processor draws nothing made for the level that is played |
+| one shortage of the card's memory turned the backend off for good | taken as a loss: the card is opened again two seconds later, with every picture right |
+| a view that needs a little more than the card's memory made every texture again in every frame | first the textures unread since the present before the last go, then another kind of memory is tried, and only then all go |
+| only the best card was tried | the next one is, where the first cannot be opened |
+| on a plant's leaf the lit side was dark and the other bright | the triangle's turn picks the vertex program's colour for its side (`port_triangle_side`) |
+| the brightness curve a level's fog asks for was kept and never used | the window's picture and the frame file go through it, the memory does not |
+
+One more in the last of these was found while taking it in: a picture written
+from the window goes through the curve once, not twice, where a frame's number
+is a multiple of 64.
+
+The leaves' colours make each vertex 32 bytes longer. Timed on the drawing
+thread with 3,600 vertices a draw, five runs of each form side by side, load
+70: 69 ns a vertex before, 71 now, and 83 with the two sides on. That is
+1.2 ms for a hundred thousand vertices of plants.
+
+**What the tests notice.** Each of these was put in once, to see the test
+fail:
+
+| Change | What says so |
+| --- | --- |
+| the water's test answered as before | step 64: two checks on every path |
+| the processor's own driver taken for a lost card | step 65: the case "software" |
+| the first card not asked for once another draws | step 65: "back" and "short" |
+| the images not copied when the first card takes over | step 65: "back", and a wrong picture in "short" |
+| a card with a new name taken for another | step 65: "renamed" |
+| the first card taken again and again though it is lost at once | step 65: "short" |
+| the log's line calls the processor's driver a card | step 65: the lines of four cases |
+| a shape asked for counted from when it was asked | step 66, "late": 17 made at their draws |
+| a shape asked for given back when it was made during the look | step 66, "late": 27 given back undrawn |
+| a level's waiting shapes struck off one by one | step 66, "left": 34 made for a level that was gone |
+| refusals never forgotten | step 66, "refused": 21 draws |
+| the threads not stopped | step 66, "ends", and step 67, "off" |
+| shapes given back for their age alone | step 67, "ahead", on both kinds of device |
+| a shortage of memory ends the backend | step 67, "submit" and "image" |
+| all textures let go at the first shortage | step 67, "small" |
+| nothing released when the backend goes off | step 67, "off" and "exit" |
+| the next card not tried | step 67, "second" |
+| a refused pipeline not asked for again | step 67, "again" |
+| the list cut at the room | step 59's program, "behind": 49 shapes of the level drawn with an open one first |
+| the whole list made at the start | the same part: 147 made for a room of 96 |
+| the curve used twice on the window's file | step 68: frame 64 on both paths |
+
+**What is left.** A card lost, and one that comes back, on a real card and
+driver: here the stand-in loader plays them. The waits for the host device
+have no time limit, so a driver that hangs without saying so stops the game,
+and one that hangs while it is asked for a card keeps the asking thread until
+the program ends. A card opened again may keep a level waiting for its shapes
+as at an arrival, four seconds at most. The corners' buffer is plain host
+memory that the shaders read at each pixel; on a card, memory of its own may
+be faster, which nothing here can measure. An image's layers are not held
+against the device's limit (the specification promises 256).

@@ -33,6 +33,18 @@
    driver or for the queued draws either: a count not there yet is
    answered with the last one known, and goes to the slot when it comes.
 
+   Round 379 (lane 5's finding of its round 354): the two tests' answers do
+   not weigh the same. The flares' go to a brightness. function_3c270's, of
+   the quad at the water's depth, says whether function_3c3c0 draws the
+   water at all: it leaves it out when the test of two frames before counted
+   no pixel, and draws it when there was no such test. So a last known count
+   of 0, from before the player turned to the sea, left the sea out of the
+   next drawn frame. Where a count is not known, that test's answer is the
+   last known one or, where that is 0, one pixel, which is enough for the
+   water (function_020770 makes no fraction of a count above 0 less than
+   one step); the depth test then hides what is hidden. The test is told by
+   its draw, function_3bf20's: the only one that marks the stencil.
+
    With HALO2_PORT_VISIBILITY_LOG naming a file, each test ended and each
    result read is a line there, written at once (a run that stops at a
    fault keeps every line before it; the frame notes are written at most
@@ -67,6 +79,7 @@ struct port_visibility_test
 	unsigned long frame;      /* frames presented when it ended */
 	unsigned long seen, triangles, drawn;   /* its draws: given to the target layer, their triangles past the
 	                                           cull, drawn by either path (for the log) */
+	int decides;              /* round 379: its answer says whether the game draws something at all */
 };
 static struct port_visibility_test port_visibility_tests[PORT_VISIBILITY_TESTS];
 
@@ -77,6 +90,7 @@ static struct
 	unsigned long serial;     /* one more at each clear */
 	unsigned long pixels, software, pending;
 	unsigned long seen, triangles, drawn;
+	int decides;              /* round 379: the test's draw marked the stencil (port_visibility_drawing) */
 	int ended;                /* a test took this count already */
 } port_visibility_now;
 
@@ -95,7 +109,14 @@ static struct
 /* round 371: the last whole count of each slot (function_20bb0's index is
    slot * 3 + set), and the tests ended in a frame left out, by index */
 static unsigned long port_visibility_known[PORT_VISIBILITY_TESTS / 3 + 1];
-static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];
+static unsigned char port_visibility_passed[PORT_VISIBILITY_TESTS];   /* round 379: 2 when its answer decides */
+
+/* round 379: what a read answers where the test's own count is not known */
+static unsigned long port_visibility_guess(DWORD index, int decides)
+{
+	unsigned long const known = port_visibility_known[index / 3];
+	return known || !decides ? known : 1;
+}
 
 static unsigned long port_visibility_count[PORT_VISIBILITY_COUNTS];
 enum
@@ -203,6 +224,7 @@ void port_visibility_clear(DWORD value)
 		port_visibility_now.serial = 1;
 	port_visibility_now.pixels = port_visibility_now.software = port_visibility_now.pending = 0;
 	port_visibility_now.seen = port_visibility_now.triangles = port_visibility_now.drawn = 0;
+	port_visibility_now.decides = 0;
 	port_visibility_now.ended = 0;
 }
 
@@ -218,6 +240,18 @@ unsigned long port_visibility_serial(void)
 }
 
 /* ---- the draws' pixels ---- */
+
+/* round 379: a draw begins, in a drawn frame or one left out. Of the two
+   draws the game tests with, function_3bf20's alone has the stencil on,
+   always passed and replaced; the flares' (function_2dd30, function_2e540)
+   have it off (function_16b10) */
+void port_visibility_drawing(void)
+{
+	if (port_visibility_serial() && D3D__RenderState[D3DRS_STENCILENABLE] &&
+		D3D__RenderState[D3DRS_STENCILFUNC] == D3DCMP_ALWAYS &&
+		D3D__RenderState[D3DRS_STENCILPASS] == D3DSTENCILOP_REPLACE)
+		port_visibility_now.decides = 1;
+}
 
 void port_visibility_draw(int what, unsigned long triangles)
 {
@@ -331,7 +365,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	/* round 371: in a frame left out nothing was drawn for the test: its
 	   read gives the slot's last known count, and the index keeps its
 	   earlier test, which may still wait for counts */
-	port_visibility_passed[index] = port_frame_left_out != 0;
+	port_visibility_passed[index] = port_frame_left_out ? 1 + port_visibility_now.decides : 0;
 	if (port_frame_left_out)
 	{
 		port_visibility_now.ended = 1;
@@ -363,6 +397,7 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	test->seen = port_visibility_now.seen;
 	test->triangles = port_visibility_now.triangles;
 	test->drawn = port_visibility_now.drawn;
+	test->decides = port_visibility_now.decides;
 	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].serial = test->serial;
 	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].index = index;
 	port_visibility_ring[test->serial % PORT_VISIBILITY_RING].pending = 0;
@@ -396,7 +431,8 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	test = &port_visibility_tests[index];
 	/* round 371: a test of a frame left out, or one whose count is not
 	   there yet where the read does not wait: the slot's last known count
-	   (0 before the slot's first) */
+	   (0 before the slot's first; round 379: never 0 for the test that says
+	   whether the water is drawn) */
 	if (port_visibility_passed[index] || (test->pending && !port_frames_visibility_waits()))
 	{
 		port_visibility_look();
@@ -404,7 +440,8 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		{
 			port_visibility_count[PORT_VIS_KNOWN]++;
 			if (pixels)
-				*pixels = (UINT)port_visibility_known[index / 3];
+				*pixels = (UINT)port_visibility_guess(index, port_visibility_passed[index] ?
+					port_visibility_passed[index] == 2 : test->decides);
 			if (timestamp)
 				*timestamp = port_graphics.swaps;
 			return S_OK;
@@ -421,7 +458,7 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		   is all there is; round 376: without one (the test's draw was the
 		   backend's alone) the slot's last known count, as for a frame left
 		   out, and not 0, which would put a light out for a moment */
-		test->pixels = test->software ? test->software : port_visibility_known[index / 3];
+		test->pixels = test->software ? test->software : port_visibility_guess(index, test->decides);
 		test->pending = 0;
 	}
 	if (test->serial)

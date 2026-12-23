@@ -24,7 +24,9 @@
        WATCH_NOORDER=1       no ordered read of the target
        WATCH_CARDS=a,b       devices of these kinds (software, integrated,
                              discrete, other), one after another, each the
-                             host's own first behind it
+                             host's own first behind it; "renamed" is the
+                             discrete one under another name, "second" a
+                             discrete one of another make (round 379)
        WATCH_MB=n            device memory for n MB and no more
        WATCH_FAIL=call:first:count:result[,...]  those calls fail so
        WATCH_SLOW=call:ms    vkQueueWaitIdle, vkWaitForFences or
@@ -38,6 +40,17 @@
                              call, where no submission says it first)
        WATCH_GONE=k          after each loss no device can be opened k times
        WATCH_CARDS_LOST=a,b  the devices there once one was lost (WATCH_CARDS)
+       WATCH_CARDS_BACK=ms:a,b  and those there so long after the first loss
+                             (round 379)
+       WATCH_BROKEN=name     a card of WATCH_CARDS that cannot be opened
+       WATCH_IMAGES_ANY=1    with WATCH_KINDS: an image may lie in the
+                             processor's memory too, as most cards allow
+   The program can ask of it while it runs (watch_ask) and have calls fail
+   from then on (watch_fail); a thread still inside the driver when the
+   program ends is reported (these four from lane 15's reading, its round
+   254).
+   A device opened and let go with no queue asked of it (the backend's
+   question whether a card can be opened) counts as none of these.
    WATCH_LOG names the report, rewritten as it goes: a line for each kind of
    fault, REPORT, how many times and what it is, and a line of totals.
 
@@ -121,10 +134,19 @@ static void report(char const *format, ...)
 
 /* WATCH_LOST: the device open now is lost; the openings still to refuse */
 static int is_lost, gone;
+static double first_lost;            /* when the first was, in milliseconds */
+static double milliseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000.0 + now.tv_nsec / 1e6;
+}
 static void lose(void)
 {
 	if (!is_lost)
 		gone = getenv("WATCH_GONE") ? atoi(getenv("WATCH_GONE")) : 0;
+	if (!first_lost)
+		first_lost = milliseconds();
 	is_lost = 1;
 }
 static int failing(char const *name, int *result)
@@ -515,8 +537,12 @@ static void all_finished(unsigned long submission)
 }
 
 /* the program's end, after its own exit handlers */
+static int inside_driver;            /* the threads that make a pipeline now */
+static long pipelines_asked;
 static void finish(void)
 {
+	if (__atomic_load_n(&inside_driver, __ATOMIC_SEQ_CST))
+		report("the program ends while a thread makes a pipeline");
 	if (recording > finished + 1)
 		report("the program ends while its commands are out");
 	write_log();
@@ -560,65 +586,94 @@ EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, V
 	}
 	return r_vkCreateInstance(i, a, o);
 }
+static void cards_go(VkInstance i);
 EXPORT void vkDestroyInstance(VkInstance i, const void *a)
 {
+	cards_go(i);
 	r_vkDestroyInstance(i, a);
 	write_log();
 }
 /* WATCH_CARDS' devices: each a place of its own here, the host's first device
-   behind them all */
-static struct card { char name[24]; uint32_t type; } cards[8];
-static int card_count = -1;
-static VkPhysicalDevice behind;
-static void read_cards(void)
+   behind them all; an instance's own (two may be there at once: round 379) */
+struct card { char name[24]; uint32_t type, device; struct cards *of; };
+static struct cards { VkInstance instance; VkPhysicalDevice behind; int count; struct card cards[8]; } lists[4];
+static void read_cards(struct cards *l)
 {
-	static struct { char const *name; uint32_t type; } const types[] = { { "other", 0 }, { "integrated", 1 }, { "discrete", 2 },
-		{ "virtual", 3 }, { "software", 4 } };
-	char const *v = getenv(devices_n && getenv("WATCH_CARDS_LOST") ? "WATCH_CARDS_LOST" : "WATCH_CARDS");
+	static struct { char const *name; uint32_t type, device; } const types[] = { { "other", 0, 1 }, { "integrated", 1, 2 },
+		{ "discrete", 2, 3 }, { "virtual", 3, 4 }, { "software", 4, 5 }, { "renamed", 2, 3 }, { "second", 2, 6 } };
+	char const *v = getenv(first_lost && getenv("WATCH_CARDS_LOST") ? "WATCH_CARDS_LOST" : "WATCH_CARDS");
+	char const *back = getenv("WATCH_CARDS_BACK");
 	unsigned k;
-	card_count = 0;
-	while (v && *v && card_count < 8)
+	if (first_lost && back && milliseconds() - first_lost >= atof(back) && strchr(back, ':'))
+		v = strchr(back, ':') + 1;
+	l->count = 0;
+	while (v && *v && l->count < 8)
 	{
 		size_t n = strcspn(v, ",");
-		for (k = 0; k < 5; k++)
+		for (k = 0; k < sizeof(types) / sizeof(types[0]); k++)
 			if (n == strlen(types[k].name) && !strncmp(v, types[k].name, n))
 			{
-				cards[card_count].type = types[k].type;
-				snprintf(cards[card_count].name, sizeof(cards[0].name), "watch %s", types[k].name);
-				card_count++;
+				struct card *c = &l->cards[l->count++];
+				c->type = types[k].type;
+				c->device = types[k].device;
+				c->of = l;
+				snprintf(c->name, sizeof(c->name), "watch %s", types[k].name);
 			}
 		v += n + (v[n] == ',');
 	}
 }
 static struct card *card_of(VkPhysicalDevice d)
 {
-	struct card *c = (struct card *)d;
-	return c >= cards && c < cards + 8 ? c : NULL;
+	return (char *)d >= (char *)lists && (char *)d < (char *)(lists + 4) ? (struct card *)d : NULL;
 }
-#define REAL(d) (card_of(d) ? behind : (d))
+static void cards_go(VkInstance i)
+{
+	int k;
+	pthread_mutex_lock(&lock);
+	for (k = 0; k < 4; k++)
+		if (lists[k].instance == i)
+			memset(&lists[k], 0, sizeof(lists[k]));
+	pthread_mutex_unlock(&lock);
+}
+#define REAL(d) (card_of(d) ? card_of(d)->of->behind : (d))
 static void as_card(VkPhysicalDevice d, port_vk_physical_device_properties *p)
 {
 	struct card *c = card_of(d);
 	if (!c)
 		return;
 	p->deviceType = c->type;
+	p->vendorID = 0x4a4a;
+	p->deviceID = c->device;
 	snprintf(p->deviceName, sizeof(c->name), "%s", c->name);
 }
 EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysicalDevice *d)
 {
+	struct cards *l = NULL;
 	VkResult r;
 	uint32_t one = 1, k;
 	FAIL(vkEnumeratePhysicalDevices);
-	if (card_count < 0 || (!d && devices_n))
-		read_cards();
-	if (!card_count)
+	pthread_mutex_lock(&lock);
+	for (k = 0; k < 4 && !l; k++)
+		if (lists[k].instance == i)
+			l = &lists[k];
+	for (k = 0; k < 4 && !l; k++)
+		if (!lists[k].instance)
+		{
+			l = &lists[k];
+			l->instance = i;
+			l->count = -1;
+		}
+	if (l && (l->count < 0 || !d))
+		read_cards(l);
+	pthread_mutex_unlock(&lock);
+	if (!l || !l->count)
 		return r_vkEnumeratePhysicalDevices(i, n, d);
-	r = r_vkEnumeratePhysicalDevices(i, &one, &behind);
+	r = r_vkEnumeratePhysicalDevices(i, &one, &l->behind);
 	if (r < 0 || !one)
 		return r;
-	for (k = 0; d && k < *n && k < (uint32_t)card_count; k++)
-		d[k] = (VkPhysicalDevice)&cards[k];
-	*n = d ? k : (uint32_t)card_count;
+	for (k = 0; d && k < *n && k < (uint32_t)l->count; k++)
+		d[k] = (VkPhysicalDevice)&l->cards[k];
+	*n = d ? k : (uint32_t)l->count;
 	return 0;
 }
 EXPORT void vkGetPhysicalDeviceProperties2(VkPhysicalDevice p, port_vk_physical_device_properties2 *q)
@@ -680,20 +735,23 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 {
 	VkResult r;
 	FAIL(vkCreateDevice);
+	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
+		return -3;
 	r = r_vkCreateDevice(REAL(p), i, a, d);
-	if (!r)
-	{
-		devices_n++;
-		device_submits = 0;
-		is_lost = 0;
-	}
 	return r;
 }
+static VkDevice open_device;         /* the one that a queue was asked of */
 EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 {
 	int i, kind;
 	struct object *o;
 	unsigned long left[16] = { 0 };
+	if (d != open_device)
+	{
+		r_vkDestroyDevice(d, a);
+		return;
+	}
+	open_device = NULL;
 	for (i = 0; i < 65536; i++)
 		for (o = table[i]; o; o = o->next)
 			left[o->kind]++;
@@ -714,6 +772,13 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 {
 	r_vkGetDeviceQueue(d, f, i, q);
+	if (d != open_device)
+	{
+		open_device = d;
+		devices_n++;
+		device_submits = 0;
+		is_lost = 0;
+	}
 }
 
 /* ---- submissions ---- */
@@ -984,7 +1049,7 @@ EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirem
 {
 	r_vkGetImageMemoryRequirements(d, i, m);
 	if (o_kinds)
-		m->memoryTypeBits = 1;
+		m->memoryTypeBits = getenv("WATCH_IMAGES_ANY") ? 3 : 1;
 }
 EXPORT VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize at)
 {
@@ -1508,9 +1573,12 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	VkResult r;
 	struct object *o, *m;
 	uint32_t k;
+	__atomic_add_fetch(&pipelines_asked, 1, __ATOMIC_SEQ_CST);
 	FAIL(vkCreateGraphicsPipelines);
+	__atomic_add_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	slow("vkCreateGraphicsPipelines");
 	r = r_vkCreateGraphicsPipelines(d, c, n, i, a, p);
+	__atomic_sub_fetch(&inside_driver, 1, __ATOMIC_SEQ_CST);
 	if (r)
 		return r;
 	pthread_mutex_lock(&lock);
@@ -1936,4 +2004,30 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	touch(find(BUFFER, b), 0x1000, 0x1000, 1, at, at + stride * n, "a query's copy into it");
 	r_vkCmdCopyQueryPoolResults(c, q, f, n, b, at, stride, flags);
 	OUT;
+}
+/* round 379: what the program asks while it runs: the allocations live, the
+   pipelines asked for so far; and calls that fail from now on, COUNT of them */
+EXPORT long watch_ask(char const *what)
+{
+	return !strcmp(what, "live") ? (long)live : !strcmp(what, "asked") ? __atomic_load_n(&pipelines_asked, __ATOMIC_SEQ_CST) : -1;
+}
+EXPORT void watch_fail(char const *name, long count, int result)
+{
+	int i;
+	pthread_mutex_lock(&lock);
+	for (i = 0; i < fail_count && strcmp(fails[i].name, name);)
+		i++;
+	if (i < 8)
+	{
+		if (i == fail_count)
+		{
+			snprintf(fails[i].name, sizeof(fails[i].name), "%s", name);
+			fails[i].seen = 0;
+		}
+		fails[i].first = fails[i].seen + 1;
+		fails[i].count = count;
+		fails[i].result = result;
+		fail_count += i == fail_count;
+	}
+	pthread_mutex_unlock(&lock);
 }

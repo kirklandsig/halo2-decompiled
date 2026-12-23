@@ -86,6 +86,7 @@ static void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.in_begin = 1;
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
+	port_visibility_drawing();
 	port_draw_passed = port_frames_fewer && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
 }
 
@@ -1307,7 +1308,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 					return;
 				}
 				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
 				{
 					port_stream_reuse_different++;
 					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "
@@ -1340,7 +1341,7 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 					return;
 				}
 				port_stream_reuse_checked++;
-				if (memcmp(earlier, &port_draw_vertices[i], sizeof(*earlier)) != 0)
+				if (memcmp(earlier, &port_draw_vertices[i], port_vertex_out_bytes()) != 0)
 				{
 					port_stream_reuse_different++;
 					port_graphics_note("graphics: vertex reuse check: a vertex of an index run twice in a draw "

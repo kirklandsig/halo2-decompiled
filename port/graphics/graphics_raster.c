@@ -916,6 +916,29 @@ static inline __attribute__((always_inline)) int port_early_drops(struct port_ea
 	return 1;
 }
 
+/* with D3DRS_TWOSIDEDLIGHTING on, a triangle seen from its back takes the
+   back's colours (outputs 7 and 8). The front is the side that turns the
+   way D3DRS_FRONTFACE names: 0x900 (the game's) clockwise, 0x901 the other
+   way. The turn is the cull's own, before any cut: a corner behind the eye
+   (w below 0) turns the window's area round once, so the cut's pieces have
+   the side the whole triangle has */
+static __attribute__((noinline)) void port_triangle_side(struct port_triangle *out, struct port_vertex_out const *a,
+	struct port_vertex_out const *b, struct port_vertex_out const *c)
+{
+	struct port_vertex_out const *corner[3] = { a, b, c };
+	float const area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+	int const turned = (a->w < 0.0f) ^ (b->w < 0.0f) ^ (c->w < 0.0f);
+	int const clockwise = turned ? area < 0.0f : area > 0.0f;
+	int i;
+	if (clockwise == (D3D__RenderState[D3DRS_FRONTFACE] != 0x901))
+		return;
+	for (i = 0; i < 3; i++)
+	{
+		memcpy(out->color[i], corner[i]->back[0], sizeof(out->color[i]));
+		memcpy(out->specular[i], corner[i]->back[1], sizeof(out->specular[i]));
+	}
+}
+
 /* a triangle of the list: put together into out (1), or left out (0) */
 static inline __attribute__((always_inline)) unsigned port_assemble_one(struct port_early_cull *early,
 	struct port_triangle *out, struct port_vertex_out const *a, struct port_vertex_out const *b,
@@ -934,10 +957,14 @@ static inline __attribute__((always_inline)) unsigned port_assemble_one(struct p
 			return 0;
 		}
 		port_triangle_of(out, a, b, c);
+		if (port_two_sided())
+			port_triangle_side(out, a, b, c);
 		port_early_keep(out);
 		return 1;
 	}
 	port_triangle_of(out, a, b, c);
+	if (port_two_sided())
+		port_triangle_side(out, a, b, c);
 	return 1;
 }
 
