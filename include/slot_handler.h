@@ -234,6 +234,23 @@ struct s_slot_handler_2x
 	long unknown6c;
 };
 
+/* the same without the last four bytes, which retail doesn't have: they are padding behind the other
+   handlers of this kind, but behind g_47e9d0 the next handler, g_47ea3c, starts there */
+struct s_slot_handler_2x_6c
+{
+	s_slot_handler_2 base;
+	t_slot_proc update4c;
+	t_slot_release release50;
+	t_slot_release release54;
+	t_slot_release release58;
+	t_slot_list list5c;
+	t_slot_proc4 proc60;
+	short unknown64;
+	short unknown66;
+	real unknown68;
+};
+typedef char assert_slot_handler_2x_6c_size[(sizeof(s_slot_handler_2x_6c) == 0x6c) ? 1 : -1];
+
 /* the actor's recent slot entries (12 bytes each at +0x194), and the
    iterator over those of one type (function_26f0c0) */
 struct s_slot_memory_entry
@@ -832,7 +849,8 @@ struct s_actor_view
 	real unknown4d0;
 	bool unknown4d4;
 	bool unknown4d5;
-	byte unknown4d6[0x4e4 - 0x4d6];
+	byte unknown4d6[0x4d8 - 0x4d6];
+	vector3f unknown4d8;
 	long unknown4e4;
 	bool unknown4e8;
 	byte unknown4e9[0x504 - 0x4e9];

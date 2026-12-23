@@ -5,6 +5,7 @@
 #include "unknown_25d020.h"
 #include "unknown_26b230.h"
 #include <string.h>
+#include "vector_products.h"
 
 // @flags /O2 /arch:SSE /Gr
 #include "object_masks_storage.h"
@@ -68,9 +69,7 @@ void __stdcall function_265680(long actor_index)
 	prediction.y = velocity.j * 1.5f + position.y;
 	prediction.z = velocity.k * 1.5f + position.z;
 	point3f const *origin = (point3f const *)(actor + 0x370);
-	midpoint.x = (origin->x + prediction.x) * 0.5f;
-	midpoint.y = (origin->y + prediction.y) * 0.5f;
-	midpoint.z = (origin->z + prediction.z) * 0.5f;
+	point3f_midpoint(origin, &prediction, &midpoint);
 	vector3f offset;
 	vector3d_from_points3d((point3f const *)(actor + 0x3a0), &position, &offset);
 	*(real *)(actor + 0x39c) = (real)sqrt(length_sq3f(&offset)) + *(real *)(actor + 0x36c);

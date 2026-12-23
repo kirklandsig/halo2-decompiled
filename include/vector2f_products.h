@@ -29,4 +29,14 @@ static inline real cross_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->j - a->j * b->i;
 }
 
+/* turns a 2-D vector counterclockwise by the angle whose sine and cosine are given (0x22bcaf and 0xe01d0
+   expand it) */
+static inline void rotate2d(point2f *vector, real sine, real cosine)
+{
+	real y = vector->x * sine + vector->y * cosine;
+
+	vector->x = cosine * vector->x - sine * vector->y;
+	vector->y = y;
+}
+
 #endif

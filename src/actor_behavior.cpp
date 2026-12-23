@@ -88,7 +88,7 @@ extern s_slot_handler_2x g_47dd00;
 extern s_slot_handler_0 g_47dcd4;
 extern s_slot_handler_0 g_47dce8;
 extern s_slot_handler_0 g_47e4cc;
-extern s_slot_handler_2x g_47e9d0;
+extern s_slot_handler_2x_6c g_47e9d0;
 extern s_slot_handler_0 g_47e990;
 extern s_slot_handler_0 g_47e9a4;
 extern s_slot_handler_0 g_47e9b8;

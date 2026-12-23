@@ -3069,9 +3069,7 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 				}
 				if (has_a && has_b)
 				{
-					arg_26d7e7->position.x = (center_a.x + center_b.x) * 0.5f;
-					arg_26d7e7->position.y = (center_a.y + center_b.y) * 0.5f;
-					arg_26d7e7->position.z = (center_a.z + center_b.z) * 0.5f;
+					point3f_midpoint(&center_a, &center_b, &arg_26d7e7->position);
 				}
 			}
 			else

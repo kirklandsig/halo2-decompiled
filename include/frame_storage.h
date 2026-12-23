@@ -40,6 +40,7 @@ struct s_frame_storage
         struct { byte unknown00[0xc0]; transform4x3f value; } field_c0;
         struct { byte unknown00[0xc4]; real value[9]; } field_c4;
         struct { byte unknown00[0x14c]; long value; } field_14c;
+        struct { byte unknown00[0x15c]; byte value; } field_15c;
         struct { byte unknown00[0x15d]; byte value; } field_15d;
         struct { byte unknown00[0x168]; vector3f value; } field_168;
         struct { byte unknown00[0x174]; real value; } field_174;
@@ -92,6 +93,7 @@ extern s_frame_storage g_frame_storage;
 #define g_4856c0 (g_frame_storage.field_c0.value)
 #define g_4856c4 (g_frame_storage.field_c4.value)
 #define g_48574c (g_frame_storage.field_14c.value)
+#define g_48575c (g_frame_storage.field_15c.value)
 #define g_48575d (g_frame_storage.field_15d.value)
 #define g_485768 (g_frame_storage.field_168.value)
 #define g_485774 (g_frame_storage.field_174.value)

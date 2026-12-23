@@ -1132,6 +1132,13 @@ bool g_47f05b;
 // both allocators as members of one arena type with the buffer between them, built by one placement 47 (143 B, +0x0:
 // one null test where retail has two). Three compiler-setting diagnostics (aliasing, processor and float consistency
 // options) 34 each. The 0x453760 store stays dropped in all. Body unchanged at 34.
+// AC803. With embedded storage, placing the saved page, its range or its link
+// scores 44 each (both table stores but an extra null test), both parts 54
+// (extra call). Assign link / both pairs / value-initialize range then assign
+// link / clear the three-word prefix 37/52/44/47. All eight lose 0x146b80 and
+// 0x22c3e0. Size and count as a second base 35, count alone initialized there
+// 34, pair assignment or memcpy 28 each. NOT kept: one-use pair, 0x146b80
+// 14/15. Loading 0x15000 into ECX aligns the tail but still drops 0x453760.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1471,6 +1478,14 @@ void function_146de0(void)
 // A single success exit with the original pointer keeps 109. Not kept: every one of
 // these emits a signed divide by 16 with a remainder fix-up that retail does not have
 // (retail rounds the block up after the loop: lea +0xf, and ~0xf, subtract the block).
+// AC803. Retail's 54-byte update at +0x73 has all six calls of 0x12c600 and clears
+// the last word from ESI. Ours calls it at +0x6d. A final cost of 64 to 70 would
+// expand here and call in retail, the opposite split. Separate half-minimum result
+// with short gap, rounded grant or final rounding 125/134/133. Halving ahead of
+// the request 136/148/146, pump count at +0x10. Long/short KiB search with final
+// rounding 159/148, short gap on success 130/129, rounded grant 141/143. Both
+// rounded grants recover EBP for size and EDI for the block, but the high start
+// stays at +0x1c in a 0x18 frame and the update stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {

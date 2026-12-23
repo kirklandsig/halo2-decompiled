@@ -6,6 +6,7 @@
 #define PATH_H
 
 #include "unknown_11c920.h"
+#include <string.h>
 #include "unknown_0259d0.h"
 
 /* what an actor may path through (0x1c bytes, function_1f9240) */
@@ -44,13 +45,44 @@ struct s_path_source
 	byte unknown11[3];
 	s_path_point point;
 	long unknown24;
-	byte unknown28[0x44 - 0x28];
+	union
+	{
+		byte unknown28[0x44 - 0x28];
+		/* the obstacle the path leads to (function_2705c0) */
+		struct
+		{
+			bool attractor_valid;
+			byte unknown29[3];
+			point3f attractor_point;
+			long attractor_object_index;
+			real attractor_radius;
+			real unknown40;
+		};
+	};
 	byte unknown44;
 	bool unknown45;
 	byte unknown46[2];
 	real unknown48;
 	real unknown4c;
 };
+
+/* the part of the actor's character block that sets the radius of its path source */
+struct s_path_radius_block
+{
+	byte unknown00[4];
+	real radius;
+};
+
+/* clears a path source and sets what every source has */
+static inline void path_source_initialize(s_path_source *source, real radius, byte unknown04, long object_index, real unknown4c)
+{
+	memset(source, 0, sizeof(*source));
+	source->radius = radius;
+	source->unknown04 = unknown04;
+	source->object_index = object_index;
+	source->unknown0c = NONE;
+	source->unknown4c = unknown4c;
+}
 
 /* a location a search may begin from (0x1c bytes) */
 struct s_path_location
@@ -75,7 +107,12 @@ struct path_heap_entry
 struct s_type_f17a25
 {
 	s_path_source source;
-	long flags;
+	union
+	{
+		long flags;
+		/* the obstacles and searches kept between calls, or NULL (0x2c41b0) */
+		struct s_avoidance_cache *cache;
+	};
 	byte unknown54;
 	byte unknown55[0x70 - 0x55];
 	s_path_location location;

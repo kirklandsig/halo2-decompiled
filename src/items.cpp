@@ -2133,6 +2133,32 @@ struct s_item_flags_view_10b850
 // normal sums in retail's j, i, k order. On the latter, early settled and collision word 901,
 // plus split admission with one count store and two correction branches 900, plus typed support,
 // material and tag fields 905. Body unchanged.
+// M3 lane 16 r298 (fast screens with 0x10b4d0, 0x10c880, 0x10b360, 0x10d5f0, 0x10ca80, 0x10d710 and 0x10b190, all MATCH
+// each run; control 748 at 4096 B, frame 0x14c). HELD LEAD, NOT kept: 475 (4098 B, first +0x3e, frame 0x12c as retail,
+// fast and full check agree), but the full check loses 0x185be0 and 0x2d140, two register flips of 2 each from what is
+// built ahead of them. The form, every part an existing helper in place of code written out here: field_bit_test for
+// the entry, resting and no-gravity tests, biped_orientation_flag_set under the bit-29 test, collision_test_points for
+// the ray (all three moved to shared headers, their other users unchanged), point_offset_along_vector for the
+// predicted position, vector3f_scale for the settle spin, vector3f_add_scaled, dot3f and cross3f throughout,
+// word_flags_set for flags 5 and 6; the impact record typed to its whole 0x5c bytes and used for the hit in place of
+// the two references and raw offsets; `settled` and the record declared ahead of the 0x109a00 call and `surface`
+// ahead of 0x10c880 (retail stores all three there); `update_position` only for its own meaning; the settle test as
+// `((surface && floor && slow) || (slow && item->value_13a >= 4)) && !(collision.value_58 & 0x20)` (retail tests slow
+// at 0x10bb83 and 0x10bc0d); the flow's side speed as `x >= 0.0f ? x : -x` (retail's compare and subtract from zero);
+// `case 4:` with `default: __assume(0);` in the settle switch (the query flags lack bit 1, so type 2 cannot come back).
+// The opening, gravity, velocity and closing calls then have no differing rows but registers; left: the marker and
+// item rotations and their crosses (operand order), and the switch's `dec eax; je` to the next instruction.
+// Parts on that form: the first nudge alone through the offset helper 441 (4102 B; the two nudges then differ in form),
+// both through it 540. On the 441 form: main's settle test 755; case 4's definition bit through field_bit_test 448. On
+// the 441 form with bit 29 through a fresh object read (478, 4111 B): main's settle test 718; main's settle switch
+// default 864; fabs for the side speed 655 (another frame size); the rotations through 0x170d70 478; the first tail
+// cross through cross3f 478; update_position cleared ahead of the velocity copy 478; one count store after the test
+// 643. Layout noise (unread locals ahead of the body, diagnostic) moves these forms between 441 and 586, always below
+// main. On the earlier form with one count store: the correction as if / else 666 (4076 B) for main's ternary 637; no
+// assume on the default 874; settle flags through word_flags_set without the spin scale 711; position after the count
+// clear 637, before it 639; up / forward pointers in the tail 635; both tail crosses through cross3f 636; the rotations
+// through 0x84d9e8 674, through the shared direction rotation 642; case 4 with a named target 653, with a fresh object
+// read 642. Body unchanged.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

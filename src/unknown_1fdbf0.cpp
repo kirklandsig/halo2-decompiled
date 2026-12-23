@@ -1,4 +1,4 @@
-// @flags /O2 /arch:SSE /Gr
+// @flags /O2 /Ob1 /arch:SSE /Gr
 /* UNKNOWN_1FDBF0.CPP: tests of an actor's combat state (+0x6fe, +0x722) */
 
 #include "unknown_11c920.h"
