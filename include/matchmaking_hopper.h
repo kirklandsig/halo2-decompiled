@@ -86,4 +86,59 @@ typedef char assert_matchmaking_hopper_ratings[(offsetof(s_matchmaking_hopper, h
 typedef char assert_matchmaking_hopper_start_delays[(offsetof(s_matchmaking_hopper, start_delays) == 0x5a4) ? 1 : -1];
 typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, field_5e4) == 0x5e4) ? 1 : -1];
 
+/* the globals at 0x47d8f4: the request for the hopper file
+   (include/pending_messages.h, 0x2c-byte prefix) and its capacity. Flag 2 =
+   the hoppers are loaded. The tag is the one unknown_06b590.cpp and
+   unknown_06bff0.cpp declare them with */
+struct s_game_variant_globals
+{
+	dword unknown0;
+	dword flags;
+	word count;
+	word state;
+	long unknown0c;
+	long unknown10;
+	long values[3];
+	long pending_index;
+	void *data;
+	long size;
+	long capacity;
+};
+
+extern s_game_variant_globals g_47d8f4;
+extern s_surface_description g_551ae8[16];
+
+s_surface_description *function_192e60(long index);
+bool function_1934f0(s_surface_description *hopper);
+
+static inline bool matchmaking_hoppers_available(void)
+{
+	return g_47d8f4.count && (g_47d8f4.flags & 2);
+}
+
+static inline bool matchmaking_hopper_valid(long index)
+{
+	bool result = false;
+
+	if (index >= 0 && index < 16 && matchmaking_hoppers_available())
+	{
+		result = function_1934f0(&g_551ae8[index]);
+	}
+	return result;
+}
+
+/* the text of 0x192e60: 0x65530, 0x74aa0 (three times), 0x75790 and 0x7e210
+   (inside the text of 0x63220) expand this lookup, while all other code calls
+   function_192e60 (src/unknown_192e60.cpp) */
+static inline s_surface_description *matchmaking_hopper_at(long index)
+{
+	s_surface_description *result = NULL;
+
+	if (matchmaking_hopper_valid(index))
+	{
+		result = &g_551ae8[index];
+	}
+	return result;
+}
+
 #endif
