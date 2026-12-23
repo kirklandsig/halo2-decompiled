@@ -198,7 +198,9 @@ void port_visibility_clear(DWORD value)
 	   test's draw is drawn at once and counted here, as before) */
 	port_visibility_collect();
 	port_raster_visibility_later(!port_vulkan_on());
-	port_visibility_now.serial++;
+	/* (0 is no test: a count that comes round, after some 276 days, passes it by) */
+	if (!++port_visibility_now.serial)
+		port_visibility_now.serial = 1;
 	port_visibility_now.pixels = port_visibility_now.software = port_visibility_now.pending = 0;
 	port_visibility_now.seen = port_visibility_now.triangles = port_visibility_now.drawn = 0;
 	port_visibility_now.ended = 0;

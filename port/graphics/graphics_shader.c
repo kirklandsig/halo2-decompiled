@@ -572,7 +572,7 @@ static int port_uniform_fixed(struct port_shader_key const *key, int index, int 
 	{
 		int number = 4 * ((index - PORT_U_LOD) % 2) + part;
 		fixed = key->fixed[(index - PORT_U_LOD) / 2];
-		if (!(fixed & PORT_FIXED_SET))
+		if (!(fixed & PORT_FIXED_SET) || (fixed & PORT_FIXED_LEVELS_OPEN))
 			return 0;
 		*value = 0.0f;
 		switch (number)

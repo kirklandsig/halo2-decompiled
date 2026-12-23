@@ -872,6 +872,9 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* round 377: the same for a draw that is not made yet: nothing of it is
+   counted or noted */
+int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* lane 2's round 252 (graphics_pixel.c): the device's near and far clip
    planes as the depth test reads them; 1 when it takes them (the far one
    past the near one, the near one not below 0), 0 when it keeps its own.
@@ -1705,6 +1708,13 @@ struct port_shader_key
 #define PORT_FIXED_ADDRESS_V 16
 #define PORT_FIXED_ADDRESS_W 20
 #define PORT_FIXED_DIVISORS 24        /* an image of fours' divisors, two bits (graphics_shader.c's port_four_divisors) */
+/* round 377: an open shape: how its levels of detail are read is the
+   draw's, from the uniform buffer, and the bits for it are 0. It draws as
+   each of the shapes that settle them does (graphics_vulkan.c,
+   port_vk_open_shape) */
+#define PORT_FIXED_LEVELS_OPEN 0x4000000u
+#define PORT_FIXED_LEVELS (PORT_FIXED_MIP_LINEAR | PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_NO_BIAS | \
+	PORT_FIXED_ONE_LEVEL)
 /* the steps a stored depth word read back may lie from its own value:
    1 where the host turns it into a fraction by a product with the
    nearest float to one over the largest word (every 24-bit value
@@ -1800,6 +1810,54 @@ unsigned long port_vulkan_stipple_draws(void);
    the list, made ahead by its thread, of them taken by a draw, waited for
    by one, and pipelines a draw made itself */
 void port_vulkan_shapes_counts(unsigned long counts[5]);
+/* round 377: a level's shapes worked out from the materials the game has
+   loaded for it and made before its first frame (graphics_vulkan.c). The
+   device calls it at a clear and at a present; it looks at three pointers
+   unless a level has just come */
+void port_vulkan_level(void);
+struct port_vulkan_level_counts
+{
+	unsigned long levels;        /* since the start; the rest are the last level's */
+	unsigned long shapes;        /* the passes told of, each with a shape's key */
+	unsigned long had;           /* of them on the host device already */
+	unsigned long told;          /* different shapes put on the list */
+	unsigned long over;          /* passes left out: the list full */
+	unsigned long made, in_time; /* made ahead, and of them before the game went on */
+	unsigned long walk, waited;  /* microseconds: the materials gone through, all of it */
+	unsigned long met, taken;    /* the shapes a draw then wanted that were on the list, and found made */
+	unsigned long own;           /* pipelines the level's draws made themselves */
+	unsigned long stood;         /* shapes drawn with an open one until their own was made */
+	unsigned long standing;      /* and those still drawn so */
+	unsigned long unused;        /* made for an earlier level and given back undrawn */
+};
+void port_vulkan_level_counts(struct port_vulkan_level_counts *out);
+/* round 377: pipelines given back after a draw, given back undrawn, made
+   again after they went; those there now that a draw used, and those made
+   ahead that none has asked for yet */
+void port_vulkan_pipeline_counts(unsigned long counts[5]);
+
+/* ---- a level's materials (graphics_level.c, round 377) ---- */
+
+/* one different pass of the loaded materials: the layer the game draws it
+   in, how many passes come to it, how far it is from the likeliest way (0),
+   the stages that read what the game has drawn (a bit each), and whether it
+   is drawn through a stipple pattern with holes */
+struct port_level_pass
+{
+	int layer, stipple;
+	unsigned uses, rank, surfaces;
+};
+/* 0 no level is there, 1 the one of the call before, 2 a new one */
+int port_level_arrived(void);
+/* calls pass for each different pass, the likeliest first, with the
+   device's states and textures set as the game would for it, until it
+   answers 0; the states are as before after it. How many there were */
+int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context);
+struct port_level_counts
+{
+	unsigned long materials, passes, different, told, over;
+};
+void port_level_counts_of(struct port_level_counts *out);
 /* round 373 (graphics_shapes.c): the list's file. Opened for records of
    size bytes, at most room of them read: how many (0 with no list); a
    record read, those the last run used first; one this run uses for the

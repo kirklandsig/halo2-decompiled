@@ -33,6 +33,11 @@
              lost in read back right, on whichever path (WATCH_LOST)
      slept   says when it is ready to be stopped from outside; the blanks
              given in the second after it is let go on (round 376)
+     days    the counts that come round after days (round 377, lane 8's round
+             352): visibility tests while the backend's number of its
+             submissions goes past 2^32, and frames late while the blanks'
+             count does (built with PORT_VK_GIVEN_FROM and PORT_BLANKS_FROM
+             just before; the word after it: the blanks before)
      stop    the vertical blanks the game is given while a call of the
              device takes long (round 375): its own marks around a wait, and
              a lock, a draw and a present on a host device whose waits or
@@ -946,6 +951,83 @@ static void slept_part(void)
 		after.sleeps == before.sleeps + 1 && burst <= 15 && second >= 50 && second <= 70);
 }
 
+/* ---- days ---- */
+
+extern "C" unsigned int __cdecl alarm(unsigned int seconds);
+static volatile long blanks_so_far;
+static void __cdecl days_blank(D3DVBLANKDATA *data) { blanks_so_far = (long)*(DWORD *)data; }
+
+/* BEFORE is the blanks before the count comes round */
+static void days_part(long before)
+{
+	enum { FRAMES = 160, LAYERS = 24, TESTS = 4 };
+	/* (the fault was a present that waited for 828 days) */
+	alarm(90);
+	D3DDevice_SetVerticalBlankCallback(days_blank);
+	/* the pace of the game's frames: a blank each, a late one shown at once */
+	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	parameters.FullScreen_PresentationInterval = 1 | D3DPRESENT_INTERVAL_IMMEDIATE;
+	D3DDevice_Reset(&parameters);
+	for (int i = 0; i < 10; i++)
+	{
+		clear_all(0xff102030);
+		D3DDevice_Swap(0);
+	}
+	Sleep(20);
+	long const begun = blanks_so_far;
+	/* one frame that takes until the count has come round */
+	while (blanks_so_far < before + 30)
+		Sleep(20);
+	DWORD const from = GetTickCount();
+	for (int i = 0; i < 10; i++)
+	{
+		clear_all(0xff102030);
+		D3DDevice_Swap(0);
+	}
+	DWORD const took = GetTickCount() - from;
+	printf("note blanks: %ld of %ld before the late frame, ten frames after it in %lu ms\n", begun, before, took);
+	TEST_CHECK("days", "a frame late while the count of the blanks comes round is shown at once, the next ones at their pace",
+		begun < before && took < 3000);
+	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	D3DDevice_Reset(&parameters);
+	/* a test a frame, its count asked for in the frame after it */
+	int wrong = 0;
+	DWORD first_wrong = 0, at = 0;
+	for (int i = 0; i < FRAMES; i++)
+	{
+		clear_all(0xff000000);
+		begin_count();
+		/* (the frames' tests differ, so an older count shows) */
+		float const right = (float)(64 * (1 + i % 7));
+		float const xs[4] = { 0, right, right, 0 }, ys[4] = { 0, 0, 480, 480 };
+		for (int layer = 0; layer < LAYERS; layer++)
+		{
+			D3DDevice_Begin(D3DPT_QUADLIST);
+			for (int k = 0; k < 4; k++)
+			{
+				D3DDevice_SetVertexDataColor(9, 0xff000000 + layer);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[k] - 320.0f) / 320.0f, (240.0f - ys[k]) / 240.0f, 0.5f, 1.0f);
+			}
+			D3DDevice_End();
+		}
+		D3DDevice_EndVisibilityTest(i % TESTS);
+		D3DDevice_Swap(0);
+		UINT pixels = 0;
+		ULONGLONG timestamp;
+		if (D3DDevice_GetVisibilityTestResult(i % TESTS, &pixels, &timestamp) != S_OK
+			|| pixels != (UINT)(64 * (1 + i % 7) * 480 * LAYERS))
+		{
+			if (!wrong++)
+			{
+				first_wrong = pixels;
+				at = i;
+			}
+		}
+	}
+	printf("note tests: %d of %d counts wrong, the first in frame %lu (%lu)\n", wrong, FRAMES, at, first_wrong);
+	TEST_CHECK("days", "every visibility test's count is its own while the submissions' number comes round", wrong == 0);
+}
+
 /* ---- work ---- */
 
 struct place { DWORD at, w, h, kind; char const *name; };     /* kind: 0 rows, 1 swizzled, 2 depth 0x2a, 3 depth 0x2e */
@@ -1194,6 +1276,8 @@ int main(int count, char **words)
 			count > 5 ? atoi(words[5]) : 0);
 	else if (!strcmp(part, "slept"))
 		slept_part();
+	else if (!strcmp(part, "days"))
+		days_part(count > 2 ? atoi(words[2]) : 360);
 	else if (!strcmp(part, "stop"))
 		stop_part(count > 2 ? words[2] : "marks");
 	else if (!strcmp(part, "work"))

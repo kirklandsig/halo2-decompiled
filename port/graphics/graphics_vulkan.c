@@ -64,6 +64,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "graphics.h"
 #include "vulkan_api.h"
@@ -197,13 +198,13 @@ static VkPhysicalDevice port_vk_physical;
 static int port_vk_query_precise;         /* the host device counts exactly */
 static int port_vk_query_state;           /* 0 no pool yet, 1 made, -1 refused */
 static VkQueryPool port_vk_query_pool;
-static unsigned long port_vk_query_used;   /* the queries made: number n (0, 1, ...) is the pool's n % PORT_VULKAN_QUERIES */
+static uint64_t port_vk_query_used;        /* the queries made: number n (0, 1, ...) is the pool's n % PORT_VULKAN_QUERIES */
 static unsigned long port_vk_query_serial[PORT_VULKAN_QUERIES];
 /* round 371: each query's submission (port_vk_submitted's number of the
    commands that hold it), and how many of the queries are read already
    (port_vulkan_queries_look reads them as their commands finish) */
-static unsigned long port_vk_query_number[PORT_VULKAN_QUERIES];
-static unsigned long port_vk_query_done;
+static uint64_t port_vk_query_number[PORT_VULKAN_QUERIES];
+static uint64_t port_vk_query_done;
 /* round 372: the counts themselves, copied by the host device into memory
    the processor reads, at the end of the commands that hold the queries
    (port_vk_queries_copy); the queries whose copy is recorded. Asking the
@@ -213,7 +214,7 @@ static unsigned long port_vk_query_done;
 static VkBuffer port_vk_query_buffer;
 static VkDeviceMemory port_vk_query_memory;
 static unsigned char *port_vk_query_bytes;
-static unsigned long port_vk_query_copied;
+static uint64_t port_vk_query_copied;
 static VkDevice port_vk_device;
 static VkQueue port_vk_queue;
 static uint32_t port_vk_queue_family;
@@ -241,7 +242,7 @@ static int port_vk_recording;            /* commands recorded and not yet given 
 static VkCommandBuffer port_vk_command_buffers[PORT_VULKAN_SUBMITS];
 static VkFence port_vk_fences[PORT_VULKAN_SUBMITS];
 static int port_vk_pending[PORT_VULKAN_SUBMITS];  /* given with its fence and not waited for */
-static unsigned long port_vk_numbers[PORT_VULKAN_SUBMITS]; /* the number of each buffer's last submission */
+static uint64_t port_vk_numbers[PORT_VULKAN_SUBMITS];      /* the number of each buffer's last submission */
 /* round 372: the pixel stage's draws counted as they begin, the count when
    each buffer's last submission was given, and when the last of all was:
    the commands of every draw before that one lie in that submission or an
@@ -251,8 +252,15 @@ static unsigned long port_vk_numbers[PORT_VULKAN_SUBMITS]; /* the number of each
 static uint64_t port_vk_draw_now;
 static uint64_t port_vk_draws_given[PORT_VULKAN_SUBMITS];
 static uint64_t port_vk_draws_given_last;
-static unsigned long port_vk_submitted;           /* submissions numbered so far (1, 2, ...) */
-static unsigned long port_vk_finished;            /* every submission up to this number is finished
+/* round 377 (lane 8's round 352): in 64 bits too, with the queries' numbers
+   above: 32 bits of submissions come round after some 550 days, and a test
+   was then read before its commands were done. The tests start the count
+   just below 2^32 (PORT_VK_GIVEN_FROM) */
+#ifndef PORT_VK_GIVEN_FROM
+#define PORT_VK_GIVEN_FROM 0
+#endif
+static uint64_t port_vk_submitted = PORT_VK_GIVEN_FROM;    /* submissions numbered so far (1, 2, ...) */
+static uint64_t port_vk_finished = PORT_VK_GIVEN_FROM;     /* every submission up to this number is finished
                                                      (a queue's fence is signalled after everything
                                                      given before it) */
 static int port_vk_current;                       /* the index of port_vk_commands */
@@ -1475,7 +1483,7 @@ static void port_vk_queries_copy(void)
 
 /* the queries not read yet up to END (a number, not a place in the pool),
    once the host device has finished them: each one's pixels to its test */
-static void port_vk_queries_read_to(unsigned long end)
+static void port_vk_queries_read_to(uint64_t end)
 {
 	uint64_t results[PORT_VULKAN_QUERIES];
 	while (port_vk_query_done != end && port_vk_query_state > 0)
@@ -1522,7 +1530,7 @@ static void port_vk_finished_look(void)
 /* the queries of the submissions finished by now, read */
 static void port_vk_queries_finished(void)
 {
-	unsigned long end = port_vk_query_done;
+	uint64_t end = port_vk_query_done;
 	if (end == port_vk_query_used)
 		return;
 	port_vk_finished_look();
@@ -1550,7 +1558,7 @@ void port_vulkan_queries_look(void)
    and only a query still being recorded (a count asked for in the frame
    of its test) needs everything given. Every answer is the test's own
    count, as before. */
-static int port_vk_wait_number(unsigned long number);
+static int port_vk_wait_number(uint64_t number);
 static unsigned long port_vk_query_settles[PORT_VULKAN_SETTLES];
 static unsigned long port_vk_texture_lets[PORT_VULKAN_SETTLES + 1];   /* for the notes: textures let go (port_vk_texture_settle) */
 
@@ -1559,7 +1567,7 @@ void port_vulkan_queries_settle(unsigned long serial)
 	pthread_mutex_lock(&port_vulkan_lock);
 	if (port_vulkan_state > 0 && port_vk_query_done != port_vk_query_used)
 	{
-		unsigned long last;
+		uint64_t last;
 		int how = 0;
 		port_vk_queries_finished();
 		/* the test's last query still out */
@@ -3332,9 +3340,12 @@ struct port_vulkan_shader
 	struct port_shader_key key;
 	VkShaderModule module;
 	int made;
+	int pipelines;                       /* round 377: those made of it; given back with the last */
+	int gone;                            /* given back: the entry is free, its number kept */
 };
 static struct port_vulkan_shader *port_vk_shaders;
 static int port_vk_shader_count;
+static int port_vk_shaders_gone;         /* the free entries among them */
 /* round 357 (lane 2's request 7 of its round 242): the shapes' and the
    pipelines' tables are searched at every draw. Each entry's key is
    compared whole (memcmp) only with a key of the same hash, which is
@@ -3490,6 +3501,12 @@ static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass,
    of it from the uniform buffer, as before. -1 not read yet */
 static int port_vk_fixed_state = -1;
 
+static void port_vk_fixed_state_read(void)
+{
+	char const *v = getenv("HALO2_PORT_VULKAN_FIXED_STATE");
+	port_vk_fixed_state = !(v && v[0] == '0' && !v[1]);
+}
+
 static DWORD port_vk_fixed_address(DWORD mode)
 {
 	return mode == 1 || mode == 2 || mode == 4 ? mode : 3;
@@ -3614,10 +3631,17 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 			continue;
 		}
 		port_vk_lookups[2]++;
-		if (!memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
+		if (!port_vk_shaders[i].gone && !memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
 			return i;
 	}
-	if (port_vk_shader_count >= PORT_VULKAN_SHADERS)
+	/* (an entry given back first: the pipelines' keys hold the numbers of
+	   the others, so none moves) */
+	i = port_vk_shader_count;
+	if (port_vk_shaders_gone)
+		for (i = 0; !port_vk_shaders[i].gone; i++)
+		{
+		}
+	if (i >= PORT_VULKAN_SHADERS)
 	{
 		port_vk_shaders_over++;
 		return -1;
@@ -3626,9 +3650,11 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 	port_time_enter(PORT_TIME_PIPELINE);
 	words = port_shader_fragment(&key, &count);
 	port_time_leave();
-	shader = &port_vk_shaders[port_vk_shader_count];
+	shader = &port_vk_shaders[i];
+	port_vk_shaders_gone -= shader->gone;
+	memset(shader, 0, sizeof(*shader));
 	shader->key = key;
-	port_vk_shader_hashes[port_vk_shader_count] = hash;
+	port_vk_shader_hashes[i] = hash;
 	shader->made = words && port_vk_shader(words, count * sizeof(uint32_t), &shader->module);
 	free(words);
 	if (shader->made)
@@ -3641,7 +3667,9 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 		port_vk_shaders_blending++;
 	if (shader->made && key.depth_read)
 		port_vk_shaders_depth_reading++;
-	return port_vk_shader_count++;
+	if (i == port_vk_shader_count)
+		port_vk_shader_count++;
+	return i;
 }
 
 int port_vulkan_pixel_shader(struct port_pixel_state const *state)
@@ -4096,8 +4124,13 @@ struct port_vulkan_pipeline
 	struct port_vulkan_pipeline_key key;
 	VkPipeline pipeline;
 	int made;
+	/* round 377: the submission its last draw goes in, and that draw's
+	   second and present (port_vk_pipelines_give_back) */
+	uint64_t number, second, shown;
+	int stands;                          /* round 377: not made yet, its draws use its open shape's (port_vk_pipeline_open) */
 };
 static struct port_vulkan_pipeline *port_vk_pipeline_table;
+static int port_vk_pipeline_last;        /* the entry the last lookup gave */
 static int port_vk_pipeline_count;
 /* round 357: the pipelines' keys' hashes (as the shapes', above) */
 static uint32_t port_vk_pipeline_hashes[PORT_VULKAN_PIPELINES];
@@ -6345,8 +6378,21 @@ static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, stru
    of its own, never the backend's.
 
    HALO2_PORT_SHAPES_WAIT=1 (tests and timing): the first draw waits until
-   the whole list is made. */
+   the whole list is made.
+
+   Round 377: the shapes worked out from a level's own materials go on the
+   same list, after the file's (port_vulkan_level, below). They are made
+   first, by more threads than one, while the game waits for them behind
+   its loading screen; what the time was too short for is made after it by
+   the one thread, beside the game. A later level's take their places.
+   Those are open shapes (port_vk_open_shape): a draw takes one at once,
+   and its own shape goes on the list too, after the level's, for the
+   thread to make beside the game. */
 #define PORT_VK_SHAPES_ROOM 512          /* the most made ahead of their draws (each keeps the host device's memory) */
+#define PORT_VK_LEVEL_ROOM 1024          /* and of a level's (HALO2_PORT_LEVEL_SHAPES_MOST: as many as asked, up to it) */
+#define PORT_VK_ASKED_ROOM 512           /* and of those draws have asked for since the level came */
+#define PORT_VK_SHAPES_THREADS 8         /* the most threads that make them */
+#define PORT_VK_SHAPES_LATER 0x40000000u /* a turn after every one of a level's */
 
 struct port_vk_shape_record
 {
@@ -6358,17 +6404,29 @@ enum { PORT_VK_SHAPE_WAITS, PORT_VK_SHAPE_IN_HAND, PORT_VK_SHAPE_MADE, PORT_VK_S
 
 static pthread_mutex_t port_vk_shapes_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_vk_shapes_signal = PTHREAD_COND_INITIALIZER;
-static pthread_t port_vk_shapes_thread;
+static pthread_t port_vk_shapes_threads[PORT_VK_SHAPES_THREADS];
 static int port_vk_shapes_started, port_vk_shapes_end, port_vk_shapes_count;
+static int port_vk_shapes_listed;        /* of them the file's, the first; the rest are the level's */
+static int port_vk_shapes_hurry;         /* the game waits: every thread works, else the first alone */
 static struct
 {
 	uint32_t hash;                       /* the whole record's */
+	unsigned turn;                       /* the lowest is made first */
 	int state;
+	int level;                           /* one of the level's (a file's that the level's materials have too, as well) */
 	VkPipeline pipeline;
-} port_vk_shapes[PORT_VK_SHAPES_ROOM];
+	uint64_t second, shown;              /* when it came on the list (port_vk_pipelines_give_back) */
+	struct port_vk_shape_record const *record;
+} port_vk_shapes[PORT_VK_SHAPES_ROOM + PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM];
+static struct port_vk_shape_record *port_vk_level_records;
+static void port_vk_pipeline_room_read(void);
+static uint64_t port_vk_nanoseconds(void);
+static uint64_t port_vk_shown, port_vk_second;
 /* read from the list, made by the thread, of them taken by a draw, waited
    for by one, and pipelines a draw made itself */
 static unsigned long port_vk_shapes_counts[5];
+/* the level's (port_vulkan_level_counts) */
+static struct port_vulkan_level_counts port_vk_level_now;
 
 /* whether this run's shapes are made as the record's was: a run with
    another host device or other switches has keys of its own */
@@ -6379,41 +6437,55 @@ static int port_vk_shapes_fits(struct port_shader_key const *shape)
 		(!shape->depth_read || port_vk_depth_reads);
 }
 
-static void *port_vk_shapes_main(void *unused)
+/* the next to be made for a thread, or -1 (the list's lock held) */
+static int port_vk_shapes_next(int thread)
 {
-	int i;
-	(void)unused;
+	int i, next = -1;
+	if (thread && !port_vk_shapes_hurry)
+		return -1;
 	for (i = 0; i < port_vk_shapes_count; i++)
+		if (port_vk_shapes[i].state == PORT_VK_SHAPE_WAITS && (next < 0 || port_vk_shapes[i].turn < port_vk_shapes[next].turn))
+			next = i;
+	return next;
+}
+
+static void *port_vk_shapes_main(void *number)
+{
+	int thread = (int)(intptr_t)number;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	for (;;)
 	{
-		struct port_vk_shape_record const *record = port_shapes_at(i);
+		struct port_vk_shape_record record;
 		VkShaderModuleCreateInfo info;
 		VkShaderModule module = VK_NULL_HANDLE;
 		VkPipeline pipeline = VK_NULL_HANDLE;
 		uint32_t *words;
 		size_t count = 0;
-		int ours, fits = port_vk_shapes_fits(&record->shape) &&
-			(record->pipeline.pass != 1 || port_vk_both_pass) && (record->pipeline.pass != 2 || port_vk_depth_pass);
-		pthread_mutex_lock(&port_vk_shapes_lock);
+		int i = -1;
+		while (!port_vk_shapes_end && (i = port_vk_shapes_next(thread)) < 0)
+			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
 		if (port_vk_shapes_end)
-		{
-			pthread_mutex_unlock(&port_vk_shapes_lock);
 			break;
-		}
-		ours = port_vk_shapes[i].state == PORT_VK_SHAPE_WAITS;
-		if (ours)
-			port_vk_shapes[i].state = fits ? PORT_VK_SHAPE_IN_HAND : PORT_VK_SHAPE_GONE;
-		pthread_mutex_unlock(&port_vk_shapes_lock);
-		if (!ours || !fits)
+		record = *port_vk_shapes[i].record;
+		if (!port_vk_shapes_fits(&record.shape) || (record.pipeline.pass == 1 && !port_vk_both_pass) ||
+			(record.pipeline.pass == 2 && !port_vk_depth_pass))
+		{
+			port_vk_shapes[i].state = PORT_VK_SHAPE_GONE;
+			pthread_cond_broadcast(&port_vk_shapes_signal);
 			continue;
+		}
+		/* (an entry in a thread's hand stays where it is) */
+		port_vk_shapes[i].state = PORT_VK_SHAPE_IN_HAND;
+		pthread_mutex_unlock(&port_vk_shapes_lock);
 		/* (not port_vk_shader: its time is the drawing thread's) */
-		words = port_shader_fragment(&record->shape, &count);
+		words = port_shader_fragment(&record.shape, &count);
 		memset(&info, 0, sizeof(info));
 		info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 		info.codeSize = (uint32_t)(count * sizeof(uint32_t));
 		info.pCode = words;
 		if (words && vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
 		{
-			if (!port_vk_make_key_pipeline(module, record->shape.depth_read != 0, &record->pipeline, &pipeline))
+			if (!port_vk_make_key_pipeline(module, record.shape.depth_read != 0, &record.pipeline, &pipeline))
 				pipeline = VK_NULL_HANDLE;
 			vkDestroyShaderModule(port_vk_device, module, NULL);
 		}
@@ -6421,13 +6493,40 @@ static void *port_vk_shapes_main(void *unused)
 		pthread_mutex_lock(&port_vk_shapes_lock);
 		port_vk_shapes[i].pipeline = pipeline;
 		port_vk_shapes[i].state = pipeline ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_GONE;
-		if (pipeline)
+		if (pipeline && i < port_vk_shapes_listed)
 			port_vk_shapes_counts[1]++;
+		if (pipeline && port_vk_shapes[i].level)
+			port_vk_level_now.made++;
 		pthread_cond_broadcast(&port_vk_shapes_signal);
-		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
+	pthread_mutex_unlock(&port_vk_shapes_lock);
 	return NULL;
 }
+
+/* threads for the list: one, or as many as the level's hurry is for (half
+   the processors, eight at most); 0 when there is none at all */
+static int port_vk_shapes_start(int wanted)
+{
+	while (port_vk_shapes_started < wanted && port_vk_shapes_started < PORT_VK_SHAPES_THREADS &&
+		pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
+			(void *)(intptr_t)port_vk_shapes_started) == 0)
+		port_vk_shapes_started++;
+	return port_vk_shapes_started;
+}
+
+/* how many are waiting or in a thread's hand (the list's lock held); the
+   level's alone, or all */
+static int port_vk_shapes_open(int level)
+{
+	int i, open = 0;
+	for (i = 0; i < port_vk_shapes_count; i++)
+		open += (port_vk_shapes[i].level || !level) &&
+			(port_vk_shapes[i].state == PORT_VK_SHAPE_WAITS || port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND);
+	return open;
+}
+
+/* the most pipelines kept that no draw has asked for */
+static int port_vk_pipelines_most(void);
 
 /* the list read and its thread begun, once, when the backend is ready to
    draw (the lock held) */
@@ -6435,35 +6534,99 @@ static void port_vk_shapes_begin(void)
 {
 	char const *wait = getenv("HALO2_PORT_SHAPES_WAIT");
 	int i;
-	port_vk_shapes_count = port_shapes_open(sizeof(struct port_vk_shape_record), PORT_VK_SHAPES_ROOM);
-	port_vk_shapes_counts[0] = (unsigned long)port_vk_shapes_count;
-	for (i = 0; i < port_vk_shapes_count; i++)
+	port_vk_pipeline_room_read();
+	port_vk_second = port_vk_nanoseconds() / 1000000000u;
+	port_vk_shapes_listed = port_shapes_open(sizeof(struct port_vk_shape_record), PORT_VK_SHAPES_ROOM);
+	/* (no more than are kept) */
+	if (port_vk_pipelines_most() < port_vk_shapes_listed)
+		port_vk_shapes_listed = port_vk_pipelines_most();
+	port_vk_shapes_counts[0] = (unsigned long)port_vk_shapes_listed;
+	for (i = 0; i < port_vk_shapes_listed; i++)
 	{
-		port_vk_shapes[i].hash = port_vk_key_hash(port_shapes_at(i), sizeof(struct port_vk_shape_record));
+		port_vk_shapes[i].record = port_shapes_at(i);
+		port_vk_shapes[i].hash = port_vk_key_hash(port_vk_shapes[i].record, sizeof(struct port_vk_shape_record));
+		port_vk_shapes[i].turn = PORT_VK_SHAPES_LATER + (unsigned)i;
 		port_vk_shapes[i].state = PORT_VK_SHAPE_WAITS;
+		port_vk_shapes[i].level = 0;
+		port_vk_shapes[i].pipeline = VK_NULL_HANDLE;
+		port_vk_shapes[i].second = port_vk_second;
+		port_vk_shapes[i].shown = port_vk_shown;
 	}
+	port_vk_shapes_count = port_vk_shapes_listed;
 	port_vk_shapes_end = 0;
-	port_vk_shapes_started = port_vk_shapes_count &&
-		pthread_create(&port_vk_shapes_thread, NULL, port_vk_shapes_main, NULL) == 0;
-	if (port_vk_shapes_started && wait && *wait == '1')
+	port_vk_shapes_hurry = 0;
+	if (port_vk_shapes_count && port_vk_shapes_start(1) && wait && *wait == '1')
 	{
-		pthread_join(port_vk_shapes_thread, NULL);
-		port_vk_shapes_started = 0;
+		pthread_mutex_lock(&port_vk_shapes_lock);
+		while (port_vk_shapes_open(0))
+			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
+}
+
+/* a shape's place on the list, -1 with none (the drawing thread alone puts
+   entries on the list and takes them off) */
+static int port_vk_shapes_find(struct port_vk_shape_record const *record)
+{
+	uint32_t hash;
+	int i;
+	if (!port_vk_shapes_count)
+		return -1;
+	hash = port_vk_key_hash(record, sizeof(*record));
+	for (i = 0; i < port_vk_shapes_count; i++)
+		if (port_vk_shapes[i].hash == hash && !memcmp(port_vk_shapes[i].record, record, sizeof(*record)))
+			return i;
+	return -1;
+}
+
+static int port_vk_shapes_state(int index)
+{
+	int state;
+	if (index < 0)
+		return PORT_VK_SHAPE_GONE;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	state = port_vk_shapes[index].state;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	return state;
+}
+
+/* a shape a draw wants, for the thread to make beside the game, the next
+   it makes: put on the list, or its turn there. 0 where it cannot be */
+static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int index)
+{
+	if (!port_vk_shapes_started || !port_vk_level_records)
+		return 0;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	if (index >= 0 && port_vk_shapes[index].state != PORT_VK_SHAPE_GONE)
+		port_vk_shapes[index].turn = 0;
+	else
+	{
+		index = port_vk_shapes_count;
+		if (index - port_vk_shapes_listed >= PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM)
+		{
+			pthread_mutex_unlock(&port_vk_shapes_lock);
+			return 0;
+		}
+		port_vk_level_records[index - port_vk_shapes_listed] = *record;
+		memset(&port_vk_shapes[index], 0, sizeof(port_vk_shapes[index]));
+		port_vk_shapes[index].record = &port_vk_level_records[index - port_vk_shapes_listed];
+		port_vk_shapes[index].hash = port_vk_key_hash(record, sizeof(*record));
+		port_vk_shapes[index].state = PORT_VK_SHAPE_WAITS;
+		port_vk_shapes[index].pipeline = VK_NULL_HANDLE;
+		port_vk_shapes[index].second = port_vk_second;
+		port_vk_shapes[index].shown = port_vk_shown;
+		port_vk_shapes_count++;
+	}
+	pthread_cond_broadcast(&port_vk_shapes_signal);
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	return 1;
 }
 
 /* a draw's first use of a pipeline: 1 with the one the thread made for it */
 static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipeline *out)
 {
-	uint32_t hash;
-	int i, taken = 0;
-	if (!port_vk_shapes_count)
-		return 0;
-	hash = port_vk_key_hash(record, sizeof(*record));
-	for (i = 0; i < port_vk_shapes_count; i++)
-		if (port_vk_shapes[i].hash == hash && !memcmp(port_shapes_at(i), record, sizeof(*record)))
-			break;
-	if (i == port_vk_shapes_count)
+	int i = port_vk_shapes_find(record), taken = 0;
+	if (i < 0)
 		return 0;
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	if (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
@@ -6474,34 +6637,65 @@ static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipe
 	{
 		*out = port_vk_shapes[i].pipeline;
 		port_vk_shapes[i].pipeline = VK_NULL_HANDLE;
-		port_vk_shapes_counts[2]++;
+		if (i < port_vk_shapes_listed)
+			port_vk_shapes_counts[2]++;
 		taken = 1;
+	}
+	if (port_vk_shapes[i].level && port_vk_shapes[i].state != PORT_VK_SHAPE_GONE)
+	{
+		port_vk_level_now.met++;
+		port_vk_level_now.taken += (unsigned long)taken;
 	}
 	port_vk_shapes[i].state = PORT_VK_SHAPE_GONE;   /* the draw's from here on, made or not */
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 	return taken;
 }
 
-/* the thread ended (after the shape in its hand) and what no draw took
-   destroyed: the backend's end, before its shaders and passes go */
+/* the level's part of the list taken off it: those no draw took are
+   destroyed (nothing on the host device names them) */
+static void port_vk_shapes_level_off(void)
+{
+	int i;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	for (i = port_vk_shapes_listed; i < port_vk_shapes_count; i++)
+	{
+		if (port_vk_shapes[i].state == PORT_VK_SHAPE_WAITS)
+			port_vk_shapes[i].state = PORT_VK_SHAPE_GONE;
+		while (port_vk_shapes[i].state == PORT_VK_SHAPE_IN_HAND)
+			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
+		if (port_vk_shapes[i].pipeline)
+		{
+			vkDestroyPipeline(port_vk_device, port_vk_shapes[i].pipeline, NULL);
+			port_vk_shapes[i].pipeline = VK_NULL_HANDLE;
+			port_vk_level_now.unused++;
+		}
+	}
+	for (i = 0; i < port_vk_shapes_listed; i++)
+		port_vk_shapes[i].level = 0;
+	port_vk_shapes_count = port_vk_shapes_listed;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+}
+
+/* the threads ended (after the shape in each one's hand) and what no draw
+   took destroyed: the backend's end, before its shaders and passes go */
 static void port_vk_shapes_stop(void)
 {
 	int i;
-	if (port_vk_shapes_started)
-	{
-		pthread_mutex_lock(&port_vk_shapes_lock);
-		port_vk_shapes_end = 1;
-		pthread_mutex_unlock(&port_vk_shapes_lock);
-		pthread_join(port_vk_shapes_thread, NULL);
-		port_vk_shapes_started = 0;
-	}
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	port_vk_shapes_end = 1;
+	pthread_cond_broadcast(&port_vk_shapes_signal);
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	for (i = 0; i < port_vk_shapes_started; i++)
+		pthread_join(port_vk_shapes_threads[i], NULL);
+	port_vk_shapes_started = 0;
+	port_vk_shapes_level_off();
 	for (i = 0; i < port_vk_shapes_count; i++)
 		if (port_vk_shapes[i].pipeline)
 		{
 			vkDestroyPipeline(port_vk_device, port_vk_shapes[i].pipeline, NULL);
 			port_vk_shapes[i].pipeline = VK_NULL_HANDLE;
 		}
-	port_vk_shapes_count = 0;
+	port_vk_shapes_count = port_vk_shapes_listed = 0;
 	port_shapes_close();
 }
 
@@ -6514,13 +6708,275 @@ void port_vulkan_shapes_counts(unsigned long counts[5])
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
-/* the pipeline of a shape and state, made the first time; VK_NULL_HANDLE
-   when the host device refused it or the table is full */
-static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *key)
+void port_vulkan_level_counts(struct port_vulkan_level_counts *out)
 {
-	struct port_vk_shape_record record;
-	struct port_vulkan_pipeline *entry;
-	uint32_t hash = port_vk_key_hash(key, sizeof(*key));
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	*out = port_vk_level_now;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	out->standing = 0;
+	for (i = 0; i < port_vk_pipeline_count; i++)
+		out->standing += port_vk_pipeline_table[i].stands != 0;
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* ---- pipelines given back (round 377) ----
+
+   A pipeline keeps the host device's memory: 2.5 MB each on llvmpipe as
+   made, more once it has drawn (README's round 377), in a program of 32
+   bits; a graphics card's driver keeps far less. Until round 377 none was
+   given back before the backend's end, so a run through several levels grew
+   with every shape it met. Now those no draw has used for long go:
+
+   - one unused for ten minutes, always;
+   - with more than a room full of them (drawn with, and made ahead for a
+     draw), the ones longest unused, but none used within the last twenty
+     seconds: a view that needs more than the room keeps them all, and
+     none is given back only to be made again at the next frame.
+
+   Both only after thirty presents without it too, so a run that shows a
+   frame a minute keeps its own. One the host device may still be drawing
+   with stays until its submission is finished. What is given back is made
+   again if a draw comes for it.
+
+   HALO2_PORT_VULKAN_PIPELINES: the room, and after a comma the seconds a
+   pipeline is unused at least before it goes for the room's sake (unset:
+   160 on a host device that is the processor itself, else 1024; 20
+   seconds); 0 none given back. */
+#define PORT_VK_PIPELINES_SECONDS 20
+#define PORT_VK_PIPELINES_OLD 600
+#define PORT_VK_PIPELINES_SHOWN 30
+static int port_vk_pipeline_room = -1;   /* not read yet */
+static unsigned port_vk_pipeline_seconds = PORT_VK_PIPELINES_SECONDS;
+static int port_vk_processor;            /* the host device is the processor itself (llvmpipe) */
+static uint64_t port_vk_shown;           /* presents so far */
+static uint64_t port_vk_second;          /* the last present's second */
+/* pipelines given back after a draw, given back undrawn (made ahead), and
+   shapes made again after they went */
+static unsigned long port_vk_given_back[3];
+
+static uint64_t port_vk_nanoseconds(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
+}
+
+static void port_vk_pipeline_room_read(void)
+{
+	char const *v = getenv("HALO2_PORT_VULKAN_PIPELINES");
+	port_vk_physical_device_properties properties;
+	memset(&properties, 0, sizeof(properties));
+	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
+	port_vk_processor = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU;
+	port_vk_pipeline_room = port_vk_processor ? 160 : 1024;
+	port_vk_pipeline_seconds = PORT_VK_PIPELINES_SECONDS;
+	if (v && *v >= '0' && *v <= '9')
+	{
+		char *end;
+		long room = strtol(v, &end, 10);
+		port_vk_pipeline_room = room > PORT_VULKAN_PIPELINES ? PORT_VULKAN_PIPELINES : (int)room;
+		if (*end == ',')
+			port_vk_pipeline_seconds = (unsigned)strtoul(end + 1, NULL, 10);
+	}
+}
+
+static int port_vk_pipelines_most(void)
+{
+	return port_vk_pipeline_room > 0 ? port_vk_pipeline_room : PORT_VULKAN_PIPELINES;
+}
+
+/* a draw's end: its pipeline is used by the submission now recorded (a
+   long draw may lie in several: the last) */
+static void port_vk_pipeline_used(int index)
+{
+	struct port_vulkan_pipeline *entry = &port_vk_pipeline_table[index];
+	entry->number = port_vk_submitted + 1;
+	entry->second = port_vk_second;
+	entry->shown = port_vk_shown;
+}
+
+/* a shader loses a pipeline; the last one takes it along */
+static void port_vk_shader_leave(int index)
+{
+	struct port_vulkan_shader *shader = &port_vk_shaders[index];
+	if (--shader->pipelines > 0)
+		return;
+	vkDestroyShaderModule(port_vk_device, shader->module, NULL);
+	memset(shader, 0, sizeof(*shader));
+	shader->gone = 1;
+	port_vk_shader_hashes[index] = 0;
+	port_vk_shaders_gone++;
+}
+
+/* one of those made ahead: the list's lock is taken here */
+static int port_vk_shapes_give(int index)
+{
+	VkPipeline pipeline = VK_NULL_HANDLE;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	if (port_vk_shapes[index].state == PORT_VK_SHAPE_MADE)
+	{
+		pipeline = port_vk_shapes[index].pipeline;
+		port_vk_shapes[index].pipeline = VK_NULL_HANDLE;
+		port_vk_shapes[index].state = PORT_VK_SHAPE_GONE;
+	}
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	if (pipeline)
+		vkDestroyPipeline(port_vk_device, pipeline, NULL);
+	return pipeline != VK_NULL_HANDLE;
+}
+
+/* the memory of what was destroyed back to the system: the C library of
+   Linux keeps it for the threads that allocated it (a driver on the
+   processor does so in every thread that makes pipelines) */
+static void port_vk_memory_back(void)
+{
+#if !defined(_WIN32)
+	extern int malloc_trim(size_t);
+	if (port_vk_processor)
+		malloc_trim(0);
+#endif
+}
+
+/* at a present, the backend's lock held */
+static void port_vk_pipelines_give_back(void)
+{
+	uint64_t const second = port_vk_nanoseconds() / 1000000000u;
+	int i, held = 0, given = 0;
+	port_vk_second = second;
+	port_vk_shown++;
+	if (port_vk_shown % 16 || !port_vk_pipeline_table || port_vk_pipeline_room <= 0)
+		return;
+	port_vk_finished_look();
+	for (i = 0; i < port_vk_pipeline_count; i++)
+		held += port_vk_pipeline_table[i].made || port_vk_pipeline_table[i].stands;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	for (i = 0; i < port_vk_shapes_count; i++)
+		held += port_vk_shapes[i].state == PORT_VK_SHAPE_MADE;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	for (;;)
+	{
+		/* the one longest unused: of those drawn with, and of those made
+		   ahead that no draw took (from when they came on the list) */
+		uint64_t oldest = ~(uint64_t)0;
+		int drawn = -1, ahead = -1;
+		for (i = 0; i < port_vk_pipeline_count; i++)
+		{
+			struct port_vulkan_pipeline const *entry = &port_vk_pipeline_table[i];
+			if ((entry->made || entry->stands) && entry->number <= port_vk_finished && entry->shown + PORT_VK_PIPELINES_SHOWN <= port_vk_shown &&
+				entry->second < oldest)
+			{
+				oldest = entry->second;
+				drawn = i;
+			}
+		}
+		pthread_mutex_lock(&port_vk_shapes_lock);
+		for (i = 0; i < port_vk_shapes_count; i++)
+			if (port_vk_shapes[i].state == PORT_VK_SHAPE_MADE && port_vk_shapes[i].shown + PORT_VK_PIPELINES_SHOWN <= port_vk_shown &&
+				port_vk_shapes[i].second < oldest)
+			{
+				oldest = port_vk_shapes[i].second;
+				ahead = i;
+			}
+		pthread_mutex_unlock(&port_vk_shapes_lock);
+		if (drawn < 0 && ahead < 0)
+			break;
+		if (!(oldest + PORT_VK_PIPELINES_OLD <= second ||
+			(held > port_vk_pipeline_room && oldest + port_vk_pipeline_seconds <= second)))
+			break;
+		if (ahead >= 0)
+		{
+			if (port_vk_shapes_give(ahead))
+			{
+				port_vk_given_back[1]++;
+				given++;
+				held--;
+			}
+			continue;
+		}
+		/* the last entry takes its place */
+		vkDestroyPipeline(port_vk_device, port_vk_pipeline_table[drawn].pipeline, NULL);
+		port_vk_shader_leave(port_vk_pipeline_table[drawn].key.shader);
+		port_vk_pipeline_count--;
+		port_vk_pipeline_table[drawn] = port_vk_pipeline_table[port_vk_pipeline_count];
+		port_vk_pipeline_hashes[drawn] = port_vk_pipeline_hashes[port_vk_pipeline_count];
+		port_vk_given_back[0]++;
+		given++;
+		held--;
+	}
+	if (given)
+	{
+		/* (a new pipeline may get the handle of one that went) */
+		port_vk_kept_state.pipeline_set = 0;
+		port_vk_memory_back();
+	}
+}
+
+void port_vulkan_pipeline_counts(unsigned long counts[5])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 3; i++)
+		counts[i] = port_vk_given_back[i];
+	counts[3] = counts[4] = 0;
+	for (i = 0; i < port_vk_pipeline_count; i++)
+		counts[3] += port_vk_pipeline_table[i].made != 0;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	for (i = 0; i < port_vk_shapes_count; i++)
+		counts[4] += port_vk_shapes[i].state == PORT_VK_SHAPE_MADE;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* a shape a draw made or took, to the file, once a run (a pipeline given
+   back and wanted again is made again: port_vk_pipelines_give_back) */
+static void port_vk_shapes_add(struct port_vk_shape_record const *record)
+{
+	static uint32_t added[PORT_VULKAN_PIPELINES];
+	static int count;
+	uint32_t hash = port_vk_key_hash(record, sizeof(*record));
+	int i;
+	for (i = 0; i < count && added[i] != hash; i++)
+	{
+	}
+	if (i < count)
+	{
+		port_vk_given_back[2]++;
+		return;
+	}
+	if (count < PORT_VULKAN_PIPELINES)
+		added[count++] = hash;
+	port_shapes_add(record);
+}
+
+/* An open shape (round 377). A shape's key settles how each stage's levels
+   of detail are read, for a shorter shader (round 372): whether there is
+   one level alone, a bias, a filter between two. What the game has of a
+   bitmap says it, and that changes while a level is played: a bitmap is
+   drawn from its smallest level, one alone, until the whole of it has been
+   read from the disk. So one material comes in several shapes, more than
+   can be told ahead. The shapes made ahead of a level leave those numbers
+   open (PORT_FIXED_LEVELS_OPEN): the shader takes them from the uniform
+   buffer, where every draw has them, as every shader did before round
+   372, and the pixels are the same. A draw whose own shape is not made yet
+   uses the open one, and the thread makes its own meanwhile. 1 where the
+   shape reads a texture, so that its open one is another */
+static int port_vk_open_shape(struct port_shader_key *shape)
+{
+	int stage, open = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (shape->fixed[stage] & PORT_FIXED_SET)
+		{
+			shape->fixed[stage] = (shape->fixed[stage] & ~PORT_FIXED_LEVELS) | PORT_FIXED_LEVELS_OPEN;
+			open = 1;
+		}
+	return open;
+}
+
+/* a pipeline's place in the table, -1 with none */
+static int port_vk_pipeline_find(struct port_vulkan_pipeline_key const *key, uint32_t hash)
+{
 	int i;
 	port_vk_lookups[0]++;
 	for (i = 0; i < port_vk_pipeline_count; i++)
@@ -6532,13 +6988,82 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 		}
 		port_vk_lookups[2]++;
 		if (!memcmp(&port_vk_pipeline_table[i].key, key, sizeof(*key)))
-			return port_vk_pipeline_table[i].made ? port_vk_pipeline_table[i].pipeline : VK_NULL_HANDLE;
+			return i;
 	}
-	if (port_vk_pipeline_count == PORT_VULKAN_PIPELINES)
+	return -1;
+}
+
+/* a new entry of the table, its pipeline not made; -1 when it is full */
+static int port_vk_pipeline_entry(struct port_vulkan_pipeline_key const *key, uint32_t hash)
+{
+	int i = port_vk_pipeline_count;
+	if (i == PORT_VULKAN_PIPELINES)
+		return -1;
+	port_vk_pipeline_count++;
+	port_vk_pipeline_hashes[i] = hash;
+	memset(&port_vk_pipeline_table[i], 0, sizeof(port_vk_pipeline_table[i]));
+	port_vk_pipeline_table[i].key = *key;
+	port_vk_pipeline_used(i);
+	return i;
+}
+
+/* the place in the table of the open shape's pipeline for a record, where
+   it is made (or in a thread's hand: waited for); else -1 */
+static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
+{
+	struct port_vk_shape_record open = *record;
+	struct port_vulkan_pipeline_key key = record->pipeline;
+	int i, state;
+	if (!port_vk_level_now.levels || !port_vk_open_shape(&open.shape))
+		return -1;
+	for (i = 0; i < port_vk_shader_count; i++)
+		if (!port_vk_shaders[i].gone && !memcmp(&port_vk_shaders[i].key, &open.shape, sizeof(open.shape)))
+		{
+			key.shader = i;
+			i = port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key)));
+			if (i >= 0)
+				return port_vk_pipeline_table[i].made ? i : -1;
+			break;
+		}
+	state = port_vk_shapes_state(port_vk_shapes_find(&open));
+	if (state != PORT_VK_SHAPE_MADE && state != PORT_VK_SHAPE_IN_HAND)
+		return -1;
+	key.shader = port_vk_shader_of(&open.shape);
+	if (key.shader < 0 || !port_vk_shaders[key.shader].made)
+		return -1;
+	i = port_vk_pipeline_entry(&key, port_vk_key_hash(&key, sizeof(key)));
+	if (i < 0)
+		return -1;
+	port_vk_pipeline_table[i].made = port_vk_shapes_take(&open, &port_vk_pipeline_table[i].pipeline);
+	if (!port_vk_pipeline_table[i].made)
+	{
+		/* (the host device refused it: the entry stays and says so) */
+		return -1;
+	}
+	port_vk_shaders[key.shader].pipelines++;
+	port_vk_pixel_count[PORT_VKP_PIPELINES]++;
+	return i;
+}
+
+/* the pipeline of a shape and state, made the first time; VK_NULL_HANDLE
+   when the host device refused it or the table is full */
+static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *key)
+{
+	struct port_vk_shape_record record;
+	struct port_vulkan_pipeline *entry;
+	uint32_t hash = port_vk_key_hash(key, sizeof(*key));
+	int i = port_vk_pipeline_find(key, hash), listed, state, open, stood;
+	if (i >= 0 && !port_vk_pipeline_table[i].stands)
+	{
+		port_vk_pipeline_last = i;
+		return port_vk_pipeline_table[i].made ? port_vk_pipeline_table[i].pipeline : VK_NULL_HANDLE;
+	}
+	if (i < 0)
+		i = port_vk_pipeline_entry(key, hash);
+	if (i < 0)
 		return VK_NULL_HANDLE;
-	port_vk_pipeline_hashes[port_vk_pipeline_count] = hash;
-	entry = &port_vk_pipeline_table[port_vk_pipeline_count++];
-	entry->key = *key;
+	entry = &port_vk_pipeline_table[i];
+	stood = entry->stands;
 	/* round 349: the pipelines' time (the host device compiles the shader
 	   here: graphics_time.c); round 373: or the wait for the thread that
 	   has it in hand */
@@ -6547,15 +7072,43 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	record.shape = port_vk_shaders[key->shader].key;
 	record.pipeline = *key;
 	record.pipeline.shader = 0;
+	listed = port_vk_shapes_find(&record);
+	state = port_vk_shapes_state(listed);
+	/* round 377: not made: with its open shape's meanwhile. (One asked for
+	   that is off the list is made here: the host device refused it, or
+	   another level has come) */
+	if (state != PORT_VK_SHAPE_MADE && !(stood && state == PORT_VK_SHAPE_GONE) && (open = port_vk_pipeline_open(&record)) >= 0 &&
+		(stood || port_vk_shapes_ask(&record, listed)))
+	{
+		if (!stood)
+		{
+			entry->stands = 1;
+			port_vk_shaders[key->shader].pipelines++;
+			port_vk_shapes_add(&record);
+			port_vk_level_now.stood++;
+		}
+		port_vk_pipeline_used(i);
+		port_time_leave();
+		port_vk_pipeline_last = open;
+		return port_vk_pipeline_table[open].pipeline;
+	}
+	port_vk_pipeline_last = i;
+	entry->stands = 0;
 	entry->made = port_vk_shapes_take(&record, &entry->pipeline);
 	if (!entry->made)
 	{
 		entry->made = port_vk_make_key_pipeline(port_vk_shaders[key->shader].module, record.shape.depth_read != 0, key,
 			&entry->pipeline);
 		port_vk_shapes_counts[4]++;
+		port_vk_level_now.own++;
 	}
-	if (entry->made)
-		port_shapes_add(&record);
+	/* (one that stood is counted already; refused, its shader stays for the
+	   entry that says so) */
+	if (entry->made && !stood)
+	{
+		port_vk_shaders[key->shader].pipelines++;
+		port_vk_shapes_add(&record);
+	}
 	port_time_leave();
 	port_vk_pixel_count[entry->made ? PORT_VKP_PIPELINES : PORT_VKP_PIPELINES_REFUSED]++;
 	return entry->made ? entry->pipeline : VK_NULL_HANDLE;
@@ -8014,6 +8567,265 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
 }
 
+/* a draw that writes no colour and tests the depth or the stencil, for the
+   depth buffer's pass alone (port_vulkan_pixel_draw_timed says why) */
+static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pixel_state *reduced)
+{
+	int stage;
+	*reduced = *pixel;
+	reduced->blend = 0;
+	if (!reduced->alpha_test && !reduced->kill)
+	{
+		reduced->program = 0;
+		reduced->fog = 0;
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			reduced->samplers[stage].on = 0;
+	}
+}
+
+/* the texture modes that read a texel */
+static int port_vk_mode_reads(DWORD mode)
+{
+	return mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12;
+}
+
+/* the pipeline's states of a draw, but for its shader. pass: 0 the colour
+   image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
+   colour channels written */
+static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write,
+	struct port_vulkan_pipeline_key *key)
+{
+	memset(key, 0, sizeof(*key));
+	key->pass = pass;
+	key->write = write;
+	/* the blend as the pipeline's state, where the shader does not do it
+	   itself (port_vk_blend_reads) */
+	if (pixel->blend && !port_vk_blend_reads)
+	{
+		key->blend = 1;
+		key->source = port_vk_blend_factor(pixel->source_factor);
+		key->destination = port_vk_blend_factor(pixel->destination_factor);
+		key->operation = port_vk_blend_operation(pixel->operation);
+	}
+	if (pixel->depth)
+	{
+		key->depth_test = 1;
+		key->depth_write = pixel->writes_depth != 0;
+		key->depth_compare = port_vk_compare(pixel->depth_function);
+	}
+	if (pixel->stencil)
+	{
+		key->stencil = 1;
+		key->stencil_compare = port_vk_compare(pixel->stencil_function);
+		key->stencil_fail = port_vk_stencil_operation(pixel->stencil_fail);
+		key->stencil_depth_fail = port_vk_stencil_operation(pixel->stencil_depth_fail);
+		key->stencil_pass = port_vk_stencil_operation(pixel->stencil_pass);
+	}
+}
+
+/* ---- a level's shapes before its first frame (round 377) ----
+
+   A shape the last runs drew with is on the list (above). For a level this
+   computer has not drawn yet the game has loaded every material by the
+   time it draws the first frame, and graphics_level.c goes through them:
+   for each different pass a material has it sets the device's states as the
+   game would, and here the shape's key and the pipeline's are made from
+   them as at a draw (port_vk_level_pass), but open (port_vk_open_shape):
+   how many levels a bitmap has at its first draw nobody can tell. They go
+   on the list before the file's, in the order graphics_level.c finds the
+   likeliest, and the threads make them while the game waits, its loading
+   screen still shown:
+   HALO2_PORT_LEVEL_SHAPES, the seconds it waits at most (unset, 4; 0: a
+   level's shapes are not worked out). What is left then is made beside the
+   game, or by the draw that comes first.
+
+   How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics
+   card, and 128, the likeliest, where the host device is the processor
+   itself, whose pipelines cost 2.5 MB each (port_vk_pipelines_give_back).
+
+   A host device whose driver makes a pipeline's code when the pipeline is
+   made has it all before the frame. llvmpipe puts its code off to a
+   pipeline's first draw (README's round 376), which this does not reach. */
+#define PORT_VK_LEVEL_SECONDS 4.0
+#define PORT_VK_LEVEL_PROCESSOR 128
+static double port_vk_level_seconds = -1.0;
+static int port_vk_level_most = -1;      /* of a level's shapes, the likeliest so many */
+static int port_vk_level_done;           /* the level that is there has its shapes on the list */
+
+/* one different pass of a level's materials, its states set: 1 to go on */
+static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
+{
+	struct port_pixel_state pixel, reduced;
+	struct port_vk_shape_record record;
+	DWORD mask = D3D__RenderState[D3DRS_COLORWRITEENABLE];
+	VkFlags write = ((mask & 0x00010000u) ? 1u : 0) | ((mask & 0x00000100u) ? 2u : 0) | ((mask & 0x00000001u) ? 4u : 0) |
+		((mask & 0x01000000u) ? 8u : 0);
+	int depth_only, stage, i;
+	uint32_t hash;
+	(void)unused;
+	if (!port_pixel_begin_ahead(&pixel))
+		return 1;
+	depth_only = write == 0 && (pixel.depth || pixel.stencil);
+	if (depth_only)
+	{
+		port_vk_reduce(&pixel, &reduced);
+		pixel = reduced;
+	}
+	memset(&record, 0, sizeof(record));
+	port_vk_key_of(&pixel, !depth_only, &record.shape);
+	record.shape.stipple = pass->stipple != 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		struct port_sampler const *s = &pixel.samplers[stage];
+		DWORD mode = record.shape.modes[stage], bytes = 0;
+		float divisors[4];
+		if (!(record.shape.reads & (1u << stage)) || !port_vk_mode_reads(mode))
+			continue;
+		if (s->format == PORT_SHADOW_FORMAT && !record.shape.shadow_functions[stage])
+			return 1;                    /* the software path's */
+		if (!port_vk_fixed_state)
+			continue;
+		if (s->format != PORT_SHADOW_FORMAT)
+			bytes = pass->surfaces & 1u << stage ? 4 : port_vk_texture_divisors(s, divisors);
+		record.shape.fixed[stage] = port_vk_fixed_of(s, mode, record.shape.shadow_functions[stage] != 0, bytes == 4,
+			bytes == PORT_VK_FOURS ? divisors : NULL);
+	}
+	port_vk_open_shape(&record.shape);
+	port_vk_states_of(&pixel, depth_only ? 2 : pixel.depth || pixel.stencil, write, &record.pipeline);
+	port_vk_level_now.shapes++;
+	/* one the host device has already, or on the list already? */
+	for (i = 0; i < port_vk_pipeline_count; i++)
+		if (!memcmp(&port_vk_shaders[port_vk_pipeline_table[i].key.shader].key, &record.shape, sizeof(record.shape)))
+		{
+			struct port_vulkan_pipeline_key key = port_vk_pipeline_table[i].key;
+			key.shader = 0;
+			if (!memcmp(&key, &record.pipeline, sizeof(key)))
+			{
+				port_vk_level_now.had++;
+				return 1;
+			}
+		}
+	hash = port_vk_key_hash(&record, sizeof(record));
+	for (i = 0; i < port_vk_shapes_count; i++)
+		if (port_vk_shapes[i].hash == hash && !memcmp(port_vk_shapes[i].record, &record, sizeof(record)))
+			break;
+	if (i < port_vk_shapes_count)
+	{
+		/* a second pass of the same shape, or one of the file's: made with
+		   the level's, before the rest of the file's */
+		if (!port_vk_shapes[i].level)
+		{
+			pthread_mutex_lock(&port_vk_shapes_lock);
+			port_vk_shapes[i].level = 1;
+			port_vk_shapes[i].turn = (unsigned)port_vk_level_now.told++;
+			if (port_vk_shapes[i].state == PORT_VK_SHAPE_MADE)
+				port_vk_level_now.made++;
+			pthread_mutex_unlock(&port_vk_shapes_lock);
+		}
+		return 1;
+	}
+	if (port_vk_shapes_count - port_vk_shapes_listed >= port_vk_level_most)
+	{
+		port_vk_level_now.over++;
+		return 1;
+	}
+	port_vk_level_records[i - port_vk_shapes_listed] = record;
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	port_vk_shapes[i].record = &port_vk_level_records[i - port_vk_shapes_listed];
+	port_vk_shapes[i].hash = hash;
+	port_vk_shapes[i].turn = (unsigned)port_vk_level_now.told++;
+	port_vk_shapes[i].state = PORT_VK_SHAPE_WAITS;
+	port_vk_shapes[i].level = 1;
+	port_vk_shapes[i].pipeline = VK_NULL_HANDLE;
+	port_vk_shapes[i].second = port_vk_second;
+	port_vk_shapes[i].shown = port_vk_shown;
+	port_vk_shapes_count++;
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	return 1;
+}
+
+void port_vulkan_level(void)
+{
+	int there, processors, open;
+	unsigned long long from, now, end;
+	if (port_vk_level_seconds < 0.0)
+	{
+		char const *v = getenv("HALO2_PORT_LEVEL_SHAPES"), *most = getenv("HALO2_PORT_LEVEL_SHAPES_MOST");
+		port_vk_level_seconds = v && *v ? strtod(v, NULL) : PORT_VK_LEVEL_SECONDS;
+		if (!(port_vk_level_seconds >= 0.0 && port_vk_level_seconds <= 600.0))
+			port_vk_level_seconds = PORT_VK_LEVEL_SECONDS;
+		if (most && *most >= '0' && *most <= '9')
+			port_vk_level_most = atoi(most);
+	}
+	/* (without a depth buffer the passes' depth tests are not a draw's:
+	   the next clear asks again) */
+	if (port_vk_level_seconds == 0.0 || port_vulkan_state <= 0 || !port_graphics.depth_target)
+		return;
+	there = port_level_arrived();
+	if (!there || (there == 1 && port_vk_level_done))
+		return;
+	/* (this may take some seconds: the blanks of a stop) */
+	port_stop_begin();
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state <= 0 || !port_vk_pixel_draw_ready())
+	{
+		pthread_mutex_unlock(&port_vulkan_lock);
+		port_stop_end();
+		return;
+	}
+	from = port_vk_nanoseconds();
+	port_vk_level_done = 1;
+	if (port_vk_level_most < 0)
+		port_vk_level_most = port_vk_processor ? PORT_VK_LEVEL_PROCESSOR : PORT_VK_LEVEL_ROOM;
+	if (port_vk_level_most > PORT_VK_LEVEL_ROOM)
+		port_vk_level_most = PORT_VK_LEVEL_ROOM;
+	port_time_enter(PORT_TIME_PIPELINE);
+	port_vk_shapes_level_off();
+	port_vk_memory_back();
+	if (port_vk_fixed_state < 0)
+		port_vk_fixed_state_read();
+	if (!port_vk_level_records)
+		port_vk_level_records = malloc((PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM) * sizeof(*port_vk_level_records));
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	{
+		unsigned long levels = port_vk_level_now.levels, unused = port_vk_level_now.unused;
+		memset(&port_vk_level_now, 0, sizeof(port_vk_level_now));
+		port_vk_level_now.levels = levels + 1;
+		port_vk_level_now.unused = unused;
+	}
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	if (port_vk_level_records)
+		port_level_passes(port_vk_level_pass, NULL);
+	port_vk_level_now.walk = (unsigned long)((port_vk_nanoseconds() - from) / 1000u);
+	processors = (int)sysconf(_SC_NPROCESSORS_ONLN) / 2;
+	open = port_vk_level_now.told ? port_vk_shapes_start(processors < 1 ? 1 : processors) : 0;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	/* the wait, the backend's lock free: the window goes on showing the
+	   last frame */
+	end = from + (unsigned long long)(port_vk_level_seconds * 1e9);
+	pthread_mutex_lock(&port_vk_shapes_lock);
+	port_vk_shapes_hurry = 1;
+	pthread_cond_broadcast(&port_vk_shapes_signal);
+	while (open && port_vk_shapes_open(1) && (now = port_vk_nanoseconds()) < end)
+	{
+		struct timespec until;
+		clock_gettime(CLOCK_REALTIME, &until);
+		until.tv_nsec += 50000000;
+		if (until.tv_nsec >= 1000000000)
+		{
+			until.tv_nsec -= 1000000000;
+			until.tv_sec++;
+		}
+		pthread_cond_timedwait(&port_vk_shapes_signal, &port_vk_shapes_lock, &until);
+	}
+	port_vk_shapes_hurry = 0;
+	port_vk_level_now.in_time = port_vk_level_now.made;
+	port_vk_level_now.waited = (unsigned long)((port_vk_nanoseconds() - from) / 1000u);
+	pthread_mutex_unlock(&port_vk_shapes_lock);
+	port_time_leave();
+	port_stop_end();
+}
+
 /* round 349: the backend's recording of a draw: its time (its textures',
    pipelines', memory's and waits' are parts of their own: graphics_time.c) */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
@@ -8076,10 +8888,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 	draws++;
 	port_vk_draw_now = draws;
 	if (port_vk_fixed_state < 0)
-	{
-		char const *v = getenv("HALO2_PORT_VULKAN_FIXED_STATE");
-		port_vk_fixed_state = !(v && v[0] == '0' && !v[1]);
-	}
+		port_vk_fixed_state_read();
 	memset(textures, 0, sizeof(textures));
 	memset(samplers, 0, sizeof(samplers));
 	if (port_vulkan_state <= 0 || port_vk_half_viewport(target) > 2048 || !port_vk_pixel_draw_ready() ||
@@ -8087,15 +8896,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		goto out;
 	if (depth_only)
 	{
-		reduced = *pixel;
-		reduced.blend = 0;
-		if (!reduced.alpha_test && !reduced.kill)
-		{
-			reduced.program = 0;
-			reduced.fog = 0;
-			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-				reduced.samplers[stage].on = 0;
-		}
+		port_vk_reduce(pixel, &reduced);
 		pixel = &reduced;
 	}
 	port_vk_key_of(pixel, !depth_only, &wanted);
@@ -8107,8 +8908,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 	{
 		DWORD mode = shape->modes[stage];
 		int no_border = 0;
-		if (!(shape->reads & (1u << stage)) ||
-			!(mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12))
+		if (!(shape->reads & (1u << stage)) || !port_vk_mode_reads(mode))
 			continue;
 		/* a depth texture: the shaders compare it under modes 1 and 2
 		   alone (round 344); the software path reads it under the rest */
@@ -8209,33 +9009,8 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 	framebuffer = depth_only ? depth->framebuffer : depth ? port_vk_both_framebuffer(image, depth) : image->framebuffer;
 	if (!framebuffer)
 		goto out;
-	memset(&key, 0, sizeof(key));
+	port_vk_states_of(pixel, depth_only ? 2 : depth != NULL, write, &key);
 	key.shader = shader;
-	key.pass = depth_only ? 2 : depth != NULL;
-	key.write = write;
-	/* the blend as the pipeline's state, where the shader does not do it
-	   itself (port_vk_blend_reads) */
-	if (pixel->blend && !port_vk_blend_reads)
-	{
-		key.blend = 1;
-		key.source = port_vk_blend_factor(pixel->source_factor);
-		key.destination = port_vk_blend_factor(pixel->destination_factor);
-		key.operation = port_vk_blend_operation(pixel->operation);
-	}
-	if (pixel->depth)
-	{
-		key.depth_test = 1;
-		key.depth_write = pixel->writes_depth != 0;
-		key.depth_compare = port_vk_compare(pixel->depth_function);
-	}
-	if (pixel->stencil)
-	{
-		key.stencil = 1;
-		key.stencil_compare = port_vk_compare(pixel->stencil_function);
-		key.stencil_fail = port_vk_stencil_operation(pixel->stencil_fail);
-		key.stencil_depth_fail = port_vk_stencil_operation(pixel->stencil_depth_fail);
-		key.stencil_pass = port_vk_stencil_operation(pixel->stencil_pass);
-	}
 	pipeline = port_vk_pixel_pipeline(&key);
 	if (!pipeline)
 	{
@@ -8428,6 +9203,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		/* round 367: the draw's counts of the record's planes; round 368:
 		   and of its forms, and its triangles past level 0 */
 		port_vk_recording_end(&recording);
+		port_vk_pipeline_used(port_vk_pipeline_last);
 		if (!drawn->shadow)
 			port_pixel_counts.past_level0 += recording.past_level0;
 		if (port_vulkan_state > 0 && (first >= count || x0 >= x1 || y0 >= y1))
@@ -8672,7 +9448,7 @@ struct port_vk_window_copy
 	unsigned char *bytes;
 	VkDeviceSize size;
 	int filled;              /* a frame copied here, not handed on yet */
-	unsigned long number;    /* the submission that carries the copy */
+	uint64_t number;         /* the submission that carries the copy */
 	unsigned long frame;     /* the frame's number */
 	DWORD width, height, format;
 };
@@ -8680,7 +9456,7 @@ static struct port_vk_window_copy port_vk_window_copies[PORT_VULKAN_WINDOW_COPIE
 
 /* waits for the submission numbered NUMBER (and everything before it) if
    it is not known finished; 1 when finished */
-static int port_vk_wait_number(unsigned long number)
+static int port_vk_wait_number(uint64_t number)
 {
 	int k, wait = -1;
 	if (number <= port_vk_finished)
@@ -8820,6 +9596,8 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
 			port_vk_check_frame(image);
 			port_time_leave();
 		}
+		if (settled)
+			port_vk_pipelines_give_back();
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;
@@ -9366,6 +10144,7 @@ static void port_vk_release(void)
 		/* the shapes' thread first: it makes pipelines with the passes and
 		   layouts below */
 		port_vk_shapes_stop();
+		port_vk_level_done = 0;          /* (the level's shapes again on the next device) */
 		vkDeviceWaitIdle(port_vk_device);
 		/* the command buffers first, with the commands of one that was not
 		   given to the device: they name what is destroyed below */
@@ -9413,6 +10192,7 @@ static void port_vk_release(void)
 		free(port_vk_shaders);
 		port_vk_shaders = NULL;
 		port_vk_shader_count = 0;
+		port_vk_shaders_gone = 0;
 		for (i = 0; i < port_vk_pipeline_count; i++)
 			if (port_vk_pipeline_table[i].made)
 				PORT_VK_GO(vkDestroyPipeline, port_vk_pipeline_table[i].pipeline);

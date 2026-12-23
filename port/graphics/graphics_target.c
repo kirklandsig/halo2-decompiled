@@ -2367,6 +2367,25 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "shapes kept from earlier runs, made ahead, taken by a draw, waited for; made at a draw"
 				"\t%lu, %lu, %lu, %lu; %lu\n", shapes[0], shapes[1], shapes[2], shapes[3], shapes[4]);
 		}
+		{
+			/* round 377 */
+			struct port_vulkan_level_counts level;
+			struct port_level_counts read;
+			unsigned long given[5];
+			port_vulkan_level_counts(&level);
+			port_level_counts_of(&read);
+			port_vulkan_pipeline_counts(given);
+			PORT_NOTE(file, "the last level's shapes, worked out from its materials (levels so far; materials, their "
+				"passes, different)\t%lu; %lu, %lu, %lu\n", level.levels, read.materials, read.passes, read.different);
+			PORT_NOTE(file, "of them put on the list, there already, left out, made ahead, made before the level's first "
+				"frame; ms gone through and waited\t%lu, %lu, %lu, %lu, %lu; %.1f, %.1f\n", level.told, level.had, level.over,
+				level.made, level.in_time, (double)level.walk / 1000.0, (double)level.waited / 1000.0);
+			PORT_NOTE(file, "the level's draws: shapes on the list, found made, drawn with an open one at first, made at the "
+				"draw\t%lu, %lu, %lu, %lu\n", level.met, level.taken, level.stood, level.own);
+			PORT_NOTE(file, "pipelines given back: drawn with, undrawn, an earlier level's; made again; there now, drawn "
+				"with and made ahead\t%lu, %lu, %lu; %lu; %lu, %lu\n", given[0], given[1], level.unused, given[2], given[3],
+				given[4]);
+		}
 		PORT_NOTE(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 			c[11], c[12], c[13]);
 		PORT_NOTE(file, "of the checked pixels one step apart and two to four, where the software path blended the "

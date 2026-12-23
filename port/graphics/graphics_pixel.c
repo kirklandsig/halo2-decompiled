@@ -762,6 +762,16 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
 	return c;
 }
 
+/* round 377: a state gathered ahead of its draw (port_pixel_begin_ahead):
+   it may never be drawn, so it says nothing */
+static int port_pixel_ahead;
+
+static void port_pixel_note(char const *message)
+{
+	if (!port_pixel_ahead)
+		port_graphics_note(message);
+}
+
 /* the sampler of a stage: the texture set on it, its levels, the
    stage's address modes and filters; kind: what the mode reads, 0 a flat
    texture, 1 a cube map, 2 a volume (round 343). Round 254: MODE 0 works
@@ -785,7 +795,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	{
 		port_pixel_counts.formats_unknown += counted;
 		port_pixel_unread.formats[format] += counted;
-		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
+		port_pixel_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
 		return;
 	}
 	/* the header's dimensions: 3 a volume (graphics_resources.c's
@@ -1278,7 +1288,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 				port_pixel_unread.modes[mode]++;
 				state->texture_modes[stage] = 0;
 				port_pixel_counts.texture_modes_unknown++;
-				port_graphics_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
+				port_pixel_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
 					"counted, read as 0");
 			}
 		}
@@ -1317,7 +1327,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 	}
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
 		state->operation != 0x800a && state->operation != 0x800b)
-		port_graphics_note("graphics: a blend operation the pixel stage does not know: taken as adding");
+		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
 	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
 	   game sets for its 3D draws: function_043a40, function_02b400,
 	   function_023540) tests w. The game scales its projection so w is
@@ -1414,6 +1424,19 @@ int port_pixel_begin(struct port_pixel_state *state)
 	}
 	state->on = state->program || state->blend || state->alpha_test || state->depth || state->stencil;
 	return state->on;
+}
+
+int port_pixel_begin_ahead(struct port_pixel_state *state)
+{
+	struct port_pixel_counts const counts = port_pixel_counts;
+	struct port_pixel_unread const unread = port_pixel_unread;
+	int on;
+	port_pixel_ahead = 1;
+	on = port_pixel_begin(state);
+	port_pixel_ahead = 0;
+	port_pixel_counts = counts;
+	port_pixel_unread = unread;
+	return on;
 }
 
 

@@ -38,8 +38,12 @@ static D3DVBLANKDATA port_vblank_data;
    at, for D3DDevice_Swap's pace */
 static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
-static unsigned long port_blanks;
-static unsigned long port_shown_blank;
+/* (the tests start the count just below 2^32: PORT_BLANKS_FROM) */
+#ifndef PORT_BLANKS_FROM
+#define PORT_BLANKS_FROM 0
+#endif
+static unsigned long port_blanks = PORT_BLANKS_FROM;
+static unsigned long port_shown_blank = PORT_BLANKS_FROM;
 
 /* round 363: what port_host_fault_stack gave the vertical blank's thread
    (1 an alternate signal stack, 0 none), -1 before the thread first ran;
@@ -494,11 +498,14 @@ static void port_present_wait(void)
 		blanks = 4;
 	pthread_mutex_lock(&port_blank_lock);
 	target = port_shown_blank + blanks;
-	if (port_blanks >= target)
+	/* round 377 (lane 8's round 352): by the difference of the two. The count
+	   comes round after 2^32 blanks, 828 days, and a frame late just there
+	   waited for all of them again */
+	if ((long)(port_blanks - target) >= 0)
 		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
 	{
-		while (port_blanks < target && !port_vblank_stopping)
+		while ((long)(port_blanks - target) < 0 && !port_vblank_stopping)
 			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
 		port_shown_blank = port_blanks;
 	}
@@ -725,6 +732,8 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	if (count || rectangles)
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
+	/* round 377: a level that has just come has its shapes made first */
+	port_vulkan_level();
 	/* round 349: the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
 	port_target_clear(flags, color, z, stencil);
