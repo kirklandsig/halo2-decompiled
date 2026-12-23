@@ -104,14 +104,13 @@ short __stdcall function_1b3590(long actor_index, s_slot *slot, bool active)
 }
 
 // @retail 0x1b3600
-bool __stdcall function_1b3600(long actor_index, s_slot *volatile slot)
+bool __stdcall function_1b3600(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	bool local_0 = actor->unknown040;
-	s_slot_64 *state = (s_slot_64 *)slot;
+	s_slot_64 *state = (s_slot_64 *)slot_state_get(slot);
 	bool result = true;
 
-	if (local_0 && !state->unknown17)
+	if (actor->unknown040 && !state->unknown17)
 	{
 		if (state->unknown2c != NONE)
 			result = function_1f4460(actor_index, &state->unknown1c, state->unknown2c, NONE, false);
