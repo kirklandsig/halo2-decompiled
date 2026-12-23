@@ -105,6 +105,16 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 	interrupts++;
 }
+/* the runtime's words for a player nothing else reaches (its player.c) */
+static int unread;
+int PORT_HOST_CALL port_host_player_unread(void)
+{
+	return unread;
+}
+void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
+{
+	fprintf(stderr, "message: %s%s\n", prefix, text);
+}
 
 /* the game's read of the window's port */
 static void read_pad(void)
@@ -823,6 +833,29 @@ static void part_system(void)
 		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
 }
 
+/* no window and nobody who reads the line for it: a message, and the end */
+static void part_unread(void)
+{
+	int status = 0;
+	pid_t child;
+	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
+	fflush(stdout);
+	child = fork();
+	if (child == 0)
+	{
+		unread = 1;
+		present();
+		_exit(0);
+	}
+	check("loading", "no window and nobody who reads why: the program ends with the status for it",
+		child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 4);
+	check("loading", "and the message says why, and what to start",
+		said("message: port window: The game's window could not be opened: the window library libSDL2-2.0.so.0 is not there") == 1 &&
+		said("Start check-pc.sh") == 1);
+	present();
+	check("loading", "somebody reads it: no message, and the run goes on", said("message: ") == 1 && said("no window (") == 2);
+}
+
 /* ---- every call of the library missing, or failing ---- */
 
 static int every_call, every_way, every_surface;
@@ -1009,7 +1042,7 @@ int main(int argc, char **argv)
 {
 	static void (*const parts[])(void) = {part_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
-		part_wrong_kind, part_missing, part_system};
+		part_wrong_kind, part_missing, part_unread, part_system};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)
 		return threads();

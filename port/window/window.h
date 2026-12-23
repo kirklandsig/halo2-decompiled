@@ -65,6 +65,36 @@ int PORT_WINDOW_CALL port_window_wanted(void);
    costs a few milliseconds); 1 when they were taken now. Cheap. */
 int PORT_WINDOW_CALL port_window_answer(void);
 
+/* The room for addresses (window_room.c, README.md "When the addresses run
+   out"). The window asks once a second, from port_window_present, whether
+   one more piece would fit, tells the player when none does and ends the
+   game where nothing is lost. */
+enum
+{
+	PORT_WINDOW_ROOM_ENOUGH = 0,
+	PORT_WINDOW_ROOM_SHORT = 1,  /* the held piece is given back; the game is on its way to an end */
+	PORT_WINDOW_ROOM_ENDED = 2   /* the last word is said and the end asked for */
+};
+int PORT_WINDOW_CALL port_window_room(void);
+/* a part of the port was refused an allocation it cannot do without: any
+   thread */
+void PORT_WINDOW_CALL port_window_room_refused(void);
+/* The graphics driver's own answer, for a host where its memory comes from
+   another place than the program's (the software driver of Linux under
+   Wine). WHAT: a piece of so many MB fits now (1, 0), is held back, or is
+   let go. Called on the presenting thread. The device has to map what it
+   asks for and look at the address: the software driver finds a piece's
+   addresses only then, and with none left says success all the same, the
+   address being all bits set (README.md, "When the addresses run out"). */
+enum
+{
+	PORT_WINDOW_ROOM_FITS = 0,
+	PORT_WINDOW_ROOM_HOLD = 1,
+	PORT_WINDOW_ROOM_LET_GO = 2
+};
+typedef int(PORT_WINDOW_CALL *port_window_room_call)(int what, unsigned megabytes);
+void PORT_WINDOW_CALL port_window_room_driver(port_window_room_call call);
+
 /* what the window is doing, for tests and reports */
 enum
 {

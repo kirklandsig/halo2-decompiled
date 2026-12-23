@@ -387,6 +387,11 @@ TEST_LOST = "window_test_lost.c"
 TEST_LIBRARY = "window_test_library.c"
 TEST_SYSTEM = "window_test_system.c"
 TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror")
+# round 354 of lane 8: the watch on the program's addresses (window_room.c)
+# with a made-up game: a program a case, each with its setting
+TEST_ROOM = "window_test_room.c"
+ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
+              ("menu", ""), ("refused", ""), ("driver", ""))
 WINE_C_LIBRARY = "msvcrt"
 # round 347: how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
@@ -613,9 +618,12 @@ def nm_tool():
     sys.exit("test.py: no nm tool found")
 
 
-def symbols(obj, undefined):
+def symbols(obj, undefined, weak=True):
+    """the names an object needs, or those it defines; weak=False leaves out
+    the ones it defines only for a program that has none (window_room.c)"""
     p = subprocess.run([nm_tool(), "-u" if undefined else "--defined-only", "-g", obj], capture_output=True, text=True)
-    return [line.split()[-1] for line in p.stdout.splitlines() if line.strip()]
+    lines = [line.split() for line in p.stdout.splitlines() if line.strip()]
+    return [words[-1] for words in lines if weak or words[-2] not in ("W", "V")]
 
 
 def window_sources():
@@ -2968,6 +2976,20 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
         return [("FAIL", "windows", "the Windows test did not link: %s" % (p.stdout + p.stderr).strip()[-1500:])], [], None
     checks.append(("PASS", "windows", "the Windows test links with the window's objects, the runtime's host layer and "
                    "the port's Windows start-up (%s)" % WINE_C_LIBRARY))
+    # round 354 of lane 8: the watch on the program's addresses with the
+    # system's own calls for them, its cases one after another in one batch
+    # (they open no window)
+    room_exe, room_obj = out / "window_test_room.exe", out / "window_test_room.obj"
+    p = run([c for c in probe.WINDOWS_PORT_CC if c != "-w"] + [
+        "-I" + headers, "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror", "-c", "port/window/" + TEST_ROOM, "-o",
+        str(room_obj)], log)
+    if p.returncode == 0:
+        p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + probe.WINDOWS_ENTRY,
+                 "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/OUT:" + str(room_exe), str(room_obj)] +
+                [o for o in objects if pathlib.Path(o).stem == "window_room"] + objects[-3:] + libraries, log)
+    if p.returncode != 0 or not room_exe.exists():
+        checks.append(("FAIL", "windows", "the room cases did not build for Windows: %s" %
+                       (p.stdout + p.stderr).strip()[-800:]))
 
     def windows_path(path):
         return "Z:" + str(path).replace("/", "\\")
@@ -2980,6 +3002,21 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                HALO2_PORT_GAMEPADS="0")
     assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
     notes = []
+    if room_exe.exists():
+        batch = out / "room.bat"
+        batch.write_text("@echo off\r\n" + "".join(
+            'set "HALO2_PORT_WINDOW_ROOM=%s"\r\n"%s" %s > "%s" 2> "%s"\r\n' % (
+                setting, windows_path(room_exe), case, windows_path(out / ("room-%s.out" % case)),
+                windows_path(out / ("room-%s.err" % case))) for case, setting in ROOM_CASES))
+        run([wine, "cmd", "/c", windows_path(batch)], log, env=env)
+        for case, _ in ROOM_CASES:
+            said = out / ("room-%s.out" % case)
+            text = said.read_text(errors="replace") if said.exists() else ""
+            log.append("windows room %s:\n%s" % (case, text))
+            for state, what in re.findall(r"^(PASS|FAIL) room (.*?)\r?$", text, re.M):
+                checks.append((state, "windows", "room %s: %s" % (case, what)))
+            checks.append(("PASS" if re.search(r"^done 0\r?$", text, re.M) else "FAIL", "windows",
+                           "room %s: the program ends by itself, every check passed" % case))
     desktop = "port-window-test-%d" % os.getpid()
 
     def start(mode, where):
@@ -3734,8 +3771,9 @@ def made_up_runs(window_objs, log):
         "library": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_LIBRARY] + window_objs +
         ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "system": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_SYSTEM],
+        "room": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_ROOM, "port/window/window_room.c"],
         "library_threads": detector + ["port/window/" + TEST_LIBRARY, "port/window/window.c",
-                                       "port/window/window_library.c"] +
+                                       "port/window/window_room.c", "port/window/window_library.c"] +
         ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
         "system_threads": detector + ["port/window/" + TEST_SYSTEM]}
     runs = [("made-up-library", "library", [])]
@@ -3745,6 +3783,7 @@ def made_up_runs(window_objs, log):
     runs += [("made-up-threads", "library_threads", ["threads"]),
              ("made-up-system-threads", "system_threads", ["busy", "1"]),
              ("made-up-system-threads-wait", "system_threads", ["busy", "wait"])]
+    runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
     checks, notes = [], []
 
     def build(name):
@@ -3753,8 +3792,10 @@ def made_up_runs(window_objs, log):
         return name, exe, run(builds[name] + ["-lpthread", "-ldl", "-o", str(exe)], said), said
 
     def one(label, name, args):
-        said = []
-        c, out, err = run_mode(exes[name], label, args, {}, said)
+        said, extra = [], {}
+        if name == "room":
+            args, extra = args[:1], {"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}
+        c, out, err = run_mode(exes[name], label, args, extra, said)
         c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
              for state, part, what in c]
         if name.endswith("_threads"):
@@ -3826,8 +3867,8 @@ def main():
                        if LOADED_NAME_RE.match(s)})
     checks.append(("PASS" if not imported else "FAIL", "screen",
                    "no object imports a window library or system window call (%s)" % (", ".join(imported) or "none")))
-    foreign = sorted({s.lstrip("_") for obj in window_objs if os.path.exists(obj) for s in symbols(obj, False)
-                      if not s.lstrip("_").startswith("port_window_")})
+    foreign = sorted({s.lstrip("_") for obj in window_objs if os.path.exists(obj)
+                      for s in symbols(obj, False, weak=False) if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
                    "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
     notes = []

@@ -16,7 +16,9 @@ map and game type, the campaign begun, left half way and continued, and again un
 arriving in the middle) or "late" (the game started with the keyboard, by the window's key script, and the first
 gamepad put in at the main menu) or "again" (the game started once more on the drives of an earlier evening, whose
 OUT_FOLDER is given in place of SECONDS: are the player, the settings and the campaign as they were left?) or "maps"
-(the campaign begun and left, then one short split screen game after another, each on the next map).
+(the campaign begun and left, then one short split screen game after another, each on the next map) or "four" and
+"two" (split screen games of some minutes with four players, or with two, on one map after another until SECONDS are
+over; in the middle of a game half way a gamepad is pulled out for a while and put back).
 
 OUT_FOLDER gets events.tsv (what it did and saw), stops.tsv (the same places measured each time round: sounds playing,
 memory, files, threads, game ticks a second, the settings in use) and, when a frame file is asked for
@@ -57,8 +59,8 @@ OPTIONS, OPTIONS_STATE, OPTIONS_MAP = "g_4e6948", 0x8, 0x24
 TIME, TIME_PAUSED, TIME_TICK = "g_510c54", 0x1, 0x8
 SCENE, SCENE_PLAYS = "g_510c50", 0x5
 INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_4e61b8", 0x14, 0x24, 0x48
-ASKED_BACK = "g_551ae0"         # one byte a gamepad: its player is to be asked to put it back
 SLOTS, SLOT_SIZE, SLOT_SETTINGS = "g_54e8e0", 0xc70, 0x18
+ASKED_BACK = 0x3200             # in the same record, past the slots: a byte a gamepad, its player is to be asked to put it back
 SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102
 SOUND = "sound_device"          # port/sound/state.h, laid out by each host's compiler: the device's buffers and streams, a
@@ -78,9 +80,12 @@ PAUSE, SHARED_PAUSE, CHOICE, OK = 0x12, 0xc3, 7, 8
 PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the row that leaves: the last one of each list
 
 
+NAMES = (MANAGER, OPTIONS, TIME, SCENE, INPUT, SLOTS, SOUND)      # (each must be in the image)
+
+
 def symbols(image):
     """{name: address} of the globals named above, from the image's symbol table."""
-    want = {MANAGER, OPTIONS, TIME, SCENE, INPUT, ASKED_BACK, SLOTS, SOUND}
+    want = set(NAMES)
     got = {}
     for line in subprocess.run(["nm", str(image)], capture_output=True, text=True).stdout.splitlines():
         part = line.split()
@@ -88,6 +93,9 @@ def symbols(image):
             name = part[2].lstrip("?_").replace("~~", "@@").split("@@")[0]
             if name in want and (part[2].startswith("?") or part[2].lstrip("_") == name):
                 got.setdefault(name, int(part[0], 16))
+    lacking = [name for name in NAMES if name not in got]
+    if lacking:
+        raise SystemExit("evening.py: the image does not have %s: the game's record has another name now" % ", ".join(lacking))
     return got
 
 
@@ -152,7 +160,7 @@ class Game:
         self.map = self.letters.setdefault(key, chr(65 + len(self.letters))) if name else None
         self.map_key = key          # (the letters go by the order seen; this is the same in every session)
         self.pads = [bool(m.word(m.at(INPUT) + INPUT_HANDLES + 4 * i)) for i in range(4)]
-        self.asked = list(m.bytes(m.at(ASKED_BACK), 4) or b"\0\0\0\0")
+        self.asked = list(m.bytes(m.at(SLOTS) + ASKED_BACK, 4) or b"\0\0\0\0")
         self.slots = [self.slot(i) for i in range(4)]
 
     def row_of(self, widget):
@@ -238,6 +246,49 @@ def process(pid):
         return ["-"] * 5
 
 
+def pieces(pid):
+    """A 32-bit program's addresses as it holds them now: [(start, end, access, file or "")], in order, below 4 GB."""
+    got = []
+    try:
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                part = line.split(None, 5)
+                start, end = (int(x, 16) for x in part[0].split("-"))
+                if start < 2 ** 32:
+                    got.append((start, end, part[1], part[5].strip() if len(part) > 5 else ""))
+    except (OSError, ValueError):
+        pass
+    return got
+
+
+def room(got):
+    """(MB of addresses taken, MB of the largest free piece) of pieces()."""
+    end = hole = taken = 0
+    for start, stop, _, _ in got:
+        hole, end, taken = max(hole, start - end), max(end, stop), taken + stop - start
+    return taken >> 20, max(hole, 2 ** 32 - end) >> 20
+
+
+SIZES = ((64 << 10, "to 64 KB"), (1 << 20, "to 1 MB"), (4 << 20, "to 4 MB"), (32 << 20, "to 32 MB"), (1 << 32, "more"))
+
+
+def kinds(got):
+    """The pieces by what holds them: {(kind, size): (count, bytes)}. A file is told by its kind alone, never by its name."""
+    out = {}
+    for start, stop, access, name in got:
+        if name.startswith("["):
+            kind = "the first heap" if name == "[heap]" else "the stack and the system's own"
+        elif name:
+            kind = "libraries and programs" if name.split(".so")[0] != name or name.endswith((".dll", ".exe", ".elf", ".drv", ".sys")) \
+                else "shared memory" if name.startswith(("/dev/shm", "/memfd:", "/SYSV")) else "other files"
+        else:
+            kind = "code made at run time" if "x" in access else "held, not used" if access.startswith("---") else "memory"
+        size = next(word for most, word in SIZES if stop - start <= most)
+        count, total = out.get((kind, size), (0, 0))
+        out[kind, size] = count + 1, total + stop - start
+    return out
+
+
 class GaveUp(Exception):
     """A step did not come: the plan goes back to the main menu and on."""
 
@@ -250,10 +301,15 @@ class Player:
         os.makedirs(os.path.join(folder, "pictures"), exist_ok=True)
         self.events = open(os.path.join(folder, "events.tsv"), "w")
         self.stops = open(os.path.join(folder, "stops.tsv"), "w")
+        self.rooms = open(os.path.join(folder, "room.tsv"), "w")
+        self.rooms.write("second\tutc\taddresses MB\tlargest free piece MB\tpieces\tload\n")
+        self.holds = open(os.path.join(folder, "holds.tsv"), "w")
+        self.holds.write("second\twhat holds the addresses\tsize of a piece\tpieces\tMB\n")
+        self.room_at, self.holds_at = -99.0, -999.0
         self.events.write("second\tutc\twhat\tmap\ttick\tstate\tscreens\n")
         self.stops.write("second\tutc\tlap\tplace\tmap\ttick\tticks a second\tbuffers heard\tlooping\tstreams\theld\t"
                          "buffers\tstreams made\town memory KB\tfiles\tthreads\tmappings\tprocessor s\tload\t"
-                         "settings\tpicture\n")
+                         "settings\tpicture\taddresses MB\tlargest free piece MB\n")
         self.now, self.lap, self.lost, self.presses, self.said = 0.0, 0, 0, 0, None
         self.answers, self.expect, self.history = [], {}, []
         self.pictures = 0
@@ -266,8 +322,26 @@ class Player:
                                                             g.map or "-", g.tick, g.state, g.seen()))
         self.events.flush()
 
+    def measure_room(self):
+        """The addresses every ten seconds, and what holds them every two minutes and whenever little is left."""
+        got = pieces(getattr(getattr(self.game, "memory", None), "pid", -1))
+        if not got:
+            return
+        taken, free = room(got)
+        self.room_at = self.now
+        self.rooms.write("%.0f\t%s\t%d\t%d\t%d\t%s\n" % (self.now, time.strftime("%H:%M:%S", time.gmtime()), taken, free, len(got),
+                                                        open("/proc/loadavg").read().split()[0]))
+        self.rooms.flush()
+        if self.now - self.holds_at >= (30 if free < 200 else 120):
+            self.holds_at = self.now
+            for (kind, size), (count, total) in sorted(kinds(got).items(), key=lambda k: -k[1][1]):
+                self.holds.write("%.0f\t%s\t%s\t%d\t%.1f\n" % (self.now, kind, size, count, total / 2.0 ** 20))
+            self.holds.flush()
+
     def look(self, now):
         self.now = now
+        if now - self.room_at >= 10:
+            self.measure_room()
         self.game.look()
         self.history = [h for h in self.history if h[0] > now - 12] + [(now, self.game.tick or 0, self.game.map)]
         word = (self.game.seen(), self.game.state, self.game.map, self.game.paused, tuple(self.game.pads),
@@ -298,7 +372,7 @@ class Player:
         self.stops.write("\t".join(str(v) for v in [
             "%.0f" % self.now, time.strftime("%H:%M:%S", time.gmtime()), self.lap, place, g.map or "-", g.tick,
             self.rate()] + list(g.sounds()) + process(g.memory.pid) + [open("/proc/loadavg").read().split()[0],
-            " ".join("-" if s is None else "%s/%s/%s" % s for s in g.slots), picture]) + "\n")
+            " ".join("-" if s is None else "%s/%s/%s" % s for s in g.slots), picture] + list(room(pieces(g.memory.pid)))) + "\n")
         self.stops.flush()
 
     # ---- what it does
@@ -393,7 +467,7 @@ class Player:
                     yield from self.onto(PAUSE_LAST[pause])
                     self.tap("a-button")
                 elif g.scene and g.state == CAMPAIGN:
-                    self.say("+0 press start-button 1")
+                    self.say("+0 press a-button 1")
                 else:
                     self.tap("start-button")
             elif number == TITLE or number == KEYBOARD:
@@ -515,7 +589,8 @@ class Player:
             self.tap("dpad-down" if step > 0 else "dpad-up")
             yield from self.wait(1.5)
         self.note("PICK row %s, was on %s" % (self.game.rows.get(self.game.top()[0]), old))
-        yield from self.press("a-button", (LOBBY, VARIANTS), seconds=20)
+        # (the lobby is there behind the list all the while: the list must be gone)
+        yield from self.press("a-button", (LOBBY, VARIANTS), seconds=20, gone=page)
         yield from self.wait(2)             # (the lobby is in front for a moment before a type's variants come)
         if self.shows(VARIANTS):
             yield from self.press("a-button", LOBBY, seconds=20)
@@ -528,12 +603,15 @@ class Player:
         end, turn = self.now + seconds, 0
         moves = [(0, 1, 0, 0), (0, 1, .6, 0), (.7, .7, -.4, .1), (0, -1, 0, 0), (-1, 0, .8, -.1), (0, 1, 0, .1)]
         while self.now < end and self.game.state != MENU:
+            # (a line's time counts from the line before it, so every stick comes before the first press)
+            sticks, presses = [], []
             for pad in pads:
                 x, y, u, v = moves[(turn + pad) % len(moves)]
                 word = "pad %d " % pad if pad > 1 else ""
-                self.say("+0 %sstick left %s %s" % (word, x, y), "+0 %sstick right %s %s" % (word, u, v),
-                         *(["+1 %spress right-trigger 1" % word] if fire and turn % 3 == 1 else
-                           ["+1 %spress a-button 0.4" % word] if turn % 3 == 2 else []))
+                sticks += ["+0 %sstick left %s %s" % (word, x, y), "+0 %sstick right %s %s" % (word, u, v)]
+                if turn % 3 and (fire or turn % 3 == 2):
+                    presses.append("+%d %spress %s" % (not presses, word, "right-trigger 1" if turn % 3 == 1 else "a-button 0.4"))
+            self.say(*(sticks + presses))
             yield from self.wait(1)
             tick = self.game.tick
             yield from self.wait(2)
@@ -541,8 +619,8 @@ class Player:
                 x, y, _, _ = moves[(turn + pad) % len(moves)]
                 got = self.game.sticks(pad - 1)
                 if self.game.pads[pad - 1] and got and not (abs(got[0] - x * 32767) < 6000 and abs(got[1] - y * 32767) < 6000):
-                    if self.game.tick == tick:
-                        self.note("STILL: no game tick for 2 seconds, so the sticks are not read either")
+                    if (self.game.tick or 0) - (tick or 0) < 10:
+                        self.note("STILL: hardly a game tick for 2 seconds, so the sticks are not read either")
                     else:
                         self.note("FAULT gamepad %d's stick reads %s where it is at %s %s" % (pad, got[:2], x, y))
             yield from self.wait(1)
@@ -660,9 +738,11 @@ class Player:
             self.note("CONTINUED on map %s at tick %s, left on %s" % (came[0], came[1], saved))
             if saved and came[0] != saved[0]:
                 self.note("FAULT the campaign did not go on where it was left")
-        # a scene that plays: start skips it
+        # (a new campaign's level stands at its first ticks for a while before its scene begins)
+        yield from self.until(lambda: self.game.scene or (self.game.tick or 0) >= 60 or not new, 90)
+        # a scene that plays: A skips it, once the level after it is copied to the cache drives
         while self.game.state == CAMPAIGN and self.game.scene:
-            self.say("+0 press start-button 1")
+            self.say("+0 press a-button 1")
             yield from self.wait(8)
         yield from self.wait(8)
         self.check_settings("in the campaign")
@@ -797,7 +877,47 @@ class Player:
             yield from self.shared_game([1, 2], 12, "map %d" % self.lap)
             self.stop("lobby after")
             yield from self.pick(0, MAPS, 1)
-        self.note("END %d maps" % self.lap)
+        self.note("END %d games" % self.lap)
+
+    def party(self, players, minutes=6):
+        """Split screen with PLAYERS gamepads, game after game, each on the next map; one gamepad out for a while half way."""
+        yield from self.part("start", self.start())
+        yield from self.main_row(2, SIGN_IN)
+        yield from self.wait(2)
+        pads = list(range(1, players + 1))
+        for pad in pads[1:]:
+            yield from self.join(pad, SIGN_IN)
+        yield from self.press("a-button", LOBBY, seconds=25)
+        yield from self.wait(4)
+        pulled = False
+        while self.now < self.length:
+            self.lap += 1
+            place = "%d players" % players
+            self.stop("lobby")
+            yield from self.row(0) if self.game.rows.get(self.game.top()[0]) is not None else self.wait(0)
+            self.tap("a-button")
+            if not (yield from self.until(lambda: self.game.state == SHARED and (self.game.tick or 0) > 0, 240)):
+                raise GaveUp("the split screen game did not start")
+            self.note("GAME with players %s on map %s" % (pads, self.game.map))
+            yield from self.wait(12)
+            self.stop(place + " start")
+            end = self.now + 60 * minutes
+            while self.now < end and self.game.state == SHARED:
+                yield from self.walk(50, pads)
+                self.check_settings("in the split screen game")
+                self.stop(place + " going")
+                if not pulled and self.now > self.length / 2.0 and end - self.now > 90:
+                    pulled = True
+                    yield from self.pull(pads[-2], "game of %d" % players, True, held=30)
+                    self.stop(place + " after the pull")
+                    self.note("the sticks after it: %s" % [self.game.sticks(pad - 1) for pad in pads])
+            self.stop(place + " end")
+            yield from self.end_shared()
+            for pad in pads:
+                if self.game.slots[pad - 1] is None:
+                    self.note("FAULT player %d is gone from the lobby after the game" % pad)
+            yield from self.pick(0, MAPS, 1)
+        self.note("END %d games, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 
     # ---- the gamepads taken out and put back
     def state_words(self):
@@ -920,7 +1040,7 @@ class Player:
         yield from self.wait(15)
         yield from self.pull(1, "opening scene", False)     # (the game's own rule: nothing is asked while a scene plays)
         while self.game.state == CAMPAIGN and self.game.scene:
-            self.say("+0 press start-button 1")
+            self.say("+0 press a-button 1")
             yield from self.wait(8)
         yield from self.wait(10)
         yield from self.walk(12, [1])
@@ -994,9 +1114,11 @@ def play(second, memory, words):
     """One look and the next step; MEMORY is made by the caller once the game runs."""
     if PLAYER["player"] is None:
         plan, pad_file, folder = words[:3]
-        PLAYER["player"] = player = Player(Game(memory), pad_file, folder, float(words[3]) if len(words) > 3 and plan != "again" else 5400.0)
+        length = float(words[3]) if len(words) > 3 and plan != "again" else 5400.0
+        PLAYER["player"] = player = Player(Game(memory), pad_file, folder, length)
         PLAYER["steps"] = player.again(words[3]) if plan == "again" else {
-            "evening": player.evening, "plugs": player.plugs, "late": player.late, "maps": player.maps}[plan]()
+            "evening": player.evening, "plugs": player.plugs, "late": player.late, "maps": player.maps,
+            "four": lambda: player.party(4), "two": lambda: player.party(2)}[plan]()
         player.look(second)
         return
     PLAYER["player"].look(second)

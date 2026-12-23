@@ -125,6 +125,9 @@ a stick not read, a dialog that stays, a campaign that goes on elsewhere.
 memory, files, threads, game ticks a second), so the first hour can be held
 against the last. With `HALO2_PORT_FRAME_FILE` set it also keeps pictures
 of those places. They show your copy of the game: look, then delete them.
+`room.tsv` has the program's addresses every ten seconds (taken, the largest
+free piece, the machine's load) and `holds.tsv` what holds them, by kind and
+size, every two minutes ("What holds the addresses").
 
 Where a campaign goes on is the game's own rule, and it can look like lost
 progress. Leaving goes back to the last save first and keeps that; only when
@@ -143,6 +146,7 @@ otherwise.
 | `plugs` | gamepads pulled out and put back in the menus, a lobby, a split screen game, the campaign and its pause screen; both at once; a second and a third one arriving in the middle |
 | `late` | the game begun with the keyboard (the window's scripted keys), then a first gamepad put in at the main menu, then three more |
 | `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
+| `four`, `two` | split screen with four gamepads (or two), games of 6 minutes, each on the next map; half way through the seconds one gamepad is out for 30 seconds in the middle of a game |
 | `again` | the game started once more on the drives an evening left (`--port-root`, and the evening's `OUT` in place of the seconds): the saved player, the settings and the campaign must be as they were left |
 
 `plugs` and `late` can use gamepads the runtime's own Linux code finds, reads
@@ -158,9 +162,73 @@ a frame, so a press that begins and ends within one long frame is not seen.
 
     python3 port/longrun/evening_test.py      # some seconds; no data, no window
 
-checks the places in memory both files read against the game's own headers,
-the made-up gamepads against a small reader, and the player against a
-made-up game that forgets a setting and loses a press.
+checks the places in memory the files read, and the names of the game's
+records they look for, against the game's own headers; the made-up gamepads
+against a small reader; the player against a made-up game that forgets a
+setting and loses a press; the measure of the addresses; and `campaign.py`'s
+rules against made-up campaigns.
+
+A scene is skipped with A, not with start: start opens the pause screen
+behind it. It can be skipped only once the next level has been read, so the
+player waits for the scene to begin and presses again while it goes on.
+
+## What holds the addresses
+
+A 32-bit program has 4,096 MB of addresses. The plan `maps` under Wine, on
+the software Vulkan driver, with the graphics part giving unused pipelines
+back, eight minutes in:
+
+| what | MB | in how many pieces |
+| --- | --- | --- |
+| the C library's heap, nearly all of it the driver's pipelines | about 1,030 | 750 of 1 MB, and one large |
+| textures of 4 MB and more, and three rings of 64 MB | 526 | 61 |
+| smaller textures, targets, buffers | 451 | 2,715 |
+| Wine's own reserve, which the host's driver cannot use | 677 | 1 |
+| libraries and programs | 315 | 398 |
+| the game's fixed memory and the port's large pieces | 302 | 15 |
+| the threads' stacks, of which 0.1 to 1.9 MB each are used | 129 | 15 |
+
+The largest free piece falls to about 360 MB in the first minutes and then
+stays between 300 and 360: 30 minutes over the campaign's opening and 13
+games on the lobby's 11 maps, and an evening of 48 minutes, both ran to
+their end. A texel takes 16
+bytes on that driver, so the textures stand at the graphics part's bound of
+805 MB. More than half of what the heap's 1 MB pieces hold is free (350 to
+500 MB of 608, on Linux), in blocks of 8 to 64 KB between ones in use, and
+cannot be given back; fewer heaps, or large blocks taken outside them, came
+out no better.
+
+With no hole left that is large enough, the driver still says success and
+gives an address of all bits set; the write to it is the fault that ended
+the evenings above. When the free piece gets too small, the window's part
+says so and closes the game where nothing is lost (`port/window/README.md`,
+"When the addresses run out").
+
+## A campaign, held against the game's own rules
+
+`campaign.py` starts `port/play/run.py`, whose level driver plays, and looks
+on between the run and the driver. It reads the game's record of its last
+save beside the game's time and writes a line to `progress.tsv` for each
+step that touches the progress, with the word `FAULT` where the game did not
+do what its code says:
+
+    python3 port/longrun/campaign.py --leave 4600 --out OUT --script pad.txt --drive \
+        --difficulty easy --seconds 5000 --xbe FILE --data FOLDER --keep-saves FOLDER
+
+| line | the game's rule |
+| --- | --- |
+| `SAVED` | a checkpoint keeps the game time it is made at (`0x123e20`) |
+| `SET BACK` | a death, and going back to the last save, come back to exactly that time on the same map (`0x12ba30`, `0x123f60`); so does the end of a level's opening scene, to the save made at its first tick |
+| `BEGUN AGAIN` | with no save yet in the level, it begins again |
+| `LEFT` | save and quit goes back to the last save first and keeps that (`0x1241b0`) |
+| `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`0x1240b0`) |
+| `NEW LEVEL` | a new level has no save of the level before |
+
+`DIED` stands before a `SET BACK` that a death made: the player's unit is
+gone then. `--leave SECONDS` saves, leaves and closes the game
+from the menu. `OUT/kept.tsv` then says what the profile must hold; a second
+run on the same saves with `--kept` of that file holds it against what the
+game goes on with.
 
 ## What the game asks for when a gamepad goes
 

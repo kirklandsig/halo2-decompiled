@@ -106,6 +106,14 @@
 #include "../runtime/host_input.h"
 #include "../runtime/host_faults.h"
 
+#ifndef _WIN32
+/* the runtime's words for a player whom nothing else reaches, and whether
+   that is so (its player.c, lane 12's round 311); both are defined weakly
+   in window_room.c for a program without */
+void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text);
+int PORT_WINDOW_CALL port_host_player_unread(void);
+#endif
+
 /* ---- settings ---- */
 
 const char *port_window_setting(const char *name)
@@ -2364,6 +2372,19 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why[0] ? why : "no reason given");
 		port_window_note(strdup(text));
 		port_window_state_write("none", why[0] ? why : "no reason given");
+#ifndef _WIN32
+		/* a player who started the game from the file manager sees nothing
+		   of it, reads no line and has no way to end it: a message window
+		   there, and the end */
+		if (port_host_player_unread())
+		{
+			snprintf(text, sizeof(text), "The game's window could not be opened: %s. The game has ended, since there "
+				"would be nothing to see of it. Start check-pc.sh: it says what this PC lacks and how to install it.",
+				why[0] ? why : "no reason given");
+			port_host_player_say("port window: ", text);
+			exit(4); /* port/window/demo.py's status for it */
+		}
+#endif
 		return 0;
 	}
 	/* from here on with the lock: another thread may read the status, or
@@ -2752,6 +2773,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	if (counts)
 		port_window_counts(&summary);
 	pthread_mutex_unlock(&port_window_lock);
+	if (!closed)
+		port_window_room_step(after_events);
 	return shown;
 }
 

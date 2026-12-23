@@ -134,6 +134,8 @@ void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y 
 void port_window_on_wheel(int steps);                 /* positive away from the player */
 void port_window_on_focus(int gained);
 void port_window_on_close(void);
+/* the look at the addresses left (window_room.c): once a presented frame */
+void port_window_room_step(double now);
 void port_window_on_resize(void);                     /* the inside changed size, or a part of it was uncovered */
 void port_window_on_refit(void);                      /* full screen put over its display again (counted) */
 void port_window_on_event(void);                      /* counts every event handled */
