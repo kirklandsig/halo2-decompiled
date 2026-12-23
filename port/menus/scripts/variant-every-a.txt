@@ -1,0 +1,366 @@
+# port/menus/scripts/variant-every-a.txt: a scripted gamepad (port/runtime's
+# format) that makes a new variant of each of the first three game types and
+# gives every setting of theirs its next value: the score and rounds, the teams
+# and the type's own; the pages every type shares (the players, the vehicles,
+# the weapons and equipment) on the first type. The runner holds the variant as
+# it is saved to the one the page opened with: each setting must have changed.
+# The saves stay for variant-kept-a.txt, which plays the variants. Each step's
+# comment names the screen the press is meant for and, in brackets, the screen
+# id the game source gives it, with the row in focus; {variant ...} is a
+# reading of the variant the runner makes before the step (settings.py;
+# port/menus/README.md).
+# menus: --seconds 7030 --saves-new variants-a
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6 5/5]: A on settings
+247   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+259   press a-button 8        # settings [0x13 2/2]: A on the game variants
+284   press a-button 8        # game variants, the game types [0x3c 1/7]: A on the first game type
+309   press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+334   press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+359   press a-button 8        # variant editing [0xb2 1/6]: A on its entry 1 (the score and rounds) {variant begins engine-2}
+384   press a-button 8        # the score and rounds [0xdd 1/5]: A on setting 1
+409   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+421   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+446   tap dpad-down           # the score and rounds [0xdd 1/5]: focus to setting 2
+458   press a-button 8        # the score and rounds [0xdd 2/5]: A on setting 2
+483   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+495   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+520   tap dpad-down           # the score and rounds [0xdd 2/5]: focus to setting 3
+532   press a-button 8        # the score and rounds [0xdd 3/5]: A on setting 3
+557   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+569   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+594   tap dpad-down           # the score and rounds [0xdd 3/5]: focus to setting 4
+606   press a-button 8        # the score and rounds [0xdd 4/5]: A on setting 4
+631   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+643   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+668   tap dpad-down           # the score and rounds [0xdd 4/5]: focus to setting 5
+680   press a-button 8        # the score and rounds [0xdd 5/5]: A on setting 5
+705   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+717   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+742   press b-button 8        # the score and rounds [0xdd 5/5]: B back to the variant editing
+767   tap dpad-down           # variant editing [0xb2 1/6]: focus to row 2
+779   press a-button 8        # variant editing [0xb2 2/6]: A on its entry 2 (the players)
+804   press a-button 8        # the players [0xdd 1/9]: A on setting 1
+829   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+841   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+866   tap dpad-down           # the players [0xdd 1/9]: focus to setting 2
+878   press a-button 8        # the players [0xdd 2/9]: A on setting 2
+903   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+915   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+940   tap dpad-down           # the players [0xdd 2/9]: focus to setting 3
+952   press a-button 8        # the players [0xdd 3/9]: A on setting 3
+977   tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+989   press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1014  tap dpad-down           # the players [0xdd 3/9]: focus to setting 4
+1026  press a-button 8        # the players [0xdd 4/9]: A on setting 4
+1051  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1063  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1088  tap dpad-down           # the players [0xdd 4/9]: focus to setting 5
+1100  press a-button 8        # the players [0xdd 5/9]: A on setting 5
+1125  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1137  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1162  tap dpad-down           # the players [0xdd 5/9]: focus to setting 6
+1174  press a-button 8        # the players [0xdd 6/9]: A on setting 6
+1199  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1211  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1236  tap dpad-down           # the players [0xdd 6/9]: focus to setting 7
+1248  press a-button 8        # the players [0xdd 7/9]: A on setting 7
+1273  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1285  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1310  tap dpad-down           # the players [0xdd 7/9]: focus to setting 8
+1322  press a-button 8        # the players [0xdd 8/9]: A on setting 8
+1347  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1359  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1384  tap dpad-down           # the players [0xdd 8/9]: focus to setting 9
+1396  press a-button 8        # the players [0xdd 9/9]: A on setting 9
+1421  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1433  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1458  press b-button 8        # the players [0xdd 9/9]: B back to the variant editing
+1483  tap dpad-down           # variant editing [0xb2 2/6]: focus to row 3
+1495  press a-button 8        # variant editing [0xb2 3/6]: A on its entry 3 (the teams)
+1520  press a-button 8        # the teams [0xdd 1/7]: A on setting 1
+1545  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1557  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1582  tap dpad-down           # the teams [0xdd 1/7]: focus to setting 2
+1594  press a-button 8        # the teams [0xdd 2/7]: A on setting 2
+1619  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1631  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1656  tap dpad-down           # the teams [0xdd 2/7]: focus to setting 3
+1668  press a-button 8        # the teams [0xdd 3/7]: A on setting 3
+1693  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1705  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1730  tap dpad-down           # the teams [0xdd 3/7]: focus to setting 4
+1742  press a-button 8        # the teams [0xdd 4/7]: A on setting 4
+1767  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1779  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1804  tap dpad-down           # the teams [0xdd 4/7]: focus to setting 5
+1816  press a-button 8        # the teams [0xdd 5/7]: A on setting 5
+1841  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1853  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1878  tap dpad-down           # the teams [0xdd 5/7]: focus to setting 6
+1890  press a-button 8        # the teams [0xdd 6/7]: A on setting 6
+1915  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+1927  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+1952  tap dpad-down           # the teams [0xdd 6/7]: focus to setting 7
+1964  press a-button 8        # the teams [0xdd 7/7]: A on setting 7
+1989  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2001  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2026  press b-button 8        # the teams [0xdd 7/7]: B back to the variant editing
+2051  tap dpad-down           # variant editing [0xb2 3/6]: focus to row 4
+2063  press a-button 8        # variant editing [0xb2 4/6]: A on its entry 4 (the type's own)
+2088  press a-button 8        # the type's own [0xdd 1/3]: A on setting 1
+2113  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2125  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2150  tap dpad-down           # the type's own [0xdd 1/3]: focus to setting 2
+2162  press a-button 8        # the type's own [0xdd 2/3]: A on setting 2
+2187  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2199  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2224  tap dpad-down           # the type's own [0xdd 2/3]: focus to setting 3
+2236  press a-button 8        # the type's own [0xdd 3/3]: A on setting 3
+2261  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2273  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2298  press b-button 8        # the type's own [0xdd 3/3]: B back to the variant editing
+2323  tap dpad-down           # variant editing [0xb2 4/6]: focus to row 5
+2335  press a-button 8        # variant editing [0xb2 5/6]: A on its entry 5 (the vehicles)
+2360  press a-button 8        # the vehicles [0xdd 1/7]: A on setting 1
+2385  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2397  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2422  tap dpad-down           # the vehicles [0xdd 1/7]: focus to setting 2
+2434  press a-button 8        # the vehicles [0xdd 2/7]: A on setting 2
+2459  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2471  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2496  tap dpad-down           # the vehicles [0xdd 2/7]: focus to setting 3
+2508  press a-button 8        # the vehicles [0xdd 3/7]: A on setting 3
+2533  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2545  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2570  tap dpad-down           # the vehicles [0xdd 3/7]: focus to setting 4
+2582  press a-button 8        # the vehicles [0xdd 4/7]: A on setting 4
+2607  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2619  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2644  tap dpad-down           # the vehicles [0xdd 4/7]: focus to setting 5
+2656  press a-button 8        # the vehicles [0xdd 5/7]: A on setting 5
+2681  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2693  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2718  tap dpad-down           # the vehicles [0xdd 5/7]: focus to setting 6
+2730  press a-button 8        # the vehicles [0xdd 6/7]: A on setting 6
+2755  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2767  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2792  tap dpad-down           # the vehicles [0xdd 6/7]: focus to setting 7
+2804  press a-button 8        # the vehicles [0xdd 7/7]: A on setting 7
+2829  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2841  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2866  press b-button 8        # the vehicles [0xdd 7/7]: B back to the variant editing
+2891  tap dpad-down           # variant editing [0xb2 5/6]: focus to row 6
+2903  press a-button 8        # variant editing [0xb2 6/6]: A on its entry 6 (the weapons and equipment)
+2928  press a-button 8        # the weapons and equipment [0xdd 1/8]: A on setting 1
+2953  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+2965  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+2990  tap dpad-down           # the weapons and equipment [0xdd 1/8]: focus to setting 2
+3002  press a-button 8        # the weapons and equipment [0xdd 2/8]: A on setting 2
+3027  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3039  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3064  tap dpad-down           # the weapons and equipment [0xdd 2/8]: focus to setting 3
+3076  press a-button 8        # the weapons and equipment [0xdd 3/8]: A on setting 3
+3101  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3113  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3138  tap dpad-down           # the weapons and equipment [0xdd 3/8]: focus to setting 4
+3150  press a-button 8        # the weapons and equipment [0xdd 4/8]: A on setting 4
+3175  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3187  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3212  tap dpad-down           # the weapons and equipment [0xdd 4/8]: focus to setting 5
+3224  press a-button 8        # the weapons and equipment [0xdd 5/8]: A on setting 5
+3249  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3261  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3286  tap dpad-down           # the weapons and equipment [0xdd 5/8]: focus to setting 6
+3298  press a-button 8        # the weapons and equipment [0xdd 6/8]: A on setting 6
+3323  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3335  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3360  tap dpad-down           # the weapons and equipment [0xdd 6/8]: focus to setting 7
+3372  press a-button 8        # the weapons and equipment [0xdd 7/8]: A on setting 7
+3397  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3409  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3434  tap dpad-down           # the weapons and equipment [0xdd 7/8]: focus to setting 8
+3446  press a-button 8        # the weapons and equipment [0xdd 8/8]: A on setting 8
+3471  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3483  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3508  press b-button 8        # the weapons and equipment [0xdd 8/8]: B back to the variant editing
+3533  press b-button 8        # variant editing [0xb2 6/6]: B saves the variant, back to the variant list {variant kept engine-2}
+3558  press b-button 8        # the game type's variants [0xf 1/?]: B back to the game types
+3583  tap dpad-down           # game variants, the game types [0x3c 1/7]: focus to row 2
+3595  press a-button 8        # game variants, the game types [0x3c 2/7]: A on the second game type
+3620  press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+3645  press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+3670  press a-button 8        # variant editing [0xb2 1/6]: A on its entry 1 (the score and rounds) {variant begins engine-4}
+3695  press a-button 8        # the score and rounds [0xdd 1/5]: A on setting 1
+3720  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3732  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3757  tap dpad-down           # the score and rounds [0xdd 1/5]: focus to setting 2
+3769  press a-button 8        # the score and rounds [0xdd 2/5]: A on setting 2
+3794  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3806  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3831  tap dpad-down           # the score and rounds [0xdd 2/5]: focus to setting 3
+3843  press a-button 8        # the score and rounds [0xdd 3/5]: A on setting 3
+3868  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3880  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3905  tap dpad-down           # the score and rounds [0xdd 3/5]: focus to setting 4
+3917  press a-button 8        # the score and rounds [0xdd 4/5]: A on setting 4
+3942  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+3954  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+3979  tap dpad-down           # the score and rounds [0xdd 4/5]: focus to setting 5
+3991  press a-button 8        # the score and rounds [0xdd 5/5]: A on setting 5
+4016  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4028  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4053  press b-button 8        # the score and rounds [0xdd 5/5]: B back to the variant editing
+4078  tap dpad-down           # variant editing [0xb2 1/6]: focus to row 2
+4090  tap dpad-down           # variant editing [0xb2 2/6]: focus to row 3
+4102  press a-button 8        # variant editing [0xb2 3/6]: A on its entry 3 (the teams)
+4127  press a-button 8        # the teams [0xdd 1/7]: A on setting 1
+4152  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4164  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4189  tap dpad-down           # the teams [0xdd 1/7]: focus to setting 2
+4201  press a-button 8        # the teams [0xdd 2/7]: A on setting 2
+4226  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4238  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4263  tap dpad-down           # the teams [0xdd 2/7]: focus to setting 3
+4275  press a-button 8        # the teams [0xdd 3/7]: A on setting 3
+4300  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4312  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4337  tap dpad-down           # the teams [0xdd 3/7]: focus to setting 4
+4349  press a-button 8        # the teams [0xdd 4/7]: A on setting 4
+4374  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4386  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4411  tap dpad-down           # the teams [0xdd 4/7]: focus to setting 5
+4423  press a-button 8        # the teams [0xdd 5/7]: A on setting 5
+4448  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4460  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4485  tap dpad-down           # the teams [0xdd 5/7]: focus to setting 6
+4497  press a-button 8        # the teams [0xdd 6/7]: A on setting 6
+4522  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4534  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4559  tap dpad-down           # the teams [0xdd 6/7]: focus to setting 7
+4571  press a-button 8        # the teams [0xdd 7/7]: A on setting 7
+4596  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4608  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4633  press b-button 8        # the teams [0xdd 7/7]: B back to the variant editing
+4658  tap dpad-down           # variant editing [0xb2 3/6]: focus to row 4
+4670  press a-button 8        # variant editing [0xb2 4/6]: A on its entry 4 (the type's own)
+4695  press a-button 8        # the type's own [0xdd 1/6]: A on setting 1
+4720  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4732  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4757  tap dpad-down           # the type's own [0xdd 1/6]: focus to setting 2
+4769  press a-button 8        # the type's own [0xdd 2/6]: A on setting 2
+4794  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4806  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4831  tap dpad-down           # the type's own [0xdd 2/6]: focus to setting 3
+4843  press a-button 8        # the type's own [0xdd 3/6]: A on setting 3
+4868  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4880  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4905  tap dpad-down           # the type's own [0xdd 3/6]: focus to setting 4
+4917  press a-button 8        # the type's own [0xdd 4/6]: A on setting 4
+4942  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+4954  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+4979  tap dpad-down           # the type's own [0xdd 4/6]: focus to setting 5
+4991  press a-button 8        # the type's own [0xdd 5/6]: A on setting 5
+5016  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5028  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5053  tap dpad-down           # the type's own [0xdd 5/6]: focus to setting 6
+5065  press a-button 8        # the type's own [0xdd 6/6]: A on setting 6
+5090  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5102  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5127  press b-button 8        # the type's own [0xdd 6/6]: B back to the variant editing
+5152  press b-button 8        # variant editing [0xb2 4/6]: B saves the variant, back to the variant list {variant kept engine-4}
+5177  press b-button 8        # the game type's variants [0xf 1/?]: B back to the game types
+5202  tap dpad-down           # game variants, the game types [0x3c 2/7]: focus to row 3
+5214  press a-button 8        # game variants, the game types [0x3c 3/7]: A on the third game type
+5239  press a-button 8        # the game type's variants [0xf 1/?]: A on its first entry (a new variant)
+5264  press start-button 8    # variant name keyboard [0xa7 41/47]: start (the offered name)
+5289  press a-button 8        # variant editing [0xb2 1/6]: A on its entry 1 (the score and rounds) {variant begins engine-3}
+5314  press a-button 8        # the score and rounds [0xdd 1/5]: A on setting 1
+5339  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5351  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5376  tap dpad-down           # the score and rounds [0xdd 1/5]: focus to setting 2
+5388  press a-button 8        # the score and rounds [0xdd 2/5]: A on setting 2
+5413  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5425  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5450  tap dpad-down           # the score and rounds [0xdd 2/5]: focus to setting 3
+5462  press a-button 8        # the score and rounds [0xdd 3/5]: A on setting 3
+5487  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5499  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5524  tap dpad-down           # the score and rounds [0xdd 3/5]: focus to setting 4
+5536  press a-button 8        # the score and rounds [0xdd 4/5]: A on setting 4
+5561  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5573  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5598  tap dpad-down           # the score and rounds [0xdd 4/5]: focus to setting 5
+5610  press a-button 8        # the score and rounds [0xdd 5/5]: A on setting 5
+5635  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5647  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5672  press b-button 8        # the score and rounds [0xdd 5/5]: B back to the variant editing
+5697  tap dpad-down           # variant editing [0xb2 1/6]: focus to row 2
+5709  tap dpad-down           # variant editing [0xb2 2/6]: focus to row 3
+5721  press a-button 8        # variant editing [0xb2 3/6]: A on its entry 3 (the teams)
+5746  press a-button 8        # the teams [0xdd 1/7]: A on setting 1
+5771  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5783  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5808  tap dpad-down           # the teams [0xdd 1/7]: focus to setting 2
+5820  press a-button 8        # the teams [0xdd 2/7]: A on setting 2
+5845  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5857  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5882  tap dpad-down           # the teams [0xdd 2/7]: focus to setting 3
+5894  press a-button 8        # the teams [0xdd 3/7]: A on setting 3
+5919  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+5931  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+5956  tap dpad-down           # the teams [0xdd 3/7]: focus to setting 4
+5968  press a-button 8        # the teams [0xdd 4/7]: A on setting 4
+5993  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6005  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6030  tap dpad-down           # the teams [0xdd 4/7]: focus to setting 5
+6042  press a-button 8        # the teams [0xdd 5/7]: A on setting 5
+6067  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6079  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6104  tap dpad-down           # the teams [0xdd 5/7]: focus to setting 6
+6116  press a-button 8        # the teams [0xdd 6/7]: A on setting 6
+6141  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6153  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6178  tap dpad-down           # the teams [0xdd 6/7]: focus to setting 7
+6190  press a-button 8        # the teams [0xdd 7/7]: A on setting 7
+6215  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6227  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6252  press b-button 8        # the teams [0xdd 7/7]: B back to the variant editing
+6277  tap dpad-down           # variant editing [0xb2 3/6]: focus to row 4
+6289  press a-button 8        # variant editing [0xb2 4/6]: A on its entry 4 (the type's own)
+6314  press a-button 8        # the type's own [0xdd 1/7]: A on setting 1
+6339  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6351  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6376  tap dpad-down           # the type's own [0xdd 1/7]: focus to setting 2
+6388  press a-button 8        # the type's own [0xdd 2/7]: A on setting 2
+6413  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6425  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6450  tap dpad-down           # the type's own [0xdd 2/7]: focus to setting 3
+6462  press a-button 8        # the type's own [0xdd 3/7]: A on setting 3
+6487  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6499  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6524  tap dpad-down           # the type's own [0xdd 3/7]: focus to setting 4
+6536  press a-button 8        # the type's own [0xdd 4/7]: A on setting 4
+6561  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6573  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6598  tap dpad-down           # the type's own [0xdd 4/7]: focus to setting 5
+6610  press a-button 8        # the type's own [0xdd 5/7]: A on setting 5
+6635  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6647  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6672  tap dpad-down           # the type's own [0xdd 5/7]: focus to setting 6
+6684  press a-button 8        # the type's own [0xdd 6/7]: A on setting 6
+6709  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6721  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6746  tap dpad-down           # the type's own [0xdd 6/7]: focus to setting 7
+6758  press a-button 8        # the type's own [0xdd 7/7]: A on setting 7
+6783  tap dpad-down           # the setting's values [0xdf ?/?]: focus down from the current value to the next (a list wraps)
+6795  press a-button 8        # the setting's values [0xdf ?/?]: A sets it (the values close)
+6820  press b-button 8        # the type's own [0xdd 7/7]: B back to the variant editing
+6845  press b-button 8        # variant editing [0xb2 4/6]: B saves the variant, back to the variant list {variant kept engine-3}
+6870  press b-button 8        # the game type's variants [0xf 1/?]: B back to the game types
+6895  press b-button 8        # game variants, the game types [0x3c 3/7]: B back to the settings
+6920  press b-button 8        # settings [0x13 2/2]: B back to the main menu
+6945  tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)
