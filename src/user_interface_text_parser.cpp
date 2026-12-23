@@ -1159,7 +1159,12 @@ unchanged:
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 {
+#if GAME_BUILD
+	/* the name in the player record the window manager keeps at its +0xe94 (0x54e42c); only retail has it at 0x54e438 */
+	ascii_string_to_unicode((const char *)&g_54d598.me94.data[3], buffer, k_parse_buffer_length);
+#else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
+#endif
 }
 
 // @retail 0x22d9b4
