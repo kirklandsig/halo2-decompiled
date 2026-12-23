@@ -2294,6 +2294,21 @@ static void pc_keys(int old)
 	test_check("keys", "the key between the left shift and Z of European keyboards", test_pad.buttons == 0x10);
 	pc_post(0xe2, 0x56, 0);
 	read_pad();
+	/* round 278: the keys past the main ones, each bound by its number */
+	pc_post(0xc1, 0x73, 1);
+	pc_post(0x7c, 0x64, 1);
+	read_pad();
+	test_check("keys", "the key by the right shift of Japanese and Brazilian keyboards, and F13",
+		test_pad.buttons == (0x02 | 0x04));
+	pc_post(0xc1, 0x73, 0);
+	pc_post(0x7c, 0x64, 0);
+	pc_post(0xdc, 0x7d, 1);
+	pc_post(0x87, 0x76, 1);
+	read_pad();
+	test_check("keys", "the yen key, and F24", test_pad.buttons == (0x08 | 0x20));
+	pc_post(0xdc, 0x7d, 0);
+	pc_post(0x87, 0x76, 0);
+	read_pad();
 	/* the left control key the system makes up before the right alt key:
 	   the two of one time */
 	pc.key_time = 1000;
@@ -2452,6 +2467,7 @@ static void pc_mouse(int old)
 
 static void pc_pointer(void)
 {
+	intptr_t eaten;
 	struct test_rect inside = pc_inside();
 	struct port_window_status status;
 	int clips;
@@ -2490,10 +2506,11 @@ static void pc_pointer(void)
 	system_set_focus(NULL);
 	read_pad();
 	pc.down[1] = 1;
-	system_send(test_window, 0x21, (uintptr_t)test_window, 1 | (intptr_t)0x201 << 16);
+	eaten = system_send(test_window, 0x21, (uintptr_t)test_window, 1 | (intptr_t)0x201 << 16);
 	system_set_focus(test_window);
 	read_pad();
 	test_check("pointer", "one made active by a press inside it holds it at once", same_rect(&pc.room, &inside));
+	test_check("pointer", "and the system is told to drop that press, so it fires no shot", eaten == 2);
 	pc.down[1] = 0;
 	read_pad();
 }

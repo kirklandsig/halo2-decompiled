@@ -5,6 +5,7 @@
    waiting with INFINITE) finishes every task once. */
 
 #include "test.h"
+#include "test_root.h"
 
 /* the game declares these itself (unknown_2da0d0.cpp, debug_writer_2d7c00.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
@@ -61,6 +62,7 @@ static unsigned long __stdcall error_thread(void *parameter)
 
 int main()
 {
+	test_own_root();
 	/* GetTickCount: moves forward by the time slept */
 	{
 		DWORD first = GetTickCount();
