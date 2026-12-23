@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11317 functions match
+
+```
+matched 11317 of 11326 game functions (2758583 of 2786206 bytes, 99.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+10 new matches, none lost:
+- @andrewnakas's #2274, #2275, #2286, #2287, #2288, #2289, #2290, #2292, #2294: ten of the hardest functions match, each written anew from retail's listing: the damage to a unit's parts `0xd7b80` (#2290), the biped's movement `0xdc5c0` (#2289) and dead body `0xe0ef0` (#2294), the vehicles `0xe24f0`, `0xefde0` and `0x1e55d0` (#2287) and the flying ones `0xf4800` (#2286), the projectile's step `0xf8eb0` (#2274) and collision `0xfaa60` (#2292), and the player's melee and action update `0x14f820` (#2288). `0x24cf66` and `0x185be0` hold their matches in every layout of the image (#2275). `0xb7430`'s file no longer needs its own inlining level, and `0xccd20` has a file of its own with one.
+
 ## 2026-12-23: 11307 functions match
 
 ```
