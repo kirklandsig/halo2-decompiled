@@ -20,12 +20,12 @@ static inline void function_x84d9e8(vector3f *vector, vector3f const *axis, real
 }
 
 /* turns v about a unit axis by the angle whose sine and cosine are given;
-   the same rotation as function_x84d9e8 with the cross product's i term
-   first and the dot summed i, j, k (0x170d70 expands it twice) */
+   the same rotation as function_x84d9e8 without the named k (0x170d70
+   expands it twice, 0x10b850 four times) */
 static inline void rotate_vector_170d70(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	real cross_i = v->j * axis->k - v->k * axis->j;
 	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);
+	real cross_i = v->j * axis->k - v->k * axis->j;
 	real cross_j = v->k * axis->i - v->i * axis->k;
 	real cross_k = v->i * axis->j - v->j * axis->i;
 	v->i = v->i * cosine + projection * axis->i - cross_i * sine;
