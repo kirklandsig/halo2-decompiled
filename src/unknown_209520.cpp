@@ -548,6 +548,11 @@ void __stdcall function_208570(short function_index, long thread_index, bool ini
 			break;
 		}
 		}
+#if GAME_BUILD
+		/* the truth value fills one byte of the word handed back; retail leaves the other three as its stack had
+		   them. Here they are zero in every build, so two builds hand back the same word. */
+		result.d = 0;
+#endif
 		result.b = comparison;
 		hs_thread_return_value(thread_index, result.d);
 	}
@@ -573,6 +578,9 @@ void __stdcall function_2084c0(short function_index, long thread_index, bool ini
 		bool equal = memcmp(arguments, arguments + 1, g_445710[types[0]]) == 0;
 		if (function_index == 14)
 			equal = !equal;
+#if GAME_BUILD
+		result.d = 0; /* as in the comparison above: three bytes retail never sets */
+#endif
 		result.b = equal;
 		hs_thread_return_value(thread_index, result.d);
 	}
@@ -853,6 +861,9 @@ void __stdcall function_2081e0(short function_index, long thread_index, bool ini
 	else
 	{
 		script_value returned;
+#if GAME_BUILD
+		returned.d = 0; /* as in the comparison above: three bytes retail never sets */
+#endif
 		returned.b = *result;
 		hs_thread_return_value(thread_index, returned.d);
 	}

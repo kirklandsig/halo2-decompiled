@@ -291,6 +291,7 @@ with more words on each.
 | **The log and the program (`runtime/`)** | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (unset 8; `0`: no limit); past it the middle is left out |
+| `HALO2_PORT_RECIPROCAL` | `table`: `1 / sqrt(x)` from the port's table and not from the processor's instruction, the same on every PC ("Host differences") |
 | `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves ("Linking"); `0`: no stack of its own for a stack overflow's report (Linux) |
 | `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so long, with status 5 |
 | `HALO2_PORT_WINDOWS_STACK_WORDS`, `HALO2_PORT_WINDOWS_PLACES_FILE`, `HALO2_PORT_WINDOWS_NEW_THREADS` | Windows, for finding faults: how much of each thread's stack a report shows; a file that, when it appears, has every thread's place written; `1`: a line for each thread as it starts and ends |
@@ -497,14 +498,29 @@ were. It is safe with the game's compare functions that contradict themselves.
 
 ### Host differences
 
-Two differences are left; `probe.py --host-differences` measures both. A third was
-larger and is mended where it was found: what the console keeps on its float unit.
+Three differences are left; `probe.py --host-differences` measures the first two. A
+fourth is larger and is answered place by place: what the console keeps on its
+float unit.
 
 - **The last bits of the mathematical functions.** For some arguments a library's
   `sin`, `exp` or `pow` gives the neighbouring double. Rounded to the floats the
   game keeps, none of 2,400,000 results differed. The float forms the game calls
   (`sinf`, `powf` and others) are made of the double ones in `compat/math.h`, so
   that Linux and Windows agree.
+- **The precision of the floating-point unit.** The game sets it to 53 bits, and
+  Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
+- **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and
+  `1 / x` from two instructions that give 12 bits, and not the same 12 on every
+  maker's processor. With `HALO2_PORT_RECIPROCAL=table` the root comes from a table
+  instead (`compat/reciprocal.h`): one Intel processor's results, equal to that
+  processor's for each of the 2^32 arguments. The setting reaches the 25 lines that
+  use the intrinsic. Twelve places in assembly blocks still ask the processor, and
+  what a console gives is not known.
+
+They could matter in a network game between two PCs: the first two between a Linux
+and a Windows PC, the third between processors of two makers. Games between a Linux
+and a Windows copy on one PC, the second under Wine, showed no sign of the first two;
+one PC cannot show the third.
 
 **What the console keeps on its float unit.** The console's compiler does plain float
 arithmetic with SSE, one rounding a step, as the port's does. Around a root, a sine or a
@@ -513,7 +529,7 @@ cosine it uses the x87 unit instead, which rounds a value only when it is stored
 returns a float rounds three times. The last bit of a result can then differ, and such a
 difference grows where the result feeds the next tick's or is compared with a limit.
 `compat/math.h` therefore returns doubles from the float forms, and with clang its `sqrt`
-takes its argument in double.
+takes its argument in double, the sums of `length_sq3f` and `dot3f` inside it too.
 
 A header cannot reach five cases. The game source answers them under `GAME_BUILD` where
 they were found:
@@ -524,13 +540,9 @@ they were found:
 - a sum of three products that the console adds in another order than the source line;
 - two divisions by one number, which the console does as one division and two products.
 
-A sum that a header's inline function returns (`length_sq3f`, `dot3f`) is still rounded
-before the root; 48 lines have that.
-- **The precision of the floating-point unit.** The game sets it to 53 bits, and
-  Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
-
-It could matter in a network game between a Linux and a Windows PC. Games between
-a Linux and a Windows copy on one PC, the second under Wine, showed no sign of it.
+One case is of another kind: a script's truth value, of which the source sets one byte
+of four. The console leaves the other three as its stack had them; the game build
+clears them, so that two builds of the port give one word.
 
 ## Linking
 
@@ -539,6 +551,11 @@ The order matters. A Linux linker takes a library's member only for a name still
 missing, and never for a weak one. On Windows the C library has names the port
 defines too (the prints, `new`), and a linker that has met the port's first keeps
 those. So the port's code goes in as objects, never as a library.
+
+One function has a body on both sides: the writer of a packed block, which the
+library folder has whole and whose body in the game's source calls two functions of
+the console's compression library that the port lacks. `compat/msvc.h` declares it
+weak ahead of the game's definition, so a Linux link keeps the library folder's.
 
 Three things are arranged at run time:
 
@@ -725,7 +742,8 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | 27 places in the source that could give another result here than on the console |
+| `python3 port/compat/console_results_test.py` | 33 places in the source that could give another result here than on the console |
+| `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the table of approximate roots, against the processor's own; that the port's function is kept where the game has a body of the same name |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |

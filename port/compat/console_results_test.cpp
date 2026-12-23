@@ -29,8 +29,20 @@
 //  27  the corner a triangle loses to an edge there (src/unknown_303360.cpp)
 //  28  the cells a box and a sphere touch in a tree's grid (src/unknown_2ff8b0.cpp)
 //  29  the squad an actor chooses to go to (src/unknown_1b2ff0.cpp)
+//  30  the root of a sum of products: the shared header's two sums and a float
+//     root, as port/compat/math.h reads them (include/unknown_0259d0.h)
+//  31  a path round an obstacle: the lengths of four functions of
+//     src/unknown_2c0d00.cpp and the choice between two corners
+//  32  a script's truth value: the whole word handed back, of which the
+//     source sets one byte (src/unknown_209520.cpp)
+//  33  two rotations' product and a vector turned by one, as every moving
+//     body's step uses them (src/unknown_319300.cpp, src/unknown_2db630.cpp)
+//  34  a rotation set from a matrix: the trace, the root and the scale stay
+//     unrounded up to the four results (src/unknown_2da2d0.cpp)
+//  35  a body's speed from the surfaces under it: each surface's root goes
+//     into the sum unrounded (src/unknown_1cec30.cpp)
 // 22 and 28 wait for the source change they test: console_results_test.py leaves them out.
-// 6, 7, 10 to 12, 14 to 22 and 25 rest on math.h: a root, a sine or a cosine stays
+// 6, 7, 10 to 12, 14 to 22, 25 and 30 rest on math.h: a root, a sine or a cosine stays
 // in double until the source line stores it, as on the console's float unit.
 // The console's numbers come from its processor's rules and from the order of
 // the calls in the matched code; nothing here reads the player's executable.
@@ -82,6 +94,28 @@ typedef float real; /* the file names no types of the game */
 typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 29
 #include "../../src/unknown_1b2ff0.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 30
+#include "../../include/unknown_11c920.h"
+#include "../../include/unknown_0259d0.h"
+#include <math.h>
+#include <string.h>
+#elif PORT_RESULT_TEST == 31
+#include "../../src/unknown_2c0d00.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 32
+#include "../../src/unknown_209520.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 33
+#include "../../include/unknown_11c920.h"
+#include "../../src/unknown_319300.cpp"
+#include "../../src/unknown_2db630.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 34
+#include "../../src/unknown_2da2d0.cpp"
+#include <string.h>
+#elif PORT_RESULT_TEST == 35
+#include "../../src/unknown_1cec30.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 15
 #include "../../include/unknown_11c920.h"
@@ -993,6 +1027,466 @@ static void port_test(void)
 	bool found = function_1b3070(0, &choice);
 	printf("the actor chooses squad %d (the console 1)\n", choice.unknown6);
 	port_check(found && choice.unknown6 == 1 && choice.tried == 2, "the squad an actor goes to");
+}
+
+#elif PORT_RESULT_TEST == 30
+/* sixteen reals, and what the console's compiler makes of the five roots
+   below: every product and sum under a root unrounded, and a root's result
+   unrounded until it is stored */
+static unsigned long const port_roots[][21] =
+{
+	{ 0xbf758dc8, 0xbf77870c, 0x3db0c420, 0x3e8a2448, 0x3f51ef62, 0xbf466b6e, 0xbc06b280, 0x3dc60970,
+	  0x3e44d020, 0x3f112068, 0xbf6b9838, 0x3ef9a704, 0x3f6e7e90, 0xbf5a4840, 0x3ecc65c0, 0xbda2a2a0,
+	  0x3faeae84, 0x3fd94682, 0x3e5c7a8f, 0x3eaca7bb, 0x3f4ab4b3 },
+	{ 0xbe540078, 0x3f6b465e, 0xbe404168, 0x3f67d0b4, 0x3f7cc368, 0x3ea7a11c, 0xbe1de8f0, 0xb91e2000,
+	  0xbed9d1f4, 0xbe1d13a8, 0x3eb386c0, 0xbf307c0a, 0xbf528cd8, 0x3f349340, 0xbec0f5bc, 0xbf7c613e,
+	  0x3f75e9db, 0x400a226c, 0x3ee7b039, 0xbf2bac37, 0x3f6c44f1 },
+	{ 0xbd98ea60, 0xbed55260, 0x3e1578c8, 0x3f6caf8a, 0xbf7814ec, 0x3f0f3c12, 0xbeca7f8c, 0xbeb72850,
+	  0x3f68f42e, 0x3dbfce60, 0x3eab46c0, 0x3ea0bb60, 0x3e7cc1a8, 0xbf2d70b8, 0x3f5bae4c, 0x3f08eb9e,
+	  0x3ee53e9e, 0x40067f57, 0x3f870150, 0x3ea33afa, 0x3fb183eb },
+	{ 0xbdafda80, 0x3ee71898, 0xbeac43b4, 0x3ed9c154, 0x3e1bc1a0, 0x3f05d91e, 0xbdea8b40, 0xbf168ba8,
+	  0xbdb05420, 0x3eaffd18, 0x3d2c1c60, 0x3f3ed2b4, 0xbe5dfeb8, 0x3f59edd8, 0x3ef810bc, 0xbf36dbbc,
+	  0x3f11c8fe, 0x3ffb5b65, 0x3f1af30b, 0x3f403238, 0x3f91b5cb },
+	{ 0x3ebd9fa4, 0xbe996e64, 0xbe912cfc, 0x3f161610, 0x3f17dd64, 0xbf25d64e, 0xbf431524, 0xbe447978,
+	  0x3f3fc4f2, 0x3ee4d6a4, 0x3d92c4b0, 0xbf012b00, 0xbe5d4c78, 0x3f3d70f0, 0x3f206d56, 0xbe834a9c,
+	  0x3f0ded92, 0x40038530, 0x3f8af718, 0xbf033866, 0x3fa6094b },
+	{ 0x3f2a2e1c, 0x3ec4dcb0, 0x3d67a460, 0x3f4a81c0, 0x3e867814, 0x3f572fd0, 0xbe6dc3d8, 0x3f1105b2,
+	  0x3f268c90, 0xbf4e9de0, 0x3e708738, 0x3e635a48, 0xbf467fe6, 0x3e216a40, 0x3f473738, 0xbf50df1a,
+	  0x3f4520d4, 0x400a5eb7, 0x3f64b2fd, 0x3e4caba5, 0x3fa1c4f9 },
+	{ 0xbee4ece0, 0x3f0f5eea, 0x3eec14e0, 0xbe7ca928, 0xbf23e9aa, 0xbedf2518, 0x3f433520, 0xbe5d35d0,
+	  0x3f0cf658, 0x3edf09ec, 0xbf51a892, 0x3ef392dc, 0x3f2f43fc, 0x3df365c0, 0xbf12bffe, 0x3f4e88e4,
+	  0x3f5a2708, 0x3ff13264, 0x3f770d53, 0x3ec359c9, 0x3fb83507 },
+	{ 0xbe4ccf58, 0xbf17037c, 0x3eb72808, 0x3f2443f6, 0x3f7ff64a, 0xbf7e1b60, 0x3ea1ee3c, 0xbf74c5d4,
+	  0xbe97a774, 0xbf480a2c, 0x3cb66ec0, 0x3f531f90, 0x3f78c284, 0xbec82d30, 0xbea43c98, 0x3f5c24a8,
+	  0x3f37e256, 0x3fdafadb, 0x3f865e29, 0x3f51473e, 0x3f7468d8 }
+};
+
+static void port_test(void)
+{
+	int wrong = 0, rounded_wrong = 0;
+
+	for (int i = 0; i < 8; i++)
+	{
+		real in[16], out[5];
+
+		memcpy(in, port_roots[i], sizeof(in));
+		out[0] = (real)sqrt(length_sq3f((vector3f const *)in));
+		out[1] = (real)sqrt(dot3f((vector3f const *)in, (vector3f const *)(in + 3)) + 4.0f);
+		out[2] = sqrtf(length_sq3f((vector3f const *)(in + 6)));
+		out[3] = sqrtf(in[9] * in[10] + 1.0f) * in[11];
+		out[4] = 1.0f / sqrtf(in[12] * in[12] + in[13] * in[13]);
+		wrong += memcmp(out, &port_roots[i][16], sizeof(out)) != 0;
+
+		/* a sum kept in a named real ahead of its root stays as the source
+		   says, one rounded step at a time (0x12ad30 has the console's one
+		   such root of a length) */
+		real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];
+		real volatile both = first + second;
+		real volatile all = both + third;
+		real sum = length_sq3f((vector3f const *)in);
+		real root = (real)sqrt(sum), plain = (real)(sqrt)((double)all);
+		rounded_wrong += memcmp(&root, &plain, 4) != 0;
+	}
+	printf("%d of 8 rows of roots otherwise than the console's\n", wrong);
+	port_check(!wrong, "the root of a sum of products");
+	port_check(!rounded_wrong, "a sum in a named real is rounded before its root");
+}
+
+#elif PORT_RESULT_TEST == 31
+/* sixteen reals, and the thirteen words the console's own code of four
+   functions of the obstacle paths makes of them in the calls below. The
+   console adds the two squares of a length on its float unit and takes the
+   root of the unrounded sum; where a direction has just been taken from two
+   points it squares the second part by the difference it still holds
+   unrounded; and it compares two sums of roots it never rounds. */
+static unsigned long const port_paths[][29] =
+{
+	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
+	  0x40d5170e, 0x3f073d23, 0xbf219e05, 0xbe624785, 0xbed34648, 0xbf9e10e7, 0x3f9cc00d, 0x3ee39b9c,
+	  0xc11a467e, 0x409f81b9, 0xbf4f891a, 0x3e9276b4, 0xc080d375, 0xc00d2c1e, 0x3f800000, 0x3f800000,
+	  0xba51a200, 0xbf7ffffb, 0x3ed3676f, 0xbf6928af, 0x3f81c238 },
+	{ 0x3e46c4c8, 0x3e3b0538, 0xc02e0b2b, 0x3e619a90, 0x40c67b2c, 0xc0972bb7, 0xbf57a1fe, 0x3f36a001,
+	  0x3fe66615, 0x3eadca02, 0x3e7ffb25, 0x3e287b8f, 0xbeda1623, 0xbf02d9bb, 0xc07c6142, 0xbf56f0da,
+	  0x40c6c241, 0xc081b367, 0xc02df4a7, 0x3e0ab87a, 0x3fa3deb2, 0x3e2ca319, 0x40000000, 0x3f800000,
+	  0xbea2823d, 0xbf72c341, 0xbf72cb58, 0xbea251dd, 0x3f5af315 },
+	{ 0xc02ecefd, 0x3eacce35, 0x3e5ea630, 0xbf45bcdd, 0xbe0ccc01, 0xbe271454, 0xbf489da3, 0xbe540bee,
+	  0x4073d18a, 0x40bfc63f, 0xbfdd6b6a, 0x3ec8651c, 0x3e31f038, 0xbe795d98, 0x3ef4da27, 0x3fe90c07,
+	  0xc0cccf86, 0x3fae8261, 0x3c7526f0, 0x3f364af1, 0xc061acad, 0x3f22fc63, 0x3f800000, 0x40000000,
+	  0x3f6d4643, 0xbec0378e, 0x3f777607, 0xbe83225a, 0x40002cb5 },
+	{ 0xbf499f67, 0xbf767c2f, 0xbfb8583a, 0xc027dd77, 0xbfbba9ab, 0xbff0818e, 0x40b290ed, 0x40e43fc8,
+	  0xc0f86474, 0x40c0dab9, 0xbf1fc7f4, 0xbe091436, 0xbf02e062, 0x3f670152, 0x3fdcc7f1, 0x3fa99e61,
+	  0x40805cde, 0x40a46c6f, 0xbe656080, 0xbfdde4a2, 0x3cbe9a80, 0x3f8cc594, 0x3f800000, 0x40000000,
+	  0x3ebf193c, 0x3f6d800c, 0xbe28a1b8, 0x3f7c813f, 0x3f807252 },
+	{ 0x3e7db71c, 0xbe135d01, 0xbe680c88, 0x3ee5bea1, 0xbf943810, 0x3e46fc8f, 0xc0524eea, 0xbe93c621,
+	  0xbf343f89, 0xc0b435eb, 0x4060c5a2, 0x3e0ee5bf, 0x40bb9e28, 0x3e4342b3, 0x3e16fb4f, 0xbfff211a,
+	  0xbf389ec3, 0x3f0b40be, 0xbf8d9f68, 0x3fc62006, 0x401179bc, 0xc02b2396, 0x3f800000, 0x40000000,
+	  0x3f7ff944, 0xbc6ae57a, 0x3f7f9270, 0x3d6cbf7e, 0x401666b5 }
+};
+
+/* three functions of other files that the game's file only names; the first
+   is the game's own, the other two are not reached with a result that the
+   rows below depend on */
+inline void point2f_set(point2f *point, real x, real y) { point->x = x; point->y = y; }
+real normalize2d(point2f *v) { return 1.0f; }
+real function_11cc90(vector2f const *a, vector2f const *b) { return 0.25f; }
+
+static s_obstacle_list port_obstacles;
+
+static void port_test(void)
+{
+	int wrong = 0, rows = sizeof(port_paths) / sizeof(port_paths[0]);
+
+	for (int i = 0; i < rows; i++)
+	{
+		real in[16], out[13];
+
+		memcpy(in, port_paths[i], sizeof(in));
+		memset(out, 0, sizeof(out));
+		/* a point beside two others */
+		function_2c2910((point2f const *)&in[0], (point2f const *)&in[4], (point2f const *)&in[6], in[8], (point2f *)&out[0]);
+		/* a tangent to a circle, and the point when it lies inside it */
+		function_2c2740((point2f const *)&in[0], (point2f const *)&in[2], in[9] * 0.25f, false, (point2f *)&out[2]);
+		function_2c2740((point2f const *)&in[0], (point2f const *)&in[2], 4.0f, true, (point2f *)&out[4]);
+		/* which corner is the better way round: any five points, and two
+		   corners that mirror each other, where only the unrounded
+		   differences decide */
+		out[6] = function_2c2a70((point2f const *)&in[0], (point2f const *)&in[2], (point2f const *)&in[4],
+			(point2f const *)&in[6], (point2f const *)&in[10]) ? 1.0f : 2.0f;
+		point2f origin = { in[0], 0.0f }, endpoint = { in[1], 0.0f }, first = { in[2], in[3] };
+		point2f second = { in[2], 0.0f - in[3] }, target = { in[4], 0.0f };
+		out[7] = function_2c2a70(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
+		/* the directions that pass an obstacle */
+		port_obstacles.count = 1;
+		port_obstacles.obstacles[0].center.x = in[12];
+		port_obstacles.obstacles[0].center.y = in[13];
+		port_obstacles.obstacles[0].radius = in[14] * 0.125f;
+		obstacle_tangent_directions((point2f const *)&in[10], &port_obstacles, 0, 0.0625f, (point2f *)&out[8],
+			(point2f *)&out[10], &out[12]);
+		wrong += memcmp(out, &port_paths[i][16], sizeof(out)) != 0;
+	}
+	printf("%d of %d rows of obstacle paths otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, "a path round an obstacle");
+}
+
+#elif PORT_RESULT_TEST == 32
+/* One script thread with an empty frame, and the function that joins truth
+   values. It hands back a word of which the source sets the low byte; the
+   console's code leaves the other three as the stack had them, so a second
+   compiler, or the same one at another level, hands back another word. In
+   the game build they are zero. */
+static s_record_pool port_threads;
+s_record_pool *g_4f9384 = &port_threads;
+static byte port_thread_memory[sizeof(s_hs_thread)];
+static byte port_frame_memory[64];
+static long port_handed_back;
+static int port_handed_count;
+
+void hs_thread_return_value(long thread_index, long value)
+{
+	port_handed_back = value;
+	port_handed_count++;
+}
+
+/* leaves a pattern where the next call's locals will lie */
+__attribute__((noinline)) static void port_soil_stack(void)
+{
+	byte volatile soil[512];
+
+	for (int i = 0; i < 512; i++)
+		soil[i] = 0xa5;
+}
+
+static void port_test(void)
+{
+	int wrong = 0;
+
+	port_threads.data = port_thread_memory;
+	for (int truth = 0; truth < 2; truth++)
+	{
+		s_hs_frame *frame = (s_hs_frame *)port_frame_memory;
+		long *slots = (long *)((byte *)frame + offsetof(s_hs_frame, unknown0e));
+
+		memset(port_frame_memory, 0, sizeof(port_frame_memory));
+		((s_hs_thread *)port_thread_memory)->frame = frame;
+		slots[0] = NONE;                  /* no expression is left to work out */
+		slots[1] = truth;                 /* the value that came back last */
+		*(bool *)&slots[2] = true;        /* the result so far */
+		port_handed_back = 0x7fffffff;
+		port_soil_stack();
+		function_2081e0(5, 0, false);
+		wrong += port_handed_count != truth + 1 || port_handed_back != truth;
+	}
+	printf("%d of 2 truth values handed back with bytes nobody set (the last word 0x%lx)\n", wrong,
+		(unsigned long)port_handed_back);
+	port_check(!wrong, "a script's truth value is a whole word");
+}
+
+#elif PORT_RESULT_TEST == 33
+/* sixteen reals, a rotation of unit length made from the first four, and
+   what the console's own code gives: the product of the second and third
+   four as rotations, and the last three turned by the unit rotation. The
+   console multiplies the two scalar parts on its float unit and subtracts
+   from the unrounded product; the factor 2w^2 - 1 it rounds once. */
+static unsigned long const port_turns[][27] =
+{
+	{ 0xbf9a2036, 0xbeca172b, 0x3f200a42, 0xbfbb166b, 0x3ea7c46a, 0xbe4efbf9, 0x401403e4, 0xbfae172b,
+	  0x3e635723, 0x3ff62295, 0xc0a319dc, 0x40cd5809, 0xbfb7a902, 0xbf3cc49d, 0x402dd6c9, 0xc025dca4,
+	  0xbf17a0f8, 0xbe46d0fe, 0x3e9d727d, 0xbf380e78, 0xbfcee218, 0xbfdd4b96, 0x41b39582, 0x40581222,
+	  0xbfe41b67, 0xc01a7c3e, 0x3f7d2b59 },
+	{ 0x3edab0a1, 0x4034a7e4, 0x3ea93322, 0xc02cb50a, 0x40a7c221, 0x3f8003df, 0x3e15a8d1, 0x3f5de9b7,
+	  0x3ebc6ba6, 0xbe488726, 0xc018bc54, 0x3fcddc01, 0xc0b8add0, 0x3ee81b5b, 0x3f03284d, 0x3e593f88,
+	  0x3ddde40b, 0x3f374ccb, 0x3dabad1c, 0xbf2f3c29, 0x40cc8c8c, 0x41600ea0, 0xc04e9d33, 0x3c1bbca1,
+	  0xbe1288bc, 0x3eae6f8e, 0xc0b99879 },
+	{ 0xbf6fe96c, 0xbfd96afb, 0xbfab35bc, 0xbf38b91f, 0x3fbef469, 0xc03b09d2, 0xbff0dea7, 0x3ed65068,
+	  0x3ef0c6ea, 0xbf1e2b75, 0x3f8f8ce6, 0xbebaf8ce, 0xbe0b5190, 0x40682985, 0x3ea4eb1b, 0x3fcdd5f1,
+	  0xbec2b3f4, 0xbf3072a1, 0xbf0af27b, 0xbe95e9fc, 0xc0993857, 0xbfdfecc7, 0x3fcdfba4, 0xbf0cb6a9,
+	  0x3f8ae058, 0x3efdd7d7, 0x405c63bd },
+	{ 0x3f662c65, 0x40bffa9d, 0x3f391cee, 0xc0ef8b0a, 0xbfcb3675, 0xbeb22da7, 0x3e134c2d, 0xbe3fffc7,
+	  0xbe86ea8a, 0x3e0c69ff, 0xbf4b4b41, 0xbf473421, 0x3e9b8944, 0x3f04d943, 0x3f9814c9, 0xbe621bb8,
+	  0x3dbe9337, 0x3f1ef393, 0x3d994447, 0xbf465534, 0x3fc54d02, 0xbf86db02, 0xbe8b7c76, 0xbde24b77,
+	  0xbf70b33d, 0x3f4926b4, 0x3f05772b },
+	{ 0xbfb08e48, 0x3f97390d, 0x3fa8a074, 0xbfd0356d, 0x3f2df4bc, 0xbe325a1b, 0xc0f16056, 0xbe79166d,
+	  0x3f9191b5, 0xbe7744f7, 0xbe2e048e, 0xbfca3f8b, 0xbe4f35d4, 0x4054333f, 0xbe5817bb, 0xc051b466,
+	  0xbefed6df, 0x3eda4623, 0x3ef36508, 0xbf164372, 0xc049191f, 0xc1021022, 0x413fe67c, 0xbfdb2e2f,
+	  0x3f1c82d8, 0x3ed255dc, 0x404fbdfc },
+	{ 0x3f0cd375, 0x3f0326ec, 0x3ffae3d5, 0xc0dba3a0, 0x3eca1f92, 0xbe1543e3, 0xbf974fe0, 0x3f5f8b09,
+	  0xbf525733, 0xc058a7a6, 0xbf05253f, 0x4014878f, 0x402feaf9, 0x3f2b2bd6, 0x406e8e94, 0x3fa23cd2,
+	  0x3d9cf64a, 0x3d922dfd, 0x3e8bd194, 0xbf74ce46, 0xc06e8b40, 0xc00788c4, 0xc094ebaa, 0x3f9f0e2a,
+	  0x4014202f, 0xbe1c7798, 0x40820c88 }
+};
+
+static void port_test(void)
+{
+	int wrong = 0, rows = sizeof(port_turns) / sizeof(port_turns[0]);
+
+	for (int i = 0; i < rows; i++)
+	{
+		__attribute__((aligned(16))) quaternion_319300 a, b, c;
+		__attribute__((aligned(16))) rotation_2db630 r;
+		__attribute__((aligned(16))) vector_2db7a0 v, w;
+		float out[7];
+
+		memcpy(&a, &port_turns[i][4], 16);
+		memcpy(&b, &port_turns[i][8], 16);
+		c.function_319300(a, b);
+		memcpy(out, &c, 16);
+		memcpy(&r, &port_turns[i][16], 16);
+		memcpy(&v, &port_turns[i][12], 16);
+		w.function_2db7a0(r, v);
+		memcpy(out + 4, &w, 12);
+		wrong += memcmp(out, &port_turns[i][20], sizeof(out)) != 0;
+	}
+	printf("%d of %d rows of rotations otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, "a rotation's product and a vector it turns");
+}
+
+#elif PORT_RESULT_TEST == 34
+/* sixteen reals and what the console's own code makes of them, four
+   rotations of four reals each: of the first twelve reals as a matrix, of
+   the same an eighth as large, of those with a diagonal above nought, and
+   of a matrix with one large term on its diagonal. The console keeps the
+   trace, the root and the scale on its float unit and rounds each of the
+   four results once. */
+static unsigned long const port_matrices[][32] =
+{
+	{ 0x3e05391c, 0x400b0c42, 0xbee8f7b1, 0xbf7ef29b, 0xbe189a04, 0xc08a33e4, 0x3ef73f48, 0x3eb31970,
+	  0x3fe57ff1, 0x3fe7f7d3, 0xc07e61b4, 0xbeec42e2, 0xbe498b83, 0x3f2ce1b0, 0xbe96b994, 0x3e4fc291,
+	  0x3fc4778a, 0x3ea8c116, 0x3e5f26f2, 0xbe5db779, 0x3f376673, 0x3db4c70b, 0x3d6f0d15, 0xbd6d836e,
+	  0xbcddb779, 0x3d3b775f, 0x3d419c0d, 0x3fc4778a, 0xbf00704a, 0xbd9632a2, 0xbf28d06f, 0x3f144af9 },
+	{ 0xc076715a, 0x3f92af19, 0x3e03f58a, 0x40cd601d, 0xbf747a17, 0xc02ad1b0, 0xbf1f9835, 0x3e6dd726,
+	  0xc0f50258, 0x40d4ef13, 0x3e137834, 0x3ff1574c, 0xc074fabe, 0xbe8560e3, 0xbf644029, 0x3f3e042f,
+	  0xbfae074d, 0x3f8b6c21, 0x3fb12c8d, 0x3ec248b1, 0xbeb1ec6a, 0x3e8e8af6, 0x3f2d4ba4, 0x3dc6a1dc,
+	  0xbe283f4e, 0xbe33fca7, 0x3d4248b1, 0x3fb12c8d, 0x3d0b9356, 0xbe8a34b3, 0x3ed71c7e, 0x3f3defc2 },
+	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
+	  0x40d5170e, 0x3f073d23, 0xbf219e05, 0xbe624785, 0xbed34648, 0xbf9e10e7, 0x3f9cc00d, 0x3ee39b9c,
+	  0x3f8e9c33, 0x3c802320, 0x3fa8611f, 0x3fa4f9a3, 0x3e8e357f, 0x3b7f8db1, 0x3f28daba, 0x3ea482d3,
+	  0xbcae5c10, 0x3e26ca8b, 0x3e17b77e, 0x3fb71808, 0x3f56ab5c, 0x3ed53889, 0xbd831017, 0x3d384386 },
+	{ 0x3e46c4c8, 0x3e3b0538, 0xc02e0b2b, 0x3e619a90, 0x40c67b2c, 0xc0972bb7, 0xbf57a1fe, 0x3f36a001,
+	  0x3fe66615, 0x3eadca02, 0x3e7ffb25, 0x3e287b8f, 0xbeda1623, 0xbf02d9bb, 0xc07c6142, 0xbf56f0da,
+	  0xbe43cefd, 0xbdd63166, 0x3f99ddaa, 0xbfa040d4, 0xbd3a3a4b, 0xbccbb66b, 0x3f21c825, 0xbe98697f,
+	  0xbcf39f2f, 0x3de8ec91, 0xbe1b20d1, 0x3f9ef300, 0x3d97b440, 0x3d25fa69, 0xbf228bb1, 0x3f246693 },
+	{ 0xbf672ff6, 0xbfb98880, 0xc0eb72f4, 0x3e7a3782, 0x3ea7ec2e, 0xbefab7f2, 0xc0dfa2da, 0x3e717b27,
+	  0x401d976c, 0x3eab7db2, 0x3f59b796, 0xbfa15b68, 0x4013124e, 0x3ef3a35e, 0xc0934bc7, 0xbea26be7,
+	  0xbfadf90c, 0xbfec7547, 0x3f6683ae, 0xbefcaaf0, 0xbe8a7106, 0xbebc2a44, 0x3f10d696, 0xbdc9106c,
+	  0xbe8221db, 0x3eae7e6a, 0xbd7caaf0, 0x3f6683ae, 0x3dcb98dc, 0x3f9ebf3b, 0x3d88e2f0, 0x3eef9d2e },
+	{ 0xbf4f5175, 0x3e142698, 0xbe994e0c, 0xbf3fb443, 0xc097dd81, 0x3e0db8fe, 0x3f368107, 0xbfc5301c,
+	  0x40835312, 0x3e174032, 0xc0adfb57, 0xbe9e4f12, 0x3f1be2c8, 0x3ee455d2, 0x3e45a79b, 0x3f4474c5,
+	  0xbf58b77b, 0x3fadec9d, 0x3e222483, 0x3f4f667b, 0xbe5b9951, 0x3f2ba43d, 0x3d244c8c, 0x3e522899,
+	  0x3c54f8cd, 0x3dcf667b, 0x3de65881, 0x3fadec9d, 0x3f7727b2, 0x3e8c9c8d, 0x3daf3ffa, 0xbec2fd60 }
+};
+
+static void port_test(void)
+{
+	int wrong = 0, rows = sizeof(port_matrices) / sizeof(port_matrices[0]);
+
+	for (int n = 0; n < rows; n++)
+	{
+		__attribute__((aligned(16))) hkRotation r;
+		__attribute__((aligned(16))) c_component_rotation q;
+		float in[16], m[12], out[16];
+		unsigned int word;
+
+		memcpy(in, port_matrices[n], sizeof(in));
+		memcpy(&r, in, 48);
+		q.set(r);
+		memcpy(out, &q, 16);
+		for (int i = 0; i < 12; i++)
+			m[i] = in[i] * 0.125f;
+		memcpy(&r, m, 48);
+		q.set(r);
+		memcpy(out + 4, &q, 16);
+		for (int i = 0; i < 12; i += 5)
+			m[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
+		memcpy(&r, m, 48);
+		q.set(r);
+		memcpy(out + 8, &q, 16);
+		for (int i = 0; i < 12; i++)
+			m[i] = in[i + 4] * 0.25f;
+		memcpy(&word, &in[12], 4);
+		m[(word >> 3) % 3 * 5] += 3.0f;
+		m[0] -= 1.0f;
+		m[5] -= 1.0f;
+		m[10] -= 1.0f;
+		memcpy(&r, m, 48);
+		q.set(r);
+		memcpy(out + 12, &q, 16);
+		wrong += memcmp(out, &port_matrices[n][16], sizeof(out)) != 0;
+	}
+	printf("%d of %d rows of rotations from a matrix otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, "a rotation set from a matrix");
+}
+
+#elif PORT_RESULT_TEST == 35
+/* what the function calls: two default vectors, the table of surfaces, a
+   surface's speed by its material, an entity's properties */
+static float port_zero[4], port_up[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
+vector3f *g_4687a4 = (vector3f *)port_zero;
+vector3f *g_4687b0 = (vector3f *)port_up;
+static char port_mesh[0x40];
+static short port_surfaces[8][4];
+s_slot_entry_list *g_4e0340 = (s_slot_entry_list *)port_mesh;
+static float port_speed[4][3];
+static long port_have[4], port_put, port_puts, port_erases;
+
+bool function_181db0(long index, vector3f *result)
+{
+	if (!port_have[index & 3])
+		return false;
+	memcpy(result, port_speed[index & 3], 12);
+	return true;
+}
+
+s_havok_property_word hkEntity::entity_property_erase(dword key)
+{
+	port_erases++;
+	return s_havok_property_word(0);
+}
+
+void hkEntity::entity_property_put(dword key, s_havok_property_word value)
+{
+	port_puts++;
+	port_put = value.m_data != 0;
+}
+
+/* sixteen reals and what the console's own code makes of them in four calls:
+   a body on one to three surfaces by the last real's bits, on three, on two
+   and on one. Of each call the three reals of the speed and a word of the
+   state it leaves. The console adds each surface's root to the sum on its
+   float unit and rounds the sum once. */
+static unsigned long const port_bodies[][32] =
+{
+	{ 0x3f8f9001, 0x3ee5d82e, 0x3ef7893d, 0x3e881e1e, 0xbfee2d95, 0x3f7ddd5c, 0x3fae623f, 0x3ee7153e,
+	  0x3e79e5ae, 0xbe7c3058, 0x3e3c4397, 0xbe51187c, 0xbe8308ed, 0x40df8ac0, 0xbfff37e4, 0x3e2cab77,
+	  0xbf736705, 0xc03b332f, 0x4045497b, 0x00010002, 0xbecf0733, 0xc0841ac4, 0x3fd66a9a, 0x00010101,
+	  0xbec2b8d1, 0xbf95c28c, 0x3f9dd463, 0x00010002, 0xbf1d9e37, 0xc09f82ee, 0x3f2a25a5, 0x00010002 },
+	{ 0xbe25a00f, 0xbe1656ad, 0xbf838c54, 0xc01da636, 0xc0d0df57, 0xbec1cbaf, 0xbf9f684b, 0xbe1b406b,
+	  0xc0116fa4, 0xbe3588fe, 0xbfc6ab17, 0xc02c493d, 0x3e3e7196, 0xbeaf983b, 0x40e32f57, 0x40c3944c,
+	  0x3c469f8d, 0x411b0417, 0xc0a55fb3, 0x00010002, 0x41473658, 0x3f5d8fcf, 0xc0fcf564, 0x00010002,
+	  0x3b9ee60b, 0x4078068c, 0xc0044c90, 0x00010002, 0xbee2eb3c, 0x418dfd96, 0xc0c50fc2, 0x00010002 },
+	{ 0x40610253, 0xbf96d3e5, 0x3e3284a1, 0xc0170eb7, 0x40210a2b, 0xc00e6ff7, 0x3e9dea27, 0xc08638fc,
+	  0xc09f7509, 0x3fe33657, 0x3e95e883, 0x3f4ad3dd, 0xbed5a38b, 0x406f70a3, 0xbeaa9a54, 0x3e97f2fc,
+	  0x4004bc1c, 0x3fa1322a, 0xbeb19c2f, 0x00010002, 0x40a5eb23, 0x40497eb3, 0xbf5e033a, 0x00010002,
+	  0x3f802fd6, 0xbf8eb2db, 0xbfc1b49f, 0x00010002, 0x408e01f6, 0xbf5540e9, 0xc0bcd265, 0x00010002 },
+	{ 0xbf6fe96c, 0xbfd96afb, 0xbfab35bc, 0xbf38b91f, 0x3fbef469, 0xc03b09d2, 0xbff0dea7, 0x3ed65068,
+	  0x3ef0c6ea, 0xbf1e2b75, 0x3f8f8ce6, 0xbebaf8ce, 0xbe0b5190, 0x40682985, 0x3ea4eb1b, 0x3fcdd5f1,
+	  0x3efe77f2, 0x3d897834, 0xbfefe7f5, 0x00010002, 0x3f9f0af7, 0x3e2bd641, 0xc095f0f9, 0x00010002,
+	  0xbee0dda6, 0xbf4d476c, 0xbfc22033, 0x00010002, 0xbfc5b651, 0x3f4e25e1, 0xbfe6e767, 0x00010002 },
+	{ 0x40c3e4bc, 0xbefee477, 0x3e14ca43, 0x40f07892, 0xbf1dd9a8, 0x3ea732bd, 0x3f90841e, 0xc0557e4b,
+	  0x3e27d419, 0xbf16f1d1, 0x4097614e, 0xc0df6321, 0x3f8f84af, 0x3ef13b51, 0x3f8acc72, 0x3f2f0ab4,
+	  0x3e918ad6, 0x3ea093de, 0x4093e757, 0x00010002, 0x3fa52425, 0xbd02c4de, 0x4108cc06, 0x00010002,
+	  0x3e918ad6, 0x3ea093de, 0x4093e757, 0x00010002, 0xbfbcae45, 0x402d7f8f, 0x41964b5b, 0x00010002 },
+	{ 0x3f948990, 0xc057e46b, 0x3f317257, 0x3e229dc6, 0x3e7718fc, 0x40b43131, 0x40762eb2, 0x3ea049ff,
+	  0xbf9cfded, 0x3fd7bec5, 0x40665e62, 0xbe57a555, 0xbe9de903, 0x40dfa6c5, 0xbfed6c06, 0xc0839368,
+	  0xc05b1bd8, 0xc0c7c818, 0x40e3fc9b, 0x00010101, 0xc05b1bd8, 0xc0c7c818, 0x40e3fc9b, 0x00010101,
+	  0x3f480f9c, 0xc03de27a, 0x4011796a, 0x00010001, 0x4086d73b, 0xc0946383, 0x3ecb4538, 0x00010002 }
+};
+
+/* one call: COUNT of the first three contacts are a surface's, each of a
+   material of its own; the others, and one more of the first material, are
+   held against the surfaces' direction */
+static void port_body(float const *in, float *out, unsigned count, unsigned flag, unsigned have)
+{
+	static __attribute__((aligned(16))) char component_room[0x400];
+	static __attribute__((aligned(16))) char body_room[0x100];
+	static char entity[0x100];
+	static s_havok_component_element48 contacts[8];
+	static const unsigned char from[8][3] =
+		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 }, { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
+	s_havok_component *component = (s_havok_component *)component_room;
+	s_havok_component_rigid_body *body = (s_havok_component_rigid_body *)body_room;
+	unsigned word;
+
+	memset(component_room, 0, sizeof(component_room));
+	memset(body_room, 0x55, sizeof(body_room));
+	memset(entity, 0, sizeof(entity));
+	memset(contacts, 0, sizeof(contacts));
+	*(void **)(port_mesh + 0x2c) = port_surfaces;
+	for (int i = 0; i < 8; i++)
+	{
+		port_surfaces[i][3] = (short)(i == 3 ? 1 : i + 1);
+		contacts[i].rigid_body_index_a = 0;
+		*(long *)((char *)&contacts[i] + 0xc) = i < 6 ? i / 2 : 3;
+		for (int j = 0; j < 3; j++)
+			memcpy((float *)&contacts[i].normal + j, &in[from[i][j]], 4);
+		contacts[i].flags44 = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? 0x20 : 0;
+	}
+	for (int m = 1; m < 4; m++)
+	{
+		port_have[m] = (have >> m) & 1;
+		for (int j = 0; j < 3; j++)
+			port_speed[m][j] = in[(9 + (m - 1) * 3 + j * 5) & 15];
+	}
+	component->unknown04 = flag << 18;
+	component->unknown88.data = contacts;
+	component->unknown88.size = 8;
+	body->rigid_body = (hkRigidBody *)entity;
+	port_put = port_puts = port_erases = 0;
+	function_1d87b0(body, 0, component);
+	memcpy(out, &body->unknown30, 12);
+	word = body->unknown44 | (port_put << 8) | (port_puts << 16) | (port_erases << 24);
+	memcpy(out + 3, &word, 4);
+}
+
+static void port_test(void)
+{
+	int wrong = 0, rows = sizeof(port_bodies) / sizeof(port_bodies[0]);
+
+	for (int n = 0; n < rows; n++)
+	{
+		float in[16], out[16];
+		unsigned int bits;
+
+		memcpy(in, port_bodies[n], sizeof(in));
+		memcpy(&bits, &in[15], 4);
+		bits >>= 3;
+		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
+		port_body(in, out + 4, 3, 0, 14);
+		port_body(in, out + 8, 2, 1, 14);
+		port_body(in, out + 12, 1, 0, 14);
+		wrong += memcmp(out, &port_bodies[n][16], sizeof(out)) != 0;
+	}
+	printf("%d of %d rows of a body's speed from its surfaces otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, "a body's speed from the surfaces under it");
 }
 
 #elif PORT_RESULT_TEST >= 15 && PORT_RESULT_TEST <= 22

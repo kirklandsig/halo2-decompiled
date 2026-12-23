@@ -29,7 +29,10 @@ TESTS = ((1, "the sound driver's fixed point"), (2, "the camera shake"), (3, "ra
          (19, "another camera's"), (20, "an angle pair's"), (21, "a player's controls"),
          (23, "a second body's step"), (24, "a third body's step"), (25, "a unit's limits"),
          (26, "the nearest points of two edges"), (27, "a triangle against an edge"),
-         (29, "an actor's choice of a squad"))
+         (29, "an actor's choice of a squad"), (30, "the root of a sum of products"),
+         (31, "a path round an obstacle"), (32, "a script's truth value"),
+         (33, "a rotation's product"), (34, "a rotation set from a matrix"),
+         (35, "a body's speed from its surfaces"))
 
 
 def load(name, path):

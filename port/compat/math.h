@@ -13,9 +13,11 @@
    form that returned a float would round three times and give another last
    bit for about one such product in three. The source says (float) where the
    console rounds. In the same way the console computes what stands under a
-   root on the x87 unit: with clang, sqrt below is a macro that evaluates its
-   argument in double (port/README.md, "Host differences"). A sum an inline
-   function returns as a float is still rounded first. */
+   root on the x87 unit: with clang, sqrt and sqrtf below are macros that
+   evaluate their argument in double (port/README.md, "Host differences").
+   The shared header's two sums of products, dot3f and length_sq3f, return a
+   float; directly under a root the console adds their products unrounded
+   all the same, so the macro gives the two names a double form there. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H
@@ -122,8 +124,41 @@ inline long double __cdecl abs(long double x) { return fabs((double)x); }
 #endif /* __cplusplus */
 
 #ifdef __clang__
-/* the argument evaluated in double, whatever its operands are (see above) */
+#ifdef __cplusplus
+/* the two sums of include/unknown_0259d0.h as the console adds them under a
+   root: each product and the sum in double. They are templates so that this
+   header needs no type of the game; a file that never calls them pays
+   nothing. */
+struct port_root_dot3f
+{
+	template <class A, class B> double operator()(A const *a, B const *b) const
+	{
+		return (double)a->i * b->i + (double)a->j * b->j + (double)a->k * b->k;
+	}
+};
+struct port_root_length_sq3f
+{
+	template <class A> double operator()(A const *v) const
+	{
+		return (double)v->i * v->i + (double)v->j * v->j + (double)v->k * v->k;
+	}
+};
+/* the argument evaluated in double, whatever its operands are (see above).
+   Inside it the names dot3f and length_sq3f mean the double forms: a local
+   object hides the function of the same name for the length of the
+   argument. Where the console does round such a sum before its root, the
+   source keeps it in a named real ahead of the root. */
+#define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") \
+	port_root_dot3f dot3f; \
+	port_root_length_sq3f length_sq3f; \
+	(void)dot3f; (void)length_sq3f; (sqrt)(x); })
+#else
 #define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") (sqrt)(x); })
+#endif
+/* the console's float root is the same instruction as its double one: its
+   argument is not rounded first, and its result only where the source
+   stores it */
+#define sqrtf(x) sqrt(x)
 #endif
 
 #endif /* PORT_MATH_H */

@@ -1532,7 +1532,14 @@ real function_11cf50(vector3f const *a, vector3f const *b);
 // @retail 0x12ad30
 real function_12ad30(s_sound const *sound, vector3f const *offset, long definition_index, vector3f const *direction)
 {
+#if GAME_BUILD
+	/* retail adds this sum one rounded step at a time and takes the root of the real: the other roots of a length add
+	   their products unrounded (port/README.md, "Host differences") */
+	real offset_length_squared = length_sq3f(offset);
+	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(offset_length_squared));
+#else
 	real distance_gain = sound_get_distance_gain(definition_index, sound, (real)sqrt(length_sq3f(offset)));
+#endif
 	real cone_gain = 1.0f;
 	if ((TEST_FIELD_BIT(sound->override_inner_cone_angle) || TEST_FIELD_BIT(sound->override_outer_cone_angle) ||
 		!(sound_definition_get(definition_index)->flags & 0x1000)) &&
