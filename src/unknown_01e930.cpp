@@ -345,7 +345,7 @@ void function_156040(void)
 struct s_bink_surface
 {
 	dword copy_flags;
-	long bitmap_format;
+	long pixel_format;
 
 	s_bink_surface() { copy_flags = 0; }
 };
@@ -459,10 +459,10 @@ void function_156090(char const *name, dword flags)
 			g_4e9188.width = (short)movie->width;
 			g_4e9188.height = (short)movie->height;
 			request.surface.copy_flags = 3;
-			request.surface.bitmap_format = 10;
+			request.surface.pixel_format = 10;
 			s_bink_surface surface = request.surface;
 			g_4e9188.copy_flags = surface.copy_flags;
-			g_4e9188.texture = function_23e340(g_4e9188.width, g_4e9188.height, (short)request.surface.bitmap_format, function_156620, &texture_size, &texture_data,
+			g_4e9188.texture = function_23e340(g_4e9188.width, g_4e9188.height, (short)request.surface.pixel_format, function_156620, &texture_size, &texture_data,
 				(struct D3DTexture *)g_4e9188.texture_header);
 			if (g_4e9188.texture)
 			{
@@ -484,9 +484,9 @@ void function_156090(char const *name, dword flags)
 					g_55ece8.height = g_4e9188.height;
 					g_55ece8.depth = 1;
 					g_55ece8.unknown0a = 0;
-					g_55ece8.format = (short)surface.bitmap_format;
+					g_55ece8.format = (short)surface.pixel_format;
 					g_55ece8.flags = 0x10;
-					image.pixels.size = function_1358c0((short)request.surface.bitmap_format) * g_4e9188.height * g_4e9188.width / 8;
+					image.pixels.size = function_1358c0((short)request.surface.pixel_format) * g_4e9188.height * g_4e9188.width / 8;
 					image.pixels.texture = g_4e9188.texture;
 					s_bink_pixels pixels = image.pixels;
 					g_55ece8.size = pixels.size;
