@@ -218,6 +218,14 @@ void port_program_counts(unsigned long *runs, unsigned long *faults)
 	*faults = port_program_faults;
 }
 
+/* the whole number a vertex program's address adds to a constant's: one
+   that a long cannot hold (an infinity, no number), or any that leads out
+   of the constants from every one of them, is one below them all */
+static __inline long port_address_step(float address)
+{
+	return address > -256.0f && address < 256.0f ? (long)port_floorf(address) : -256;
+}
+
 static DWORD port_field(DWORD word, int bit, int bits)
 {
 	return (word >> bit) & ((1u << bits) - 1u);
@@ -345,7 +353,7 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		/* temporary 12 is the position output */
 		memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		if (indexed)
-			constant_index += (long)port_floorf(address);
+			constant_index += port_address_step(address);
 		constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 			port_graphics.vertex_constants[constant_index] : NULL;
 		{
@@ -502,6 +510,12 @@ static void port_program_outputs(float const outputs[16][4], int fog_written, in
 	   point one pixel square (the port's choice: the game names no point
 	   size state) */
 	out->point_size = size_written ? outputs[6][0] : 1.0f;
+	if (port_two_sided())
+		for (i = 0; i < 8; i++)
+		{
+			float const part = outputs[7 + i / 4][i % 4];
+			out->back[i / 4][i % 4] = part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part;
+		}
 }
 
 /* round 352: an instruction's fields, once */
@@ -622,7 +636,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			memcpy(temporaries[12], outputs[0], sizeof(outputs[0]));
 		constant_index = step->constant_index;
 		if (step->indexed)
-			constant_index += (long)port_floorf(address);
+			constant_index += port_address_step(address);
 		{
 			static float const zero[4];
 			constant = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
@@ -1041,7 +1055,7 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 		{
 			if (port_program_four_temporaries & (1u << i))
 				temporaries[g][i][0] = temporaries[g][i][1] = temporaries[g][i][2] = temporaries[g][i][3] = zero;
-			if (i == 1 || i == 2 || i == 7 || i == 8 || i > 12)
+			if (i == 1 || i == 2 || i > 12)
 				continue;
 			outputs[g][i][0] = outputs[g][i][1] = outputs[g][i][2] = zero;
 			outputs[g][i][3] = one;
@@ -1074,9 +1088,9 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 			((step->reads & 4) && step->c.kind == 3);
 		if (reads_constant && !step->indexed)
 		{
-			/* round 358: one constant for all four lanes, each part the
-			   same in every lane (as the gather below gives it); round
-			   365: and for every group of the block */
+			/* one constant for all four lanes and for every group of the
+			   block, each part the same in every lane (as the gather below
+			   gives it) */
 			static float const none[4];
 			float const *row = step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS ?
 				port_graphics.vertex_constants[step->constant_index] : none;
@@ -1110,7 +1124,7 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 				float const *lane[4];
 				for (l = 0; l < 4; l++)
 				{
-					long constant_index = step->constant_index + (long)port_floorf(address[g][l]);
+					long constant_index = step->constant_index + port_address_step(address[g][l]);
 					lane[l] = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 						port_graphics.vertex_constants[constant_index] : none;
 				}
@@ -1205,17 +1219,19 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 	{
 		struct port_vertex_out *const *lanes = outs + 4 * g;
 		float fog[4], size[4];
-		for (i = 0; i < 7; i++)
+		int const parts = port_two_sided() ? 9 : 7;
+		for (i = 0; i < parts; i++)
 		{
-			static unsigned char const from[7] = { 0, 3, 4, 9, 10, 11, 12 };
-			static size_t const place[7] = { offsetof(struct port_vertex_out, x),
+			static unsigned char const from[9] = { 0, 3, 4, 9, 10, 11, 12, 7, 8 };
+			static size_t const place[9] = { offsetof(struct port_vertex_out, x),
 				offsetof(struct port_vertex_out, color), offsetof(struct port_vertex_out, specular),
 				offsetof(struct port_vertex_out, texture[0]), offsetof(struct port_vertex_out, texture[1]),
-				offsetof(struct port_vertex_out, texture[2]), offsetof(struct port_vertex_out, texture[3]) };
+				offsetof(struct port_vertex_out, texture[2]), offsetof(struct port_vertex_out, texture[3]),
+				offsetof(struct port_vertex_out, back[0]), offsetof(struct port_vertex_out, back[1]) };
 			__m128 x = outputs[g][from[i]][0], y = outputs[g][from[i]][1];
 			__m128 z = outputs[g][from[i]][2], w = outputs[g][from[i]][3];
 			_MM_TRANSPOSE4_PS(x, y, z, w);
-			if (i == 1 || i == 2)
+			if (i == 1 || i == 2 || i > 6)
 			{
 				__m128 v[4];
 				int k;
@@ -1380,7 +1396,7 @@ static void port_program_plan_rows(void)
 	int n = 0, fog = 0, size = 0, k;
 	/* round 368: a part written, or given its first value */
 	unsigned char seen[2 * 64];
-	static unsigned char const results[7] = { 0, 3, 4, 9, 10, 11, 12 };
+	static unsigned char const results[9] = { 0, 3, 4, 9, 10, 11, 12, 7, 8 };
 	memset(seen, 0, sizeof(seen));
 	port_row_shape.zero_count = port_row_shape.one_count = 0;
 	port_row_shape.wide_steps = port_row_shape.lane_steps = 0;
@@ -1482,7 +1498,7 @@ static void port_program_plan_rows(void)
 		pc++;
 	}
 	/* round 368: and what a vertex's result reads at the end */
-	for (k = 0; k < 7; k++)
+	for (k = 0; k < 9; k++)
 		if (!results[k] || (outputs & (1u << results[k])))
 			port_row_starts(seen, PORT_ROW_OUTPUT + 4 * results[k], 4);
 	if (fog)
@@ -1519,8 +1535,10 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
 				PORT_ROW_GROUPS
 					rows[48 + i][g] = rows[PORT_ROW_OUTPUT + i][g];
 		/* the step's constant: one for every lane (each part the same in
-		   all four), or each lane's by its address register, as round
-		   365's runner has them (a row past the constants reads zeros) */
+		   all four), or each lane's by its address register, as the plain
+		   runner has them (a row past the constants reads zeros). The rows
+		   are spread anew for each block: keeping every constant's from
+		   block to block gave the same numbers and was no faster */
 		if (s->constant == 1)
 		{
 			static float const none[4];
@@ -1542,7 +1560,7 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
 				__m128 x, y, z, w;
 				for (l = 0; l < 4; l++)
 				{
-					long constant_index = s->constant_index + (long)port_floorf(address[g][l]);
+					long constant_index = s->constant_index + port_address_step(address[g][l]);
 					lane[l] = constant_index >= 0 && constant_index < PORT_VERTEX_CONSTANTS ?
 						port_graphics.vertex_constants[constant_index] : none;
 				}
@@ -2162,7 +2180,7 @@ static void port_row_code_indexed(__m128 *group, int constant)
 	_mm_storeu_ps(address, group[PORT_ROW_ADDRESS * PORT_PROGRAM_GROUPS]);
 	for (l = 0; l < 4; l++)
 	{
-		long const index = constant + (long)port_floorf(address[l]);
+		long const index = constant + port_address_step(address[l]);
 		lane[l] = index >= 0 && index < PORT_VERTEX_CONSTANTS ? port_graphics.vertex_constants[index] : none;
 	}
 	x = _mm_loadu_ps(lane[0]), y = _mm_loadu_ps(lane[1]);
@@ -2453,13 +2471,13 @@ static void port_rc_step(struct port_row_writer *c)
    waits for another */
 static void port_rc_look(struct port_row_writer *c)
 {
-	static unsigned char const results[9] = { 0, 3, 4, 9, 10, 11, 12, 5, 6 };
+	static unsigned char const results[11] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, 5, 6 };
 	int k, i, n = 0;
-	for (k = 0; k < 9; k++)
+	for (k = 0; k < 11; k++)
 	{
 		if (results[k] && !(port_row_shape.outputs & (1u << results[k])))
 			continue;
-		for (i = 0; i < (k < 7 ? 4 : 1); i++, n++)
+		for (i = 0; i < (k < 9 ? 4 : 1); i++, n++)
 			port_rc_row(c, n & 1 ? PORT_RC_MIN : PORT_RC_LOAD, (unsigned)(n >> 1) & 7,
 				PORT_ROW_OUTPUT + 4 * results[k] + i);
 	}
@@ -2669,6 +2687,7 @@ static __attribute__((noinline)) void port_row_code_check(__m128 rows[PORT_ROWS]
 	{
 		int const output = i / 4;
 		if (output == 0 || ((port_row_shape.outputs & (1u << output)) && (output == 3 || output == 4 ||
+			output == 7 || output == 8 ||
 			(output >= 9 && output <= 12) || ((output == 5 || output == 6) && !(i & 3)))))
 			different |= memcmp(rows[PORT_ROW_OUTPUT + i], again[PORT_ROW_OUTPUT + i], (size_t)groups * sizeof(__m128)) != 0;
 	}
@@ -2772,13 +2791,15 @@ static void port_program_run_rows(float const (*const inputs[])[4], port_program
 	{
 		struct port_vertex_out *const *lanes = outs + 4 * g;
 		float fog[4], size[4];
-		for (i = 0; i < 7; i++)
+		int const parts = port_two_sided() ? 9 : 7;
+		for (i = 0; i < parts; i++)
 		{
-			static unsigned char const from[7] = { 0, 3, 4, 9, 10, 11, 12 };
-			static size_t const place[7] = { offsetof(struct port_vertex_out, x),
+			static unsigned char const from[9] = { 0, 3, 4, 9, 10, 11, 12, 7, 8 };
+			static size_t const place[9] = { offsetof(struct port_vertex_out, x),
 				offsetof(struct port_vertex_out, color), offsetof(struct port_vertex_out, specular),
 				offsetof(struct port_vertex_out, texture[0]), offsetof(struct port_vertex_out, texture[1]),
-				offsetof(struct port_vertex_out, texture[2]), offsetof(struct port_vertex_out, texture[3]) };
+				offsetof(struct port_vertex_out, texture[2]), offsetof(struct port_vertex_out, texture[3]),
+				offsetof(struct port_vertex_out, back[0]), offsetof(struct port_vertex_out, back[1]) };
 			int const first = PORT_ROW_OUTPUT + 4 * from[i];
 			__m128 x, y, z, w;
 			if (from[i] && !(port_row_shape.outputs & (1u << from[i])))
@@ -2795,7 +2816,7 @@ static void port_program_run_rows(float const (*const inputs[])[4], port_program
 			}
 			x = rows[first][g], y = rows[first + 1][g], z = rows[first + 2][g], w = rows[first + 3][g];
 			_MM_TRANSPOSE4_PS(x, y, z, w);
-			if (i == 1 || i == 2)
+			if (i == 1 || i == 2 || i > 6)
 			{
 				__m128 v[4];
 				int k;
@@ -2843,7 +2864,7 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 			port_program_run_words(inputs, &words, &fog_words);
 			port_program_faults = faults;
 			port_program_checked++;
-			if (memcmp(&words, out, sizeof(words)) != 0 || fog_words != fog_written)
+			if (memcmp(&words, out, port_vertex_out_bytes()) != 0 || fog_words != fog_written)
 			{
 				port_program_different++;
 				port_graphics_note("graphics: vertex plan check: a vertex the decoded program and the words' "
@@ -2891,7 +2912,7 @@ static int port_program_block(float const (*const inputs[])[4], port_program_fil
 			port_program_run_words(inputs[l], &words, &fog_words);
 			port_program_faults = faults;
 			port_program_checked++;
-			if (memcmp(&words, outs[l], sizeof(words)) != 0 || fog_words != fog_written)
+			if (memcmp(&words, outs[l], port_vertex_out_bytes()) != 0 || fog_words != fog_written)
 			{
 				port_program_different++;
 				port_graphics_note("graphics: vertex plan check: a vertex the decoded program run four at once "

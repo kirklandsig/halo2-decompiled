@@ -2,6 +2,8 @@
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
+#include <dirent.h>
+#include <strings.h>
 #endif
 #include <errno.h>
 #include <fcntl.h>
@@ -63,13 +65,29 @@ static int open_in_folder(const char *folder, const char *name)
     return fd;
 }
 #else
+/* The letters' case does not matter in a name, as in the runtime's mapping of the game's own names
+   (port/runtime/paths.c): a copy on a file system that tells them apart may have DEFAULT.XBE. */
 static int open_in_folder(const char *folder, const char *name)
 {
-    int fd, dir = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    int fd, error, dir = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    DIR *list;
     if (dir < 0)
         return -1;
     fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    close(dir);
+    error = errno;
+    list = fd < 0 && error == ENOENT ? fdopendir(dir) : NULL;
+    if (!list) {
+        close(dir);
+        errno = error;
+        return fd;
+    }
+    for (struct dirent *entry; fd < 0 && (entry = readdir(list)) != NULL;)
+        if (strcasecmp(entry->d_name, name) == 0) {
+            fd = openat(dir, entry->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+            error = errno;
+        }
+    closedir(list);
+    errno = error;
     return fd;
 }
 #endif
@@ -81,8 +99,10 @@ static int open_executable(void)
     if (path)
         return open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     drive = getenv("HALO2_PORT_DRIVE_D");
-    if (!drive || !*drive)
+    if (!drive || !*drive) {
+        errno = ENOENT;
         return -1;
+    }
     return open_in_folder(drive, "default.xbe");
 }
 
@@ -211,6 +231,17 @@ static const struct field fields[] = {
 };
 #undef FIELD
 
+/* Why the values were not found, 0 when they were: 1, the file is not there; 2, it cannot be opened;
+   3, it is not one this loader can read. Every level and match then stops as it begins, long after the
+   start, so port/link/data_folder.c asks this and tells the player before the game's menus come. */
+static int values_missing;
+
+int port_startup_values_missing(void);
+int port_startup_values_missing(void)
+{
+    return values_missing;
+}
+
 static void __attribute__((constructor(200))) load_startup_values(void)
 {
     unsigned char fixed[sizeof g_415440 + sizeof g_415444 + sizeof g_415448 +
@@ -219,7 +250,7 @@ static void __attribute__((constructor(200))) load_startup_values(void)
     struct section_table table = {0};
     size_t used = 0;
     char *text = NULL;
-    int fd = open_executable();
+    int fd = open_executable(), error = errno;
     int ok = fd >= 0 && read_table(fd, &table);
     for (size_t i = 0; ok && i < sizeof fields / sizeof fields[0]; ++i) {
         ok = read_value(fd, &table, fields[i].address, fixed + used, fields[i].size);
@@ -233,6 +264,7 @@ static void __attribute__((constructor(200))) load_startup_values(void)
         text = NULL;
     }
     if (!text) {
+        values_missing = fd >= 0 ? 3 : error == ENOENT || error == ENOTDIR ? 1 : 2;
         fputs("Physics library start-up values were not found. Set HALO2_PORT_XBE.\n", stderr);
         return;
     }

@@ -1,5 +1,5 @@
 /* port/speed/host/reads_test.c: a stage's eight reads of one level at once
-   (graphics_pixel.c's port_wide8_flat, round 258) against the reads that
+   (graphics_pixel.c's port_wide8_flat) against the reads that
    take any lanes, a host C test of port/speed/test.py's. It takes
    graphics_pixel.c in whole, for the plan's own parts, and links nothing
    else of the port (the three things of other files it names are here).
@@ -10,7 +10,7 @@
    under any address mode, filter and bias, on random bytes; some of the
    bytes are written over between draws, so blocks a tile kept change under
    it. Two draws in three take a texture an earlier one had, so its levels
-   are kept worked out (round 259); what is told of the bytes written over
+   are kept worked out; what is told of the bytes written over
    is what the rasteriser tells: that memory's own change, a change
    anywhere, or, before some draw writes it, that draws write it. Its spans
    walk along rows near each other, as a triangle's do (some jump anywhere,
@@ -19,13 +19,16 @@
    counts must be the same bits. How many spans the new way took is counted
    too, by the kind of read. After each draw every kept level's bytes are
    compared with the memory; and each kind of notice comes once in a fixed
-   order first (test_notices).
+   order first (test_notices), after the notices of some memory alone have
+   each marked the levels over that memory and no other, in lists of every
+   length with levels anywhere in the 4 GB (test_marks). Volumes come before
+   the draws, against the plain read of each of their pixels (test_volumes).
 
    Prints "reads: <draws> draws, <spans> spans, <blocks> in blocks,
    <swizzled> swizzled, <rows> in rows, <cubes> of cube maps, <kept> of
    kept levels, <again> levels worked out again, <stale> of them stale,
-   <wrong> wrong", or "reads: no eight lanes here" on a machine without
-   them. */
+   <volumes> of volumes, <past> pixels past a border, <wrong> wrong", or
+   "reads: no eight lanes here" on a machine without them. */
 
 #include "../../graphics/graphics_pixel.c"
 
@@ -198,6 +201,59 @@ way:
 	test_pixel.texture_modes[0] = s->cube ? 3 : 1;
 }
 
+/* the marks of a notice of some memory against the rule asked of each level
+   alone: a level is marked when a byte of its own or of its palette is
+   among those told of. Made-up levels, whose memory is never read; the
+   ranges told of end at a level's first byte or begin at its last as often
+   as they lie anywhere. The marks that went wrong */
+static unsigned long test_marks(void)
+{
+	static unsigned const sizes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 50, 1001, 6000 };
+	unsigned which, ask, i;
+	unsigned long wrong = 0, marked = 0;
+	for (which = 0; which < sizeof(sizes) / sizeof(sizes[0]); which++)
+	{
+		unsigned levels = sizes[which];
+		port_kept_span_count = 0;
+		for (i = 0; i < levels; i++)
+		{
+			struct port_kept_level *k = &port_kept_levels[i];
+			/* (some over the middle of the addresses, where a signed
+			   number turns) */
+			uint32_t at = test_next(16) ? 0x10000u + test_next(0xffc0) * 0x10000u + test_next(0x10000) : 0x80000000u - test_next(3000);
+			k->bits = (BYTE const *)(uintptr_t)at;
+			k->bytes = 1 + test_next(test_next(2) ? 100 : 60000);
+			k->palette = test_next(3) ? NULL : (void *)(uintptr_t)(0x10000u + test_next(0xffc0) * 0x10000u + 4 * test_next(0x4000));
+			port_kept_list(k);
+		}
+		for (ask = 0; ask < 400; ask++)
+		{
+			struct port_kept_level const *k = &port_kept_levels[test_next(levels)];
+			uint32_t first = (uint32_t)(uintptr_t)(k->palette && test_next(2) ? (BYTE const *)k->palette : k->bits);
+			uint32_t bytes = 1 + test_next(test_next(2) ? 40 : 65536), at;
+			switch (test_next(4))
+			{
+			case 0: at = first - bytes + test_next(2); break;
+			case 1: at = (uint32_t)(uintptr_t)k->bits + (uint32_t)k->bytes - test_next(2); break;
+			case 2: at = first + test_next(1024); break;
+			default: at = 0x10000u + test_next(0xffc0) * 0x10000u; break;
+			}
+			for (i = 0; i < levels; i++)
+				port_kept_levels[i].checked = 7;
+			port_pixel_kept_changes((void const *)(uintptr_t)at, bytes);
+			for (i = 0; i < levels; i++)
+			{
+				int over = port_kept_over(&port_kept_levels[i], (BYTE const *)(uintptr_t)at, (BYTE const *)(uintptr_t)(at + bytes));
+				marked += (unsigned long)over;
+				wrong += port_kept_levels[i].checked != (over ? 0u : 7u);
+			}
+		}
+	}
+	memset(port_kept_levels, 0, sizeof(port_kept_levels));
+	port_kept_span_count = 0;
+	return wrong + (marked < 2000);
+}
+
 /* each way the memory under a kept level changes, once in a fixed order: a
    palette's texture read until it is kept, then told of and written over;
    the next read must have the new bytes. The ways that went wrong */
@@ -266,13 +322,140 @@ static unsigned long test_notices(void)
 	return wrong;
 }
 
+/* volumes against the plain read of each pixel (port_sample_volume): every
+   format of a texel a byte, two or four, sides of 1 to 32, every address
+   mode on every side, borders of one number, of a grey with an alpha of its
+   own and of any colour; eight lanes at once and four. Half of the spans
+   lie well outside, where the border is all there is. The parts are asked
+   for as a program does, all of them or some. The spans that went wrong */
+__attribute__((target("avx2,fma"))) static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
+{
+	static int const kinds[] = { PORT_TEXEL_AY8, PORT_TEXEL_AY8, PORT_TEXEL_ARGB8888, PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_A8,
+		PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_ARGB4444 };
+	static unsigned const modes[] = { 4, 4, 4, 3, 1, 2 };
+	unsigned long wrong = 0, d;
+	for (d = 0; d < 3000; d++)
+	{
+		struct port_sampler *s = &test_pixel.samplers[0];
+		struct port_plan_texture *t = &test_plan.textures[0];
+		unsigned level, span, part, lane, any = test_next(2) ? 4 : 0, sides[3], offset = 0, k;
+		memset(&test_pixel, 0, sizeof(test_pixel));
+		s->on = s->volume = s->swizzled = 1;
+		s->kind = kinds[test_next(9)];
+		s->bytes = s->kind == PORT_TEXEL_ARGB8888 || s->kind == PORT_TEXEL_XRGB8888 ? 4 :
+			s->kind == PORT_TEXEL_A8Y8 || s->kind == PORT_TEXEL_ARGB4444 ? 2 : 1;
+		s->bits = test_bytes + 4 * test_next(1000);
+		s->palette = test_palette;
+		for (k = 0; k < 3; k++)
+			sides[k] = 1u << test_next(6);
+		s->width = sides[0];
+		s->height = sides[1];
+		s->depth = sides[2];
+		s->levels = s->mip_levels = 1 + test_next(4);
+		for (level = 0; level < s->mip_levels; level++)
+		{
+			struct port_sampler_level *m = &s->mips[level];
+			m->offset = offset;
+			m->width = sides[0];
+			m->height = sides[1];
+			m->depth = sides[2];
+			m->pitch = sides[0] * s->bytes;
+			m->slice = m->pitch * sides[1];
+			m->size = m->slice * sides[2];
+			offset += m->size;
+			for (k = 0; k < 3; k++)
+				sides[k] = sides[k] > 1 ? sides[k] / 2 : 1;
+		}
+		s->pitch = s->mips[0].pitch;
+		s->slice = s->mips[0].slice;
+		s->size = s->mips[0].size;
+		s->address_u = any ? any : modes[test_next(6)];
+		s->address_v = any ? any : modes[test_next(6)];
+		s->address_w = any ? any : modes[test_next(6)];
+		s->border = test_next(3) == 0 ? 0 : test_next(3) == 0 ? test_next(256) * 0x01010101u : test_next(2) ?
+			test_next(256) * 0x010101u | test_next(256) << 24 : test_next(0x10000) << 16 | test_next(0x10000);
+		s->mag_filter = 1 + test_next(2);
+		s->min_filter = 1 + test_next(2);
+		s->mip_reads = s->mip_levels > 1 && test_next(4);
+		s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+		test_pixel.texture_modes[0] = 2;
+		test_pixel.program = 1;
+		test_pixel.definition.PSCombinerCount = 0x11001;
+		test_plan.busy = 0;
+		if (!port_plan_begin_in(&test_plan, &test_pixel) || !test_plan.wide || !t->fetch_volume)
+			return wrong + 1;
+		t->parts = t->held = test_next(3) ? 15 : 1 + 2 * test_next(8);
+		t->held |= (t->alpha_one ? 8 : 0) | (t->grey == 4 ? 15 : t->grey == 3 ? 7 : 0);
+		t->own = port_wide_own(t);
+		for (span = 0; span < 12; span++)
+		{
+			port_wide8_vec in[25], lods[PORT_TEXTURE_STAGES], got[16][4];
+			port_wide4_vec in4[25], lods4[PORT_TEXTURE_STAGES], got4[2][16][4];
+			float from[3], step[3], out = test_next(2) ? 1.0f : 3.0f;
+			unsigned past = 0, bad = 0;
+			memset(in, 0, sizeof(in));
+			memset(lods, 0, sizeof(lods));
+			memset(test_counts, 0, sizeof(test_counts));
+			for (k = 0; k < 3; k++)
+			{
+				from[k] = out * (1.6f * test_part() - 0.3f);
+				step[k] = test_next(3) ? 0.2f * (test_part() - 0.5f) : 0.0f;
+			}
+			for (lane = 0; lane < 8; lane++)
+			{
+				for (k = 0; k < 3; k++)
+					((float *)&in[8 + k])[lane] = from[k] + step[k] * (float)lane;
+				((float *)&in[11])[lane] = 1.0f;
+				if (test_next(400) == 0)
+					((float *)&in[8 + test_next(3)])[lane] = test_next(2) ? NAN : 1e9f;
+				((float *)&lods[0])[lane] = s->mip_reads && test_next(3) ? 1.1f * (float)s->mip_levels * test_part() : 0.0f;
+			}
+			test_pixel.counts = &test_counts[0];
+			port_wide8_texture(&test_plan, &test_pixel, in, lods, 255, 0, 0, 2, got);
+			test_pixel.counts = &test_counts[1];
+			for (k = 0; k < 2; k++)
+			{
+				memset(in4, 0, sizeof(in4));
+				memset(lods4, 0, sizeof(lods4));
+				for (part = 8; part < 12; part++)
+					memcpy(&in4[part], (float *)&in[part] + 4 * k, sizeof(in4[0]));
+				memcpy(&lods4[0], (float *)&lods[0] + 4 * k, sizeof(lods4[0]));
+				port_wide4_texture(&test_plan, &test_pixel, in4, lods4, 15, 0, 0, 2, got4[k]);
+			}
+			test_pixel.counts = &test_counts[2];
+			for (lane = 0; lane < 8; lane++)
+			{
+				float right[4], u = ((float *)&in[8])[lane], v = ((float *)&in[9])[lane], w = ((float *)&in[10])[lane];
+				port_sample_volume(&test_pixel, s, u, v, w, ((float *)&lods[0])[lane], right);
+				past += (s->address_u == 4 && !(u >= 0.0f && u < 1.0f)) || (s->address_v == 4 && !(v >= 0.0f && v < 1.0f)) ||
+					(s->address_w == 4 && !(w >= 0.0f && w < 1.0f));
+				for (part = 0; part < 4; part++)
+					if ((t->held >> part) & 1)
+						bad += memcmp((float *)&got[PORT_REG_T0][part] + lane, &right[part], 4) != 0 ||
+							memcmp((float *)&got4[lane / 4][PORT_REG_T0][part] + lane % 4, &right[part], 4) != 0;
+			}
+			bad += memcmp(&test_counts[0], &test_counts[2], sizeof(test_counts[0])) != 0 ||
+				memcmp(&test_counts[1], &test_counts[2], sizeof(test_counts[0])) != 0;
+			if (bad && wrong++ < 4)
+				fprintf(stderr, "reads: a volume of kind %d, modes %lu %lu %lu, border %08lx, parts %x: %u wrong\n", s->kind,
+					(unsigned long)s->address_u, (unsigned long)s->address_v, (unsigned long)s->address_w,
+					(unsigned long)s->border, (unsigned)t->parts, bad);
+			*bordered += past;
+			++*spans;
+		}
+	}
+	return wrong;
+}
+
 __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned long draws)
 {
-	unsigned long d, spans = 0, taken[4] = { 0 }, kept = 0, stale = 0, wrong = test_notices();
+	unsigned long d, spans = 0, taken[4] = { 0 }, kept = 0, stale = 0, slices = 0, bordered = 0, wrong = test_marks() + test_notices();
 	unsigned i;
 	test_fill(0, TEST_BYTES);
 	for (i = 0; i < 256; i++)
 		test_palette[i] = (test_next(65536) << 16) | test_next(65536);
+	wrong += test_volumes(&slices, &bordered);
+	memset(&test_pixel, 0, sizeof(test_pixel));
 	for (d = 0; d < draws; d++)
 	{
 		struct port_sampler const *s = &test_pixel.samplers[0];
@@ -376,8 +559,9 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 		}
 	}
 	printf("reads: %lu draws, %lu spans, %lu in blocks, %lu swizzled, %lu in rows, %lu of cube maps, %lu of "
-		"kept levels, %llu levels worked out again, %lu of them stale, %lu wrong\n", d, spans, taken[0], taken[1], taken[2], taken[3], kept,
-		port_kept_told(5), stale, wrong);
+		"kept levels, %llu levels worked out again, %lu of them stale, %lu of volumes, %lu pixels past a border, "
+		"%lu wrong\n", d, spans, taken[0], taken[1], taken[2], taken[3], kept, port_kept_told(5), stale, slices,
+		bordered, wrong);
 	return wrong + stale;
 }
 

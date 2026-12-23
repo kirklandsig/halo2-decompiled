@@ -23,11 +23,19 @@
      copy that broke off leaves it;
    - the fonts folder is missing, empty or a file, or lacks a font its own
      tables name, or a font in it is not whole;
+   - the game's executable, which a level and a match need the physics
+     library's start-up values from (port/library/startup.c), is not
+     beside the maps folder, may not be opened, or is not the console
+     game's own, whole;
    - the files come so slowly that the look at them was ended (a folder
      that is kept online and fetched as it is read).
 
-   It changes nothing: the game starts as before, also with no data at all,
+   It changes nothing: the game starts all the same, also with no data at all,
    which the port's test runs do. A folder with nothing wrong gets no line.
+   A player who started the game with no terminal to read a line in gets the
+   first one in a message window too (port/runtime/player.c); on Windows
+   every player whose start file has not said it (HALO2_PORT_DATA_SAID,
+   which play.cmd sets).
    With HALO2_PORT_DATA_CHECK set to anything the program ends after the
    look, with status 1 when a line was written and 0 when none was: a
    start file can so say what is wrong before it starts the game.
@@ -59,6 +67,15 @@
 #endif
 
 #include "../runtime/host_paths.h"
+#if __has_include("../runtime/host_player.h")
+#include "../runtime/host_player.h"
+#define SAID_TO_THE_PLAYER 1
+#endif
+
+/* port/library/startup.c's: 0, or why the values were not found (1 no file,
+   2 it cannot be opened, 3 it is not one the loader can read); null in a
+   program without it */
+int port_startup_values_missing(void) __attribute__((weak));
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
@@ -66,6 +83,8 @@
 
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
 #define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
+#define XBE_SETTING "HALO2_PORT_XBE"
+#define SPEAKER "port link: "
 #define PREFIX "port link: game data: "
 
 enum
@@ -119,6 +138,37 @@ static const struct
 };
 #define NEEDED (sizeof(needed) / sizeof(needed[0]))
 
+#ifdef SAID_TO_THE_PLAYER
+/* weak names: a program without player.c writes the lines itself */
+extern __typeof__(port_host_player_say) port_host_player_say __attribute__((weak));
+extern __typeof__(port_host_player_note) port_host_player_note __attribute__((weak));
+
+/* A line with its end. The first is the one for a window: a player closes
+   one window, not nine, and mends the first thing first. */
+static void put_line(char *said)
+{
+	static int others;
+	size_t last = strlen(said) - 1;
+	int plain = !port_host_player_say || !port_host_player_note;
+#ifdef _WIN32
+	/* the start file shows the lines of the look, and has shown them */
+	const char *look = getenv(CHECK_SETTING), *shown = getenv("HALO2_PORT_DATA_SAID");
+	plain |= (look && *look) || (shown && *shown);
+#endif
+	if (plain)
+	{
+		fputs(said, stderr);
+		return;
+	}
+	if (said[last] == '\n')
+		said[last] = 0; /* these calls end the line themselves */
+	(others ? port_host_player_note : port_host_player_say)(SPEAKER, said + sizeof(SPEAKER) - 1);
+	others = 1;
+}
+#else
+#define put_line(said) fputs(said, stderr)
+#endif
+
 /* One line, written whole however long a folder's name makes it: fprintf
    cuts a line for the standard error at 1 KB on Windows. */
 #define SAY(...) \
@@ -129,7 +179,7 @@ static const struct
 		if (said) \
 		{ \
 			snprintf(said, (size_t)said_length + 1, PREFIX __VA_ARGS__); \
-			fputs(said, stderr); \
+			put_line(said); \
 			free(said); \
 		} \
 	} while (0)
@@ -599,6 +649,28 @@ static int is_maps_folder(const char *folder)
 }
 
 #define THE_FOLDER "the folder that holds the maps folder of your own copy of the game"
+#define STOPS "The menus work without it, and the game stops as a level or a match begins."
+
+/* The game's executable, by what the loader of its start-up values found;
+   1 when there is something to say. The menus need none of them. */
+static int look_at_executable(void)
+{
+	const char *named = getenv(XBE_SETTING);
+	int why = port_startup_values_missing ? port_startup_values_missing() : 0;
+	if (why == 1 && named)
+		SAY("there is no file [%s], which " XBE_SETTING " names as the game's executable. " STOPS " Set it to the "
+			"default.xbe of your own copy of the game.\n", named);
+	else if (why == 1)
+		SAY("the game's executable, default.xbe, is not beside the maps folder. " STOPS " Copy it there from your own "
+			"copy of the game.\n");
+	else if (why == 2)
+		SAY("the game's executable, %s, cannot be opened. " STOPS " Give your account the right to read it, or copy it "
+			"again.\n", named ? named : "default.xbe");
+	else if (why)
+		SAY("the game's executable, %s, is not one this program can read: it must be the console game's own, whole and "
+			"unchanged. " STOPS " Copy it again.\n", named ? named : "default.xbe");
+	return why != 0;
+}
 
 /* returns how many things are wrong */
 static int look_at_data_folder(void)
@@ -631,7 +703,10 @@ static int look_at_data_folder(void)
 		return 0;
 	closed = why_closed(maps);
 	if (!closed)
-		return look_at_maps(maps);
+	{
+		int wrong = look_at_maps(maps);
+		return look_at_executable() || wrong;
+	}
 	if (is_other(maps))
 		SAY("%s is a file, not the folder of the game's maps. Copy the whole maps folder there.\n", maps);
 	else if (!is_missing(maps, closed))

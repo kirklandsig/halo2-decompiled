@@ -36,7 +36,7 @@
      count and listed in that file, a line at its open and one at its
      close, so the file shows which users one copy of the library
      served.
-   - On a POSIX host (round 263) the stream calls run on the threads
+   - On a POSIX host the stream calls run on the threads
      voice_sound.c starts, so here a test sees what such a thread has for
      a fault's report. With PORT_TEST_SERVER_STACKS naming a file, each
      stream adds a line to it at its first read or write: the size of the

@@ -368,7 +368,7 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
    byte ("%02x%c", the last separator a zero; src/unknown_153750.cpp).
    vsprintf: the game's own variadic wrapper (src/unknown_2d8cc0.cpp),
    called with "0x%x". None prints a floating-point number, the one place
-   the two libraries print differently (lane 12's _vsnprintf has
+   the two libraries print differently (the compiler layer's _vsnprintf has
    Microsoft's rules for those), so each is the host's own; the argument
    list goes on to the host's v- form (on 32-bit x86 a va_list is a plain
    pointer to the arguments in both ABIs). */

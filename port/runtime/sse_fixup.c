@@ -36,7 +36,8 @@
    Memory. The move's 16 bytes are read or written only when the host says
    they can be: on Linux through process_vm_readv and process_vm_writev on
    the process itself (an address that is not mapped, or a store to a page
-   that is not writable, fails there and not in the handler); on Windows
+   that is not writable, fails there and not in the handler), or through a
+   pipe where the system refuses the two calls; on Windows
    after VirtualQuery says every page of the 16 bytes is committed and
    readable, or writable for a store. A store the host takes only in part
    (its end on a page it refuses) has its first part put back. A move that
@@ -127,6 +128,7 @@
 #ifdef _WIN32
 #include "host_windows.h" /* getenv, strcmp, memcpy, write */
 #else
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -334,14 +336,34 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #else
 
+/* The two calls below may be refused: a sandbox's rule does it (Firejail's
+   usual one names the reading call), and a kernel can be built without them.
+   Then the bytes go through a pipe, whose read and write likewise fail at
+   memory that is not there and raise no fault. All of it may be called from
+   a signal handler. */
+static int port_sse_through_pipe(void *to, const void *from, size_t length)
+{
+	int ends[2], good;
+	if (pipe2(ends, O_CLOEXEC) != 0)
+		return 0;
+	good = write(ends[1], from, length) == (ssize_t)length && read(ends[0], to, length) == (ssize_t)length;
+	close(ends[0]);
+	close(ends[1]);
+	return good;
+}
+
 static int port_sse_read(uint32_t address, void *bytes, size_t length)
 {
 	struct iovec local, remote;
+	ssize_t got;
 	local.iov_base = bytes;
 	local.iov_len = length;
 	remote.iov_base = (void *)(uintptr_t)address;
 	remote.iov_len = length;
-	return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == (ssize_t)length;
+	got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+	if (got < 0 && errno != EFAULT)
+		return port_sse_through_pipe(bytes, (const void *)(uintptr_t)address, length);
+	return got == (ssize_t)length;
 }
 
 static int port_sse_write(uint32_t address, const void *bytes, size_t length)
@@ -358,6 +380,15 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 	written = process_vm_writev(getpid(), &local, 1, &remote, 1, 0);
 	if (written == (ssize_t)length)
 		return 1;
+	if (written < 0 && errno != EFAULT)
+	{
+		/* a pipe's read does not say how much of it was written before the
+		   page that refuses, so the last byte is tried first, with what is
+		   there */
+		void *last = (void *)(uintptr_t)(address + (uint32_t)length - 1);
+		return port_sse_through_pipe(last, before + length - 1, 1) &&
+			port_sse_through_pipe((void *)(uintptr_t)address, bytes, length);
+	}
 	if (written > 0)
 	{
 		/* the host took the first part only: it is put back */
@@ -1094,10 +1125,13 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 static void port_sse_handler(int signal_number, siginfo_t *information, void *context)
 {
 	struct sigaction next;
-	int which = 0, handled, sent;
+	int which = 0, handled, sent, error = errno;
 	/* a general protection fault comes with SI_KERNEL and no address */
 	if (signal_number == SIGSEGV && information && information->si_code == SI_KERNEL && port_sse_fix((ucontext_t *)context))
+	{
+		errno = error; /* the interrupted code's */
 		return;
+	}
 	while (which < PORT_FAULT_SIGNALS - 1 && port_fault_signals[which].number != signal_number)
 		which++;
 	next = port_sse_next[which];

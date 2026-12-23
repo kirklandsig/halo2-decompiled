@@ -268,7 +268,7 @@ static DWORD half_clear_texel(int x, int y)
 
 /* BLENDS: with the blend on (one, zero: the same colours), so the draw is
    one of each kind the pixel's steps have */
-static void kill_part(int backend)
+static void kill_part(void)
 {
 	D3DTexture *t = texture_of(64);
 	DWORD seen[2][2];
@@ -295,8 +295,7 @@ static void kill_part(int backend)
 			seen[0][1], seen[1][1]);
 		TEST_CHECK("kill", "control: off, both halves are drawn", seen[0][0] == 0x00ff0000 && seen[0][1] == 0xff00ff00);
 		TEST_CHECK("kill", "on, a texel of alpha 1 is drawn", seen[1][1] == 0xff00ff00);
-		if (!backend)
-			TEST_CHECK("kill", "on, a texel of alpha 0 leaves the pixel", seen[1][0] == 0xff102030);
+		TEST_CHECK("kill", "on, a texel of alpha 0 leaves the pixel", seen[1][0] == 0xff102030);
 	}
 }
 
@@ -958,7 +957,8 @@ static void bias_part(void)
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
-	static struct { char const *name; void (*run)(void); } const parts[] = { { "filter", filter_part }, { "caster", caster_part },
+	static struct { char const *name; void (*run)(void); } const parts[] = { { "filter", filter_part }, { "kill", kill_part },
+		{ "caster", caster_part },
 		{ "room", room_part }, { "wrap", wrap_part }, { "half", wrap_part }, { "sliver", sliver_part }, { "zcut", zcut_part }, { "blue", blue_part },
 		{ "range", range_part }, { "sum", sum_part }, { "self", self_part }, { "bias", bias_part },
 		{ "nowhere", nowhere_part }, { "busy", busy_part } };
@@ -967,9 +967,6 @@ int main(int count, char **words)
 	if (!start())
 		return 1;
 	printf("backend %s\n", port_backend_name());
-	if (!strcmp(part, "kill"))
-		kill_part(port_backend_name()[0] == 'v');
-	else
 	{
 		unsigned i;
 		for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)

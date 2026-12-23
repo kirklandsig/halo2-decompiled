@@ -1,5 +1,5 @@
 /* port/speed/host/half_test.c: the setting that works out every second row
-   of a scene (graphics_raster.c, round 261), a host C test of
+   of a scene (graphics_raster.c), a host C test of
    port/speed/test.py's. It takes the raster stage in whole, to turn the
    setting on and off, and links with the pixel stage; the things of other
    files they read are here.
@@ -17,7 +17,7 @@
    "count": the form run draws at once, so each draw's answer is its count
    of pixels, which must be twice that of the draw with the setting off
    through a stipple pattern that lets the even rows alone through.
-   "columns", alone or after one of these (round 262): the setting's second
+   "columns", alone or after one of these: the setting's second
    value: the even columns of the even rows as the first draw leaves them,
    each pixel the same in two columns of two rows, and a count four times
    that of the pixels of even columns and rows.

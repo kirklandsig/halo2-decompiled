@@ -1,0 +1,84 @@
+# port/menus/scripts/variant-kept-b.txt: a scripted gamepad (port/runtime's
+# format) that starts the program again on the saves variant-every-b.txt left
+# and plays a split screen game on each variant kept there: the running game's
+# variant must be the kept one, setting for setting. Each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it, with the row in focus; {variant ...} is a reading of the
+# variant the runner makes before the step (settings.py; port/menus/README.md).
+# Needs the player's executable for the physics library's start-up values.
+# menus: --seconds 2400 --game-start --cache menus-game --saves variants-b
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa ?/?]: A on the focused profile (the one the run before made)
+165   tap dpad-down           # main menu [0x6 1/5]: focus to row 2
+177   tap dpad-down           # main menu [0x6 2/5]: focus to row 3 (split screen)
+189   press a-button 8        # main menu [0x6 3/5]: A on split screen
+214   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+239   tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
+251   press a-button 8        # split screen lobby [0xe 2/2]: A on the second entry
+276   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+288   press a-button 8        # squad settings [0x17 2/4]: A on the game type
+313   tap dpad-down           # game types [0xcf 1/7]: focus to row 2
+325   tap dpad-down           # game types [0xcf 2/7]: focus to row 3
+337   tap dpad-down           # game types [0xcf 3/7]: focus to row 4
+349   press a-button 8        # game types [0xcf 4/7]: A on the fourth (its variants)
+374   press a-button 8        # the type's variants [0xd0 1/?]: A on the focused (first) variant, the saved one (back to the lobby, the second entry focused)
+399   tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
+411   press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++70   tap start-button        # in the game [any]: start opens the pause screen {variant plays engine-7}
++5    tap dpad-up             # pause screen [0xc3 1/?]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 ?/?]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++5    tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++5    tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++15   tap a-button            # squad settings [0x17 2/4]: A on the game type
++5    tap dpad-down           # game types [0xcf 4/7]: focus to row 5
++15   tap a-button            # game types [0xcf 5/7]: A on the fifth (its variants)
++15   tap a-button            # the type's variants [0xd0 1/?]: A on the focused (first) variant, the saved one (back to the lobby, the second entry focused)
++5    tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++70   tap start-button        # in the game [any]: start opens the pause screen {variant plays engine-1}
++5    tap dpad-up             # pause screen [0xc3 1/?]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 ?/?]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++5    tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++5    tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++15   tap a-button            # squad settings [0x17 2/4]: A on the game type
++5    tap dpad-down           # game types [0xcf 4/7]: focus to row 5
++5    tap dpad-down           # game types [0xcf 5/7]: focus to row 6
++15   tap a-button            # game types [0xcf 6/7]: A on the sixth (its variants)
++15   tap a-button            # the type's variants [0xd0 1/?]: A on the focused (first) variant, the saved one (back to the lobby, the second entry focused)
++5    tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++70   tap start-button        # in the game [any]: start opens the pause screen {variant plays engine-9}
++5    tap dpad-up             # pause screen [0xc3 1/?]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 ?/?]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++5    tap dpad-right          # split screen lobby [0xe 1/2]: focus right to its second entry (the squad settings)
++15   tap a-button            # split screen lobby [0xe 2/2]: A on the second entry
++5    tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
++15   tap a-button            # squad settings [0x17 2/4]: A on the game type
++5    tap dpad-down           # game types [0xcf 4/7]: focus to row 5
++5    tap dpad-down           # game types [0xcf 5/7]: focus to row 6
++5    tap dpad-down           # game types [0xcf 6/7]: focus to row 7
++15   tap a-button            # game types [0xcf 7/7]: A on the seventh (its variants)
++15   tap a-button            # the type's variants [0xd0 1/?]: A on the focused (first) variant, the saved one (back to the lobby, the second entry focused)
++5    tap dpad-left           # split screen lobby [0xe 2/2]: focus left to the start entry
++15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
++70   tap start-button        # in the game [any]: start opens the pause screen {variant plays engine-8}
++5    tap dpad-up             # pause screen [0xc3 1/?]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 ?/?]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++40   tap b-button            # split screen lobby [0xe 1/2]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

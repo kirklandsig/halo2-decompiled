@@ -33,7 +33,11 @@
    9  (round 375) with the drawing backend, what a frame left out draws goes
       to the host device at its own present
    10 (round 375) a swizzled target asked for in frame after frame is made
-      by the first 32 of them, and again after two that did not ask */
+      by the first 32 of them, and again after two that did not ask
+   11 (round 379) the test that says whether the game draws its water: where
+      its count is not known it never answers 0, so the water is in the
+      first frame drawn after the player turned to it; the flares' tests
+      answer the last count known, 0 or not */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -219,12 +223,24 @@ static void present(void)
 
 /* a visibility test as function_20bb0 makes it (pixel_test.cpp), over a
    row of ten pixels' height, none of them written */
-static bool visibility(DWORD index, UINT pixels)
+static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
 	DWORD volatile *push = device[0];
 	bool ended;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+	if (marks)
+	{
+		/* function_3bf20's, the water's */
+		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 1);
+		D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+		D3DDevice_SetRenderState(D3DRS_STENCILREF, 0);
+		D3DDevice_SetRenderState(D3DRS_STENCILMASK, 0xffffffff);
+		D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 0xffffffff);
+		D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_REPLACE);
+		D3DDevice_SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+	}
 	push = device[0];
 	if (push >= device[1])
 	{
@@ -238,6 +254,8 @@ static bool visibility(DWORD index, UINT pixels)
 	quad(0, 0, (float)(pixels / 10), 10, 0xffffffff);
 	ended = D3DDevice_EndVisibilityTest(index) == S_OK;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	if (marks)
+		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	return ended;
 }
 
@@ -715,6 +733,87 @@ int main()
 		port_visibility_counts(after);
 		TEST_CHECK("frames", "no count is lost", after[6] == before[6]);
 		printf("frames: %lu tests of frames left out, %lu reads answered with the last count known\n", after[8], after[9]);
+	}
+	/* 11: the water's test. One frame in five is drawn; the water and a
+	   flare come into view, 120 pixels of each, between two drawn frames,
+	   and go again. The game reads in each frame the tests of two frames
+	   before (function_020770) and leaves the water out when that read gave
+	   0 (function_3c270); a flare is as bright as its read */
+	{
+		enum { WATER = SLOT + 40, FLARE = SLOT + 41, STEP = 5 };
+		static UINT const seen[6] = { 0, 0, 120, 120, 0, 0 };   /* from the frame after the drawn one before */
+		UINT water[6] = { 0 }, flare[6] = { 0 };
+		bool some = true;
+		port_frames_choose("5", -1);
+		for (DWORD i = 0; i <= 5 * STEP; i++)
+		{
+			DWORD const frame = presented + 1;
+			UINT const mine = seen[(i + STEP - 1) / STEP];
+			begin_frame();
+			if (i >= 2)
+			{
+				UINT const w = answer(WATER * 3 + (frame + 1) % 3), f = answer(FLARE * 3 + (frame + 1) % 3);
+				if (i % STEP == 0)
+				{
+					water[i / STEP] = w;
+					flare[i / STEP] = f;
+				}
+				some = some && (w || i % STEP == 2);   /* (there it is a drawn frame's own count) */
+			}
+			visibility(WATER * 3 + frame % 3, mine, true);
+			visibility(FLARE * 3 + frame % 3, mine);
+			if (i % STEP == 0)
+				shown(0);   /* the drawn frame's draws are finished, so its counts are there */
+			present();
+		}
+		printf("water: the reads before the drawn frames: %u %u %u %u %u; a flare's: %u %u %u %u %u\n", water[1], water[2],
+			water[3], water[4], water[5], flare[1], flare[2], flare[3], flare[4], flare[5]);
+		TEST_CHECK("frames", "the water's test never answers 0 for a frame left out, so the first frame drawn after a turn "
+			"to the water has it", some && water[1] == 1 && water[2] == 1 && water[3] == 120 && water[4] == 120 &&
+			water[5] == 1);
+		TEST_CHECK("frames", "a flare's answers the last count known, 0 or not", flare[1] == 0 && flare[2] == 0 &&
+			flare[3] == 120 && flare[4] == 120 && flare[5] == 0);
+		/* every frame drawn, no wait: 0 known, the count not there yet */
+		bool early = true, came = true;
+		port_frames_choose("1", 0);
+		for (int i = 0; i < 6; i++)
+		{
+			bool const marks = i & 1;
+			DWORD const index = (marks ? WATER : FLARE) * 3 + i / 2;
+			begin_frame();
+			visibility(index, 0, marks);
+			present();
+			UINT got = answer(index);
+			for (int k = 0; k < 1000 && got; k++)
+			{
+				usleep(5000);
+				got = answer(index);
+			}
+			came = came && got == 0;   /* its own count */
+			if (got)
+				printf("water: test %d: %u pixels, not 0\n", i, got);
+			begin_frame();
+			blended(true);
+			for (int q = 0; q < 60; q++)
+				quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+			visibility(index, 200, marks);
+			got = answer(index);
+			early = early && got == (marks ? 1u : 0u);
+			present();
+			for (int k = 0; k < 1000 && got != 200; k++)
+			{
+				usleep(5000);
+				got = answer(index);
+			}
+			came = came && got == 200;
+			if (got != 200)
+				printf("water: test %d: %u pixels, not 200\n", i, got);
+			blended(false);
+		}
+		TEST_CHECK("frames", "without a wait the water's test answers one pixel, a flare's none, until the count is there",
+			early);
+		TEST_CHECK("frames", "and its own count then, and 0 where that is its own", came);
+		blended(true);   /* (as the part before leaves it) */
 	}
 	/* 7: the waits of the reads */
 	{

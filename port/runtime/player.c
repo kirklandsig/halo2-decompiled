@@ -50,7 +50,14 @@
 
    On Windows a program with no text window gets one (windows/start.c), so
    there only the calls for host code are needed, and the log's length: a
-   start file sends the lines to log.txt beside the program.
+   start file sends the lines to log.txt beside the program. But a game's
+   own window hides the text window, so a line for the player comes in a
+   message window there too (port_player_message_on), the system's own.
+
+   A game with no window to open (port_host_player_no_window, which
+   port/window calls) went on unseen and unheard of until the player looked
+   for the program and ended it: now it says why and ends, where a player
+   and not a test started it.
 
    On both systems the log has a limit (port_log_watch): a line that comes
    back with every frame would fill the player's disk. */
@@ -103,10 +110,18 @@ static int port_log_busy, port_log_settled;
    since the crash's handler comes here */
 static int port_log_take(int milliseconds)
 {
+	/* by the clock and not by the turns: a moment may take 16 ms on Windows */
+	long long until = -1;
 	while (__atomic_exchange_n(&port_log_busy, 1, __ATOMIC_ACQUIRE))
 	{
 		const struct timespec moment = {0, 1000000};
-		if (milliseconds-- <= 0)
+		struct timespec now;
+		long long at;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		at = (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+		if (until < 0)
+			until = at + milliseconds;
+		if (at >= until)
 			return 0;
 		nanosleep(&moment, NULL);
 	}
@@ -123,9 +138,13 @@ static void port_log_give(void)
    goes where the last one ended (the descriptor's one position), so that
    is set back to the end of the first part; a line of another thread's then
    goes there and is not lost, and this one's own, with the last part behind
-   it, comes after. What lies past that is cut off. (A line written between
-   the last two calls can be lost; on Linux only one written around the C
-   library, whose lock is held.) */
+   it, comes after. What lies past that is cut off.
+   The lines wait meanwhile, by the lock the port's texts for the standard
+   error have (the C library's on Linux, host_windows.c's on Windows). One
+   written between the last two calls would be cut off, and leave zeros in its
+   place at the next one. A line written past the lock (a crash's, and the
+   others the Windows start-up ends the program with) waits for the whole cut
+   instead, two seconds at most: port_log_settle. */
 static void port_log_cut(void)
 {
 	static long long first, left_out;
@@ -133,6 +152,9 @@ static void port_log_cut(void)
 	long long at;
 	ssize_t got, from = 0, words;
 	char line[PORT_LOG_WORDS], *part = (char *)malloc(PORT_LOG_WORDS + PORT_LOG_PART);
+#ifdef _WIN32
+	int held;
+#endif
 	if (!part)
 		return;
 	if (!first)
@@ -143,7 +165,9 @@ static void port_log_cut(void)
 			got--;
 		first = got > 0 ? got : PORT_LOG_PART;
 	}
-#ifndef _WIN32
+#ifdef _WIN32
+	held = port_host_errors_hold();
+#else
 	flockfile(stderr);
 #endif
 	if (lseek(port_log_file, first, SEEK_SET) == first && fstat(port_log_reads, &status) == 0)
@@ -170,7 +194,10 @@ static void port_log_cut(void)
 	at = lseek(port_log_file, 0, SEEK_CUR);
 	if (at >= first)
 		(void)!ftruncate(port_log_file, at);
-#ifndef _WIN32
+#ifdef _WIN32
+	if (held)
+		port_host_errors_free();
+#else
 	funlockfile(stderr);
 #endif
 	free(part);
@@ -194,15 +221,15 @@ static void *port_log_look(void *argument)
 	return NULL;
 }
 
-#ifndef _WIN32
-static int port_log_own(void);
-
 void port_log_settle(void)
 {
 	__atomic_store_n(&port_log_settled, 1, __ATOMIC_SEQ_CST);
 	if (port_log_take(2000))
 		port_log_give();
 }
+
+#ifndef _WIN32
+static int port_log_own(void);
 #endif
 
 void port_log_watch(void)
@@ -569,19 +596,40 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text)
 	free(line);
 }
 
-int PORT_HOST_CALL port_host_player_unread(void)
-{
 #ifdef _WIN32
-	return 0;
-#else
-	return port_player_lines != PORT_LINES_READ;
-#endif
+/* whether a line for the player comes in a message window: a game with a
+   window, not one that a test or a script runs without, nor the look at the
+   data, whose start file shows the lines and waits; HALO2_PORT_LOG=0 shows
+   none, as on Linux */
+static int port_player_message_on(void)
+{
+	const char *window = getenv("HALO2_PORT_WINDOW"), *look = getenv("HALO2_PORT_DATA_CHECK"),
+		*setting = getenv("HALO2_PORT_LOG");
+	return window && strcmp(window, "1") == 0 && !(look && *look) && !(setting && strcmp(setting, "0") == 0);
 }
+#endif
 
-void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
+/* how long a program that ends waits for its message window to be closed */
+#define PORT_PLAYER_WAIT 600
+
+/* the line, and the window for it; the program ends after it, or goes on */
+static void port_player_say(const char *prefix, const char *text, int ends)
 {
 	port_host_player_note(prefix, text);
-#ifndef _WIN32
+#ifdef _WIN32
+	if (port_player_message_on())
+	{
+		char *message = strdup(text);
+		if (message)
+		{
+			if (message[0] >= 'a' && message[0] <= 'z')
+				message[0] = (char)(message[0] - 'a' + 'A');
+			port_host_message(message, ends ? PORT_PLAYER_WAIT : 0);
+			free(message);
+		}
+	}
+#else
+	(void)ends; /* the desktop's program stays when this one ends */
 	if (port_player_lines != PORT_LINES_READ)
 	{
 		const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
@@ -595,4 +643,46 @@ void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
 		}
 	}
 #endif
+}
+
+void PORT_HOST_CALL port_host_player_no_window(const char *why)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOW_NEEDED");
+	const int ends = setting && *setting ? strcmp(setting, "0") != 0 : port_host_player_unread();
+	char text[640];
+	if (ends)
+		snprintf(text, sizeof(text), "the game's window could not be opened, so the game has ended. The reason: %s.", why);
+	else
+#ifdef _WIN32
+		snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "
+			"close its text window to end it.", why);
+#else
+		return; /* somebody reads the window's own line */
+#endif
+	port_player_say("port runtime: ", text, ends);
+	if (!ends)
+		return;
+	/* the first frame: nothing of the game's is half written yet, and its
+	   threads go on until the end, so no exit-time function runs */
+	fflush(NULL);
+	_exit(PORT_NO_WINDOW_STATUS);
+}
+
+int PORT_HOST_CALL port_host_player_unread(void)
+{
+#ifdef _WIN32
+	return 0;
+#else
+	return port_player_lines != PORT_LINES_READ;
+#endif
+}
+
+void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
+{
+	port_player_say(prefix, text, 0);
+}
+
+void port_player_say_end(const char *prefix, const char *text)
+{
+	port_player_say(prefix, text, 1);
 }

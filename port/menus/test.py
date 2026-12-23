@@ -55,7 +55,9 @@ temporary folder under build/menus.
 import argparse
 import glob
 import importlib.util
+import itertools
 import json
+import math
 import multiprocessing
 import multiprocessing.pool
 import os
@@ -72,15 +74,21 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # no __pycache__ left in port/menus
 import run as menus  # noqa: E402  (port/menus/run.py)
 import pictures  # noqa: E402  (port/menus/pictures.py)
+import saves as keeping  # noqa: E402  (port/menus/saves.py)
+import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
 
 for _name in list(os.environ):
     if _name.startswith("HALO2_PORT_DRIVE_"):
         del os.environ[_name]
+# (nor writes into the player's folder, whatever a check starts)
+os.environ["HALO2_PORT_ROOT"] = os.path.join(ROOT, "build", "menus", "test-root")
 
 PLAY = menus.load_play_run()
 
@@ -262,7 +270,12 @@ def scripts_start_with_lane_3s_presses():
     the same buttons at the same times, except that the first may come
     later: a first press before the title screen is up is lost (round 239
     saw the title at 6 to 12 s), and it must leave a screen change's 25 s
-    before the second."""
+    before the second. A script that starts the game again on kept saves
+    (--saves) has the first two only: a saved profile needs no name; one
+    whose newest save is damaged (--saves-harm) only the first. One that
+    starts on kept saves without preferences (--preferences reset) finds the
+    list on its first entry, a new profile, so a move down comes where the
+    second press would, and the second press 12 s after it."""
     prefixes = []
     for lane3 in ("campaign.txt", "campaign-slow.txt"):
         steps, problems = PLAY.read_script(os.path.join(ROOT, "port", "play", "scripts", lane3))
@@ -270,8 +283,15 @@ def scripts_start_with_lane_3s_presses():
         prefixes.append([(s["time"], s["words"][0]) for s in presses(steps)][:3])
     for path in scripts():
         own = [(s["time"], s["words"][0]) for s in presses(steps_of(path))][:3]
-        ok = any(len(own) == 3 and own[1:] == p[1:] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
-                 <= own[1][0] - 25 for p in prefixes)
+        settings, _ = menus.script_settings(path)
+        need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings else 3
+        if need == 2 and settings.get("--preferences") == ["reset"]:
+            assert own[1][1] == "dpad-down" and own[2] == (own[1][0] + 12, "a-button"), "%s: %s" % (path, own)
+            own = [own[0], (own[1][0], "a-button")]
+        own = own[:need]
+        second = [s["time"] for s in presses(steps_of(path))][1]
+        ok = any(len(own) == need and own[1:] == p[1:need] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
+                 <= second - 25 for p in prefixes)
         assert ok, "%s does not start with lane 3's presses to the main menu: %s" % (os.path.basename(path), own)
 
 
@@ -1464,7 +1484,8 @@ def screen_names_from_source():
                  0x2a: "c_look_sensitivity_settings_screen", 0x2b: "c_invert_look_settings_screen",
                  0x2c: "c_auto_level_settings_screen", 0xb7: "c_vibration_settings_screen",
                  0x19: "c_squad_privacy_screen", 0xce: "c_custom_game_maps_screen",
-                 0xcf: "c_variant_game_engine_type_screen"})
+                 0xcf: "c_variant_game_engine_type_screen",
+                 0xeb: "c_thumbstick_settings_screen", 0xea: "c_button_settings_screen"})
     for sid, name in want.items():
         assert name in names.get(sid, "").split("/"), "0x%x: %s" % (sid, names.get(sid))
     # a mode passed where the screen id is not (the playlist and emblem
@@ -1696,7 +1717,9 @@ def slack_waits_longer_for_each_games_start_and_end():
     small pair whose guest joins between two games every number is known:
     the guest's join moves with the first game's start and end and its
     steps in the second game with the second's. On the scripts here, group
-    by group, every group has two to four such moments (a copy that joins a
+    by group, every group has two such moments for each of its games, four at
+    most (and the two paths of kept variants more, with three and four games;
+    a copy that joins a
     game already going adds its own level), no
     script loses a step, and the checks of the copies' order hold on the
     copies too."""
@@ -1773,7 +1796,8 @@ def slack_waits_longer_for_each_games_start_and_end():
                 new = f.read()
             assert [n for _, n in words(old)] == [n for _, n in words(new)], path
             more = [float(re.search(r"--seconds[ =]([0-9.]+)", x).group(1)) for x in (old, new)]
-            assert more[1] - more[0] in (240, 320, 400), (path, more)
+            wide = {"variant-kept-a.txt": (560,), "variant-kept-b.txt": (720,), "variant-vehicles.txt": (720,)}
+            assert more[1] - more[0] in wide.get(os.path.basename(path), (240, 320, 400)), (path, more)
             assert not menus.check_script(PLAY, copies[path])[1], path
         for path in everything:
             if path not in copies:
@@ -2059,6 +2083,34 @@ def ready_holds_a_second_games_start_until_its_level():
             early = max(menus.READY_FRAMES / 30.0, joining + menus.READY_SCREEN)
             assert len(at) == 2 and level + early - 0.05 <= at[1] <= level + early + 10, (name, joining, at)
         assert not any(d.failed for d in pair), [d.failed for d in pair]
+
+
+@check
+def ready_holds_a_start_until_the_screen_before_it_is_gone():
+    """--ready: the second player's start in the game waits until the dialog
+    that the first player's B closes has gone, however long it takes: the
+    dialog would take the press for itself."""
+    text = """\
+        1     press start-button 2      # title screen [0x9]: start
+        level mark                      # [any]: the game's level begins (its tick 0)
+        +8    tap start-button          # in the game [any]: start opens the pause screen
+        +2    tap b-button              # dialog, quit [0x7 2/2]: B closes it (no screen is left)
+        +0.8  pad 2 tap start-button    # in the game [any]: the second player's start opens its pause screen
+    """
+    for closing in (0.1, 1.5, 12.0):
+
+        def show(name, now, added):
+            when = [t for t, who, line in added if "start-button" in line or "b-button" in line]
+            top = 9 if now < 10 else None
+            if len(when) >= 2 and (len(when) == 2 or now < when[2] + closing):
+                top = 7
+            return top, [2, 2], int((now - (10 if now >= 10 else 0)) * 30), (int(now * 30), False)
+
+        alone = ready_pair([("one", text)], most=60.0)
+        added = ready_drive(alone, show, 90)
+        when = [t for t, who, line in added if "b-button" in line or "pad 2" in line]
+        assert len(when) == 2 and closing + menus.READY_SCREEN - 0.05 <= when[1] - when[0] <= closing + 2.0, (closing, when)
+        assert not alone[0].failed, alone[0].failed
 
 
 @check
@@ -3514,9 +3566,13 @@ def kept_cache_preferences_through_port_play():
             lines = out.stdout.splitlines()
             assert len(lines) == len(scripts()), lines
             assert any("--cache" in line for line in lines), lines
-            for line in lines:
+            for path in scripts():
+                line = next(l for l in lines if " %s " % path in l)
+                # a path's own word, two of them have one since round 277, wins
+                own = menus.script_settings(path)[0].get("--preferences")
+                asked = {"reset": forget, "frozen": freeze, "kept": None}[own[-1]] if own else want
                 for option in (forget, freeze):
-                    assert (option in line) == (option == want and "--cache" in line), (more, option, line)
+                    assert (option in line) == (option == asked and "--cache" in line), (more, option, line)
         # a script's own word wins over the runner's, and is checked
         script = os.path.join(d, "start.txt")
         body = ("1     press start-button 8    # split screen lobby [0xe]: start\n"
@@ -3716,7 +3772,8 @@ def later_lobby_press(mine):
     that B on the post-game statistics opened afresh, that lobby's second
     entry (one d-pad right just after that B), or the start entry again
     (one d-pad left just after a game type's variant was picked, which
-    leaves the second entry focused)."""
+    leaves the second entry focused), or the second entry again just after a
+    map was picked."""
     found = [(menus.expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (0xd, "a-button"):
         return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"
@@ -3726,6 +3783,10 @@ def later_lobby_press(mine):
         return None
     if found[-3:-1] == [(0xd0, "a-button"), (0xe, "dpad-left")]:
         return None
+    if found[-2:-1] == [(0xce, "a-button")]:
+        return None                 # a map that was picked leaves the second entry focused too (read in round 277)
+    if found[-3:-1] == [(0x7, "dpad-up"), (0x7, "a-button")] and "(not signed in)" in mine[-1]["note"]:
+        return None                 # the player left the game: its A asks for a profile, whatever the lobby's focus
     return "A on a lobby whose focus no run has read"
 
 
@@ -5120,7 +5181,11 @@ def the_set_has_every_path_with_its_partners():
             # (a host that waits for more than one guest in turn does not name each)
             assert len(g["names"]) == 1 or any(x in said[n] or n in said[x] for x in g["names"] if x != n), (n, g)
     parts = dict((part, whole.chosen(groups, [], [part])) for part in whole.PARTS)
-    assert sum(len(v) for v in parts.values()) == len(groups) and all(parts.values()), parts
+    assert sum(g["part"] == part for part, v in parts.items() for g in v) == len(groups) and all(parts.values()), parts
+    # a path on kept saves brings the one that makes them, from any part
+    for g in (g for g in groups if g["needs"]):
+        maker = [x for x in groups if x["makes"] == g["needs"]]
+        assert len(maker) == 1 and maker[0] in whole.chosen(groups, g["names"], []), (g, maker)
     # a path by its name brings its partners, a pattern all it fits
     assert [g["names"] for g in whole.chosen(groups, ["game-link-guest"], [])] == [["game-link-host", "game-link-guest"]]
     assert len(whole.chosen(groups, ["game-team-*"], [])) == 4 and whole.chosen(groups, [], []) == groups
@@ -5257,6 +5322,11 @@ def the_set_plays_every_path_three_copies_at_most():
         assert sorted(kept) == ["game-link-guest-run-1.json", "game-link-guest-run-2.json", "online-run-1.json",
                                 "settings-run-1.json"], kept
         assert os.listdir(os.path.join(d, "cache")) == [], os.listdir(os.path.join(d, "cache"))
+        # a path on kept saves starts when the one that makes them is over
+        for g in (g for g in groups if g["needs"]):
+            maker = next(x["names"] for x in groups if x["makes"] == g["needs"])
+            over = next(i for i, e in enumerate(log) if e[0] == "end" and e[2] == maker)
+            assert over < next(i for i, e in enumerate(log) if e[0] == "start" and e[2] == g["names"]), g
 
 
 @check
@@ -5525,6 +5595,617 @@ def a_run_that_will_not_stop_is_ended_whole():
     assert not left, "the game was left running"
 
 
+@check
+def the_settings_readings_are_where_the_source_keeps_them():
+    """settings.py's offsets against the source's records (clang, the
+    console's layout), its table of a variant's settings against the
+    source's own, and its speeds, layouts and actions against the code that
+    makes the gamepad preferences of a profile."""
+    def read(*parts):
+        with open(os.path.join(ROOT, *parts)) as f:
+            return f.read()
+    fields = {}
+    text = read("src", "unknown_236ae6.cpp")
+    for m in re.finditer(r"void __stdcall (function_\w+)\(long \*type, long \*offset, field_param \*param\)\s*"
+                         r"\{\s*\*type = (\d+);\s*\*offset = (0x[0-9a-f]+);\s*param->(?:r = 1\.0f|i = (\d+));", text):
+        kind = {"0": "bit", "1": "bit", "2": "byte", "3": "byte", "4": "word", "5": "long"}[m.group(2)]
+        fields[m.group(1)] = (kind, int(m.group(3), 16)) + ((int(m.group(4)),) if m.group(4) else ())
+    table = re.search(r"g_470828\[0x70\] =\s*\{(.*?)\};", text, re.S).group(1)
+    table = [x.strip() for x in table.split(",") if x.strip()]
+    assert len(table) == 0x70, len(table)
+    for setting, field in measuring.FIELDS.items():
+        assert fields.get(table[setting]) == field, "setting 0x%x is %s, not %s" % (
+            setting, fields.get(table[setting]), field)
+    offered = set(measuring.EVERY).union(*measuring.OFFERED.values())
+    assert len(offered) == 92 and offered <= set(measuring.FIELDS), len(offered)
+    text = read("src", "unknown_190001.cpp")
+    made = text[text.index("\nvoid function_190c34("):]
+    made = made[:made.index("\n}")]
+    for name, speeds in (("horizontal", measuring.SPEEDS_ACROSS), ("vertical", measuring.SPEEDS_UP)):
+        listed = re.search(r"look_sensitivity_%s = (g_\w+)\[" % name, made).group(1)
+        listed = re.search(r"%s\[\w*\] =\s*\{(.*?)\}" % listed, text, re.S).group(1)
+        assert tuple(float(x.strip().rstrip("f")) for x in listed.split(",") if x.strip()) == speeds, listed
+    cases = {}
+    for case, body in re.findall(r"case (\d):(.*?)break;", made, re.S):
+        cases[int(case)] = dict((int(a), int(b)) for a, b in re.findall(r"button_map\[(\d+)\] = (\d+);", body))
+    assert (cases[1], cases[2], cases[3]) == measuring.LAYOUTS[1:], cases
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    m = measuring
+    holds = [("offsetof(s_player_profile_settings, controller_flags)", m.FLAGS_AT),
+             ("offsetof(s_player_profile_settings, button_layout)", m.BUTTONS_AT),
+             ("offsetof(s_player_profile_settings, thumbstick_layout)", m.STICKS_AT),
+             ("offsetof(s_player_profile_settings, look_sensitivity)", m.SPEED_AT),
+             ("offsetof(s_player_profile_settings, colors)", m.LOOKS_AT),
+             ("offsetof(s_player_profile_settings, flag) + 1", m.LOOKS_AT + m.LOOKS_SIZE),
+             ("offsetof(s_player_profile_settings, voice_mask)", m.MASK_AT),
+             ("offsetof(s_player_profile_settings, voice_through_tv)", m.OUTPUT_AT),
+             ("offsetof(s_player_profile_settings, unknown150)", m.OFFLINE_AT),
+             ("offsetof(s_player_profile_settings, subtitles)", m.SUBTITLES_AT),
+             ("sizeof(s_player_profile_settings)", m.PROFILE_SIZE),
+             ("offsetof(s_unknown_185ab0, entries)", m.CONTROL_FIRST),
+             ("sizeof(s_unknown_185ab0_entry)", m.CONTROL_SIZE),
+             ("offsetof(s_unknown_185ab0_entry, yaw)", m.CONTROL_ANGLES),
+             ("offsetof(s_input_globals, rumble)", m.RUMBLE_AT),
+             ("offsetof(s_record_pool, maximum_count)", m.POOL_COUNT), ("offsetof(s_record_pool, data)", m.POOL_DATA),
+             ("sizeof(s_object_header_view)", m.HEADER_SIZE),
+             ("offsetof(c_window_manager, edited_variant)", m.EDITED_AT),
+             ("offsetof(s_game_variant, flags48)", m.FIELDS[0xb][1])]
+    lines = ['#include "%s.h"' % h for h in ("unknown_11c920", "globals", "screen_widgets", "unknown_234c64",
+                                                "data_array", "slot_handler")]
+    lines += ["typedef char h%d[(%s == 0x%x) ? 1 : -1];" % (i, what, at) for i, (what, at) in enumerate(holds)]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "records.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        p = subprocess.run([
+            clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+            "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks", "-Xclang",
+            "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w", "-include",
+            "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src],
+            cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+
+
+class PlayedLevel(object):
+    """A made-up game for settings.Probe: its memory at made-up addresses, a
+    clock of ticks, and a player at gamepad PAD (from 0) of a screen with all
+    four that does what the gamepad lines and the profile say, but for the
+    FAULTS named: settings that are kept and do nothing, or one pad's sticks
+    that turn another player's view."""
+
+    def __init__(self, faults=(), pad=0, **settings):
+        self.pad = pad
+        self.faults, self.settings = faults, dict(
+            {"inverted": False, "vibration off": False, "auto level": False, "buttons": 0, "sticks": 0, "speed": 3,
+             "voice output": 0, "subtitles": 0}, **settings)
+        self.bytes, self.names, self.end = {}, {}, 0x1000
+        self.tick, self.sticks, self.down = 0, {"left": (0.0, 0.0), "right": (0.0, 0.0)}, set()
+        self.yaw = self.pitch = 0.0
+        self.levels = False
+        m = measuring
+        for name in m.NAMES:
+            self.names[name] = self.room(0x4000)
+        self.control, self.options, self.session = self.room(0x400), self.room(0x400), self.room(0x6000)
+        self.players, self.data = self.room(0x100), self.room(m.PLAYER_SIZE * m.PLAYERS_MOST)
+        for name, at in ((m.CONTROL, self.control), (m.OPTIONS, self.options), (m.PLAYERS, self.players)):
+            self.put(self.names[name], "<I", at)
+        self.put(self.players + m.POOL_DATA, "<I", self.data)
+        s = self.settings
+        profile = self.names[m.SLOTS] + pad * m.SLOT_SIZE + m.PROFILE
+        # (the players' records come in another order than their gamepads)
+        for i in range(m.PLAYERS_MOST):
+            self.put(self.data + i * m.PLAYER_SIZE + m.PLAYER_UNIT, "<i", self.unit(3 - i) if i < m.PADS else -1)
+        self.put(profile + m.FLAGS_AT, "<IBBB", s["inverted"] | s["vibration off"] << 1 | s["auto level"] << 3,
+                 s["buttons"], s["sticks"], s["speed"])
+        self.put(profile + m.OUTPUT_AT, "<i", s["voice output"])
+        self.put(profile + m.SUBTITLES_AT, "<B", s["subtitles"])
+        for i in range(m.LOOKS_SIZE):
+            self.put(profile + m.LOOKS_AT + i, "<B", i + 1)
+            self.put(self.data + (3 - pad) * m.PLAYER_SIZE + m.PLAYER_LOOKS + i, "<B", 9 if "looks" in faults else i + 1)
+        wanted = m.wanted_preferences(dict(s, **({"speed": 3} if "speed" in faults else {})))
+        self.put(self.names[m.PREFERENCES] + pad * m.PREFERENCES_SIZE, "<ff16BhBB", wanted["across"], wanted["up"], *(
+            wanted["actions"] + [wanted["sticks"], int(wanted["inverted"]), 0]))
+        self.wanted = wanted
+        for i in range(m.VARIANT_SIZE):
+            self.put(self.options + m.VARIANT_AT + i, "<B", i & 0xff)
+            self.put(self.session + m.SESSION_VARIANT + i, "<B", i & 0xff)
+        self.put(self.names[m.VOICE], "<I", self.room(0x400))
+        self.show()
+
+    @staticmethod
+    def unit(pad):
+        return 0x70007 + pad
+
+    def room(self, size):
+        at, self.end = self.end, self.end + size
+        return at
+
+    def put(self, at, form, *values):
+        for i, b in enumerate(struct.pack(form, *values)):
+            self.bytes[at + i] = b
+
+    # the runner's side: a file of the game's memory, and the followed script
+    def seek(self, at):
+        self.at = at
+
+    def read(self, size):
+        return bytes(self.bytes.get(self.at + i, 0) for i in range(size))
+
+    def line(self, text):
+        words = text.split()
+        assert words[0] == "+0", text
+        if self.pad:
+            assert words[1:3] == ["pad", str(self.pad + 1)], text
+            del words[1:3]
+        if words[1] == "stick":
+            self.sticks[words[2]] = (float(words[3]), float(words[4]))
+        elif words[1] == "down":
+            self.down.add(words[2])
+        else:
+            self.down.discard(words[2])
+
+    def show(self):
+        m = measuring
+        for pad in range(m.PADS):
+            mine = pad == self.pad
+            at = self.control + m.CONTROL_FIRST + pad * m.CONTROL_SIZE
+            self.put(at, "<i", self.unit(pad))
+            self.put(at + m.CONTROL_ANGLES, "<ffff", self.yaw if mine or "others" in self.faults else 1.0,
+                     self.pitch if mine else 0.0, *(
+                         (self.ahead, self.side) if mine and self.tick else (0.0, 0.0)))
+            self.put(at + m.CONTROL_LEVELS, "<B", self.levels if mine else 0)
+        mapped = self.names[m.PREFERENCES] + m.MAPPED + self.pad * m.MAPPED_SIZE
+        for action, button in enumerate(self.wanted["actions"]):
+            self.put(mapped + action, "<B", 0xff if m.BUTTONS[button] in self.down else 0)
+        fires = m.BUTTONS[self.wanted["actions"][m.FIRE]] in self.down
+        quiet = self.settings["vibration off"] and "vibration" not in self.faults
+        self.put(self.names[m.INPUT] + m.RUMBLE_AT + self.pad * 4, "<HH", *((0, 0) if quiet or not fires else (20000, 9000)))
+
+    def view(self, seconds):
+        """The view's part of a frame, by the SECONDS since the one before."""
+        drives = dict(zip(measuring.AXES[0 if "sticks" in self.faults else self.wanted["sticks"]],
+                          self.sticks["left"] + self.sticks["right"]))
+        look = -drives["look"] if self.wanted["inverted"] and "inversion" not in self.faults else drives["look"]
+        self.ahead, self.side = drives["ahead"], -drives["side"]
+        self.yaw = math.remainder(self.yaw - math.radians(self.wanted["across"]) * seconds * drives["turn"], 2 * math.pi)
+        self.pitch = max(-1.45, min(1.45, self.pitch + math.radians(self.wanted["up"]) * seconds * look))
+        self.levels = self.settings["auto level"] and "auto level" not in self.faults and self.ahead > 0.5 and not look
+        if self.levels:
+            self.pitch *= 0.95 ** (30 * seconds)
+        self.show()
+
+    def measure(self, name="here", frames=(1,)):
+        """One measurement from its asking to its end: its reading. The game
+        goes on in frames of so many thirtieths of a second (FRAMES, over and
+        over), and the runner looks every sixtieth. As in the game's own loop,
+        a frame begins with the view, which moves by the time the one before
+        took, and then runs its ticks, two at most."""
+        probe = measuring.Probe(self.line, self.names.get, lambda mem: self.session)
+        assert not probe.done(name, self.pad)
+        now, before = 0, 1
+        for long in itertools.islice(itertools.cycle(frames), 8000):
+            self.view(before / 30.0)
+            self.tick += min(before, 2)
+            for _ in range(2 * long):
+                probe.look(self, self.tick, now / 60.0)
+                now += 1
+            before = long
+            if not probe.active:
+                break
+        assert probe.done(name, self.pad) and not self.down and set(self.sticks.values()) == {(0.0, 0.0)}, (
+            "the pad was not left alone: %s %s" % (self.down, self.sticks))
+        return probe.results
+
+
+@check
+def a_level_shows_what_each_setting_does():
+    """settings.py's measurement on a made-up level: every setting is right
+    on a game that does what the profile asks, whatever it asks, and a
+    setting that is kept and does nothing is named, and it alone."""
+    asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
+             {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
+    for settings in asked:
+        results = PlayedLevel(**settings).measure()
+        assert len(results) == 1 and measuring.finished(results[0]), results
+        assert not measuring.wrongs(results), (settings, measuring.wrongs(results))
+        assert len(measuring.lines(results)) == 12, measuring.lines(results)
+    # (a slow frame's view turns far at once, and its ticks are two at most)
+    for frames in ((3,), (1, 2, 1, 7), (12, 1, 1)):
+        for settings in asked:
+            wrong = measuring.wrongs(PlayedLevel(**settings).measure(frames=frames))
+            assert not wrong, (frames, settings, wrong)
+    # (a machine that stalls for a while: a sweep that few views fell in is made again)
+    m, least = measuring, measuring.VIEWS_LEAST
+    try:
+        for stalled, sweep, few in ((40, "turn", 5), (52, "look", 3)):
+            for m.VIEWS_LEAST, right in ((0, lambda views: views == few), (least, lambda views: views >= least)):
+                results = PlayedLevel(speed=1).measure(frames=(20,) * stalled + (1,) * 7000)
+                views = results[0]["axes"][m.AXES[0].index(sweep)]["views"]
+                assert right(views) and not m.wrongs(results), (stalled, sweep, views, m.wrongs(results))
+    finally:
+        m.VIEWS_LEAST = least
+    for fault, says in (("speed", "look speed"), ("inversion", "look inversion"), ("sticks", "stick layout"),
+                        ("auto level", "auto level"), ("vibration", "vibration"), ("looks", "looks")):
+        wrong = measuring.wrongs(PlayedLevel((fault,), **asked[1]).measure())
+        assert any(w.startswith(says + ", ") for w in wrong), (fault, wrong)
+        if fault != "sticks":       # (sticks that change places take the look's speeds with them)
+            assert len(wrong) == 1, (fault, wrong)
+
+
+@check
+def each_gamepad_at_one_screen_is_measured_alone():
+    """settings.py's measurement of each of four players at one screen: the
+    settings read, the lines played and the looks compared are that
+    gamepad's, and a view that turns with another player's stick is named."""
+    asked = {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True}
+    for pad in range(measuring.PADS):
+        results = PlayedLevel(pad=pad, **asked).measure()
+        assert not measuring.wrongs(results), (pad, measuring.wrongs(results))
+        assert results[0]["pad"] == pad + 1 and results[0]["profile"]["speed"] == 8, results
+        assert results[0]["others"] == {"gamepads": [p + 1 for p in range(4) if p != pad], "stirred": []}, results
+        assert ("gamepad %d" % (pad + 1) in measuring.lines(results)[0]) == bool(pad), measuring.lines(results)[0]
+        wrong = measuring.wrongs(PlayedLevel(("others",), pad=pad, **asked).measure())
+        assert len(wrong) == 1 and wrong[0].startswith("the others, ") and "view" in wrong[0], (pad, wrong)
+        assert any(w.startswith("looks, ") for w in measuring.wrongs(PlayedLevel(("looks",), pad=pad).measure())), pad
+    # each gamepad's player is held to the profile that gamepad had before
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, measuring.KEPT_FILE)
+        measuring.keep(path, [g for pad in (0, 2) for g in PlayedLevel(pad=pad, speed=pad + 4).measure()], True)
+        again = [g for pad in (0, 2) for g in PlayedLevel(pad=pad, speed=4).measure()]
+        measuring.keep(path, again, False)
+        words = measuring.wrongs(again)
+        assert len(words) == 1 and "speed 4, not 6" in words[0], words
+
+
+@check
+def a_variant_is_held_to_the_one_that_was_kept():
+    """A variant's readings: every setting its type offers must change as it
+    is edited, and the running game must have the kept one, in the same run
+    and in a later one on the same saves (settings.keep)."""
+    def variant(engine, change=(), size=measuring.VARIANT_SIZE):
+        raw = bytearray(size)
+        struct.pack_into("<i", raw, measuring.ENGINE_AT, engine)
+        for setting in change:
+            field = measuring.FIELDS[setting]
+            raw[field[1] + (field[2] // 8 if field[0] == "bit" else 0)] ^= 1 << (field[2] % 8) if field[0] == "bit" \
+                else 1
+        return bytes(raw)
+
+    def reading(what, raw):
+        return {"name": "variant %s x" % what, "tick": None, "what": what, "variant": "x",
+                "bytes": raw[measuring.ENGINE_AT:].hex()}
+    for engine, own in measuring.OFFERED.items():
+        every = [s for s in measuring.EVERY + own if s in measuring.variant_values(variant(engine))]
+        # (settings of one word: each once, so that no two undo each other)
+        assert len(set(measuring.FIELDS[s] for s in every)) == len(every), engine
+        begins, kept = reading("begins", variant(engine)), reading("kept", variant(engine, every))
+        assert not measuring.wrongs([begins, kept, reading("plays", variant(engine, every))])
+        lost = measuring.wrongs([begins, reading("kept", variant(engine, every[:3] + every[4:]))])
+        assert len(lost) == 1 and "0x%x" % every[3] in lost[0], lost
+        own = [s for s in every if s not in measuring.SHARED]       # (the shared pages left alone: all of them or none)
+        assert not measuring.wrongs([begins, reading("kept", variant(engine, own))])
+        assert measuring.wrongs([begins, reading("kept", variant(engine, own[1:]))])
+        other = measuring.wrongs([begins, kept, reading("plays", variant(engine, every[1:]))])
+        assert len(other) == 1 and "0x%x" % every[0] in other[0], other
+    raw = variant(2, (0x2, 0x4b))
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, measuring.KEPT_FILE)
+        level = PlayedLevel(speed=8).measure()
+        measuring.keep(path, level + [reading("kept", raw)], True)
+        again = PlayedLevel(speed=8).measure() + [reading("plays", raw)]
+        measuring.keep(path, again, False)
+        assert again[0]["kept"] == [] and not measuring.wrongs(again), measuring.wrongs(again)
+        lost = PlayedLevel(speed=3).measure() + [reading("plays", variant(2, (0x2,)))]
+        measuring.keep(path, lost, False)
+        words = measuring.wrongs(lost)
+        assert len(words) == 2 and "speed 3, not 8" in words[0] and "0x4b 0, not 1" in words[1], words
+        fresh = PlayedLevel(speed=3).measure()
+        measuring.keep(path, fresh, True)
+        assert "kept" not in fresh[0] and not measuring.wrongs(fresh)
+
+
+@check
+def kept_saves_go_from_one_path_to_the_next():
+    """--saves-new and --saves: both programs' commands put the saves' two
+    drives in the named folder, each program in one of its own; a script on
+    kept saves names a folder another script makes."""
+    made, used = set(), set()
+    for path in scripts():
+        own, _ = menus.script_settings(path)
+        for option, those in (("--saves-new", made), ("--saves", used)):
+            if option in own:
+                those.add(own[option][-1])
+    assert used and used <= made, (sorted(used), sorted(made))
+    folder, there = menus.saves_folder({"--saves": ["x"]}), menus.saves_folder({"--saves-new": ["x"]}, "-windows")
+    assert os.path.basename(folder) == "x" and os.path.basename(there) == "x-windows"
+    assert menus.saves_folder({}) is None
+    hurt = menus.saves_folder({"--saves": ["x"], "--saves-harm": ["cut"]}, "-windows")
+    assert os.path.basename(hurt) == "x-cut-windows"
+    env = menus.saves_env(folder)
+    assert env == ["HALO2_PORT_DRIVE_U=" + os.path.join(folder, "u"), "HALO2_PORT_DRIVE_T=" + os.path.join(folder, "t")]
+
+
+@check
+def a_press_is_timed_to_its_first_changed_picture():
+    """run.py's answers: from a press to the game's read, to the change of the
+    screens or of the row in focus, and to the first picture made after it;
+    the picture that was being made as the change was seen does not count. A
+    press that changed nothing, or whose picture never came, has no time."""
+    rows = [{"line": n, "run second": at, "note": "n%d" % n, "read": read and {"second": read, "before": read - 0.01}}
+            for n, at, read in ((5, 10.0, 10.04), (6, 12.0, 12.03), (7, 14.0, None), (8, 16.0, 16.05), (9, 18.0, 18.1))]
+    pictures = [(10.0 + i / 30.0, 100 + i) for i in range(30 * 8)]          # up to 18.0 s
+    focus = [(9.0, "5.4", 6, 1, 5), (10.06, "5.4", 6, 2, 5), (18.2, "5.4", 6, 3, 5)]
+    watch = [(1.0, {}), (16.55, {})]
+    menus.answers(rows, focus, watch, pictures)
+    assert [r["answer"] and r["answer"][:2] for r in rows] == [[10.04, 10.06], None, None, [16.05, 16.55], None], rows
+    # (the change at 10.06 is seen beside picture 101, so the first one made after it is 103)
+    assert abs(rows[0]["answer"][2] - 10.1) < 0.01 and abs(rows[3]["answer"][2] - 16.6) < 0.01, rows
+    lines = menus.answer_lines(rows)
+    assert lines[0].startswith("press to picture: 2 presses, median 0.10 s, longest 0.60 s"), lines
+    assert "line 8, n8" in lines[1] and "0.50 to the change" in lines[1], lines
+    assert menus.answer_lines([dict(r, answer=None) for r in rows]) == []
+
+
+@check
+def every_place_holds_what_its_setting_asks():
+    """settings.py's look at a map's places for vehicles, on a made-up level:
+    what stands at each and how long an empty one waits are as the settings
+    ask, whatever they ask; one other vehicle, one that should not be there
+    and one wait of another length are each named. A place another game type
+    uses is left out."""
+    m = measuring
+
+    def level(choices, respawn=0, faults=()):
+        game = PlayedLevel()
+        at = dict((name, game.room(0x4000)) for name in ("scenario", "places", "engine", "tags", "rules", "data", "list", "pool",
+                                                         "headers", "things", "collection", "globals"))
+        for name, where in ((m.SCENARIO, "scenario"), (m.ENGINE, "engine"), (m.TAGS, "tags"), (m.MAP_GLOBALS, "globals"),
+                            (m.OBJECTS, "pool")):
+            game.put(game.names[name], "<I", at[where])
+        game.put(at["globals"] + m.RULES_TAG, "<I", 0xe0010005)
+        game.put(at["tags"] + 5 * 16 + 8, "<I", at["rules"])
+        game.put(at["tags"] + 6 * 16 + 8, "<I", at["collection"])
+        game.put(at["collection"] + 8, "<h", 12)
+        game.put(at["rules"] + m.RULES_DATA, "<I", at["data"])
+        game.put(at["data"] + m.RULES_OBJECTS, "<I", at["list"])
+        for i in range(12):
+            game.put(at["list"] + i * 8 + 4, "<I", 0xe0000100 + i)
+        game.put(at["pool"] + m.POOL_COUNT, "<I", 16)
+        game.put(at["pool"] + m.POOL_DATA, "<I", at["headers"])
+        game.put(game.options + m.VARIANT_AT + m.RESPAWN_AT, "<B7B", respawn, *choices)
+        game.put(at["scenario"] + m.PLACES, "<II", 9, at["places"])
+        game.places = []
+        # one more of the first kind, which another game type uses: empty, its wait as the level began it
+        place = at["places"] + 8 * m.PLACE_SIZE
+        game.put(place + m.PLACE_SECONDS, "<h", 20)
+        game.put(place + m.PLACE_KIND, "<b", 1)
+        game.put(at["engine"] + m.STATES_AT + 8 * m.STATE_SIZE, "<ih", -1, -1 if "used" in faults else 1)
+        for i in range(8):                      # a place of each kind, and the first (kind 0: not a vehicle's)
+            place = at["places"] + i * m.PLACE_SIZE
+            seconds = 20 if i % 2 else 0        # (its own, or its collection's)
+            game.put(place + m.PLACE_SECONDS, "<h", seconds)
+            game.put(place + m.PLACE_KIND, "<b", i)
+            game.put(place + m.PLACE_GROUP, "<4sI", b"chev", 0xe0000006)
+            asked = m.CHOICES[i].get(choices[i - 1]) if i else None
+            stands = 0x50 if asked is None else None if asked == m.NOTHING else 0x100 + (4 if asked == m.ANY and i == 4 else 2 if
+                                                                                         asked == m.ANY and i in (3, 5) else
+                                                                                         7 if asked == m.ANY and i > 5 else
+                                                                                         0 if asked == m.ANY else asked)
+            if "another" in faults and i == 1:
+                stands = 0x51
+            if "there" in faults and i == 2:
+                stands = 0x52
+            game.put(at["headers"] + i * m.HEADER_SIZE + 8, "<I", at["things"] + i * 0x100)
+            game.put(at["things"] + i * 0x100, "<I", 0xe0000000 | (stands or 0))
+            game.put(at["engine"] + m.STATES_AT + i * m.STATE_SIZE, "<i", -1 if stands is None else 0x30000 + i)
+            if stands is None:
+                wait = m.waited(seconds or 12, respawn)
+                game.places.append((at["engine"] + m.STATES_AT + i * m.STATE_SIZE + 4, wait * 2 if "wait" in faults and wait > 0 else wait))
+        probe = m.Probe(game.line, game.names.get, lambda mem: game.session)
+        name = "variant places here"
+        probe.done(name)
+        for now in range(4000):
+            for where, wait in game.places:     # (set and counted down in the same second, and begun again at its end)
+                game.put(where, "<h", wait if wait < 0 else wait - 1 - (now // 10 + 3) % wait)
+            probe.look(game, now, now / 10.0)
+            if probe.done(name):
+                break
+        assert m.finished(probe.results[0]), probe.results
+        return m.wrongs(probe.results)
+    for choices in ([0] * 7, [1] * 7, [2] * 7, [7, 7, 4, 4, 4, 6, 6], [6, 6, 3, 3, 3, 5, 5], [7, 1, 0, 4, 2, 6, 3]):
+        for respawn in range(4):
+            assert not level(choices, respawn), (choices, respawn, level(choices, respawn))
+    wrong = level([1] * 7, 0, ("another",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
+    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 2, ("there",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 2, "), wrong
+    # (the same place, were it the game's, would have to be as asked)
+    wrong = level([1] * 7, 1, ("used",))
+    assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
+    wrong = level([7] * 2 + [4] * 3 + [6] * 2, 3, ("wait",))
+    assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
+    # a wait too long to be seen whole: what is left of the level's first one
+    for asks, seen, tick, right in ((250, 246, 160, True), (165, 158, 244, True), (100, 99, 204, True), (500, 246, 160, False),
+                                    (125, 246, 160, False), (30, 1, 160, False), (-1, -1, 160, True), (-1, 120, 160, False)):
+        assert m.wait_right(asks, seen, tick) == right, (asks, seen, tick)
+
+
+# a 32-bit program that makes the steps it is told, one a line, in a folder
+STEPS_PROGRAM = r"""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+static char bytes[4096];
+int main(int count, char **words)
+{
+	char line[512], what[32], place[256], from[256], at[1024];
+	while (count == 3 && fgets(line, sizeof(line), stdin))
+	{
+		int file, in, answer = 0, n = sscanf(line, "%31s %255s %255s", what, place, from);
+		ssize_t size = 0, half;
+		if (n < 2)
+			return 2;
+		snprintf(at, sizeof(at), "%s/%s", words[2], from);
+		if (n == 3 && (in = open(at, O_RDONLY)) >= 0)
+		{
+			size = read(in, bytes, sizeof(bytes));
+			close(in);
+		}
+		snprintf(at, sizeof(at), "%s/%s", words[1], place);
+		half = strcmp(what, "parts") == 0 ? size - 20 : size;
+		if (strcmp(what, "wait") == 0)
+			usleep(1000 * (unsigned)strtoul(place, NULL, 10));
+		else if (strcmp(what, "folder") == 0)
+			answer = mkdir(at, 0777);
+		else if (strcmp(what, "delete") == 0)
+			answer = unlink(at);
+		else if (strcmp(what, "remove") == 0)
+			answer = rmdir(at);
+		else if ((file = open(at, O_WRONLY | O_CREAT, 0666)) < 0)
+			answer = -1;
+		else
+		{
+			if (write(file, bytes, (size_t)half) != half || (half != size && write(file, bytes + half, 20) != 20))
+				answer = -1;
+			n = errno;
+			close(file);
+			errno = n;
+		}
+		puts(answer < 0 ? strerror(errno) : "0");
+		fflush(stdout);
+	}
+	return 0;
+}
+"""
+
+
+@check
+def every_step_of_a_save_is_judged():
+    """saves.py and disk_test_library.c on a small 32-bit program that makes
+    a save, writes over it in place, gives it another name as the game does
+    (a new one made, the old one deleted, and only then the new one's bytes)
+    and deletes it: each step is seen, and those that would leave neither the
+    old nor the new one are named; on a full disk a write fails with its
+    reason; a program told to stop is gone before its step."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        def at(*parts):
+            return os.path.join(d, *parts)
+        source, program, library = at("steps.c"), at("steps"), at("disk.so")
+        with open(source, "w") as f:
+            f.write(STEPS_PROGRAM)
+        p = subprocess.run(["gcc", "-m32", "-D_FILE_OFFSET_BITS=64", "-o", program, source], capture_output=True,
+                           text=True) if shutil.which("gcc") else None
+        if p is None or p.returncode:
+            raise Skip("no 32-bit C compiler")
+        assert keeping.build(library) is None
+        old, new = (keeping.sign(bytes([i]) * 480 + bytes(20)) for i in (1, 2))
+        assert keeping.signed(old) and not keeping.signed(old[:-1] + b"\0")
+        for name, data in (("old", old), ("new", new), ("name-a", "Kind: a".encode("utf-16le")),
+                           ("name-b", "Kind: b".encode("utf-16le"))):
+            with open(at(name), "wb") as f:
+                f.write(data)
+
+        def run(name, lines, **env):
+            os.makedirs(at(name, "u"), exist_ok=True)
+            os.makedirs(at(name + ".keep"), exist_ok=True)
+            p = subprocess.run([program, at(name, "u"), d], input="".join(x + "\n" for x in lines), text=True, capture_output=True,
+                               env=dict(os.environ, LD_PRELOAD=library, HALO2_MENUS_DISK=at(name, "u"), HALO2_MENUS_DISK_LOG=at(
+                                   name + ".log"), HALO2_MENUS_DISK_KEEP=at(name + ".keep"), **env))
+            return p.returncode, p.stdout.split("\n")[:-1]
+
+        def make(folder, name):
+            return ["folder " + folder, "whole %s/savename.port %s" % (folder, name)]
+        wait = ["wait %d" % (keeping.ACTION_MS + 200)]
+        status, said = run("all", make("1", "name-a") + ["whole 1/profile old"] + wait + ["parts 1/profile new"] + wait +
+                           make("2", "name-b") + ["delete 1/savename.port", "delete 1/profile", "remove 1", "parts 2/profile old"] +
+                           wait + ["delete 2/savename.port", "delete 2/profile", "remove 2"])
+        assert status == 0 and set(said) == {"0"}, (status, said)
+        lines, lost = keeping.steps_table(at("all.keep"), at("all.log"), at("all"))
+        kinds = [re.sub(r"^action \d+: |; .*", "", x) for x in lines if x.startswith("action")]
+        assert kinds == ["a save made", "a save changed or renamed", "a save changed or renamed", "a save deleted"], lines
+        bad = [x.split()[2:4] for x in lines if "LOST: neither" in x]
+        # (in place: after its first part is written, until its signature is;
+        # renamed: from the old one's name gone to the new one's signature)
+        assert [x[1] for x in bad] == ["write", "delete", "remove", "open", "write", "write"], (bad, lines)
+        assert sum("LOST" in x for x in lines) == lost
+        # the same with no library, from looks at the folder: the states between, one after another
+        states = [keeping.saves_in(at("all.keep", "%04d" % n)) for n in range(1, 23)]
+        looks, times = iter(states), dict((s[0], s[5]) for s in keeping.read_log(at("all.log")))
+        seen = keeping.watch("", lambda: False, lambda: next(looks, states[-1]), 0)
+        assert [s for _, s in seen] == [s for s, before in zip(states, [None] + states) if s != before], seen
+        table, caught = keeping.watched_table([(times[n], s) for n, s in enumerate(states, 1) if n == 1 or s != states[n - 2]])
+        assert caught == sum("LOST" in x for x in table) >= 1 and "neither the old nor the new one" in "".join(table), table
+        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
+        assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
+        assert [s for s, _, _ in keeping.saves_in(at("full")).values()] == ["no file"], keeping.saves_in(at("full"))
+        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
+        assert status == -signal.SIGKILL and [s for s, _, _ in keeping.saves_in(at("stop")).values()] == ["damaged"], (
+            status, said, keeping.saves_in(at("stop")))
+
+
+@check
+def saves_are_copied_and_damaged_for_a_test():
+    """saves.py's folders for a test: as many whole saves as asked for, each
+    with a name of its own, and one save damaged in each way, the others left
+    alone."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        first, name = os.path.join(d, "a", "u", "00000001"), "Kind: somebody"
+        os.makedirs(first)
+        for n, data in ((keeping.NAME_FILE, name.encode("utf-16le")), (
+                "profile", keeping.sign("somebody".encode("utf-16le") + bytes(100) + bytes(20)))):
+            with open(os.path.join(first, n), "wb") as f:
+                f.write(data)
+        keeping.many(os.path.join(d, "a"), os.path.join(d, "b"), 30)
+        found = keeping.saves_in(os.path.join(d, "b"))
+        assert len(found) == 30 and set(s for s, _, _ in found.values()) == {"whole"}, found
+        assert len(set(n for _, n, _ in found.values())) == len(set(c for _, _, c in found.values())) == 30
+        assert keeping.split_name("Kind: M00001") == ("Kind: ", "M00001")
+        for kind in keeping.HARMS:
+            target = os.path.join(d, kind)
+            keeping.harm(os.path.join(d, "b"), target, kind)
+            states = [s for s, _, _ in keeping.saves_in(target).values()]
+            assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (kind, states)
+        # a copy beside a save's file that has not taken its place is not the save's
+        hurt = os.path.join(d, "cut", "u", "%08X" % 30)
+        for side in ("profile.port-new", "profile.new"):
+            shutil.copy(os.path.join(d, "b", "u", "%08X" % 30, "profile"), os.path.join(hurt, side))
+            assert keeping.saves_in(os.path.join(d, "cut"))["%08X" % 30][0] == "damaged", side
+        os.remove(os.path.join(hurt, "profile.port-new"))
+        # what a program leaves that begins on a state, the state itself left alone
+        program = os.path.join(d, "begins")
+        with open(program, "w") as f:
+            f.write("#!/bin/sh\nmv \"$HALO2_PORT_DRIVE_U/%08X/profile.new\" \"$HALO2_PORT_DRIVE_U/%08X/profile\"\n" % (30, 30))
+        os.chmod(program, 0o755)
+        assert keeping.started(os.path.join(d, "cut"), program) == found
+        assert os.path.exists(os.path.join(hurt, "profile.new"))
+        # a run finds the folder its script asks for: a damaged copy, made anew each time, the saves themselves left alone
+        kept = os.path.join(d, "out", menus.SAVES, "x")
+        shutil.copytree(os.path.join(d, "b"), kept)
+        own, out = {"--saves": ["x"], "--saves-harm": ["cut"]}, os.path.join(d, "out")
+        for _ in range(2):
+            hurt = menus.saves_folder(own, out=out)
+            menus.ready_saves(own, hurt, out=out)
+            assert sorted(os.listdir(hurt)) == ["t", "u"]
+            assert [s for s, _, _ in keeping.saves_in(hurt).values()] == ["whole"] * 29 + ["damaged"]
+            assert keeping.saves_in(kept) == found
+        menus.ready_saves({"--saves": ["x"]}, kept, out=out)
+        assert keeping.saves_in(kept) == found
+        menus.ready_saves({"--saves-new": ["x"]}, kept, out=out)
+        assert keeping.saves_in(kept) == {}
+        try:
+            menus.ready_saves(own, hurt, out=out)
+        except SystemExit as e:
+            assert "no saves to damage" in str(e), e
+        else:
+            raise AssertionError("no saves were damaged")
+
+
 def run_check(name):
     """One check's result: (name, 'ok', 'FAILED' or 'skipped', its
     words)."""
@@ -5545,6 +6226,7 @@ def main():
     ap.add_argument("-k", default="", help="run only the checks whose name has this")
     ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "menus", "test-root"))
     names = [fn.__name__ for fn in CHECKS if args.k in fn.__name__]
     counts = {"ok": 0, "FAILED": 0, "skipped": 0}
     # a process a check: one check's changes to the runner or to the

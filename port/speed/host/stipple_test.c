@@ -1,5 +1,5 @@
 /* port/speed/host/stipple_test.c: the stipple pattern's holes in the
-   software path (graphics_raster.c, round 259), a host C test of
+   software path (graphics_raster.c), a host C test of
    port/speed/test.py's. It links with the two stage files alone (the parts
    it reaches; the things of other files they read are here).
 

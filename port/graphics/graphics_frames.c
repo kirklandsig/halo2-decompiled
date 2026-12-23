@@ -32,11 +32,15 @@
    at their own presents (round 375).
 
    The game's rules never see any of this. The one answer the game takes
-   back from its drawing is a visibility test's pixel count, and that goes
-   to the brightness of a lens flare and of one screen effect alone
-   (function_020770, function_3c270): graphics_visibility.c answers a
-   test of a frame left out with the last count known for the same flare,
-   and does not wait for the host's driver while frames are left out. */
+   back from its drawing is a visibility test's pixel count, and it has two
+   uses, both of them pictures: the brightness of a lens flare
+   (function_020770), and whether the water is drawn at all (function_3c270,
+   called by function_3c3c0; until round 379 this said a screen effect's
+   brightness, and the sea was missing from the first frame drawn after the
+   player had turned to it). graphics_visibility.c answers a test of a frame
+   left out with the last count known for the same slot, the water's never
+   with 0, and does not wait for the host's driver while frames are left
+   out. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>

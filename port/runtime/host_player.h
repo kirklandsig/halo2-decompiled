@@ -24,11 +24,13 @@ extern "C" {
 
    It goes to the standard error, with an end of line, however long it is.
    On Windows it is shown in the text window too when the standard error
-   goes elsewhere. On Linux, where nobody reads the standard error
-   (player.c says when that is) and there is a desktop, TEXT is also shown
-   in a message window, by the desktop's own program for that; the call
-   does not wait for the player to close it, and the window stays when the
-   program ends. Any thread may call it, but not a signal handler. */
+   goes elsewhere, and, in a game with a window (HALO2_PORT_WINDOW=1), which
+   hides the text window, in a message window as well. On Linux, where
+   nobody reads the standard error (player.c says when that is) and there is
+   a desktop, TEXT is also shown in a message window, by the desktop's own
+   program for that; the window stays there when the program ends. The call
+   does not wait for the player to close it. Any thread may call it, but not
+   a signal handler. */
 void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text);
 
 /* The same line with no message window: for what the player may want to
@@ -40,6 +42,17 @@ void PORT_HOST_CALL port_host_player_note(const char *prefix, const char *text);
    comes with the program). For code that would else go on with nothing to
    see: it can say why, and end the program. */
 int PORT_HOST_CALL port_host_player_unread(void);
+
+/* The game was to have a window (HALO2_PORT_WINDOW=1) and none could be
+   opened; WHY says so, a part of a sentence. Where nobody reads the
+   standard error, or with HALO2_PORT_WINDOW_NEEDED=1, which the start files
+   set, a game nobody can see is of no use: the player is told, and the
+   program ends with status 4 (the call does not return). Otherwise it
+   returns and the game goes on without a window, as a test's does; on
+   Windows the player is told that too. HALO2_PORT_WINDOW_NEEDED=0: it goes
+   on in any case. */
+#define PORT_NO_WINDOW_STATUS 4
+void PORT_HOST_CALL port_host_player_no_window(const char *why);
 
 #ifdef __cplusplus
 }

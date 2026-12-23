@@ -108,6 +108,12 @@ class MapFile:
         return n, dict((drive.box_spec(i, f), self.bytes(a + VOLUME_SIZE * i + f, 12))
                        for i in range(n) for f in drive.BOX_FIELDS)
 
+    def carrier(self, index):
+        """The script object number of what trigger volume INDEX hangs on (its box is then a place of that object's own
+        frame), or -1 for one of the level's own."""
+        n, a = self.list(self.scenario + VOLUMES)
+        return self.get(a + VOLUME_SIZE * index + 4, "<h")[0] if 0 <= index < n else -1
+
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door that
         does not open by itself for a unit (src/unknown_0b9fc0.cpp, machine_place); without a number no script
@@ -294,7 +300,7 @@ def main(argv):
     ap.add_argument("--region", type=lambda t: numbers(t, 6), help="x0,x1,y0,y1,z0,z1 in the start's frame")
     ap.add_argument("--machines", default="", help="the placed machines whose shapes to add, by number")
     ap.add_argument("--frame", type=lambda t: numbers(t, 4), help="the start in the world: x,y,z,degrees (the third "
-                    "level's is taken from its boxes, the fourth's is drive.py's)")
+                    "level's is taken from its boxes, the fourth's and the fifth's is drive.py's)")
     ap.add_argument("--jump", type=float, default=1.2, help="how high a jump reaches (1.08; 1.3 crouched)")
     ap.add_argument("--drop", type=float, default=4.0)
     ap.add_argument("--list", action="store_true")
@@ -308,7 +314,7 @@ def main(argv):
     if a.frame:
         frame = Frame(a.frame[:3], math.radians(a.frame[3]))
     else:
-        got = (drive.START4, 0.0) if a.volumes == drive.VOLUMES4 else drive.start_frame(reads)
+        got = (drive.START4, 0.0) if a.volumes in (drive.VOLUMES4, drive.VOLUMES5) else drive.start_frame(reads)
         if got is None:
             ap.error("--frame is needed for this level")
         frame = Frame(*got)
@@ -317,9 +323,11 @@ def main(argv):
         if b is None:
             print("volume %d: not a box" % n)
             continue
-        ends = [frame.into([b[3][k] + b[0][k] * b[4][0] * i + b[1][k] * b[4][1] * j for k in range(3)])
+        on = memory.carrier(n)
+        ends = [[b[3][k] + b[0][k] * b[4][0] * i + b[1][k] * b[4][1] * j for k in range(3)]
                 for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))]
-        print("volume %d: %s, %.2f high" % (n, " ".join(shown(q) for q in ends), b[4][2]))
+        print("volume %d: %s, %.2f high%s" % (n, " ".join(shown(q if on >= 0 else frame.into(q)) for q in ends), b[4][2],
+                                              ", in the frame of script object %d, on which it hangs" % on if on >= 0 else ""))
     region = a.region or (-1e6, 1e6) * 3
     if a.list:
         for i in range(memory.list(memory.scenario + MACHINES)[0]):
