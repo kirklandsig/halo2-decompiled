@@ -9,6 +9,16 @@ matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- Machine 3's batch 707 (#2324): no new matches.
+
+## 2026-12-23: 11325 functions match
+
+```
+matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 706 (#2322): `0x17e670` match.
 
