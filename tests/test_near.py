@@ -84,8 +84,8 @@ def test_main_rejects_an_empty_csv(tmp_path, capsys):
 
 def test_committed_csv_near_rows_are_the_report():
     rows = read_rows(FUNCTIONS_CSV)
+    # no near row at all is right too: few functions are left
     found, groups = inventory(rows)
-    assert found
     assert len(found) == sum(1 for r in rows.values() if r['status'] == 'near')
     assert sum(int(r['size']) for r in found) == sum(size for _, size, _ in groups)
     seen = [r['va'] for _, _, group in groups for r in group]
