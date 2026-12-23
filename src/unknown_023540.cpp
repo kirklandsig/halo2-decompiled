@@ -2274,14 +2274,10 @@ void __stdcall function_351a0(long texture, long target)
     configure_351a0_texture(0, D3DTEXF_POINT);
 #pragma inline_depth(0)
     function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
-#pragma inline_depth(255)
-#pragma inline_depth(0)
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
 #pragma inline_depth(255)
-    g_4b8450 = 0;
-    D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-    g_4b8448 = 0;
-    D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    function_0222d0(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_CULLMODE, 0);
 #pragma inline_depth(0)
     function_0222d0(D3DRS_STENCILENABLE, 0);
 #pragma inline_depth(255)
@@ -2424,9 +2420,7 @@ void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
             alpha = 1.0f;
             if (!(unclamped_alpha > 1.0f)) alpha = unclamped_alpha;
         }
-#pragma inline_depth(0)
         g_484f68.PSConstant0[0] = function_131fc0(alpha);
-#pragma inline_depth(255)
         g_484f68.PSConstant1[0] = 0xff;
         g_484f68.PSRGBInputs[0] = 0x8200211;
         g_484f68.PSRGBOutputs[0] = (inverse ? 8 : 0) << 8;
@@ -2440,9 +2434,7 @@ void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
             alpha = 1.0f;
             if (!(unclamped_alpha > 1.0f)) alpha = unclamped_alpha;
         }
-#pragma inline_depth(0)
         g_484f68.PSFinalCombinerConstant0 = function_131fc0(alpha);
-#pragma inline_depth(255)
         g_484f68.PSFinalCombinerInputsABCD = ((inverse ? 0x11 : 0x20) | 0xf00) << 16;
         g_484f68.PSFinalCombinerInputsEFG = ((blend ? 0 : 0x1d) | 0xc0d00) << 8;
     }
@@ -2472,20 +2464,14 @@ void __stdcall function_2a8d0(long tag, long bitmap_index, real const *source,
     if (!destination) destination = default_destination;
     D3DDevice_Begin(D3DPT_TRIANGLEFAN);
     real inverse_height = 1.0f / size.y;
+#pragma inline_depth(0)
     D3DDevice_SetVertexData2f(1, source[0] * (1.0f / size.x), source[2] * inverse_height);
-#pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[0], destination[2], 16777215.0f, 16777215.0f);
-#pragma inline_depth(255)
     D3DDevice_SetVertexData2f(1, source[1] * (1.0f / size.x), source[2] * inverse_height);
-#pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[1], destination[2], 16777215.0f, 16777215.0f);
-#pragma inline_depth(255)
     D3DDevice_SetVertexData2f(1, source[1] * (1.0f / size.x), source[3] * inverse_height);
-#pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[1], destination[3], 16777215.0f, 16777215.0f);
-#pragma inline_depth(255)
     D3DDevice_SetVertexData2f(1, source[0] * (1.0f / size.x), source[3] * inverse_height);
-#pragma inline_depth(0)
     D3DDevice_SetVertexData4f(0, destination[0], destination[3], 16777215.0f, 16777215.0f);
 #pragma inline_depth(255)
     D3DDevice_End();
@@ -2760,7 +2746,6 @@ struct s_2a2f0_record
     long unused;
 };
 
-#pragma inline_depth(0)
 // draws five full-width strips textured with the tag's bitmaps, each scrolled by the game time
 // @retail 0x2a2f0
 void __stdcall function_2a2f0(long tag, real alpha)
@@ -2774,18 +2759,16 @@ void __stdcall function_2a2f0(long tag, real alpha)
         records[3].y = -22; records[3].speed = 0.08f; records[3].unused = 0;
         records[4].y = 60; records[4].speed = 0.02f; records[4].unused = 0;
         function_14bc0(0, 0, false);
-#pragma inline_depth(255)
-        g_4b8308 = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-        g_4b82e8 = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_4b82f4 = 1; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-        g_4b82f8 = 0x303; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 0x303);
-        g_4b8324 = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
-        g_4b82ec = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-        g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-        g_4b843c = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+        function_0222d0(D3DRS_COLORWRITEENABLE, 0x10101);
+        function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+        function_0222d0(D3DRS_SRCBLEND, 1);
+        function_0222d0(D3DRS_DESTBLEND, 0x303);
+        function_0222d0(D3DRS_BLENDOP, 0x8006);
+        function_0222d0(D3DRS_ALPHATESTENABLE, 0);
+        function_0222d0(D3DRS_CULLMODE, 0);
+        function_0222d0(D3DRS_STENCILENABLE, 0);
         function_0222d0(D3DRS_ZENABLE, 0);
-        g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-#pragma inline_depth(0)
+        function_0222d0(D3DRS_ZBIAS, 0);
         memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSTextureModes = 1;
         g_484f68.PSCombinerCount = 0x11001;
@@ -2796,26 +2779,14 @@ void __stdcall function_2a2f0(long tag, real alpha)
             alpha = 1.0f;
             if (!(unclamped_alpha > 1.0f)) alpha = unclamped_alpha;
         }
-        real alpha_scale = 255.0f;
-        long packed = 0;
-        __asm
-        {
-            fld alpha
-            fld alpha_scale
-            fmulp st(1), st(0)
-            fistp packed
-            shl packed, 24
-        }
-        g_484f68.PSConstant0[0] = packed;
+        g_484f68.PSConstant0[0] = function_131fc0(alpha);
         g_484f68.PSRGBInputs[0] = 0x8200000;
         g_484f68.PSRGBOutputs[0] = 0x80;
         g_484f68.PSAlphaInputs[0] = 0x18110000;
         g_484f68.PSAlphaOutputs[0] = 0x10080;
         g_484f68.PSFinalCombinerInputsABCD = 0x8180000;
         g_484f68.PSFinalCombinerInputsEFG = 0x1800;
-#pragma inline_depth(255)
         D3DDevice_SetPixelShaderProgram(&g_484f68);
-#pragma inline_depth(0)
         function_1c590((s_shader_cache *)g_51f0f0,
             *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x64), 0);
         function_1c710(g_51f0f0);
@@ -2869,7 +2840,6 @@ void __stdcall function_2a2f0(long tag, real alpha)
                     }
                 }
             }
-#pragma inline_depth(255)
             sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
             sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
             sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -2881,7 +2851,6 @@ void __stdcall function_2a2f0(long tag, real alpha)
             sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
             sampler_state_write(0, D3DTSS_COLORSIGN, 0);
             sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
-#pragma inline_depth(0)
             function_1cf50();
             s_2a2f0_record *line = &records[i];
             real center = 240.0f - ((real)line->y - height * 0.5f);
@@ -2895,6 +2864,7 @@ void __stdcall function_2a2f0(long tag, real alpha)
             else
                 time = 0.0f;
             real offset = 0.0f - line->speed * time;
+#pragma inline_depth(0)
             D3DDevice_Begin(D3DPT_TRIANGLEFAN);
             D3DDevice_SetVertexData2f(1, offset, 0.0f);
             D3DDevice_SetVertexData4f(0, bounds.x0, bounds.y0, 16777215.0f, 16777215.0f);
@@ -2906,10 +2876,10 @@ void __stdcall function_2a2f0(long tag, real alpha)
             D3DDevice_SetVertexData2f(1, offset, 1.0f);
             D3DDevice_SetVertexData4f(0, bounds.x0, bounds.y1, 16777215.0f, 16777215.0f);
             D3DDevice_End();
+#pragma inline_depth(255)
         }
     }
 }
-#pragma inline_depth(255)
 
 #if !GAME_BUILD
 extern dword g_4b82e8;
@@ -3484,22 +3454,22 @@ bool __stdcall function_26e50(void *context)
     sampler_state_write(3, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(3, D3DTSS_COLORSIGN, 0);
     sampler_state_write(3, D3DTSS_ALPHAKILL, 0);
-    g_4b8308 = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-    g_4b82e8 = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-    g_4b82f4 = 0x8001; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x8001);
+    function_0222d0(D3DRS_COLORWRITEENABLE, 0x1010101);
+    function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+    function_0222d0(D3DRS_SRCBLEND, 0x8001);
 #pragma inline_depth(0)
     function_0222d0(D3DRS_DESTBLEND, 0x303);
     function_0222d0(D3DRS_BLENDOP, 0x8006);
     function_0222d0(D3DRS_BLENDCOLOR, 0xffffff);
     function_0222d0(D3DRS_ALPHATESTENABLE, 0);
 #pragma inline_depth(255)
-    g_4b8448 = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_4b843c = 0; D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
+    function_0222d0(D3DRS_CULLMODE, 0);
+    function_0222d0(D3DRS_STENCILENABLE, 0);
     g_4b8438 = 0;
 #pragma inline_depth(0)
     D3DDevice_SetRenderState_ZEnable(0);
 #pragma inline_depth(255)
-    g_4b8450 = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_ZBIAS, 0);
     color4f first, second, third;
     first.alpha = g_4b9c74[1][5] < 0.0f ? 0.0f : (g_4b9c74[1][5] > 1.0f ? 1.0f : g_4b9c74[1][5]);
     first.red = g_4b9c74[2][5] < 0.0f ? 0.0f : (g_4b9c74[2][5] > 1.0f ? 1.0f : g_4b9c74[2][5]);
@@ -3543,10 +3513,8 @@ bool __stdcall function_26e50(void *context)
     fields[0xc8 / 4] = 0xc00;
     if (separate)
     {
-#pragma inline_depth(0)
         function_0222d0(D3DRS_COLORWRITEENABLE, 1);
         function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
-#pragma inline_depth(255)
         fields[0x20 / 4] = 0xc;
         fields[0x24 / 4] = 0;
     }
