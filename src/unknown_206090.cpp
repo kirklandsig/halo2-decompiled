@@ -2206,6 +2206,39 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // 0x207ab0, 0x2277b0, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 all MATCH). Baseline score 1344,
 // rewrite's best 1275 (kept), first differing row +0x11 (component_index inside if (point->active) lowers
 // object priority so state takes EBP for EDI).
+// M3 lane GB r204 (54 compiled fast trials across 6 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 MATCH every run, 0 caveats; control 1275 at 6238/6238 B, +0x11, fr=0x58c, 1462/1455 insns, imul=3/3,
+// 8 tail int3, al=1027, mk=514, Loop 3 search-before-release): region-by-region work on entry, Regions 05-07
+// and Loop 3. Entry: reading object before definition with component_index hoisted outside if (point->active)
+// flips EBP-before-ESI to retail's exact ESI-before-EBP (all 25 opening insns match, first diff +0x64, 0 tail
+// int3: 1371 at 6214 B, al=964, mk=471; + ray.vector before ray.point 1371, al=959, mk=465; nested active with
+// object before definition 1280, +0x11; direct active 1286). Regions 05-07: out-of-line rigid_body_mass_get
+// breaks imul=3->0 (1606, fr=0x590; combos 1544/1510); keeping inline getMass() with impact_direction at top of
+// compression > 0.0001f, body_index before kind_code(), max_push before body_mass, min_mass/max_mass before PIN,
+// locked_or_braking before friction coeffs, early kinetic_root before normalize3d, real vector3f_scale static
+// friction (scale_vector_by_double adds fld/fstp at 1334) and non-in-place normal_copy component subtraction
+// (in-place vector3f_scale shifted +0xb4/+0xc0/+0xcc/+0xd0 at 1353, 1455/1455 insns, +0x4e, al=879, mk=412)
+// gives the best pure-real hoisted form at 1371 (6239 B, 1457 insns, fr=0x58c, +0x64, imul=3, 0 int3, al=791,
+// mk=401; without ray.vector first 1372, al=796, mk=407; positive-first tilt ramp 1375; contact normal ptr 1367;
+// nested active on this base 1463/1415; impact_data_set + k == collected_count 1555 nested / 1413 hoisted;
+// impact_data_set alone on 1275 scores 1397 at fr=0x590, +0x2; steer_y local on hoisted 1374). Hoisted form
+// summary (NOT kept: scores 1371 vs kept 1275 because Loop 1 is 183 vs 186 insns and shifts positional diffs,
+// despite lower al 791/mk 401 and +0x64): at entry declare object then component then definition, hoist
+// component_index above if (point->active) with ray.vector before ray.point; in Loop 2 read impact_direction
+// ahead of query_result, bind body_index before kind_code(), compute max_push before inline getMass() and
+// min_mass/max_mass before PIN, compute locked_or_braking before the friction ternaries, compute kinetic_root
+// ahead of normalize3d, and subtract normal_copy * vel_normal_dot component-wise into tangent_velocity. Loop 3:
+// nested is_secondary + direct component->unknown20 + impact->material == other->material + if (keep) refresh
+// else release gives 1287 on 1275 (0 int3, al=986, srch<rel) and 1331/1327 on hoisted (srch<rel); && loop
+// conditions (for or while) give 1429/1437 on 1275 and 1367 on hoisted (srch<rel); a file-local inline long
+// index-taking impact-list count helper flips Loop 3 to retail's release-before-search and drops to 1227 on 1275
+// (-48, 6213 B, 1452 insns, 0 int3, al=975, mk=454, rel<srch; with element/get helpers 1236, short-index helper
+// 1394; element-only or get-only 1287 srch<rel) and 1302 on hoisted (6213 B, 1452 insns, +0x64, 0 int3, al=715,
+// mk=313, rel<srch; short-index helper 1328/1327, al=759, mk=337; NOT kept: one-caller helper; sharing the
+// existing impact-list count helper in impacts.h is the next lead); for (long i = 0; ; i++) with break reaches
+// 1207 (srch<rel; NOT kept: break loop); direct !keep 1301, material operand order alone 1275. Main score 1275
+// (kept), pure-real hoisted rewrite best 1371 (+0x64: 3-insn Loop 1 gap and Loop 3 srch<rel; 1227/1302 with
+// one-caller count helper). Body unchanged at 1275.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
