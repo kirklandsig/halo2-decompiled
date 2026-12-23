@@ -13,6 +13,7 @@
    stand-in device of test_rumble.h. */
 
 #include "test.h"
+#include "test_root.h"
 #include "test_rumble.h"
 #include "host_input.h"
 
@@ -85,6 +86,7 @@ static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BY
 
 int main()
 {
+	test_own_root();
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals, counter = 0;
 	int fds[2], more[3][2];

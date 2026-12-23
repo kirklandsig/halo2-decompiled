@@ -99,11 +99,11 @@ static const struct { unsigned short ms, move; } pace[] = {
     {5, 1},                                         /* 60 ms after the last, the next one 5 ms on */
     {5, 1},                                         /* 5 ms after the last: under a block */
     {20, 1}, REST, REST, REST, REST, REST, REST, REST,  /* 5 ms after the last; then 160 ms at rest */
-    {20, 1}, REST, REST, REST,                      /* 160 ms after the last, the next one 80 ms on */
-    {20, 1}, REST, REST, REST,                      /* 80 ms after the last: arrives; then 600 ms at rest: */
+    {20, 1}, REST, REST, REST,                      /* 160 ms after the last: the game's pace, 20 ms */
+    {20, 1}, REST, REST, REST,                      /* 80 ms after the last: the same; then 600 ms at rest: */
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
-    {20, 1}, REST,                                  /* at rest over half a second: the game's pace, 20 ms */
+    {20, 1}, REST,                                  /* the same */
     {5, 0},                                         /* 550 ms at rest, the last frame of the game 5 ms: */
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
     REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, {5, 0},

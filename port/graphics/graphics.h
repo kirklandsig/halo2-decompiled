@@ -891,6 +891,9 @@ int port_pixel_begin_ahead(struct port_pixel_state *state);
    past the near one, the near one not below 0), 0 when it keeps its own.
    The cull at the assembly (graphics_raster.c) reads them through it */
 int port_pixel_clip_planes(float *near_plane, float *far_plane);
+/* the depth clip control on z: a pixel outside the range is left out unless
+   0x10 (the clamp) is set without bit 0 */
+#define port_depth_culled() ((D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 0x11) != 0x10)
 /* one level of a sampler's texture (level 0 of one face of a cube map) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
    alpha), the level's width a row, rows from the top (the drawing

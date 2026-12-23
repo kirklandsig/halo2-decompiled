@@ -23,20 +23,20 @@
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 540
-60    press start-button 8    # title screen [0x9]: start
+60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
 190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
-210   tap dpad-down           # main menu [0x6]: focus to the second entry
-235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
-247   press a-button 8        # main menu [0x6]: A on split screen
+210   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry
+235   tap dpad-down           # main menu [0x6 2/5]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6 3/5]: A on split screen
 272   press a-button 8        # sign-in [0x1e]: A goes on (one controller signed in): the lobby
-297   pad 2 press a-button 8  # split screen lobby [0xe]: the second gamepad's A (not signed in): its own profile choice
+297   pad 2 press a-button 8  # split screen lobby [0xe 1/2]: the second gamepad's A (not signed in): its own profile choice
 322   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the entry the list opens on (a profile no one uses)
-347   press b-button 8        # split screen lobby [0xe]: the first player's B signs that player out (two signed in); the second stays
-372   pad 2 press b-button 8  # split screen lobby [0xe]: the second player's B leaves (the only one signed in)
+347   press b-button 8        # split screen lobby [0xe 1/2]: the first player's B signs that player out (two signed in); the second stays
+372   pad 2 press b-button 8  # split screen lobby [0xe 1/2]: the second player's B leaves (the only one signed in)
 397   pad 2 press b-button 8  # sign-in [0x1e]: the second player's B back to the main menu
-422   pad 2 press b-button 8  # main menu [0x6]: the second player's B asks whether to sign out (a dialog for its controller)
-447   pad 2 press b-button 8  # dialog, sign out [0x7]: the second player's B keeps the profile signed in
-472   pad 2 tap dpad-up       # main menu [0x6]: the menu answers the second player (focus moves up)
-497   pad 2 tap dpad-down     # main menu [0x6]: and down again
+422   pad 2 press b-button 8  # main menu [0x6 3/5]: the second player's B asks whether to sign out (a dialog for its controller)
+447   pad 2 press b-button 8  # dialog, sign out [0x7 2/2]: the second player's B keeps the profile signed in
+472   pad 2 tap dpad-up       # main menu [0x6 3/5]: the menu answers the second player (focus moves up)
+497   pad 2 tap dpad-down     # main menu [0x6 2/5]: and down again

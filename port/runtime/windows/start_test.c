@@ -130,6 +130,27 @@
      event's own thread, since the system ends the process when the
      handler returns.
 
+   - "exit-hang" and "window-hang": an exit-time function does not finish
+     (it sleeps 30 s) after main's own exit(15), and after the program's
+     own interrupt, the window's close: the start-up ends the process with
+     the status it had after 15 s and says so;
+   - "library-exit", "library-end", "library-window" and "library-crash": a
+     library of the test's own (this file built with PORT_START_LIBRARY) is
+     loaded whose last call says that it runs, as a graphics or sound
+     driver's may that then waits for ever. The program ends by exit, by
+     _exit in an exit-time function, by the window's close and by a crash:
+     each with its status, and that call is never made;
+   - "crash-library" and "crash-divide": a crash inside the C library DLL,
+     and a division by zero: after every crash the report's last line says
+     in words what it was and whose code it came in;
+   - "play-crash", "play-status", "play-refused" and "play-fine": the
+     program in the game's place behind the start file for a Windows PC
+     (port/window/demo.py's play.cmd): it crashes, the system ends it with
+     the status HALO2_PORT_TEST_STATUS gives, it says that the game cannot
+     run and returns 2, or it returns 0. With HALO2_PORT_DATA_CHECK set it
+     returns 0 at once, as the game's program does where nothing is wrong
+     with the player's files; test.py reads what the start file says after
+     each and which logs it keeps;
    - "new-threads": with HALO2_PORT_WINDOWS_NEW_THREADS=1, main prints its
      thread's id and the address of a word on its stack, starts a thread
      that does the same and ends, and waits for its end: test.py finds a
@@ -145,9 +166,32 @@
 
 #ifdef _WIN32
 
+#ifdef PORT_START_LIBRARY
+
+/* the library of the "library-" modes, a DLL of its own with no C library:
+   its last call (reason 0, with the process ending) says so on the
+   program's standard error, which test.py looks for */
+__declspec(dllimport) void *__stdcall GetStdHandle(unsigned long which);
+__declspec(dllimport) long __stdcall NtWriteFile(void *file, void *event, void *routine, void *data, void *result,
+	const void *bytes, unsigned long size, void *place, void *key);
+
+int __stdcall port_start_library_entry(void *library, unsigned long reason, void *reserved)
+{
+	static const char line[] = "the library's last call\n";
+	unsigned long result[2];
+	(void)library;
+	if (reason == 0 && reserved)
+		NtWriteFile(GetStdHandle((unsigned long)-12), 0, 0, 0, result, line, sizeof(line) - 1, 0, 0);
+	return 1;
+}
+
+#else
+
 int __cdecl printf(const char *format, ...);
 char *__cdecl getenv(const char *name);
 int __cdecl strcmp(const char *a, const char *b);
+int __cdecl strncmp(const char *a, const char *b, unsigned int size);
+void *__cdecl memcpy(void *to, const void *from, unsigned int size);
 void __cdecl exit(int status);
 void __cdecl _exit(int status);
 void __cdecl abort(void);
@@ -165,6 +209,9 @@ unsigned long __cdecl _beginthreadex(void *security, unsigned int stack_size, un
 __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
 	const long long *timeout);
 __declspec(dllimport) long __stdcall NtClose(void *handle);
+__declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
+int __cdecl atoi(const char *text);
+int __cdecl _write(int file, const void *bytes, unsigned int size);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 void *__cdecl memset(void *data, int value, unsigned int size);
@@ -586,6 +633,74 @@ int __cdecl main(int argc, char **argv, char **environment)
 		printf("the time limit did not come\n");
 		return 1;
 	}
+	if (strcmp(mode, "crash-library") == 0)
+	{
+		/* the C library DLL's own memset, not one of the compiler's */
+		char name[40] = "";
+		const char *library = getenv("HALO2_PORT_TEST_LIBRARY");
+		void *(__cdecl *volatile fill)(void *, int, unsigned int);
+		for (i = 0; library && library[i] && i < 30; i++)
+			name[i] = library[i];
+		memcpy(name + i, ".dll", 5);
+		fill = (void *(__cdecl *)(void *, int, unsigned int))GetProcAddress(LoadLibraryA(name), "memset");
+		_flushall();
+		fill((void *)16, 1, 64);
+		return 1;
+	}
+	if (strncmp(mode, "play-", 5) == 0)
+	{
+		static const char line[] = "port runtime: a place of the test's is taken: a stand-in's; the game cannot run without it.\n";
+		const char *status = getenv("HALO2_PORT_TEST_STATUS");
+		if (getenv("HALO2_PORT_DATA_CHECK"))
+			return 0;
+		if (strcmp(mode, "play-crash") == 0)
+			*(volatile int *)16 = 1;
+		if (strcmp(mode, "play-status") == 0 && status)
+			TerminateProcess((void *)-1, (unsigned int)atoi(status));
+		if (strcmp(mode, "play-refused") == 0)
+		{
+			_write(2, line, sizeof(line) - 1);
+			return 2;
+		}
+		return 0;
+	}
+	if (strcmp(mode, "crash-divide") == 0)
+	{
+		volatile int none = 0;
+		_flushall();
+		return 5 / none;
+	}
+	if (strcmp(mode, "exit-hang") == 0)
+	{
+		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
+		atexit(port_hangs);
+		exit(15);
+	}
+	if (strncmp(mode, "library-", 8) == 0)
+		port_check(LoadLibraryA("port_start_library.dll") != 0, "the library is loaded");
+	if (strcmp(mode, "library-crash") == 0)
+	{
+		_flushall();
+		*(volatile int *)16 = 1;
+		return 1;
+	}
+	if (strcmp(mode, "library-exit") == 0)
+		exit(16);
+	if (strcmp(mode, "library-end") == 0)
+	{
+		port_check(on_exit(port_end, &port_marker) == 0, "on_exit takes a function");
+		exit(17);
+	}
+	if (strcmp(mode, "window-hang") == 0 || strcmp(mode, "library-window") == 0)
+	{
+		if (mode[0] == 'w')
+			atexit(port_hangs);
+		_flushall();
+		port_host_interrupt();
+		SleepEx(60000, 0);
+		printf("no end came\n");
+		return 1;
+	}
 	if (strcmp(mode, "crash-data") == 0)
 	{
 		void (__cdecl *volatile call)(void) = (void (__cdecl *)(void))(unsigned long)port_no_code;
@@ -739,5 +854,7 @@ int __cdecl main(int argc, char **argv, char **environment)
 	printf("checks failed: %d\n", port_failures);
 	exit(7);
 }
+
+#endif
 
 #endif

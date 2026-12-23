@@ -48,7 +48,10 @@
      word. The floating-point depth (0x2b) is counted, not cleared. */
 
 #define _GNU_SOURCE
+#include <emmintrin.h>   /* round 260: the corners' step four at a time */
+#include <math.h>
 #include <pthread.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -956,6 +959,132 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 	return made;
 }
 
+/* round 260 (lane 1's review): each corner at the 1/256 step both
+   rasterisers cover pixels by (port_raster_snap; a place too far out stays
+   as it is), so that the planes of the depth, the colours and the
+   coordinates are taken through the corners the pixels are chosen by. They
+   were taken through the places before the step, and a thin triangle's
+   pixels then lay outside its planes' corners: a depth up to a tenth of the
+   range off. A corner on its step already stays as it is */
+static void port_target_step_corners(struct port_triangle *triangles, unsigned count)
+{
+	typedef char port_triangle_places_in_a_row[offsetof(struct port_triangle, y) == 12 &&
+		offsetof(struct port_triangle, z) == 24 ? 1 : -1];
+	__m128 const half = _mm_set1_ps(0.5f), steps = _mm_set1_ps(256.0f), back = _mm_set1_ps(1.0f / 256.0f);
+	__m128 const most = _mm_set1_ps(1048576.0f), sign = _mm_set1_ps(-0.0f);
+	unsigned i;
+	(void)sizeof(port_triangle_places_in_a_row);
+	for (i = 0; i < count; i++)
+	{
+		/* x of the three corners and y of the first; y of the other two */
+		__m128 a = _mm_loadu_ps(triangles[i].x), b = _mm_castpd_ps(_mm_load_sd((double const *)&triangles[i].y[1]));
+		__m128 near_a = _mm_cmplt_ps(_mm_andnot_ps(sign, a), most), near_b = _mm_cmplt_ps(_mm_andnot_ps(sign, b), most);
+		__m128 on_a = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(a, half), steps))),
+			back), half);
+		__m128 on_b = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(b, half), steps))),
+			back), half);
+		_mm_storeu_ps(triangles[i].x, _mm_or_ps(_mm_and_ps(near_a, on_a), _mm_andnot_ps(near_a, a)));
+		_mm_store_sd((double *)&triangles[i].y[1],
+			_mm_castps_pd(_mm_or_ps(_mm_and_ps(near_b, on_b), _mm_andnot_ps(near_b, b))));
+	}
+}
+
+/* round 260 (lane 1's review): the depth bias (D3DRS_ZBIAS), which the game
+   sets for what it lays on a surface already drawn (function_04ede0 and
+   function_04ebd0: 1; function_01e930: 8): each step of it brings a
+   triangle towards the eye by one step of the depth word and by the change
+   of its depth across one pixel, so its pixels are no further than the
+   surface's own, whose triangles are cut another way. The console's own
+   step is not known here: this one is a choice (port/speed/README.md). On
+   z the three depths move; on w the three w do, by a part in some
+   thousands at most, and never past the near plane. Both paths draw these
+   corners */
+static void port_target_bias(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel, DWORD bias)
+{
+	float const steps = (float)(bias > 16 ? 16 : bias);
+	unsigned t, k;
+	for (t = 0; t < count; t++)
+	{
+		struct port_triangle *g = &triangles[t];
+		float at[3], x1 = g->x[1] - g->x[0], y1 = g->y[1] - g->y[0], x2 = g->x[2] - g->x[0], y2 = g->y[2] - g->y[0];
+		float twice = x1 * y2 - x2 * y1, across, down, most;
+		for (k = 0; k < 3; k++)
+			at[k] = pixel->depth == 2 ? 1.0f / g->w[k] : g->z[k];
+		across = ((at[1] - at[0]) * y2 - (at[2] - at[0]) * y1) / twice;
+		down = ((at[2] - at[0]) * x1 - (at[1] - at[0]) * x2) / twice;
+		most = fabsf(across) > fabsf(down) ? fabsf(across) : fabsf(down);
+		/* (no area, or a corner of no number: nothing to draw or no slope) */
+		if (!(most < 1.0e30f))
+			most = 0.0f;
+		for (k = 0; k < 3; k++)
+			if (pixel->depth == 2)
+			{
+				/* the change of w across a pixel, from that of 1/w; and the
+				   last bits a w that large loses in single precision */
+				float w = g->w[k], by = steps * (1.0f + w * w * most + w * (1.0f / 4194304.0f));
+				if (by > w * (1.0f / 64.0f))
+					by = w * (1.0f / 64.0f);
+				if (w - by >= pixel->depth_near && w > by)
+					g->w[k] = w - by;
+			}
+			else
+			{
+				g->z[k] -= steps * (1.0f + most);
+				if (g->z[k] < 0.0f)
+					g->z[k] = 0.0f;
+			}
+	}
+}
+
+/* round 260: a texture coordinate that is no number. One that is not a
+   number, or infinite, at a corner makes the whole triangle's none, and the
+   weights its texels are weighed by. What came of it was an accident of each
+   path's arithmetic: a colour of no number, drawn as 0 by the one and at
+   times as 1 by the other. The campaign's fourth level begins with such
+   draws: the light of its objects' shadows has no distance yet (the starting
+   values of the game's light frame are not in the source: README.md, "The
+   object shadow pass and its corners of no number"), and the draw that
+   darkens the floor under an object by the shadow texture made all of the
+   floor black in the software path and left it as it was in the backend.
+
+   The port's choice, for both paths (port/speed/README.md): it is a place
+   far before the texture's first texel, the whole triangle over, so
+   each address mode answers as for any place out there (the border mode the
+   border's colour, here the white that darkens nothing). The fourth part,
+   which divides the others, is 1. In the stages the draw reads alone */
+#define PORT_TARGET_NOWHERE -1073741824.0f
+
+static __attribute__((noinline)) void port_target_place(struct port_triangle *t, unsigned stage)
+{
+	unsigned part;
+	for (part = 0; part < 4; part++)
+		if (!isfinite(t->texture[0][stage][part]) || !isfinite(t->texture[1][stage][part]) ||
+			!isfinite(t->texture[2][stage][part]))
+			t->texture[0][stage][part] = t->texture[1][stage][part] = t->texture[2][stage][part] =
+				part == 3 ? 1.0f : PORT_TARGET_NOWHERE;
+	port_graphics_note("graphics: a texture coordinate that is no number was read as a place off the texture");
+}
+
+static void port_target_places(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel)
+{
+	unsigned stage, i;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		if (!pixel->samplers[stage].on)
+			continue;
+		for (i = 0; i < count; i++)
+		{
+			__m128 a = _mm_loadu_ps(triangles[i].texture[0][stage]), b = _mm_loadu_ps(triangles[i].texture[1][stage]);
+			__m128 c = _mm_loadu_ps(triangles[i].texture[2][stage]);
+			/* (a number less itself is 0; one that is none, or infinite, is
+			   none after it, and so is a sum with it) */
+			a = _mm_add_ps(_mm_sub_ps(a, a), _mm_add_ps(_mm_sub_ps(b, b), _mm_sub_ps(c, c)));
+			if (__builtin_expect(_mm_movemask_ps(_mm_cmpunord_ps(a, a)) != 0, 0))
+				port_target_place(&triangles[i], stage);
+		}
+	}
+}
+
 static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_target target)
 {
@@ -1041,31 +1170,31 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	   paths alike (graphics_raster.c), which leaves out their parts at or
 	   behind the eye too. Under any other value a depth outside the range
 	   is held at its end, as before */
-	else if (pixel.depth == 1 && (D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
+	else if (pixel.depth == 1 && port_depth_culled())
 	{
 		static struct port_triangle *cut, *between;
 		static unsigned cut_room, between_room;   /* round 361: each its own (the cut's trades with the list's) */
-		if (cut_room < 4 * made)
+		if (cut_room < 8 * made)
 		{
-			struct port_triangle *more = realloc(cut, (size_t)4 * made * sizeof(*more));
+			struct port_triangle *more = realloc(cut, (size_t)8 * made * sizeof(*more));
 			if (!more)
 			{
 				port_target_counts.undrawn++;
 				return;
 			}
 			cut = more;
-			cut_room = 4 * made;
+			cut_room = 8 * made;
 		}
-		if (between_room < 2 * made)
+		if (between_room < 4 * made)
 		{
-			struct port_triangle *more = realloc(between, (size_t)2 * made * sizeof(*more));
+			struct port_triangle *more = realloc(between, (size_t)4 * made * sizeof(*more));
 			if (!more)
 			{
 				port_target_counts.undrawn++;
 				return;
 			}
 			between = more;
-			between_room = 2 * made;
+			between_room = 4 * made;
 		}
 		made = port_clip_depth_range(triangles, made, cut, between, (float)PORT_DEPTH_MAX);
 		port_target_swap(&triangles, &room, &cut, &cut_room);
@@ -1096,7 +1225,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	/* round 346: on z without the cut at the depth range, the triangles
 	   with a corner at or behind the eye, which no cut leaves out, counted
 	   for the notes (whole games' runs found none) */
-	if (pixel.depth == 1 && !(D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1))
+	if (pixel.depth == 1 && !port_depth_culled())
 	{
 		unsigned i;
 		for (i = 0; i < made; i++)
@@ -1136,6 +1265,11 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 			port_target_swap(&triangles, &room, &guarded, &guarded_room);
 		}
 	}
+	port_target_step_corners(triangles, made);
+	if (pixel_on && pixel.depth && D3D__RenderState[D3DRS_ZBIAS])
+		port_target_bias(triangles, made, &pixel, D3D__RenderState[D3DRS_ZBIAS]);
+	if (pixel_on)
+		port_target_places(triangles, made, &pixel);
 	/* the draw stays within the viewport, as the clear does */
 	port_viewport_rectangle(&target, &x0, &y0, &x1, &y1);
 	/* round 370: only the triangles that can touch it */
