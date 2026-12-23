@@ -619,19 +619,6 @@ struct s_weapon_handles
 
 #define WEAPON_HANDLES(object) ((s_weapon_handles *)((byte *)(object) + (object)->offset12a))
 
-// @retail 0x10f5f0
-long function_10f5f0(long object_index)
-{
-	s_weapon_handles *handles = WEAPON_HANDLES(OBJECT_FROM_INDEX(object_index));
-	long result = NONE;
-
-	if (handles->unknown68 != NONE && handles->unknown00 != NONE && handles->unknown06 != NONE)
-	{
-		result = handles->unknown7c;
-	}
-	return result;
-}
-
 // @retail 0x10f630
 bool function_10f630(long object_index, long *first, long *second)
 {

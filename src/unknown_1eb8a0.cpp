@@ -149,7 +149,7 @@ void function_1eb8a0(s_ease_state *s, bool update, vector3f *a, point3f *b,
 	s_ease_output *out, real dt, vector3f *d, vector3f *q, point3f *pos);
 
 // @retail 0x1eb6f0
-void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output)
+inline void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *output)
 {
 	s_ease_state *const *state_reference = &state;
 	vector3f velocity = input->velocity;
@@ -888,7 +888,7 @@ static inline bool movement_point_sample(s_havok_component *component,
 }
 
 // @retail 0x1ec690
-void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
+inline void function_1ec690(byte const *input, s_state_c570 *state, byte *output)
 {
  bool changed = false;
  byte *component = g_51e9b8->data + (*(long *)(input + 0x18) & 0xffff) * 0xa0;

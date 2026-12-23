@@ -31,6 +31,16 @@ bool unit_animation_periodic_layer_active(long unit_index)
 	return control->periodic_layer.periodic_animation.index != NONE && (fading || due);
 }
 
+/* the time a channel has played, in seconds (none when it plays nothing) */
+static inline void channel_elapsed_seconds_get(c_animation_channel const *channel, real *elapsed)
+{
+	real time = 0.0f;
+
+	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
+		time = channel->frame_position * (1.0f / 30.0f);
+	*elapsed = time;
+}
+
 /* the base channel's time in seconds, and its animation's length */
 // @retail 0x10f690
 real function_10f690(long unit_index, real *duration)
@@ -48,9 +58,8 @@ real function_10f690(long unit_index, real *duration)
 		*duration = length;
 	}
 
-	real time = 0.0f;
-	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
-		time = channel->frame_position * (1.0f / 30.0f);
+	real time;
+	channel_elapsed_seconds_get(channel, &time);
 	return time;
 }
 
@@ -125,9 +134,8 @@ long function_10f720(long unit_index, bool first)
 		if (event_frame == NONE)
 			return 0;
 
-		real time = 0.0f;
-		if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
-			time = channel->frame_position * (1.0f / 30.0f);
+		real time;
+		channel_elapsed_seconds_get(channel, &time);
 
 		real frame_real = time * 30.0f;
 		long current_frame;
