@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11317 functions match
+
+```
+matched 11317 of 11326 game functions (2758583 of 2786206 bytes, 99.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+10 new matches, none lost:
+- @andrewnakas's #2274, #2275, #2286, #2287, #2288, #2289, #2290, #2292, #2294: ten of the hardest functions match, each written anew from retail's listing: the damage to a unit's parts `0xd7b80` (#2290), the biped's movement `0xdc5c0` (#2289) and dead body `0xe0ef0` (#2294), the vehicles `0xe24f0`, `0xefde0` and `0x1e55d0` (#2287) and the flying ones `0xf4800` (#2286), the projectile's step `0xf8eb0` (#2274) and collision `0xfaa60` (#2292), and the player's melee and action update `0x14f820` (#2288). `0x24cf66` and `0x185be0` hold their matches in every layout of the image (#2275). `0xb7430`'s file no longer needs its own inlining level, and `0xccd20` has a file of its own with one.
+
+## 2026-12-23: 11307 functions match
+
+```
+matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2308, #2309: `0x54590` matches in all 64 states of the symbol table, where it held in 37 before (#2308): the players of a session's membership are read as one record through a shared accessor, in place of raw offsets in eight functions. Two tests for NULL that leave no code are there for the match, and the source says so. Four matched functions, `0x1d4880`, `0x18a600`, `0x18a6c0` and `0x18a750`, no longer need a compiler barrier (#2309): the first uses its file's own material test, the others the shared flag setter.
+
+## 2026-12-23: 11306 functions match
+
+```
+matched 11306 of 11326 game functions (2728423 of 2786206 bytes, 97.93%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2306: `0x156090` matches (#2306): the function that opens a movie, with its block of memory, its sound and its texture. Retail clears a dword in two records on the frame that nobody reads afterwards; here these are the constructors of two small records, which are a guess, and the source says so. The file builds with `/arch:SSE`, as retail's own instructions in this function show.
+
 ## 2026-12-23: 11305 functions match
 
 ```

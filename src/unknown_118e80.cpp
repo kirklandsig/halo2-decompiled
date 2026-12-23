@@ -964,20 +964,10 @@ void function_1e5bb0(s_biped_physics_output *arg_0, void *arg_1, void *arg_2, re
     vector3f const *arg_23, vector3f const *arg_24, long arg_25);
 void function_1e6360(s_biped_physics_output *arg_0, real arg_1, long arg_2, real arg_3);
 void function_1e5af0(void *arg_1, vector3f const *arg_3, vector3f const *arg_2, s_biped_physics_output *arg_0);
-void function_1e6120(s_biped_physics_output *arg_0, void *arg_1, real arg_2, bool arg_3, bool arg_4,
-    bool arg_5, real arg_6);
+void function_1e6120(s_biped_physics_output *arg_0, void *arg_1, bool arg_3, bool arg_4, bool arg_5, real arg_2, real arg_6);
 void __stdcall function_1e55d0(s_biped_physics_move *arg_0, void *arg_1, s_biped_physics_output *arg_2);
 
-// the object's velocities, written as 0xb7740 writes them without an update
-static inline void forward_object_velocities_store(long object_index, vector3f const *linear, vector3f const *angular)
-{
-	s_forward_object *object = ((s_forward_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-
-	if (linear)
-		*(vector3f *)((byte *)object + 0x88) = *linear;
-	if (angular)
-		*(vector3f *)((byte *)object + 0x94) = *angular;
-}
+#include "object_velocities.h"
 
 // score 0 (was 11): 0x1c4b00's last parameter is a `bool` (retail pushes the spilled byte's dword without widening it),
 // 0x1ec690 is live (#1608), and the two velocities go through a file-local inline with 0xb7740's two tests.
@@ -1030,8 +1020,7 @@ bool __stdcall function_118700(long arg_0)
             function_1e5af0(local_9, &local_0->forward, &local_0->up, (s_biped_physics_output *)&local_3);
         }
         else
-            function_1e6120((s_biped_physics_output *)&local_3, local_9, 0.0f, false, false,
-                TEST_FIELD_BIT(local_0->flags.flag6), 0.0f);
+            function_1e6120((s_biped_physics_output *)&local_3, local_9, false, false, TEST_FIELD_BIT(local_0->flags.flag6), 0.0f, 0.0f);
         s_118701 local_11;
         function_1e55d0((s_biped_physics_move *)&local_11, local_9, (s_biped_physics_output *)&local_3);
         if ((bool)((*(dword *)local_8 >> 4) & 1))
@@ -1043,7 +1032,7 @@ bool __stdcall function_118700(long arg_0)
         bool local_13 = length_sq3f(&local_3.field_138) > 0.0f;
         forward_flags_set(&local_0->flags, 0x10, local_13);
         bool local_force = function_119bc0(arg_0);
-        forward_object_velocities_store(arg_0, &local_11.field_c, NULL);
+        object_velocities_store(arg_0, &local_11.field_c, NULL);
         function_1c4b00(arg_0, &local_11.field_c, NULL, local_force);
         function_119500(arg_0, local_11.field_4, (s_orientation_request_118f90 *)&local_6);
         function_1195c0(arg_0, (s_orientation_request_118f90 *)&local_6);
