@@ -4945,6 +4945,17 @@ void function_48010(real const *color);
 // (`cmp [esp+0x40], 1`) where retail loads `format` into `eax` for its three-way format dispatch (`sub eax, edi; push
 // edi; mov esi, 0x51f0f0; je; dec eax; je; <slot 10 load>; jmp`); followed by the 13th vs 12th `0x222d0` expansion
 // and the 1 vs 5 C pixel-program bind expansions (inline limit 64 vs 71). Body unchanged at 202.
+// M3 lane GA r202 (limit-64 measurement only; inline threshold temporarily set to 74, giving limit 64 with the ballast
+// object rebuilt, then restored cleanly with empty diff; all 12 matched peers MATCH every run, 0 caveats):
+// main scores 202 (1392/1392 B, first diff +0x135), r201's 198 form (6/7/8 blend before 4/5) scores 198 (1392/1392 B,
+// first diff +0x135), and r201's 201 form (`switch (mode)` with 4/5 before 6/7/8) scores 201 (1392/1392 B, first diff
+// +0x135) — all three are byte-for-byte identical at limit 64 as at limit 71, still expanding 13/18 calls to 0x222d0
+// and 1/5 C pixel-program binds. Verification sweep: 0x156090 (245 -> 331) and 0x1e55d0 (262 -> 317) confirmed limit
+// 64 took effect on the reduced image; on 0x47930, thresholds 70 (limit 60) and 64 (limit 54) also stayed 202
+// (1392/1392 B, +0x135), and only threshold 50 (limit 40) moved 0x47930 to 391 (1299/1392 B, +0x3) while also
+// breaking 0x222d0 (515/542 B) and 0x4fe20. Conclusion: the 71 vs 64 inline limit is NOT what blocks 0x47930; the 13
+// vs 12 expansions of 0x222d0 and 1 vs 5 pixel-program binds are driven by the function's own text and caller growth
+// budget (starting at the +0x135 format dispatch). NOT kept: measurement only; body unchanged at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {

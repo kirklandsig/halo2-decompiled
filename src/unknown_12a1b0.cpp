@@ -4194,6 +4194,63 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // 608 (+ 5-if impulse 627, + ternary seed 606, both 672). Inline/clobber check: 0x126df0 stays out of line at the
 // old-end site under /Ob1 while retail expands it, and no callee keeps scratch registers live across calls in
 // retail. Body unchanged at 495.
+// M3 lane GA r202 (111 compiled untried fast trials across 9 batches continuing from r201's 616 rewrite, all 10 peers
+// 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH every
+// run, 0 caveats; baseline 495 at 2504/2518 B, +0x4, fr=0x3c; best rewrite 422 at 2522/2518 B, +0x1c, fr=0x3c,
+// al=182, mk=65 — NOT kept because it relies on match-only forms without a byte match; body unchanged at 495).
+// Region findings: (1) Creation check (+0xdd / 0x21a32d): putting `if (index == NONE) result = false;` inside
+// `else if ((1 << state) & 3)` while keeping `if (index != NONE) { ... } else result = false;` keeps creation in place
+// at 0x21a30d, schedules `cmp eax, -1` ahead of the `index`/`created` stores, restores `edx=source`, `esi=pool->data`,
+// `mov esi, edx; rep movsd`, `[esp+0x20]=sound` and `[esp+0x54]=distance`, and matches all 208 opening instructions
+// (`0x21a250..0x21a515`) byte-for-byte (dropping r201's 616 to 560, al=154, mk=49). Single-test alternatives either
+// sink creation cold after the combine header while getting `cmp eax, -1` early (`if (index == NONE) result = false;`
+// without trailing `else result = false;` 639/639/639; `if (index == NONE) { result = false; goto done; }` without
+// outer `if (index != NONE)` 746/757/582/705, nested `else` 746, `return false;` 770) or keep `cmp eax, -1` after the
+// two stores (`else if (created)` 611/730; `if (index != NONE || ((1 << state) & 3))` 682/721/715; `bool should_update`
+// 495/687; `created = true;` before `function_21aeb0` 494/687/641); `result = index != NONE;` emits `setne` (707/710);
+// `if (index == NONE)` first swaps the arms (624). (2) Zero-fill (`0x21a3a1`): `for (short k = 0; k < 4; ++k)
+// sound->listener_gains[k] = 0.0f;` emits retail's exact `xor eax, eax; mov [ebp+0xc4..0xd0], eax` with no helper
+// (ties the 4-float fill helper at 543). (3) Expanding `function_126df0(1, NONE, old_end,
+// track_definition->fade_in_duration)` at `0x21a675` while Sites 2 and 3 remain calls: code after a `for` loop counts
+// 5x frequency; with 1 or 2 `for` loops ahead of the track loop (`do/while` energy loops 734/664, `while` 639, one
+// `for` + one `do` 708) `0x126df0` stays a call, whereas with 3 `for` loops (zero-fill `for` + both energy `for` loops)
+// `function_126df0` expands into retail's exact 21 instructions while Sites 2 and 3 stay calls (unguarded `0x126df0`
+// 784/804; with `long gain_index` both energy loops unroll to 2592..2620 B, 676..759; shared `long gain_index` 709;
+// `duration` local 709; `long k` clear 759; `function_125a60` 709; `for (short gain_index = 0; gain_index < 4;
+// ++gain_index)` keeps both energy loops rolled at 2500..2522 B while still expanding `0x126df0`, reaching 450 with
+// ternary `seed` and 455 with `if` `seed` + no `end_flags` + `state` in EBX; on HEAD with no match-only forms 714 at
+// exact 2518 B). (4) Track loop registers: `for (; next != previous; )` on the walk emits identical code to `while` in
+// all 7 bases; `while (++i < definition->track_count)` ties 455 (and stays unexpanded 666 with `do/while` energy);
+// declaring `looping_sound_track_has_next_sound` inline expands cleanly (ties 422 at 2522 B, 707 with unrolled energy).
+// Splitting `impulse_states` bit-0 ahead of `next_definition`/`local_2e47c8` plus moving `track->field_c_4 = 0;
+// track->next_state = track->field_c_4;` into both start arms simultaneously recovers `fr=0x3c`, `[esp+0x20]=sound`,
+// `track=EBP`, `state=EBX`, `impulse_states=EDI` (all 29 impulse instructions verbatim) and `cmp=OK` (559 at 2505 B,
+// al=170, mk=76 with hand-written fade; 581 at 2510 B and 587 at 2505 B, al=187 with real `0x126df0` expanded + `short
+// gain_index`; `track_definition` still holds `ESI` instead of spilling to `[esp+0x54]`, bumping `NONE`/`old_end`, and
+// `track->field_c_4 = 0` folds instead of reloading; moving only `field_c_4 = 0` into the arms returns
+// `track_definition` to EBP, 597; `track_definition` after `seed` 727; swapped `local_2e47c8`/`next_definition` 705).
+// Ablating match-only pieces from the 422 rewrite rises above 495 (without repeated `if (index == NONE)` 687; real-only
+// subset 671 with `short k` loop / 636 with `memset`; dropping `(bool)` casts on 422 gives 561; dropping `end_flags`
+// 601; `if` `seed` 614; split impulse 619; `else replacement = NONE` 543).
+// Best rewrite text to start the next round from (score 422, NOT kept: match-only repeated `if (index == NONE)`,
+// guard-scoped `alternate`, `short k` zero-fill loop, `(bool)` alternate casts, and `distance`/`track`/`previous`
+// declaration order): apply these 7 exact edits to HEAD's body below:
+//  1) Move `bool alternate = (flags & 1) != 0;` inside `if (definition_index != NONE) {`.
+//  2) Inside `else if ((1 << state) & 3) { ... created = true;` add `if (index == NONE) result = false;`.
+//  3) Replace `memset(sound->listener_gains, 0, sizeof(sound->listener_gains));` with
+//     `for (short k = 0; k < 4; ++k) sound->listener_gains[k] = 0.0f;` and put `real distance;` ahead of `real maximum`.
+//  4) Replace both `do { ... } while (gain_index < 4);` loops with `for (long gain_index = 0; gain_index < 4; ++gain_index)`
+//     (changing `long gain_index` to `short gain_index` and replacing the hand-written `old_end` block with
+//     `function_126df0(1, NONE, old_end, track_definition->fade_in_duration);` gives the 450 real-`0x126df0` form;
+//     with `if` `seed` and no `end_flags` gives 455 with `state` in EBX).
+//  5) In the track loop, declare `s_type_06b94f *track` ahead of `looping_sound_track_definition *track_definition`, and
+//     use `dword *seed = (definition->flags & 0x30) ? &track->field_8_4 : &g_4e7408->seed;`.
+//  6) At the top of the active arm, emit `dword impulse_states = 0;` followed by the five direct `TEST_FIELD_BIT`
+//     `if/else` bit updates (1, 4, 0x40, 8, 0x20) ahead of `long next_definition = NONE; long local_2e47c8 = NONE;`
+//     (splitting bit 1 before `next_definition`/`local_2e47c8`, using `if` `seed`, and putting `track->field_c_4 = 0;
+//     track->next_state = track->field_c_4;` in both start arms gives the 559 `track=EBP, state=EBX, impulse=EDI` form).
+//  7) Drop `current_alternate`, declare `long previous = track->field_c_4;` ahead of `long next = ...;`, and use
+//     `(bool)(((1 << track->field_c_4) & 0x58) != 0)` at all three alternate-state comparisons.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
