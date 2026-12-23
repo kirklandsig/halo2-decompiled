@@ -171,6 +171,10 @@ struct port_resource *port_resource_lookup(void const *header);
 struct port_resource *port_resource_new(DWORD type, size_t bytes);
 /* frees a header the device made */
 void port_resource_free(struct port_resource *resource);
+/* lane 7's round 348 (graphics_resources.c): a texture stage was given
+   another texture or palette than this header: it goes now where the game
+   has released its last reference and no other stage has it set */
+void port_resource_unset(void *header);
 
 /* ---- the device's state (one device, as on the console) ---- */
 
@@ -374,6 +378,10 @@ int port_program_run_filled(port_program_fill *fill, void const *what, struct po
    compared and different */
 int port_program_code_choose(int mode);
 void port_program_code_counts(unsigned long counts[6]);
+/* lane 7's round 348 (graphics_program.c): the blocks the code gave back
+   for the loops to run again, because a product of 0 and an infinity or a
+   NaN may be in them */
+unsigned long port_program_code_again_count(void);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 358: the four-lane runs' scalar steps done on all four lanes at
@@ -430,6 +438,15 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 /* whether the cull mode applies to a primitive's kind: triangles and
    quads; lines and points are drawn whichever way they turn */
 int port_primitive_culled(D3DPRIMITIVETYPE primitive);
+/* round 373 (lane 2's call of its round 257, graphics_raster.c): the
+   triangles port_assemble makes of the list and the cull leaves, in their
+   order, as their three vertices' numbers in it (12 bytes for 348), and
+   those dropped counted as the cull counts them; made: how many (0: the
+   cull dropped them all). 0, and nothing counted, where a cut could touch
+   the draw or it is none of triangles: then port_assemble makes it. places
+   has room for room of them (a list of n vertices makes at most n) */
+int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
+	unsigned (*places)[3], unsigned room, unsigned *made);
 /* the software rasteriser: the triangles into the target's memory, within
    the rectangle x0, y0 to x1, y1 (not included), the colour word's bytes
    that mask covers alone; the pixels written. With a pixel stage (not
@@ -477,6 +494,11 @@ enum
 	PORT_STEPS
 };
 void port_raster_wait(int step);
+/* round 373 (lane 2's call of its round 257, graphics_raster.c): the
+   pixels of the queue's draws already drawn that port_target_counts.pixels
+   does not have yet (it takes them at a wait for every draw), without a
+   wait, for the notes. The device's thread calls it */
+unsigned long port_raster_queued_pixels(void);
 /* each step's waits, those of 20 microseconds or more (a wait that finds
    nothing queued takes less), and their nanoseconds in all */
 struct port_step_counts
@@ -535,6 +557,23 @@ int port_raster_swizzled_close(struct port_target const *swizzled, struct port_t
    reported; what it gave each (1 an alternate signal stack, 0 none, -1
    the thread not run yet), for the tests */
 int port_vblank_fault_stack(void);
+
+/* round 375: around a call in which the game's thread may wait for the
+   host (a draw, a present, a wait for the drawing): the vertical blanks
+   that come meanwhile reach the game up to a quarter of a second's worth
+   from one present to the next, so that a stop of seconds in the host's
+   driver is not handed to the game's next frame whole (graphics_device.c).
+   They pair up and may be nested. */
+#define PORT_STOP_NANOSECONDS 250000000L
+void port_stop_begin(void);
+void port_stop_end(void);
+struct port_stop_counts
+{
+	unsigned long stops; /* frames with blanks held back */
+	unsigned long held;  /* the blanks held back */
+	unsigned long sleeps; /* round 376: times the program did not run (port_vblank_missed) */
+};
+void port_stop_counts_get(struct port_stop_counts *out);
 /* round 365: the window's answer within a long frame (port/window's
    port_window_answer) from the device's draws and push runs, made only
    while the window was wanted at the last present (graphics_target.c) */
@@ -593,6 +632,7 @@ int port_outside_choose(int mode);
    device passes over the draws and the clears before their vertices are
    read; the game runs as ever. */
 extern int port_frame_left_out;     /* the frame the game is in is not drawn */
+extern int port_frames_fewer;       /* the setting asks for fewer frames than every one (round 374) */
 /* D3DDevice_Swap, once a frame is counted: whether the next is drawn */
 void port_frames_next(void);
 /* whether a read of a visibility test's result waits for the count
@@ -614,7 +654,9 @@ void port_frames_counts_of(struct port_frames_counts *out);
 /* for the test: the setting as if it had been in the environment */
 void port_frames_choose(char const *value, int visibility_wait);
 /* in a frame left out: whether the draw (clear 0) or the clear (1) the
-   game asks for now is passed over (graphics_target.c); counted */
+   game asks for now is passed over (graphics_target.c); counted. Asked in
+   a drawn frame too while port_frames_fewer is set: the target is noted as
+   one drawn frames draw into, and the answer is 0 */
 int port_target_passed(int clear);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
@@ -830,6 +872,9 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* round 377: the same for a draw that is not made yet: nothing of it is
+   counted or noted */
+int port_pixel_begin_ahead(struct port_pixel_state *state);
 /* lane 2's round 252 (graphics_pixel.c): the device's near and far clip
    planes as the depth test reads them; 1 when it takes them (the far one
    past the near one, the near one not below 0), 0 when it keeps its own.
@@ -1350,10 +1395,13 @@ char const *port_vulkan_depth_format_name(void);
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
 void port_vulkan_memory_access(DWORD physical, int why);
-/* the same for a read alone (a render target the pixel stage reads as a
-   texture): the memory is brought up to the image, and the image stays as
-   new as the memory, so the next draw into it needs no copy back */
-void port_vulkan_memory_read(DWORD physical);
+/* round 374 (lane 1's review): the same for BYTES from the address on (a
+   texture with all its faces and levels, a container, a target): every
+   image over any of them, not the one over the first byte alone. written:
+   the memory counts as newer than each from here on; not written (a
+   texture read): an image stays as new as the memory, so the next draw
+   into it needs no copy back */
+void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written);
 /* brings the target's image up to date with the memory when the memory is
    newer and waits for the host device; 1 when there is an image. With the
    check, the image is then compared with the memory, byte for byte. */
@@ -1461,6 +1509,15 @@ void port_vulkan_record_wide_counts(unsigned long long counts[4]);
    through 1/w takes */
 void port_vulkan_record_triangles(struct port_pixel_state const *pixel, int shape_depth, int wide,
 	struct port_triangle const *triangles, unsigned count, float *corners, size_t first_float, unsigned long counts[7]);
+/* round 373: the same from the triangles' places among vertices */
+void port_vulkan_record_places(struct port_pixel_state const *pixel, int shape_depth, int wide,
+	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
+	unsigned long counts[7]);
+/* round 373: the draws made from their triangles' places, their triangles,
+   the draws whose places the backend did not take (written out for the
+   software path); with HALO2_PORT_PLACES=check the draws held against
+   the written out triangles, and those that differed */
+void port_target_places_counts(unsigned long counts[5]);
 /* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
    the images made of bytes, those made of four floats (not a render
    target's own), the fillings of bytes, and the textures made again of
@@ -1469,6 +1526,10 @@ void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
 /* round 372: the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
    the images made, their fillings */
 void port_vulkan_texture_four_counts(unsigned long long counts[2]);
+/* round 374: the textures kept (HALO2_PORT_VULKAN_TEXTURE_ROOM): how many
+   the backend has room for, the most kept at one time, the most bytes of
+   their images, those let go to make room for another */
+void port_vulkan_texture_room_counts(unsigned long long counts[4]);
 /* and the four kinds of divisors (red first) their channels may have */
 extern unsigned char const port_four_divisors[4][4];
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT):
@@ -1522,6 +1583,24 @@ unsigned long port_vulkan_clear_some_done(void);
    without a wait (with the check: waited for, and the image compared
    with the memory, as port_vulkan_settle); 1 when there is an image */
 int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied);
+/* round 375: the commands recorded so far go to the host device without a
+   wait, at the present of a frame left out; 1 when there were any; and how
+   many such presents had some */
+int port_vulkan_give(void);
+unsigned long port_vulkan_given_left_out(void);
+/* round 376: the host's graphics device lost while the program runs (its
+   driver was updated or started again, the PC slept, the card is gone).
+   port_vulkan_lost: 1 from the call that said so until the device is open
+   again or given up; the backend is off then and the software path draws.
+   port_vulkan_again: a present's end, by the game's thread: opens the device
+   again when it is time to try. port_vulkan_loss_counts: devices lost,
+   opened again, tries that failed */
+int port_vulkan_lost(void);
+void port_vulkan_again(void);
+void port_vulkan_loss_counts(unsigned long counts[3]);
+/* round 376: the frames neither the window nor the frame file got because a
+   device was lost in them (graphics_target.c) */
+unsigned long port_frames_kept_back(void);
 /* round 350: the window's next frame among those copied after frame
    `after`: the newest before frame `now` (this present's), its commands
    waited for if need be; else this present's own if its commands were
@@ -1597,6 +1676,10 @@ struct port_shader_key
 	   (llvmpipe), opened for Vulkan 1.1, unless
 	   HALO2_PORT_VULKAN_FIRST_LANE is 0 (graphics_vulkan.c sets it) */
 	DWORD first_lane;
+	/* round 373: 1 where the draw goes through a stipple pattern with a
+	   hole in it (graphics_vulkan.c's port_vk_stipple_of): the shader
+	   leaves out the pixels whose bit is 0 before anything else */
+	DWORD stipple;
 	/* round 372: what the draw settles of each stage's texel reads (its
 	   filters, its address modes, the kind of its image, whether it has
 	   levels: the PORT_FIXED_ bits), so that the shader holds them as
@@ -1607,6 +1690,10 @@ struct port_shader_key
 	   stage that is not read, or with HALO2_PORT_VULKAN_FIXED_STATE=0: the
 	   uniform buffer's (graphics_vulkan.c sets it, port_vk_fixed_of) */
 	DWORD fixed[PORT_TEXTURE_STAGES];
+	/* round 374: a bit for each stage with its alpha kill on (struct
+	   port_pixel_state's kill, which lane 2's round 260 sets): the shader
+	   leaves out a pixel whose texel there has an alpha of 0 */
+	DWORD kill;
 };
 #define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
 #define PORT_FIXED_MAG_LINEAR 2u
@@ -1624,6 +1711,13 @@ struct port_shader_key
 #define PORT_FIXED_ADDRESS_V 16
 #define PORT_FIXED_ADDRESS_W 20
 #define PORT_FIXED_DIVISORS 24        /* an image of fours' divisors, two bits (graphics_shader.c's port_four_divisors) */
+/* round 377: an open shape: how its levels of detail are read is the
+   draw's, from the uniform buffer, and the bits for it are 0. It draws as
+   each of the shapes that settle them does (graphics_vulkan.c,
+   port_vk_open_shape) */
+#define PORT_FIXED_LEVELS_OPEN 0x4000000u
+#define PORT_FIXED_LEVELS (PORT_FIXED_MIP_LINEAR | PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_NO_BIAS | \
+	PORT_FIXED_ONE_LEVEL)
 /* the steps a stored depth word read back may lie from its own value:
    1 where the host turns it into a fraction by a product with the
    nearest float to one over the largest word (every 24-bit value
@@ -1704,10 +1798,78 @@ int port_vulkan_pixel_shader(struct port_pixel_state const *state);
    its shader, its textures as host images, the blend, depth and stencil
    tests as the pipeline's state, its constants in a uniform buffer; on the
    target's image and the depth buffer's. 0 when the backend did not draw
-   it (the caller draws it in memory, after port_vulkan_memory_access on
+   it (the caller draws it in memory, after port_vulkan_memory_range on
    the target and the depth buffer), 1 when it did, 2 when it did and the
    check wants the same draw in memory too (then port_vulkan_software_drew
    after it) */
+/* round 373: the same draw from its vertices and its triangles' places in
+   them (port_assemble_places) */
+int port_vulkan_pixel_draw_places(struct port_target const *target, struct port_vertex_out const *vertices,
+	unsigned const (*places)[3], unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask,
+	struct port_pixel_state const *pixel);
+/* round 373: the draws made through a stipple pattern with a hole */
+unsigned long port_vulkan_stipple_draws(void);
+/* round 373: the shapes of the run before (graphics_vulkan.c): read from
+   the list, made ahead by its thread, of them taken by a draw, waited for
+   by one, and pipelines a draw made itself */
+void port_vulkan_shapes_counts(unsigned long counts[5]);
+/* round 377: a level's shapes worked out from the materials the game has
+   loaded for it and made before its first frame (graphics_vulkan.c). The
+   device calls it at a clear and at a present; it looks at three pointers
+   unless a level has just come */
+void port_vulkan_level(void);
+struct port_vulkan_level_counts
+{
+	unsigned long levels;        /* since the start; the rest are the last level's */
+	unsigned long shapes;        /* the passes told of, each with a shape's key */
+	unsigned long had;           /* of them on the host device already */
+	unsigned long told;          /* different shapes put on the list */
+	unsigned long over;          /* passes left out: the list full */
+	unsigned long made, in_time; /* made ahead, and of them before the game went on */
+	unsigned long walk, waited;  /* microseconds: the materials gone through, all of it */
+	unsigned long met, taken;    /* the shapes a draw then wanted that were on the list, and found made */
+	unsigned long own;           /* pipelines the level's draws made themselves */
+	unsigned long stood;         /* shapes drawn with an open one until their own was made */
+	unsigned long standing;      /* and those still drawn so */
+	unsigned long unused;        /* made for an earlier level and given back undrawn */
+};
+void port_vulkan_level_counts(struct port_vulkan_level_counts *out);
+/* round 377: pipelines given back after a draw, given back undrawn, made
+   again after they went; those there now that a draw used, and those made
+   ahead that none has asked for yet */
+void port_vulkan_pipeline_counts(unsigned long counts[5]);
+
+/* ---- a level's materials (graphics_level.c, round 377) ---- */
+
+/* one different pass of the loaded materials: the layer the game draws it
+   in, how many passes come to it, how far it is from the likeliest way (0),
+   the stages that read what the game has drawn (a bit each), and whether it
+   is drawn through a stipple pattern with holes */
+struct port_level_pass
+{
+	int layer, stipple;
+	unsigned uses, rank, surfaces;
+};
+/* 0 no level is there, 1 the one of the call before, 2 a new one */
+int port_level_arrived(void);
+/* calls pass for each different pass, the likeliest first, with the
+   device's states and textures set as the game would for it, until it
+   answers 0; the states are as before after it. How many there were */
+int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context);
+struct port_level_counts
+{
+	unsigned long materials, passes, different, told, over;
+};
+void port_level_counts_of(struct port_level_counts *out);
+/* round 373 (graphics_shapes.c): the list's file. Opened for records of
+   size bytes, at most room of them read: how many (0 with no list); a
+   record read, those the last run used first; one this run uses for the
+   first time; closed (port_shapes_end_file: no more added) */
+int port_shapes_open(size_t size, int room);
+void const *port_shapes_at(int i);
+void port_shapes_add(void const *record);
+void port_shapes_end_file(void);
+void port_shapes_close(void);
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the check: the software path drew the same draw in memory, within the
