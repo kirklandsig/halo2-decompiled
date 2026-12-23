@@ -1470,7 +1470,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
 		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",
-		"drop (not from its sender)" };
+		"drop (not from its sender)", "not sent (no such peer)" };
 	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
 	const unsigned char *bytes = (const unsigned char *)buffer;
 	int i, shown;
@@ -1501,8 +1501,9 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	if (result < 0)
 		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
 	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
-		what >= 0 && what <= PORT_NET_TRACE_DROP_SENDER ? whats[what] : "?", s, kind, length, failed,
-		what == PORT_NET_TRACE_SEND ? "to" : "from", where, head, port_net_milliseconds() - port_net_trace_start);
+		what >= 0 && what <= PORT_NET_TRACE_NO_PEER ? whats[what] : "?", s, kind, length, failed,
+		what == PORT_NET_TRACE_SEND || what == PORT_NET_TRACE_NO_PEER ? "to" : "from", where, head,
+		port_net_milliseconds() - port_net_trace_start);
 	fflush(stderr);
 }
 

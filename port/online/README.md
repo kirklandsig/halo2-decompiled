@@ -24,6 +24,65 @@ Maps are named by letter here. Map J is the one the system link lobby
 offers first; map A is the first by name, which the tests take unless told
 otherwise.
 
+## Playing together on a home network
+
+For two or more people, each with a PC (Linux or Windows), their own copy
+of the game's files, and the same home network. No account, no internet.
+
+**1. The game with the network in it.** Everybody needs a folder made from
+the same state of this repository. `port/link/README.md` lists the tools;
+the network is in only with `--online-native`:
+
+    # for a Linux PC
+    python3 port/link.py --compiler clang --tag play --jobs 8 --game-opt 2 --port-opt 3 --online-native
+    python3 port/runtime/linux/folder.py FOLDER build/port/play/image-run.elf
+    # for a Windows PC, also made on Linux
+    python3 port/window/demo.py --windows-folder FOLDER --sound -- --online-native
+
+**2. Start it.** Linux: `sh play.sh /path/to/copy` in that folder. Windows:
+drag the copy's folder onto `play.cmd`. The copy is the folder that holds
+`maps` and the game's executable; without the second no game starts.
+
+**3. Meet.** Take a profile, the main menu's fourth entry, "System Link", and
+A on the sign-in screen. One person takes "Create New Game"; the others
+see that game in the same list seconds later and pick it. In the lobby the
+first person picks map and kind of game under "Game Setup" and starts.
+Friends on the same PC press START on their own gamepads in the lobby and
+take "Default", all of them if they like. A profile of one's own is made
+before that, with A on the sign-in screen. 16 players is the most.
+
+**4. The firewall** has to let in UDP ports 31000, 31001, 31002, 31005 and
+31006. Windows asks at the first start: allow private networks. Or type, as
+administrator, and on Linux where a firewall is on, one of the others:
+
+    netsh advfirewall firewall add rule name="Halo 2 port" dir=in action=allow protocol=UDP localport=31000-31006
+    sudo ufw allow 31000:31006/udp
+    sudo firewall-cmd --add-port=31000-31006/udp
+
+**5. Two copies on one PC.** The second needs drives and ports of its own.
+Linux, in two terminals:
+
+    PORT_ONLINE_LINK_BASES=30100 sh play.sh /path/to/copy
+    HALO2_PORT_ROOT=$HOME/halo2-second PORT_ONLINE_PORT_BASE=30100 PORT_ONLINE_LINK_BASES=30000 sh play.sh /path/to/copy
+
+Windows: copy the game's folder, and in a command prompt in each of the two
+type `set PORT_ONLINE_LINK_BASES=30100` in the first,
+`set PORT_ONLINE_PORT_BASE=30100` and `set PORT_ONLINE_LINK_BASES=30000` in
+the second, then `play.cmd C:\path\to\copy` in both.
+
+**6. When it does not work.** With no network, in a folder made without
+`--online-native`, or when another program has one of the ports, "System
+Link" answers "Network Problems: we could not detect a network connection".
+For a taken port the terminal (on Windows `log.txt` beside `play.cmd`) has
+a line "cannot bind the game's port" with its number; close the other
+program, and the menu works a second later. When the others see nothing but
+"Create New Game", it is a firewall, or two networks (a guest Wi-Fi is one).
+
+**7. A headset.** Set `PORT_ONLINE_HEADSET=0`,
+`PORT_ONLINE_HEADSET_MICROPHONE=host` and `PORT_ONLINE_HEADSET_EARPIECE=host`
+the same way: the PC's microphone and sound are then the first gamepad's
+headset. Without them you hear the others on the speakers and cannot talk.
+
 ## The files
 
 | File | What it is |
@@ -37,7 +96,7 @@ otherwise.
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file. The host's sound is four calls, here for a POSIX host's sound server. |
 | `voice_sound_windows.c` | The same four calls on a Windows host's wave devices. |
 | `voice_codec.h`, `voice_codec.c` | The speech codec: 20 ms of speech in nine bytes. |
-| `menu_pad.c` | A gamepad that a script outside the program drives, for `menu_run.py`. Without its setting it does nothing. |
+| `menu_pad.c` | Up to four gamepads that a script outside the program drives, for `menu_run.py`. Without its setting it does nothing. |
 | `build_test.py` | Builds and runs the two unit tests below; also as Windows programs. |
 | `online_offline_test.cpp` | The offline test: every stand-in's answer, and the record of online service calls. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test, on the loopback interface: the calls made as the game's callers make them. The server file is a library that stands in for the host's sound, so no test opens a real microphone. |
@@ -98,7 +157,9 @@ gives an address of that form, one for each peer (an association: the
 peer's machine address and the key it was last used under). The key must
 be registered, and the address must be one that a machine can have.
 Turning it back gives the peer's address and key, whole. A peer goes when
-the last key it was used under is released.
+the last key it was used under is released. For two seconds more it takes
+what the game sends to it: a copy that leaves a session releases the key
+first, and tells the others a frame later that its connections are closed.
 
 **Datagrams.** Each carries a header of 52 bytes in front: a marker, the
 kind, the sender's machine address and, for a secure one, the key. The far
@@ -123,12 +184,16 @@ twice.
 other address is not. There is no handshake of the port's own.
 
 **Quality-of-service probes.** Each copy answers probes itself, on game
-port 1002 plus the base, for the keys the game listens under. A lookup
-sends its probes at once, and none a second time; a target is complete
-when all are answered or after 2 seconds, so a lookup always ends. An
-answer counts only with its lookup's random number and under the key it
-was asked under. Round trips count to the frame an answer is read in. No
-bandwidth is measured: the result gives the rates the two games asked for.
+port 1002 plus the base, for the keys the game listens under. The game
+asks for 8 probes where it wants a round trip, and for none where it wants
+only the session's data. The 8 go out over 0.8 seconds, and each asks for
+the data until it has come; for none, the question is repeated every
+quarter of a second until it is answered. A target is complete when all
+are answered or after 2 seconds, so a lookup always ends. An answer counts
+only with its lookup's random number and under the key it was asked under.
+Round trips count from a probe's sending to the frame its answer is read
+in. No bandwidth is measured: the result gives the rates the two games
+asked for.
 
 **Broadcasts.** The game broadcasts on its port 1001: the search for games,
 and a host's answer. The port sends each to its network's broadcast
@@ -230,7 +295,7 @@ What else could be sent, and what stops it:
 | The port's header with nothing after it, which the game reads as the end of the socket | dropped, and the next one is read |
 | Datagrams faster than the game reads them | the socket reads as empty after 8 ms |
 | Many searches in one datagram (99 fit), each answered with a broadcast | at most 32 broadcasts at once, then 20 a second |
-| Probes for a session's data with a made-up sender | a machine gets the data 16 times at once and then 10 times a second, all together 256 and 250; past that the answer comes without it |
+| Probes for a session's data with a made-up sender | a machine gets the data 16 times at once and then 10 times a second, all together 256 and 250; past that the answer says "later" |
 | Answers to a lookup's probes | the lookup's number is random, and the key has to be the one asked under |
 | Voice frames made to upset the decoder | the decoder starts again when its sound grows past every number |
 | Voice frames faster than talk | a frame for each 20 ms, with up to 512 saved up |
@@ -510,7 +575,16 @@ grenades, so players die and come back.
 
 The guests of a machine sign in at the lobby, since the game's main menu
 takes one signed-in player and no more. They sign out before their machine
-leaves.
+leaves. In the lobby START on another gamepad opens a list of profiles: the
+saved ones nobody on that machine plays, and the game's own "Default",
+which serves any number of players. A profile cannot be made there
+(`function_24a190`, 0x24a190). Of players with the same name the later ones
+get other names from the game.
+
+`menu_run.py` plays the same house from the title as people would: the
+guests come in one by one, the game goes to its score to win, everybody is
+back in the lobby, and a second game follows on another map and of another
+kind. One of the four copies can be a Windows program (tried under Wine).
 
 ## On a network that is not perfect
 
@@ -546,10 +620,14 @@ units. A player covered up to 2.3 of them a second.
   100 lost, and one in four or five with 10. The player tries again. The
   port hands the game every datagram that comes and changes none of those
   limits.
-- **A machine that leaves and joins again within a few seconds** can fail
-  on any network. After a second it failed 8 times in 130 on a perfect one.
-  The host's game may still hold the channel of the visit before. Twelve
-  seconds after leaving, all 61 tries held.
+- **A machine that leaves can join again at once.** A second after leaving,
+  all 159 tries of three clients held on a perfect network, all 126 at 150
+  ms (1.4 seconds each), and all 44 at 60 ms with 3 in 100 lost. It takes
+  the leaver's last word, "connection closed", which the game sends a frame
+  after it gave up the session's key (see "Secure addresses"). When a bad
+  network loses that word, the host's game may keep the old connection for
+  some seconds and give it to the same machine's next join. That join ends
+  without an answer after 8 seconds, and the player tries again.
 
 ## Settings
 
@@ -667,7 +745,7 @@ Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 158 checks, or 157 with the host's socket set. `--native`: 103 offline checks on the native build and 339 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 67 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `build_test.py` | Offline answers: 158 checks, or 157 with the host's socket set. `--native`: 103 offline checks on the native build and 364 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 67 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `changing_network_test.py` | 13 parts, 20 seconds: which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, floods. | Linux with user namespaces |
 | `headset_server_test.py` | The sound server goes and comes back. 6 seconds. | Linux |
 | `online_service_test.py` | 66 checks of the online service past start-up. | the link |
@@ -737,7 +815,12 @@ Its first comment has every plan, option and output file. In short:
 `system-link-host-start` starts a game, and the two `-game-end` plans play
 one to its end, `--games N` of them. `--fight` has the players fight until
 the game ends by its own rules (`menu_fight.py` steers each on its gamepad
-alone, on a grid of the map read from the copy's memory). `--quit COPY` and
+alone, on a grid of the map read from the copy's memory), and
+`--fight-games N` only in the first N games. `--guests N` has N more
+gamepads of each copy press START in the lobby and play; `--make-guests N`
+gives a copy the profiles for them, at the sign-in screen. `--map`,
+`--type`, `--next-map` and `--next-type` take another map or kind of game,
+so many items down the lobby's lists. `--quit COPY` and
 `--leave COPY` have a copy go, in the game or at its results. The
 `xbox-live-` plans sign in with an account (`--env
 PORT_ONLINE_ACCOUNTS=NAME`). `--profile` and `--profile-name` say which

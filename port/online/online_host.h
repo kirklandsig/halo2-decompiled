@@ -266,11 +266,13 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    standard error, and so does every one the native layer then drops
    (online_native.cpp's recvfrom: no port header, a key not registered
    here, no room for the sender, an unknown kind, nothing after the
-   header, a sender it cannot come from):
+   header, a sender it cannot come from), and every one the game sends to
+   a secure address that is no peer's any more:
 
        port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
 
-   WHAT (a PORT_NET_TRACE_* below) is send, recv or "drop (REASON)"; S
+   WHAT (a PORT_NET_TRACE_* below) is send, recv, "drop (REASON)" or "not
+   sent (no such peer)"; S
    the host's socket number; KIND the header's kind (plain, secure,
    qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
    header; PORT the host's port (the game port plus the base of the copy
@@ -285,6 +287,7 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 #define PORT_NET_TRACE_DROP_KIND 5        /* a kind the receiving call does not take */
 #define PORT_NET_TRACE_DROP_EMPTY 6       /* a header with nothing after it */
 #define PORT_NET_TRACE_DROP_SENDER 7      /* a secure datagram whose sender is this machine, is no machine, or sends from elsewhere */
+#define PORT_NET_TRACE_NO_PEER 8          /* sent to a secure address that is no peer's */
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result);
 

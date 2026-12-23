@@ -300,8 +300,9 @@ static void join_again_and_again(unsigned int milliseconds)
 {
 	unsigned int start = port_link_test_milliseconds(), longest = 0, all = 0;
 	long tries = 0, held = 0, unseen = 0, stuck = 0;
-	/* a host may keep the channel of a machine that left for some seconds,
-	   and a join that comes meanwhile fails */
+	/* where datagrams are lost, a leaver's last word can be: the host then
+	   keeps its channel for some seconds, and a join that comes meanwhile
+	   fails */
 	unsigned int rest = (unsigned int)port_link_test_setting_number("PORT_TEST_REST", 12000);
 	while (port_link_test_milliseconds() - start < milliseconds)
 	{
@@ -579,8 +580,9 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		if (last)
 		{
 			check(leave_the_house(), "the member that left is out of the session and at its main menu");
-			/* the host may keep the channel of a machine that left for some
-			   seconds, and a join that comes meanwhile fails */
+			/* the leaver's last word can be lost on the way: the host then
+			   keeps its channel for some seconds, and a join that comes
+			   meanwhile fails */
 			frames(15000, NULL);
 			wait_for_files(directory, "one-less", 0, machines - 1, 60000);
 			step("the member that left joins again");

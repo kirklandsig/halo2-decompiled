@@ -141,8 +141,8 @@ def main():
     ap.add_argument("--time-limit", type=int, default=180, metavar="S", help="the game's own end, for --scene whole (default: 180)")
     ap.add_argument("--map-seconds", type=int, default=30, metavar="S", help="the play before somebody leaves, or how long --scene joins goes on (default: 30)")
     ap.add_argument("--rest", type=float, default=12, metavar="S",
-                    help="--scene joins: from one try to the next; a host may keep the channel of a machine that "
-                    "left for some seconds, and a join meanwhile fails (default: 12)")
+                    help="--scene joins: from one try to the next; where a leaver's last word is lost, the host keeps "
+                    "its channel for some seconds, and a join meanwhile fails (default: 12)")
     ap.add_argument("--delay", type=float, default=0, metavar="MS", help="one way (default: 0)")
     ap.add_argument("--spread", type=float, default=None, metavar="MS", help="more or less by so much (default: a quarter of the delay)")
     ap.add_argument("--loss", type=float, default=0, metavar="PERCENT", help="(default: 0)")
