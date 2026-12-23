@@ -2638,8 +2638,8 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 		{
 			looping_sound_definition *definition = (looping_sound_definition *)g_4e3b44[definition_index & 0xffff].bytes;
 			bool shared = source->audible && (definition->flags & 0x80);
-			long sound_identifier = shared ? definition_index | 0x6000 : identifier;
-			long looping_sound_index = function_21cf80(definition_index, sound_identifier);
+			long group_identifier = shared ? definition_index | 0x6000 : identifier;
+			long looping_sound_index = function_21cf80(definition_index, group_identifier);
 			bool created = false;
 			result = true;
 			if (looping_sound_index != NONE)
@@ -2649,7 +2649,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 			}
 			else if ((1 << state) & 3)
 			{
-				looping_sound_index = function_21aeb0(definition_index, (short)sound_flags, sound_identifier, controller_definition_index);
+				looping_sound_index = function_21aeb0(definition_index, (short)sound_flags, group_identifier, controller_definition_index);
 				created = true;
 				/* only for the match: retail tests the new sound here already */
 				if (looping_sound_index == NONE)
@@ -2716,7 +2716,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 						s_type_06b94f *track = (s_type_06b94f *)sound->track_storage + track_index;
 						/* only for the match: both state changes store through this pointer and read the
 						   byte back through the track */
-						char *current_state = &track->field_c_4;
+						char *state_byte = &track->field_c_4;
 						dword *seed = &g_4e7408->seed;
 						if (definition->flags & 0x30)
 							seed = &track->field_8_4;
@@ -2748,7 +2748,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 									function_126df0(1, NONE, previous, track_definition->fade_in_duration);
 								looping_sound_fade_in(track->sound_index, 1, track_definition->fade_in_duration);
 							}
-							*current_state = 0;
+							*state_byte = 0;
 							track->next_state = track->field_c_4;
 						}
 						if (state != 2 && !(sound->flags & 8))
@@ -2801,7 +2801,7 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 										{
 											function_126df0(1, new_sound_index, track->sound_index, track_definition->crossfade_duration);
 											track->sound_index = new_sound_index;
-											*current_state = use_alternate ? 4 : 1;
+											*state_byte = use_alternate ? 4 : 1;
 											track->next_state = track->field_c_4;
 										}
 									}
@@ -2866,9 +2866,9 @@ bool function_21a250(long definition_index, dword sound_flags, long identifier, 
 							}
 						}
 					}
-					s_type_99c531 *sound_source = &sound->source;
-					if (sound->playing_sound_count == 0 && function_127d00(sound_source, TEST_FIELD_BIT(sound_source->flag3) ?
-							((s_looping_source_tail *)sound_source->unknown30)->value38 :
+					s_type_99c531 *loop_source = &sound->source;
+					if (sound->playing_sound_count == 0 && function_127d00(loop_source, TEST_FIELD_BIT(loop_source->flag3) ?
+							((s_looping_source_tail *)loop_source->unknown30)->value38 :
 							((looping_sound_definition *)g_4e3b44[sound->definition_index & 0xffff].bytes)->maximum_distance, NULL) == NONE)
 						function_21b070(looping_sound_index);
 					else
