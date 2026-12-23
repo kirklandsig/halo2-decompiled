@@ -5902,398 +5902,148 @@ real g_5259b4 = g_43f17c;
 #if !GAME_BUILD
 dword g_4b8430;
 #endif
-// MiniMax I (11-16): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads still comes in the other order; the plain forms that keep the entry's address are the match-only ones already rejected (a reference to the entry scores 2).
-// MiniMax S (11-15): no new form, no lower score (127).
-// MiniMax I (11-14): no new form, no lower score (127): the reference entry form reaches 2 with the split index test and 4 with the combined one, but both keep the one-use reference, which the rules keep only on a byte match; the row 12 products written into named locals give 13 (they change the product order), the same products hoisted above the row 11 call give 210 (the frame grows), a reference to the whole reference table gives 487, hoisting the loop's part count gives 435, and the split index test on its own gives 125; the order of the [esp+0xd8] and [esp+0x54] reloads after the grow call survives every form tried.
-// MiniMax D (11-14): no new form, no lower score (127): the plain forms still leave the model entry's address fused
-// into one load where retail takes the entry's address and reads the field through it, and the reference form (kept
-// only on a match) still leaves the two independent float reloads after the second grow call in the other order.
-// MiniMax R (11-15): no new form kept, no lower score (127): the reference form (the model entry's address
-// bound to a const reference, the part index's sign test ahead of the geometry load) reaches 2 again, and a
-// 300 s permuter run on it did not move the two float reloads after the second grow call; a one-use reference
-// is kept only on a byte match, so the body is main's.
-// MiniMax C (11-17): 2 (was 127): the model entry's address is bound to a reference to a const pointer and the
-// part index's sign test comes ahead of the geometry load, as retail has it; the reference is a one-use pointer
-// binding, which the rules keep only on a byte-for-byte match. Still differs: two independent float reloads
-// after the second grow call (retail loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other
-// way round); the row 12 products in named locals (11), the up component in a local (238) and the permuter
-// (19 tries, 250 s) do not move it.
-// score 127 (was 127): the Fast constant upload restores the earlier reload order. The model
-// lookup still folds LEA and the load at +0xc2. On the reference form (the model entry's address bound to a const
-// reference, the index < 0 test ahead of the geometry load: 2 in the plain check, kept only on a match) the
-// only difference left is two independent float reloads after the second SetVertexData4f grow call (retail
-// loads [esp+0xd8] into xmm2 and then [esp+0x54] into xmm3, ours the other way round).
-// MiniMax H (11-13): no new form kept, no lower score (127): the plain forms tried this round (typed index,
-// typed table pointer, the entry pointer advanced by the index, the field read through a byte offset, the
-// 0x41640-shaped lookup through a definitions local, a second masked read of the field, a compare on the
-// model) all fuse the entry address into one load; the reference entry reaches 2 again (the model's read as
-// a lea and a separate load, and the part index's sign test ahead of the geometry load), which the rules
-// keep only on a byte-for-byte match, so the body is restored; in that form what still differs is the order
-// of the two float reloads after the grow call (xmm2 and xmm3), and the products of register 12 in named
-// locals (11), the products of registers 12 to 14 in named locals (219), the light multiplies split (8) and
-// the size computed earlier (2) do not move it.
-// MiniMax I (11-11): 2 (was 127): the model entry is bound to a reference to a const pointer, so the
-// address of the entry stays in a register and the model is read with a separate displaced load, as
-// retail has it (`lea edx,[ebx+edx*8]` then `mov edx,[edx+4]`) instead of one fused indexed load;
-// the loop's negative-index test is also split from the geometry load, so retail's order holds.
-// The same shape is in the matched 0x273040, whose entry is a reference to a const pointer too.
-// Still differs: two independent float loads after the call to 0x3faae0 come out in the other order.
-// MiniMax I (11-11): no new form, no lower score (127): the references pointer reaches ebx as retail has it, but retail reads the model with a `lea` and a separate load where ours folds the address into one instruction, so every instruction after that one is paired with the wrong counterpart.
+struct s_4e260_vertex
+{
+    dword packed;
+    dword coordinates;
+    dword color;
+    dword light;
+    dword direction;
+    real distance;
+};
 
-// MiniMax B (11-11): no new form, no lower score (127); retail reads the model index through the entry address
-// computed with a lea and loads it four bytes on, where ours folds the four into the load's displacement, and the
-// register and stack homes of the sine and of the cross product still differ; the body is retail's 2406 bytes.
-// MiniMax E (11-11, run 81): 2 (was 127): the model is read through the entry address in a lea and a
-// separate load, as retail reads it, and the sign check on the part index comes before the geometry
-// load, as retail has it; what is left is the order of two independent float reloads after the
-// second SetVertexData4f call.
-// Reference form, not kept: 2 (from 127): the model's two reads are combined and the part index's sign check comes first;
-// what still differs is the order of two independent float reloads after the second SetVertexData4f call.
-// MiniMax E (11-11, run 80): no new form, no lower score (127): retail reads the model with a lea plus a
-// separate load where ours folds the address into one instruction; this round typed the reference table as
-// an eight-byte entry (the tag index in the second dword) and read it as an element, as a pointer to the
-// element, through an inline double dereference, through a byte entry pointer and as a long array, and every
-// one of them still compiles to the fused load, so what is left to find is the form that keeps the entry's address.
-// MiniMax E (11-10, run 73): no new form, no lower score (302); our sine takes a stack slot of its own ([esp+0x48]) where retail keeps it in the shared temporary ([esp+0x14]) and puts cosine in a fresh one, so every frame offset after it is four bytes out, the references base sits in esi against retail's ebx, and the cross product's xmm choice differs.
-// MiniMax D (11-11): 127 (was 128): the node pointer is taken before the table and references
-// loads, which puts the references pointer in EBX as retail has it; retail still reads the model
-// with a lea and a separate load where ours folds the address into one instruction, so every
-// instruction after that one is paired with the wrong counterpart.
-// MiniMax D (11-11): no new form, no lower score (128): the references pointer still lands in ESI where retail keeps it in EBX, so the model's read is one fused load here and a lea plus a load there; reading the model straight out of the references pointer, swapping the table and references declarations and typing the references pointer as void all compile to the same ESI form.
-// MiniMax G (11-11): no new form, no lower score (302): our sine takes a stack slot of its own ([esp+0x48]) where retail keeps it in the shared temporary ([esp+0x14]) and puts cosine in a fresh one, so every frame offset after it is four bytes out; the references base sits in esi against retail's ebx and the cross product's xmm choice differs.
-// MiniMax S (11-10): no new form, no lower score (302): our sine takes a stack slot of its own ([esp+0x48]) where retail keeps it in the shared temporary ([esp+0x14]) and puts cosine in a fresh one, so every frame offset after it is four bytes out, the references base sits in esi against retail's ebx, and the cross product's xmm choice differs.
-// MiniMax D (11-10): 128 (was 302): the cross product now goes through the existing cross3f helper,
-// which puts `sine` in retail's shared temp [esp+0x14]; the earlier note's worry that the full build
-// then loses the matched 0xc2d00 (its scheduling tie) cannot be seen in the fast check, where
-// 0xc2d00 scores 249 in the reduced image with either form, so the helper call is kept and the
-// coordinator's full check should confirm 0xc2d00.
-// MiniMax D (11-10): no new form, no lower score (302).
-// MiniMax A (11-12): no new form, no lower score (127); the model's read stays one fused load where retail takes a
-// lea and a separate load, and the forms that do reproduce retail's addressing are the match-only ones the coordinator
-// has already rejected (a reference to the entry scores 2, a plain typed index with the split test scores 125); with the
-// reference form in place the only difference left was the order of two independent reloads after a grow call (xmm2 and
-// xmm3), and none of the perturbations tried here (the vertex data's products written the other way round, the position
-// and light statements reordered or split, the size and alpha computed at another point) moved that order.
-// MiniMax H (11-12): no new form kept, no lower score (127): the model's read is still one fused load where retail takes a lea and a separate load, and the only forms that reproduce retail's addressing are the ones the rules keep only on a byte-for-byte match (a reference to the entry scores 2, a plain typed index with the split test scores 125); a 900 s permuter run from the reference form found nothing below 2.
-// Round 1 of #1066: 127 (from 544), same size as retail (2406). What changed: the rotation is one
-// transform4x3f (forward/left/up filled by either branch, then position stored into it, so retail's
-// copy of the position after the branch appears), the angle is computed inside each branch (the sin/cos
-// one keeps it unrounded on the x87 stack), the draw count is a word tested `<= 0` and read into word
-// locals before function_1cf50, the clamped alpha is its own local. Still differs: our `sine` takes its
-// own stack slot ([esp+0x48]) where retail keeps it in the shared temp [esp+0x14] and puts cosine in a
-// fresh one, so every frame offset after it is 4 off; the references base sits in esi (retail ebx) and
-// is dereferenced without retail's lea; xmm register choice in the cross-product block and the draw
-// calls. Tried: cosine declared before sine (303), sin/cos written inline at each use (421, 441),
-// swapped product operands in the cross product (302), basis declared at function scope (302).
-// Walk b4I (11-06): every field, offset, test direction (the `js`/`jge` bounds test, `jbe` on the unsigned word count,
-// `jle` on the loop count), callee, argument order, the unrounded x87 angle (sin/cos stored as float) and the rounded
-// `fraction`/`size` agree with retail: no behaviour difference. The cross product is cross3f's body written out; calling
-// cross3f (vector_products.h) scores 128, since it puts `sine` in retail's shared temp [esp+0x14], but the full build then
-// loses the matched 0xc2d00 (its scheduling tie), so the written-out form stays. The alpha clamp is PIN's body written out.
-// MiniMax I (11-11), NOT kept (coordinator 11-11): 127 -> 2 with the reference entry bound as `s_4e260_model_entry const *const &entry = &((s_4e260_model_entry const *)references)[index]` (a reference to a one-use pointer: match-only) and the index < 0 test ahead of the geometry load; the same entry type read as a plain typed index with the split test is 125 (under the keep bar). Lead: retail keeps the entry's address before reading its model; find the plain form that does that.
-// MiniMax E (11-12), NOT kept (coordinator 11-12): 127 -> 2 again, this time by reading the entry's model twice and AND-ing the copies (`model &= model_copy`, a no-op steer) with the index < 0 test first; together with MiniMax I's reference form above, retail evidently loads the model field twice from the entry's address. Find the plain source that uses entry->model twice.
-// MiniMax B (11-13), NOT kept (coordinator 11-13): 127 -> 2 a third time with MiniMax I's reference form (the entry's
-// address bound to `s_4e260_model_entry const *const &`, as in 0x273040, where it is kept because that function matches)
-// and the index < 0 test ahead of the geometry load. Here it is 2, not a match, so the one-use reference stays out.
-// What is left at 2: the order of two independent float reloads after the second SetVertexData4f call (retail loads
-// [esp+0xd8] and then [esp+0x54], ours the other way round); a 900 s permuter run and a hand sweep of the products'
-// order could not move it. Lead: with the reference form, find what orders those reloads; a match keeps the form.
-// m3 lane 14 r90 (all on the reference form, 2 in the plain check; fast checks): the rows' C-API
-// D3DDevice_SetVertexData4f spelling 710 (1999 bytes: not inlined); the rows read through basis.rotation 2
-// (same code); the cross and perpendicular declarations swapped 2 (same code); the basis declared at loop scope
-// beside the colours 2 (same code); the alpha clamp ahead of the position copy 187 (2408 bytes); the position
-// copied field by field 68 (2418 bytes); the size computed after the basis 374 (2388 bytes); the entry as a
-// const element reference 125, its model as a long const reference 125 (both fold the model read); the entry
-// copied by value 508 (2421 bytes). Re-measured: each single product's operands swapped in rows 12 and 13, 2
-// each (same code). Diagnostics: the basis or the size renamed 2 (same code: names do not order the reloads).
-// The two reloads keep their order whatever the model read's form (the 125 forms show the same pair).
-// MiniMax R (11-16): no new form, no lower score (127): the model's read is folded into a single load here, where
-// retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float
-// reloads comes in the other order.
-// MiniMax S (11-14), NOT kept: 125 (was 127) with an eight-byte model-entry struct read through for the
-// reference table and the index's two bound tests split into two `continue`s; a 2-point gain, under the
-// 8-point bar for a function above 30.
-// MiniMax S (11-16): no new form, no lower score (127): retail reads the model through the entry's address (a
-// lea plus a separate load) where this build fuses the address into one load, and the two float reloads after
-// the second grow call come out in the other order.
-// NOT kept (review 11-17): the model read through a reference to the table entry (s_4e260_model_entry const *const
-// &entry) took 127 -> 2, but a reference-bound local is a match-only form (the notes above already list it); the
-// entry struct and the split index test go with it (the split test alone is 125, under the keep bar). Code back to
-// main.
-// MiniMax R (11-17): no new form, no lower score (127): the model's read is still folded into a single load here, where retail forms the entry's address first and loads the model through it, and one pair of the vertex rows' float reloads comes in the other order; the reference form that materialises the entry's address reaches 2 but is a match-only form this function does not reach.
-// M3 lane 14 r170 (fast screen; the plain body reads 137 now, every instruction after the model read shifted one slot by
-// retail's lea + separate load): the reference form rebuilt on the project's tag reference record (the entry bound to a
-// const reference, the part index's sign test ahead of the geometry load) 10, with a file-local entry record 10 (same
-// code; the body has changed since the 2 above). What the 10 is: after the else arm's call and each grow call retail
-// reloads the basis's forward k ahead of forward j (and in the third row k, a row product, j, size); the reloads follow
-// the split pieces' numbers, here j's piece 71 and k's 78 from the freed-number list, so one fewer or one more piece
-// ahead of them would flip the first pair. Plain forms: a one-use typed pointer to the entry 137, the table typed as
-// tag references 137 (same code). On the reference form: the alpha offset and scale read at the use 479 (2381 B), the
-// light products written in the row 441 (2420 B), the size computed after the basis 371 (2393 B).
-// M3 lane 3 r337 (fast): the two-sided lighting set and reset are the existing 0x222d0 render-state wrapper (render
-// state 141's shadow entry is g_4b8430), now called in place of its body written out, and the alpha clamp is the
-// file's PIN in place of its body written out: 137 (same code each). On the reference form (match-only) with both: 9
-// (from 10), only reloads left: after the else arm's call and each grow call the reloads are emitted in ascending
-// candidate number, ours left.i, j, k / d8, size, j, k / size, k, dc, where retail has left.i, k, j / k, d8, j, size /
-// dc, k, size (a near-reversed numbering, size last). On that form: forward.k assigned ahead of forward.j 171; the
-// perpendicular and cross declared ahead of the up decode 9 (same code). A forced-ranking search on the reference
-// form (40 single decisions: heights, ready times, alias) found nothing below 10.
-// M3 lane 1 r202 (fast; control 137, aligned 9: the only shift is retail's lea + separate model load). Plain forms:
-// the record table typed as tag references and the model folded into the definition lookup 137 (same code); a new
-// inline helper taking a const tag-reference pointer and returning the definition 137 (same code: the pointer
-// parameter still folds into one load). On the reference form (9, aligned 6, reloads only): the alpha folded into the
-// clamp's argument 376 (2388 B); the decoded vector used through the returned pointer 404 (2428 B); the first-index
-// pointer formed before the flush call 45.
-// AC682 (fast, control 137): still a fused model read at +0xc2. s_tag_array for the model block 137, both blocks
-// with the split index test 132, the full 44-byte streaming record 132, with an inline rotation of the axes 446.
-// NOT kept: five-point gain. On the earlier reference and split test, the remaining nine are reloads at +0x617
-// and after the first three grow calls. vector3f_assign 9, real_point3d_set for center or translation 9 each,
-// both 15, also with vector3f_assign 15, cross3f_staged 9, separate or paired axis loops 302/280, a row submission
-// loop 766, shared phase code 318, typed mesh 9. Forced inline basis, packed arm, axes, scaled rows or whole vertex
-// 368/368/368/9/9. NOT kept: reference binding, one-caller helpers.
-// At 137 the model index still uses one fused load. Split bounds and a signed 24-byte placement, with
-// s_tag_array blocks, a typed size interval, shared clamp or subscript returning an element reference 132.
-// NOT kept: five points. Block template, forced or plain, or subscript returning a value 499. Tag argument
-// by value 499, element reference 132. function_1cda0 511, transform with scale 320.
-// On the earlier reference diagnostic the four basis reload groups still differ. Typed placement, vertex,
-// packed position, s_stream_description, size bounds, size expanded in place, scalar clamp or inline stipple 9.
-// Named interval 11, packed selectors alone or with position 452, transform scale 216, pre-scaled axes
-// in place or separate 532/330. NOT kept: reference binding and one-caller helpers.
-// The one-vector Fast upload at 0x4e3f9 gives 127 alone from 137, 125 with the signed index test
-// split off or also with s_tag_reference. The ordinary upload and packed draw handle give 132.
-// On the entry-reference diagnostic the Fast upload gives 2 at +0x736. After the second buffer
-// grow the +0x54 reload into XMM3 still precedes +0xd8 into XMM2. Component stores or packed
-// handle 2 with Fast, 9 without. Distance class local 445. Member upload 2/9, member stipple or
-// indexed draw 2. Copies from output buffers 151, decode into up 340. Accumulate per component 2,
-// vector3f_assign on cosine or sine terms 333/326, vector3f_scale 333/326, vector3f_add_scaled 333.
-// Inline submission per axis 549, with assigned or gathered vector 530, early translation 552.
-// Assign scaled rows just before output 111, transposed matrix 127. NOT kept: reference binding,
-// split index check, one-caller helpers.
-// With the reference and Fast call, function_1c8a0 with word locals or direct arguments 59/59.
-// Entry pointer local bound by reference or both pointers as at function_4ebd0 2, block first 25.
-// Word draw range 2, scope by count or valid geometry 2/2. NOT kept: reference binding and order.
-// A byte-stride block reader for the model, three setup blocks or all seven 125 each. Tag memcpy 508,
-// block cursor 125. With the split sign test, s_lookup_4b2d0 for entry and definition gives 2 without
-// a pointer reference, adding placement 441. A typed entry and definition pair assigned, initialized
-// together or constructed also gives 2. Only the +0xd8 and +0x54 reloads after 0x4e988 are reversed.
-// On the typed pair, perpendicular result into cross3f 172, PIN in place or at call 256/2, scale in
-// place or vector4f constant 2/2, sine, cosine or both terms named 22/2/22. Up first, up then left or
-// all three products named in argument order 2 each. Row vectors 77, reused 208. Inline scalar rows
-// 424, scaled in place 2. Fade pair copied or applied by member 431/431.
-// Phase index in the trig arm 19, double angle 18, direction first 294. Separate blend weights 2,
-// accumulated size 6, inline interpolation 2, separate lit color 439. Scoped angle 18, inline trig
-// 34, double in both arms 14, one shared angle 364, phase and angle 18, named phase product 15,
-// general upload with double angle 17. The double changes all four reload groups.
-// Alternate arm alone, phase or real angle 2 each, double angle or product 5/6, inline angle 2,
-// double phase 7. NOT kept: grouped lookup, order and one-caller helpers.
-// With the typed model lookup the +0xd8 load still follows +0x54 at +0x736. Six scalar rotation
-// results or shared projection 2 each, vector results 355, copied axes 369, paired components,
-// paired accumulators or inline pair 170 each, rotated in place 308, six scalar inputs 22.
-// Size code as dword, real or double 2/9/13, normalized in place 9, double fraction 366.
-// Shared angle, normalization or interval in real 2 each, double 18/20/18. Single-precision
-// absolute value 2, stipple difference or magnitude in double 9/3, in real 2 each. Fade fields
-// initialized or assigned 49 each. Upload from components, index, pair or four fields 68/455/12/2.
-// Double stipple difference with fabsf or real error 5/2, double magnitude rounded to real 5.
-// Weighted endpoints as double or real 7/7, inputs as double or real 4/2, double blend, inverse
-// weight or accumulator 4/320/8. NOT kept: grouped lookup, order and one-caller helpers.
-// The typed lookup still reloads +0x54 before +0xd8 at +0x736. sinf and cosf with separate
-// or shared input 8/12, double results 8 or with double angle 16, selector or span as real 5/5.
-// Divide angle, size or both by 15 or normalize before applying the angle range 2 each.
-// C API on unscaled attributes or matrix rows 407/549, direction with final or raw alpha
-// 173/50, color4f light 225. Inline direction, light or both 2 each. Cell origin initialized,
-// copied, vector3d_from_points3d, three scalars, vector3f_assign or indexed 2/481/94/35/2/568.
-// Separate fade distance or staged fade 2 each. NOT kept: grouped lookup and one-caller helpers.
-// At 127 the model address still folds into the load. With the typed lookup and split bounds,
-// the mesh through settings, draws and stream or the complete placement and page chain give 2.
-// The second grow still restores forward.j before the scaled up.i at +0x736. Separate axis
-// destinations, up only, rotation writes, read-only columns or matrix output in one or both
-// paths 2 each. Paired plane vectors or lighting outputs 105/117. Sine and cosine together
-// in a point, assigned or initialized 182/182, cosine first 197, with a double angle 187.
-// Common real angle with sin and cos 6, cosine first 22, real span and angle 8, unit turn 5.
-// Double distance, offset or fade product 346/110/107, narrowing after rotation 285, double
-// coefficients 432. Double stipple subtraction 13, double clamp endpoints or result 342/291,
-// size weight narrowed after normalization 5. NOT kept: grouped lookup, order and precision.
-// AC690: +0xc2 still folds the entry load. On the typed pair and split bounds, owner records,
-// material and pass or streamed vertices each 2 (after 0x4e988 still +0x54 before +0xd8).
-// Separate explicit or common orientation 429/445, direct translation 210. Modulate color in
-// place 4, scalar channels 442, point_offset_along_vector 2. In both rotation paths a real
-// angle 6, phase, span or unit turn 5 each. Angle from those intermediates 10/8/8, narrowing
-// the angle or span 7/7, named phase and span 9. First two decoder copies, normal or all three
-// via memcpy 2 each, via component setters 107/281/333. Translation memcpy or projection inputs
-// 2 each, copied fade fields 427, size bounds by value 376 or fetched before lighting 418.
-// scale_vector_by_double for cosine, sine or both projections 257/377/341, columns or rows
-// 463/359. Double row products 661, size narrowed after rotation 272, through row products
-// 613, through axis scale 670.
-// Double trig results through rotation 446. Scaling the basis in place for each row, all axes,
-// up only or both plane vectors 225/153/226.
-// Using the normalized result as pointer or copy 324/339, from a separate axis 452, or feeding
-// the decoder result to the plane operations and normalizer 294.
-// Perpendicular result through all uses 321, both returned pointers 421, perpendicular by value
-// 342, translating in the decoder buffer 318. NOT kept: grouped lookup, order and precision.
-// F559 (127). Typed geometry and split bounds still give 2 at +0x736, XMM3 before XMM2.
-// Forward, plane, three axes or rotation copied at the join 307/323/346/570, after the first
-// attribute 307/323/346/561. Forward or left product first in each row 19/47, up and forward
-// 31, left and forward 65. Unscaled up, plane or axes per row 269/363/424. Alternate arm alone,
-// real selector, span or turn 2 each, angular step 197. Period, step or double step for the trig
-// pair 295/295/298, shared by both branches 359/357/153. The 153 gets XMM6/2/3/1 but reverses
-// the first two groups' XMM0 and XMM6. Common selector 319, packed field at every read 452.
-// Shared double period 294, real or double phase 342/364, fraction 352/364, arc 352/358,
-// radians 366. NOT kept: lookup grouping, order and precision. Typed lead held as a patch.
-// F560 (127). On typed geometry, forward.j crosses two growth calls and forward.k three.
-// The second still restores forward.j before scaled up.i at +0x736. Scalar forward or all
-// axes at the join, clamp or first matrix row 255/424 each. Scaled forward or up before
-// attribute 11 gives 225/224, after it 281/157. Inline angle from the packed word as real
-// or double 2/18, from the code 2, shared four-bit range or fraction 2/2, divide after
-// conversion 13. Default transform first 137, flag bitfield or direct page bounds 2/2.
-// Scope the draw by sign, upper bound, variant or count 2 each. NOT kept: grouped lookup,
-// order and one-caller helpers.
-// F561 (127). On typed geometry the grow at +0x728 still restores XMM3 before XMM2.
-// Strip at the join or after attribute 11 as in the other three-row draw 290/258.
-// Translation scalars there 2/2. Read the next row's position, forward, up or all
-// components before each preceding attribute 2/255/269/424. Angle, size, both
-// bitfields or both with the normal 2 each. Decode both codes ahead of lighting in
-// dwords, words or bytes 481/478/478. Paired trig outputs from the code or a real
-// or double angle 369/26/34, round both after cosine 8/12/16. NOT kept: grouped
-// lookup, order and one-caller helpers.
-// GD88 (127 unchanged, 41 trials): on the reference-bound s_tag_reference lookup with split signed-index
-// check (2 at +0x736, still XMM3 before XMM2), size first in row products, dropping geometry/group/variant/
-// stream locals, table before node, extra tag local, rotation union member, assigned constants, renamed or
-// hoisted basis, file-local inline stipple helper, commuted rotation/size/alpha/angle/fraction/light/offset
-// terms, vector3f_add for offset, s_tag_array blocks with s_geometry_block_info, hoisted rotation vectors,
-// loop-top declarations and pair-pointer reference all give 2; inline draw args (with or without inline PIN)
-// 44, manual cross product (either sign order) 204, left before forward 159, translation after clamp 187,
-// component translation 68, offset before light 20, reordered or interleaved rotation rows 168-174, 3-row
-// loop 766, byte-masked fraction 390. NOT kept: reference binding and order. Body unchanged.
-// M3 lane 13 r235 (fast screen; control 127): the entry as a `s_tag_reference const *` by pointer arithmetic
-// (`references + index`) 127 (same code); the entry filled through a pointer-to-pointer out argument of an inline
-// routine 127 (same code: the address still folds into the load). On the reference form (2, match-only; the pair
-// left is retail's reload of the spilled up.i * size product ahead of the forward.j load after the second grow call,
-// the order set by the split pieces' numbers): rows 12-14 with the position local's members in place of the basis
-// position 21; the draw's two word reads moved ahead of the row uploads 139; the light products moved down to row 15's
-// upload 272. Body unchanged.
-// F629 (127 unchanged). On typed geometry and split bounds, the byte draw selector or copy_vector
-// on both decoded axes gives 2 at +0x736. The grow at +0x728 still reloads +0x54 before +0xd8.
-// Signed word part or unsigned word vertex 378/393, two packed selector words 479. Size through
-// dot_product2d or dot_product2d_stepwise 355 each, rotation via dot_product2d and cross_product2d
-// in a row loop 351. Double cell radius 447. Four-component rows in a loop or specialized per row
-// 741/814. New translated point from the decoder pointer or local copy 453/445, double light
-// products 548. NOT kept: grouped lookup and order, held as a patch.
-// F630 (127 unchanged). On the typed lookup with split bounds and byte draw selector, the
-// change at +0x733 is the reload of forward.j made at +0x567 and scaled at +0x79e for row 13.
-// It still precedes the scaled up.i for row 12. Per-row scalar accumulators, clamp_callback at
-// the direction attribute or direct packed position reads give 2 each. NOT kept: grouped lookup
-// and order, held as a patch. Plane pairs by column with dot_product2d or dot_product2d_stepwise
-// and cross_product2d 383/372. Forward via vector3f_scale and vector3f_add_scaled 30, left via
-// vector3f_scale 333. Scaled forward or up before each preceding attribute 206/240, forward
-// scaled in place per row or as a column 157/330. Double angular range for trig or both paths
-// 298/294, double turn fraction 14, double size weight or wide subtraction 347/317. Four-value
-// rows 133, row setter or row scale 111 each. Clamp after light, at size or at distance
-// 359/335/371, shared shifted orientation 125. Separate branch outputs for forward as a vector
-// or scalars 252/271, both plane vectors or scalars 426/426, up alone 328.
-// AC776 (127). With typed model lookup and split bounds the second grow
-// still restores forward.j before scaled up.i at +0x736. Decode into an
-// input matrix 438, copy its normal before or after normalization 392/349,
-// after rotation 348. Cross into left or perpendicular into forward 308/245.
-// Per-row products in separate up, left, forward, plane or all columns
-// 45/85/56/97/77, scaled matrix or transform 93/105, left in place 176.
-// Successive or nested limits 93/205, lower test then minimum 2, upper
-// test then maximum 8, corrected initial alpha 189, branched minimum 2.
-// Lower test and minimum alone 127, with split bounds 125, with lookup
-// alone 4. NOT kept: lookup grouping and sign-test order. Held as patches.
-// M3 lane 15 r230 (127; fast screens). The model entry through a file-local accessor taking the element size as an
-// argument (`(byte const *)elements + index * size`, called with sizeof the tag reference) 127 (same code: the size
-// folds before the address does, so the +4 load stays fused), with the split sign test 125; the geometry pointer
-// read inside the bounds test and again at the vertex (no geometry local) 125 (the sign test then comes first, as
-// retail has it; the fused model read is unchanged); the bounds test as one negated `&&` 127; the block computed
-// ahead of the model read 135 (first difference +0x99). On the reference form (2, match-only) the pair left after
-// the second grow call is two after-call reloads: the forward.j piece (XMM3, [esp+0x54]) and the spilled up.i * size
-// product's piece (XMM2, [esp+0xd8]); ours emits them in ascending piece number (forward.k 77, forward.j 78, product
-// 111, size 113), so retail's order needs the product's piece numbered between forward.k's and forward.j's. One
-// forced decision at a time (scheduler heights, ready times, alias ids, colour picks) found nothing below 2 (the
-// picks give 17 to 112; the reload decisions do not compile). Body unchanged.
-// M3 lane 1 r251 (fast screens with 0x4ebd0 MATCH each run; control 127). Rebuilt the reference form as 0x4ebd0
-// writes it (entry pointer bound to a `s_tag_reference const *const &`) 4 (first +0x277), with the part index's sign
-// test split ahead of the geometry load 2 (+0x736: after the second grow call ours reloads forward.j [esp+0x54] before
-// the spilled up.i * size product [esp+0xd8], retail the product first). On that lead: the size computed after the
-// rotation, just ahead of the uploads, 374 (2388 B); the alpha clamp ahead of the position store 187 (2408 B); the
-// cell translation moved to the join 137 (first +0x1c4); the size ahead of the light products 2 (same code); the
-// normal kept as the decoder's returned `vector3f const *` and read at upload 11, 404 (2428 B). Body unchanged.
-// M3 lane 5 r341 (fast screens with 0x4ebd0 and 0x4ede0 MATCH each run; control 127). On the reference entry, the
-// block's geometry pointer read at both uses (no geometry local, one combined bounds test) also gives 2 (+0x736,
-// the same reload pair), so the split sign test is not needed for that lead. On the reference form with the split
-// test: the draw count and first index read in the call 44 (2400 B); the alpha clamped in place 256 (2386 B). On the
-// at-each-use lead: the shader constants stored one by one 2 (same code); the up axis decoded straight into the
-// basis 340 (2383 B). The pair after the grow call is emitted in piece order (forward.k, forward.j, then the
-// product), and a forced-ranking search over scheduler heights, ready times and alias ids (16 links) found nothing
-// below 2. Body unchanged.
-// M3 lane 15 r246 (fast screens with 0x4ebd0 MATCH each run; control 127, 8 aligned rows). Plain: the entry as a
-// const pointer to a const tag reference (`*const entry`, one use) 127 (the same code: the +4 load stays fused).
-// On the reference form with the split sign test (2 at +0x736, match-only), each meant to renumber the split pieces
-// without changing what is computed: the stream fields read through the definition at each argument (no stream
-// local) 2; the cell centre as one initialiser 2; the coordinate word read at each of its three uses 2; the settings
-// row reached without the group local 2 (the same code each: after the second grow call ours still reloads
-// forward.j ahead of the spilled up.i * size product). Body unchanged.
-// M3 lane GB r181 (17 untried compiled fast trials + 1 repro across 2 batches with 0x4ebd0, 0x4ede0, 0x4efa0,
-// 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at
-// 2406/2406 B, +0xc2, aligned 8; body unchanged): on HEAD, a template tag-block accessor with no geometry local 500
-// (2421 B), and a two-use shift local with nested stipple and no geometry local 477 (2406 B). On the clean-bounds 2
-// base (entry reference as 0x4ebd0, no geometry local, no split sign test; repro 2 at +0x736): nested stipple,
-// nested geometry-cache tests, three-use half-cell constant, basis.rotation union, definition reference, cross3f_staged,
-// real_point3d_set on center, vector3f_assign on both rotated axes, non-compound position addition, their shared-helper
-// combo, and 3 diagnostic unused longs before the loop all tie 2 (g3 stays forward.k, forward.j, up.i * size, size);
-// non-compound position and light together 8 (+0x3a1), switch on the stipple mode 63 (+0x14), and a two-use shift
-// local (alone or with table-before-node entry order and nested checks) 448 (+0x113). Body unchanged at 127.
-// M3 lane GA r182 (20 untried compiled fast trials + 1 repro across 2 batches with 0x4ebd0, 0x4ede0, 0x4efa0,
-// 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0, 0x12de70 and 0x1c8a0 MATCH every run; control
-// 127 at 2406/2406 B, +0xc2; body unchanged): on HEAD (4 trials): s_tag_array lookup on g_4e0350 + 0x378 without the
-// geometry local 125 (2406 B, +0xc2, tag index load stays fused); existing function_1c8a0 draw call 177 (2394 B, out
-// of line); block ahead of model with late node 485 (2406 B, +0x99); value copy of s_tag_reference 508 (2421 B). On
-// the clean-bounds 2 base (repro 2 at 2406 B, +0x736; 16 trials): s_tag_array on all inner blocks, const-qualified
-// stipple global read, nested-if while or for part loop (no continue), explicit if/else-if alpha clamp, a typed
-// 24-byte vertex record, class-method fast constant upload spelling, and outer part loop index declaration all tie 2
-// (+0x736, reload pair stays forward.j before up.i * size); long draw count and first index 42 (2400 B);
-// function_1c8a0 draw call 59 (2395 B); block ahead of model with in-guard node 108 (2407 B); direct index-table
-// read inside loop 177 (2406 B); signed angle index 319 (2388 B); decoding straight into packed_vector and position
-// 431 (2354 B); direct fade-bound reads inside loop 481 (2381 B) or with direct index-table read 516 (2361 B). Body
-// unchanged at 127.
-// M3 lane GB r188 (17 untried compiled fast trials checking 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00, 0x4dd70, 0x4dcd0,
-// 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B, +0xc2, al=8, mk=6;
-// body unchanged): on HEAD without the geometry local (4 trials): a typed 24-byte record struct with a `model_index`
-// local, a typed struct holding `s_tag_array` for the model table, and `table` before `node` all score 125 (`2406 B,
-// +0xc2, al=6, mk=4`, still fusing the model load); a `while` part loop 205 (`2418 B`). On the clean-bounds `2` base
-// (`0x4ebd0` entry reference + no geometry local, 13 trials, NOT kept: match-only reference): `s_stream_description`
-// for `stream`, `clamp_callback` into `clamped_alpha`, `size` between `light` and `position`, a `1.0f - fraction`
-// local, function-scope `basis`, a full 5-field packed bitfield union, a 3-field coordinates bitfield union, `color`
-// before `light`, and a `shader_def` local all tie 2 (`2406 B, +0x736, al=2, mk=0`); `constants` before fade and
-// `alpha` after `function_4ca00` 16 each (`2406 B`); a shared decode buffer 56 (`2406 B, +0x2, al=2, mk=0`);
-// `fabs >= 0.0001f` 513 (`2408 B`). Every trial leaves the second grow's reload pair as `forward.j` (`[esp+0x54]`)
-// ahead of `up.i * size` (`[esp+0xd8]`). Body unchanged at 127.
-// M3 lane GB r193 (16 valid untried compiled fast trials across 2 batches with all 11 matched peers 0x4ebd0, 0x4ede0,
-// 0x4efa0, 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127
-// at 2406/2406 B, +0xc2; body unchanged): on plain HEAD without the geometry local (6 trials): direct scenario table
-// lookup without `references`, a member tag-index getter, an inline const-reference tag getter, `<< 3` indexing,
-// byte-stride block plus group-tag inline getters, and a `long const *` pair pointer all score 125 (`2406 B, +0xc2`,
-// model load still fused). On the clean-bounds `2` base (`0x4ebd0` entry reference + no geometry local, 10 trials, NOT
-// kept: match-only reference): the single-vector fast constant setter, C-interface graphics wrappers on the vertex
-// rows alone or across all four graphics calls, device-pointer member calls across all four graphics calls, a
-// parameterised inline stipple helper, `table`/`node`/`record`/`references` order with `part++`, a file-local inline
-// clamp helper, and inline block/element helpers all tie 2 (`2406 B, +0x736`, `forward.j` ahead of `up.i * size`);
-// replacing both cross-TU `function_0222d0` calls with direct two-sided lighting state writes (alone or with the
-// single-vector fast constant setter and member stipple/draw calls) scores 8 (`2406 B, +0x611`), moving `up.i * size`
-// ahead of both `forward.k` and `forward.j` (`d8, k, j, size`) while pushing `left.i` behind `forward.j`, showing that
-// cross-TU LTCG inlining sets the split-piece free-list phase. Body unchanged at 127.
-// M3 lane GB r195 (10 untried compiled fast trials with all 11 matched peers 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00,
-// 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B,
-// +0xc2; body unchanged): on plain HEAD without the geometry local (2 trials): signed `long model_index` with a
-// typed `s_tag_reference const *entry`, and explicit `sizeof`/`offsetof` byte indexing both score 125 (`2406 B,
-// +0xc2`, model load still fused). On the clean-bounds `2` base (`0x4ebd0` entry reference + no geometry local, 8
-// trials, NOT kept: match-only reference): `size` on the LHS of all nine basis-scale products and inlining
-// `PIN(alpha, 0.0f, 1.0f)` into the eleventh vertex upload tie 2 (`2406 B, +0x736`); replacing only the entry or
-// only the exit `function_0222d0` call with a direct two-sided lighting state write each scores 4 (`2406 B, +0x736`,
-// leaving `g2` as `k, j, d8, size` while flipping `g3` to `k` ahead of `up.j * size`); naming `real angle` inside
-// the aligned branch scores 6 (`2406 B, +0x611`, swapping `forward.k` ahead of `left.i` at `g0`/`g1`), and before
-// the branch 366 (`2382 B`); loading `first_index` before `count` scores 6 (`2406 B, +0x736`); passing `position`
-// directly to rows 12..14 scores 21 (`2406 B, +0x334`). Body unchanged at 127.
+struct s_4e260_geometry
+{
+    long count;
+    s_4e260_vertex const *vertices;
+    byte unknown08[0x58 - 8];
+    s_stream_description stream;
+};
+
+typedef char assert_4e260_stream[(offsetof(s_4e260_geometry, stream) == 0x58) ? 1 : -1];
+
+struct s_4e260_page
+{
+    s_geometry_block_info block;
+    long count;
+    s_4e260_geometry const *geometry;
+};
+
+struct s_4e260_placement
+{
+    signed char model;
+    byte unknown01[5];
+    short page;
+    short first;
+    short count;
+    byte unknown0c[12];
+};
+
+struct s_4e260_table
+{
+    byte unknown00[0x10];
+    long page_count;
+    s_4e260_page *pages;
+    long placement_count;
+    s_4e260_placement const *placements;
+};
+
+typedef char assert_4e260_vertex[(sizeof(s_4e260_vertex) == 24) ? 1 : -1];
+typedef char assert_4e260_page[(sizeof(s_4e260_page) == 0x2c) ? 1 : -1];
+typedef char assert_4e260_placement[(sizeof(s_4e260_placement) == 24) ? 1 : -1];
+
+struct s_4e260_draw
+{
+    dword unknown00;
+    word first;
+    word count;
+};
+
+struct s_4e260_setting
+{
+    byte unknown00[8];
+    byte flags;
+    byte unknown09;
+    byte variant;
+    byte unknown0b;
+    real_bounds size;
+    byte unknown14[0x14];
+};
+
+struct s_4e260_group
+{
+    byte unknown00[0xc];
+    long count;
+    s_4e260_setting const *settings;
+};
+
+struct s_4e260_mesh
+{
+    byte unknown00[8];
+    real fade_start;
+    real fade_scale;
+    long group_count;
+    s_4e260_group const *groups;
+    long draw_count;
+    s_4e260_draw const *draws;
+    byte unknown20[8];
+    long index_count;
+    word const *indices;
+    long stream_count;
+    s_stream_description const *streams;
+    s_geometry_block_info block;
+};
+
+typedef char assert_4e260_draw[(sizeof(s_4e260_draw) == 8) ? 1 : -1];
+typedef char assert_4e260_setting[(sizeof(s_4e260_setting) == 40) ? 1 : -1];
+typedef char assert_4e260_group[(sizeof(s_4e260_group) == 20) ? 1 : -1];
+typedef char assert_4e260_mesh[(sizeof(s_4e260_mesh) == 0x5c) ? 1 : -1];
+
+struct s_4e260_lookup
+{
+    s_tag_reference const *entry;
+    s_4e260_mesh *definition;
+};
+
+struct s_4e260_structure
+{
+    s_match_globals base;
+    long table_count;
+    s_4e260_table const *tables;
+};
+
+struct s_4e260_palette
+{
+    s_palette_source_globals base;
+    byte unknown218[0x378 - 0x218];
+    long reference_count;
+    s_tag_reference const *references;
+};
+
+typedef char assert_4e260_tables[(offsetof(s_4e260_structure, tables) == 0x238) ? 1 : -1];
+typedef char assert_4e260_references[(offsetof(s_4e260_palette, references) == 0x37c) ? 1 : -1];
+
+struct s_4e260_pass
+{
+    byte unknown00[0x100];
+    long program;
+};
+
+struct s_4e260_material
+{
+    byte unknown00[4];
+    byte variant;
+    byte unknown05[3];
+    word format;
+    byte unknown0a[6];
+    s_4e260_pass const *pass;
+};
+
+typedef char assert_4e260_pass[(offsetof(s_4e260_material, pass) == 0x10) ? 1 : -1];
+
+// The entry's place in its block is written out at each of its three uses, and the index count is tested through the
+// definition: retail's code is the same with locals for both, but the three buffer grows then reload the row products in
+// another order. The model's tag entry and definition stay together because retail reads the tag index through the entry.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -6308,58 +6058,59 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
     function_0222d0(D3DRS_TWOSIDEDLIGHTING, 1);
     function_1bd50(0);
     s_octree_output *node = &g_4c5700[handle & 0xff];
-    byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
-    byte *references = *(byte **)((byte *)g_4e0350 + 0x37c);
-    byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
-    long model = *(long *)(references + (signed char)record[0] * 8 + 4);
-    byte *definition = g_4e3b44[model & 0xffff].bytes;
-    byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
-    word const *indices = *(word **)(definition + 0x2c);
-    if (function_12de70((s_geometry_block_info *)block, 3)
-        && function_12de70((s_geometry_block_info *)(definition + 0x38), 3))
+    s_4e260_table const *table = ((s_4e260_structure const *)g_4e0348)->tables;
+    s_tag_reference const *references = ((s_4e260_palette const *)g_4e0350)->references;
+    s_4e260_placement const *record = table->placements + ((handle >> 8) & 0x3fffff);
+    s_4e260_lookup model;
+    model.entry = references + record->model;
+    model.definition = TAG_GET(s_4e260_mesh, model.entry->tag_index);
+    s_4e260_page *page = table->pages + record->page;
+    word const *indices = model.definition->indices;
+    if (function_12de70(&page->block, 3)
+        && function_12de70(&model.definition->block, 3))
     {
-        real local_0 = *(real *)(definition + 8);
-        real local_1 = *(real *)(definition + 0xc);
+        real fade_start = model.definition->fade_start;
+        real fade_scale = model.definition->fade_scale;
         real constants[4] = {g_52598c[handle >> 30], g_525998[handle >> 30], 0.0f, 1.0f};
         D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
         point3f center;
         center.x = node->center.x - 4.0f;
         center.y = node->center.y - 4.0f;
         center.z = node->center.z - 4.0f;
-        function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(material + 0x10) + 0x100), 1);
-        byte *stream = *(byte **)(definition + 0x34);
-        function_1c620((s_shader_cache *)g_51f0f0, *(long *)(stream + 0x10),
-            stream[1], *(long *)(stream + 8), g_43f408[stream[0]]);
+        s_4e260_material const *binding = (s_4e260_material const *)material;
+        function_1c590((s_shader_cache *)g_51f0f0, binding->pass->program, 1);
+        s_stream_description const *stream = model.definition->streams;
+        function_1c620((s_shader_cache *)g_51f0f0, stream->buffer,
+            stream->stride, stream->offset, g_43f408[stream->format]);
         function_1c710(g_51f0f0);
         function_1cdd0(0, 0);
-        function_1bbf0(tag, first, second, third, material[4], 10000.0f);
-        for (long part = 0; part < *(short *)(record + 0xa); ++part)
+        function_1bbf0(tag, first, second, third, binding->variant, 10000.0f);
+        for (long part = 0; part < record->count; ++part)
         {
-            long index = *(short *)(record + 8) + part;
-            byte *geometry = *(byte **)(block + 0x28);
-            if (index < 0 || index >= *(long *)geometry) continue;
-            byte *vertex = *(byte **)(geometry + 4) + index * 24;
-            dword packed = *(dword *)vertex;
-            byte *group = *(byte **)(definition + 0x14) + (packed & 7) * 20;
-            byte *settings = *(byte **)(group + 0x10) + ((packed >> 3) & 0x3f) * 40;
-            long variant = settings[0xa];
-            if (variant >= *(long *)(definition + 0x18)) continue;
-            byte *draw = *(byte **)(definition + 0x1c) + variant * 8;
-            if (*(word *)(draw + 6) <= 0) continue;
+            if (record->first + part < 0) continue;
+            s_4e260_geometry const *geometry = page->geometry;
+            if (record->first + part >= geometry->count) continue;
+            s_4e260_vertex const *vertex = geometry->vertices + (record->first + part);
+            dword packed = vertex->packed;
+            s_4e260_group const *group = model.definition->groups + (packed & 7);
+            s_4e260_setting const *settings = group->settings + ((packed >> 3) & 0x3f);
+            byte variant = settings->variant;
+            if (variant >= model.definition->draw_count) continue;
+            s_4e260_draw const *draw = model.definition->draws + variant;
+            if (model.definition->draws[variant].count <= 0) continue;
             vector3f decoded_vector;
-            vector3f packed_vector = *function_4dd70(&decoded_vector, *(dword *)(vertex + 0x10));
-            dword coordinates = *(dword *)(vertex + 4);
+            vector3f packed_vector = *function_4dd70(&decoded_vector, vertex->direction);
             point3f decoded_position;
-            point3f position = *function_3f220(coordinates & 0x3ff, (coordinates >> 10) & 0x3ff, coordinates >> 20, &decoded_position);
+            point3f position = *function_3f220(vertex->coordinates & 0x3ff, (vertex->coordinates >> 10) & 0x3ff, vertex->coordinates >> 20, &decoded_position);
             real fraction = ((packed >> 16) & 0xf) * (1.0f / 15.0f);
-            real alpha = (*(real *)(vertex + 0x14) - local_0) * local_1;
+            real alpha = (vertex->distance - fade_start) * fade_scale;
             color3f light, color;
-            function_4ca00((s_4ca40_colors *)settings, vertex, &light, &color);
+            function_4ca00((s_4ca40_colors const *)settings, (byte const *)vertex, &light, &color);
             light.red *= color.red; light.green *= color.green; light.blue *= color.blue;
             position.x += center.x; position.y += center.y; position.z += center.z;
-            real size = (1.0f - fraction) * *(real *)(settings + 0xc) + fraction * *(real *)(settings + 0x10);
+            real size = (1.0f - fraction) * settings->size.lo + fraction * settings->size.hi;
             transform4x3f basis;
-            if (settings[8] & 1)
+            if (settings->flags & 1)
             {
                 real sine = (real)sin(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
                 real cosine = (real)cos(((packed >> 9) & 0xf) * g_5259b4 * (1.0f / 15.0f));
@@ -6387,8 +6138,8 @@ void __stdcall function_4e260(long tag, long context, long first, long second,
             D3DDevice::SetVertexData4f(13, basis.forward.j * size, basis.left.j * size, basis.up.j * size, basis.position.y);
             D3DDevice::SetVertexData4f(14, basis.forward.k * size, basis.left.k * size, basis.up.k * size, basis.position.z);
             D3DDevice::SetVertexData4f(15, light.red, light.green, light.blue, 1.0f);
-            word count = *(word *)(draw + 6);
-            word first_index = *(word *)(draw + 4);
+            word count = draw->count;
+            word first_index = draw->first;
             function_1cf50();
             D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, count, indices + first_index);
         }
