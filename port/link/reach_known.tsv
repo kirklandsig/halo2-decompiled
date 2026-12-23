@@ -10,9 +10,7 @@
 # When the game's source corrects one, delete its row; add a row only for a variable read through and explained.
 kind	file	function	variable	size	reached	why
 global	port/graphics/graphics_raster.c	-	port_raster_swizzled_sizes	96	108	not a fault: the search leaves its pointer one past the table's eight entries only when none matched, and the next line returns then
-global	src/online_result_cache.cpp	-	g_510580	1	616	not a fault: written on into the next variables on purpose; the image keeps the game's own neighbours there
 global	src/unknown_170d70.cpp	-	g_5476cc	16	24	a fault that shows nothing yet: the zero bounds are read as a box of 24 bytes through g_4687e0; two pointers follow it in the port's images and read as numbers next to zero (port/link/README.md, "What only a run shows")
-global	src/user_interface_text_parser.cpp	-	g_55c4e4	512	1024	not a fault: written on into the next variables on purpose; the image keeps the game's own neighbours there
 local	src/unknown_01cf50.cpp	function_37a60	configuration	52	108	not a fault: read past its end only in a mode this caller does not ask for
 local	src/unknown_023540.cpp	function_26e50	configuration	24	108	not a fault: read past its end only in a mode this caller does not ask for
 local	src/unknown_07f720.cpp	function_7f790	team_index.addr	2	4	not a fault: a short parameter read as a whole word, the reader keeps the low part

@@ -253,10 +253,12 @@ void function_12bdf0(void)
 int function_11c920(char const *s1, char const *s2);
 bool attract_mode_movie_path(char *path, char const *name);
 void function_156090(char const *name, dword flags);
+#if !GAME_BUILD
 extern dword g_51ebc8;
+#endif
 
 /* the name of the map being loaded (0x509344) */
-char g_509344[256];
+char g_509344[8];
 
 static inline bool main_bink_playback_active(void)
 {

@@ -49,7 +49,9 @@ void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 }
 
 /* the time of the last input and the time gamepads changed while nothing was played */
+#if !GAME_BUILD
 dword g_51ebc8;
+#endif
 dword g_55e77c;
 
 void bink_playback_end(void);

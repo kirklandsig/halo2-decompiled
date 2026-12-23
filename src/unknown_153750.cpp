@@ -16,7 +16,9 @@ struct s_player_appearance
 	byte emblem_flags;
 };
 
-char g_55eb88[0x30];
+/* 12 bytes written as "xx:" groups by 0x1537a0, 37 bytes with the terminator. Retail's next
+   object starts at 0x55ebb0. */
+char g_55eb88[0x28];
 
 // @retail 0x153750
 bool function_153750(s_player_appearance *appearance)
