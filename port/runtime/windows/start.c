@@ -145,7 +145,7 @@
    the threads as they start (below); a port file that adds one, as C++
    variables with constructors would, has it called by the system too.
 
-   The threads as they start (lane 6's round 341 request): the system
+   The threads as they start: the system
    calls the image's thread-local callbacks on each thread as it begins
    (the main thread before the entry point) and as it ends, before any of
    the thread's own code, however the thread was made. The start-up's
@@ -187,7 +187,7 @@
    runs use it: the probe never stops a Wine process, the program ends
    itself.
 
-   The threads at a crash (lane 7's round 334 request). After the crash
+   The threads at a crash. After the crash
    line the report gives every thread's place, in the lines of the time
    limit's list, under a line of its own: "port windows: the threads at
    the crash: N ...". The thread that crashed comes first, with the
@@ -210,7 +210,7 @@
    itself, on the thread that crashed first, ends the process at once.
    HALO2_PORT_WINDOWS_STACK_WORDS sets the words a thread here too.
 
-   The threads on request (lane 7's round 335 request, for the samples
+   The threads on request (for the samples
    of a run nobody stops from outside): with
    HALO2_PORT_WINDOWS_PLACES_FILE set to a file's path, a thread of the
    start-up's own (started before the static constructors, as the time
@@ -1287,7 +1287,7 @@ static void port_main_thread_place(void)
 	port_say(text);
 }
 
-/* one thread's place (lane 7's round 327 request): a line in the crash
+/* one thread's place: a line in the crash
    report's form, "port windows: thread ID at EIP (image base ...); stack
    pointer ESP, top TOP; stack words: W ...", the words from the stack
    pointer up, as many as asked or to the stack's top. The thread is held

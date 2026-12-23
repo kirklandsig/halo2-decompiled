@@ -79,6 +79,9 @@ ORDER = {
     "desktop": True, "window": False,
     "program": "starts",      # the game's program: None: not given
     "data": True, "needs": 34,
+    "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case
+    "xbe": False,             # whether a setting names the executable
+    "home": "set",            # "listed": the list of users alone has it; "none": nothing does
 }
 
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -169,6 +172,10 @@ CASES = [
     ("a gamepad that is closed", {"pads": (("event5", 0o644), ("event7", 0))}, [
         ("DID NOT PASS", "1 of 2 gamepads may not be read by your account.")], None),
     ("a folder that takes nothing", {"writes": False}, [("DID NOT PASS", "The folder cannot be written to")], None),
+    ("such a folder in a home that no variable names", {"writes": False, "home": "listed"}, [
+        ("DID NOT PASS", "The folder cannot be written to")], None),
+    ("such a folder beside the program, for a user with no home", {"writes": False, "home": "none"}, [
+        ("DID NOT PASS", "The folder cannot be written to")], None),
     ("little room", {"room": 300}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
     ("a crash before", {"log": "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000000, at "
                                "0x08050000; callers 0x08051234\n"}, [
@@ -177,8 +184,11 @@ CASES = [
     ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),
     ("no program there", {"program": "nothing"}, [
         ("to know", "The C library is version 2.39."), ("DID NOT PASS", "The game's program could not be opened.")], None),
-    ("the wrong folder of files", {"program": "data"}, [
+    ("the wrong folder of files", {"program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
+    ("no executable beside the maps", {"copy": ("maps",)}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("an executable that a setting names", {"copy": ("maps",), "xbe": True}, [], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
@@ -187,6 +197,7 @@ CASES = [
 # case's line's beginning, the beginnings of those that go
 INSTEAD = [
     ("The C library is version", ["The C library is new enough", "The game's program starts here", "The folder of your copy"]),
+    ("Your copy of the game's exec", ["Your copy of the game's exec"]),
     ("This was not started", ["There is a desktop"]), ("This is a 32-bit", ["A 64-bit system"]), ("This PC's proc", ["A 64-bit system"]),
     ("This system's C library", ["The C library is new"]), ("The game's program was made", ["The C library is new"]),
     ("This system has no 32-bit", ["32-bit programs start"]), ("This system's kernel", ["32-bit programs start"]),
@@ -203,7 +214,7 @@ INSTEAD = [
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
     ("The game's program is not marked", ["The game's program starts here", "The folder of your copy"]),
     ("The game's program could", ["The game's program starts here", "The folder of your copy"]),
-    ("Something is wrong", ["The folder of your copy"]),
+    ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec"]),
     ("The game's program starts and", ["The game's program starts here", "The folder of your copy"]),
 ]
 LINE_RE = re.compile(r"^  (passed|DID NOT PASS|to know|not checked| {12})\s+(\S.*)$")
@@ -271,7 +282,9 @@ def make_pc(folder, pc):
         (system / "dev/input" / event).write_bytes(b"")
         (system / "dev/input" / event).chmod(mode)
     (system / "proc/bus/input/devices").write_text("\n".join(pads))
-    saves = home / ".local/share/halo2-port"
+    if pc["home"] != "set":
+        script(tools / "getent", "echo 'player:x:1000:1000::%s:/bin/sh'\n" % home if pc["home"] == "listed" else "exit 2\n")
+    saves = (folder if pc["home"] == "none" else home) / ".local/share/halo2-port"
     if pc["log"] or not pc["writes"]:
         saves.mkdir(parents=True)
     if pc["log"]:
@@ -282,6 +295,8 @@ def make_pc(folder, pc):
         return []
     program, data = folder / "the game", folder / "copy"
     data.mkdir()
+    for name in pc["copy"]:
+        (data / name).mkdir() if name.lower() == "maps" else (data / name).write_bytes(b"")
     if pc["program"] != "nothing":
         ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port link: game data: the folder is wrong' >&2; exit 1",
                 "memory": "exit 2",
@@ -321,10 +336,12 @@ def run_case(shell, number, case):
     place.mkdir()
     shutil.copy(SCRIPT, place / "check-pc.sh")
     shown = folder / "shown.txt"
-    env = {"HOME": str(folder / "home"), "PATH": "%s:/usr/bin:/bin" % (folder / "bin"), "PORT_PC_CHECK_ROOT": str(folder / "system"),
+    env = {"HOME": str(folder / "home") if pc["home"] == "set" else "", "PATH": "%s:/usr/bin:/bin" % (folder / "bin"), "PORT_PC_CHECK_ROOT": str(folder / "system"),
            "PORT_TEST_SHOWN": str(shown), "USER": getpass.getuser(), "LANG": "de_DE.UTF-8"}
     if pc["desktop"]:
         env["DISPLAY"] = ":port-test"
+    if pc["xbe"]:
+        env["HALO2_PORT_XBE"] = str(folder / "elsewhere.xbe")
     command = [shutil.which(shell), "check-pc.sh"] + words
     # with no reader: the null device, or the file of every program's words
     out = open(str(folder / ".xsession-errors") if pc["window"] == "file" else os.devnull, "w") if pc["window"] else subprocess.PIPE
@@ -334,9 +351,9 @@ def run_case(shell, number, case):
         out.close()
     text = (place / "pc-check.txt").read_text() if (place / "pc-check.txt").exists() else ""
     window = shown.read_text() if shown.exists() else ""
-    saves = folder / "home/.local/share/halo2-port"
-    if saves.exists():
-        saves.chmod(0o755)
+    for home in (folder / "home", folder):
+        if (home / ".local/share/halo2-port").exists():
+            (home / ".local/share/halo2-port").chmod(0o755)
     return {"status": p.returncode, "screen": p.stdout, "errors": p.stderr, "text": text, "window": window}
 
 
@@ -346,6 +363,8 @@ def problems(case, run, order):
     pc, wrong = dict(ORDER, **differs), []
     got = said(run["text"])
     gone = [begin for label, words in lines for start, begins in INSTEAD if words.startswith(start) for begin in begins]
+    if pc["xbe"] or not pc["program"]:
+        gone.append("Your copy of the game's exec")  # nothing is said of it
     want = [line for line in order if not any(line[1].startswith(begin) for begin in gone)]
     if pc["system"] != ORDER["system"]:
         want = [(label, re.sub(r"(processors: ).*\.", r"\1NAME.", words)) for label, words in want]
@@ -665,6 +684,14 @@ def play_checks(shell):
     play.start("--menu", XDG_DATA_HOME=str(play.home / "nowhere"))
     play.home.chmod(0o755)
     check("a menu that takes nothing", play.refused("could not be put into the desktop's menu"), play)
+    # the same places as the runtime's (port/runtime/paths.c) with no HOME
+    listed, kept = play.base / "a listed home", ".local/share/halo2-port/data-folder.txt"
+    listed.mkdir()
+    for what, answer, home in (("with no HOME the home in the list of users", "echo 'player:x:1000:1000::%s:/bin/sh'\n" % listed, listed),
+                               ("with no home at all the folder beside the program", "exit 2\n", play.folder)):
+        script(play.tools / "getent", answer)
+        play.start(str(play.copy), HOME="")
+        check(what, play.plays() and (home / kept).is_file(), play)
     return checks
 
 
@@ -682,7 +709,7 @@ def main():
         for shell in shells:
             runs = list(pool.map(lambda one: run_case(shell, *one), chosen))
             order = said(runs[0]["text"])
-            if [label for label, _ in order] != ["passed"] * 16:
+            if [label for label, _ in order] != ["passed"] * 17:
                 print("FAIL %s: %s: the lines of a PC in order: %s" % (shell, CASES[0][0], order))
                 bad += 1
             for (_, case), run in zip(chosen, runs):

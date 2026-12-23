@@ -136,12 +136,19 @@ void port_drives_start(void);
    with a name and no file (console.c) */
 void port_saves_start(void);
 #ifndef _WIN32
-/* a folder locked for this program alone until the unlock or the program's
-   end: 1 with its lock, 0 when another program has it, -1 when it cannot be
-   locked (on Windows: host_windows.c) */
+/* a folder for this program alone until it is let go or the program ends: 1
+   with its lock, 0 when it is held, by this program too, -1 when it cannot
+   be locked (on Windows: host_windows.c) */
+int port_host_folder_take(const char *folder, intptr_t *lock);
+void port_host_folder_let_go(intptr_t lock);
+/* what a folder is, whatever name it is given: 0, or -1 when the system
+   does not say */
+int port_host_folder_identity(const char *folder, uint64_t identity[2]);
+#endif
+/* the same for one call of the game's: 1 at once for a folder this program
+   has as long as it runs (drives.c) */
 int port_host_folder_lock(const char *folder, intptr_t *lock);
 void port_host_folder_unlock(intptr_t lock);
-#endif
 
 /* the log kept below its limit from the game's start on, where the lines go
    to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
@@ -260,14 +267,12 @@ enum
    HALO2_PORT_GAMEPAD_SCRIPT names, once; 1 when the variable is set (the
    event devices are then not searched), 0 when it is not */
 int port_gamepad_script_start(void);
-/* the port the scripted gamepad owns, port_gamepad_script_port, is a host
-   call now (host_input.h, round 281, for the window). Every port the
-   script owns, by bit (port 0 is bit 0): the first while its file can be
-   opened, as port_gamepad_script_port, and each pad its lines name (pad
-   N, round 283); before the start the file is read for them at each call,
-   quietly, and from then on the start's answer and the pads of the lines
-   a followed file has added; 0 with no script. port_gamepad_claim leaves
-   them all free */
+/* every port the script owns, by bit (port 0 is bit 0): the first while its
+   file can be opened, as port_gamepad_script_port (host_input.h, for the
+   window), and each pad its lines name (pad N); before the start the file is
+   read for them at each call, quietly, and from then on the start's answer
+   and the pads of the lines a followed file has added; 0 with no script.
+   port_gamepad_claim leaves them all free */
 unsigned port_gamepad_script_ports(void);
 /* 1 while a gamepad is plugged into the port (any source's) */
 int port_gamepad_connected(int port);

@@ -8,8 +8,7 @@ programs under Wine for a set time, and sees to it that it has ended.
 Why it is there: a time limit on Wine's own command (timeout 300 wine ...)
 ends that command and not the program. A program started on a desktop of its
 own is no child of the command that started it: it goes on, unseen, and
-takes a processor or more for as long as nobody looks (round 314 left eight
-copies of the game running that way, one for an hour).
+takes a processor or more for as long as nobody looks.
 
 What it does:
 

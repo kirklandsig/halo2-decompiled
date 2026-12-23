@@ -14,7 +14,9 @@
    - small: the start with the larger copies' folder on a disk too small for
      them; small-both: with both folders there;
    - second: the start while another copy has the folders: the program ends
-     with status 2;
+     with status 2; second-saves, second-maps: the same where the two copies
+     share the folder of one drive alone;
+   - one-folder: every drive in one folder, which is no second copy;
    - ending: the start while another copy that has them is still ending: the
      program waits for it and goes on;
    - look: with HALO2_PORT_DATA_CHECK set the look is made before main. */
@@ -26,11 +28,36 @@
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" void __stdcall OutputDebugStringA(const char *text);
 extern "C" int __cdecl fflush(void *stream);
-/* the runtime's own lock, as another copy of the game takes it */
-extern "C" int __cdecl port_host_folder_lock(const char *folder, long *lock);
-extern "C" void __cdecl port_host_folder_unlock(long lock);
+#ifdef __ELF__
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl flock(int file, int how);
+extern "C" int __cdecl close(int file);
+#else
+extern "C" int __cdecl _sopen(const char *path, int flags, int sharing, ...);
+extern "C" int __cdecl _close(int file);
+#endif
 
 static char g_root[600];
+
+/* another copy of the game takes a drive's folder as the runtime takes it
+   (Linux: a lock on the folder itself; Windows: a file in it that nobody
+   else may open) */
+static bool other_copy_takes(const char *drive, int *lock)
+{
+	char folder[1100];
+	port_host_path(drive, folder, sizeof(folder));
+#ifdef __ELF__
+	*lock = open(folder, 0x10000 /* a folder */);
+	if (*lock >= 0 && flock(*lock, 2 | 4 /* alone, no wait */) == 0)
+		return true;
+	close(*lock);
+	return false;
+#else
+	test_copy(folder + test_length(folder), "/port~saves.lock");
+	*lock = _sopen(folder, 0x8000 | 0x100 | 0x40 | 2 /* bytes, made, goes at the close, both ways */, 0x10 /* no one else */, 0600);
+	return *lock >= 0;
+#endif
+}
 
 /* puts a drive on a folder under the root, made or not */
 static void put(const char *variable, const char *name)
@@ -62,7 +89,11 @@ static bool is_empty_of_trials(const char *names)
 static DWORD WINAPI end_other_copy(void *lock)
 {
 	Sleep(1000);
-	port_host_folder_unlock(*(long *)lock);
+#ifdef __ELF__
+	close(*(int *)lock);
+#else
+	_close(*(int *)lock);
+#endif
 	return 0;
 }
 
@@ -170,12 +201,23 @@ static void the_reasons()
 	CloseHandle(file);
 }
 
+/* the start's lock is the program's own, so a save's making does not wait
+   for it */
+static void the_own_lock()
+{
+	char path[100];
+	DWORD from = GetTickCount();
+	TEST_CHECK("XCreateSaveGame", "makes a save in the folder the program itself has", XCreateSaveGame("u:\\", L"Own lock", CREATE_NEW, 0,
+		path, sizeof(path)) == ERROR_SUCCESS);
+	XDeleteSaveGame("u:\\", L"Own lock");
+	TEST_CHECK("XDeleteSaveGame", "takes it away again, and neither waits", !is_there(path) && GetTickCount() - from < 1000);
+}
+
 int main()
 {
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
-	char folder[1024];
-	long lock = -1;
+	int lock = -1;
 	if (!mode)
 		mode = "";
 	test_copy(g_root, getenv("HALO2_PORT_ROOT"));
@@ -184,10 +226,9 @@ int main()
 		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main makes no folder",
 			!is_there("p:\\z") && !is_there("p:\\n"));
 	printf("ROOT %s\n", g_root);
-	port_host_path("z:\\", folder, sizeof(folder));
-	if (test_same(mode, "second"))
+	if (test_same(mode, "second") || test_same(mode, "second-saves") || test_same(mode, "second-maps"))
 	{
-		bool have = port_host_folder_lock(folder, &lock) == 1;
+		bool have = other_copy_takes(test_same(mode, "second") ? "z:\\" : test_same(mode, "second-saves") ? "u:\\" : "n:\\", &lock);
 		TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", have);
 		printf("done %s\n", test_failures ? "with failures" : "ok");
 		fflush(NULL);
@@ -199,23 +240,25 @@ int main()
 	if (test_same(mode, "ending"))
 	{
 		DWORD from = GetTickCount();
-		TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", port_host_folder_lock(folder, &lock) == 1);
+		TEST_CHECK("XMountSecondaryUtilityDrive", "(another copy's lock is taken)", other_copy_takes("z:\\", &lock));
 		CloseHandle(CreateThread(NULL, 0x4000, end_other_copy, &lock, 0, NULL));
 		XMountSecondaryUtilityDrive();
 		TEST_CHECK("XMountSecondaryUtilityDrive", "waits for a copy that is still ending", GetTickCount() - from >= 900);
 	}
 	else if (test_same(mode, "look"))
-		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free",
-			port_host_folder_lock(folder, &lock) == 1);
+		TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));
 	else
 	{
 		XMountSecondaryUtilityDrive();
-		TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folder for itself",
-			port_host_folder_lock(folder, &lock) == 0);
+		TEST_CHECK("XMountSecondaryUtilityDrive", "returns, and has the copies' folders for itself",
+			!other_copy_takes("z:\\", &lock) && !other_copy_takes("n:\\", &lock));
+		TEST_CHECK("XMountSecondaryUtilityDrive", "and the saved games' folder", !other_copy_takes("u:\\", &lock));
 		XMountSecondaryUtilityDrive();
 		TEST_CHECK("XMountSecondaryUtilityDrive", "may be called again, and leaves no file of its own",
 			is_empty_of_trials("z:\\*") && is_empty_of_trials("n:\\*") && is_empty_of_trials("u:\\*"));
-		the_saves();
+		the_own_lock();
+		if (!test_same(mode, "one-folder"))
+			the_saves();
 		if (test_same(mode, ""))
 			the_reasons();
 	}

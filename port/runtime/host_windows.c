@@ -679,6 +679,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 #define PORT_FILE_NORMAL 0x80ul
 #define PORT_OPEN_LINK_ITSELF 0x00200000ul /* a link's own entry, not its file */
 #define PORT_OPEN_FOLDER_TOO 0x02000000ul
+#define PORT_ACCESS_STATUS 0x80ul /* what a file is, and no more */
 
 /* the kinds of SetFileInformationByHandle used, and the words of a delete:
    delete, at once by POSIX's rule, a read-only file too */
@@ -892,7 +893,7 @@ static int port_delete(const unsigned short *wide)
 #define PORT_FILE_HIDDEN 0x2ul
 #define PORT_FILE_GOES_WITH_HANDLE 0x04000000ul /* FILE_FLAG_DELETE_ON_CLOSE */
 
-int port_host_folder_lock(const char *folder, intptr_t *lock)
+int port_host_folder_take(const char *folder, intptr_t *lock)
 {
 	static const char name[] = "/port~saves.lock";
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -919,9 +920,31 @@ int port_host_folder_lock(const char *folder, intptr_t *lock)
 	return error == 32 || error == PORT_NAME_GOING || (error == 5 && GetFileAttributesExW(wide, 0, &data)) ? 0 : -1;
 }
 
-void port_host_folder_unlock(intptr_t lock)
+void port_host_folder_let_go(intptr_t lock)
 {
 	NtClose((void *)lock);
+}
+
+int port_host_folder_identity(const char *folder, uint64_t identity[2])
+{
+	/* the folder's words: the drive's number (the eighth) and the folder's
+	   own on it, in two halves (the last two) */
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	unsigned long words[13];
+	void *file;
+	int good;
+	if (port_host_wide_name(folder, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_FOLDER_TOO, NULL);
+	if (file == PORT_INVALID_HANDLE)
+		return -1;
+	good = GetFileInformationByHandle(file, words) && (words[11] || words[12]);
+	NtClose(file);
+	if (!good)
+		return -1; /* (some network drives number no folder) */
+	identity[0] = words[7];
+	identity[1] = (uint64_t)words[11] << 32 | words[12];
+	return 0;
 }
 
 unsigned long port_host_process_id(void)
@@ -1172,9 +1195,8 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
    The C library rounds the time down to a second; the game compares file
    times exactly (its font table's with the one in its preferences), and the
    Linux build gives them in units of 100 ns too, so one file has one time
-   to the game whichever build looks at it (round 298, lane 7's request of
-   its round 340). A time before 1970 has negative seconds and nanoseconds
-   from 0 up, as on Linux. */
+   to the game whichever build looks at it. A time before 1970 has negative
+   seconds and nanoseconds from 0 up, as on Linux. */
 static void port_status_time(struct stat *status, uint64_t units)
 {
 	status->st_mtim.tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
@@ -1194,7 +1216,6 @@ static void port_status_from(struct stat *status, const struct port_stat64 *host
 /* the status of the file a link names: the link's own entry says nothing
    of it, so the file is opened, for its status alone (a folder too), and
    asked. 0 when that fails, the last error set */
-#define PORT_ACCESS_STATUS 0x80ul
 static int port_link_status(const unsigned short *wide, struct port_file_data *data)
 {
 	/* the file's words: its attributes, three times, the drive's number,

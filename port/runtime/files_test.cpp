@@ -389,7 +389,7 @@ int main()
 	}
 
 	/* an open that finds no room, for its handle or for the host's file,
-	   leaves the disk as it was (round 300) */
+	   leaves the disk as it was */
 	{
 		static HANDLE held[9000];
 		static const char *const fills[2] = {"a full table of handles", "no room for the host's file"};

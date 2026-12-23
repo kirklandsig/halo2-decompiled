@@ -1285,7 +1285,7 @@ static void part_lock_holder(void)
 {
 	char folder[PATH_ROOM];
 	intptr_t lock;
-	if (lock_folder(folder, sizeof(folder)) != 0 || port_host_folder_lock(folder, &lock) != 1)
+	if (lock_folder(folder, sizeof(folder)) != 0 || port_host_folder_take(folder, &lock) != 1)
 		exit(1);
 	_write(1, "held\n", 5);
 	pause_ms(500);
@@ -1333,14 +1333,14 @@ static void part_lock(void)
 	while (milliseconds_since(&start) < 10000 && !strstr(holder.text, "held"))
 		pause_ms(5);
 	clock_gettime(CLOCK_MONOTONIC, &start);
-	while (milliseconds_since(&start) < 5000 && (answer = port_host_folder_lock(folder, &lock)) == 0)
+	while (milliseconds_since(&start) < 5000 && (answer = port_host_folder_take(folder, &lock)) == 0)
 	{
 		refused = 1;
 		pause_ms(1);
 	}
 	waited = milliseconds_since(&start);
 	if (answer == 1)
-		port_host_folder_unlock(lock);
+		port_host_folder_let_go(lock);
 	pthread_join(thread, NULL);
 	if (!strstr(holder.text, "held"))
 		result(FAILED, "The folder for the saves could not be locked (error %d), so two copies on it could make a save twice.",

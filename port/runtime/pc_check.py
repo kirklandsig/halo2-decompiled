@@ -58,13 +58,13 @@ README, README_HEADING = "port/README.md", "### What a person looks at"
 ITEM_RE = re.compile(r"^- \*\*(\d+)\. (.+?)\.\*\* (.+)$")
 
 # the test's graphics loader: pc_check.c built again with a define
-# (round 307: and with two others as the test's gamepad library and as the
+# (and with two others as the test's gamepad library and as the
 # program that stands in for the game's)
 PAD_LIBRARY = "port_test_gamepad.dll"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
                "XInputGetBatteryInformation": "_stand_in_battery@12"}
 GAME_PROGRAM, GAME_STAND_IN = "image-msvcrt.exe", "port_test_game.exe"
-# (round 309: the check with a part that maps a file into the graphics
+# (the check with a part that maps a file into the graphics
 # memory's second place before its first instruction, and that file's name)
 SITS_PROGRAM, SITS_FILE = "port_test_check.exe", "port_test_overlay.dll"
 CARD_LIBRARY = "port_test_graphics.dll"

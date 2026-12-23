@@ -242,8 +242,11 @@ int port_host_ftruncate(int handle, long long size);
    it is let go: 1 with its lock, 0 when another has it now, -1 when it
    cannot be locked. For as long as the lock is held the folder has one more
    file, port~saves.lock, which goes with it, however the program ends */
-int port_host_folder_lock(const char *folder, intptr_t *lock);
-void port_host_folder_unlock(intptr_t lock);
+int port_host_folder_take(const char *folder, intptr_t *lock);
+void port_host_folder_let_go(intptr_t lock);
+/* what a folder is, whatever name it is given: 0, or -1 when the system
+   does not say */
+int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
    elsewhere (drives.c) */

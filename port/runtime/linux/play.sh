@@ -56,10 +56,12 @@ say()
 	fi > /dev/null 2>&1
 }
 
-# the folder of the saves, as the runtime finds it (port/runtime/paths.c)
+# the folder of the saves, as the runtime finds it (port/runtime/paths.c): in
+# the user's home, or beside the program for a user with none
+home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
 case ${XDG_DATA_HOME:-} in
 /*) shares=$XDG_DATA_HOME ;;
-*) shares=${HOME:-.}/.local/share ;;
+*) shares=${home:-$here}/.local/share ;;
 esac
 saves=${HALO2_PORT_ROOT:-$shares/halo2-port}
 

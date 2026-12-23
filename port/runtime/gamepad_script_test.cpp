@@ -40,13 +40,12 @@
    as the next level too, with a step 11 ticks after that level's mark
    made at the play's tick 11; and a tick count back to 600 from 2,000
    (past a level's first ticks: a later saved state restored) not counted.
-   Then a drop (lane 3's round 401 request): a line "+0 drop" added while
+   Then a drop: a line "+0 drop" added while
    a press is held and a later step and a step at the next level still
    wait keeps the press's release (B up after its hold) and drops the two
    others (X never down, Y not tapped at the next level's start); a drop
    of pad 2's steps leaves the first pad's tap, and plugs nothing in.
-   Then the times from the moment a line is read (lane 3's request, round
-   311): two lots of lines written together, so read together, the second
+   Then the times from the moment a line is read: two lots of lines written together, so read together, the second
    beginning with "now": it is made while the first still waits, and the
    first at its own times; "now+2r" after a line a second away comes at
    the third read, "now+3t" at the third tick, and "now mark" with "level"
@@ -259,7 +258,7 @@ int main()
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions = 0, removals = 0;
 	/* the port the script will take, asked before it starts (host_input.h,
-	   lane 8's round 329 request for the window): none for no name or a
+	   for the window): none for no name or a
 	   file that cannot be opened, whose port a claim gets then */
 	setenv("HALO2_PORT_GAMEPAD_SCRIPT", "", 1);
 	TEST_CHECK("port_gamepad_script_port", "no script named: -1", port_gamepad_script_port() == -1);
@@ -405,7 +404,7 @@ int main()
 	TEST_CHECK("XGetDeviceChanges", "no other change of the gamepad's port",
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 
-	/* a second pad (lane 13's round 243 request): out until its first step */
+	/* a second pad: out until its first step */
 	added = now();
 	append_file(path, "+0 pad 2 tap a-button\n");
 	wait_until(added + 0.3);
@@ -432,7 +431,7 @@ int main()
 		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == 0 && removals == 2);
 	XInputClose(pad2);
 
-	/* the game's ticks and levels (lane 3's round 394 request); the reads
+	/* the game's ticks and levels; the reads
 	   let the script look at the game's tick just before each of them */
 	g_time.game_time = 0;
 	g_time.active = true; /* level 1 begins */
@@ -480,7 +479,7 @@ int main()
 
 	/* a level whose start came between two looks, the last one's end with
 	   it: the first byte never seen clear, the tick count back to the few
-	   ticks the game runs between two looks (lane 3's round 399 request) */
+	   ticks the game runs between two looks */
 	added = now();
 	append_file(path, "level tap x-button\n");
 	wait_until(added + 0.3);
@@ -494,8 +493,7 @@ int main()
 
 	/* the play's start after an opening scene: the game restores the state
 	   the level's script saved at its first ticks, so the tick count goes
-	   back into them with the byte set throughout (lane 3's round 400 and
-	   lane 13's round 251 requests; lane 3 saw it back at 2 to 9). It
+	   back into them with the byte set throughout. It
 	   counts as the next level, and a step in ticks after its mark counts
 	   from that level's tick 0 */
 	added = now();
@@ -527,7 +525,7 @@ int main()
 	TEST_CHECK("XInputGetState", "nor at the script thread's later looks", read_state(pad) &&
 		state_is(0, -1, 0, 0, 0, 0, 0));
 
-	/* a drop (lane 3's round 401 request): "level tap y-button" above
+	/* a drop: "level tap y-button" above
 	   still waits for the next level */
 	added = now();
 	append_file(path, "+0 press b-button 0.5\n+1.0 down x-button\n");
@@ -555,7 +553,7 @@ int main()
 	TEST_CHECK("XGetDeviceChanges", "and the drop plugs no gamepad in",
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 
-	/* times from the moment the line is read (lane 3's request, round 311) */
+	/* times from the moment the line is read */
 	added = now();
 	append_file(path, "+0.4 down dpad-left\n+0.8 up dpad-left\nnow press white-button 0.8\n+0.4 mark\n");
 	wait_until(added + 0.25);

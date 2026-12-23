@@ -61,7 +61,7 @@ unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places);
    handler. Defined in sse_fixup.c (Linux) and host_windows.c (Windows):
    port/online's build test links sse_fixup.c by name into its native
    programs for this call, so if the definition moves to another file,
-   tell lane 14 in the round's report. */
+   those have to follow. */
 int PORT_HOST_CALL port_host_fault_stack(void);
 
 /* Ends the run the way the host's Ctrl+C does, for the port's own code

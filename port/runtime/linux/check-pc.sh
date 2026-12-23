@@ -197,7 +197,7 @@ else
 	fi
 fi
 # the C++ library and the compiler's support library are in the program itself
-# (lane 7's round 355), so the C library's mathematical part is left
+# (port/link.py), so the C library's mathematical part is left
 if [ "$(find_32 libm.so.6)" ]
 then
 	passed "The library the game's program is linked with is here in its 32-bit form."
@@ -426,10 +426,13 @@ else
 fi
 
 part "The folder for saves and settings"
-# the runtime's own rule (port/runtime/paths.c, port_root_folder)
+# the runtime's own rule (port/runtime/paths.c, port_root_folder): in the
+# user's home, or beside the program for a user with none
+home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
+[ "$home" ] || home=$(dirname "$(readlink -f "${program:-$0}")")
 case ${XDG_DATA_HOME:-} in
 /*) folder=$XDG_DATA_HOME/halo2-port ;;
-*) folder=${HOME:-.}/.local/share/halo2-port ;;
+*) folder=$home/.local/share/halo2-port ;;
 esac
 folder=${HALO2_PORT_ROOT:-$folder}
 nearest=$folder
@@ -507,6 +510,26 @@ then
 			failed "The game's program does not start here (status $status${lacks:+: the library $lacks is not here in its 32-bit form})."
 			;;
 		esac
+	fi
+fi
+
+# the game's executable: the port reads the first level's own data in it, so
+# without it the menus work and a level does not begin. (A folder with no maps
+# folder is the wrong one, and the program has said so)
+maps=
+executable=
+for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee]
+do
+	[ -d "$name" ] && maps=$name
+	[ -f "$name" ] && executable=$name
+done
+if [ "$data" ] && [ "$maps" ] && [ -z "${HALO2_PORT_XBE:-}" ]
+then
+	if [ "$executable" ]
+	then
+		passed "Your copy of the game's executable is beside the maps folder, for the first level."
+	else
+		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
 	fi
 fi
 

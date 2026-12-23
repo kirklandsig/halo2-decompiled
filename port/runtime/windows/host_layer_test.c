@@ -263,8 +263,7 @@ static void *work_then_wait(void *argument)
 
 /* sleeps 0.4 s, then waits (asleep) until its clock has been read: a
    thread that has ended has no clock to read, and on a loaded machine the
-   busy thread's 0.2 s of work can take longer than the sleep (round 296:
-   the second read failed at a load of 83 on 32 processors) */
+   busy thread's 0.2 s of work can take longer than the sleep */
 static void *sleep_a_while(void *argument)
 {
 	struct timespec moment = {0, 400 * 1000000L};
@@ -421,7 +420,7 @@ static void test_open_files(const char *root)
 }
 
 /* ---- names and tables in use: what several threads, a full table and a
-   call that fails half way leave behind (round 300) ---- */
+   call that fails half way leave behind ---- */
 
 /* whether a file holds just this text */
 static int holds(const char *path, const char *text)
@@ -650,16 +649,16 @@ static void test_folder_lock(const char *folder)
 	static char missing[1100];
 	intptr_t lock = -1, other = -1;
 	int good, held;
-	good = count_names(folder) == 0 && port_host_folder_lock(folder, &lock) == 1;
-	held = port_host_folder_lock(folder, &other) == 0;
-	TEST_CHECK("port_host_folder_lock", "gives a folder to one at a time", good && held && other == -1);
-	port_host_folder_unlock(lock);
-	good = count_names(folder) == 0 && port_host_folder_lock(folder, &other) == 1;
-	port_host_folder_unlock(other);
-	TEST_CHECK("port_host_folder_unlock", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
+	good = count_names(folder) == 0 && port_host_folder_take(folder, &lock) == 1;
+	held = port_host_folder_take(folder, &other) == 0;
+	TEST_CHECK("port_host_folder_take", "gives a folder to one at a time", good && held && other == -1);
+	port_host_folder_let_go(lock);
+	good = count_names(folder) == 0 && port_host_folder_take(folder, &other) == 1;
+	port_host_folder_let_go(other);
+	TEST_CHECK("port_host_folder_let_go", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
 	snprintf(missing, sizeof(missing), "%s/no_such_folder", folder);
-	TEST_CHECK("port_host_folder_lock", "says that a folder that is not there cannot be locked",
-		port_host_folder_lock(missing, &lock) == -1);
+	TEST_CHECK("port_host_folder_take", "says that a folder that is not there cannot be locked",
+		port_host_folder_take(missing, &lock) == -1);
 }
 
 #endif

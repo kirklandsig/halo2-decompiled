@@ -431,9 +431,8 @@ static void check_stack_room(const char *guarantee_what, const char *guard_what)
 
 static volatile int g_overflow_never;
 /* set by the main thread once its own check of the thread's start is
-   written: until then the thread that overflows waits (round 290: in
-   round 290's first measurement the ucrtbase.dll run lost that line, the
-   program ending before the main thread wrote it) */
+   written: until then the thread that overflows waits, or the
+   program may end before the main thread has written it */
 static volatile long g_overflow_go;
 
 /* each call keeps 1,000 bytes of variables and uses its callee's result
