@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "unknown_1cec30.h"
 #include "impacts.h"
+#include "unknown_2055f0.h"
 #include "unknown_181a10.h"
 #include "vehicle_ray.h"
 #include "normalize3d.h"
@@ -21,7 +22,6 @@ struct s_impact;
 struct s_unknown_1eb550;
 extern s_unknown_1eb550 *g_51e9c4;
 extern s_record_pool *g_51ebfc;
-extern s_record_pool *g_51ec00;
 extern vector3f *g_4687bc;
 
 void function_ba1d0(long arg_0, vector3f *arg_1, vector3f *arg_2);
@@ -158,14 +158,6 @@ struct s_206090
     s_206090_point points[16];
     s_206090_contact contacts[16];
 };
-
-struct s_206090_impact_list
-{
-    short salt;
-    short count;
-    long indices[15];
-};
-typedef char assert_206090_impact_list_size[(sizeof(s_206090_impact_list) == 0x40) ? 1 : -1];
 
 struct s_206090_impact
 {
@@ -579,7 +571,22 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1249 (was 1275): Drops the hoisted tilt-ramp difference locals diff_10/diff_01, uses retail's NaN-matching
+// score 1068 (was 1186): Joins retail's four real pieces and shared impact-list counting into one body: shares
+// the impact-list getter and count helper in unknown_2055f0.h with matched 0x1d5460 and 0x2079f0 (turning Loop 3
+// to retail's release-before-search, L3 Mk 113 -> 37), adds body_index/max_push/min_mass/max_mass and two-step
+// push_speed (exact 74/74 insns, Mk 28 -> 0), bool found dedup (42/42 insns), early kinetic_root ahead of
+// normalize3d (SSE kinetic friction), moving-surface vector3d_from_points3d, non-in-place normal_velocity component
+// subtraction into tangent_velocity, and retail's g_45dbd8 zero comparisons across Loop 2 (freeing xmm2 from
+// hoisted xorps; exact 6238/6238 B, exact 1455/1455 insns, exact 0x58c frame, imul 3/3, component at +0xcc,
+// Al 760 -> 593, Mk 414 -> 284, first +0x62: spills EBP definition to +0x2c before ESI object to +0x40 where retail
+// spills ESI to +0x54 then EBP to +0x24 because Loop 3 still spills j to +0x3c sharing object's slot).
+// Earlier 1186 (was 1249): Names ray_a = pdef->length_a and steer_y = point->steer_y ahead of bank_x = PIN(...) in
+// Loop 1 and scales ray_a *= bank_factor in place, closing Loop 1 to retail's exact 364/364 instructions and flipping
+// Entry to retail's exact state=EDI, definition=EBP, object=ESI registers without hoisting component_index (6214/6238 B,
+// 1451/1455 insns, exact 0x58c frame, imul 3/3, 0 tail int3, Al 816 -> 760, Mk 454 -> 414, first +0x62: spills EBP
+// definition to +0x3c before ESI object to +0x34 where retail spills ESI to +0x54 then EBP to +0x24; Loop 3 remains
+// search-before-release).
+// Earlier 1249 (was 1275): Drops the hoisted tilt-ramp difference locals diff_10/diff_01, uses retail's NaN-matching
 // if (u <= k0) ramp = 0.0f; else ramp = 1.0f; in the near-zero tilt-ramp branch (matching all 55 instructions
 // 0x206430..0x2064d6 verbatim and eliminating the 8 tail int3 bytes), and replaces raw object + 0xb4 casts with
 // havok_object_get and object->havok_component_index (6214/6238 B, exact 0x58c frame, imul 3/3, Al 875 -> 816,
@@ -2266,6 +2273,60 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // hoisted object/component/definition + component_index with the exact tilt ramp 1374 (6198 B, +0x64, Al=747,
 // Mk=424, 0 int3). Main score 1275, kept 1249 (-26, first +0x11: component_index inside if (point->active) drops
 // object priority so state takes EBP for EDI; hoisted form 1374 at +0x64).
+// M3 lane GB r206 (65 compiled fast trials across 6 batches + plain confirmation with 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0, 0x2277b0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 MATCH and 0x185be0 unchanged at 2, 0 caveats; baseline
+// control 1249 at 6214/6238 B, +0x11, fr=0x58c, Al=816, Mk=454; kept 1249 -> 1186, -63): block-by-block rewrite from
+// retail's listing starting from the hoisted base (1374 at +0x64, Al=747, L1=361/364) targeting named causes (a) Loop 1
+// count, (b) Loop 3 release-before-search, and (c) Loop 2 mass/push & friction. Cause (a) solved: declaring real ray_a
+// = pdef->length_a and real steer_y = point->steer_y before bank_x = PIN(...) and scaling ray_a *= bank_factor closes
+// Loop 1 to exact 364/364 (Entry + Loop 1 = 415/415 exact) and flips Entry's register allocation to retail's exact
+// state=EDI, definition=EBP, object=ESI on nested if (point->active) (kept 1186, -63, 6214/6238 B, 1451/1455 insns,
+// +0x62, Al=760, Mk=414, imul=3/3, 0 int3; putting object before definition with ray.vector before ray.point reaches
+// +0x64 at 1186, Al=751, Mk=403; steer_y before ray_a 1187; ray_total local 1368; dot3f(&ray.normal, &point->velocity)
+// 1368; hoisted component_index with ray_a/steer_y 1368 at Al=748, L1=364/364). Cause (b): all pure-C++ Loop 3
+// spellings on 1186 stay search-before-release (nested is_secondary + if (keep) 1186/1185, while outer/k/j 1186,
+// for (; ref_count > 0;) 1186, should_release flag 1186, != NONE ternary 1186, hand-inverted do-while 1186, swapped
+// material compare 1185/1141); only a file-local inline long-index impact-list count helper flips Loop 3 to retail's
+// release-before-search (cutting Loop 3 Mk 129 -> 34: 1239 at Al=730, Mk=335 on 1186; 1387 at Al=600, Mk=272 on the
+// 1122 + mass base; NOT kept: one-caller helper). Cause (c): adding body_index, max_push, min_mass and max_mass brings
+// the mass/push block to exact 74/74 insns (Mk=4; splitting push_speed = (contact->normal.k + 1.0f) * 0.5f then
+// push_speed = push_speed / clamped_mass * contact->normal_force reaches 74/74 at Mk=2); bool found dedup reaches exact
+// 42/42 (Mk=0) on the impact call block; early kinetic_root ahead of normalize3d switches kinetic friction to retail's
+// SSE (384/384 insns, friction Mk 131 -> 83). Standalone on 1186 (higher positional scores, NOT kept): mass/push locals
+// 1240 (Al=706), body_index alone 1231, bool found dedup 1193, vector3f_add_scaled forward_proj 1222, impact_data_set
+// 1398, inline locked_or_braking 1562 (imul=0), locked_or_braking as bool ternary 1542 (imul=0), full Loop 2 rewrite
+// 1282 (Al=660, Mk=328, M=74/74 Mk=2, L2_imp=42/42 Mk=0, L2_accum=120/120). Moving existing locked_or_braking ahead of
+// the friction ternaries reaches 1127/1126 on 1186 (+0x62/+0x64, Al=750, Mk=402), + impact_direction at top of
+// compression > 0.0001f 1122 (Al=728, Mk=376, 1454/1455), + mass/push + nested Loop 3 1147 (exact 1455/1455 insns,
+// +0x64, Al=674, Mk=373, M=74/74; all NOT kept: moved declarations). Main score 1249, kept rewrite 1186 (-63, first
+// diff +0x62 from EBP/ESI spill order and frame slot packing; 1122/1147/1282 leads).
+// M3 lane GB r207 (49 compiled fast trials across 5 batches with 0x1d5460, 0x1d5500, 0x2055f0, 0x205680, 0x2056e0,
+// 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run, 0 caveats except one external gravity header probe;
+// baseline control 1186 at 6214/6238 B, +0x62, fr=0x58c, Al=760, Mk=414; kept 1186 -> 1068, -118): moved the
+// impact-list struct, getter and ternary count helper into unknown_2055f0.h (shared by matched 0x1d5460, matched
+// 0x2079f0 and 0x206090; all peers stay matched, while keeping 0x1d5500's direct component count helper).
+// Batch 1 joined the four pieces with the shared Loop 3 helper (1197, Al 760 -> 620, Mk 414 -> 280, L3 REL<SRCH
+// Mk 113 -> 34; local list_index/list ptr in Loop 3 reverted to SRCH<REL at 1365/1296; adding moving-surface
+// vector3d_from_points3d and tangent scale-sub pure real hit 1180 at Al=617; with match-only moved declarations
+// 1211 at Al=591, + forward_proj scale-sub 1308 at Mk=238, + signed_bank 1283, + gravity/time_step/!=0.0f 1237).
+// Batch 2 replaced != g_45dbd8 with != 0.0f to eliminate the normal_velocity spill and restore component at +0xcc
+// (pure real 1216..1342; moved-decl +0x64 1185 at Al=595/Mk=261; + basis_dot_xzy closing 1446 at Al=579/Mk=234).
+// Batch 3 diagnosed hoisted xorps xmm2 across Loop 2 and used retail's g_45dbd8 at all four Loop 2 zero compares
+// (0x206a3f, 0x206cba, 0x206e54, 0x207606): pure real with non-in-place normal_velocity tangent subtraction hits
+// 1068 kept (exact 6238/6238 B, exact 1455/1455 insns, exact 0x58c frame, +0x62, Al=593, Mk=284, L1=364/364 m26,
+// M=74/74 m0, L3=158/162 m37 REL; + basis_dot_xzy closing and impact==other material compare 1069 at Al=567/Mk=264;
+// tangent scale-sub 1134/1136 at Al=565/539; only HEAD's g_45dbd8 1139/1179; forward_proj scale-sub 1345).
+// With match-only moved declarations (object before definition, impact_direction at top of compression branch,
+// locked_or_braking before friction ternaries), the combined body reaches 1076/1079 at +0x64 (Al=529/Mk=225),
+// 1197 with scale-sub (Al=511/Mk=228) and 1309 with forward_proj scale-sub (Mk=215, F m93; NOT kept: moved
+// declarations). Batch 4 ablations on 1068: dropping early kinetic_root 1320 (and without extra g_45dbd8 1384),
+// late max_push 1390 (fr=0x590, L3 src), dropping found flag on late max_push 1384, direct-assign tangent 1048
+// (NOT kept: dead initialization store), calling impact_data_set 1171 (fr=0x590). In unknown_2055f0.h, changing
+// the list count helper to if/return gave 1350 (REL) and sharing the component-taking count helper with 0x1d5500
+// reverted Loop 3 to search-before-release (1270..1294, L3 m132 src). Remaining first diff +0x62: Loop 3 still
+// spills j to +0x3c (sharing object's slot and pulling object from +0x50 to +0x3c) and definition stays at +0x28
+// (+0x2c pushed) before object at +0x40 pushed. Main score 1186, kept rewrite 1068 (-118; best match-only 1076 at
+// +0x64, Al=511/Mk=215).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
@@ -2284,16 +2345,18 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
         vector3d_from_points3d(&state->mass_center, &point->position, &point->lever_arm);
         cross3f_staged(&angular_velocity, &point->lever_arm, &point->velocity);
         vector3f_add(&point->velocity, &linear_velocity, &point->velocity);
+        real ray_a = pdef->length_a;
+        real steer_y = point->steer_y;
         real bank_x = PIN(definition->steer_scale * state->steering * 0.31830987f, -1.0f, 1.0f);
         bank_x = (state->control.i >= 0.0f ? -1.0f : 1.0f) * bank_x;
-        real bank_a = -(state->control.j * point->steer_y);
-        real bank_b = bank_x * bank_x * (bank_x != 0.0f ? (bank_x < 0.0f ? -1 : 1) : 0) * point->steer_y;
+        real bank_a = -(state->control.j * steer_y);
+        real bank_b = bank_x * bank_x * (bank_x != 0.0f ? (bank_x < 0.0f ? -1 : 1) : 0) * steer_y;
         real abs_a = bank_a >= 0.0f ? bank_a : -bank_a;
         real abs_b = bank_b >= 0.0f ? bank_b : -bank_b;
         real bank_c = abs_a > abs_b ? bank_a : bank_b;
         real bank_t = bank_c > 0.0f ? PIN(bank_c - 0.1f, 0.0f, 1.0f) : PIN(bank_c + 0.1f, -1.0f, 0.0f);
         real bank_factor = definition->bank_scale * bank_t + 1.0f;
-        real ray_a = bank_factor * pdef->length_a;
+        ray_a *= bank_factor;
         real ray_b = bank_factor * pdef->length_b;
         s_vehicle_ray ray;
         ray.point = point->position;
@@ -2380,9 +2443,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             function_207ab0(i, arg_0, (s_vehicle_contact_result *)query_result);
             if (contact->moving_surface)
             {
-                contact->velocity.i -= contact->ground_velocity.i;
-                contact->velocity.j -= contact->ground_velocity.j;
-                contact->velocity.k -= contact->ground_velocity.k;
+                vector3d_from_points3d((point3f const *)&contact->ground_velocity, (point3f const *)&contact->velocity, &contact->velocity);
                 moving_surface = true;
             }
             if (contact->compression > 0.0001f)
@@ -2391,20 +2452,25 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                 contact->normal_force = state->mass * (*(real *)g_51e9c4 / definition->spring_length * contact->compression - definition->spring_damping * normal_dot);
                 vector3f_scale(&contact->normal, contact->normal_force, &contact->normal_force_vec);
                 vector3f impact_direction = *g_4687b0;
-                if (query_result->index != NONE && contact->normal_force > 0.0f)
+                if (query_result->index != NONE && contact->normal_force > g_45dbd8)
                 {
                     s_havok_component *hit_component = havok_component_get(query_result->index);
-                    hkRigidBody *rigid_body = havok_component_rigid_body_get(query_result->other_index, hit_component);
+                    long body_index = query_result->other_index;
+                    hkRigidBody *rigid_body = havok_component_rigid_body_get(body_index, hit_component);
                     if (!rigid_body->m_fixed && rigid_body->m_motion->kind_code() != 6)
                     {
-                        real body_mass = MAX(1.0f, havok_component_rigid_body_get(query_result->other_index, hit_component)->m_motion->getMass());
-                        real clamped_mass = PIN(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
-                        real push_speed = (contact->normal.k + 1.0f) * 0.5f / clamped_mass * contact->normal_force;
+                        real max_push = g_510c54->field_2_3 * normal_dot;
+                        real body_mass = MAX(1.0f, havok_component_rigid_body_get(body_index, hit_component)->m_motion->getMass());
+                        real min_mass = state->mass * 0.0625f;
+                        real max_mass = state->mass * 16.0f;
+                        real clamped_mass = PIN(body_mass, min_mass, max_mass);
+                        real push_speed = (contact->normal.k + 1.0f) * 0.5f;
+                        push_speed = push_speed / clamped_mass * contact->normal_force;
                         push_speed *= push_speed;
-                        push_speed = MIN(push_speed, MAX(8.0f, g_510c54->field_2_3 * normal_dot));
+                        push_speed = MIN(push_speed, MAX(8.0f, max_push));
                         vector3f velocity_change;
                         vector3f_scale(&contact->normal, g_510c54->rate * push_speed * -1.0f, &velocity_change);
-                        hit_component->rigid_body_linear_velocity_change(query_result->other_index, &velocity_change);
+                        hit_component->rigid_body_linear_velocity_change(body_index, &velocity_change);
                     }
                 }
                 vector3f forward_proj;
@@ -2417,10 +2483,9 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     vector3f tangent_velocity = contact->velocity;
                     vector3f normal_velocity = contact->normal;
                     real vel_normal_dot = dot3f(&contact->velocity, &contact->normal);
-                    vector3f_scale(&normal_velocity, vel_normal_dot, &normal_velocity);
-                    tangent_velocity.i -= normal_velocity.i;
-                    tangent_velocity.j -= normal_velocity.j;
-                    tangent_velocity.k -= normal_velocity.k;
+                    tangent_velocity.i -= normal_velocity.i * vel_normal_dot;
+                    tangent_velocity.j -= normal_velocity.j * vel_normal_dot;
+                    tangent_velocity.k -= normal_velocity.k * vel_normal_dot;
                     vector3f slip_velocity;
                     if (powered)
                     {
@@ -2431,7 +2496,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                         vector3f rolling_velocity;
                         vector3f_scale(&forward_proj, dot3f(&tangent_velocity, &forward_proj), &rolling_velocity);
                         vector3d_from_points3d((point3f const *)&rolling_velocity, (point3f const *)&tangent_velocity, &slip_velocity);
-                        contact->drive_speed = (real)sqrt(length_sq3f(&rolling_velocity)) * (dot3f(&rolling_velocity, &forward_proj) > 0.0f ? 1.0f : -1.0f);
+                        contact->drive_speed = (real)sqrt(length_sq3f(&rolling_velocity)) * (dot3f(&rolling_velocity, &forward_proj) > g_45dbd8 ? 1.0f : -1.0f);
                     }
                     real slip_speed = (real)sqrt(length_sq3f(&slip_velocity));
                     contact->slip_speed = slip_speed;
@@ -2454,9 +2519,10 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     real traction = 1.0f - PIN((definition->traction_max - contact->normal.k) / (definition->traction_max - definition->traction_min), 0.0f, 1.0f);
                     if (friction_speed > speed_threshold)
                     {
+                        real kinetic_root = (real)sqrt(kinetic_coeff * 0.9f);
                         vector3f friction_dir = *selected_velocity;
                         normalize3d(&friction_dir);
-                        vector3f_scale(&friction_dir, -(cdef->friction_scale * (real)sqrt(kinetic_coeff * 0.9f) * traction * contact->normal_force), &friction_force);
+                        vector3f_scale(&friction_dir, -(cdef->friction_scale * kinetic_root * traction * contact->normal_force), &friction_force);
                         contact->sliding = true;
                     }
                     else
@@ -2493,11 +2559,16 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     long impact_index = function_2078f0(&state->object_index, &impact_data, &impact_direction, impact_scale, contact->locked || contact->braking);
                     if (impact_index != NONE)
                     {
-                        long k;
-                        for (k = 0; k < collected_count; k++)
+                        bool found = false;
+                        for (long k = 0; k < collected_count; k++)
+                        {
                             if (collected_impacts[k] == impact_index)
+                            {
+                                found = true;
                                 break;
-                        if (k >= collected_count && (dword)collected_count < 32)
+                            }
+                        }
+                        if (!found && (dword)collected_count < 32)
                             collected_impacts[collected_count++] = impact_index;
                     }
                 }
@@ -2514,7 +2585,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                 vector3f projected_friction;
                 vector3f_scale(&contact->forward, dot3f(&friction_force, &contact->forward), &projected_friction);
                 real magnitude = (real)sqrt(length_sq3f(&projected_friction));
-                if (dot3f(&contact->forward, &friction_force) > 0.0f)
+                if (dot3f(&contact->forward, &friction_force) > g_45dbd8)
                     state->load_torque -= magnitude;
                 else
                     state->load_torque += magnitude;
@@ -2523,40 +2594,39 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
         else
             function_2079f0(&state->object_index, i, false);
     }
-    for (long i = 0; i < (component->unknown20 == NONE ? 0 : ((s_206090_impact_list *)g_51ec00->data)[component->unknown20 & 0xffff].count); i++)
+    for (long i = 0; i < havok_impact_list_count(component->unknown20); i++)
     {
-        long list_index = component->unknown20;
-        long impact_index = ((s_206090_impact_list *)g_51ec00->data)[list_index & 0xffff].indices[i];
+        long impact_index = havok_impact_list_get(component->unknown20)->impact_indices[i];
         s_206090_impact *impact = &((s_206090_impact *)g_51ebfc->data)[impact_index & 0xffff];
-        if (!impact->is_secondary)
-            continue;
-        bool keep = false;
-        for (long k = 0; k < collected_count; k++)
+        if (impact->is_secondary)
         {
-            if (collected_impacts[k] == impact_index)
+            bool keep = false;
+            for (long k = 0; k < collected_count; k++)
             {
-                s_206090_impact_list *list = &((s_206090_impact_list *)g_51ec00->data)[list_index & 0xffff];
-                for (long j = 0; j < (list_index == NONE ? 0 : list->count); j++)
+                if (collected_impacts[k] == impact_index)
                 {
-                    long other_index = list->indices[j];
-                    s_206090_impact *other = &((s_206090_impact *)g_51ebfc->data)[other_index & 0xffff];
-                    if (other->contact_type != NONE && !other->is_secondary &&
-                        other->material_a == impact->material_a &&
-                        other->material_b == impact->material_b)
+                    for (long j = 0; j < havok_impact_list_count(component->unknown20); j++)
                     {
-                        keep = true;
-                        break;
+                        long other_index = havok_impact_list_get(component->unknown20)->impact_indices[j];
+                        s_206090_impact *other = &((s_206090_impact *)g_51ebfc->data)[other_index & 0xffff];
+                        if (other->contact_type != NONE && !other->is_secondary &&
+                            other->material_a == impact->material_a &&
+                            other->material_b == impact->material_b)
+                        {
+                            keep = true;
+                            break;
+                        }
                     }
                 }
             }
+            if (keep)
+                impact_set_contact_from_component((s_impact *)impact);
+            else
+            {
+                while (impact->reference_count > 0)
+                    impact_release(impact_index, (s_impact *)impact);
+            }
         }
-        if (!keep)
-        {
-            while (impact->reference_count > 0)
-                impact_release(impact_index, (s_impact *)impact);
-        }
-        else
-            impact_set_contact_from_component((s_impact *)impact);
     }
     return !moving_surface && definition->contact_count && static_count > (contact_count >> 1) && state->matrix.up.k > definition->traction_min;
 }
