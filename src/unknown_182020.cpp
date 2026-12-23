@@ -118,7 +118,7 @@ void function_182b90(c_material_shape *shape, hkEntity const *entity,
 		shape = shape->child;
 	if (shape->type() == 0x18)
 	{
-		short index = shape_material_index_get(shape);
+		short index = contact_index_of_material(shape);
 		s_material_properties *properties = 0;
 		if (index != NONE && index >= 0)
 		{

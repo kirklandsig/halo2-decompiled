@@ -496,8 +496,8 @@ PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_bod
 /* true for a shape whose word is a small number */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
-	return (shape_user_data_get(shape).value < 1 ? 1 : shape_user_data_get(shape).value > 16 ? 16 : shape_user_data_get(shape).value) ==
-		shape_user_data_get(shape).value;
+	return (contact_shape_word_get(shape).value < 1 ? 1 : contact_shape_word_get(shape).value > 16 ? 16 : contact_shape_word_get(shape).value) ==
+		contact_shape_word_get(shape).value;
 }
 /* result = vector, through the component setter */
 PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vector)
@@ -541,7 +541,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	if (second->shape->type() == 0x18)
 	{
 		c_contact_shape_view *shape = second->shape;
-		u_shape_user_data data = shape_user_data_get(shape);
+		u_shape_user_data data = contact_shape_word_get(shape);
 		if (data.value)
 		{
 			long entry = data.surface.index;
@@ -580,7 +580,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				__assume(0);
 			}
 		}
-		results[key].material.m_index = shape_material_index_get(shape);
+		results[key].material.m_index = contact_index_of_material(shape);
 	}
 	else
 	{

@@ -53,14 +53,14 @@ public:
 /* the material index of a structure shape */
 struct s_lookup_source;
 short *function_1ee410(s_lookup_source const *source, short *result);
-static inline short shape_material_index_get(c_contact_shape_view const *shape)
+static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;
 	return *function_1ee410((s_lookup_source const *)shape, &index);
 }
 
 /* the same word through a function; which of the two getters a place in 0x1822f0 uses is for the match only */
-static __forceinline u_shape_user_data shape_user_data_get(c_contact_shape_view const *shape)
+static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_view const *shape)
 {
 	return shape->m_user_data;
 }
