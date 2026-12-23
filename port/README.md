@@ -399,6 +399,7 @@ are read, never changed.
 | `menus/` | a program that goes every way through the menus | [menus/README.md](menus/README.md) |
 | `speed/` | where the time of a frame goes | [speed/README.md](speed/README.md) |
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
+| `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker | [checks/README.md](checks/README.md) |
 
 `link.py` takes every C and C++ file that lies directly in one of these folders
 into the program, but for the tests (`*_test.*` and their helpers). What must
@@ -669,11 +670,11 @@ that reports, once for each place, what the two compilers do differently:
 
 With the checks on, the optimised game (`--game-opt 2`) went through every level of
 the campaign, each ended after a minute or two, and every multiplayer map, with no
-stop. It had the game source's open answers in a scratch copy. Without them three
+stop. It had the game source's open answers in a scratch copy. Without them two
 places go wrong where a count or a byte of flags is kept in a bool: `src/damage.cpp`
-(a report loses its kind of damage), `src/unit_object_type.cpp` (a melee hit's kind)
-and `src/unknown_124f90.cpp` (a sound with an even number of pitch ranges is passed
-over).
+(a report loses its kind of damage) and `src/unit_object_type.cpp` (a melee hit's
+kind). A third, a sound's count of pitch ranges in `src/unknown_124f90.cpp`, is a
+byte in the game build.
 
 ## Waits on plain memory
 
@@ -707,6 +708,7 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/link/link_test.py` | the link |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
+| `python3 port/checks/test.py` | the checkers' marks on the game's pools, their reports and the list of known ones, and each fault mended |
 
 `port/menus/run.py` is no test of this kind: it plays the menus on your own copy of
 the game. Its status 1 means that a way did not go as its script is written.

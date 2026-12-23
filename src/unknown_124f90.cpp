@@ -389,7 +389,14 @@ struct s_sound_definition_flags
 	byte format;
 	byte unknown06[2];
 	short pitch_range_index;
+#if GAME_BUILD
+	/* the level's data keeps a count here (2 in the first level's sounds), which
+	   the console's test of the whole byte takes for true; a bool is 0 or 1 to
+	   another compiler, which may test its lowest bit alone */
+	byte has_pitch_ranges;
+#else
 	bool has_pitch_ranges;
+#endif
 };
 
 struct s_sound_globals_entries_view
