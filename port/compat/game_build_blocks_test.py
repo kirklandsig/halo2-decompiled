@@ -69,7 +69,8 @@ def build_and_run(command, stem):
     return done
 
 
-def main():
+def main(tests=TESTS, source="port/compat/game_build_blocks_test.cpp", number_name="PORT_BLOCK_TEST", title="game build blocks"):
+    """Also console_data_test.py's, with its own parts and file."""
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(ROOT / "port"))
     os.chdir(ROOT)
@@ -77,17 +78,17 @@ def main():
     levels = (("-O0", ["-O0"]), ("-O2, the player's", ["-O2"] + link.GAME_OPT_FLAGS["clang"]))
     failed = 0
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(4) as pool:
-        base = game_command(probe, "port/compat/game_build_blocks_test.cpp", folder)
-        runs = [(what, level, pool.submit(build_and_run, base + flags + ["-DPORT_BLOCK_TEST=%d" % number],
+        base = game_command(probe, source, folder)
+        runs = [(what, level, pool.submit(build_and_run, base + flags + ["-D%s=%d" % (number_name, number)],
                                           "%s/%d%s" % (folder, number, level[1:3])))
-                for number, what in TESTS for level, flags in levels]
+                for number, what in tests for level, flags in levels]
         for what, level, run in runs:
             done = run.result()
             print("%s, %s: %s" % (what, level, "exit %d" % done.returncode))
             for line in (done.stdout + done.stderr[-2000:]).strip().splitlines():
                 print("    " + line)
             failed += done.returncode != 0
-    print("game build blocks: %d of %d runs pass" % (len(runs) - failed, len(runs)))
+    print("%s: %d of %d runs pass" % (title, len(runs) - failed, len(runs)))
     return 1 if failed else 0
 
 
