@@ -13,7 +13,7 @@ Contents: what a player starts ("One command", "Whether the window opened",
 "Which graphics card draws", "Kept between runs", "On a Windows PC"), plays with
 ("The controls", "The map", "The picture" and the parts after it) and leaves by
 ("Closed in a campaign level"); what the window does beside that; how it is
-built; its calls; its tests; the checklist for a person at a display.
+built; its calls; its tests; ten minutes for a person at a real PC.
 
 ## One command: the game in a window
 
@@ -193,8 +193,9 @@ another speed, and the game's own look sensitivity applies on top.
 The keyboard is a player of its own, in the lowest free port. The window opens before
 the game asks for its gamepads, so that is player one, and the first gamepad is player
 two, plugged in before the start or later. With `HALO2_PORT_WINDOW_PLAYER=first` the
-keyboard and the first gamepad are one player: the game reads both, and a key answers
-when it asks for a gamepad that was pulled out.
+keyboard and the first gamepad are one player: the game reads both. When it asks for a
+gamepad that was pulled out, a key, a button or the wheel answers; the mouse moved alone,
+as on a desk that is bumped, does not.
 
 ## Turning it on by hand
 
@@ -743,52 +744,30 @@ and a drag by hand; a graphics card; a Windows PC; the window library on Windows
 copy of its DLL here. `port/longrun/README.md` has the runs of the whole game with the window closed
 on every screen, the PC put to sleep and the sound card pulled out.
 
-## Checklist for the supervised run (a person at a real display)
+## Ten minutes at a real PC
 
-In a desktop session's terminal, with the log kept:
+What no test here can show: a real Windows PC, a real display, a graphics card. Make the folder
+with `demo.py --windows-folder DIR --sound`, copy it to the PC, start `check-pc.exe` once and then
+`play.cmd`. Where something else happens than the table says, write down the number and what came
+instead, and keep `log.txt`.
 
-    python3 port/window/demo.py --data /path/to/copy --xbe /path/to/executable 2>&1 | tee window-demo.log
+| | Press | What should happen |
+| --- | --- | --- |
+| 1 | `play.cmd` twice (double click) | The text window names the graphics card that draws. Then the game's picture is there: right colours, no stripes, sharp, as large as the display allows, the title bar in reach |
+| 2 | Escape at the title, then the arrow keys and Enter to the main menu and into the campaign (space skips the opening scene) | One press is one step, and its sound comes with it. No window for entering text opens |
+| 3 | In the level: turn steadily with the mouse; tap W shortly; hold W and left Shift | The view turns evenly, with no line across the picture. The tap is a step, Shift makes it a walk. The pointer never leaves the window |
+| 4 | F11, then Alt+Enter, then F11 twice | Full screen at the display's own resolution, and back to the same size and place each time. Enter does nothing in the game |
+| 5 | Hold the title bar with the mouse for ten seconds, W held as you begin | Picture and sound go on meanwhile. Afterwards no key is held |
+| 6 | Shift five times; control with Escape; Alt alone; F10 | No question of Windows's and no start menu; the picture does not freeze |
+| 7 | Alt+Tab to another program, then click back into the game | The pointer is free there and the sound goes on. The click fires nothing, and the mouse turns the view again |
+| 8 | Minimise the window for half a minute, bring it back | The sound went on, and the picture is whole at once |
+| 9 | Put the PC to sleep in the level, wake it | The level goes on where it was, at its own pace, with picture, sound and mouse |
+| 10 | With two displays: drag the window to the other one, F11 there, pull that display's cable, F11 | The size to the eye stays and the picture is sharp. The window comes back on the display that is left, in reach |
+| 11 | Close the window by its cross in the level; start again and take the campaign's first row | The title says that it saves; the window is gone after some seconds, and so is the game in the task manager. The campaign goes on at the last checkpoint |
+| 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows does not say that a program does not answer. The question about sticky keys comes, as before the game |
 
-1. **It opens** within a second or two of `the window is open:`, at the largest whole scale that
-   fits, centred, its title bar in reach. Colours right, no stripes, no flicker. Where the library
-   was missing: did the line `demo.py` gave install it?
-2. **Resizing.** Drag an edge and a corner, maximise, make it very small: the picture keeps its shape.
-3. **Full screen** by F11 and by Alt+Enter, and back to the same place and size; on the display the
-   window was on; Enter must not act in the menu. The counts' picture line gives the display's own
-   resolution. Change the resolution while there: the window follows within a second.
-4. **The mouse** is held after a click, free after Alt+Tab, held again after the click back, which
-   fires nothing. The feel at the default sensitivity and with `--mouse S`.
-5. **The keys** of "The controls", short taps too, on your own layout. Left Shift with two move keys.
-   No input method window comes up.
-6. **A real gamepad** beside it is player two; with `HALO2_PORT_WINDOW_PLAYER=first`, player one too.
-7. **The ways out:** the close button, Alt+F4, Ctrl+C. The window goes at once, the pointer is free, no
-   process is left. In a level the title says that it saves; the campaign goes on at the last
-   checkpoint at the next start. In a system link game the other PC's player is told and plays on.
-8. **The driver** on a Wayland desktop: the opening line names it. Note any trouble it has.
-9. **A scaled display** (150 %, 200 %): the size and the sharpness.
-10. **The display stays on** through play with a gamepad alone, and rests again after the game.
-11. **Sound** (`--sound`): music and menu sounds without gaps; the time from a key to its sound.
-12. **The first level** with the keys alone: load, opening, play. The frame rate in the title in the
-    menus, the load and the level; whether the view follows the mouse smoothly.
-13. **Minimised** for a minute and back: the picture whole at once, the sound going on meanwhile.
-14. **Both ways to draw** (`--renderer surface`) in full screen: the frames a second of each.
-15. **Each filter** in full screen on a display 1080, 1440 or 2160 high: which looks best.
-16. **Tearing:** turn the view steadily in full screen, without and with `--vsync`.
-17. **Kept between runs:** the second start offers the profile, the campaign's progress and the
-    settings, and refuses to start beside a running game.
-18. **The graphics card:** `--cards` names it, and the lines before and after the run name the same.
-19. **Record** with `HALO2_PORT_WINDOW_COUNTS=100`: the opening line, the counts of each stretch, no
-    unanswered stretch of half a second, and `demo.py`'s last lines.
-
-On a Windows PC, with the folder of `--windows-folder`, the same list and:
-
-- the data's folder dragged onto `play.cmd`, and once with the files beside `maps`; from a folder with a
-  space, brackets or `&` in its name; from a share of another PC;
-- the window held by its title bar for half a minute, and its system menu left open: picture and sound
-  go on and nothing stays held afterwards;
-- Alt alone and F10 do not freeze the picture; five presses of Shift and control with escape stay in the
-  game; the sticky keys' setting is as it was after the game;
-- two displays of different scales: the window dragged between them, full screen on each, one unplugged
-  while the game is full screen on it or minimised;
-- the PC put to sleep and woken in a level; the user signed out with the game open;
-- with and without `SDL2.dll` beside the game.
+On a Linux desktop the same table holds for `demo.py --sound` with the log on the terminal; 6 and
+12 are Windows's alone. For a slow or uneven picture, run it once more with
+`HALO2_PORT_WINDOW_COUNTS=100` set and keep the lines: they give the frames a second and the longest
+stretch without an answer. Gamepads, headsets, networks and longer sessions are in `port/README.md`,
+"What a person looks at".

@@ -856,8 +856,8 @@ def demo_checks(log, notes):
                    "with a display and no --seconds the run goes on until the player ends it (a day at most)"))
     # how the program is built: the game's files and
     # the port's own optimised, by the link's two options, and neither of
-    # them with --unoptimised. A demo.py from before that round has no such
-    # choice, and a note says that it was not checked
+    # them with --unoptimised. A demo.py that has no such choice gets a note
+    # that it was not checked
     if hasattr(demo, "build_options"):
         plain = run(dry + ["--driver", "dummy", "--unoptimised"], log, env=env)
         plain_command = next((line for line in plain.stdout.splitlines() if line.startswith("  command: ")), "")
@@ -1778,12 +1778,19 @@ def demo_cards(log, demo, env, data):
                    % (len(cases), " (wrong: %s)" % "; ".join(wrong) if wrong else "")))
     # the rule's words in the graphics device, which this copies: a change
     # there must come here too
-    pick = re.search(r"static int port_vk_choose\([^;{]*\)\n\{.*?\n\}\n",
-                     (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace"), re.S)
-    words = ('getenv("%s")' % demo.CARD_SETTING, "strstr(one.name, wanted)", "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3",
-             "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2", "VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1", "if (rank > best)")
-    checks.append(("PASS" if pick and all(word in pick.group(0) for word in words) else "FAIL", "demo",
-                   "the graphics device still picks by those rules (port_vk_choose in port/graphics)"))
+    # (the function stands in one of two forms, by the graphics device's state)
+    forms = {"port_vulkan_pick": ("strstr(properties.deviceName, wanted) != NULL",
+                                  "properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU", "chosen < 0 && software >= 0"),
+             "port_vk_choose": ("strstr(one.name, wanted)", "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3",
+                                "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2", "VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1",
+                                "if (rank > best)")}
+    device = (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace")
+    picks = [(name, re.search(r"static int %s\([^;{]*\)\n\{.*?\n\}\n" % name, device, re.S)) for name in forms]
+    picks = [(name, found.group(0)) for name, found in picks if found]
+    # (where both stand, one calls the other: the one with the setting in it picks)
+    whole = [name for name, text in picks if 'getenv("%s")' % demo.CARD_SETTING in text and all(word in text for word in forms[name])]
+    checks.append(("PASS" if whole else "FAIL", "demo", "the graphics device still picks by those rules (%s in port/graphics)" %
+                   (", ".join(whole) or "no function that does")))
     # the dry run's words, --card, --cards, a refused run
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
 
@@ -4148,6 +4155,7 @@ def main():
     args = ap.parse_args()
     test_settings.own(OUT / "root" / "own")
     ONLY.extend(name for given in args.only for name in given.split(",") if name)
+    test_settings.own(OUT / "root" / "own")
     default_signals()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []

@@ -25,6 +25,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -244,6 +245,34 @@ def person(folder):
     bad += check(fault is None and player.presses == 2 and "2" not in game.screens,
                  "a screen behind the one in front is no answer to a press", str(fault))
 
+    class SignIn(Screens):
+        """The sign-in screen: a second gamepad's list of players, then its keyboard, each a few looks after the A."""
+
+        def __init__(self):
+            super().__init__()
+            self.screens, self.rows, self.comes = {"5.4": evening.SIGN_IN}, {"5.4": 0, "3.4": 0}, []
+
+        def look(self):
+            super().look()
+            if self.comes:
+                self.comes[0][0] -= 1
+                if not self.comes[0][0]:
+                    window, screen = self.comes.pop(0)[1:]
+                    self.screens[window] = screen
+
+        def press(self, line):
+            button, here = line.split()[-1], self.screens.get("3.4")
+            if button == "a-button":
+                self.comes.append([4, "2", evening.KEYBOARD] if here else [4, "3.4", evening.PROFILES])
+            elif button == "start-button" and "2" in self.screens:
+                self.screens = {"5.4": evening.EDIT}
+            elif button == "b-button" and self.screens["5.4"] == evening.EDIT:
+                self.screens["5.4"], self.slots[1] = evening.SIGN_IN, (3, 0, 0)
+    game = SignIn()
+    player, fault, events = play(folder, game, lambda p: p.join(2, evening.SIGN_IN))
+    bad += check(fault is None and "FAULT" not in events and game.slots[1] and game.screens == {"5.4": evening.SIGN_IN},
+                 "a second player joins though each screen comes late", "%s, %s" % (fault, game.screens))
+
     class Lobby(Screens):
         """The lobby's settings; the list of maps goes a few looks after the A that takes one."""
 
@@ -461,7 +490,7 @@ def closes(folder):
     return bad + check(len(run.faults) >= 1 and "profile is gone" in run.faults[0], "a player who is gone is a fault", str(run.faults))
 
 
-def rules():
+def rules(folder):
     said, level = "port window: the window was closed; the game ends", "port window: the window was closed in a campaign level: leaving"
     drives, lost = "port runtime: drives: x", "sound: pulse output: no sound device now, silence until one opens"
     back = "sound: pulse output: a sound device opened, playing on it"
@@ -489,9 +518,29 @@ def rules():
             ("a full disk that brings an older save back", trouble.judge_folder("folder-full", ("k", 90), ("k", 80), [drives]), 1),
             ("a full disk that costs the save", trouble.judge_folder("folder-full", ("k", 90), None, [drives]), 1),
             ("a full disk where every write had room", trouble.judge_folder("folder-full", ("k", 90), ("k", 90), []), 0),
-            ("a closed folder nobody speaks of, and another map", trouble.judge_folder("folder-closed", ("k", 90), ("j", 1), []), 2)):
+            ("a closed folder nobody speaks of, and another map", trouble.judge_folder("folder-closed", ("k", 90), ("j", 1), []), 2),
+            ("a folder that takes no new file", trouble.judge_folder("folder-no-new", ("k", 90), ("k", 91), []), 0),
+            ("a folder that takes no new file, the save lost", trouble.judge_folder("folder-no-new", ("k", 90), ("k", 60), []), 1),
+            ("nothing left beside the saves", trouble.judge_left([]), 0),
+            ("a file left beside the saves", trouble.judge_left(["u/00000001/a.port-new-0000beef"]), 1),
+            ("a kill before the new save counts", trouble.judge_killed(-9, -9, {"a": 1, "b": 2}, {"a": 1, "b": 2}, ["b.port-new-1"])[0], 0),
+            ("a kill the program outlived", trouble.judge_killed(-2, -9, {"a": 1}, {"a": 1}, [])[0], 1),
+            ("a kill that costs a file", trouble.judge_killed(-9, -9, {"a": 1, "b": 2}, {"a": 1}, [])[0], 1)):
         bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
-    return bad
+    counts = [trouble.judge_killed(-9, -9, {"a": 1}, {"a": now}, left)[1] for now, left in (
+        (1, []), (1, ["a.port-new-1"]), (2, []), (1, ["a.port-whole"]))]
+    bad += check(counts == [False, False, True, True], "which save counts after a kill: the new one once its file is whole", str(counts))
+    # an unfinished file goes with a save that comes a minute later, not before
+    left, now = folder / "left", 1000000.0
+    (left / "u" / "1").mkdir(parents=True, exist_ok=True)
+    waits = [trouble.left_too_young(left, now)]
+    for name, age in (("a", 500), ("a.port-new-1", 90), ("a.port-new-2", 20)):
+        (left / "u" / "1" / name).write_text(name)
+        os.utime(left / "u" / "1" / name, (now - age, now - age))
+        waits.append(trouble.left_too_young(left, now))
+    said = re.search(r"#define PORT_SAVE_LEFT_SECONDS (\d+)", (ROOT / "port" / "runtime" / "files.c").read_text())
+    return bad + check(waits == [0, 0, 0, 42] and said and int(said.group(1)) == trouble.LEFT_SECONDS,
+                       "the wait until a save clears an unfinished file away", "%s, %s" % (waits, said and said.group(1)))
 
 
 CLOCK = r"""
@@ -537,7 +586,8 @@ int main(int argc, char **argv)
 	if (!c) return 2;
 	for (i = 0; i < 400; i++)
 	{
-		if (i == 5) { f = fopen(getenv("STAND_IN_CARD_ASK"), "w"); fprintf(f, "300 1,2"); fclose(f); }
+		if (i == 1 && argc > 2) { printf("asked\n"); fflush(stdout); }
+		if (i == 5 && argc < 3) { f = fopen(getenv("STAND_IN_CARD_ASK"), "w"); fprintf(f, "300 1,2"); fclose(f); }
 		if (c && write_(c, block, sizeof block, &e) < 0) { free_(c); c = 0; lost = now(); printf("lost at %d\n", i); }
 		if (!c)
 		{
@@ -574,8 +624,26 @@ def stand_ins(folder):
     p = subprocess.run([str(folder / "card_user"), str(folder / "card.so")], capture_output=True, text=True, timeout=60,
                        env=dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2"))
     got = re.findall(r"\d+", p.stdout)
-    return bad + check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
-                       "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
+    bad += check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
+                 "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
+    # the same card asked to end its program in a save: not for a file left from before, only for a new one
+    place = folder / "00000001"
+    place.mkdir()
+    (place / "save.port-new-00000001").write_text("left")
+    ask.write_text("end 5 %s\n" % place)
+    p = subprocess.Popen([str(folder / "card_user"), str(folder / "card.so"), "waits"], stdout=subprocess.PIPE, text=True, env=dict(
+        os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2"))
+    p.stdout.readline()
+    time.sleep(0.3)
+    early = p.poll()
+    (place / "save.port-new-00000002").write_text("being written")
+    try:
+        ended = p.wait(20)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        ended = p.wait()
+    return bad + check(early is None and ended == -signal.SIGKILL and not ask.exists(),
+                       "a program that is gone in the middle of a save", "%s, then %s" % (early, ended))
 
 
 def folders(folder):
@@ -606,6 +674,17 @@ def folders(folder):
         r.block(False)
         bad = check(shut == [False, False, False, True] and writes(r.drives / "u" / "a" / "save") and writes(r.drives / "u" / "new"),
                     "the saves' folder closed to writing and open again, the cache's never closed", str(shut))
+        r = run("folder-no-new")
+        r.block(True)
+        shut = [writes(r.drives / p) for p in ("u/a/save", "u/new", "u/a/new", "z/new")]
+        r.block(False)
+        bad += check(shut == [True, False, False, True] and writes(r.drives / "u" / "a" / "new"),
+                     "the saves' folder taking no new file, the ones there written, and open again", str(shut))
+    r = run("folder-closed")
+    (r.drives / "u" / "a" / "save.port-new-0a0b0c0d").write_text("half")
+    whole, left = trouble.saves(r.drives)
+    bad += check(list(whole) == ["u/a/save"] and left == ["u/a/save.port-new-0a0b0c0d"], "the saves' files, and one that was not finished",
+                 "%s %s" % (whole, left))
     r = run("folder-full")
     p = subprocess.Popen(["unshare", "-rm", "sh", "-c", 'mount -t tmpfs -o size=1m none "$1" && echo there && read x', "sh", str(r.drives)],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -702,7 +781,7 @@ def main():
     test_settings.own(folder / "root")
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + person(folder) + addresses() + saved_progress()
-        bad += closes(folder) + rules() + stand_ins(folder) + folders(folder) + windows(folder)
+        bad += closes(folder) + rules(folder) + stand_ins(folder) + folders(folder) + windows(folder)
     finally:
         shutil.rmtree(folder)
     print("%d failed" % bad)
