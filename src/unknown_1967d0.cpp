@@ -1716,6 +1716,15 @@ static inline bool results_machine_is_connected(byte const *address)
 // (first +0x2, frame back to 0x10); the copy arm's +4 store through the entry 134 (first +0x1a8); the +4 clear through
 // the entry 151 (1105 B); the entry pointer taken from a reference to the table element 2 (same code); the copy arm's
 // +4 store through the long index 154 (1087 B). The two lea stay in our order. Body unchanged.
+// M3 lane 16 r301 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run): main's score 265 (1100 B,
+// aligned rows 97), the rewrite's best 2 (flags in locals, the names through a pointer, the character read before the
+// team, both +4 stores through the table: match-only forms, NOT kept). Its first and only differing row, +0x217, is the
+// order of the last two address steps: retail has the second team * 3 ahead of the address of the +8 field. On that form
+// the fields from +4 on through a sub-record pointer 138; the sub-record taken from the table by team, by character, or
+// only for the pair 161, 161, 161 (1084 B); one team local 161, with only the clear through it 161; that without the
+// flag and names forms 281. About 20,000 compile-only forms of the team block (record, long or character index per field,
+// clear and copy orders, helpers by pointer, reference, value and index, chained and conditional stores, address
+// spellings): none gives retail's order of the two steps. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {
