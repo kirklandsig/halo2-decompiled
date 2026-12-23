@@ -164,6 +164,21 @@ extern "C" void __cdecl port_assume_reached(const char *file, int line, const ch
 void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAITS; /* g_55b4f0.done */
 #endif
 
+/* A function the port's library folder has whole (port/library/encode.c),
+   and of which the game source has a body too: the block writer of
+   src/unknown_2cb510.cpp, which calls two functions of the console's
+   compression library that the port has no answer for. A Linux link takes
+   the game's objects first and would keep the game's body; the game then
+   stops at the first block it packs. A declaration here, ahead of the
+   game's own, makes the game's definition a weak one, so the link keeps the
+   library folder's whatever the order of the objects. The Windows link has
+   the port's objects first and keeps theirs without this. */
+#if defined(__cplusplus) && defined(__clang__) && defined(__ELF__)
+long __stdcall function_2cb510(unsigned char *destination, long *destination_size, unsigned char const *source,
+	long source_size, long level, void *(__stdcall *allocate)(void *, long, long),
+	void (__stdcall *release)(void *, void *), void *opaque) __attribute__((weak));
+#endif
+
 /* The console's headers give every game file the two-argument min and max
    macros, and the game source calls them (min in src/unknown_01cf50.cpp).
    The host's headers have no such macros, so the port gives them here, in the
