@@ -221,6 +221,8 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_volume(struct voice_settings *voice, LONG volume);
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
 
+void sound_deep_start(void);
+void sound_deep_take(struct sound_mix *mix, unsigned frames);
 void sound_mix_start(void);
 void sound_mix_stop(void);
 void sound_mix_update(int callbacks);

@@ -1566,6 +1566,7 @@ reads it.
 | `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins; the last for the question to Windows of how many speakers it has) |
 | `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
+| `HALO2_PORT_SOUND_DEEP` | `sound/` (lane 1, round 281) | `keep`: what lies under 10 Hz stays in the mix, as the game's sounds add up to (default: it is taken away before the guard against full scale; the port's own choice) |
 | `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
 | `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS` | `runtime/` (round 305) | the test of the Windows PC check only: another graphics loader, `none` or `refused` for the network, every part's time; a text file made with one of them says so |

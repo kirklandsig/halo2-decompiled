@@ -2591,13 +2591,14 @@ def windows_device_program(out, driver, log, names=None):
 
 def windows_device_env(env):
     """A Windows device program's environment under Wine: Wine's sound
-    drivers off, the wave output through its stand-in DLL."""
+    drivers off, the wave output through its stand-in DLL, what lies under
+    10 Hz left in the mix as in the other exact checks."""
     base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
                 HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN,
-                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN)
+                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_DEEP="keep")
     return base
 
 
@@ -4547,6 +4548,149 @@ def guard_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
+# What lies under 10 Hz, taken out of the mix in front of the guard (deep.c,
+# deep_test.c). The device plays the same sounds twice: with
+# HALO2_PORT_SOUND_DEEP=keep, where every sample must be the sum worked out
+# here, and without it, where every sample must be that sum through the same
+# filter, written here as one difference equation for each speaker. On what
+# comes out the terms are measured: the most each tone may lose, a speaker
+# with nothing, the heard tone beside a swing that alone goes over full
+# scale (the guard must not turn it down), silence to the bit after the last
+# sound, and how fast what is taken away moves: it may add no step where a
+# swing begins and ends at its top.
+DEEP_HZ = 10
+DEEP_TONES, DEEP_TONE_LEVEL = [5, 10, 20, 40, 1000, 0], 8000
+DEEP_LOSS = {5: (12.0, 12.6), 10: (2.9, 3.1), 20: (0, 0.5), 40: (0, 0.1), 1000: (0, 0.01)}  # dB, the least and the most
+DEEP_SWING_HZ, DEEP_SWING_LEVEL, DEEP_HEARD_HZ, DEEP_HEARD_LEVEL = 4, 20000, 1000, 3000
+DEEP_PARTS = [76800, 96000, 48000, 24000, 96000]   # a lot of tones, the swing, the cut, the silence before each, the last silence
+DEEP_SILENT = 48000                         # a second after the last sound every sample is nothing
+DEEP_MOVES = 0.005                          # the most the part taken away moves from a frame to the next, of the swing
+
+
+def deep_sounds(channels):
+    """What each speaker is given, frame for frame, each tone's speaker and first frame, and the swing's and the
+    cut's first frames."""
+    lot, swing, cut, before, after = DEEP_PARTS
+    given, at = [[] for _ in range(channels)], {}
+    cycle = {(hz, level, wave): [round(level * wave(2 * math.pi * i / (48000 // hz))) for i in range(48000 // hz)]
+             for hz, level, wave in [(hz, DEEP_TONE_LEVEL, math.sin) for hz in DEEP_TONES if hz] +
+             [(DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), (DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos),
+              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin),
+              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin)]}
+
+    def lasting(key, frames):
+        return (cycle[key] * (frames // len(cycle[key]) + 1))[:frames]
+    for speaker in given:
+        speaker.extend([0] * before)
+    for first in range(0, len(DEEP_TONES), channels):
+        for number, hz in enumerate(DEEP_TONES[first:first + channels]):
+            at[hz] = (number, len(given[number]))
+            given[number].extend((lasting((hz, DEEP_TONE_LEVEL, math.sin), lot) if hz else [0] * lot) + [0] * before)
+    slow = lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), swing)
+    heard = lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin), swing)
+    parts = [[2 * a + b for a, b in zip(slow, heard)],
+             lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin), swing)] + [[0] * swing] * (channels - 2)
+    start = len(given[0])
+    cuts = [lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos), cut)] + [[0] * cut] * (channels - 1)
+    for speaker, part, last in zip(given, parts, cuts):
+        speaker.extend(part + [0] * before + last + [0] * after)
+    return given, at, start, start + swing + before
+
+
+def without_the_deep(samples):
+    """The second order high pass at DEEP_HZ as one difference equation (its two poles as Butterworth has them)."""
+    w = math.tan(math.pi * DEEP_HZ / 48000)
+    whole = 1 / (1 + math.sqrt(2) * w + w * w)
+    a1, a2 = 2 * (w * w - 1) * whole, (1 - math.sqrt(2) * w + w * w) * whole
+    out, x1, x2, y1, y2 = [], 0.0, 0.0, 0.0, 0.0
+    for x in samples:
+        y = whole * (x - 2 * x1 + x2) - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        out.append(y)
+    return out
+
+
+def strength(samples, hz):
+    """The level of HZ in SAMPLES, whole cycles of it."""
+    turns = [2 * math.pi * hz * i / 48000 for i in range(len(samples))]
+    return math.hypot(sum(s * math.sin(t) for s, t in zip(samples, turns)),
+                      sum(s * math.cos(t) for s, t in zip(samples, turns))) * 2 / len(samples)
+
+
+def deep_problems(speakers, channels, keep):
+    """Problems of a captured run, and what the report says of it."""
+    given, at, start, cut_start = deep_sounds(channels)
+    lot, swing, cut, before, after = DEEP_PARTS
+    if [len(s) for s in speakers] != [len(s) for s in given]:
+        return [f"{len(speakers[0])} frames, not {len(given[0])}"], ""
+    problems = []
+    if keep:
+        # (the swing goes over full scale, where the guard is at work)
+        wrong = sum(a != b for s, g in zip(speakers, given) for a, b in zip(s[:start], g))
+        turned = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
+        if wrong:
+            problems.append(f"{wrong} samples changed")
+        return problems, f"every sample of the tones as it went in; the guard leaves {turned:.2f} of the tone beside the swing"
+    apart = max(abs(a - b) for s, g in zip(speakers, given) for a, b in zip(s, without_the_deep(g)))
+    if apart > 1:
+        problems.append(f"up to {apart:.1f} steps from the filter worked out here")
+    lost = {}
+    for hz, (least, most) in DEEP_LOSS.items():
+        speaker, first = at[hz]
+        # the last 0.8 s of it: whole cycles, and the start is over
+        lost[hz] = -20 * math.log10(strength(speakers[speaker][first + lot - 38400:first + lot], hz) / DEEP_TONE_LEVEL)
+        if not least - 0.005 <= lost[hz] <= most:
+            problems.append(f"{hz} Hz lost {lost[hz]:.2f} dB, not {least} to {most}")
+    if channels == 6 and any(speakers[DEEP_TONES.index(0)]):
+        problems.append("the speaker with nothing has sound")
+    heard = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
+    if abs(heard - 1) > 0.001:
+        problems.append(f"{heard:.3f} of the tone beside the swing is left")
+    if any(any(s[cut_start + cut + DEEP_SILENT:]) for s in speakers):
+        problems.append("sound left a second after the last one")
+    taken = [a - b for a, b in zip(given[0][cut_start - 10:], speakers[0][cut_start - 10:])]
+    moves = max(abs(b - a) for a, b in zip(taken, taken[1:])) - 1    # both are whole numbers
+    if moves > DEEP_MOVES * DEEP_SWING_LEVEL:
+        problems.append(f"what is taken away moves by {moves} steps from a frame to the next")
+    return problems, ("lost " + ", ".join(f"{lost[hz]:.2f} dB at {hz:,} Hz" for hz in lost) +
+                      f"; {heard:.3f} of the tone beside the swing left; from a swing that begins and ends at its top, "
+                      f"a jump of {DEEP_SWING_LEVEL:,} steps, what is taken away moves by at most {moves} steps a frame")
+
+
+def deep_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "deep"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "deep_test.c", "deep_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "deep_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES + ("HALO2_PORT_SOUND_DEEP",)}
+        for channels, header, keep, label in ((2, 44, True, "kept, the stereo pair"), (2, 44, False, "the stereo pair"),
+                                              (6, 68, True, "kept, six speakers"), (6, 68, False, "six speakers")):
+            wave = out / f"run{channels}{'-keep' if keep else ''}.wav"
+            settings = dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels))
+            if keep:
+                settings["HALO2_PORT_SOUND_DEEP"] = "keep"
+            result = capture("deep_test", [], out, settings, log)
+            problems = [] if "DEEP " + " ".join(map(str, DEEP_PARTS)) in result.stdout.splitlines() \
+                else ["did not finish: " + result.stdout[-500:]]
+            words = array.array("h", wave.read_bytes()[header:] if wave.exists() else b"")
+            wave.unlink(missing_ok=True)
+            found, said = deep_problems([words[i::channels] for i in range(channels)], channels, keep)
+            problems += found
+            (failed if problems else passed).append(f"{label}: {said}" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"under {DEEP_HZ} Hz: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += [f"FAIL under {DEEP_HZ} Hz: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
 # ---- The game's music (music.c, with music_linux.c or music_windows.c and
 # the decoder object of decoder.c): containers made here, read through the
 # object as the game's music codec asks it (music_test.c), and decoded by a
@@ -4833,6 +4977,9 @@ def measure(args, log):
     # the device looks for the host's music decoder as an output opens: every
     # run here finds the stand-in, so none loads (or misses) the machine's own
     env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(OUT / "stand_in_music.so")
+    # what the device takes out under 10 Hz stays in: the exact checks read the
+    # mix as it was before that, and deep_checks alone looks at the taking
+    env["HALO2_PORT_SOUND_DEEP"] = "keep"
     run(STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_library.c"], log)
     fixture_checks = 0
     for family, test in tests.items():
@@ -4922,6 +5069,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and guard_ok
+        lines, count, deep_ok = deep_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and deep_ok
         lines, count, music_ok = music_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

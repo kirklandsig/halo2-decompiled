@@ -111,6 +111,7 @@ void sound_mix_start(void)
         last_ns = sound_now();
         clock_fraction = sound_device.frame = 0;
         guard = 1;
+        sound_deep_start();
         ++session;
         running = 1;
         if (sound_output_live())
@@ -323,6 +324,7 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
+        sound_deep_take(mix, count);
         keep_under_full_scale(mix, count);
         if (mix->centre) {
             for (unsigned i = 0; i < count; ++i) {
