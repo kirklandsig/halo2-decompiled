@@ -352,7 +352,7 @@ void network_observer_check_channel_activity(s_network_observer *observer, long 
 				if (observer_time_get() - last < observer->configuration->timeout74)
 				{
 					long since_activity = function_75890(channel->time94);
-					long local_0 = *(volatile long *)&connection->state;
+					long local_0 = connection->state;
 					long local_1 = 0;
 					if (local_0 > 2)
 						local_1 = connection->timers[3].time;
@@ -1163,7 +1163,7 @@ void network_observer_reset_bandwidth(s_network_observer *observer)
 	observer->value4f38 = NONE;
 	observer->flag4f3c = true;
 	observer->time4f2c = observer_time_get();
-	volatile s_network_observer_channel *local_0 = &observer->channels[0];
+	s_network_observer_channel *local_0 = &observer->channels[0];
 	long local_1 = MAXIMUM_OBSERVER_CHANNELS;
 	do
 	{
@@ -1287,7 +1287,6 @@ struct s_observer_bandwidth_channel
 
 
 
-#pragma optimize("g", off)
 static __forceinline long function_79a11(s_observer_bandwidth_channel *arg_0, s_network_observer_configuration *arg_1)
 {
 	long local_0 = arg_0->measured_sent_rate;
@@ -1296,7 +1295,6 @@ static __forceinline long function_79a11(s_observer_bandwidth_channel *arg_0, s_
 	long local_2 = *(long *)((byte *)arg_1 + 0x1b8);
 	return local_2 + local_1;
 }
-#pragma optimize("g", on)
 
 // @retail 0x79a10
 void function_79a10(s_network_observer *observer, long index)
@@ -2251,20 +2249,14 @@ s_network_observer::s_network_observer()
 {
 	for (long i = 0; i < MAXIMUM_OBSERVER_CHANNELS; i++)
 	{
-		channels[i].statistics_sent.interval = 0;
-		channels[i].statistics_sent.period = 0;
-		channels[i].statistics_sent.rate_scale = 0.0f;
-		channels[i].statistics_received.interval = 0;
-		channels[i].statistics_received.period = 0;
-		channels[i].statistics_received.rate_scale = 0.0f;
+		network_statistics_clear_rates(&channels[i].statistics_sent);
+		network_statistics_clear_rates(&channels[i].statistics_received);
 		*(long *)channels[i].samples250 = 0;
 		*(long *)channels[i].samples360 = 0;
 	}
-	*(volatile long *)&statistics_sent.interval = 0;
-	*(volatile long *)&statistics_sent.period = 0;
-	*(volatile real *)&statistics_sent.rate_scale = 0.0f;
-	*(void *volatile *)&unknown04 = 0;
-	*(void *volatile *)&unknown0c = 0;
+	network_statistics_clear_rates(&statistics_sent);
+	unknown04 = 0;
+	unknown0c = 0;
 	memset(owners, 0, sizeof(owners));
 }
 
@@ -2326,7 +2318,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 	if (observer_time_since(observer->time4f08) >= *(long *)((byte *)observer->configuration + 0x118))
 	{
 		bool congested = false;
-		if (*(volatile byte *)&observer->flag4e00)
+		if (observer->flag4e00)
 		{
 			long count = 0;
 			long losses = 0;
@@ -2609,14 +2601,12 @@ bool function_07ab60(const s_type_99af70 *address, long local, long *index_out, 
 bool link_connection_flags_valid(dword flags);
 void link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-#pragma optimize("g", off)
 static __forceinline bool function_785f7(const s_type_99af70 *arg_0)
 {
 	if (arg_0->address_length == 4)
 		return arg_0->ipv4_address == 0x7f000001;
 	return false;
 }
-#pragma optimize("", on)
 
 // @retail 0x785d0
 void __stdcall function_0785d0(void *unknown10, s_type_99af70 const *address, void const *message)
