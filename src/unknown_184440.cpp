@@ -30,15 +30,15 @@ struct s_collision_surface
 	short plane_index;
 	word first_edge_index;
 	byte flags;
-	byte breakable_surface_index;
+	byte breakable_number;
 	short material_index;
 };
 
 struct s_collision_edge
 {
-	word vertex_indices[2];
+	word end_vertices[2];
 	word edge_indices[2];
-	short surface_indices[2];
+	short side_surfaces[2];
 };
 
 struct s_collision_vertex
@@ -60,7 +60,7 @@ struct s_collision_bsp
 struct s_instanced_geometry_definition
 {
 	byte unknown00[0x70];
-	s_collision_bsp collision_bsp;
+	s_collision_bsp collision_part;
 	byte unknownb0[0xc8 - 0xb0];
 };
 
@@ -85,7 +85,7 @@ struct s_structure_bsp_view
 	byte unknown14[0x13c - 0x14];
 	s_instanced_geometry_definition *instanced_geometry_definitions;
 	long instance_count;
-	s_instanced_geometry_instance *instanced_geometry_instances;
+	s_instanced_geometry_instance *geometry_placements;
 };
 
 struct s_global_material_view
@@ -96,7 +96,7 @@ struct s_global_material_view
 };
 
 /* the breakable surface tag */
-struct s_breakable_surface_definition
+struct s_breakable_tag_view
 {
 	real maximum_vitality;
 	byte unknown04[0x10 - 4];
@@ -169,8 +169,8 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 	}
 	else
 	{
-		bsp = &structure->instanced_geometry_definitions[structure->instanced_geometry_instances[index].definition_index].collision_bsp;
-		matrix = &structure->instanced_geometry_instances[index].matrix;
+		bsp = &structure->instanced_geometry_definitions[structure->geometry_placements[index].definition_index].collision_part;
+		matrix = &structure->geometry_placements[index].matrix;
 	}
 
 	s_collision_surface const *first_surface = &bsp->surfaces[surface_index];
@@ -180,7 +180,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 	if (material->breakable_surface_tag_index == NONE)
 		return;
 
-	s_breakable_surface_definition *definition = TAG_GET(s_breakable_surface_definition, material->breakable_surface_tag_index);
+	s_breakable_tag_view *definition = TAG_GET(s_breakable_tag_view, material->breakable_surface_tag_index);
 	short surface_cursor = 0;
 	bounds.x0 = FLT_MAX;
 	bounds.x1 = -FLT_MAX;
@@ -210,10 +210,10 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 		do
 		{
 			s_collision_edge const *edge = &bsp->edges[edge_index];
-			bool side = edge->surface_indices[1] == surface;
-			long adjacent = edge->surface_indices[!side];
+			bool side = edge->side_surfaces[1] == surface;
+			long adjacent = edge->side_surfaces[!side];
 
-			points[point_count] = bsp->vertices[edge->vertex_indices[side]].point;
+			points[point_count] = bsp->vertices[edge->end_vertices[side]].point;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
 			decal_project_point_17d9a0(points[point_count].n, axis, positive, &projected_points[point_count]);
@@ -226,7 +226,7 @@ void __stdcall function_184440(long index, long breakable_index, s_18444a const 
 					break;
 				}
 			}
-			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_surface_index == breakable_index && bsp->surfaces[adjacent].material_index == material_index)
+			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index && bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;
 			edge_index = edge->edge_indices[side];
 		} while (edge_index != record->first_edge_index);
