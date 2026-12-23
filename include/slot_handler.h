@@ -832,7 +832,8 @@ struct s_actor_view
 	real unknown4d0;
 	bool unknown4d4;
 	bool unknown4d5;
-	byte unknown4d6[0x4e4 - 0x4d6];
+	byte unknown4d6[0x4d8 - 0x4d6];
+	vector3f unknown4d8;
 	long unknown4e4;
 	bool unknown4e8;
 	byte unknown4e9[0x504 - 0x4e9];
