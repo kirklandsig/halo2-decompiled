@@ -5,7 +5,10 @@
    (game_state_cache_write, the same file), to a saved game
    (function_1241b0, src/unknown_123b30.cpp) and packed for a player who
    joins (function_1995a0). Each write copies every byte of the test's
-   state, the free records with the others. */
+   state, the free records with the others. And the four globals the game's
+   caches keep their memory's address in (src/unknown_12c0d0.cpp,
+   src/unknown_12d9f0.cpp, src/animation_cache.cpp, src/unknown_218850.cpp),
+   which checks.c reads. */
 
 #include "unknown_11c920.h"
 
@@ -46,3 +49,8 @@ bool function_1995a0(const byte *source, dword source_size, byte *destination, l
 		port_checks_test_keep();
 	return true;
 }
+
+dword g_4e6460;
+dword g_4e6494;
+dword g_animation_cache_memory;
+dword g_502108;
