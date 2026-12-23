@@ -61,6 +61,24 @@
    process and runs a handler the program has set, so with this file the
    close ends the run through exit too.
 
+   One thread ends the run (round 250). The threads that can call exit are
+   this file's, the game's (the dashboard launch) and the main thread (a
+   return from the game's main), and more than one may at once: a time
+   limit or a Ctrl+C while the run already ends by itself, or the game's
+   dashboard launch while this file's thread ends it. The C library hands
+   each such caller the next exit-time function of the one list: the second
+   caller got start.cpp's end of a run while the first was still inside the
+   sound device's close, and ended the process under it, with the second
+   one's status. So this file defines exit for the image: the first thread
+   that calls it goes on to the C library's own, and any other waits there
+   for the process to end, as the port's Windows start-up has it
+   (port/runtime/windows/start.c). A signal from outside that comes while
+   the run ends by itself is kept: the run ends by it once the exit-time
+   functions have run. An exit-time function that never finishes is left to
+   link.py's kill and to the second Ctrl+C, as before. port/link/start.cpp's
+   main calls exit instead of returning, so a return from the game's main
+   comes here too.
+
    Only for a Linux host: the port's Windows start-up has its own time
    limit and its own Ctrl+C (port/runtime/windows/start.c), so on Windows
    this file is empty. */
@@ -68,6 +86,7 @@
 #ifdef __linux__
 
 #define _GNU_SOURCE
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -75,6 +94,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "../runtime/host_faults.h"
@@ -123,6 +143,29 @@ static const char *port_link_signal_words(int signal_number)
 	default:
 		return "a signal";
 	}
+}
+
+/* the thread that ends the run: its kernel id, 0 while none does */
+static volatile int port_link_exit_thread;
+
+/* the image's exit (the head of this file). The C library's own is the
+   next definition of the name after the image's; should it not be found,
+   the streams are written out and the process ends without the exit-time
+   functions. */
+__attribute__((noreturn)) void exit(int status)
+{
+	void (*real)(int);
+	int self = (int)syscall(SYS_gettid);
+	int first = __sync_val_compare_and_swap(&port_link_exit_thread, 0, self);
+	/* an exit-time function that calls exit itself goes on */
+	if (first != 0 && first != self)
+		for (;;)
+			pause();
+	real = (void (*)(int))dlsym(RTLD_NEXT, "exit");
+	if (real)
+		real(status);
+	fflush(NULL);
+	_exit(status);
 }
 
 static void *port_link_time_thread(void *data)

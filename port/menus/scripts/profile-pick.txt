@@ -17,16 +17,16 @@
 # (the runner appends the taps to the followed script once the game runs;
 # port/menus/README.md). The next press comes 12 s after it.
 # menus: --seconds 440
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   press b-button 8        # main menu [0x6]: B asks whether to sign out
-235   tap dpad-up             # dialog, sign out [0x7]: focus to the other choice (sign out)
-247   press a-button 8        # dialog, sign out [0x7]: A on the focused choice
-272   press start-button 8    # title screen [0x9]: start
-297   tap dpad-down           # choose profile [0xa]: focus down from the profile made before (the built-in profile)
-303   tap dpad-down           # choose profile [0xa]: focus down again (the list wraps: the new-profile entry)
-309   tap dpad-down           # choose profile [0xa]: focus down again (back to the profile made before)
-321   press a-button 8        # choose profile [0xa]: A picks it
-346   tap dpad-down           # main menu [0x6]: the menu answers the picked profile (focus moves down)
-358   tap dpad-up             # main menu [0x6]: focus back up
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+210   press b-button 8        # main menu [0x6 1/5]: B asks whether to sign out
+235   tap dpad-up             # dialog, sign out [0x7 2/2]: focus to the other choice (sign out)
+247   press a-button 8        # dialog, sign out [0x7 1/2]: A on the focused choice
+272   press start-button 8    # title screen [0x9 1/1]: start
+297   tap dpad-down           # choose profile [0xa 2/3]: focus down from the profile made before (the built-in profile)
+303   tap dpad-down           # choose profile [0xa 3/3]: focus down again (the list wraps: the new-profile entry)
+309   tap dpad-down           # choose profile [0xa 1/3]: focus down again (back to the profile made before)
+321   press a-button 8        # choose profile [0xa 2/3]: A picks it
+346   tap dpad-down           # main menu [0x6 1/5]: the menu answers the picked profile (focus moves down)
+358   tap dpad-up             # main menu [0x6 2/5]: focus back up

@@ -25,39 +25,39 @@
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 940 --tag menus-d --online-loopback 51600,51500
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
 190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
 195   pad 3 plug              # [any]: the third gamepad goes into port 3
 200   pad 4 plug              # [any]: the fourth gamepad goes into port 4
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
-319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
-344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
-369   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+319   pad 2 press a-button 8  # choose profile [0xa 1/2]: the second player's A on the new profile (the first entry)
+344   pad 2 press start-button 8 # profile name keyboard [0xa7 41/47]: the second player's start (the offered name)
+369   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
 394   pad 3 press a-button 8  # sign-in [0x1e]: the third gamepad's A: its own profile choice
-419   pad 3 press a-button 8  # choose profile [0xa]: the third player's A on the new profile (the first entry)
-444   pad 3 press start-button 8 # profile name keyboard [0xa7]: the third player's start (the offered name)
-469   pad 3 press b-button 8  # profile edit menu [0x26]: the third player's B closes its new profile's menu
+419   pad 3 press a-button 8  # choose profile [0xa 1/2]: the third player's A on the new profile (the first entry)
+444   pad 3 press start-button 8 # profile name keyboard [0xa7 41/47]: the third player's start (the offered name)
+469   pad 3 press b-button 8  # profile edit menu [0x26 1/6]: the third player's B closes its new profile's menu
 494   pad 4 press a-button 8  # sign-in [0x1e]: the fourth gamepad's A: its own profile choice
-519   pad 4 press a-button 8  # choose profile [0xa]: the fourth player's A on the new profile (the first entry)
-544   pad 4 press start-button 8 # profile name keyboard [0xa7]: the fourth player's start (the offered name)
-569   pad 4 press b-button 8  # profile edit menu [0x26]: the fourth player's B closes its new profile's menu
+519   pad 4 press a-button 8  # choose profile [0xa 1/2]: the fourth player's A on the new profile (the first entry)
+544   pad 4 press start-button 8 # profile name keyboard [0xa7 41/47]: the fourth player's start (the offered name)
+569   pad 4 press b-button 8  # profile edit menu [0x26 1/6]: the fourth player's B closes its new profile's menu
 594   press a-button 8        # sign-in [0x1e]: A goes on (four controllers signed in): the games list
-640   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
-641   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
-670   pad 4 press b-button 8  # system link lobby [0xe]: the fourth player's B signs it out (the lobby stays)
-695   pad 3 press b-button 8  # system link lobby [0xe]: the third player's B signs it out
-720   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B signs it out
-745   press b-button 8        # system link lobby [0xe]: B with the host's copy still in: the leave choice
-770   tap dpad-up             # dialog, leave [0x7]: focus up to the first choice (leave)
-782   press a-button 8        # dialog, leave [0x7]: A leaves the lobby
-807   press b-button 8        # system link games [0xd]: B back to the sign-in
+640   tap dpad-down           # system link games [0xd 1/2]: focus down to the second entry (the hosting copy's game)
+641   tap a-button            # system link games [0xd 2/2]: A joins it (made after the move's release is read)
+670   pad 4 press b-button 8  # system link lobby [0xe 0/?]: the fourth player's B signs it out (the lobby stays)
+695   pad 3 press b-button 8  # system link lobby [0xe 0/?]: the third player's B signs it out
+720   pad 2 press b-button 8  # system link lobby [0xe 0/?]: the second player's B signs it out
+745   press b-button 8        # system link lobby [0xe 0/?]: B with the host's copy still in: the leave choice
+770   tap dpad-up             # dialog, leave [0x7 2/2]: focus up to the first choice (leave)
+782   press a-button 8        # dialog, leave [0x7 1/2]: A leaves the lobby
+807   press b-button 8        # system link games [0xd 1/?]: B back to the sign-in
 832   press b-button 8        # sign-in [0x1e]: B back to the main menu
-857   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-882   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
-907   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+857   press b-button 8        # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
+882   press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in
+907   tap dpad-up             # main menu [0x6 4/5]: the menu still answers (focus moves up)

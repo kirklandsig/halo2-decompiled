@@ -15,9 +15,10 @@
    draw of the same state (counted here as they are given), none with the
    switch at 0. Last (round 372), more textures than the backend keeps
    images for, each read by one draw: the ones let go to make room must
-   still be there for the draws that read them; and one picture of 64
-   squares whose texel reads all differ, for the shaders that hold those
-   as constants. test.py runs it on the Vulkan backend and there with the
+   still be there for the draws that read them; one picture of 96 squares
+   whose texel reads all differ, for the shaders that hold those as
+   constants; and (round 373) one of small triangles whose texels change
+   with the last bits of their edges. test.py runs it on the Vulkan backend and there with the
    backend's check, where the memory's twin of each draw is the software
    path's own and each presented frame is compared. */
 
@@ -487,6 +488,59 @@ static bool sampled_squares(void)
 	return right;
 }
 
+/* round 373: 3,072 triangles of a few pixels, each corner at a w of its
+   own, with coordinates that cross a texture of 64 by 64 random texels
+   over a hundred times, read unfiltered. A pixel's texel is right only
+   where the shader's edges are right to their last bits: on a triangle of
+   three pixels the lowest eight bits of an edge move the place by a texel
+   and more. Presented, so that the backend's check compares the picture
+   with the software path's; whether most triangles drew something */
+static bool small_triangles(void)
+{
+	enum { ACROSS = 64, DOWN = 48, CELL = 10, TEXELS = 64 };
+	D3DTexture *noise = D3DDevice_CreateTexture2(TEXELS, TEXELS, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DLOCKED_RECT locked;
+	int drawn = 0;
+	D3DTexture_LockRect(noise, 0, &locked, NULL, 0);
+	for (int i = 0; i < TEXELS * TEXELS; i++)
+		((DWORD *)locked.pBits)[i] = 0xff010101u | next();
+	D3DTexture_UnlockRect(noise, 0);
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetTexture(0, noise);
+	sampler_states(1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1);
+	D3DDevice_Begin(D3DPT_TRIANGLELIST);
+	for (int i = 0; i < ACROSS * DOWN; i++)
+		for (int k = 0; k < 3; k++)
+		{
+			/* (the corners turn round the cell's middle, 2 to 5 pixels from it) */
+			static float const turn[3][2] = { { -0.6f, -1.0f }, { 1.0f, 0.1f }, { -0.5f, 0.9f } };
+			float const reach = 2.0f + (float)(next() % 768) / 256.0f, w = 1.0f + (float)(next() % 768) / 256.0f;
+			float const x = (float)(i % ACROSS * CELL + CELL / 2) + turn[k][0] * reach;
+			float const y = (float)(i / ACROSS * CELL + CELL / 2) + turn[k][1] * reach;
+			D3DDevice_SetVertexDataColor(9, 0xffffffffu);
+			D3DDevice_SetVertexData4f(2, (float)(next() % 25600) / 128.0f, (float)(next() % 25600) / 128.0f, 0.0f, 1.0f);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.0f) / 320.0f * w, (240.0f - y) / 240.0f * w, 0.5f * w, w);
+		}
+	D3DDevice_End();
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	for (int i = 0; i < ACROSS * DOWN; i++)
+		drawn += (((DWORD const *)((BYTE const *)locked.pBits + (i / ACROSS * CELL + CELL / 2) * locked.Pitch))
+			[i % ACROSS * CELL + CELL / 2] & 0xffffff) != 0;
+	D3DSurface_UnlockRect(back);
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+	sampler_states(1);
+	D3DDevice_SetTexture(0, textures[0]);
+	D3DResource_Release(noise);
+	printf("small triangles: %d of %d drew their cell's middle\n", drawn, ACROSS * DOWN);
+	return drawn > ACROSS * DOWN * 3 / 4;
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters();
@@ -599,6 +653,14 @@ int main()
 		port_backend_counts(after);
 		TEST_CHECK("merge", "96 squares whose texel reads each have their own address modes, filters, levels and bias, 32 of a volume: "
 			"all drawn, and with the backend's check the software path's picture", drawn && after[7] == before[7]);
+	}
+	{
+		unsigned long before[8], after[8];
+		port_backend_counts(before);
+		bool const drawn = small_triangles();
+		port_backend_counts(after);
+		TEST_CHECK("merge", "3,072 triangles of a few pixels, whose texels change with the last bits of their edges: drawn, and "
+			"with the backend's check the software path's picture", drawn && after[7] == before[7]);
 	}
 	{
 		unsigned long counts[8];

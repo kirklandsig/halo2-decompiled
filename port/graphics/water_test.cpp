@@ -1,0 +1,425 @@
+/* port/graphics/water_test.cpp: the game's water (round 376): a texture
+   of pairs of bytes (format 0x28, its parts signed where the stage's
+   colour sign says so) on stage 0, and texture mode 6 on stages 1 to 3,
+   each of which reads its own texture at its own place moved by the pair
+   an earlier stage read, turned by the stage's four numbers
+   (graphics_pixel.c's port_pixel_push, lane 2's round 261;
+   graphics_shader.c's case 6).
+
+   Part one: rectangles with one pair all over and one place all over, the
+   pixel worked out here by the rule alone: every way the four parts can be
+   signed, on the same bytes, and each of the three stages. Part two:
+   random draws (slanted, with a q of their own, three levels, any filter
+   and address mode, a stage fed by stage 0 or by another of mode 6), a
+   frame of them after another; test.py runs them on the backend with its
+   check, which holds each frame against the software path's.
+
+   A path that does not know the mode draws the vertices' colour: the test
+   says so and ends. */
+
+#include "test.h"
+
+enum { WIDTH = 640, HEIGHT = 480, FRAMES = 6, DRAWS = 48, SIDE = 64, LEVELS = 3 };
+
+static D3DPRESENT_PARAMETERS present_parameters(void)
+{
+	D3DPRESENT_PARAMETERS parameters;
+	unsigned char *bytes = (unsigned char *)&parameters;
+	for (unsigned i = 0; i < sizeof(parameters); i++)
+		bytes[i] = 0;
+	parameters.FullScreen_RefreshRateInHz = 60;
+	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+	parameters.EnableAutoDepthStencil = true;
+	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
+	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.BackBufferWidth = WIDTH;
+	parameters.BackBufferHeight = HEIGHT;
+	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	return parameters;
+}
+
+static void own_program_tail(DWORD *words)
+{
+	/* v9 to the colour output (3) */
+	words[0] = 0;
+	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	/* v0 to temporary 12, the position */
+	words[4] = 0;
+	words[5] = (1u << 21) | (0u << 9) | 0x1bu;
+	words[6] = 2u << 26;
+	words[7] = (0xfu << 24) | (12u << 20);
+	/* the position's x, y and z times constant 10 (the scale); with it
+	   the reciprocal of temporary 12's w (into temporary 1) */
+	words[8] = 0;
+	words[9] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[10] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
+	words[11] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	/* the position times temporary 1's w, plus constant 11 (the centre);
+	   the last */
+	words[12] = 0;
+	words[13] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[14] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
+	words[15] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+}
+
+/* the program: registers 8, 10, 11 and 12 to the four texture outputs (9
+   to 12), then the tail (pixel_test.cpp's frame 7) */
+static void use_own_program(void)
+{
+	static DWORD own[1 + 8 * 4];
+	static int const registers[4] = { 8, 10, 11, 12 };
+	float constants[48];
+	own[0] = 8u << 16;
+	for (int i = 0; i < 4; i++)
+	{
+		own[1 + 4 * i] = 0;
+		own[2 + 4 * i] = (1u << 21) | ((DWORD)registers[i] << 9) | 0x1bu;
+		own[3 + 4 * i] = 2u << 26;
+		own[4 + 4 * i] = (0xfu << 12) | (1u << 11) | ((9u + (DWORD)i) << 3);
+	}
+	own_program_tail(own + 17);
+	D3DDevice_LoadVertexShaderProgram(own, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	for (int i = 0; i < 48; i++)
+		constants[i] = 0.0f;
+	constants[40] = WIDTH * 0.5f;
+	constants[41] = HEIGHT * -0.5f;
+	constants[42] = 16777215.0f;
+	constants[44] = WIDTH * 0.5f + 0.5f;
+	constants[45] = HEIGHT * 0.5f + 0.5f;
+	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
+}
+
+static DWORD seed;
+
+static DWORD next(void)
+{
+	seed ^= seed << 13;
+	seed ^= seed >> 17;
+	seed ^= seed << 5;
+	return seed;
+}
+
+static float between(float low, float high)
+{
+	return low + (high - low) * (float)(next() & 0xffff) / 65535.0f;
+}
+
+#define VERTEX_COLOR 0xff0055aau   /* what a path without the mode draws: no texel here has its blue */
+
+/* the pixel stage: stage 0 reads flat, each stage of `stages` (a bit each)
+   by mode 6, stage 2 fed by stage `two` and stage 3 by stage `three`; the
+   pixel is the texel of stage `shown` */
+static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
+{
+	static D3DPIXELSHADERDEF program;
+	unsigned char *bytes = (unsigned char *)&program;
+	for (unsigned i = 0; i < sizeof(program); i++)
+		bytes[i] = 0;
+	program.PSTextureModes = 1;
+	for (DWORD stage = 1; stage < 4; stage++)
+		if (stages & (1u << stage))
+			program.PSTextureModes |= 6u << (5 * stage);
+	program.PSInputTexture = (two << 16) | (three << 20);
+	program.PSCombinerCount = 0x11100;
+	program.PSFinalCombinerInputsABCD = 8 + shown;
+	program.PSFinalCombinerInputsEFG = (0x18 + shown) << 8;
+	D3DDevice_SetPixelShaderProgram(&program);
+}
+
+static void sampler_states(DWORD stage, DWORD filter, DWORD mip, DWORD address_u, DWORD address_v)
+{
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, address_v);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, filter);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, filter);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, mip);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, 0);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
+}
+
+/* the four numbers of a stage as the game sets them */
+static void push_numbers(DWORD stage, float const m[4])
+{
+	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT00, *(DWORD const *)&m[0]);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT01, *(DWORD const *)&m[1]);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT10, *(DWORD const *)&m[2]);
+	D3DDevice_SetTextureStageState(stage, D3DTSS_BUMPENVMAT11, *(DWORD const *)&m[3]);
+}
+
+/* a corner at a window place with its w and its four texture coordinates */
+struct corner_of { float x, y, w, sets[4][4]; };
+
+static void corner(corner_of const &c)
+{
+	static int const registers[4] = { 8, 10, 11, 12 };
+	for (int i = 0; i < 4; i++)
+		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
+	D3DDevice_SetVertexDataColor(9, VERTEX_COLOR);
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
+}
+
+static void quad(corner_of const corners[4])
+{
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+		corner(corners[i]);
+	D3DDevice_End();
+}
+
+/* a texel's place in the swizzled order of a square texture */
+static DWORD swizzled(DWORD x, DWORD y, DWORD side)
+{
+	DWORD offset = 0;
+	int place = 0;
+	for (DWORD bit = 1; bit < side; bit <<= 1)
+	{
+		offset |= ((x & bit) ? 1u : 0u) << place++;
+		offset |= ((y & bit) ? 1u : 0u) << place++;
+	}
+	return offset;
+}
+
+static D3DTexture *pairs_flat, *pairs[2], *colors[3];
+
+/* the texel of a colour texture's level 0 at a column and a row, for each
+   stage its own */
+static DWORD color_texel(DWORD stage, DWORD x, DWORD y)
+{
+	return 0xff000000u | (stage * 60 + 10) << 16 | (x * 4 + 1) << 8 | (y * 2 + 1);
+}
+
+static void fill_textures(void)
+{
+	D3DLOCKED_RECT locked;
+	seed = 0x2545f491u;
+	pairs_flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x28, D3DRTYPE_TEXTURE);
+	for (int i = 0; i < 2; i++)
+	{
+		pairs[i] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, i ? 1 : LEVELS, 0, (D3DFORMAT)(i ? 0x17 : 0x28), D3DRTYPE_TEXTURE);
+		for (int level = 0; level < (i ? 1 : LEVELS); level++)
+		{
+			D3DTexture_LockRect(pairs[i], level, &locked, NULL, 0);
+			for (int y = 0; y < SIDE >> level; y++)
+				for (int x = 0; x < SIDE >> level; x++)
+					*(WORD *)((BYTE *)locked.pBits + y * (i ? locked.Pitch : (SIDE >> level) * 2) + x * 2) = (WORD)next();
+			D3DTexture_UnlockRect(pairs[i], level);
+		}
+	}
+	for (int stage = 1; stage < 4; stage++)
+	{
+		D3DTexture *t = colors[stage - 1] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+		for (int level = 0; level < LEVELS; level++)
+		{
+			DWORD side = SIDE >> level;
+			D3DTexture_LockRect(t, level, &locked, NULL, 0);
+			for (DWORD y = 0; y < side; y++)
+				for (DWORD x = 0; x < side; x++)
+					((DWORD *)locked.pBits)[swizzled(x, y, side)] = level ? next() | 0xff000001u : color_texel(stage, x, y);
+			D3DTexture_UnlockRect(t, level);
+		}
+	}
+}
+
+/* the pair's part as the rule has it: a byte over 255, or a signed one
+   over 127 and no less than -1 */
+static double part_of(DWORD byte, bool is_signed)
+{
+	int value = byte > 127 ? (int)byte - 256 : (int)byte;
+	return !is_signed ? byte / 255.0 : value < -127 ? -1.0 : value / 127.0;
+}
+
+static long wrapped(double place)
+{
+	double whole = place * SIDE;
+	long texel = (long)whole;
+	if (whole < 0 && (double)texel != whole)
+		texel--;
+	return texel & (SIDE - 1);
+}
+
+enum { UNKNOWN = -1 };
+
+/* part one, a rectangle on `stage`: 1 right, 0 wrong, UNKNOWN for a path
+   without the mode */
+static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed)
+{
+	/* the pair's low byte (its blue, the first part) and its high one (its
+	   green, the second) */
+	static BYTE const lows[5] = { 200, 64, 127, 128, 3 }, highs[5] = { 33, 250, 129, 90, 255 };
+	DWORD const low = lows[number % 5], high = highs[number % 5];
+	float const s = 0.3f + 0.05f * number, t = 0.7f - 0.03f * number, m[4] = { 0.31f, -0.17f, 0.23f, 0.41f };
+	double const a = part_of(low, (is_signed & 8) != 0), b = part_of(high, (is_signed & 4) != 0);
+	corner_of corners[4];
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(pairs_flat, 0, &locked, NULL, 0);
+	for (int i = 0; i < SIDE * SIDE; i++)
+		((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
+	D3DTexture_UnlockRect(pairs_flat, 0);
+	D3DDevice_SetTexture(0, pairs_flat);
+	D3DDevice_SetTexture(stage, colors[stage - 1]);
+	for (DWORD i = 0; i < 4; i++)
+		sampler_states(i, D3DTEXF_POINT, D3DTEXF_NONE, 1, 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+	push_numbers(stage, m);
+	use_pixel_program(1u << stage, 0, 0, stage);
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		c.x = i == 1 || i == 2 ? 120.0f : 100.0f;
+		c.y = i < 2 ? 100.0f : 120.0f;
+		c.w = 1000.0f;
+		for (DWORD set = 0; set < 4; set++)
+		{
+			c.sets[set][0] = set == stage ? s * 2.0f : 0.5f;
+			c.sets[set][1] = set == stage ? t * 2.0f : 0.5f;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = set == stage ? 2.0f : 1.0f;
+		}
+	}
+	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+	quad(corners);
+	D3DDevice_SetTexture(stage, NULL);
+	D3DSurface_LockRect(back, &locked, NULL, 0);
+	DWORD const pixel = ((DWORD const *)((BYTE const *)locked.pBits + 110 * locked.Pitch))[110];
+	D3DSurface_UnlockRect(back);
+	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
+	if (!(pixel & 0xffffff) || !((pixel ^ VERTEX_COLOR) & 0xffffff))
+		return UNKNOWN;
+	if (((pixel ^ wanted) & 0xffffff) != 0)
+		printf("rule %lu: stage %lu, signed %lx: %08lx, not %08lx\n", (unsigned long)number, (unsigned long)stage,
+			(unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
+	return ((pixel ^ wanted) & 0xffffff) == 0;
+}
+
+/* part two: a random draw */
+static void random_draw(void)
+{
+	DWORD const flat = next() % 2, stages = 2u | (next() & 12u), two = next() % 2, three = next() % 3;
+	DWORD shown;
+	corner_of corners[4];
+	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
+		y1 = y0 + between(20.0f, 200.0f);
+	do
+		shown = 1 + next() % 3;
+	while (!(stages & (1u << shown)));
+	D3DDevice_SetTexture(0, pairs[flat]);
+	for (DWORD stage = 0; stage < 4; stage++)
+	{
+		DWORD const filter = next() % 2 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+		if (stage)
+			D3DDevice_SetTexture(stage, stages & (1u << stage) ? colors[stage - 1] : NULL);
+		sampler_states(stage, filter, next() % 3, stage || !flat ? 1 + next() % 4 : 3, stage || !flat ? 1 + next() % 4 : 3);
+		if (stage)
+		{
+			float m[4];
+			for (int i = 0; i < 4; i++)
+				m[i] = between(-1.0f, 1.0f) * (next() % 3 ? 0.1f : 1.0f);
+			push_numbers(stage, m);
+		}
+	}
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, (next() % 3 ? 15u : next() & 15u) << 28);
+	use_pixel_program(stages, two, three, shown);
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		c.x = (i == 1 || i == 2 ? x1 : x0) + between(-15.0f, 15.0f);
+		c.y = (i < 2 ? y0 : y1) + between(-15.0f, 15.0f);
+		c.w = between(100.0f, 2000.0f);
+		for (int set = 0; set < 4; set++)
+		{
+			float const scale = set || !flat ? 2.0f : (float)SIDE;
+			c.sets[set][0] = (i == 1 || i == 2 ? between(0.5f, 1.5f) : between(-1.0f, 0.2f)) * scale;
+			c.sets[set][1] = (i < 2 ? between(-1.0f, 0.2f) : between(0.5f, 1.5f)) * scale;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = next() % 4 ? 1.0f : between(0.6f, 1.8f);
+		}
+	}
+	quad(corners);
+}
+
+static DWORD checksum(D3DSurface *surface)
+{
+	D3DLOCKED_RECT locked;
+	DWORD sum = 2166136261u;
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	for (int y = 0; y < HEIGHT; y++)
+		for (int x = 0; x < WIDTH; x++)
+			sum = (sum ^ *(DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch + 4 * x)) * 16777619u;
+	D3DSurface_UnlockRect(surface);
+	return sum;
+}
+
+int main()
+{
+	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	void *device = NULL;
+	D3DSurface *back = NULL, *depth = NULL;
+	int right[3] = { 0, 0, 0 }, asked = 0;
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+		(D3DDevice **)&device);
+	if (!device)
+	{
+		printf("FAIL water no device\n");
+		return 1;
+	}
+	printf("backend %s\n", port_backend_name());
+	D3DDevice_GetDepthStencilSurface(&depth);
+	fill_textures();
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	use_own_program();
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&viewport);
+	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+		for (DWORD stage = 1; stage < 4; stage++)
+		{
+			int const got = by_rule(back, is_signed, stage, is_signed);
+			if (got == UNKNOWN && !asked)
+			{
+				printf("water: this path does not read texture mode 6\n");
+				printf("done 0 failures\n");
+				return 0;
+			}
+			asked++;
+			right[stage - 1] += got == 1;
+		}
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+	for (int stage = 0; stage < 3; stage++)
+		TEST_CHECK("water", stage == 0 ? "stage 1 reads its texture at the place the rule gives, for each of the 16 ways the "
+			"pair's four parts can be signed" : stage == 1 ? "stage 2 likewise" : "stage 3 likewise", right[stage] == 16);
+	for (int frame = 0; frame < FRAMES; frame++)
+	{
+		DWORD sum;
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+		D3DDevice_SetRenderTarget(back, depth);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
+		seed = 0x9e3779b9u + frame * 7919u;
+		for (int i = 0; i < DRAWS; i++)
+			random_draw();
+		sum = checksum(back);
+		printf("water %d %08lx\n", frame, (unsigned long)sum);
+		D3DDevice_Swap(0);
+		D3DResource_Release(back);
+	}
+	{
+		unsigned long counts[8];
+		port_backend_counts(counts);
+		printf("frames checked %lu, different %lu, draws on the backend %lu\n", counts[6], counts[7], counts[0]);
+	}
+	D3DResource_Release(depth);
+	printf("done %d failures\n", test_failures);
+	return test_failures != 0;
+}

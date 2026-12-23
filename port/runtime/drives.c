@@ -1,0 +1,510 @@
+/* port/runtime/drives.c: says what is wrong with the folders the game's
+   drives are on, in words for the player.
+
+   On the console the drives are always there and the game's alone, so the
+   game has few words for a drive that fails, and on a PC they are the
+   wrong ones: when a copy of a map cannot be written, because the disk is
+   full or the folder may not be written to, it says that the disc is dirty
+   or damaged (the same words as for a map that cannot be read), and when a
+   profile cannot be made for one of those reasons, that there are too many
+   profiles. This file writes the true reason, a line for the player
+   (host_player.h): on the standard error, on Windows in the text window
+   too, and on Linux in a message window where the game was started with no
+   terminal:
+
+   - port_drives_start, at the game's start (its call for the utility
+     drive): whether the drives' folders can be made and written to,
+     whether the copies of the maps still have room, and whether another
+     copy of the game has the same folders. Two would write over each
+     other's maps (the console's game opens those files for itself alone,
+     and the runtime does not enforce that), so the second one ends;
+   - port_drive_fault, as a call on a file fails: a full disk, a folder the
+     game may not write in, a file held by another program, a folder that
+     has gone (a drive unplugged, a network down), a disk that fails. Each
+     reason is said once for the game's data, for the copies of the maps
+     and for the saved games.
+
+   With HALO2_PORT_DATA_CHECK set (port/link/data_folder.c: the program ends
+   after a look at the player's data) the look is made before that one, so a
+   start file shows both before the game starts.
+
+   Nothing here changes what the game's call returns. A folder with nothing
+   wrong gets no line. */
+
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+
+#include "runtime.h"
+#include "host_player.h"
+
+#define PREFIX "port runtime: drives: "
+#define PORT_PATH_SIZE 1024
+#define PORT_LINE_SIZE (PORT_PATH_SIZE + 1024)
+
+/* the exit status of a second copy of the game on the same folders */
+#define PORT_DRIVES_IN_USE_STATUS 2
+
+/* the game's copies of the maps and the size each file is given
+   (g_448f98 and cache_file_path_from_slot, src/unknown_214c30.cpp) */
+static const struct
+{
+	char drive;
+	const char *name;
+	unsigned long size;
+} port_copies[] = {
+	{'z', "cache000.map", 0xb400000ul},
+	{'z', "cache001.map", 0x20800000ul},
+	{'n', "cache002.map", 0x5000000ul},
+	{'n', "cache003.map", 0x5000000ul},
+	{'n', "cache004.map", 0x11800000ul},
+	{'n', "cache005.map", 0x11800000ul}
+};
+#define PORT_COPIES (sizeof(port_copies) / sizeof(port_copies[0]))
+
+/* what a drive holds: the player's own copy of the game (d:), the game's
+   settings and its copies of the maps (z:, n:), or profiles, saved games
+   and downloads (the rest) */
+enum port_drive_group { PORT_GROUP_DATA, PORT_GROUP_COPIES, PORT_GROUP_SAVES, PORT_GROUPS };
+
+enum port_drive_kind
+{
+	PORT_KIND_NONE,
+	PORT_KIND_FULL,
+	PORT_KIND_FORBIDDEN, /* nothing may be written in the folder */
+	PORT_KIND_HELD,      /* one file may not be opened, others may */
+	PORT_KIND_GONE,
+	PORT_KIND_FAILS,
+	PORT_KINDS
+};
+
+/* ---- the folders ---- */
+
+/* the folder each drive was last found at, as a number made of its name
+   (0: none yet): a setting may name another one while the program runs */
+static uint32_t port_drive_found[26];
+
+static uint32_t port_folder_number(const char *folder)
+{
+	uint32_t number = 2166136261u;
+	for (; *folder; folder++)
+		number = (number ^ (unsigned char)*folder) * 16777619u;
+	return number ? number : 1;
+}
+
+/* A folder that was there and has gone is not made again: its disk was
+   unplugged, and one made in its place would take what the game writes from
+   then on. The game's own disc is only ever read, so a folder that
+   $HALO2_PORT_DRIVE_D names is never made. */
+int port_drive_make(char drive, const char *folder)
+{
+	const uint32_t number = port_folder_number(folder);
+	const char *named = drive == 'd' ? getenv("HALO2_PORT_DRIVE_D") : NULL;
+	struct stat status;
+	int e;
+	if (__atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == number)
+		return 0;
+	errno = 0;
+	if (!(named && *named))
+		port_make_folders(folder);
+	e = errno;
+	if (stat(folder, &status) != 0)
+		return e && e != EEXIST ? e : ENOENT;
+	if (!S_ISDIR(status.st_mode))
+		return ENOTDIR;
+	__atomic_store_n(&port_drive_found[drive - 'a'], number, __ATOMIC_RELAXED);
+	return 0;
+}
+
+/* whether the drive's folder has been there since the program started */
+static int port_drive_was_there(char drive, const char *folder)
+{
+	return __atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == port_folder_number(folder);
+}
+
+/* ---- the reasons ---- */
+
+static unsigned port_said; /* the reasons said, a bit for each group and kind */
+
+static enum port_drive_group port_group_of(char drive)
+{
+	return drive == 'd' ? PORT_GROUP_DATA : drive == 'z' || drive == 'n' ? PORT_GROUP_COPIES : PORT_GROUP_SAVES;
+}
+
+/* one line for the player (host_player.h) */
+static void port_say(const char *line)
+{
+	port_host_player_say(PREFIX, line);
+}
+
+/* a folder's name as the player knows it */
+static void port_shown(const char *folder, char *shown, size_t size)
+{
+	snprintf(shown, size, "%s", folder);
+#ifdef _WIN32
+	for (; *shown; shown++)
+		if (*shown == '/')
+			*shown = '\\';
+#endif
+}
+
+/* whether a file can be made and written in a folder: 0, or errno's number.
+   The file has the program's own name for it and is gone again */
+static int port_folder_trial(const char *folder)
+{
+	char path[PORT_PATH_SIZE + 64];
+	int file, e = 0;
+#ifdef _WIN32
+	unsigned long program = port_host_process_id();
+#else
+	unsigned long program = (unsigned long)getpid();
+#endif
+	snprintf(path, sizeof(path), "%s/port~trial-%lx.tmp", folder, program);
+	unlink(path); /* one a program that was stopped has left */
+	errno = 0;
+	file = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+	if (file < 0)
+		return errno ? errno : EIO;
+	errno = 0;
+	if (write(file, "port", 4) != 4)
+		e = errno ? errno : ENOSPC;
+	if (close(file) != 0 && !e)
+		e = errno;
+	unlink(path);
+	return e;
+}
+
+/* which reason a failed call has; PORT_KIND_NONE for one that is no fault
+   of the disk's (a file that is not there, a name that exists) */
+static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, enum port_drive_use use)
+{
+	struct stat status;
+	if (stat(folder, &status) != 0 || !S_ISDIR(status.st_mode))
+		return port_drive_was_there(drive, folder) ? PORT_KIND_GONE : PORT_KIND_NONE;
+	switch (e)
+	{
+	case ENOSPC:
+#ifdef EDQUOT
+	case EDQUOT:
+#endif
+		return PORT_KIND_FULL;
+	case EACCES:
+	case EPERM:
+	case EROFS:
+		if (use == PORT_DRIVE_READ)
+			return PORT_KIND_HELD;
+		e = port_folder_trial(folder);
+		return !e ? PORT_KIND_HELD : e == ENOSPC ? PORT_KIND_FULL : PORT_KIND_FORBIDDEN;
+	case EIO:
+#ifdef ENXIO
+	case ENXIO:
+#endif
+#ifdef ENODEV
+	case ENODEV:
+#endif
+#ifdef ESTALE
+	case ESTALE:
+#endif
+		return PORT_KIND_FAILS;
+	default:
+		return PORT_KIND_NONE;
+	}
+}
+
+/* a reason's line, the first time it is met */
+static void port_say_fault(enum port_drive_group group, enum port_drive_kind kind, const char *folder, int e,
+	enum port_drive_use use)
+{
+	char line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
+	unsigned bit = 1u << (group * PORT_KINDS + kind);
+	if (__atomic_fetch_or(&port_said, bit, __ATOMIC_RELAXED) & bit)
+		return;
+	port_shown(folder, shown, sizeof(shown));
+	line[0] = 0;
+	switch (kind)
+	{
+	case PORT_KIND_FULL:
+		if (group == PORT_GROUP_SAVES)
+			snprintf(line, sizeof(line), "the disk of %s is full: the profile or the saved game could not be "
+				"written, whatever reason the game gives. Make room and save again.", shown);
+		else
+			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map "
+				"or its settings there. Its own words for that are a dirty or damaged disc; your copy of the game "
+				"is not to blame. Make room (it keeps up to 1.5 GB there) and start it again.", shown);
+		break;
+	case PORT_KIND_FORBIDDEN:
+		if (group == PORT_GROUP_SAVES)
+			snprintf(line, sizeof(line), "the game may not write in %s, so it can keep no profile and no saved "
+				"game, whatever reason it gives (too many profiles). Give your account the right to write there, or "
+				"move the game's folder to a place of your own.", shown);
+		else
+			snprintf(line, sizeof(line), "the game may not write in %s, where it keeps its settings and its "
+				"copies of the maps. Its own words for that are a dirty or damaged disc; your copy of the game is "
+				"not to blame. Give your account the right to write there, or move the game's folder to a place of "
+				"your own.", shown);
+		break;
+	case PORT_KIND_HELD:
+		snprintf(line, sizeof(line), "a file in %s could not be opened for %s: another program holds it, or "
+			"your account has no right to it.", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
+		break;
+	case PORT_KIND_GONE:
+		if (group == PORT_GROUP_DATA)
+			snprintf(line, sizeof(line), "the folder of your copy of the game, %s, is no longer there: its "
+				"drive was unplugged, or its network is down. Plug it in again, and start the game again if it does "
+				"not go on.", shown);
+		else
+			snprintf(line, sizeof(line), "the folder %s is no longer there: its drive was unplugged, or its "
+				"network is down. The game cannot save anything until it is back.", shown);
+		break;
+	case PORT_KIND_FAILS:
+		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is "
+			"failing.", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
+		break;
+	default:
+		return;
+	}
+	port_say(line);
+}
+
+void port_drive_fault(char drive, int e, enum port_drive_use use)
+{
+	char folder[PORT_PATH_SIZE];
+	int saved = errno;
+	if (port_drive_folder(drive, folder, sizeof(folder)) == 0)
+	{
+		enum port_drive_kind kind = port_kind_of(drive, folder, e, use);
+		if (kind != PORT_KIND_NONE)
+			port_say_fault(port_group_of(drive), kind, folder, e, use);
+	}
+	errno = saved;
+}
+
+/* the bytes a copy of a map may still take from its disk: the file has its
+   whole length from the start, and on most Linux disks takes the room only
+   as it is written. Windows gives a file its room with its length */
+static uint64_t port_copy_wants(const char *folder, const char *name, unsigned long size)
+{
+	char path[PORT_PATH_SIZE + 64];
+	struct stat status;
+	uint64_t has;
+	snprintf(path, sizeof(path), "%s/%s", folder, name);
+	if (stat(path, &status) != 0)
+		return size;
+#ifdef _WIN32
+	has = (uint64_t)status.st_size;
+#else
+	has = (uint64_t)status.st_blocks * 512;
+#endif
+	return has >= size ? 0 : size - has;
+}
+
+/* a size for the player: tenths of a GB, or MB below one */
+static void port_size_shown(uint64_t bytes, char *text, size_t size)
+{
+	unsigned long tenths = (unsigned long)(bytes / 100000000);
+	if (tenths >= 10)
+		snprintf(text, size, "%lu.%lu GB", tenths / 10, tenths % 10);
+	else
+		snprintf(text, size, "%lu MB", (unsigned long)(bytes / 1000000));
+}
+
+/* the folder itself, or the nearest one above it that is there: where it
+   would be made */
+static void port_nearest_folder(const char *folder, char *nearest, size_t size)
+{
+	struct stat status;
+	char *slash;
+	snprintf(nearest, size, "%s", folder);
+	while (stat(nearest, &status) != 0 && (slash = strrchr(nearest, '/')) != NULL && slash != nearest)
+		*slash = 0;
+}
+
+/* whether the copies of the maps have the room they may still take. The two
+   drives are one disk's unless a setting puts one elsewhere: two disks of
+   one size count as one */
+static void port_look_at_room(void)
+{
+	static const char drives[2] = {'z', 'n'};
+	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[2][PORT_PATH_SIZE];
+	char free_text[32], wants_text[32];
+	uint64_t wants[2] = {0, 0}, room[2], whole[2];
+	size_t i;
+	int drive;
+	for (drive = 0; drive < 2; drive++)
+	{
+		struct statvfs disk;
+		if (port_drive_folder(drives[drive], folder, sizeof(folder)) != 0)
+			return;
+		port_nearest_folder(folder, nearest, sizeof(nearest));
+		if (statvfs(nearest, &disk) != 0)
+			return;
+		port_shown(folder, shown[drive], sizeof(shown[drive]));
+		room[drive] = (uint64_t)disk.f_bavail * disk.f_frsize;
+		whole[drive] = (uint64_t)disk.f_blocks * disk.f_frsize;
+		for (i = 0; i < PORT_COPIES; i++)
+			if (port_copies[i].drive == drives[drive])
+				wants[drive] += port_copy_wants(folder, port_copies[i].name, port_copies[i].size);
+	}
+	if (whole[0] == whole[1])
+	{
+		wants[0] += wants[1];
+		wants[1] = 0;
+	}
+	for (drive = 0; drive < 2; drive++)
+	{
+		if (room[drive] >= wants[drive])
+			continue;
+		port_size_shown(room[drive], free_text, sizeof(free_text));
+		port_size_shown(wants[drive], wants_text, sizeof(wants_text));
+		snprintf(line, sizeof(line), "the disk of %s has %s free, and the game may take %s more there for its "
+			"copies of the maps. If it runs full the game says that the disc is dirty or damaged and ends. Make room "
+			"first.", shown[drive], free_text, wants_text);
+		/* no window for it: the game may never need as much, and what
+		   happens when it does has a line of its own */
+		port_host_player_note(PREFIX, line);
+	}
+}
+
+#ifndef _WIN32
+/* a folder for this program alone: 1 with its lock, 0 when another program
+   has it now, -1 when it cannot be locked */
+int port_host_folder_lock(const char *folder, intptr_t *lock)
+{
+	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
+	if (file < 0)
+		return -1;
+	if (flock(file, LOCK_EX | LOCK_NB) == 0)
+	{
+		*lock = file;
+		return 1;
+	}
+	held = errno == EWOULDBLOCK || errno == EINTR;
+	close(file);
+	return held ? 0 : -1;
+}
+
+void port_host_folder_unlock(intptr_t lock)
+{
+	close((int)lock);
+}
+#endif
+
+/* the folder of the copies, locked for as long as the program runs; the
+   system lets the lock go when it ends, however it ends */
+static intptr_t port_drives_lock = -1;
+
+/* 1 when another program has the lock, and still has it 3 seconds later (a
+   copy that was closed a moment ago may still be ending); a folder that
+   cannot be made or locked counts as free */
+static int port_drives_in_use(void)
+{
+	static const struct timespec pause = {0, 100000000};
+	char folder[PORT_PATH_SIZE];
+	int tries;
+	if (port_drive_folder('z', folder, sizeof(folder)) != 0 || port_drive_make('z', folder) != 0)
+		return 0;
+	for (tries = 0; port_host_folder_lock(folder, &port_drives_lock) == 0; tries++)
+	{
+		if (tries == 30)
+			return 1;
+		nanosleep(&pause, NULL);
+	}
+	return 0;
+}
+
+static void port_say_in_use(void)
+{
+	char folder[PORT_PATH_SIZE], line[PORT_LINE_SIZE], shown[PORT_PATH_SIZE];
+	if (port_drive_folder('z', folder, sizeof(folder)) != 0)
+		return;
+	port_shown(folder, shown, sizeof(shown));
+	snprintf(line, sizeof(line), "another copy of the game runs with %s: two would write over each other's maps "
+		"and saved games, so this one does not start. Close the other one first, or give "
+		"this one a folder of its own with HALO2_PORT_ROOT.", shown);
+	port_say(line);
+}
+
+/* the folders themselves; the room only where they can be written to.
+   Without make a folder that is not there yet stays so, and the one it
+   would be made in is tried */
+static void port_look_at_drives(int make)
+{
+	static const char drives[] = {'z', 'n', 'u'};
+	int faults = 0, e;
+	size_t i;
+	for (i = 0; i < sizeof(drives); i++)
+	{
+		char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE];
+		if (port_drive_folder(drives[i], folder, sizeof(folder)) != 0)
+			continue;
+		e = make ? port_drive_make(drives[i], folder) : 0;
+		port_nearest_folder(folder, nearest, sizeof(nearest));
+		if (!e)
+			e = port_folder_trial(nearest);
+		if (!e)
+			continue;
+		port_say_fault(port_group_of(drives[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
+			PORT_KIND_FORBIDDEN, folder, e, PORT_DRIVE_WRITE);
+		faults++;
+	}
+	if (!faults)
+		port_look_at_room();
+}
+
+void port_drives_start(void)
+{
+	static int started;
+	int saved = errno;
+	if (__atomic_exchange_n(&started, 1, __ATOMIC_RELAXED))
+		return;
+#ifndef _WIN32
+	port_player_keep(); /* the game begins: from here on its lines have a file (player.c) */
+#endif
+	if (port_drives_in_use())
+	{
+		port_say_in_use();
+		fflush(NULL);
+		exit(PORT_DRIVES_IN_USE_STATUS);
+	}
+	port_log_watch(); /* player.c */
+	port_look_at_drives(1);
+	errno = saved;
+}
+
+/* the look alone, before the look at the player's data ends the program: it
+   makes no folder, since a program that only looks (check-pc.exe starts the
+   game's so) must leave nothing on the PC */
+static void __attribute__((constructor(205))) port_drives_check(void)
+{
+	const char *check = getenv("HALO2_PORT_DATA_CHECK");
+	char folder[PORT_PATH_SIZE];
+	struct stat status;
+	int saved = errno;
+	if (check && *check)
+	{
+		port_look_at_drives(0);
+		if (port_drive_folder('z', folder, sizeof(folder)) != 0 || stat(folder, &status) != 0)
+			; /* no game has begun there */
+		else if (port_drives_in_use())
+			port_say_in_use();
+		else if (port_drives_lock != -1)
+		{
+			port_host_folder_unlock(port_drives_lock);
+			port_drives_lock = -1;
+		}
+	}
+	errno = saved;
+}

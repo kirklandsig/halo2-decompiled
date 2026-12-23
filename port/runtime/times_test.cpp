@@ -5,6 +5,7 @@
    conversions unknown_2c4e9c.cpp makes to show a message's time. */
 
 #include "test.h"
+#include "test_root.h"
 
 static unsigned __int64 value_of(const FILETIME &time)
 {
@@ -21,6 +22,7 @@ static FILETIME file_time(unsigned __int64 value)
 
 int main()
 {
+	test_own_root();
 	/* the system time moves forward in 100 ns units */
 	FILETIME first, second;
 	GetSystemTimeAsFileTime(&first);

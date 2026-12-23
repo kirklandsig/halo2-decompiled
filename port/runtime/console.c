@@ -41,7 +41,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -65,17 +64,32 @@ static DWORD port_setting(const char *name, DWORD fallback)
 	return *end ? fallback : (DWORD)number;
 }
 
-/* the language: $HALO2_PORT_LANGUAGE (1-9, function_11ca80's numbers), else
-   the host's locale, else English (1) */
-PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
-DWORD WINAPI port_XGetLanguage(void)
+/* the languages the game has, by function_11ca80's numbers; 0 for one it
+   has not */
+static DWORD port_language_of(const char *locale)
 {
 	static const struct { const char *prefix; DWORD language; } locales[] = {
 		{"en", 1}, {"ja", 2}, {"de", 3}, {"fr", 4}, {"es", 5},
 		{"it", 6}, {"ko", 7}, {"zh", 8}, {"pt", 9},
 	};
-	const char *locale;
 	size_t i;
+	for (i = 0; i < sizeof(locales) / sizeof(locales[0]); i++)
+		if (strncmp(locale, locales[i].prefix, 2) == 0 && !(locale[2] >= 'a' && locale[2] <= 'z'))
+			return locales[i].language;
+	return 0;
+}
+
+/* the language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale (on
+   Windows the language of the system's own windows, when no variable names
+   one), else English (1). On Linux $LANGUAGE goes before the locale, as
+   for the desktop's own programs: a list, "de:en", of the languages the
+   player wants, most wanted first, where the locale (which then says how
+   dates and numbers look) is another country's. It says nothing where the
+   locale is the C one */
+PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
+DWORD WINAPI port_XGetLanguage(void)
+{
+	const char *locale;
 	DWORD language = port_setting("HALO2_PORT_LANGUAGE", 0);
 	if (language >= 1 && language <= 9)
 		return language;
@@ -84,10 +98,22 @@ DWORD WINAPI port_XGetLanguage(void)
 		locale = getenv("LC_MESSAGES");
 	if (!locale || !*locale)
 		locale = getenv("LANG");
-	for (i = 0; locale && i < sizeof(locales) / sizeof(locales[0]); i++)
-		if (strncmp(locale, locales[i].prefix, 2) == 0)
-			return locales[i].language;
-	return 1;
+#ifdef _WIN32
+	/* Windows sets none of the three: the language its own windows are in */
+	if (!locale || !*locale)
+		locale = port_host_language();
+#endif
+#ifndef _WIN32
+	if (locale && *locale && strcmp(locale, "POSIX") != 0 && !(locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
+	{
+		const char *wanted = getenv("LANGUAGE");
+		for (; wanted && *wanted; wanted += strcspn(wanted, ":"), wanted += *wanted == ':')
+			if ((language = port_language_of(wanted)) != 0)
+				return language;
+	}
+#endif
+	language = locale ? port_language_of(locale) : 0;
+	return language ? language : 1;
 }
 
 /* the video standard: $HALO2_PORT_VIDEO_STANDARD, else 1 (the port's
@@ -309,7 +335,7 @@ static size_t port_wide_length(const WCHAR *text)
    name at once would each find none and make one. The same goes for two
    copies of the game on one drive folder, so the folder is locked against
    other programs too for as long as one call takes: on Linux the folder
-   itself, on Windows by a file in it that goes with the lock
+   itself (drives.c), on Windows by a file in it that goes with the lock
    (host_windows.c). The system lets the lock of a program that ended go. A
    lock that another program keeps longer than a save call takes (it was
    stopped in the middle) is waited for this long, and then the call goes on
@@ -318,30 +344,6 @@ static size_t port_wide_length(const WCHAR *text)
 
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
 static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
-
-#ifndef _WIN32
-/* a folder for this program alone: 1 with its lock, 0 when another program
-   has it now, -1 when it cannot be locked */
-static int port_host_folder_lock(const char *folder, intptr_t *lock)
-{
-	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
-	if (file < 0)
-		return -1;
-	if (flock(file, LOCK_EX | LOCK_NB) == 0)
-	{
-		*lock = file;
-		return 1;
-	}
-	held = errno == EWOULDBLOCK || errno == EINTR;
-	close(file);
-	return held ? 0 : -1;
-}
-
-static void port_host_folder_unlock(intptr_t lock)
-{
-	close((int)lock);
-}
-#endif
 
 static int port_save_root(const char *root, char *host_root, size_t size);
 
@@ -558,6 +560,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 			/* a save without its name is none: nothing of it stays */
 			unlink(name_path);
 			rmdir(folder);
+			errno = e;
 			return port_error_from_errno(e, 1);
 		}
 	}
@@ -572,9 +575,14 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
+	port_writing_begin();
 	port_save_begin(root);
+	errno = 0;
 	result = port_save_create(root, name, creation_disposition, path, path_size);
+	if (result != ERROR_SUCCESS && result != PORT_ERROR_ALREADY_EXISTS && result != ERROR_FILE_NOT_FOUND && errno)
+		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_WRITE); /* the game gives no reason, or a wrong one */
 	port_save_end();
+	port_writing_end(1); /* its files come next */
 	return result;
 }
 
@@ -612,6 +620,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
+	port_writing_begin();
 	port_save_begin(root);
 	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
 	if (found > 0)
@@ -629,6 +638,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	else
 		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
 	port_save_end();
+	port_writing_end(1);
 }
 
 /* a saved-game search: the root's folders that hold a display name, each
