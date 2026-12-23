@@ -539,8 +539,8 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 /* balances the players without their weights and returns the difference
    between the largest and the smallest team */
 // @retail 0x91e30
-bool balance_teams_by_count(long player_count, long const *party_indices, long team_count, long maximum_team_size,
-	bool flag_parties, long flag_minimum, long flag_maximum, bool use_parties, long *imbalance)
+bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
+	long flag_maximum, bool use_parties, long player_count, long const *party_indices, long *imbalance)
 {
 	long weights[MAXIMUM_PLAYERS];
 	long team_indices[MAXIMUM_PLAYERS];
@@ -588,8 +588,8 @@ bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_
 	for (i = player_count; i < total; i++)
 		parties[i] = party_count - 1;
 	long imbalance = NONE;
-	bool result = balance_teams_by_count(total, parties, team_count, maximum_team_size, flag_parties,
-		flag_minimum, flag_maximum, use_parties, &imbalance);
+	bool result = balance_teams_by_count(team_count, maximum_team_size, flag_parties, flag_minimum,
+		flag_maximum, use_parties, total, parties, &imbalance);
 	if (result)
 		result = (imbalance - open_slots < 0 ? 0 : imbalance - open_slots) <= maximum_imbalance;
 	return result;

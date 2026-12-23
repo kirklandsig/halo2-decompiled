@@ -12,6 +12,9 @@
 #include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "unknown_223b60.h"
+/* retail has the texture cache's update in place in 0x146e30's retry loop */
+#include "texture_cache_update.h"
+#define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "unknown_080e10.h"
 #include <xtl.h>
 #include <new.h>
@@ -41,6 +44,13 @@ extern bool g_510c48;
 extern c_havok_fixed_memory *g_4798a0;
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
+
+/* destroys an allocator built in place and clears its pointer */
+static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
+{
+	(*allocator)->~c_havok_abstract_allocator();
+	*allocator = NULL;
+}
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -1152,8 +1162,6 @@ void function_146a20(void)
 	g_4798b4++;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 
 // @retail 0x146ac0
 void function_146ac0(void)
@@ -1164,23 +1172,16 @@ void function_146ac0(void)
 	}
 	if (g_4798a0)
 	{
-		((c_havok_abstract_allocator *)g_4798a0)->~c_havok_abstract_allocator();
-		g_4798a0 = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
 		function_12d520(g_47988c);
 		g_47988c = 0;
 	}
-	g_479894->~c_havok_abstract_allocator();
-	c_havok_abstract_allocator *last = g_479898;
-	_ReadWriteBarrier();
-	g_479894 = NULL;
-	_ReadWriteBarrier();
-	last->~c_havok_abstract_allocator();
-	g_479898 = NULL;
+	havok_allocator_dispose(&g_479894);
+	havok_allocator_dispose(&g_479898);
 	g_479890 = 0;
 	g_479880 = false;
 }
 
-#pragma function(_ReadWriteBarrier)
 
 /* a page aligned block of virtual memory: its size and the offset back to
    the allocation sit before it */
@@ -1317,14 +1318,12 @@ void function_146de0(void)
 {
 	if (g_47989c)
 	{
-		((c_havok_abstract_allocator *)g_47989c)->~c_havok_abstract_allocator();
-		g_47989c = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_47989c);
 		g_510c48 = false;
 	}
 	if (g_4798a0)
 	{
-		((c_havok_abstract_allocator *)g_4798a0)->~c_havok_abstract_allocator();
-		g_4798a0 = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
 		function_12d520(g_47988c);
 		g_47988c = 0;
 	}
@@ -1493,23 +1492,16 @@ c_havok_abstract_allocator *function_146e30(void)
 	{
 		long size = 0x800000;
 		byte *block;
-		short adjustment;
 
 		do
 		{
 			block = (byte *)function_80e14(size, 0, 0, 0, 90, 1.0f);
 			g_47988c = (long)block;
-			if (block)
-			{
-				adjustment = (dword)block & 0xf;
-				if (adjustment)
-					adjustment = 0x10 - adjustment;
-				size -= adjustment;
-			}
 		}
 		while (!block && ((size >>= 1) >= 0x100000));
 
-		g_4798a0 = new ((byte *)g_479888 + 0x105440) c_havok_fixed_memory(block, size);
+		long padding = (((long)block + 0xf) & ~0xf) - (long)block;
+		g_4798a0 = new ((byte *)g_479888 + 0x105440) c_havok_fixed_memory(block, size - padding);
 		function_1c4590(1);
 	}
 	return g_4798a0;
