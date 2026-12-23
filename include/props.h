@@ -22,7 +22,8 @@ struct s_type_5cfb45
 {
 	long unknown00;
 	point3f position;
-	byte unknown10[0x28 - 0x10];
+	byte unknown10[0x1c - 0x10];
+	vector3f velocity;
 	s_location location;
 	byte unknown30[0x3c - 0x30];
 	long unknown3c;

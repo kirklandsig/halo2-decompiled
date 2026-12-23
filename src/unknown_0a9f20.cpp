@@ -6,6 +6,7 @@
    object updates toward a target position */
 
 #include "unknown_11c920.h"
+#include "bit_vector.h"
 #include "globals.h"
 #include "unknown_1efac0.h"
 #include "unknown_0a9f20.h"
@@ -80,12 +81,6 @@ public:
 };
 
 extern real g_47f05c;
-
-static inline bool field_bit_test(dword flags, long bit)
-{
-	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
-	return result;
-}
 
 /* picks how object_index moves to position (0 = ignore, 1 = snap, 2 = physics) */
 // @retail 0xa9f70

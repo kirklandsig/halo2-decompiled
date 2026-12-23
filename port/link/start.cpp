@@ -42,6 +42,11 @@
    started the run sees the signal's end as before, after the port's
    exit-time functions have run.
 
+   One end (round 250): time_limit.c defines the image's exit, which lets
+   the first thread that calls it end the run and holds any other there.
+   So main ends in a call of exit, not in a return: after a return the C
+   library's start-up calls its own exit, past that one.
+
    The threads' table (round 337): main writes the main thread's row into
    port/link/thread_start.c's table first (port_link_thread_main, weak:
    an image without that file writes none), after the static
@@ -85,6 +90,9 @@ extern "C" int __cdecl port_link_main(int argc, char **argv) __asm__("_main");
    and its immediate exit, which runs no exit-time function */
 extern "C" int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 extern "C" void __cdecl _exit(int status);
+#ifdef __ELF__
+extern "C" void __cdecl exit(int status);
+#endif
 
 #ifdef __ELF__
 /* port/link/time_limit.c's thread that ends a timed run through exit, and
@@ -155,5 +163,10 @@ extern "C" int __cdecl port_link_main(int argc, char **argv)
 		port_link_time_ready();
 #endif
 	function_12190();
+#ifdef __ELF__
+	/* not a return: the C library's start-up would call its own exit, past
+	   time_limit.c's, which lets one thread alone end the run */
+	exit(0);
+#endif
 	return 0;
 }

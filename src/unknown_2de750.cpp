@@ -31,6 +31,16 @@ public:
 	   0x455500: the same entries in slots 1 to 15). unknown_2de750.cpp
 	   defines them. The checker's build leaves them out, so nothing it
 	   compiles changes. */
+	/* 0x244930, as the sphere's (unknown_2deff0.cpp): a capsule that was given a name gives it up, and the
+	   block's size loses the name's bit. verified at 0x455458 */
+	virtual ~two_point_2de750()
+	{
+		if (memory_size & 0x8000)
+		{
+			memory_size &= 0x7fff;
+			two_point_2de750::v2(0);
+		}
+	}
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
 	virtual void *v3();

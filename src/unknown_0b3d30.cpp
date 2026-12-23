@@ -169,7 +169,12 @@ struct s_http_connection_ab
    in retail those are probably fields of one larger object */
 s_http_connection_ab g_546a8c;
 
+#if GAME_BUILD
+/* the upload servers' port in network order: zero in the image, stored at start-up. verified at 0x376bc0 */
+word g_546a80 = htons(1000);
+#else
 word g_546a80;
+#endif
 extern char const g_453094[] = "/upload_server/stats.ashx";
 char const *g_4672d8 = g_453094;
 bool online_result_get_address(long index, IN_ADDR *address);

@@ -53,6 +53,7 @@ typedef int32_t VkResult;      /* 0 is success; an error is negative */
 typedef uint32_t VkBool32;
 
 #define VK_SUCCESS 0
+#define VK_ERROR_DEVICE_LOST (-4)
 #define VK_NULL_HANDLE 0
 #define VK_QUEUE_FAMILY_IGNORED (~0u)
 /* version 1.0.0: major << 22 | minor << 12 | patch */
@@ -93,6 +94,8 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER 45
 
 /* physical device types */
+#define VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU 1
+#define VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU 2
 #define VK_PHYSICAL_DEVICE_TYPE_CPU 4
 
 /* queue capabilities */
@@ -170,6 +173,7 @@ typedef uint32_t VkBool32;
 #define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
 #define VK_ACCESS_HOST_WRITE_BIT 0x4000
 #define VK_ACCESS_HOST_READ_BIT 0x2000          /* round 353 */
+#define VK_ACCESS_INPUT_ATTACHMENT_READ_BIT 0x10
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
 #define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT 0x200
@@ -577,6 +581,20 @@ typedef struct VkSubpassDescription
 	const uint32_t *pPreserveAttachments;
 } VkSubpassDescription;
 
+/* the order between a pass's commands and those before or after it */
+#define VK_SUBPASS_EXTERNAL (~0u)
+
+typedef struct VkSubpassDependency
+{
+	uint32_t srcSubpass;
+	uint32_t dstSubpass;
+	VkFlags srcStageMask;
+	VkFlags dstStageMask;
+	VkFlags srcAccessMask;
+	VkFlags dstAccessMask;
+	VkFlags dependencyFlags;
+} VkSubpassDependency;
+
 typedef struct VkRenderPassCreateInfo
 {
 	uint32_t sType;
@@ -587,7 +605,7 @@ typedef struct VkRenderPassCreateInfo
 	uint32_t subpassCount;
 	const VkSubpassDescription *pSubpasses;
 	uint32_t dependencyCount;
-	const void *pDependencies;
+	const VkSubpassDependency *pDependencies;
 } VkRenderPassCreateInfo;
 
 typedef struct VkFramebufferCreateInfo

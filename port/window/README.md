@@ -365,7 +365,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_KEY_SCRIPT=FILE` | for a run with nobody at the keyboard: a file of timed key and mouse steps that the window plays through its own map and port ("A scripted keyboard and mouse"); default none |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
-| `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
+| `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, `wayland` on a Wayland desktop with a library from version 2.30 on ("A player's first hour"), else the library picks one |
 | `HALO2_PORT_WINDOW_COUNTS=N` | three lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again, the times full screen was put over its display again and the frames not drawn (the window hidden or minimised); then the frame itself: its number, the seconds since the window opened, its size, how many of its pixels are not black (a pixel whose blue, green and red are all 0 is black) and a checksum of its colours (the 32-bit FNV-1a sum of every pixel's blue, green and red in the order of the rows: two frames with the same sum are the same picture). The frame's line is worked out only when a line of counts is due, outside the window's own time (default none) |
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame (F11 or Alt+Enter still switch; default: a window) |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
@@ -629,21 +629,23 @@ table above: this host still held the data in memory.
 builds the port's Windows program on Linux (lane 7's link, optimised
 unless `--unoptimised` is given, a few minutes from nothing, with the
 tools `port/link/README.md` lists
-under "On Windows") and puts it in DIR with two more files:
+under "On Windows") and puts it in DIR with four more files:
 
 | File | What it is |
 | --- | --- |
 | `image-msvcrt.exe` | the game as a Windows program, built from the game's source and `port/`; it needs only what every Windows has |
 | `play.cmd` | the start file: starts the game in its window |
-| `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls |
+| `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
+| `check-pc.exe` | started first: what this PC lacks for the game (`port/README.md`, "What only a Windows PC can show") |
+| `by-hand.txt` | what to look at by eye, a line for each |
 
 Copy DIR to the PC. There, drag the folder that holds the game's own
-`maps` folder (your copy of the game's data) onto `play.cmd`; or put the
-three files beside the `maps` folder and start `play.cmd` with a double
+`maps` folder (your copy of the game's data) onto `play.cmd`; or put
+these files beside the `maps` folder and start `play.cmd` with a double
 click; or `play.cmd C:\path\to\copy` in a command prompt. DIR holds none of
-the game's data. The first level also needs your copy of the game's
-executable as `default.xbe` beside the `maps` folder, which the port only
-reads.
+the game's data. Every game, a campaign level or one on a split screen, also
+needs your copy of the game's executable as `default.xbe` beside the `maps`
+folder, which the port only reads.
 
 Before round 348 a player on Windows had to copy the program out of the
 link's folder and set the window, the picture, the graphics and the data
@@ -670,10 +672,67 @@ off by default or what drew the game. `play.cmd`:
   how the game ended: by itself, by the window's close or Ctrl+C, at a
   fault, with the missing start-up values named when that is why, or with
   another status, which it names.
-- keeps the game's words in `log.txt` (and `output.txt`) beside itself.
+- keeps the game's words in `log.txt` (and `output.txt`) beside itself, and
+  those of the game before in `log-before.txt` (lane 12's round 310): a player
+  whose game crashed starts it again first and looks for the reason afterwards.
+  A start that ended at its look at the folder does not take that log's place.
+  After an end that was not the player's it says which file to send, after the
+  cause where it knows one: a missing `default.xbe` is put right, not sent.
+- tells the game's window from its own text window, whose closing ends the
+  game at once, and says that a game is left by the last line of its own menu
+  first (lane 7's round 354).
+- says, where the log has it, that the game's music was silent since this
+  Windows has no decoder for it, and what brings one; and that the game cannot
+  run on this PC, with the game's own line on why (a fixed place in memory that
+  no start could get).
 - refuses to start a second game on the same folder while one runs there
   (that game's log, which it holds open, cannot be opened again); the
   running game and its files are left alone.
+- has the game's program look at the data's folder before the game starts
+  (lane 7's round 349), prints what is wrong with it and waits for a key,
+  so a player can close the window and put it right, or go on without what
+  is missing; it says the same again after the game. The maps folder
+  itself, given instead of the folder it is in, is refused with the reason.
+- takes a folder with any name (round 307, in the start file with lane 7's
+  round 351; see below).
+
+**Names the command interpreter reads.** A folder dropped on `play.cmd`
+arrives in quotation marks only when its name has a space. Without them the
+interpreter reads `&`, `^`, `,`, `;` and `=` in the name itself: a folder
+`Halo&2` arrived as `Halo`, and Windows was asked to start a program `2`.
+`play.cmd` therefore takes the name out of the line it was started with,
+which has it whole, and ends its text window's interpreter at its end, so
+nothing behind the sign is started. `test.py --wine` drops 15 names on it:
+with `&`, `%`, `^`, `!`, `(`, `)`, `,`, `;`, `=`, `'`, a space at the
+front and in the middle, two signs together, other letters and more than 240
+letters. Typed at a prompt such a name needs quotation marks, and the
+refusal says so. A name longer than about 250 letters goes to the program
+as it is, since the interpreter's own calls end there and the program's do
+not (331 letters were read right). A drive's root (`Z:\`) is read right
+too. Not reached: a share of another PC (no such share here; its name
+arrives whole), and one fault that is the interpreter's own: when
+`play.cmd` itself lies in a folder whose name has a variable's name between
+two percent signs, Windows cannot start it.
+
+**How long a start takes** (round 307; the whole game under Wine, no
+display, the processor drawing with four threads, machine load 104 to 119,
+each run alone; seconds from the drop on `play.cmd`):
+
+| C library | Drives | "The game starts" | The window opens | The first picture |
+| --- | --- | --- | --- | --- |
+| `msvcrt` | none yet | 5.1 | 6.7 | 7.7 |
+| `msvcrt` | kept from a start | 4.5 | 6.2 | 7.1 |
+| `ucrtbase` | none yet | 4.3 | 5.5 | 6.4 |
+| `ucrtbase` | kept from a start | 2.8 | 3.6 | 4.5 |
+
+Most of it is the look at the data's folder. The program itself takes 0.8
+to 1.7 s to its window, with or without a cache from an earlier start. The
+player sees a line that says the files are being looked at, the lines of
+`play.cmd`, a black window for about a second, the game's loading picture,
+the title after about 20 to 26 s and its "press start" line after about 37
+s (a graphics card should be faster at the last two). These were one run
+each, with the game's files probably in the machine's memory already; from
+a slow disk the look at the files can take longer.
 
 `--windows-folder` makes the folder and stops; it starts nothing. Its dry
 run prints the settings and the link's command. It refuses what means
@@ -2125,6 +2184,78 @@ one, the longest stretch then at least that long), and by the fallback
 modes (no window: nothing). `events` checks the line of the unanswered
 stretches after each line of counts.
 
+## A player's first hour (lane 1's round 278)
+
+The window as a player of keyboard and mouse meets it, on a private
+desktop with no display (GNOME 46 on Wayland, its own X server, window
+library 2.30, a keyboard and a mouse made by the desktop's own input calls,
+and a small program in the game's place that writes down what its gamepad
+gets). Loads of 54 to 94 on 32 processors.
+
+Nothing wrong there: W held while full screen goes on stays held; a key held
+as the focus goes is let go in the game at once; a tap or a click of 20 ms
+is not lost at 4 frames a second; a mouse of 125 to 8,000 reports a second
+loses none of 3,626 motions; keys go by their place on French, German and
+Japanese keyboards; full screen covers the display the window is on, of two.
+
+What was wrong is below, each with its mend.
+
+- *The window's place after full screen.* With the library's X window each
+  way back from full screen put the window 36 pixels lower, the height of
+  its title bar: 409, 445, 481, 517. The place from before is kept, and a
+  shift no larger than 100 pixels is undone once the window has its old
+  size: 12 of 12 returns at the same place, none of 12 before. A larger
+  one is another place, chosen by the desktop, and stays. Check: the
+  made-up library's `place`.
+
+- *A mouse that comes late.* A Wayland desktop holds the pointer in the
+  window only for a mouse that is there when the window takes it. With one
+  plugged in, or awake, only later, the pointer walked out of the window:
+  the view stopped turning at the window's edge and a click there went to
+  another window, until the focus was lost and won again. The first motion
+  after a second without one now takes the mouse again: 3 motions of 3
+  after it, 1 before. It costs a motion or so of a player who rests the
+  mouse (197 of 200 over four pauses). With the library's Wayland driver a
+  mouse taken out and put in a second time is still not followed, which is
+  the library's. Check: `late-mouse`.
+
+- *The click that comes back to the window* fired a shot with the library's
+  Wayland driver, and by Windows's own calls the system gives that press on
+  too (with the library's X window it never did). With the library a press
+  within 50 ms of the focus coming back is left out (one with the window's
+  first focus is not); on Windows the system is told to
+  drop the press that makes the window the active one. Checks:
+  `return-click`, and `pc` under Wine (the system's question and the
+  answer; not yet seen on a real Windows PC).
+
+- *Keys past F12.* Windows's own calls knew no key past scan code 0x59, so
+  a map could not use F13 to F24 or the extra keys of Japanese, Brazilian
+  and Korean keyboards, while the library knew them. They now have the
+  library's numbers in a map: `key104` to `key115` for F13 to F24, `key135`
+  for the key by the right shift, `key136` katakana and hiragana, `key137`
+  yen, `key138` henkan, `key139` muhenkan, `key133` the keypad's comma.
+  Check: `pc`.
+
+- *The controls' letters* are a US keyboard's, and nothing in the printed
+  table or the Windows guide said so: a player with a French keyboard was
+  told W, A, S, D for the keys marked Z, Q, S, D. Three lines under the
+  table say it now. Check: `demo`.
+
+- *A dead mouse after full screen.* With the library's X window on a Wayland
+  desktop the pointer was left outside the window in 14 of 16 returns from
+  full screen, and still in 5 of 16 with the window's place kept. The game
+  then got no motion and no click until the player had moved it back over
+  the window. Moving it there by the library's calls before full screen
+  ends did not cure it. By the library's Wayland driver the mouse was alive
+  in 16 returns of 16, and the window kept its place. So on a
+  Wayland desktop a library from version 2.30 on is asked for that driver
+  first, and where it does not start for its own choice.
+  `HALO2_PORT_WINDOW_DRIVER=x11` or `SDL_VIDEODRIVER` goes back. What it
+  costs: the window has the focus 0.3 to 2.4 s after the start (0.3 to 0.9 s
+  by X), and a key held through Alt+Tab and back has to be pressed again (by X the
+  key's repeat brings it back after half a second). Only GNOME was tried.
+  Check: `wayland`.
+
 ## Held by its title bar
 
 On Windows, while a player holds a window by its title bar or a border, or
@@ -2728,9 +2859,10 @@ nothing); the lock is the system's advisory lock, so another tool given
 such a game before it starts one of its own, not the other way round).
 On a Windows PC (round 348): the start file and the program were run under
 Wine only. Not reached here: Windows's own command interpreter, a folder
-dragged onto the file, a PC with no 32-bit Vulkan loader (Wine always has
-one), a path with letters outside the PC's code page, and what Windows
-says of a program copied from another computer.
+dragged onto the file with a mouse (the line the desktop starts it with is
+made by the test, round 307), a PC with no 32-bit Vulkan loader (Wine
+always has one), a path with letters outside the PC's code page, and what
+Windows says of a program copied from another computer.
 Which graphics card draws (round 347): tested with a stand-in loader and
 made-up lists of cards and drivers, and in the whole game with the same
 stand-in ("Which graphics card draws"); no host here has a graphics card,
@@ -2849,10 +2981,11 @@ of the next run will carry each stretch's frame rate themselves.
    "the interrupt goes to the link", the link's report says "the run was
    interrupted (Ctrl+C)" and `demo.py` ends with 130. Alt+F4: the same as
    the close button. No game process is left after any of them.
-8. **The session's kind.** On a Wayland desktop the library uses the X
-   server inside it by default; `SDL_VIDEODRIVER=wayland` tries the
-   native one (the capture there needs the desktop's pointer-locking
-   support). Note which one was used: the opening line names the driver.
+8. **The session's kind.** On a Wayland desktop a library from version
+   2.30 on opens the window by Wayland itself (the capture there needs the
+   desktop's pointer-locking support); `HALO2_PORT_WINDOW_DRIVER=x11` takes
+   the X server inside it. Note which one was used: the opening line names
+   the driver.
 9. **A high-density display** (scaled 150 % or 200 %): the window's size
    and the picture's sharpness, and whether the scale chosen fits (the
    free room is in the library's or the system's units, which such a
@@ -3033,7 +3166,8 @@ the folder `demo.py --windows-folder` makes ("On a Windows PC"; item 13
 needs `default.xbe` beside the `maps` folder there too). First the folder
 itself: the data's folder dragged onto `play.cmd`, and once with the three
 files beside `maps` and a double click; from a folder whose name has a
-space and parentheses; `play.cmd`'s last lines name the graphics card and
+space and parentheses; with the data in a folder named `Halo&2`, and on a
+share of another PC; `play.cmd`'s last lines name the graphics card and
 how the game ended (once by the close, once by Ctrl+C in the text window);
 a second start finds the profile and the settings; a second `play.cmd`
 while the first runs is refused. Then with and without the window

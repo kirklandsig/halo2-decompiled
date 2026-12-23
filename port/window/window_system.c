@@ -195,6 +195,7 @@ struct port_system_raw_input
 #define PORT_SYSTEM_HIDE 0                     /* the show call's word for hidden (the player's close) */
 #define PORT_SYSTEM_WORK_AREA 0x30u             /* the system parameter: the main display's work area */
 #define PORT_SYSTEM_NO_ACTIVATE 0x0010u
+#define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window not active */
 #define PORT_SYSTEM_SETTLE_MS 250u               /* a display size held this long is the display's (README.md) */
 #define PORT_SYSTEM_KEEP_DISPLAY_ON 0x80000002u  /* the execution state: from now on (continuous), the display required */
 #define PORT_SYSTEM_REMOVE 1                   /* take a message off the queue */
@@ -507,6 +508,27 @@ static unsigned port_system_extended_key(unsigned code)
 	}
 }
 
+/* the keys past the table (round 278): F13 to F24, and the extra keys of
+   Japanese, Brazilian and Korean keyboards, numbered as the window library
+   numbers them (the USB keyboard usages), so a map means the same key by
+   both */
+static unsigned port_system_far_key(unsigned code)
+{
+	if (code >= 0x64 && code <= 0x6e)
+		return code - 0x64 + 104; /* f13 to f23 */
+	switch (code)
+	{
+	case 0x70: return 136; /* katakana, hiragana */
+	case 0x73: return 135; /* the key by the right shift (Japanese backslash, Brazilian slash) */
+	case 0x76: return 115; /* f24 */
+	case 0x79: return 138; /* henkan */
+	case 0x7b: return 139; /* muhenkan */
+	case 0x7d: return 137; /* yen */
+	case 0x7e: return 133; /* the keypad's comma */
+	default: return 0;
+	}
+}
+
 /* whether a key is down now, whatever the messages said (0 without the
    system's call) */
 static int port_system_is_down(int key)
@@ -566,7 +588,8 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 	}
 	if (code == 0x1d && !extended && port_system_made_up_control())
 		return;
-	key = extended ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] : 0;
+	key = extended ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] :
+		port_system_far_key(code);
 	if (!key)
 		return;
 	port_window_on_key(key, down);
@@ -768,6 +791,11 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		   player's until the release (the window's inside is hit test 1) */
 		if ((lparam & 0xffff) != 1 && ((lparam >> 16) & 0xffff) != 0)
 			port_system_frame_press = 1;
+		/* round 278: a press inside that brings the player back to the
+		   window makes it the active one and is no shot in the game: the
+		   system drops the press on this answer */
+		else if ((lparam & 0xffff) == 1)
+			return PORT_SYSTEM_ACTIVATE_AND_EAT;
 		break;
 	case PORT_SYSTEM_SESSION_END:
 		/* the session ends (a shutdown, a log off): the system may end

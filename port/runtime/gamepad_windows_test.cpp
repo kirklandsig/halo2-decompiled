@@ -164,6 +164,7 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 /* ---- the test ---- */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_input.h"
 
 /* the host's own calls (kernel32.dll and the C library; none is a name
@@ -603,6 +604,7 @@ static int run_console_event(bool twice, void *library)
 
 int main()
 {
+	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "off"))
 		return run_without_library("with HALO2_PORT_GAMEPADS=0 the library is never loaded", "no gamepads when turned off");

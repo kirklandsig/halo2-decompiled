@@ -1,0 +1,223 @@
+/* port/runtime/player_test.cpp: the program port/runtime/test.py starts the
+   ways a Linux desktop starts a game with no terminal (player.c): its
+   standard streams closed, on the null device, on the system's log, on a
+   pipe whose reader has ended; with and without a desktop to show a
+   message on.
+
+   HALO2_PORT_TEST_MODE says what it does; what the player finds after it
+   (the log, the saved games, the message) test.py looks at
+   (player_checks), since most of these runs have nowhere to print to:
+
+   - root: the folder of the drives' folders, by the variables a desktop
+     sets and leaves out;
+   - end: a line, and the end before the game begins;
+   - play: a line, the game's begin, and four saved games written with a
+     line between their pieces;
+   - say, note: a line for the player, with and without a message;
+   - hold: the game's begin, and the end once the standard input ends;
+   - crash, crash-library, crash-thread, divide, abort: the ends by a
+     fault; with PORT_TEST_HANDLER the program has its own handler of a bad
+     address, put in before the runtime's. */
+
+#include "test.h"
+#include "test_root.h"
+#include "host_memory.h"
+#include "host_player.h"
+
+extern "C" int __cdecl fflush(void *stream);
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" long __cdecl read(int file, void *bytes, unsigned long length);
+extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
+extern "C" unsigned int __cdecl strlen(const char *text);
+extern "C" void __cdecl abort(void);
+extern "C" void __cdecl _exit(int status);
+typedef void (__cdecl *test_handler)(int number);
+extern "C" test_handler __cdecl signal(int number, test_handler taker);
+extern "C" int __cdecl dladdr(const void *address, void *information);
+extern "C" void *__cdecl dlsym(void *library, const char *name);
+extern "C" int __cdecl port_root_folder(char *folder, unsigned long size);
+
+/* the runtime's question for the other end of its standard error (the
+   linker's --wrap): PORT_TEST_PEER is the answer, so no test needs the
+   system's own log */
+extern "C" int __cdecl __wrap_getpeername(int file, void *address, unsigned int *size)
+{
+	const char *peer = getenv("PORT_TEST_PEER");
+	if (!peer || file != 2)
+		return -1;
+	*(unsigned short *)address = 1; /* a socket with a name in the file system */
+	test_copy((char *)address + 2, peer);
+	*size = 3 + test_length(peer);
+	return 0;
+}
+
+/* test.py has the same */
+static const char message[] = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \xc3\xa9.";
+
+static bool mode_is(const char *mode)
+{
+	const char *now = getenv("HALO2_PORT_TEST_MODE");
+	return now && test_same(now, mode);
+}
+
+static bool root_is(const char *want)
+{
+	char folder[600];
+	return port_root_folder(folder, sizeof(folder)) == 0 && test_same(folder, want);
+}
+
+static void roots()
+{
+	char want[600];
+	const char *home = getenv("PORT_TEST_HOME");
+	setenv("HALO2_PORT_ROOT", "/a/b", 1);
+	setenv("XDG_DATA_HOME", "/data", 1);
+	setenv("HOME", "/srv/player", 1);
+	TEST_CHECK("port_root_folder", "HALO2_PORT_ROOT goes first", root_is("/a/b"));
+	setenv("HALO2_PORT_ROOT", "", 1);
+	TEST_CHECK("port_root_folder", "then XDG_DATA_HOME", root_is("/data/halo2-port"));
+	setenv("XDG_DATA_HOME", "data", 1);
+	TEST_CHECK("port_root_folder", "a relative XDG_DATA_HOME is no answer", root_is("/srv/player/.local/share/halo2-port"));
+	setenv("XDG_DATA_HOME", "", 1);
+	TEST_CHECK("port_root_folder", "then the home", root_is("/srv/player/.local/share/halo2-port"));
+	setenv("HOME", "", 1);
+	test_copy(want, home ? home : "");
+	test_copy(want + test_length(want), "/.local/share/halo2-port");
+	TEST_CHECK("port_root_folder", "with no HOME the home of the system's list of users", home && root_is(want));
+	char small[8];
+	TEST_CHECK("port_root_folder", "one that does not fit is refused", port_root_folder(small, sizeof(small)) == -1);
+}
+
+static void line(const char *text)
+{
+	const char *word = getenv("PORT_TEST_WORD");
+	const char *const parts[] = {"port test: ", word ? word : "a run", ": ", text, "\n"};
+	char whole[256] = "";
+	for (int i = 0; i < 5; i++)
+		test_copy(whole + test_length(whole), parts[i]);
+	write(2, whole, test_length(whole));
+}
+
+/* four saved games at once, so that one of their files would have the
+   number of a standard stream that is closed */
+static void play()
+{
+	static const char *const paths[4] = {"u:\\one", "u:\\two", "u:\\three", "u:\\four"};
+	HANDLE files[4];
+	DWORD written;
+	bool good = true;
+	for (int i = 0; i < 4; i++)
+	{
+		files[i] = CreateFileA(paths[i], GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		good = good && files[i] != INVALID_HANDLE_VALUE;
+	}
+	for (int piece = 0; piece < 8; piece++)
+	{
+		line("a line in the middle of a save");
+		for (int i = 0; i < 4; i++)
+			good = WriteFile(files[i], "0123456789abcdef", 16, &written, NULL) && written == 16 && good;
+	}
+	for (int i = 0; i < 4; i++)
+		good = CloseHandle(files[i]) && good;
+	TEST_CHECK("WriteFile", "the saves are written", good);
+	line("the saves are written");
+}
+
+/* what a test host or the whole game's own report of a fault does: it says
+   so and ends the program */
+static void __cdecl handler(int)
+{
+	line("the program's own report");
+	_exit(99);
+}
+
+__attribute__((constructor(101))) static void __cdecl handler_first()
+{
+	if (getenv("PORT_TEST_HANDLER"))
+		signal(11, handler); /* a bad address */
+}
+
+static DWORD fault()
+{
+	volatile DWORD *volatile nowhere = (volatile DWORD *)8;
+	return *nowhere;
+}
+
+static DWORD WINAPI fault_thread(void *)
+{
+	return fault();
+}
+
+/* where what a fault would give goes, so the compiler keeps the fault */
+static volatile DWORD g_never;
+
+static void ends()
+{
+	const char *volatile no_text = NULL;
+	volatile int zero = 0;
+	line("the last line");
+	if (mode_is("crash"))
+		g_never = fault();
+	if (mode_is("crash-library"))
+	{
+		/* the C library's own code reads there: the call is made through a
+		   pointer, so the compiler makes nothing of it */
+		unsigned int (__cdecl *volatile length)(const char *) = strlen;
+		/* where the library begins: the second of four words, by a call this
+		   program does not make */
+		void *library[4] = {NULL, NULL, NULL, NULL};
+		dladdr(dlsym(NULL, "getpgrp"), library);
+		printf("library at 0x%08lx\n", (unsigned long)library[1]);
+		fflush(NULL);
+		g_never = length(no_text);
+	}
+	if (mode_is("crash-thread"))
+	{
+		CreateThread(NULL, 0, fault_thread, NULL, 0, NULL);
+		Sleep(20000);
+	}
+	if (mode_is("divide"))
+		g_never = 12345 / zero;
+	if (mode_is("abort"))
+		abort();
+}
+
+int main()
+{
+	test_own_root();
+	if (mode_is("root"))
+		roots();
+	else if (mode_is("end"))
+		line("a line before the game");
+	else
+	{
+		line("a line before the game");
+		XMountSecondaryUtilityDrive();
+		if (mode_is("play"))
+			play();
+		else if (mode_is("say"))
+		{
+			DWORD before = GetTickCount();
+			port_host_player_say("port test: ", message);
+			TEST_CHECK("port_host_player_say", "does not wait for the player", GetTickCount() - before < 2000);
+		}
+		else if (mode_is("note"))
+			port_host_player_note("port test: ", message);
+		else if (mode_is("hold"))
+		{
+			char byte;
+			printf("ready\n");
+			fflush(NULL);
+			while (read(0, &byte, 1) > 0)
+				;
+			line("the end");
+		}
+		else
+			ends();
+	}
+	printf("unread %d\n", port_host_player_unread());
+	printf("again %d\n", port_host_places_again(NULL));
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+	return test_failures ? 1 : 0;
+}

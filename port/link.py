@@ -70,6 +70,14 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 test by its name, a file a folder deeper,
                                 and in a Windows link the runtime's files
                                 that are not in its Windows list)
+  inside.tsv                    every global whose retail address lies inside
+                                another object: joined to it where that is
+                                one record, and why, or why not
+                                (port/link/inside.py, inside_known.tsv)
+  past.tsv                      every place the objects name before a variable
+                                or past its declared end (port/link/past.py;
+                                not with --game-opt); no file when there is
+                                none
   shadows.tsv                   names a game object or the port's own code
                                 defines that the host's runtime also defines
                                 (in an executable an object's definition
@@ -546,6 +554,26 @@ def load_probe():
         return None
 
 
+def load_inside():
+    """port/link/inside.py as a module (the names inside another object)."""
+    path = ROOT / "port" / "link" / "inside.py"
+    spec = importlib.util.spec_from_file_location("port_link_inside", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_past():
+    """port/link/past.py as a module (the places past a variable's end)."""
+    path = ROOT / "port" / "link" / "past.py"
+    spec = importlib.util.spec_from_file_location("port_link_past", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod                 # its readers run in processes of their own
+    sys.path.insert(0, str(path.parent))
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def probe_attr(probe, name, default):
     return getattr(probe, name, default) if probe is not None else default
 
@@ -989,6 +1017,8 @@ def port_c_note(args):
     level when --port-opt names one, and their floating point when it is
     not SSE2's (--host-fp folder)."""
     note = ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else ""
+    if getattr(args, "port_flag", None):
+        note += ", C files with " + " ".join(args.port_flag)
     if getattr(args, "host_fp", "sse") == "folder":
         note += ", C files with their folder's floating point (--host-fp folder)"
     return note
@@ -1242,6 +1272,11 @@ def compare_loops(old_file, rows):
                   (("wait now endless", folded), ("endless loop gone", dropped)) for f, n in ks]
 
 
+def whole_game(built):
+    """Whether a link has every game file."""
+    return set(expand_files(["src/*.cpp"])) <= set(r["file"] for r in built)
+
+
 def port_link_files(root=None):
     """The port's own files the Linux link takes, in the order it builds
     them: every PORT_SOURCE_GLOBS file that is no test. root: the tree
@@ -1349,7 +1384,7 @@ def build_port_sources(args, compile_cmd, objdir):
             cmd = with_host_fp(cmd, getattr(args, "host_fp", "sse"))
             if host_member_call(args):
                 cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
-            cmd = cmd + game_runtime_defines(args, src)
+            cmd = cmd + game_runtime_defines(args, src) + list(getattr(args, "port_flag", None) or ())
         else:
             cmd = list(compile_cmd) + stand_in_defines(args, src) + member_tables_defines(args, src)
         if src.endswith(".c"):
@@ -3741,6 +3776,15 @@ LEFT_OUT_FLAG = "--allow-left-out"
 # to fails nothing: the run gives it a stand-in, as before.
 MISSING_STATUS = 4
 MISSING_FLAG = "--allow-missing"
+# A global whose retail address lies inside another object that the game uses
+# as one record is made a place in that record (round 350, lane 3's round 408
+# finding: the head-up display's record is written by one file and read by
+# three others under names of their own; port/link/inside.py). One that has to
+# be joined and cannot be, or that an image does not have at its place, fails
+# the step as a left-out file does, with this status (after the others'),
+# unless --allow-apart.
+APART_STATUS = 6
+APART_FLAG = "--allow-apart"
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -8979,6 +9023,12 @@ def windows_elf_name(name):
     return name
 
 
+def windows_coff_name(name):
+    """windows_elf_name the other way, for a variable: a C name with the
+    underscore a COFF object puts in front of it."""
+    return name if name.startswith("?") else "_" + name
+
+
 def pe_reader(path, code_only=False):
     """A Windows image's bytes by relative address: a function (rva, n) ->
     the n bytes there as its file holds them (b"" where the file holds none:
@@ -9426,6 +9476,27 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     for o in work_entry:
         source_of[o.name] = os.path.relpath(o.with_suffix(".s"), ROOT)
 
+    # 4c. the globals inside another file's record, joined as the Linux link
+    # joins them (its rows: a COFF object gives no sizes to decide by)
+    inside, inside_rows = load_inside(), getattr(args, "inside_rows", [])
+    link_ports, link_games = list(pobjs), [work_swap.get(o, o) for o in game_objects]
+    if inside.to_join(inside_rows):
+        of_source = dict((source_of[o.name], o) for o in pobjs + game_objects)
+        wkeys = [os.path.relpath(o, ROOT) for o in pobjs + game_objects]
+        elf_key = dict((k, os.path.relpath(of_source[obj_src[k]], ROOT)) for r in inside.to_join(inside_rows)
+                       for k in r.homes + (r.record_home,) if obj_src.get(k) in of_source)
+        wrows = [r._replace(homes=tuple(elf_key.get(k, k) for k in r.homes),
+                            record_home=elf_key.get(r.record_home, r.record_home))
+                 for r in inside.to_join(inside_rows)]
+        try:
+            linked = inside_join(inside, wrows, wkeys, link_ports + link_games, win / "inside", windows_coff_name,
+                                 inside.Coff)
+        except (ValueError, KeyError) as e:
+            (win / "link.log").write_text("\n".join(log))
+            args.inside_wrong.append("windows: not joined: %s" % e)
+            return ["windows link: not made: a name inside a record could not be joined to it: %s" % e]
+        link_ports, link_games = linked[:len(pobjs)], linked[len(pobjs):]
+
     # 5. the link, once for each C library
     force = []
     link_flags, link_flags_from = windows_link_flags(probe)
@@ -9433,7 +9504,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
-        rsp.write_text("\n".join('"%s"' % o for o in pobjs + work_entry + [work_swap.get(o, o) for o in game_objects] +
+        rsp.write_text("\n".join('"%s"' % o for o in link_ports + work_entry + link_games +
                                  [start["start"], start[library]] + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
@@ -9476,6 +9547,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             twice = defined_twice(text)
         (win / ("link-%s.log" % library)).write_text(text)
         rows, map_owner = windows_map(image.with_suffix(".map"))
+        off_place = inside.misplaced(inside_rows, dict((windows_elf_name(n), a) for a, n in rows))
+        for n, record, at, where in off_place if image.exists() else ():
+            args.inside_wrong.append("%s is not at %s+0x%x in %s (%s)" % (n, record, at, image.name, where))
         for n, where in twice.items():
             twice_all[n][library] = (sorted(source_of.get(os.path.basename(w), os.path.basename(w))
                                             for w in where), map_owner.get(n, ""))
@@ -9544,6 +9618,10 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     for src, other in sorted(scratch.items()):
         lines.append("  %s built from %s in its place (--windows-source)" % (src, other))
     lines.append("  the game's sound work call: %s" % work_note)
+    if inside.to_join(inside_rows):
+        lines.append("  names inside another file's record: %d joined as in the Linux link (windows/inside/); "
+                     "%s" % (len(inside.to_join(inside_rows)), "each at its place in every image" if not
+                             args.inside_wrong else "WRONG: " + "; ".join(args.inside_wrong)))
     for library, image, wrong, pulled in per_library:
         mine = [r for r in urows if library in r[6].split(", ")]
         counts = collections.Counter(r[0] for r in mine)
@@ -10611,6 +10689,186 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         where, took, status, "" if started else "(the start-up did not finish) ", stop, note)]
 
 
+# ------------------------------------------- names inside another object
+
+INSIDE_COLUMNS = ("verdict", "name", "mangled", "bytes", "record", "at", "record's bytes", "why", "defined in",
+                  "record defined in", "in the known list")
+
+
+def inside_fields(inside, files, compile_cmd, outdir, jobs):
+    """Where the records begin that the game's source names without an address
+    but defines names with one as fields of ("#define g_48574c
+    (g_frame_storage.field_14c.value)"): ({the record's name in the objects:
+    its retail address}, faults: a line for each name defined at another
+    place than its address says, the files that define such names, those of
+    them the compiler could not read). Each file is asked with a small file
+    that includes it (inside.field_text), in outdir; a header that does not
+    stand by itself is read through the first source file that names it."""
+    if outdir.exists():
+        shutil.rmtree(outdir)
+    outdir.mkdir(parents=True)
+    texts = dict((f, (ROOT / f).read_text(errors="replace")) for f in files)
+    asked = [f for f in files if inside.field_names(texts[f])]
+
+    def ask(f):
+        names, refused, through = inside.field_names(texts[f]), [], f
+        made = outdir / (re.sub(r"\W", "_", f) + ".cpp")
+        obj = made.with_suffix(".o")
+        while True:
+            made.write_text(inside.field_text(str(ROOT / through), names, refused))
+            p = run(list(compile_cmd) + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(made, ROOT)])
+            if p.returncode == 0:
+                break
+            more = [n for n in inside.field_errors(p.stderr) if refused.count(n) < 2]
+            if not more:
+                here = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"(?:[^"\n]*/)?%s"' % re.escape(os.path.basename(f)), re.M)
+                through = next((s for s in files if s.endswith(".cpp") and here.search(texts[s])), None) \
+                    if through == f and f.endswith(".h") else None
+                if through is None:
+                    return f, None
+                refused = []                    # (refused for what the header lacked)
+            refused += more
+        try:
+            got = inside.field_places(inside.Elf(obj.read_bytes()), names)
+        except (OSError, ValueError, IndexError, struct.error):
+            return f, None
+        return f, [(f,) + place for place in got]
+    places, unread = [], []
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as pool:
+        for f, got in pool.map(ask, asked):
+            if got is None:
+                unread.append(f)
+            else:
+                places += got
+    bases, faults = inside.bases_of(places)
+    return bases, faults, asked, unread
+
+
+def inside_plan(inside, tables, index, whole, known=True, bases=None):
+    """The names that lie inside another object: (port/link/inside.py's rows,
+    the known list's rows no pair answers any more). whole: every game file is
+    in the link, so a listed pair it lacks is gone from the source; known:
+    whether the known list is asked, or read_known's of another; bases:
+    inside_fields' addresses of the records whose names give none."""
+    objs = {}
+
+    def load(key):
+        if key not in objs:
+            try:
+                objs[key] = inside.Elf((ROOT / key).read_bytes())
+            except (OSError, ValueError, IndexError, struct.error):
+                objs[key] = None
+        return objs[key]
+
+    def aligned(key, name):
+        """What in an object's code needs a table's alignment, in words."""
+        try:
+            q = run([find_tool("objdump") or "objdump", "-dr", "--no-show-raw-insn", key])
+            wrong = q.stderr.strip()[-120:] if q.returncode else ""
+        except OSError as e:
+            wrong = str(e)
+        return "its file's code cannot be read (objdump: %s) and may need its alignment (16)" % wrong if wrong else \
+            inside.aligned_use(q.stdout, name)
+    path = ROOT / inside.KNOWN_FILE
+    listed = known if isinstance(known, dict) else inside.read_known(path.read_text()) if known and path.exists() \
+        else None
+    rows = inside.plan(tables, load, lambda keys, names: data_offsets([ROOT / k for k in keys], names),
+                       lambda ident: any("[" in d[2] for d in index.var_decls.get(ident, ())), listed, bases, aligned)
+    return rows, inside.gone(rows, listed) if listed and whole else []
+
+
+def inside_failing(rows):
+    """The rows that have to be joined and cannot be."""
+    return [r for r in rows if r.verdict == "cannot be joined"]
+
+
+def write_inside(path, rows, obj_src):
+    """inside.tsv: the joined names first, the constants last."""
+    order = ("cannot be joined", "joined", "apart", "constant")
+    with open(path, "w") as f:
+        f.write("\t".join(INSIDE_COLUMNS) + "\n")
+        for r in sorted(rows, key=lambda r: (order.index(r.verdict), r.record, r.at)):
+            f.write("\t".join((r.verdict, r.ident, r.name, str(r.size), r.record, "0x%x" % r.at, str(r.record_size),
+                               r.why, ", ".join(obj_src.get(h, h) for h in r.homes) or "no file of this link",
+                               obj_src.get(r.record_home, r.record_home or ""), r.state)) + "\n")
+
+
+def inside_lines(inside, rows, gone):
+    """The summary's lines: the names joined, by record; the objects that are
+    no record; the constants; then a line for each pair the known list lacks
+    or the rule would now decide otherwise, and each that cannot be joined."""
+    joined = collections.OrderedDict()
+    for r in inside.to_join(rows):
+        joined.setdefault(r.record, []).append("%s +0x%x" % (r.ident, r.at))
+    apart = collections.Counter(r.record for r in rows if r.verdict == inside.APART)
+    constants = [r for r in rows if r.verdict == inside.CONSTANT]
+    differ = [r for r in constants if "DIFFER" in r.why]
+    new = [r for r in rows if r.state == "new"]
+    lines = ["names inside another object (inside.tsv): %d joined to %d records (%s); left apart: %d names in %d "
+             "objects that are declared too long or are no one record (%s); %d constants, %s; held to %s: %d new, %d "
+             "gone%s" % (
+                 sum(len(v) for v in joined.values()), len(joined),
+                 "; ".join("%s: %s" % (k, ", ".join(v)) for k, v in joined.items()) or "none",
+                 sum(apart.values()), len(apart),
+                 ", ".join("%s %d" % kv for kv in sorted(apart.items())) or "none", len(constants),
+                 "the start values the same wherever both hold one" if not differ else
+                 "START VALUES THAT DIFFER: %s" % ", ".join("%s in %s" % (r.ident, r.record) for r in differ[:8]),
+                 inside.KNOWN_FILE, len(new), len(gone),
+                 " (%s: delete the row)" % ", ".join("%s in %s" % (n, r) if n != "*" else r for r, n in gone)
+                 if gone else "")]
+    lines += ["  new: %s at %s+0x%x: %s (%s)" % (r.ident, r.record, r.at, r.verdict, r.why) for r in new]
+    said = collections.OrderedDict()
+    for r in rows:
+        if r.state.startswith("listed"):
+            said.setdefault((r.record, r.state), []).append("%s +0x%x" % (r.ident, r.at))
+    lines += ["  %s: %s: %s" % (record, state, ", ".join(names[:4]) + (
+        " and %d more" % (len(names) - 4) if len(names) > 4 else "")) for (record, state), names in said.items()]
+    lines += ["  CANNOT BE JOINED: %s at %s+0x%x: %s" % (r.ident, r.record, r.at, r.why) for r in inside_failing(rows)]
+    return lines
+
+
+def past_places(built, path, jobs):
+    """(the lines for the places the objects name outside their variables,
+    those places): port/link/past.py over the link's objects as they were
+    compiled, and past.tsv when it finds one."""
+    past = load_past()
+    files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
+    places, total, unread = past.outside(files, jobs)
+    if path.exists():
+        path.unlink()
+    lines = ["places past a variable's end: %s of the %d places the objects name in a variable%s" % (
+        "%d (past.tsv)" % len(places) if places else "none", total,
+        "; %d objects not read" % len(unread) if unread else "")]
+    if places:
+        dem = demangle_all(set(p.name for p in places))
+        with open(path, "w") as f:
+            f.write("variable\tmangled\tbytes\tplace\tfile\tsection\n")
+            for p in places:
+                f.write("%s\t%s\t%d\t%d\t%s\t%s\n" % (dem.get(p.name, p.name), p.name, p.size, p.at,
+                                                     files[str(p.object)], p.section))
+        for p in places[:12]:
+            lines.append("  PAST A VARIABLE: %s names %s (%d bytes) at %+d (%s)" % (
+                files[str(p.object)], dem.get(p.name, p.name), p.size, p.at, p.section))
+    return lines, places
+
+
+def inside_join(inside, rows, keys, paths, outdir, spell, load=None):
+    """The joined rows' objects written anew in outdir: paths with the new
+    ones in their places. keys: the objects' names in rows, beside paths."""
+    if outdir.exists():
+        shutil.rmtree(outdir)
+    if not inside.to_join(rows):
+        return list(paths)
+    outdir.mkdir(parents=True)
+
+    def write(key, path, data):
+        new = outdir / Path(path).name
+        new.write_bytes(data)
+        return new
+    new = inside.join(rows, dict(zip(keys, paths)), lambda p: Path(p).read_bytes(), write, load or inside.Elf, spell)
+    return [new.get(k, p) for k, p in zip(keys, paths)]
+
+
 # ------------------------------------------------- replaced game objects
 
 # A Linux-named link's member call is the host's (the object first on the
@@ -11567,6 +11825,11 @@ def main():
                          "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
+    ap.add_argument("--port-flag", action="append", default=[], metavar="FLAG",
+                    help="a compiler flag added to the command of each of the port's own C files in "
+                         "the Linux link, after the folder's own (repeatable; write "
+                         "--port-flag=-fsanitize=undefined): a program that checks the port's code "
+                         "while the game's files keep theirs, and --flag's opposite")
     ap.add_argument("--host-fp", choices=["sse", "folder"], default="sse",
                     help="the floating point of the port's own C files, on Linux and (since round "
                          "330) in the Windows build: 'sse' (the default) adds -msse2 -mfpmath=sse to "
@@ -11797,6 +12060,13 @@ def main():
                          "out of its environment); such a start has no standard output to read, so a batch "
                          "file sends the image's output and its exit status to files (windows/run/)"
                          % WINDOWS_DESKTOP_SIZE)
+    ap.add_argument(APART_FLAG, action="store_true",
+                    help="go on when a global that lies inside a record another file defines cannot be made a "
+                         "place in it (port/link/inside.py; inside.tsv says why). Without it the images are "
+                         "not linked for a run and link.py exits with %d after its lists" % APART_STATUS)
+    ap.add_argument("--no-join", action="store_true",
+                    help="leave every global with memory of its own, those inside another object's record too, as "
+                         "links did until round 350 (for a comparison: the game reads zeros there)")
     ap.add_argument(LEFT_OUT_FLAG, action="store_true",
                     help="go on when a port file does not compile and is left out of a link. Without it "
                          "such a file fails the step: the run image is not linked or run, with --windows "
@@ -12126,6 +12396,9 @@ def main():
     replace_rows, weaken = port_replacements(tables, built, port_built)
     obj_file = dict((r["object"], r["file"]) for r in built)
     link_names, unlink = {}, {}
+    inside, inside_rows, inside_gone, inside_wrong = load_inside(), [], [], []
+    args.inside_rows, args.inside_wrong = [], inside_wrong
+    past_lines, past_rows = [], []
     link_objects = objects + port_objects
     if objects and all(is_elf(o) for o in objects[:20]):
         # Microsoft names carry '@', and both linkers read 'name@rest' as a
@@ -12214,6 +12487,43 @@ def main():
             for key, m in game_renames.items():
                 if key in tables:
                     tables[key] = [(m.get(n, n), t, s) for n, t, s in tables[key]]
+        # what the unoptimised objects name past a variable's declared end
+        # (an optimised one names such places for a loop's sake: past.py)
+        if not args.game_opt:
+            past_lines, past_rows = past_places(built + port_built, out / "past.tsv", args.jobs)
+            for line in past_lines:
+                say(line)
+        elif (out / "past.tsv").exists():
+            (out / "past.tsv").unlink()
+        # the globals whose retail address lies inside another object: a
+        # place in it where the game uses that object as one record
+        # (port/link/inside.py; inside/ holds the objects this changes)
+        if not args.no_join:
+            here = set(r["file"] for r in built)
+            bases, elsewhere, asked, unread = inside_fields(
+                inside, sorted(os.path.relpath(h, ROOT) for h in glob.glob(str(ROOT / "include" / "**" / "*.h"), recursive=True)) +
+                sorted(f for f in here if f.startswith("src/")), list(compile_cmd) + ["-O0"], out / "fields", args.jobs)
+            inside_rows, inside_gone = inside_plan(inside, tables, index, whole_game(built), True, bases)
+            say("records named without an address: %d have one by the names defined as their fields (%d files read%s); %d "
+                "names defined elsewhere than their address says" % (
+                    len(bases), len(asked) - len(unread), ", %d the compiler refuses: %s" % (
+                        len(unread), ", ".join(unread[:3]) + (", ..." if len(unread) > 3 else "")) if unread else "",
+                    len(elsewhere)))
+            for line in elsewhere:
+                say("  DEFINED ELSEWHERE: " + line)
+            inside_keys = [r["object"] for r in built + port_built]
+            try:
+                link_objects = inside_join(inside, inside_rows, inside_keys, link_objects, out / "inside",
+                                           lambda n: link_names.get(n, n))
+                inside.joined_tables(inside_rows, tables)
+            except ValueError as e:
+                inside_wrong.append("not joined: %s" % e)
+            write_inside(out / "inside.tsv", inside_rows, dict((r["object"], r["file"]) for r in built + port_built))
+            args.inside_rows = inside_rows
+            for line in inside_lines(inside, inside_rows, inside_gone):
+                say(line)
+        elif (out / "inside.tsv").exists():
+            (out / "inside.tsv").unlink()
         # every object goes to the linkers as an object, the port's runtimes
         # too, never as an archive: GNU ld takes an archive member only for a
         # name still undefined when it reaches the archive, and never for a
@@ -12590,8 +12900,12 @@ def main():
     # a long run does not hold it back
     windows_lines = []
     elf_objects = bool(objects) and is_elf(objects[0])
+    join_refused = bool(inside_failing(inside_rows) or inside_wrong) and not args.allow_apart
     if args.windows:
-        if not (ms_names and elf_objects):
+        if join_refused:
+            windows_lines = ["windows link: not made: a name that has to be joined to a record cannot be (inside.tsv; "
+                             "%s links the images with it apart)" % APART_FLAG]
+        elif not (ms_names and elf_objects):
             windows_lines = ["windows link: not made: it follows the port's compiler (--compiler clang with "
                              "the msvc-elf target), whose keep units and groups it uses"]
         else:
@@ -12621,7 +12935,15 @@ def main():
                 " and not run" if args.run is not None else "", len(failing),
                 " is" if len(failing) == 1 else "s are", left_out_named(failing), LEFT_OUT_FLAG,
                 "it" if len(failing) == 1 else "them")
-    if host_missing is not None and not linux_refused:
+    elif join_refused:
+        for stale in ("image-run.elf", "image-run.elf" + DEBUG_FILE_SUFFIX, "run.txt", "run.log"):
+            if (out / stale).exists():
+                (out / stale).unlink()
+        run_note = "not linked%s: %s, which FAILS it (%s links and runs the image with each apart)" % (
+            " and not run" if args.run is not None else "", "; ".join(
+                ["%s cannot be joined to %s: %s" % (r.ident, r.record, r.why) for r in inside_failing(inside_rows)] +
+                inside_wrong), APART_FLAG)
+    if host_missing is not None and not linux_refused and not join_refused:
         grouped = dict((r[2], r[0]) for r in rows)
         decided = {}
         unsure = []
@@ -13436,6 +13758,10 @@ def main():
     if aimage is not None and elf_objects:
         arows, achecked, aobjs = alignment_check(aimage, [(ROOT / r["object"], r["file"])
                                                           for r in built + port_built], unlink)
+        # a joined name lies where its record puts it (its need of 16 bytes
+        # was looked at as it was joined)
+        moved = set(r.name for r in inside.to_join(inside_rows))
+        arows = [r for r in arows if r[5] or r[0] not in moved]
         adem = demangle_all(sorted(set(r[0] for r in arows)))
         with open(out / "alignment.tsv", "w") as f:
             f.write("symbol\tmangled\tdefined in\tsection\talignment in its object\timage address\t"
@@ -13449,6 +13775,15 @@ def main():
             "their object's alignment%s (alignment.tsv)" % (
                 aimage.name, achecked, aobjs, sum(1 for r in arows if r[3] >= 16), len(broken),
                 ": " + ", ".join(adem.get(r[0], r[0]) for r in broken[:5]) if broken else "")
+
+    # the joined names: each at its place in its record in that image
+    joined_note = ""
+    if aimage is not None and inside.to_join(inside_rows) and not inside_wrong:
+        off_place = inside.misplaced(inside_rows, dict((unlink.get(n, n), a) for a, _, n in data_symbols(aimage)))
+        joined_note = "  in %s: %d of %d joined names at their place in the record" % (
+            aimage.name, len(inside.to_join(inside_rows)) - len(off_place), len(inside.to_join(inside_rows)))
+        inside_wrong.extend("%s is not at %s+0x%x in %s (%s)" % (n, r, at, aimage.name, where)
+                            for n, r, at, where in off_place)
 
     # the replaced game objects: what the image kept for each
     replace_note = ""
@@ -13572,6 +13907,12 @@ def main():
         lines.append("the program's file (image-run.elf): " + debug_note)
     if align_note:
         lines.append(align_note)
+    if not args.no_join and elf_objects:
+        lines.extend(inside_lines(inside, inside_rows, inside_gone))
+        lines.extend(([joined_note] if joined_note else []) + ["  WRONG: " + w for w in inside_wrong])
+    elif args.no_join:
+        lines.append("names inside another object: each left with memory of its own (--no-join)")
+    lines.extend(past_lines)
     if keep_rows or not args.no_keep_inline:
         kept = [r for r in keep_rows if r[3].startswith("kept")]
         lines.append("inline-only functions: %d kept by generated units in %d files, %d not kept "
@@ -13644,6 +13985,13 @@ def main():
     missing_fails = bool(windows_missing) and not args.allow_missing
     if windows_missing:
         lines.append(windows_missing_line(windows_missing, args.allow_missing))
+    apart_fails = bool(inside_failing(inside_rows) or inside_wrong) and not args.allow_apart
+    if apart_fails:
+        lines.append("failed: %d name%s inside a record not joined to it (the lines above; inside.tsv); link.py exits "
+                     "with %d (%s lets a link go on)" % (
+                         len(inside_failing(inside_rows)) + len(inside_wrong),
+                         "" if len(inside_failing(inside_rows)) + len(inside_wrong) == 1 else "s", APART_STATUS,
+                         APART_FLAG))
     if interrupted:
         lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(interrupted), INTERRUPT_STATUS))
@@ -13662,6 +14010,9 @@ def main():
                    "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
                    "names_new": bodies_new + signatures_new,
+                   "joined": [[r.ident, r.record, r.at] for r in inside.to_join(inside_rows)],
+                   "joined_new": [r.ident for r in inside_rows if r.state], "apart_fails": apart_fails,
+                   "past": [[p.name, p.size, p.at] for p in past_rows],
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
                    "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
                                                 "calls": counters["counts"][i] if counters and
@@ -13669,7 +14020,7 @@ def main():
                                         for i, r in enumerate(runtime_rows))}, f, indent=1)
     sys.stdout.write(summary)
     return INTERRUPT_STATUS if interrupted else LEFT_OUT_STATUS if left_out_fails else \
-        MISSING_STATUS if missing_fails else 0
+        MISSING_STATUS if missing_fails else APART_STATUS if apart_fails else 0
 
 
 if __name__ == "__main__":

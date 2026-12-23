@@ -35,6 +35,40 @@
 extern "C" {
 #endif
 
+/* The fixed places: every range the port needs at an address of its own.
+   The game's code has the addresses in it, so nothing can move them:
+
+   place                     Linux                     Windows
+   the game's memory         0x80061000 - 0x83145000   0x80060000 - 0x83140000
+   the graphics memory       0x83145000 - 0x84000000   0x83140000 - 0x84000000
+   its second view           0xf3145000 - 0xf4000000   0xf3140000 - 0xf4000000
+
+   (on Windows the game's last 0x5000 bytes are in the second row). Nothing
+   else of the port asks for an address. The runtime holds all three from
+   the program's start, as reservations with nothing behind them, until the
+   calls below and the game's own ask for them. Where something of the host
+   sits in one already the program starts itself again until none does
+   (memory.c, places_windows.c). A program that lacks one all the same goes
+   on without it, until port_host_map_twin is asked for it, which says what
+   sits there; the game's call for its memory then ends the program with
+   status 2. */
+struct port_host_place
+{
+	void *start;
+	size_t length;
+	const char *what;
+	int held; /* 1 when the program has it, held or in use */
+};
+/* the list, and its length in *count */
+const struct port_host_place *PORT_HOST_CALL port_host_places(int *count);
+/* how many times the program started itself again before this start to get
+   its places, 0 as a rule; in *holder (NULL: not wanted) what sat in the
+   way the first time, in words, "" when nothing did */
+int PORT_HOST_CALL port_host_places_again(const char **holder);
+/* what sits in a range now, in words that name a library or a file without
+   its folder ("the library NAME sits there") */
+void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size);
+
 /* what port_host_map_twin returns when an address it needs is in use */
 #define PORT_HOST_TWIN_TAKEN 1
 
@@ -44,13 +78,15 @@ extern "C" {
    overlap. Returns 0 when both views are in place;
    PORT_HOST_TWIN_TAKEN when something already sits in either view's
    range (on Windows also between the 64 KB boundary and the address),
-   with nothing mapped (a Linux program may then start again with the
-   host's address randomisation off, as graphics_memory.c does); -1 with
+   with nothing mapped (the program has started again by then where that
+   helps, above; for a second view a line on the standard error says what
+   sits there); -1 with
    errno set otherwise (EINVAL for the arguments, among them two addresses
    at different places in their 64 KB units on Windows). Thread-safe. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
-/* Takes the views away (the same arguments as the map). On Windows, when
+/* Takes the views away (the same arguments as the map); the runtime holds
+   their places again. On Windows, when
    the block holds the end of the game's physical memory (above), the
    reservation of that part comes back; while the game's memory is
    allocated there the call refuses: -1 with errno EBUSY, nothing changed.

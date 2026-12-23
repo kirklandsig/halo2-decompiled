@@ -11,9 +11,15 @@
    error is test.py's to check. */
 
 #include "test.h"
+#include "test_root.h"
 
 /* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+
+#ifndef __ELF__
+extern "C" void *__cdecl port_host_dlopen(const char *name, int flags);
+extern "C" void *__cdecl port_host_dlsym(void *library, const char *name);
+#endif
 
 /* the game declares this itself (unknown_249fa3.cpp) */
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
@@ -54,6 +60,28 @@ static bool starts_with(const char *text, const char *prefix)
 		if (*text++ != *prefix++)
 			return false;
 	return true;
+}
+
+/* with no variable that names a language: on Windows, which sets none, the
+   language its own windows are in (test.py has one run on a German
+   Windows); on Linux English */
+static void host_language_check()
+{
+#ifdef __ELF__
+	TEST_CHECK("XGetLanguage", "English when no variable names a language", XGetLanguage() == 1);
+#else
+	static const struct { unsigned short number; DWORD language; } languages[] = {
+		{0x11, 2}, {0x07, 3}, {0x0c, 4}, {0x0a, 5}, {0x10, 6}, {0x12, 7}, {0x04, 8}, {0x16, 9}};
+	unsigned short (__stdcall *of_windows)(void);
+	*(void **)&of_windows = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "GetUserDefaultUILanguage");
+	DWORD want = 1;
+	unsigned short number = of_windows ? of_windows() : 0;
+	for (int i = 0; i < 8; i++)
+		if ((number & 0x3ff) == languages[i].number)
+			want = languages[i].language;
+	printf("NOTE XGetLanguage: this Windows speaks %04x, the game is told %lu\n", number, XGetLanguage());
+	TEST_CHECK("XGetLanguage", "the language of the user's Windows when no variable names one", number && XGetLanguage() == want);
+#endif
 }
 
 static bool sign(DWORD flags, const char *first, unsigned long first_size, const char *second, unsigned long second_size,
@@ -476,9 +504,33 @@ static void saves_met_half_way()
 	XDeleteSaveGame("v:\\", first);
 }
 
+/* Linux's list of languages, LANGUAGE: a player whose desktop speaks one
+   language may have another country's dates and numbers */
+static void language_list_check()
+{
+#ifdef __ELF__
+	setenv("LC_ALL", "en_GB.UTF-8", 1);
+	setenv("LANGUAGE", "de_AT:de:en", 1);
+	TEST_CHECK("XGetLanguage", "LANGUAGE goes before the locale (German)", XGetLanguage() == 3);
+	setenv("LANGUAGE", "nl:pl::it:de", 1);
+	TEST_CHECK("XGetLanguage", "the first of the list the game has (Italian)", XGetLanguage() == 6);
+	setenv("LANGUAGE", "nl:sv", 1);
+	setenv("LC_ALL", "fr_FR.UTF-8", 1);
+	TEST_CHECK("XGetLanguage", "none of the list: the locale's (French)", XGetLanguage() == 4);
+	setenv("LANGUAGE", "de", 1);
+	setenv("LC_ALL", "C.UTF-8", 1);
+	TEST_CHECK("XGetLanguage", "the C locale has no list", XGetLanguage() == 1);
+	setenv("LANGUAGE", "", 1);
+	setenv("LC_ALL", "kok_IN", 1);
+	TEST_CHECK("XGetLanguage", "a language of three letters is not another's two (Konkani, not Korean)", XGetLanguage() == 1);
+#endif
+}
+
 int main()
 {
+	test_own_root();
 	/* settings */
+	setenv("LANGUAGE", "", 1);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);
 	setenv("LC_ALL", "de_DE.UTF-8", 1);
 	TEST_CHECK("XGetLanguage", "follows the host's locale (German is 3)", XGetLanguage() == 3);
@@ -486,6 +538,10 @@ int main()
 	setenv("LC_MESSAGES", "", 1);
 	setenv("LANG", "", 1);
 	TEST_CHECK("XGetLanguage", "an unknown locale is English (1)", XGetLanguage() == 1);
+	language_list_check();
+	setenv("LC_ALL", "", 1);
+	host_language_check();
+	setenv("LC_ALL", "C", 1);
 	setenv("HALO2_PORT_LANGUAGE", "8", 1);
 	TEST_CHECK("XGetLanguage", "HALO2_PORT_LANGUAGE chooses one of function_11ca80's 1-9", XGetLanguage() == 8);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);

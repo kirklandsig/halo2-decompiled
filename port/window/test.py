@@ -423,7 +423,8 @@ THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the
 # round 301 of the runtime's lane, the pc modes: a map whose bindings show
 # the keys two of which share a code, one only European keyboards have,
 # the walk key and the wheel
-PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,-lefty:w,+lefty:s,walk:lshift,"
+PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,"
+          "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
@@ -824,6 +825,10 @@ def demo_checks(log, notes):
                    "--no-title-rate sets 0, and the environment's own value passes through"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
+    printed = run([sys.executable, "port/window/demo.py", "--controls"], log).stdout
+    checks.append(("PASS" if "by their place on a US keyboard" in printed and "marked Z, Q, A and W" in printed and
+                   "marked Y" in printed else "FAIL", "demo",
+                   "the controls say that the keys go by their place, with a French and a German keyboard's letters"))
     # the tree: demo.py builds in the tree itself, and only where the
     # graphics device calls the window; elsewhere a run is refused
     in_tree = demo.device_hands_frames(ROOT)
@@ -1472,6 +1477,13 @@ if not os.environ.get("PORT_WINDOW_TEST_SILENT"):
     (out / "image-msvcrt.exe").write_bytes(b"made up")
 sys.exit(int(os.environ.get("PORT_WINDOW_TEST_STATUS", "0")))
 '''
+# and the check of the PC in the same tree: its two files, or the status asked for
+DEMO_FOLDER_CHECK = '''import os, pathlib, sys
+if os.environ.get("PORT_WINDOW_TEST_CHECK"):
+    sys.exit(int(os.environ["PORT_WINDOW_TEST_CHECK"]))
+for name in ("check-pc.exe", "by-hand.txt"):
+    (pathlib.Path(sys.argv[1]) / name).write_text("made up")
+'''
 
 
 def demo_windows_folder(log, demo, env, fake):
@@ -1483,6 +1495,8 @@ def demo_windows_folder(log, demo, env, fake):
     What the start file does is tested under Wine (--wine, play)"""
     checks = []
     (fake / "port" / "link.py").write_text(DEMO_FOLDER_LINK)
+    (fake / "port" / "runtime").mkdir(exist_ok=True)
+    (fake / "port" / "runtime" / "pc_check.py").write_text(DEMO_FOLDER_CHECK)
     folder = OUT / "demo-windows-pc"
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "drives").mkdir(parents=True)
@@ -1520,6 +1534,30 @@ def demo_windows_folder(log, demo, env, fake):
                    "demo.py --windows-folder: the Windows program with a start file holding the options given and a "
                    "guide with the controls, in Windows's line ends, the drives kept there left alone; the dry run "
                    "makes nothing (exit %d)" % p.returncode))
+    # the check of the PC (round 352): beside the start file in every folder,
+    # the guide's first step, and a folder without it is a failed one
+    unchecked = make("folder-unchecked", ["--windows-folder", str(folder / "unchecked")],
+                     {"PORT_WINDOW_TEST_CHECK": "4"})
+    first, play = guide.find(b"check-pc.exe"), guide.find(b"play.cmd")
+    checks.append(("PASS" if all((folder / name).read_bytes() == b"made up" for name in ("check-pc.exe", "by-hand.txt")
+                                 if (folder / name).exists()) and
+                   (folder / "check-pc.exe").exists() and (folder / "by-hand.txt").exists() and
+                   0 < first < play and p.stdout.find("start check-pc.exe first") > 0 and
+                   unchecked.returncode == 1 and "ended with status 4" in unchecked.stderr and
+                   (folder / "unchecked" / demo.WINDOWS_START).exists() else "FAIL", "demo",
+                   "demo.py --windows-folder: check-pc.exe and by-hand.txt beside the start file, check-pc.exe the "
+                   "guide's first step (byte %d, play.cmd at %d); where they cannot be made, status %d and the reason, "
+                   "the game's own files there" % (first, play, unchecked.returncode)))
+    # the words the start file looks for in the game's log are the ones the
+    # game writes there (round 354)
+    there = [(name, file) for name, file, came in PLAY_LOG_WORDS if (ROOT / came).exists()]
+    lacking = [name for name, file in there if getattr(demo, name) not in (ROOT / file).read_text(errors="replace") or
+               getattr(demo, name).strip().encode() not in start]
+    checks.append(("PASS" if not lacking else "FAIL", "demo",
+                   "the start file looks in the game's log for words the game writes there: %d of %d looked up%s%s" % (
+                       len(there), len(PLAY_LOG_WORDS),
+                       "".join(", %s in %s" % one for one in there),
+                       "; not there: " + ", ".join(lacking) if lacking else "")))
     failed = make("folder-failed", ["--windows-folder", str(folder / "failed")], {"PORT_WINDOW_TEST_STATUS": "3"})
     none = make("folder-none", ["--windows-folder", str(folder / "none")], {"PORT_WINDOW_TEST_SILENT": "1"})
     refused = [make("folder-refused", words) for words in (
@@ -2752,13 +2790,15 @@ PLAY_LETTERS = "\u00dcbung \u043a\u0430\u0440\u0442\u044b \u65e5\u672c"
 PLAY_PAGE = "850"
 PLAY_CASES = [
     ("argument", "data", "own on", {"HALO2_PORT_WINDOW_SCALE": "3"}, 0,
-     ["open: a stand-in's window", "graphics: Vulkan backend on (a stand-in)", "The game ended by itself."],
+     ["open: a stand-in's window", "graphics: Vulkan backend on (a stand-in)", "The game ended by itself.",
+      "At the game's title press Escape (start).", "Close the game's window to end", "not this text window",
+      "In a game, press Escape first and leave by the last line of the menu that opens."],
      ["the processor did", "stopped at a fault", "nothing: the game", "no Vulkan loader"]),
     ("beside", "beside", "closed off", {}, WINDOWS_CLOSE_STATUS,
      ["graphics: Vulkan backend off (a stand-in)", "So no graphics card drew it: the processor did",
       "ended by its window's close or by Ctrl+C"], ["The game ended by itself.", "stopped at a fault"]),
     ("fault", "data", "fault on", {}, 3,
-     ["The game stopped at a fault: the end of", "start-up values were not found, which the first level needs",
+     ["The game stopped at a fault: the end of", "start-up values were not found, which every game needs",
       "named default.xbe, beside the maps folder"], ["The game ended by itself.", "the processor did"]),
     ("other", "data", "limit on", {}, 5, ["The game ended with status 5: the end of"],
      ["The game ended by itself.", "stopped at a fault", "ended by its window's close"]),
@@ -2777,22 +2817,53 @@ PLAY_CASES = [
       'port link: game data: there is no maps folder in "%s", a stand-in\'s\n' % PLAY_LETTERS,
       "port link: game data: a stand-in's folder is missing", "graphics: Vulkan backend on (a stand-in)",
       "The game ended by itself."], ["\ufffd", "nothing: the game"]),
+    # a line on the folders the game writes in: the program shows it itself
+    # (port/runtime/drives.c), the start file waits before the game (round 308
+    # of the runtime's lane)
+    ("drives", "data", "drives on", {}, 0, ["Read the line above first.", "The game starts", "The game ended by itself."],
+     ["stopped at a fault", "nothing: the game"]),
+    ("second", "data", "second on", {}, 2, ["The game did not start: another copy of it runs with the same folder."],
+     ["Read the line above first.", "ended with status", "The game ended by itself."]),
+    # a PC without the decoder of the game's music (port/sound/music.c)
+    ("music", "data", "music on", {}, 0, ["What drew the game:", "an N in its name", "The game ended by itself."],
+     ["stopped at a fault", "nothing: the game"]),
     ("no-data", None, "own on", {}, 2, ["Drag the folder that holds the game's own maps folder"],
      ["The game starts", "ended by itself"]),
+    ("no-image", "unpacked", "own on", {}, 2, ["is not beside this file.", "unpack the whole ZIP file into a folder"],
+     ["The game starts", "ended by itself", "Drag the folder"]),
+    ("a-file", "file", "own on", {}, 2, ["is no folder: give the folder", "A disc image has to be unpacked"],
+     ["The game starts", "ended by itself", "There is no maps folder"]),
     ("no-maps", "empty", "own on", {}, 2, ["There is no maps folder in"], ["The game starts", "ended by itself"]),
 ]
 # what the start file says of the data's folder, and only when the game's
 # log has a line on it (lane 7's round 347; the data-lines case)
 PLAY_DATA_WORDS = "What is wrong with the folder of the game's files"
+# and of its music, only when the log says that it was silent (round 354 of
+# lane 7; the music case)
+PLAY_MUSIC_WORDS = "The game's music was silent: this Windows has no decoder for it."
+# a cause the start file knows, and its request for the log, which comes
+# after it (the fault case)
+PLAY_CAUSE_WORDS = "The physics library's start-up values were not found"
+PLAY_HELP_WORDS = "To ask for help, send log.txt from this folder."
+# what the command interpreter says of a line it cannot read, Wine's and
+# Windows's: a bracket in what an "if" echoes, for one
+PLAY_COMPLAINTS = ["Syntax error", "unexpected at this time", "is not recognized as an internal"]
+# the words of the game's log the start file looks for: (demo.py's name for
+# them, the file that writes them, a file that came with them: a tree without
+# it does not write them yet)
+PLAY_LOG_WORDS = [("DRIVES_LINE", "port/runtime/drives.c", "port/runtime/drives.c"),
+                  ("CANNOT_RUN", "port/runtime/memory.c", "port/runtime/places_windows.c"),
+                  ("CRASH_LINE", "port/runtime/windows/start.c", "port/runtime/finish_test.cpp"),
+                  ("MUSIC_LINE", "port/sound/music.c", "port/sound/music.c")]
 
 
-def on_terminal(command, env, seconds=120):
+def on_terminal(command, env, folder=ROOT, seconds=120):
     """what a command shows on a terminal 240 columns wide, which Wine gives
     the program as its console; without the terminal's own codes (Wine
     writes the letters of the locale, so that must be a UTF-8 one)"""
     ours, theirs = pty.openpty()
     fcntl.ioctl(theirs, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 240, 0, 0))
-    p = subprocess.Popen(command, cwd=ROOT, env=env, stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
+    p = subprocess.Popen(command, cwd=folder, env=env, stdin=theirs, stdout=theirs, stderr=theirs, start_new_session=True)
     os.close(theirs)
     shown, end = b"", time.monotonic() + seconds
     while time.monotonic() < end:
@@ -2814,105 +2885,183 @@ def on_terminal(command, env, seconds=120):
     return re.sub(r"\x1b\[[?0-9;]*[A-Za-z]|\r", "", shown.decode("utf-8", "replace"))
 
 
+# round 307 of the runtime's lane: folders with odd names dropped on the start
+# file. The Explorer gives a name with a space in quotation marks and any
+# other name bare, and the command interpreter reads the signs in it itself:
+# (case, the data folder's name, the name of the game's own folder). A name
+# that has "&mark" in it would start mark.cmd, which leaves a file
+PLAY_FOLDER = "play (1) x86"
+PLAY_NAMES = [
+    ("plain", "plain", PLAY_FOLDER), ("and", "copy&mark", PLAY_FOLDER), ("and-space", "copy & mark (1)", PLAY_FOLDER),
+    ("percent", "100%OS%", PLAY_FOLDER), ("percent-space", "50% %OS% off", PLAY_FOLDER), ("carets", "a^^b^&mark", PLAY_FOLDER),
+    ("exclaims", "a !OS! ^b", PLAY_FOLDER), ("round", "a)b(c!", PLAY_FOLDER), ("comma", "a,b;c=d", PLAY_FOLDER),
+    ("others", "it's~#@{}[]+$`", PLAY_FOLDER), ("front-space", " front", PLAY_FOLDER),
+    ("letters", PLAY_LETTERS.replace(" ", "&"), PLAY_FOLDER), ("long", "L" * 120 + "/" + "M" * 120, PLAY_FOLDER),
+    ("own", "data", "play&mark^1!"), ("own-space", "data", "play & mark ^1! (50) " + PLAY_LETTERS),
+]
+
+
+def play_run(wine, command, folder, env):
+    """one start of the start file, from its own folder (Wine's messages
+    go nowhere)"""
+    subprocess.run([wine, "cmd", "/c", command], cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def play_text(file):
+    return file.read_text(encoding="utf-8", errors="replace").replace("\r", "") if file.exists() else ""
+
+
+def play_settings(text):
+    return dict(line[len("PLAY "):].split("=", 1) for line in text.splitlines() if line.startswith("PLAY "))
+
+
+def play_case(wine, exe, out, windows_path, base, start, demo, case):
+    """one of PLAY_CASES, in folders of its own: (its checks, its log)"""
+    name, given, how, settings, want, has, has_not = case
+    on_console = name == "data-page"
+    top = out / ("play-" + name)
+    folder = top / "play (apart) x86"
+    data, empty, disc = top / "play data (1)", top / "play empty", top / "play disc (1).iso"
+    folder.mkdir(parents=True)
+    (folder / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
+    if given != "unpacked":
+        shutil.copyfile(str(exe), str(folder / demo.WINDOWS_IMAGE))
+    if given == "beside":
+        (folder / "maps").mkdir()
+    (data / "maps").mkdir(parents=True)
+    empty.mkdir()
+    disc.write_bytes(b"a stand-in")
+    # the case on another code page runs on a console, since what a player
+    # reads there depends on the console's page (a file would hold the same
+    # bytes with any)
+    argument = {"data": data, "empty": empty, "file": disc}.get(given)
+    lines = ["@echo off", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
+    lines += ['set "%s=%s"' % pair for pair in settings.items()]
+    if on_console:
+        lines += ["chcp %s > nul" % PLAY_PAGE, "chcp > page-before.txt"]
+    lines += ['call "%s"%s < nul%s' % (windows_path(folder / demo.WINDOWS_START),
+                                       ' "%s"' % windows_path(argument) if argument else "",
+                                       "" if on_console else " > screen.txt 2>&1"),
+              "echo status %errorlevel% > status.txt"]
+    if on_console:
+        lines += ["chcp > page-after.txt"]
+    (top / "start.cmd").write_text("\r\n".join(lines) + "\r\n")
+    if on_console:
+        (top / "screen.txt").write_text(on_terminal([wine, "cmd", "/c", windows_path(top / "start.cmd")],
+                                                    dict(base, TERM="xterm", LC_ALL="C.UTF-8"), top), encoding="utf-8")
+    else:
+        play_run(wine, "start.cmd", top, base)
+    has_not = has_not + PLAY_COMPLAINTS
+    if name not in ("data-lines", "data-page"):
+        has_not = has_not + [PLAY_DATA_WORDS]
+    if name == "music":
+        has = has + [PLAY_MUSIC_WORDS]
+    else:
+        has_not = has_not + [PLAY_MUSIC_WORDS]
+    screen, output, end = play_text(top / "screen.txt"), play_text(folder / "output.txt"), play_text(top / "status.txt")
+    m = re.search(r"status (-?\d+)", end)
+    status = int(m.group(1)) & 0xffffffff if m else None
+    ran = {} if want == 2 and name != "second" else {
+        "HALO2_PORT_DRIVE_D": windows_path(data if given == "data" else folder),
+        "HALO2_PORT_ROOT": windows_path(folder / "drives"), "HALO2_PORT_GRAPHICS": "vulkan",
+        "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": settings.get("HALO2_PORT_WINDOW_SCALE", "auto"),
+        "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
+    got = play_settings(output)
+    # (what a second start said is among the first one's output)
+    said = screen + output
+    lacking = [words for words in has if words not in said] + \
+        ["not: " + words for words in has_not if words in said] + \
+        ["%s=%s" % (key, got.get(key)) for key in sorted(set(ran) | set(got)) if ran.get(key) != got.get(key)]
+    # a cause the start file knows stands before its request for the log: a
+    # player who puts it right has nothing to send
+    if name == "fault" and not -1 < screen.find(PLAY_CAUSE_WORDS) < screen.find(PLAY_HELP_WORDS):
+        lacking.append("the cause before the request for the log")
+    checks = [("PASS" if status == want and not lacking else "FAIL", "windows",
+               "play %s: the start file of a Windows PC's folder, by Wine's command interpreter: %s, status "
+               "%s%s" % (name, "the game given its settings (the data's folder, the drives beside it, a "
+                         "setting made before kept) and the player told how it ended" if ran else
+                         "the game not started and the player told what to give",
+                         "0x%X" % status if status is not None else "none",
+                         " (wrong: %s)" % "; ".join(lacking) if lacking else ""))]
+    if on_console:
+        pages = [(re.findall(r"\d+", play_text(top / ("page-%s.txt" % when))) or ["none"])[0] for when in ("before", "after")]
+        checks.append(("PASS" if pages == [PLAY_PAGE] * 2 else "FAIL", "windows",
+                       "play data-page: the console's code page is %s before the start file and the same after it "
+                       "(%s, %s)" % (PLAY_PAGE, pages[0], pages[1])))
+    return checks, "$ (under Wine) play.cmd, %s\n%s%s%s" % (name, screen, output, end)
+
+
+def play_drop(wine, exe, out, windows_path, base, start, demo, case):
+    """one of PLAY_NAMES: the folder dropped on the start file, with the
+    command line the Explorer makes. Windows's interpreter keeps that line
+    in CMDCMDLINE; Wine's does not, so the test gives it in the environment"""
+    name, data_name, own_name = case
+    top = out / ("play-drop-" + name)
+    folder, data = top / own_name, top / data_name
+    folder.mkdir(parents=True)
+    (data / "maps").mkdir(parents=True)
+    shutil.copyfile(str(exe), str(folder / demo.WINDOWS_IMAGE))
+    (folder / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
+    (top / "mark.cmd").write_text("@echo started> mark.txt\r\n")
+    (top / "start.cmd").write_text("@setlocal enabledelayedexpansion\r\n@cmd /c !PLAY_LINE! < nul > screen.txt 2>&1\r\n"
+                                   "@echo status !errorlevel! > status.txt\r\n")
+    given = windows_path(data)
+    line = '""%s" %s"' % (windows_path(folder / demo.WINDOWS_START), '"%s"' % given if " " in given else given)
+    play_run(wine, "start.cmd", top, dict(base, LC_ALL="C.UTF-8", PORT_WINDOW_TEST_PLAY="own on", PLAY_LINE=line,
+                                          CMDCMDLINE="C:\\windows\\system32\\cmd.exe /c " + line))
+    screen, output, end = play_text(top / "screen.txt"), play_text(folder / "output.txt"), play_text(top / "status.txt")
+    got = play_settings(output)
+    wrong = ["%s=%s" % (key, got.get(key)) for key, value in (
+        ("HALO2_PORT_DRIVE_D", given), ("HALO2_PORT_ROOT", windows_path(folder / "drives"))) if got.get(key) != value]
+    if (top / "mark.txt").exists() or "recognize" in screen:
+        wrong.append("what stands behind a sign in the name was started as a command")
+    if not re.search(r"status 0\b", end):
+        wrong.append(end.strip() or "no status")
+    return [("PASS" if not wrong else "FAIL", "windows", "play drop %s: a folder dropped on the start file, its name %s, "
+             "%d letters with its path, the game's own folder %s: the game gets both names whole and no part of one is "
+             "started as a command%s" % (name, ascii(data_name if len(data_name) < 40 else data_name[:8] + "..."),
+                                         len(given), ascii(own_name), " (wrong: %s)" % "; ".join(wrong) if wrong else ""))], \
+        "$ (under Wine) a folder dropped on play.cmd, %s\n%s%s%s" % (name, screen, output, end)
+
+
 def play_checks(wine, exe, out, windows_path, env, log, notes):
     """the start file demo.py --windows-folder writes, run by Wine's command
     interpreter from a folder whose name has a space and parentheses, with
     the Windows test program in the game's place (its play_stand_in): what
-    it sets for the game, and what it tells the player"""
-    checks = []
+    it sets for the game, and what it tells the player; and folders with odd
+    names dropped on it. Each case has folders of its own, so they run side
+    by side"""
     demo = demo_module()
-    cases = PLAY_CASES
+    cases, names = PLAY_CASES, PLAY_NAMES
+    start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
+                                   "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
     if not hasattr(demo, "DATA_LINE"):
         cases = [case for case in cases if case[0] not in ("data-lines", "data-page")]
         notes.append("play data-lines, data-page: this tree's start file says nothing of the data's folder (lane 7's "
                      "round 347): not checked")
-    start, _ = demo.windows_texts({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_WINDOW_SCALE": "auto",
-                                   "HALO2_PORT_WINDOW_TITLE_RATE": "1"})
-    folders = {}
-    for kind in ("apart", "beside"):
-        folders[kind] = out / ("play (%s) x86" % kind)
-        folders[kind].mkdir()
-        shutil.copyfile(str(exe), str(folders[kind] / demo.WINDOWS_IMAGE))
-        (folders[kind] / demo.WINDOWS_START).write_bytes(start.encode("ascii"))
-    (folders["beside"] / "maps").mkdir()
-    data, empty = out / "play data (1)", out / "play empty"
-    (data / "maps").mkdir(parents=True)
-    empty.mkdir()
-    # one command for all the cases, each with settings of its own; the case
-    # on another code page is a command of its own on a console, since what a
-    # player reads there depends on the console's page (a file would hold
-    # the same bytes with any)
-    lines = {False: ["@echo off"], True: ["@echo off"]}
-    for name, given, how, settings, *_ in cases:
-        on_console = name == "data-page"
-        folder = folders["beside" if given == "beside" else "apart"]
-        more = ["setlocal", 'set "PORT_WINDOW_TEST_PLAY=%s"' % how]
-        more += ['set "%s=%s"' % pair for pair in settings.items()]
-        page = [windows_path(out / ("play-%s.page-%s" % (name, when))) for when in ("before", "after")]
-        if on_console:
-            more += ["chcp %s > nul" % PLAY_PAGE, 'chcp > "%s"' % page[0]]
-        more += ['if exist "%s" del "%s"' % ((windows_path(folder / "output.txt"),) * 2),
-                 'call "%s"%s%s < nul' % (
-                     windows_path(folder / demo.WINDOWS_START),
-                     ' "%s"' % windows_path(data if given == "data" else empty) if given in ("data", "empty") else "",
-                     "" if on_console else ' > "%s" 2>&1' % windows_path(out / ("play-%s.txt" % name))),
-                 'echo status %%errorlevel%% > "%s"' % windows_path(out / ("play-%s.status" % name))]
-        if on_console:
-            more += ['chcp > "%s"' % page[1]]
-        more += ['if exist "%s" copy "%s" "%s" > nul' % (
-            windows_path(folder / "output.txt"), windows_path(folder / "output.txt"),
-            windows_path(out / ("play-%s.settings" % name))), "endlocal"]
-        lines[on_console] += more
+    if not hasattr(demo, "DRIVES_LINE"):
+        cases = [case for case in cases if case[0] not in ("drives", "second")]
+        notes.append("play drives, second: this tree's start file has no words on the folders the game writes in (round 308 "
+                     "of the runtime's lane): not checked")
+    if "goto noimage" not in start:
+        cases = [case[:5] + ([words for words in case[5] if "press Escape" not in words],) + case[6:] for case in cases
+                 if case[0] not in ("no-image", "a-file")]
+        notes.append("play no-image, a-file and the title's keys: this tree's start file has no words on them (round 306 of "
+                     "the runtime's lane): not checked")
+    if "CMDCMDLINE" not in start:
+        names = []
+        notes.append("play drop: this tree's start file does not read a dropped folder's whole name (round 307 of the "
+                     "runtime's lane): not checked")
     base = dict((name, value) for name, value in env.items() if not name.startswith("HALO2_PORT_"))
-    for on_console, batch in ((False, out / "play.bat"), (True, out / "play-page.bat")):
-        if len(lines[on_console]) == 1:
-            continue
-        batch.write_text("\r\n".join(lines[on_console]) + "\r\n")
-        command = [wine, "cmd", "/c", windows_path(batch)]
-        if on_console:
-            (out / "play-data-page.txt").write_text(on_terminal(command, dict(base, TERM="xterm", LC_ALL="C.UTF-8")), encoding="utf-8")
-        else:
-            subprocess.run(command, cwd=ROOT, env=base, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
-    for name, given, how, settings, want, has, has_not in cases:
-        if name not in ("data-lines", "data-page"):
-            has_not = has_not + [PLAY_DATA_WORDS]
-        texts = {}
-        for kind in ("txt", "status", "settings"):
-            file = out / ("play-%s.%s" % (name, kind))
-            texts[kind] = file.read_text(encoding="utf-8", errors="replace").replace("\r", "") if file.exists() else ""
-        log.append("$ (under Wine) play.cmd, %s\n%s%s%s" % (name, texts["txt"], texts["settings"], texts["status"]))
-        m = re.search(r"status (-?\d+)", texts["status"])
-        status = int(m.group(1)) & 0xffffffff if m else None
-        folder = folders["beside" if given == "beside" else "apart"]
-        ran = {} if want == 2 else {
-            "HALO2_PORT_DRIVE_D": windows_path(data if given == "data" else folder),
-            "HALO2_PORT_ROOT": windows_path(folder / "drives"), "HALO2_PORT_GRAPHICS": "vulkan",
-            "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": settings.get("HALO2_PORT_WINDOW_SCALE", "auto"),
-            "HALO2_PORT_WINDOW_TITLE_RATE": "1"}
-        got = dict(line[len("PLAY "):].split("=", 1) for line in texts["settings"].splitlines()
-                   if line.startswith("PLAY "))
-        # (what a second start said is among the first one's output)
-        said = texts["txt"] + texts["settings"]
-        lacking = [words for words in has if words not in said] + \
-            ["not: " + words for words in has_not if words in said] + \
-            ["%s=%s" % (key, got.get(key)) for key in sorted(set(ran) | set(got)) if ran.get(key) != got.get(key)]
-        checks.append(("PASS" if status == want and not lacking else "FAIL", "windows",
-                       "play %s: the start file of a Windows PC's folder, by Wine's command interpreter: %s, status "
-                       "%s%s" % (name, "the game given its settings (the data's folder, the drives beside it, a "
-                                 "setting made before kept) and the player told how it ended" if ran else
-                                 "the game not started and the player told what to give",
-                                 "0x%X" % status if status is not None else "none",
-                                 " (wrong: %s)" % "; ".join(lacking) if lacking else "")))
-        if name == "data-page":
-            pages = []
-            for when in ("before", "after"):
-                file = out / ("play-%s.page-%s" % (name, when))
-                m = re.search(r"\d+", file.read_text(errors="replace") if file.exists() else "")
-                pages.append(m.group(0) if m else "none")
-            checks.append(("PASS" if pages == [PLAY_PAGE] * 2 else "FAIL", "windows",
-                           "play data-page: the console's code page is %s before the start file and the same after it "
-                           "(%s, %s)" % (PLAY_PAGE, pages[0], pages[1])))
+    checks = []
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        runs = [pool.submit(play_case, wine, exe, out, windows_path, base, start, demo, case) for case in cases]
+        runs += [pool.submit(play_drop, wine, exe, out, windows_path, base, start, demo, case) for case in names]
+        for one in runs:
+            result, text = one.result()
+            checks += result
+            log.append(text)
     return checks
 
 
