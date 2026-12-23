@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11323 functions match
+
+```
+matched 11323 of 11326 game functions (2773515 of 2786206 bytes, 99.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2318: `0x21a250` matches (#2318), the function that starts, updates and stops a looping sound with all its tracks. It had stood at 495. Two facts from retail's code carried it: at the end of a track the game asks once which sound comes next and then makes each choice on its own, and the locals keep retail's order. Two small functions it calls, `0x21a050` and `0x21b910`, are now written as inline functions with their text unchanged; both still match, and so does `0x21c400`. Before the landing three locals got plainer names.
+
 ## 2026-12-23: 11322 functions match
 
 ```
