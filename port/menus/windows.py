@@ -1,8 +1,8 @@
 """port/menus/windows.py: a menu path played on the port's Windows program.
 
 run.py --windows plays a path's script on the Windows image under Wine in
-place of the Linux one. Everything that knows Wine is lane 6's: this file
-calls port/winplay/run.py for the run (its image, its own Wine prefix with
+place of the Linux one. Everything that knows Wine is in port/winplay:
+this file calls its run.py for the run (its image, its own Wine prefix with
 no display, its report) and takes from it the search for the game's process
 in the run, the addresses in the image's map and the reading of the start-up's
 lines. What is here is only what turns the runner's settings for a path into
@@ -23,6 +23,8 @@ import signal
 import sys
 import time
 
+import frames  # noqa: E402  (port/menus/frames.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 WINPLAY_RUN = os.path.join(ROOT, "port", "winplay", "run.py")
@@ -41,9 +43,6 @@ INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
 GRACE = 60
 # a look for the game's process reads every process's state: not each tick
 FIND_EVERY = 0.2
-# the presses seen read that set a run's clock, and how long after a press the
-# game reads it (a frame)
-OWN_LEAST, OWN_READ = 3, 0.02
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
 
 
@@ -194,6 +193,11 @@ class Program:
         at = self.winplay.symbol_address(self.rows, name)
         return None if at is None else at + self.watcher.base - self.winplay.IMAGE_BASE
 
+    def counter(self, folder):
+        """The place of the graphics device's count of frames (frames.py)."""
+        got = frames.windows_counter(self.map_file, folder)
+        return got and (got[0] + self.watcher.base - self.winplay.IMAGE_BASE, got[1])
+
     def started(self, game):
         return self.reader.started
 
@@ -248,22 +252,6 @@ def read_report(run_dir):
     else:
         stop["text"] = stop_text(stop)
     return report
-
-
-def own_times(report, rows):
-    """The report's presses at the runtime's own seconds, set to the runner's
-    clock by the presses it saw the game read (ROWS, press_rows' own): the
-    harness notes a press when it reads the runtime's line, a tenth to four
-    tenths of a second late and each time by another delay, while a move can
-    have changed the row by then. Returns whether there were enough of them."""
-    late = sorted(r["read"]["second"] - r["script second"] for r in rows if r.get("read") and
-                  r["read"].get("by") != "runtime" and r.get("script second") is not None)
-    if len(late) < OWN_LEAST:
-        return False
-    for p in report.get("summary", {}).get("gamepad") or []:
-        if "line" in p and p.get("script second") is not None:
-            p["run second"] = p["script second"] + late[len(late) // 2] - OWN_READ
-    return True
 
 
 def said(run_dir, text):

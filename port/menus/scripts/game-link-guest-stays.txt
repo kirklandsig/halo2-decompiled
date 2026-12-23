@@ -1,16 +1,16 @@
 # port/menus/scripts/game-link-guest-stays.txt: a scripted gamepad in
-# port/runtime's format for the joining copy of a two-copy system link game that
-# the host ends with this copy still in (round 251; run with
-# game-link-host-ends.txt at the same time: python3 port/menus/run.py
-# game-link-host-ends game-link-guest-stays --parallel; this copy is on base
-# 51600 and names the host's, 51500). As game-link-guest.txt to the host's lobby
-# and the game. In the game (steps counted from the level's start): start opens
-# this copy's pause screen and B closes it; then it plays on until the host ends
-# the game; on the post-game statistics its B gives the leave choice (0x98, a
-# copy that is not the session's host: handle_back), whose first choice takes
-# it out of the session; then B back out of whatever the game shows. Each press
-# in the game is a tap. Needs the player's executable (port/menus/README.md, "A
-# game start").
+# port/runtime's format for the joining copy of a two-copy system link game
+# that the host ends with this copy still in (run with game-link-host-ends.txt
+# at the same time: python3 port/menus/run.py game-link-host-ends
+# game-link-guest-stays --parallel; this copy is on base 51600 and names the
+# host's, 51500). As game-link-guest.txt to the host's lobby and the game. In
+# the game (steps counted from the level's start): start opens this copy's
+# pause screen and B closes it; then it plays on until the host ends the game;
+# on the post-game statistics its B gives the leave choice (0x98, a copy that
+# is not the session's host: handle_back), whose first choice takes it out of
+# the session; then B back out of whatever the game shows. Each press in the
+# game is a tap. Needs the player's executable (port/menus/README.md, "A game
+# start").
 # menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d --ends any
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

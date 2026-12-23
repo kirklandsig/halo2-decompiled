@@ -1326,6 +1326,19 @@ static void port_stop(const char *message)
 	abort();
 }
 
+/* HALO2_PORT_RECIPROCAL=table: the game's approximate reciprocal roots come
+   from compat/reciprocal.h's table and not from the processor's instruction,
+   whose word differs between the makers' processors (compat/xmmintrin.h reads
+   the flag at each one). Unset, the instruction runs, as on the console. */
+int port_reciprocal_by_table;
+
+__attribute__((constructor)) static void port_reciprocal_start(void)
+{
+	const char *wanted = getenv("HALO2_PORT_RECIPROCAL");
+
+	port_reciprocal_by_table = wanted && !strcmp(wanted, "table");
+}
+
 /* __assume(0) reached: a place the game's source promises is never reached
    (port/compat/msvc.h). The game does reach some, and Microsoft's compiler,
    which leaves out the test in front of such a place, then runs one of the

@@ -319,8 +319,7 @@ WINDOWS_DESKTOP_OPTION = "--windows-desktop"
 # with its cache partitions, the player's profile and settings, and saved
 # games) kept between runs, in this folder of the tree's build folder
 # unless --root names another, or --fresh asks for a blank console (the
-# link's own fresh folder, emptied after the run: every run before round
-# 346). A blank console costs a player the game's first-start work again
+# link's own fresh folder, emptied after the run). A blank console costs a player the game's first-start work again
 # (its cache filled from the data), their profile and settings, and the
 # campaign's progress. Two runs on one folder at once would write the same
 # files, so a run holds the system's advisory lock on the folder itself
@@ -353,6 +352,11 @@ WINDOWS_CHECK_PROGRAM = "check-pc.exe"
 # start, which folders are saves): it reads the one beside the start file, and
 # starts that with RECOMPLAUNCHER set, where nobody can press a key
 WINDOWS_LAUNCHER = ROOT / "recomplauncher.json"
+# the films' decoder for Windows, as port/library/film_decoder_build.sh leaves
+# it: the two libraries, each under the one name the program looks for, and
+# the licence text and the note that have to go wherever the two go
+FILM_DECODER_LIBRARIES = ("avcodec-*.dll", "avutil-*.dll")
+FILM_DECODER_TEXTS = ("film-decoder-licence.txt", "film-decoder.txt")
 WINDOWS_START_TEXT = '''@echo off
 rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
 rem Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -569,7 +573,7 @@ exit /b %STATUS%
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
 WINDOWS_CLOSED = 0xC000013A - (1 << 32)
-# what a player must know of a level's opening scene (lane 1's measurements):
+# what a player must know of a level's opening scene (the times are measured):
 # it is in the Windows guide, and a run prints it under the controls
 OPENING_SCENE = [
     "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
@@ -1305,7 +1309,7 @@ def build_options(args):
 
 
 def players_options(args):
-    """the link's options for a player's start (port/link.py, round 358): a
+    """the link's options for a player's start (port/link.py): a
     compile for each processor, no list of the loops after the run (10 to
     20 s at a first start), and short lines with the report's place in
     place of the report. An option given after -- counts instead, and
@@ -1374,6 +1378,26 @@ def data_refused(data):
     return "there is no maps folder in %s; %s" % (data, must)
 
 
+def film_decoder_files(folder):
+    """--film-decoder: (the files of the films' decoder in the folder, None),
+    or (None, what is wrong with it): one file of each library and both
+    texts, as the build script leaves them"""
+    folder = pathlib.Path(os.path.abspath(folder))
+    if not folder.is_dir():
+        return None, "%s is not a folder" % folder
+    files = []
+    for pattern in FILM_DECODER_LIBRARIES:
+        found = sorted(folder.glob(pattern))
+        if len(found) != 1:
+            return None, "%s has %s named %s" % (folder, "no file" if not found else "more than one file", pattern)
+        files += found
+    for name in FILM_DECODER_TEXTS:
+        if not (folder / name).is_file():
+            return None, "%s has no %s" % (folder, name)
+        files.append(folder / name)
+    return files, None
+
+
 def make_windows_folder(args, sound):
     """demo.py --windows-folder: the Windows program built by the link and
     put in the folder with its start file and guide. sound: the sound's
@@ -1391,6 +1415,13 @@ def make_windows_folder(args, sound):
         print("demo.py: %s for the Windows PC's start file is plain text without a quotation mark" % ", ".join(wrong),
               file=sys.stderr)
         return 2
+    films = []
+    if args.film_decoder is not None:
+        films, wrong = film_decoder_files(args.film_decoder)
+        if wrong:
+            print("demo.py: --film-decoder names the folder port/library/film_decoder_build.sh made for Windows: " +
+                  wrong, file=sys.stderr)
+            return 2
     start, guide = windows_texts(settings)
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
@@ -1400,6 +1431,9 @@ def make_windows_folder(args, sound):
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
     print("  the build: " + build_said(args))
+    print("  the game's films: " + ("their decoder goes beside the program (%s)" % ", ".join(f.name for f in films)
+                                    if films else "passed over on the Windows PC, which has no decoder for them "
+                                    "(--film-decoder DIR puts one beside the program)"))
     print("  command: " + " ".join(command))
     if args.dry_run:
         return 0
@@ -1419,6 +1453,8 @@ def make_windows_folder(args, sound):
         (folder / WINDOWS_START).write_bytes(start.encode("ascii"))
         (folder / WINDOWS_GUIDE).write_bytes(guide.encode("ascii"))
         shutil.copyfile(str(WINDOWS_LAUNCHER), str(folder / WINDOWS_LAUNCHER.name))
+        for file in films:
+            shutil.copyfile(str(file), str(folder / file.name))
     except OSError as e:
         print("demo.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
         return 1
@@ -2237,6 +2273,10 @@ def main():
     ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and put it in DIR with a "
                     "start file and a guide, to copy to a Windows PC, and stop (the other options here go into the "
                     "start file; README.md, \"On a Windows PC\")")
+    ap.add_argument("--film-decoder", metavar="DIR", help="with --windows-folder: the folder that "
+                    "port/library/film_decoder_build.sh made for Windows; its two libraries, their licence text and "
+                    "their note go beside the program, so the game's films play on the Windows PC (without them it "
+                    "passes the films over)")
     ap.add_argument("--unoptimised", action="store_true", help="build the program as the link does without its "
                     "options for an optimised one, for a debugger (default: optimised, %s; a change of this compiles "
                     "every file again, unless --tag names another folder)" % " ".join(OPTIMISED))
@@ -2261,6 +2301,10 @@ def main():
               "(the software path draws on no device)", file=sys.stderr)
         return 2
     folder_only = args.windows_folder is not None
+    if args.film_decoder is not None and not folder_only:
+        print("demo.py: --film-decoder goes with --windows-folder: on Linux the films' decoder is the system's",
+              file=sys.stderr)
+        return 2
     if folder_only and (not args.windows_folder or args.data or args.driver or args.map_file or args.root or args.fresh
                         or args.xbe or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):
         print("demo.py: --windows-folder names a folder to make for a Windows PC, and goes with the picture's, the "

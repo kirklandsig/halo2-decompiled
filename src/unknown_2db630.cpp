@@ -73,7 +73,13 @@ void vector_2db7a0::function_2db7a0(rotation_2db630 const &rotation, vector_2db7
 {
 	__m128 const b = vector.v;
 	float const w = rotation.v.m128_f32[3];
+#if GAME_BUILD
+	/* retail works this factor out on its float unit and rounds it once, when it is stored (port/README.md, "Host
+	   differences") */
+	v = _mm_mul_ps(splat_2db630((float)((double)w * w * 2.0 - 1.0)), b);
+#else
 	v = _mm_mul_ps(splat_2db630(w * w * 2.0f - 1.0f), b);
+#endif
 	__m128 axis = rotation.v;
 	axis.m128_f32[3] = 0.0f;
 	__m128 const product = _mm_mul_ps(axis, b);

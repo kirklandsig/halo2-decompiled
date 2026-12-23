@@ -3,7 +3,13 @@
    taken away when somebody asks for it: a file named by STAND_IN_CARD_ASK
    with the milliseconds it is gone and, after a space, the speakers it has
    when it is back (the test library's SOUND_STAND_IN_SPEAKERS). The file is
-   looked for at each write and removed once it is read. Built as the Linux
+   looked for at each write and removed once it is read.
+
+   "end MS FOLDER" asks for something else: a thread watches the folder of a
+   save, and MS milliseconds after a file that is being written lies in it
+   (port/runtime's name for one) the process is gone at once, with nothing
+   told to anyone, as when the list of tasks ends it. It does so itself, since
+   a program under Wine is not to be ended from outside. Built as the Linux
    sound server's library, or with STAND_IN_WAVE as the wave library of the
    Windows program (trouble.py builds both). */
 #ifdef STAND_IN_WAVE
@@ -16,16 +22,92 @@
 #undef pa_simple_write
 
 #ifdef STAND_IN_WAVE
+#define CALL(type) __declspec(dllimport) type __stdcall
 int __cdecl _putenv(const char *text);
+CALL(void *) FindFirstFileA(const char *pattern, void *found);
+CALL(int) FindNextFileA(void *search, void *found);
+CALL(int) FindClose(void *search);
+CALL(void *) GetCurrentProcess(void);
+CALL(int) TerminateProcess(void *process, unsigned status);
 #else
-int unlink(const char *name);
+#include <dirent.h>
+#include <signal.h>
+#include <unistd.h>
 #endif
+#define BEING_WRITTEN ".port-new-"
+
+static unsigned long end_after_ms;
+static char end_folder[600];
+
+/* What lies there from before (a program that ended in a save leaves its
+   file) does not count: those names are kept as the watch is asked for. */
+#define LEFT_MOST 16
+static char left_there[LEFT_MOST][300];
+static int left_count;
+
+static int is_new(const char *name, int keep)
+{
+	int i;
+	if (!strstr(name, BEING_WRITTEN))
+		return 0;
+	for (i = 0; i < left_count; i++)
+		if (strcmp(left_there[i], name) == 0)
+			return 0;
+	if (keep && left_count < LEFT_MOST)
+		snprintf(left_there[left_count++], sizeof(left_there[0]), "%s", name);
+	return 1;
+}
+
+/* whether a file being written lies in the folder; keep: from now on the
+   ones there now do not count */
+static int being_written(int keep)
+{
+	int found = 0;
+#ifdef STAND_IN_WAVE
+	char pattern[640];
+	unsigned long data[96]; /* (the system's record of a file: 320 bytes, the name at 44) */
+	void *search;
+	snprintf(pattern, sizeof(pattern), "%s\\*", end_folder);
+	search = FindFirstFileA(pattern, data);
+	if (search == (void *)-1)
+		return 0;
+	do
+		found |= is_new((const char *)data + 44, keep);
+	while (FindNextFileA(search, data));
+	FindClose(search);
+#else
+	DIR *folder = opendir(end_folder);
+	struct dirent *entry;
+	while (folder && (entry = readdir(folder)) != NULL)
+		found |= is_new(entry->d_name, keep);
+	if (folder)
+		closedir(folder);
+#endif
+	return found;
+}
+
+static void *end_in_a_save(void *unused)
+{
+	struct timespec pause = { 0, 200000 };
+	(void)unused;
+	while (!being_written(0))
+		nanosleep(&pause, NULL);
+	pause.tv_sec = (time_t)(end_after_ms / 1000);
+	pause.tv_nsec = (long)(end_after_ms % 1000) * 1000000;
+	nanosleep(&pause, NULL);
+#ifdef STAND_IN_WAVE
+	TerminateProcess(GetCurrentProcess(), 137);
+#else
+	kill(getpid(), SIGKILL);
+#endif
+	return NULL;
+}
 
 static void look_for_the_ask(void)
 {
 	const char *ask = getenv("STAND_IN_CARD_ASK");
 	FILE *file = ask ? fopen(ask, "r") : NULL;
-	char text[120] = "", *speakers;
+	char text[700] = "", *speakers;
 	size_t length;
 	if (!file)
 		return;
@@ -35,6 +117,17 @@ static void look_for_the_ask(void)
 	while (length && (text[length - 1] == '\n' || text[length - 1] == '\r' || text[length - 1] == ' '))
 		length--;
 	text[length] = 0;
+	if (strncmp(text, "end ", 4) == 0)
+	{
+		pthread_t thread;
+		char *folder;
+		end_after_ms = strtoul(text + 4, &folder, 10);
+		snprintf(end_folder, sizeof(end_folder), "%s", *folder == ' ' ? folder + 1 : folder);
+		being_written(1);
+		if (pthread_create(&thread, NULL, end_in_a_save, NULL) == 0)
+			pthread_detach(thread);
+		return;
+	}
 	lose_ms = strtoul(text, &speakers, 10);
 	if (speakers == text)
 		return;

@@ -21,19 +21,24 @@ with no data. What each case does and must show is in README.md, "What a player 
     sleep-night     the steady clock eight hours further in the same places (host/stand_in_clock.c; under Wine its server's too)
     card            the sound card gone in a level for some seconds, and back with six speakers for two (host/stand_in_card.c, as
                     the sound server's library or as the wave library of Windows)
-    folder-closed   the saves' folder made read-only while a level is played, and open again
+    folder-closed   the saves' folder and its files made read-only while a level is played, and open again
+    folder-no-new   the folder alone made read-only: it takes no new file, and those in it can be written
     folder-full     the disk of the drives full while a level is played, and with room again (a small disk of the run's own)
+    killed-saving   the program gone at once, as by the list of tasks, at several moments of a level's save; each next start goes on
+                    (the stand-in card ends it, from inside, when the save's new file is there)
 """
 
 import argparse
 import concurrent.futures
 import ctypes
+import hashlib
 import importlib.util
 import os
 import pathlib
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -46,16 +51,33 @@ import campaign                                                                 
 import evening                                                                                              # noqa: E402
 from evening import CAMPAIGN, MENU, SHARED, GaveUp                                                          # noqa: E402
 
+# (a place's name is a folder's too, and Windows's command interpreter takes a comma in one for the end of a word)
 CLOSES = {"closes-menus": ("name", "title", "players", "main", "settings", "controller", "saving", "sign-in", "lobby", "maps"),
           "closes-campaign": ("campaign menu", "difficulty", "loading", "scene", "level", "scene in the level", "pause",
                               "question"),
+          "closes-own-scene": ("own scene", "past own scene"),
           "closes-shared": ("shared loading", "shared game", "shared pause", "statistics")}
-CASES = tuple(CLOSES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-full")
-LEVEL = ("scene", "level", "scene in the level", "pause", "question")       # where a close leaves the level first
+CASES = tuple(CLOSES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "folder-no-new", "folder-full", "killed-saving")
+# killed-saving's starts: the milliseconds from the moment the save's new file is there to the program's end (None: left as usual)
+KILLS = (None, 0, 5, 40, None)
+LEVEL = ("scene", "level", "scene in the level", "pause", "question", "own scene", "past own scene")  # a close leaves the level first
 # what the game's own script call sets as a scene begins (src/unknown_13ca80.cpp, 0x13bff0): (the record, where, what)
 SCENE_BEGINS = (("g_510c50", 0x4, 1), ("g_510c50", 0x5, 1), ("g_4e8c20", 0x6, 1), ("g_4de2f4", 0x80, 1), ("g_4de2f4", 0x81, 1),
                 ("g_4f55d0", 0x20, 0), ("g_50934c", 0x0, 1), ("g_4e6948", 0x11f8, 1), ("g_4ed288", 0x240, 1))
-NAMES = tuple(dict.fromkeys(evening.NAMES + (campaign.STORE,) + tuple(name for name, _, _ in SCENE_BEGINS)))
+# A scene of a level's own, in its middle. The seventh level of the list has one that its script 296 begins, as soon as a player
+# is in the level's volume 53 there (its script 293 is the scene: the camera, the figures, the words). Its script 391 is the
+# level's own way to begin at that part of it: the part's structure, the players put to their places in it, the scripts of the
+# parts before it ended and those of this part woken. Nothing in the game calls it. So the thread of the level's first script is
+# given that one to run, and from there on the level does all of it. (All by number, read from the scripts with port/link.py's
+# --script-body.)
+OWN_LEVEL, OWN_FIRST, OWN_MIDDLE, OWN_SCENE, OWN_VOLUME = 6, 377, 391, 296, 53
+# the levels a profile has come to (include/player_profile_storage.h: a number for each difficulty), and the last ones there are
+PROFILE_LEVELS, LAST_LEVELS = evening.SLOT_SETTINGS + 0xec, (805, 801, 705, 701)
+THREADS, THREAD_NOW, SCENARIO, STRUCTURE = "g_4f9384", "g_4f938c", "g_4e0350", "g_4686c4"
+THREAD_SIZE, THREAD_SCRIPT, THREAD_STACK = 0x418, 0x4, 0x18        # include/hs_scheduler.h: s_hs_thread
+VOLUMES, VOLUME_SIZE, VOLUME_PLACE = 0x10c, 0x44, 0x24             # a volume's corner, then its extents
+NAMES = tuple(dict.fromkeys(evening.NAMES + (campaign.STORE, THREADS, THREAD_NOW, SCENARIO, STRUCTURE) + tuple(
+    name for name, _, _ in SCENE_BEGINS)))
 RATE = 30                                               # the game's ticks a second
 CLOCK_NIGHT = 8 * 3600
 
@@ -131,9 +153,17 @@ def drives_said(lines):
 
 def judge_folder(kind, kept, found, lines):
     """A level saved and left while the saves' folder could not take it, then with the folder as it was. KEPT: (map, tick) of
-    the last save that did get there; FOUND: what the campaign goes on with. That save must not be lost (a newer one may have
-    been written over it where it lay), and the player be told why a folder takes nothing. (On a full disk a save that is there
-    already is written over in its place, so it may be that nothing failed and there is nothing to tell.)"""
+    the last save that must have got there; FOUND: what the campaign goes on with. That save must not be lost, and the player be
+    told why a folder takes nothing. (Where only a second file has no place, on a full disk or in a folder that takes no new one,
+    a save that is there already is written over where it lies: nothing fails and there is nothing to tell.)"""
+    faults = judge_found(kept, found)
+    if kind == "folder-closed" and not drives_said(lines):
+        faults.append("nobody said that the folder is closed to writing")
+    return faults + crashes(lines)
+
+
+def judge_found(kept, found):
+    """What the campaign goes on with, FOUND, against KEPT, the save that must be there (or a newer one): (map, tick) both."""
     faults = []
     if found is None:
         faults.append("the campaign does not go on")
@@ -141,9 +171,51 @@ def judge_folder(kind, kept, found, lines):
         faults.append("another map (%s) than the last whole save's (%s)" % (found[0], kept[0]))
     elif kept and found[1] < kept[1]:
         faults.append("an older place (tick %d) than the last whole save's (%d)" % (found[1], kept[1]))
-    if kind != "folder-full" and not drives_said(lines):
-        faults.append("nobody said that the folder is closed to writing")
-    return faults + crashes(lines)
+    return faults
+
+
+def judge_killed(status, killed, before, after, unfinished):
+    """A start whose program ended at once in a level's save, with STATUS (KILLED: the system's word for it). BEFORE and AFTER: the
+    saves' files and their sums; UNFINISHED: what lies beside them. Every file that was there must be there, and the save's either
+    as it was or the new one, whole (the next start says which goes on). Gives the faults, and whether the new one counts."""
+    faults, new = [], any(name.endswith(WHOLE) for name in unfinished)
+    if status != killed:
+        faults.append("the program ended with %s, not at once in the save" % status)
+    gone = sorted(set(before) - set(after))
+    if gone:
+        faults.append("%d of the saves' files are gone" % len(gone))
+    changed = [name for name in before if after.get(name, before[name]) != before[name]]
+    return faults, new or bool(changed)
+
+
+SIDE, WHOLE = ".port-new-", ".port-whole"               # a save's file while it is written, and before it has its name (port/runtime)
+
+
+def saves(drives):
+    """({file: its sum} of the saves' files, the names of those that are not finished) under a run's drives."""
+    whole, unfinished = {}, []
+    for path in sorted(pathlib.Path(drives, "u").rglob("*")):
+        if path.is_file():
+            name = str(path.relative_to(drives))
+            if SIDE in name or name.endswith(WHOLE):
+                unfinished.append(name)
+            else:
+                whole[name] = hashlib.sha1(path.read_bytes()).hexdigest()
+    return whole, unfinished
+
+
+LEFT_SECONDS = 60               # a save clears away an unfinished file that is older than that (PORT_SAVE_LEFT_SECONDS, port/runtime/files.c)
+
+
+def left_too_young(drives, now):
+    """The seconds until every unfinished file of the saves is old enough for the next save to clear it away."""
+    ages = [now - pathlib.Path(drives, name).stat().st_mtime for name in saves(drives)[1]]
+    return max(0.0, LEFT_SECONDS + 2 - min(ages)) if ages else 0.0
+
+
+def judge_left(unfinished):
+    """After a start that ended as it should nothing half written may lie beside the saves."""
+    return ["%d files of a save that was not finished are left" % len(unfinished)] if unfinished else []
 
 
 # ---- the player
@@ -299,6 +371,10 @@ class Careful(evening.Player):
             yield from self.wait(2)
             if self.game.state == CAMPAIGN:
                 self.note("the level is there already")
+        elif place == "own scene":
+            yield from self.own_scene(2)
+        elif place == "past own scene":
+            yield from self.past_own_scene(kept, 5)
         elif place in LEVEL:
             yield from self.to_level(kept)
             yield from self.in_level()
@@ -344,6 +420,91 @@ class Careful(evening.Player):
                 self.tap("a-button")
                 yield from self.until(lambda: self.game.state != SHARED, 25)
             yield from self.until(lambda: self.shows(evening.STATISTICS), 60)
+
+    # ---- a scene of a level's own
+    def poke(self, address, raw):
+        with open("/proc/%d/mem" % self.game.memory.pid, "r+b", buffering=0) as f:
+            f.seek(address)
+            f.write(raw)
+
+    def thread_of(self, script):
+        """The address of the script's thread, or None."""
+        m = self.game.memory
+        pool = m.word(m.at(THREADS))
+        count, data = m.word(pool + 0x38, "<i"), m.word(pool + 0x44)          # (s_record_pool)
+        for i in range(max(0, min(count, 0x140))):
+            at = data + i * THREAD_SIZE
+            if m.word(at, "<H") and m.word(at + THREAD_SCRIPT, "<i") == script:
+                return at
+        return None
+
+    def own_middle(self):
+        """The thread of the level's first script given the level's own start at that part."""
+        m = self.game.memory
+        run, was = False, m.word(m.at(STRUCTURE), "<h")
+        for _ in range(40):
+            os.kill(m.pid, signal.SIGSTOP)          # (between two of the game's ticks: no script runs)
+            try:
+                thread = self.thread_of(OWN_FIRST)
+                if thread and m.word(m.at(THREAD_NOW), "<i") == -1:
+                    self.poke(thread + THREAD_SCRIPT, struct.pack("<iiiI", OWN_MIDDLE, 0, 0, thread + THREAD_STACK))
+                    self.poke(thread + 3, b"\0")
+                    run = True
+            finally:
+                os.kill(m.pid, signal.SIGCONT)
+            if run:
+                break
+            yield from self.wait(0.3)
+        if not run:
+            raise GaveUp("the level's first script never stood still")
+        if not (yield from self.until(lambda: m.word(m.at(STRUCTURE), "<h") != was, 20)):
+            raise GaveUp("the level did not go to that part of it")
+
+    def own_begins(self):
+        """The level played at that part of it, and its scene begun there."""
+        m = self.game.memory
+        yield from self.played()
+        if self.thread_of(OWN_SCENE) is None:
+            raise GaveUp("the level's scripts are others")
+        if self.thread_of(OWN_MIDDLE) is None:          # (else the save the level goes on with was made in that part of it)
+            yield from self.own_middle()
+        yield from self.wait(4)
+        # (from the part's beginning a player rides and walks to the scene's volume; here the volume becomes the whole level)
+        volume = m.word(m.word(m.at(SCENARIO)) + VOLUMES) + OWN_VOLUME * VOLUME_SIZE
+        self.poke(volume + VOLUME_PLACE, struct.pack("<6f", *[-1000.0] * 3 + [2000.0] * 3))
+        if not (yield from self.until(lambda: self.game.scene, 40)):
+            raise GaveUp("no scene of the level's own began")
+
+    def own_scene(self, seconds):
+        """The level with a scene in its middle: chosen from the list of levels, begun at that part of it, and SECONDS of the scene."""
+        self.poke(self.game.memory.at(evening.SLOTS) + PROFILE_LEVELS, struct.pack("<4i", *LAST_LEVELS))
+        yield from self.main_row(0, evening.CAMPAIGN_MENU)
+        yield from self.choose(0, evening.LEVELS, seconds=20)
+        yield from self.wait(1)
+        yield from self.row(OWN_LEVEL)
+        yield from self.press("a-button", evening.DIFFICULTY, seconds=20)
+        self.tap("a-button")
+        yield from self.in_level()
+        yield from self.own_begins()
+        self.note("a scene of the level's own begins")
+        yield from self.wait(seconds)
+        if not self.game.scene:
+            self.fault("the scene was over before the close")
+        self.stop("a scene of the level's own")
+
+    def past_own_scene(self, kept, seconds):
+        """The level gone on with that was left in its scene. Its last save is the one the scene makes as it begins; from there the
+        scene ends by itself within a second and the level is played, as after a skip."""
+        yield from self.to_level(kept)
+        yield from self.in_level()
+        if not (yield from self.until(lambda: not self.game.scene, 60)):
+            raise GaveUp("the scene that was left does not end")
+        self.note("the level goes on without the scene")
+        tick = self.game.tick or 0
+        yield from self.wait(seconds)
+        if self.game.scene or (self.game.tick or 0) <= tick:
+            self.fault("the level does not go on after its scene")
+        self.stop("past the scene")
 
     def scene(self, plays):
         """A scene in the middle of the level, begun or ended as a level's script does it: its marks are set from outside."""
@@ -434,8 +595,7 @@ class Careful(evening.Player):
             yield from self.wait(4)
             usual = ((self.game.tick or 0) - (tick or 0)) / (self.now - began)
             before, tick, began = self.game.sounds()[0], self.game.tick, self.now
-            (self.run.folder / "card.txt.new").write_text("%d %s\n" % (wait * 1000, speakers))
-            os.replace(self.run.folder / "card.txt.new", self.run.folder / "card.txt")
+            self.run.ask("%d %s\n" % (wait * 1000, speakers))
             yield from self.wait(wait)
             ticks = ((self.game.tick or 0) - (tick or 0)) / (self.now - began)
             yield from self.wait(8)
@@ -468,8 +628,10 @@ class Careful(evening.Player):
         self.run.block(True)
         self.note("the folder takes nothing from here")
         yield from self.quit_blocked()
+        if kind == "folder-no-new" and self.progress.out:
+            kept["place"] = self.run.key, self.progress.out[1]      # (this one has its place: the file that is there)
         self.run.told.append("left with the folder %s: the game shows %s" % (
-            "full" if kind == "folder-full" else "closed", self.game.seen()))
+            {"folder-full": "full", "folder-no-new": "taking no new file"}.get(kind, "closed"), self.game.seen()))
         self.stop("after the save that could not be")
         yield from self.to_menu()
         # settings changed meanwhile: what does the game say?
@@ -483,13 +645,7 @@ class Careful(evening.Player):
         self.run.block(False)
         self.note("the folder takes files again")
         yield from self.to_menu()
-        found = None
-        self.progress.out = None
-        yield from self.main_row(0, evening.CAMPAIGN_MENU)
-        yield from self.row(0)
-        self.tap("a-button")
-        if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 300)):
-            found = self.game.map_key, self.game.tick
+        found = yield from self.goes_on()
         self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (
             found and found[1], kept["place"] and kept["place"][1]))
         self.run.told.append("the port told the player %s" % (
@@ -499,8 +655,56 @@ class Careful(evening.Player):
         if found:
             yield from self.wait(5)
             yield from self.quit_campaign()             # and one with room again
+            for fault in judge_left(saves(self.run.inside(self.run.drives))[1]):
+                self.fault(fault)
         self.run.close()
         yield from self.wait(60)
+
+    def goes_on(self):
+        """The campaign gone on with: (map, tick) it begins at, or None."""
+        self.progress.out = None                        # (the case judges it, not the rules)
+        yield from self.main_row(0, evening.CAMPAIGN_MENU)
+        yield from self.row(0)
+        self.tap("a-button")
+        if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
+            return self.game.map_key, self.game.tick
+        return None
+
+    # ---- a program that is gone in the middle of a save
+    def killed(self, kept, moment):
+        """The campaign, gone on with where the start before was killed, left with a save; MOMENT ms after the save's new file is
+        there the program is gone (None: it is left as usual, and the window closed)."""
+        yield from self.begin(kept)
+        if kept.get("place"):
+            found = yield from self.goes_on()
+            for fault in judge_found(kept["place"], found):
+                self.fault(fault)
+            if not found:
+                raise GaveUp("the campaign does not go on")
+            self.run.told.append("goes on at tick %d, the save's %d" % (found[1], kept["place"][1]))
+        else:
+            yield from self.to_level(kept)
+        yield from self.in_level()
+        yield from self.played()
+        yield from self.walk(12, [1], fire=False)
+        if moment is None:
+            yield from self.wait(left_too_young(self.run.drives, time.time()))
+            yield from self.quit_campaign()
+            kept["place"] = self.run.key, self.progress.out[1]
+            self.run.close()
+            return (yield from self.wait(60))
+        kept["before"], _ = saves(self.run.drives)
+        kept["newer"] = self.game.map_key, (self.saved_at if self.saved else self.game.tick)
+        self.run.ask("end %d %s\n" % (moment, self.run.seen_as(self.save_folder())))
+        yield from self.wait(1)
+        yield from self.quit_blocked()
+        yield from self.wait(20)
+        self.fault("no save's new file was seen as the level was left")
+
+    def save_folder(self):
+        """The folder of the player's saves (one player: one folder; else the one written last)."""
+        return max((p for p in (self.run.drives / "u").iterdir() if p.is_dir()), key=lambda p: max(
+            [f.stat().st_mtime for f in p.iterdir()] or [0]))
 
     def quit_blocked(self):
         """The pause screen's quit, whatever comes after it."""
@@ -523,6 +727,7 @@ class Run:
         self.cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))      # card: seconds without one, the speakers of the next
 
     usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
+    killed_end = -signal.SIGKILL        # and when it is gone at once
 
     def environment(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
@@ -553,6 +758,11 @@ class Run:
         self.closed_at = time.monotonic()
         with open(self.folder / "keys.txt", "a") as f:
             f.write("+0 close\n")
+
+    def ask(self, words):
+        """Something asked of the stand-in card (host/stand_in_card.c)."""
+        (self.folder / "card.txt.new").write_text(words)
+        os.replace(self.folder / "card.txt.new", self.folder / "card.txt")
 
     def sleep(self, player):
         """The PC asleep: the program stopped for some seconds, or its steady clock a night further on."""
@@ -587,12 +797,16 @@ class Run:
         for top, folders, files in os.walk(self.drives, topdown=False):
             if pathlib.Path(top).relative_to(self.drives).parts[:1] in (("z",), ("n",)):
                 continue
-            for name in files:
+            for name in files if self.case != "folder-no-new" else ():
                 os.chmod(os.path.join(top, name), 0o444 if closed else 0o644)
             if top != str(self.drives):
                 os.chmod(top, 0o555 if closed else 0o755)
 
     # what the Windows program has its own way for (UnderWine)
+    def seen_as(self, path):
+        """A path as the program's own calls want it."""
+        return str(path)
+
     def game_pid(self):
         """The game's process, once it is there."""
         return self.process.pid
@@ -745,6 +959,10 @@ class UnderWine(Run):
     """A start of the Windows program: on a desktop of its own with no display driver, through a batch file that keeps what the
     program writes and its status. The program ends itself at the time limit (HALO2_PORT_WINDOWS_SECONDS)."""
     usual_end = 0xC000013A - (1 << 32)      # (the system's own status for Ctrl+C, as a batch file writes it)
+    killed_end = 137                        # (host/stand_in_card.c's)
+
+    def seen_as(self, path):
+        return wine_path(path)
 
     def __init__(self, *args):
         super().__init__(*args)
@@ -845,10 +1063,36 @@ def one(args, case):
             seconds, status = run.go()
             run.faults += judge_close(place, seconds, status, run.lines(), run.usual_end) if run.closed_at else \
                 ["the close did not come"] + crashes(run.lines())
+            run.faults += judge_left(saves(drives)[1])
             faults += ["%s: %s" % (place, fault) for fault in run.faults]
             told.append("%-15s closed: gone after %4.1f s with %s%s" % (
                 place, seconds, status, "; FAULT " + "; ".join(run.faults) if run.faults else ""))
             print("%s: %s" % (case, told[-1]), flush=True)
+    elif case == "killed-saving":
+        for number, moment in enumerate(KILLS):
+            name = "%d %s" % (number + 1, "left as usual" if moment is None else "killed at %d ms" % moment)
+            run = kind(args, case, name, top / name.replace(" ", "-"), drives, lambda p, moment=moment: p.killed(kept, moment), kept, 900)
+            seconds, status = run.go()
+            after, unfinished = saves(drives)
+            if moment is None:
+                run.faults += judge_close("", seconds, status, run.lines(), run.usual_end) if run.closed_at else \
+                    ["the close did not come"] + crashes(run.lines())
+                run.faults += judge_left(unfinished)
+                run.told.append("left with a save at tick %s" % (kept.get("place") or (0, "none"))[1])
+            else:
+                bad, new = judge_killed(status, run.killed_end, kept.get("before", {}), after, unfinished)
+                run.faults += bad
+                if new and kept.get("newer"):
+                    kept["place"] = kept["newer"]
+                run.told.append("gone with %s: %s; %d unfinished file(s) beside it" % (
+                    status, "the new save is there" if new else "the save from before is there", len(unfinished)))
+            faults += ["%s: %s" % (name, fault) for fault in run.faults]
+            words = ["%-18s %s" % (name, line) for line in run.told]
+            told += words
+            for line in words + ["%-18s FAULT %s" % (name, fault) for fault in run.faults]:
+                print("%s: %s" % (case, line), flush=True)
+            if not kept.get("place"):
+                break
     else:
         step = {"card": Careful.card, "sleep-stop": Careful.sleeps, "sleep-night": Careful.sleeps}.get(case, Careful.folder)
         run = kind(args, case, case, top / "run", drives, lambda p: step(p, kept), kept, 1500)

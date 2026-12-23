@@ -2654,9 +2654,9 @@ static void mode_events()
    (HALO2_PORT_WINDOW_RENDERER; its colours, a tie on an edge between two
    frame pixels allowed off whole scales, as the renderer mode does). A
    checksum of all of its bytes goes out as a NOTE line, so two builds of
-   the window can be held against each other on the same frames: round
-   341's word-at-a-time conversion and the renderer's clear left out
-   under a picture that covers the inside must change no byte */
+   the window can be held against each other on the same frames: the
+   conversion a word at a time, and the clear left out under a picture that
+   covers the inside, must change no byte */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)

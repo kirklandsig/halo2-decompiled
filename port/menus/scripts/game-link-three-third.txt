@@ -1,18 +1,18 @@
-# port/menus/scripts/game-link-three-third.txt: a scripted gamepad in port/runtime's
-# format for the third copy of a three-copy system link team game (round 254;
-# run with game-link-three-host.txt, which hosts, and game-link-three-guest.txt
-# at the same time: python3 port/menus/run.py game-link-three-host
-# game-link-three-guest game-link-three-third --parallel; base 51700, naming
-# 51500 and 51600). As join-guest-third.txt to the games list; one down and A
-# join the host's lobby at 520 s, after its team variant is picked. In the game
-# (steps counted from this copy's own level start, each a tap): start, three
-# downs and A on change teams (0xc6), one down and A on the next team (team 1,
-# with the second copy's player); B; the second copy quits while this copy
-# plays on (team 1 still has this player: the game goes on); then start, A on
-# the pause screen's first entry (quit) and its dialog's first choice: team 1
-# has no player left, and the host's game ends by itself; B and B on the main
-# menu's sign-out dialog. Needs the player's executable (port/menus/README.md,
-# "A game start").
+# port/menus/scripts/game-link-three-third.txt: a scripted gamepad in
+# port/runtime's format for the third copy of a three-copy system link team
+# game (run with game-link-three-host.txt, which hosts, and
+# game-link-three-guest.txt at the same time: python3 port/menus/run.py
+# game-link-three-host game-link-three-guest game-link-three-third --parallel;
+# base 51700, naming 51500 and 51600). As join-guest-third.txt to the games
+# list; one down and A join the host's lobby at 520 s, after its team variant
+# is picked. In the game (steps counted from this copy's own level start, each
+# a tap): start, three downs and A on change teams (0xc6), one down and A on
+# the next team (team 1, with the second copy's player); B; the second copy
+# quits while this copy plays on (team 1 still has this player: the game goes
+# on); then start, A on the pause screen's first entry (quit) and its dialog's
+# first choice: team 1 has no player left, and the host's game ends by itself;
+# B and B on the main menu's sign-out dialog. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 1300 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
@@ -32,7 +32,7 @@ level mark                    # [any]: this copy's level begins (its tick 0), on
 +1    tap a-button            # pause screen [0xc3 4/4]: A on change teams
 +20   tap dpad-down           # change teams [0xc6 1/2]: focus down to the next team
 +1    tap a-button            # change teams [0xc6 2/2]: A picks it (the page and the pause screen close)
-+20   tap b-button            # [any]: B in the game (the A closed the pause screen too, round 252)
++20   tap b-button            # [any]: B in the game (the A closed the pause screen too)
 +163  tap start-button        # in the game [any]: start opens the pause screen (the second copy has left; the game goes on)
 +15   tap a-button            # pause screen [0xc3 1/4]: A on its first entry (quit): its dialog
 +15   tap dpad-up             # dialog, quit [0x7 2/2]: focus to the first choice (it opens on the second)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """port/winplay/plan.py: plans ways through a going run's level, for run.py's
---plan-ways (round 346).
+--plan-ways.
 
 A process of its own beside the harness, so that a plan never holds the run's
 loop up: it reads the loaded structure's collision mesh from the run's memory
-with port/online's Mesh and Ways classes (menu_fight.py, lane 14's; called by
+with port/online's Mesh and Ways classes (menu_fight.py, port/online's; called by
 path, never changed; they take only a process's memory and the image's
 symbols), and answers one line of JSON for each line it is given. The memory
 is a file the harness has opened for reading and hands down: the host may let
@@ -29,7 +29,7 @@ requests:
     enemy in the air or on a loose thing): the way to the place nearest to it;
     "margins" [m, ...], in place of MARGINS
 
-A third question asks what can be seen from a place (round 348):
+A third question asks what can be seen from a place:
 
     {"id", "eye" [x, y, z], "at" [[x, y, z], ...]}
 
@@ -37,10 +37,10 @@ answered by {"id", "sees" [true or false, ...]}: whether the straight line to
 each passes no surface of the mesh. A door or a machine is no part of it.
 
 Either question may have "on" [an object's address, the address of the level's
-table of definitions] (round 353): that object's own collision surfaces count
+table of definitions]: that object's own collision surfaces count
 too, each where the object's nodes have it at that moment, for a sight line
 and for a way over it (a level's end is fought on an object that moves; the
-rounds of round 352's units went into its walls, and none of its floors was in
+rounds of a unit's went into its walls, and none of its floors was in
 any plan).
 
 Only the part of the level round the two points is laid out on the classes'
@@ -536,16 +536,16 @@ class Planner:
         got["why"] = None if got["whole"] else "no way all the way there" if goals else "no floor at the place"
 
 
-# round 353: a way file against the user's own copy of its level, with no game
+# A way file against the user's own copy of its level, with no game
 # running. The level's file is read in place, by port/play's reader (ways.py,
-# lane 3's), and numbers alone are printed: the legs a unit cannot walk on the
+# port/play's), and numbers alone are printed: the legs a unit cannot walk on the
 # level's own floors, and the weapons the level lays out within NEAR_WAY of a way,
 # with how near it passes. The game gives a unit the rounds of a lying weapon of
 # a kind it holds within the unit's radius and 0.3 (src/unknown_1502e0.cpp).
 NEAR_WAY, TAKEN_WITHIN, LEG_LONGER, LEG_ROOM = 3.0, 0.66, 1.35, 3.0
 # And the places with no floor under them, or none FOOT_ROOM to one of their
 # sides: a leg that cuts a corner is short enough to pass for one that can be walked, and a unit
-# of this round fell at such a corner of the fifth level's gallery, its place 0.1 past the edge.
+# fell at such a corner of the fifth level's gallery, its place 0.1 past the edge.
 FOOT_ROOM, FOOT_UNDER, FOOT_OVER = 0.25, 1.2, 0.2
 WEAPONS_AT, WEAPON_BYTES, WEAPON_ROUNDS_AT = 0x90, 0x54, 0x4c
 

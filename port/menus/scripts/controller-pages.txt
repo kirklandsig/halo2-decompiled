@@ -1,15 +1,15 @@
 # port/menus/scripts/controller-pages.txt: a scripted gamepad (port/runtime's
 # format) for the profile's controller settings and each of their six pages:
-# lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
-# 150 s, once the title screen is up), then the settings, the profile list, the
-# profile made at the start, its first action (edit), the edit menu's first
-# entry (the controller settings, 0x27), and there each entry in turn
-# (c_controller_settings_edit_list::handle_item: the thumbsticks 0x29, the
-# buttons 0x28, the look sensitivity 0x2a, the look inversion 0x2b, the auto
-# level 0x2c and the vibration 0xb7): A opens it, B goes back, one down to the
-# next; on the last page A sets the focused (current) value, which closes it.
-# Then B back out of each screen to the main menu. Times are seconds after the
-# game's input start-up; each step's comment names the screen the press is
+# the slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), then the settings, the
+# profile list, the profile made at the start, its first action (edit), the
+# edit menu's first entry (the controller settings, 0x27), and there each entry
+# in turn (c_controller_settings_edit_list::handle_item: the thumbsticks 0x29,
+# the buttons 0x28, the look sensitivity 0x2a, the look inversion 0x2b, the
+# auto level 0x2c and the vibration 0xb7): A opens it, B goes back, one down to
+# the next; on the last page A sets the focused (current) value, which closes
+# it. Then B back out of each screen to the main menu. Times are seconds after
+# the game's input start-up; each step's comment names the screen the press is
 # meant for and, in brackets, the screen id the game source gives it
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate (the runner

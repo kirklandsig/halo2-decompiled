@@ -1,22 +1,21 @@
 # port/menus/scripts/game-link-again-host.txt: a scripted gamepad in
 # port/runtime's format for the hosting copy of a two-copy system link pair
-# that plays two games from one lobby (round 256; run with
-# game-link-again-guest.txt at the same time: python3 port/menus/run.py
-# game-link-again-host game-link-again-guest --parallel; base 51800, naming
-# the guest's 51900, tags menus-f and menus-g, so the pair can run beside a
-# three-copy game). As game-link-two-player-host.txt to a new game's lobby;
-# the guest joins at 440 s, and A on the start entry. In the first game
-# (steps counted from its level's start, each a tap): start, up to the pause
-# list's last entry, end game, A, up and A on its dialog's first choice: the
-# game ends for both copies. B on the post-game statistics is the leader's
-# way back to its lobby, and the guest's copy comes back to the lobby with
-# it (round 256's three-copy run). The lobby opens afresh with its start
-# entry focused: A there starts a second game with the guest still in. In
-# it start and A on the pause screen's first entry (quit): the leader's
-# dialog (0xa1), B closes it; then end game again. The guest leaves through
-# the post-game statistics; B there then takes this copy back to its lobby,
-# B leaves it alone, and B out to the main menu and its dialog. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# that plays two games from one lobby (run with game-link-again-guest.txt at
+# the same time: python3 port/menus/run.py game-link-again-host
+# game-link-again-guest --parallel; base 51800, naming the guest's 51900, tags
+# menus-f and menus-g, so the pair can run beside a three-copy game). As
+# game-link-two-player-host.txt to a new game's lobby; the guest joins at 440
+# s, and A on the start entry. In the first game (steps counted from its
+# level's start, each a tap): start, up to the pause list's last entry, end
+# game, A, up and A on its dialog's first choice: the game ends for both
+# copies. B on the post-game statistics is the leader's way back to its lobby,
+# and the guest's copy comes back to the lobby with it. The lobby opens afresh
+# with its start entry focused: A there starts a second game with the guest
+# still in. In it start and A on the pause screen's first entry (quit): the
+# leader's dialog (0xa1), B closes it; then end game again. The guest leaves
+# through the post-game statistics; B there then takes this copy back to its
+# lobby, B leaves it alone, and B out to the main menu and its dialog. Needs
+# the player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1210 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

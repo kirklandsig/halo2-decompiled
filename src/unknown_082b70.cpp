@@ -355,9 +355,15 @@ void function_82740(const s_weapon_activity_result *input, s_unit_state_c6ef0 *s
  const byte *source = (const byte *)input;
  byte *result = (byte *)state;
  vector3f *direction = (vector3f *)(result + 0x34);
+#if GAME_BUILD
+ double pitch_cos = cos(*(const real *)(source + 4)); /* unrounded, as on retail's float unit */
+ direction->i = (real)(cos(*(const real *)source) * pitch_cos);
+ direction->j = (real)(sin(*(const real *)source) * pitch_cos);
+#else
  real pitch_cos = (real)cos(*(const real *)(source + 4));
  direction->i = pitch_cos * (real)cos(*(const real *)source);
  direction->j = pitch_cos * (real)sin(*(const real *)source);
+#endif
  direction->k = (real)sin(*(const real *)(source + 4));
  *(vector3f *)(result + 0x28) = *(vector3f *)(result + 0x34);
  *(vector3f *)(result + 0x40) = *(vector3f *)(result + 0x34);

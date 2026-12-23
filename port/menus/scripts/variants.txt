@@ -1,18 +1,19 @@
 # port/menus/scripts/variants.txt: a scripted gamepad (port/runtime's format)
-# for the settings' game variants page in depth: lane 3's slow presses to the
-# main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen
-# is up), then the settings, their game variants (the game types), the first
-# game type's variant list, a new variant (the list's first entry: A saves it
-# at once with the offered name and opens the name keyboard), start on the
-# keyboard, which opens the variant editing screen, B back to the list, the new
-# variant picked (one down: the game lists saved variants before the built-in
-# ones), its actions, its deletion confirmed in the choice dialog, and B back
-# out of each screen to the main menu. Times are seconds after the game's input
-# start-up; each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it (port/menus/README.md). A
-# d-pad move is a tap: down for exactly one of the game's reads, so it moves
-# the focus once at any frame rate (the runner appends the taps to the followed
-# script once the game runs; port/menus/README.md).
+# for the settings' game variants page in depth: the slow presses to the main
+# menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the
+# title screen is up), then the settings, their game variants (the game types),
+# the first game type's variant list, a new variant (the list's first entry: A
+# saves it at once with the offered name and opens the name keyboard), start on
+# the keyboard, which opens the variant editing screen, B back to the list, the
+# new variant picked (one down: the game lists saved variants before the
+# built-in ones), its actions, its deletion confirmed in the choice dialog, and
+# B back out of each screen to the main menu. Times are seconds after the
+# game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md).
 # menus: --seconds 660
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

@@ -1,19 +1,20 @@
 # port/menus/scripts/player-pages.txt: a scripted gamepad (port/runtime's
 # format) for the profile's multiplayer settings and each of their seven pages:
-# lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
-# 150 s, once the title screen is up), then the settings, the profile list, the
-# profile made at the start, its first action (edit), the edit menu's second
-# entry (the multiplayer settings, 0x2f), and there each entry in turn
-# (c_multiplayer_settings_edit_list::handle_item: the model 0x34, the four
-# colours 0x32, one screen class for each, and the two emblem screens 0x31 and
-# 0xe9, emblem_screen_id): A opens it, B goes back (c_screen_45d2b8::v10 puts
-# the profile's settings back as they were), one down to the next. Then B back
-# out of each screen to the main menu. Times are seconds after the game's input
-# start-up; each step's comment names the screen the press is meant for and, in
-# brackets, the screen id the game source gives it (port/menus/README.md). A
-# d-pad move is a tap: down for exactly one of the game's reads, so it moves
-# the focus once at any frame rate (the runner appends the taps to the followed
-# script once the game runs; port/menus/README.md).
+# the slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), then the settings, the
+# profile list, the profile made at the start, its first action (edit), the
+# edit menu's second entry (the multiplayer settings, 0x2f), and there each
+# entry in turn (c_multiplayer_settings_edit_list::handle_item: the model 0x34,
+# the four colours 0x32, one screen class for each, and the two emblem screens
+# 0x31 and 0xe9, emblem_screen_id): A opens it, B goes back
+# (c_screen_45d2b8::v10 puts the profile's settings back as they were), one
+# down to the next. Then B back out of each screen to the main menu. Times are
+# seconds after the game's input start-up; each step's comment names the screen
+# the press is meant for and, in brackets, the screen id the game source gives
+# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md).
 # menus: --seconds 915
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

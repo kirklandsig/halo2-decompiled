@@ -1,9 +1,9 @@
 # port/menus/scripts/profile-pages.txt: a scripted gamepad (port/runtime's
 # format) for the profile edit menu's last three pages (profile-edit.txt takes
-# its first three): lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
-# then the settings, the profile list, the signed-in profile's actions, its
-# edit menu, three downs to its fourth entry, then each of the last three pages
+# its first three): the slow presses to the main menu (those of port/play's
+# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up), then
+# the settings, the profile list, the signed-in profile's actions, its edit
+# menu, three downs to its fourth entry, then each of the last three pages
 # (c_player_profile_edit_list::handle_item: the voice mask, appearing offline,
 # the subtitles) and B back to the edit menu after each, and B back out of each
 # screen to the main menu. Times are seconds after the game's input start-up;

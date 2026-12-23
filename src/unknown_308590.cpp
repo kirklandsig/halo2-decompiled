@@ -19,7 +19,15 @@ struct closest_points_308590
 // @retail 0x308590
 int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, closest_points_308590 *result)
 {
-	float second_fraction = 0.0f;
+#ifdef GAME_BUILD
+	// The console works these out on its float unit: the products are not
+	// rounded before they are subtracted or compared, and the first fraction
+	// is rounded only when the point is placed.
+	typedef double kept;
+#else
+	typedef float kept;
+#endif
+	kept second_fraction = 0.0f;
 	__m128 const between = _mm_sub_ps(*second_start, *first_start);
 	__m128 product = _mm_mul_ps(*first_direction, *second_direction);
 	float directions;
@@ -40,22 +48,22 @@ int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direc
 	float const lengths = second_length_squared * first_length_squared;
 	float const directions_squared = directions * directions;
 	float const determinant = (float)fabs(lengths - directions_squared);
-	float numerator = second_length_squared * first_along - second_along * directions;
+	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * directions;
 	int flags;
-	float first_fraction;
-	if (numerator * determinant >= determinant * determinant)
+	kept first_fraction;
+	if (numerator * determinant >= (kept)determinant * determinant)
 	{
 		first_fraction = 1.0f;
 		flags = 1;
 	}
-	else if (numerator <= 0.0f)
+	else if ((float)numerator <= 0.0f)
 	{
 		first_fraction = 0.0f;
 		flags = 2;
 	}
-	else if ((directions_squared + lengths) * 9.5367431640625e-7f < determinant)
+	else if (((kept)directions_squared + lengths) * 9.5367431640625e-7f < determinant)
 	{
-		first_fraction = numerator / determinant;
+		first_fraction = (float)numerator / (kept)determinant;
 		flags = 0;
 	}
 	else
@@ -70,39 +78,39 @@ int __cdecl function_308590(__m128 const *first_start, __m128 const *first_direc
 		second_fraction = 1.0f;
 		flags = 4;
 	}
-	else if (second_fraction <= 0.0f)
+	else if ((float)second_fraction <= 0.0f)
 	{
 		second_fraction = 0.0f;
 		flags = 8;
 	}
 	else
 	{
-		second_fraction = second_fraction / second_length_squared;
+		second_fraction = (float)second_fraction / (kept)second_length_squared;
 		goto placed;
 	}
 	{
 		// the second segment was clamped: the first point follows it
-		numerator = directions * second_fraction + first_along;
+		numerator = (kept)directions * second_fraction + first_along;
 		if (numerator <= 0.0f)
 		{
 			first_fraction = 0.0f;
 			flags |= 2;
 		}
-		else if (numerator >= first_length_squared)
+		else if ((float)numerator >= first_length_squared)
 		{
 			first_fraction = 1.0f;
 			flags |= 1;
 		}
 		else
 		{
-			first_fraction = numerator / first_length_squared;
+			first_fraction = (float)numerator / (kept)first_length_squared;
 		}
 	}
 placed:
-	__m128 const first_scale = _mm_set_ss(first_fraction);
+	__m128 const first_scale = _mm_set_ss((float)first_fraction);
 	__m128 const first_point = _mm_add_ps(*first_start, _mm_mul_ps(_mm_shuffle_ps(first_scale, first_scale, 0), *first_direction));
 	result->first_point = first_point;
-	__m128 const second_scale = _mm_set_ss(second_fraction);
+	__m128 const second_scale = _mm_set_ss((float)second_fraction);
 	__m128 &offset_field = result->offset;
 	offset_field = _mm_sub_ps(first_point, _mm_add_ps(*second_start, _mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, 0), *second_direction)));
 	__m128 const squares = _mm_mul_ps(result->offset, result->offset);

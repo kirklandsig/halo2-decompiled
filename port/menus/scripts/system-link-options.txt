@@ -1,26 +1,26 @@
 # port/menus/scripts/system-link-options.txt: a scripted gamepad in
 # port/runtime's format for a system link lobby's game options, never its
 # start, with port/online's native families on the loopback address
-# (port/play's --online-loopback, on a port base no other lane uses). Lane 3's
-# slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s,
-# once the title screen is up), then the online account choice and system link
-# to a new game's lobby (as system-link-lobby.txt). One d-pad right reaches the
-# lobby's second entry, which opens the squad settings; two downs reach the
-# game options (0xde, the runner reads their category, which function_2bb978
-# takes from the session variant's game engine). There: the first setting's
-# values (0xdf), one down, A sets it (the game options open again); one down to
-# the second setting, its values, one down, A sets it; B opens the squad
-# settings afresh; the game type (0xcf), two downs to the third type, A, A on
-# its first variant (back to the lobby). Then B leaves the lobby, B back out of
-# the games list and the sign-in to the main menu, B there (the sign-out
-# dialog) and B again (the profile stays signed in). The runner's guard stops
-# the run if the lobby is ever asked to start a game (the session's countdown).
-# Times are seconds after the game's input start-up; each step's comment names
-# the screen the press is meant for and, in brackets, the screen id the game
-# source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame rate
-# (the runner appends the taps to the followed script once the game runs;
-# port/menus/README.md).
+# (port/play's --online-loopback, on a port base nothing else here uses). The
+# slow presses to the main menu (those of port/play's campaign-slow.txt, at 60,
+# 105 and 150 s, once the title screen is up), then the online account choice
+# and system link to a new game's lobby (as system-link-lobby.txt). One d-pad
+# right reaches the lobby's second entry, which opens the squad settings; two
+# downs reach the game options (0xde, the runner reads their category, which
+# function_2bb978 takes from the session variant's game engine). There: the
+# first setting's values (0xdf), one down, A sets it (the game options open
+# again); one down to the second setting, its values, one down, A sets it; B
+# opens the squad settings afresh; the game type (0xcf), two downs to the third
+# type, A, A on its first variant (back to the lobby). Then B leaves the lobby,
+# B back out of the games list and the sign-in to the main menu, B there (the
+# sign-out dialog) and B again (the profile stays signed in). The runner's
+# guard stops the run if the lobby is ever asked to start a game (the session's
+# countdown). Times are seconds after the game's input start-up; each step's
+# comment names the screen the press is meant for and, in brackets, the screen
+# id the game source gives it (port/menus/README.md). A d-pad move is a tap:
+# down for exactly one of the game's reads, so it moves the focus once at any
+# frame rate (the runner appends the taps to the followed script once the game
+# runs; port/menus/README.md).
 # menus: --seconds 871 --tag menus-online --online-loopback 51300 --env PORT_ONLINE_BROADCAST=127.255.255.255
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

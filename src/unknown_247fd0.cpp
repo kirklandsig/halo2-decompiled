@@ -66,10 +66,20 @@ void function_249aa0(s_particle_spawn_definition const *arg_0, s_particle_spawn_
 	point3f const *arg_2, real const *arg_3, vector3f const *arg_4);
 void __stdcall function_173ba0(dword arg_0, void *arg_1, void *arg_2, void const *arg_3, real *arg_4);
 
+#if GAME_BUILD
+/* retail keeps the number on the float unit until it is cut to a word */
+typedef double t_random_248076;
+PRIVATE __forceinline void function_248076(dword *arg_0, double &arg_1)
+{
+	arg_1 = (double)_random(arg_0, 0, 0) * (1.f / 65535.f);
+}
+#else
+typedef real t_random_248076;
 PRIVATE __forceinline void function_248076(dword *arg_0, real &arg_1)
 {
 	arg_1 = function_x82e52f(arg_0, 0, 0);
 }
+#endif
 
 // allocates a particle for a particle system, seeds it from the random stream and spawns its child systems
 // @retail 0x247fd0
@@ -88,7 +98,7 @@ void function_247fd0(s_247fd3 *arg_1, s_particle_system_datum *arg_2,
 		local_1->field_02 |= 4;
 		local_1->field_02_13 = (_random(&g_4e7408->seed, 0, 0) * 5) >> 16;
 		local_1->field_08 = 0.f;
-		real local_9;
+		t_random_248076 local_9;
 		function_248076(&g_4e7408->seed, local_9);
 		local_1->field_14 = (word)real_truncate(local_9 * 65535.f);
 		function_248076(&g_4e7408->seed, local_9);
@@ -276,7 +286,7 @@ void function_247950(s_particle_system_datum *arg_2, s_particle_spawn_definition
 		local_2->field_02 |= 4;
 		local_2->field_02_13 = random_index(&g_4e7408->seed, 5);
 		local_2->field_08 = 0.f;
-		real last_sample;
+		t_random_248076 last_sample;
 		function_248076(&g_4e7408->seed, last_sample);
 		local_2->field_14 = (word)real_truncate(last_sample * 65535.f);
 		function_248076(&g_4e7408->seed, last_sample);
