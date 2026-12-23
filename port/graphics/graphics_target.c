@@ -1040,12 +1040,13 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    number, or infinite, at a corner makes the whole triangle's none, and the
    weights its texels are weighed by. What came of it was an accident of each
    path's arithmetic: a colour of no number, drawn as 0 by the one and at
-   times as 1 by the other. The campaign's fourth level begins with such
-   draws: the light of its objects' shadows has no distance yet (the starting
-   values of the game's light frame are not in the source: README.md, "The
-   object shadow pass and its corners of no number"), and the draw that
-   darkens the floor under an object by the shadow texture made all of the
-   floor black in the software path and left it as it was in the backend.
+   times as 1 by the other. The campaign's fourth level began with such
+   draws while the starting values of the game's light frame were not in the
+   source (they are now: README.md, "The object shadow pass and its corners
+   of no number"): the light of its objects' shadows had no distance, and the
+   draw that darkens the floor under an object by the shadow texture made all
+   of the floor black in the software path and left it as it was in the
+   backend.
 
    The port's choice, for both paths (port/speed/README.md): it is a place
    far before the texture's first texel, the whole triangle over, so
@@ -1515,9 +1516,7 @@ static struct port_vertex_out const *port_places_vertices;   /* the check's draw
    no number is a matter of the whole triangle, which shares its corners
    with others: such a draw is written out. The third, the depth bias, is
    the triangle's own slope: a draw with one is written out from the
-   start. All of it is there with lane 2's round alone (its
-   PORT_TARGET_NOWHERE says so): before it, neither path has these steps */
-#ifdef PORT_TARGET_NOWHERE
+   start */
 static void port_places_step(struct port_vertex_out const *vertices, unsigned count)
 {
 	struct port_vertex_out *own = (struct port_vertex_out *)vertices;
@@ -1561,7 +1560,6 @@ static int port_places_nowhere(struct port_vertex_out const *vertices, unsigned 
 	}
 	return 0;
 }
-#endif
 
 /* 1 when the draw was made from its places (or none of its triangles was
    left to make) */
@@ -1600,10 +1598,8 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 	if (!made)
 		return 1;
 	port_target_counts.triangles += made;
-#ifdef PORT_TARGET_NOWHERE
 	port_places_step(vertices, count);
 	nowhere = pixel_on && port_places_nowhere(vertices, count, &pixel);
-#endif
 	port_viewport_rectangle(target, &x0, &y0, &x1, &y1);
 	made = port_places_inside(vertices, count, port_places, made, x0, y0, x1, y1);
 	if (!made)
@@ -1632,13 +1628,11 @@ static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_verte
 		}
 		for (i = 0; i < made; i++)
 			port_place_triangle(vertices, (unsigned const *)port_places[i], &triangles[i]);
-#ifdef PORT_TARGET_NOWHERE
 		if (nowhere)
 		{
 			port_target_places(triangles, made, &pixel);
 			done = port_vulkan_pixel_draw(target, triangles, made, x0, y0, x1, y1, mask, &pixel);
 		}
-#endif
 		if (!done)
 		{
 			port_places_counts[2]++;
@@ -1662,9 +1656,7 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 	int same;
 	if (!port_places_vertices)
 		return;
-#ifdef PORT_TARGET_NOWHERE
 	port_places_step(port_places_vertices, vertex_count);
-#endif
 	made = port_places_inside(port_places_vertices, vertex_count, port_places, port_places_made, x0, y0, x1, y1);
 	port_outside_counts[0] = before[0];
 	port_outside_counts[1] = before[1];
@@ -1672,12 +1664,8 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 	for (i = 0; i < made && same; i++)
 	{
 		port_place_triangle(port_places_vertices, (unsigned const *)port_places[i], &one);
-#ifdef PORT_TARGET_NOWHERE
 		if (pixel)
 			port_target_places(&one, 1, pixel);
-#else
-		(void)pixel;
-#endif
 		same = !memcmp(&one, &triangles[i], sizeof(one));
 	}
 	port_places_counts[3]++;
@@ -2598,6 +2586,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "pipelines given back: drawn with, undrawn, an earlier level's; made again; there now, drawn "
 				"with and made ahead\t%lu, %lu, %lu; %lu; %lu, %lu\n", given[0], given[1], level.unused, given[2], given[3],
 				given[4]);
+			{
+				/* round 380 */
+				unsigned long handed[2], asked[3];
+				port_vulkan_level_handed(handed);
+				port_vulkan_room_asks(asked);
+				PORT_NOTE(file, "pipelines undrawn when their level went: taken by the next one, kept for a later one\t%lu, "
+					"%lu\n", handed[0], handed[1]);
+				PORT_NOTE(file, "the window's questions for a free piece of the host device's memory; those that had something "
+					"let go first; those answered no\t%lu, %lu, %lu\n", asked[0], asked[1], asked[2]);
+			}
 		}
 		PORT_NOTE(file, "checked pixels apart from the memory by one step at most, two to four, more\t%lu, %lu, %lu\n",
 			c[11], c[12], c[13]);

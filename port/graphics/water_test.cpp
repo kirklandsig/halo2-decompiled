@@ -12,10 +12,7 @@
    random draws (slanted, with a q of their own, three levels, any filter
    and address mode, a stage fed by stage 0 or by another of mode 6), a
    frame of them after another; test.py runs them on the backend with its
-   check, which holds each frame against the software path's.
-
-   A path that does not know the mode draws the vertices' colour: the test
-   says so and ends. */
+   check, which holds each frame against the software path's. */
 
 #include "test.h"
 
@@ -244,10 +241,7 @@ static long wrapped(double place)
 	return texel & (SIDE - 1);
 }
 
-enum { UNKNOWN = -1 };
-
-/* part one, a rectangle on `stage`: 1 right, 0 wrong, UNKNOWN for a path
-   without the mode */
+/* part one, a rectangle on `stage`: 1 right, 0 wrong */
 static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
@@ -290,8 +284,6 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed)
 	DWORD const pixel = ((DWORD const *)((BYTE const *)locked.pBits + 110 * locked.Pitch))[110];
 	D3DSurface_UnlockRect(back);
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
-	if (!(pixel & 0xffffff) || !((pixel ^ VERTEX_COLOR) & 0xffffff))
-		return UNKNOWN;
 	if (((pixel ^ wanted) & 0xffffff) != 0)
 		printf("rule %lu: stage %lu, signed %lx: %08lx, not %08lx\n", (unsigned long)number, (unsigned long)stage,
 			(unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
@@ -362,7 +354,7 @@ int main()
 	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
-	int right[3] = { 0, 0, 0 }, asked = 0;
+	int right[3] = { 0, 0, 0 };
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -384,17 +376,7 @@ int main()
 	D3DDevice_SetViewport(&viewport);
 	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
 		for (DWORD stage = 1; stage < 4; stage++)
-		{
-			int const got = by_rule(back, is_signed, stage, is_signed);
-			if (got == UNKNOWN && !asked)
-			{
-				printf("water: this path does not read texture mode 6\n");
-				printf("done 0 failures\n");
-				return 0;
-			}
-			asked++;
-			right[stage - 1] += got == 1;
-		}
+			right[stage - 1] += by_rule(back, is_signed, stage, is_signed);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	for (int stage = 0; stage < 3; stage++)

@@ -28,10 +28,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __linux__
-#include <sys/personality.h>
-#include <unistd.h>
-#endif
 
 #include "graphics.h"
 #include "../runtime/host_memory.h"
@@ -93,40 +89,11 @@ static void port_video_map_first_alone(void)
    Linux; a library or another program's part on Windows): the runtime then
    has started the program again before this runs (port/runtime/memory.c,
    places_windows.c), and says so when no start helped */
-#ifdef __linux__
-
-/* the runtime's from lane 12's round 309 on. In a tree with an older one it
-   is 0, and the new start is made here as before: once, with the host's
-   address randomisation off, where the libraries sit above 0xf4000000 (one
-   start in ten needs it). This and what goes by it can go once every tree
-   has that round */
-extern int PORT_HOST_CALL port_host_places_again(const char **holder) __attribute__((weak));
-
-__attribute__((constructor(102))) static void port_video_map(int argc, char **argv, char **envp)
-{
-	int result = port_video_map_views();
-	int persona = result == PORT_HOST_TWIN_TAKEN && !port_host_places_again && argv ? personality(0xffffffff) : -1;
-	(void)argc;
-	if (persona != -1 && !(persona & ADDR_NO_RANDOMIZE) &&
-		personality((unsigned long)persona | ADDR_NO_RANDOMIZE) != -1)
-	{
-		fflush(NULL);
-		execve("/proc/self/exe", argv, envp);
-		personality((unsigned long)persona); /* the run goes on without the view */
-	}
-	if (result != 0)
-		port_video_map_first_alone();
-}
-
-#else
-
 __attribute__((constructor(102))) static void port_video_map(void)
 {
 	if (port_video_map_views() != 0)
 		port_video_map_first_alone();
 }
-
-#endif
 
 int port_video_has_write_combined_view(void)
 {

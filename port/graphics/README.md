@@ -131,15 +131,17 @@ software path. (The section on the casters on the backend, below.)
 Since round 347 the triangles of no finite place are traced to their
 source: they are the game's object shadow pass (`function_32350`), drawn
 from the second level's start on, and their corners are no number
-because the game source's light frame (`g_light_frame_storage`) has no
-starting values yet, its radius 0, which the pass multiplies its near
-and far distances by. That is the game source's to set, not the
-device's: with a scratch radius of 1.0 (never in the tree) every vertex
+because the game source's light frame (`g_light_frame_storage`) had no
+starting values then, its radius 0, which the pass multiplies its near
+and far distances by. That was the game source's to set, not the
+device's, and the source gives retail's values since (lane 5's round
+350): with a scratch radius of 1.0 (never in the tree) every vertex
 of the pass was finite (14.7 million in a check run of 2,400 s) and the
 two paths agreed on every frame and depth buffer with the shadows drawn.
 The same round found why every run's view of the second level was one
 still, close view: the game source's limits for the first-person
-camera's field of view have no starting values either, so the level was
+camera's field of view had no starting values either (they have them
+since batch 669), so the level was
 drawn through a view under one degree across; with scratch limits the
 level's own first view is drawn (with both scratch values a check run
 compared 2,119 frames and 1,655 depth buffers, 0 differed). The notes list the
@@ -550,8 +552,8 @@ behind the loading screen, for four seconds at most
 on a graphics card and 120 where the processor draws). A pipeline not used
 for long is given back, so that a run through several levels does not grow
 (`HALO2_PORT_VULKAN_PIPELINES`: the most kept before those unused for 20
-seconds go, unset 1,024 on a card and 160 where the processor draws; after a
-comma other seconds; `0` keeps every one). And the counts that come round
+seconds go, unset 1,024 on a card and 240 where the processor draws (160
+before round 380); after a comma other seconds; `0` keeps every one). And the counts that come round
 after days (the submissions' numbers, the vertical blanks, the visibility
 tests) do so without harm. The tests: steps 58 to 60. The section on round
 377, below.
@@ -577,7 +579,18 @@ for good. The whole file of shapes is known to a level's arrival, not only
 as much of it as there is room for. A plant's leaves seen from behind take
 the light of that side, and the brightness curve the game sends changes the
 picture that is shown (lane 13's patches). The tests: steps 64 to 68. The
-section on round 379, at the end.
+section on round 379, below.
+
+Since round 380 no wait for the graphics card is without an end: one that has
+not answered for 20 seconds (`HALO2_PORT_VULKAN_WAIT`) is given up, and the
+software path draws until it is open again. Where the processor draws, the
+backend keeps to what a 32-bit program has room for: it notices a piece of
+memory that has no addresses, answers the window's watch over them (lane 8's
+round 354), lets go textures nothing has read for a while, and makes far fewer
+pipelines, one for a material (`HALO2_PORT_VULKAN_OPEN_SHAPES`), handed from
+one level to the next. A graphics card reads the draws' corners from its own
+memory where it can (`HALO2_PORT_VULKAN_CARD_WRITES`). The tests: steps 69 to
+71. The section on round 380, at the end.
 
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
@@ -1364,9 +1377,9 @@ is described in the section on round 354, below.
    share memory (three seeds of 120 operations against the headless device's
    lines, with a card's kinds of memory, and with less and less memory; two
    of 400 for the order alone), and seven of the other tests' programs. Any
-   report of the watch fails the test. The
-   part on the alpha kill says so and is left out while the software path has
-   no such rule (it is lane 2's round 260). The frame's notes have one more
+   report of the watch fails the test. (The
+   part on the alpha kill was left out while the software path had no such
+   rule; since round 380 it always runs, and compares both paths.) The frame's notes have one more
    line, the textures the backend keeps.
 55. (round 375) `watch_test.cpp` has a part on the blanks of a stop, run
    four times: the marks alone, a lock that waits for a queued draw on the
@@ -1488,6 +1501,28 @@ is described in the section on round 354, below.
     runners one by one: 234 checks); `gamma_test.cpp` compares the frame file
     and the window's picture with the curve sent before the frame, for frames
     1, 2, 3 and 64 on both paths.
+69. (round 380) `room_test.cpp` has parts on a device that does not answer. The
+    watch makes a wait of the backend's last for ever (`WATCH_HANG`): the
+    frame ends after the limit and no later, the software path draws the next
+    ones, the device is opened again, and not after a second time; the same
+    where the processor draws, with one time only; and with a driver that
+    keeps a thread in a call of its own ("stuck"). The watch fails the run if
+    one wait has no limit at all.
+70. (round 380) the same program on memory: a driver that says yes to a piece
+    and has no place for it (`WATCH_HOLLOW`), the window's question for a free
+    piece answered yes, answered no, and answered yes after unread textures
+    went ("asks"), the textures' bound where the processor draws, with frames
+    left out and with a look away of some seconds ("bound"),
+    the corners in the card's own memory with room there and with none
+    ("corners"), and four levels, two in turn, whose pipelines are handed from
+    one to the next ("between"). The program makes 27 runs with steps 67 and
+    69. `merge_test.cpp` runs under the watch with a device that takes
+    four layers an image: the textures of more are the software path's, and
+    the pictures are the same.
+71. (round 380) `levels_test.cpp` once more as the processor draws, with the
+    open shapes alone ("open"): the 34 made ahead of a level are all it
+    needs, 28 of them draw what 49 did, none is made at a draw, and the
+    pictures are the same.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -1557,7 +1592,7 @@ run: no Windows host ran the image this round.)
 | `host/lod_test.c` | the Vulkan backend's levels of detail on the flat stages alone (round 359): host C, built and linked as `host/program_test.c` is: 400,000 random triangles (random stages, settings and coordinate changes, NaNs and infinities among them), each worked out both ways, the levels compared bit for bit and the answer past level 0 compared (step 32) |
 | `host/wide_test.c` | the Vulkan backend's record of a triangle in one pass (round 368): host C, built and linked as `host/program_test.c` is: random draws of random triangles written both ways and through the switch's check, every float a shader reads and the count past level 0 compared (step 41); since round 373 a record made from places compared with one made from triangles written out (step 52) |
 | `host/limits_test.c` | the device at its limits (lane 7's round 348): host C, built and linked as `host/program_test.c` is: a draw that names a vertex past the end of the console's memory, or the last one before it; a primitive with more vertices than there is room for, and a host that gives no memory; words of the game's own between two vertex calls; textures and palettes let go while a stage has them; the memory in use after thousands of textures, resets and devices; no thread for the vertical blank; notes from four threads at once |
-| `host/vulkan_watch.c` | the watch of `watch_test.cpp` (round 374): host C, built as a shared library with the loader's name, which the run finds first. It passes each call on to the host's loader and checks the order of the commands' reads and writes (passes, copies, dispatches, barriers), the images' layouts, what is let go while in use, and the processor's reads of slow memory; its settings (`WATCH_`, at its head) take an order away, limit the memory, fail a call from the n-th on, or give made-up cards |
+| `host/vulkan_watch.c` | the watch of `watch_test.cpp` (round 374): host C, built as a shared library with the loader's name, which the run finds first. It passes each call on to the host's loader and checks the order of the commands' reads and writes (passes, copies, dispatches, barriers), the images' layouts, what is let go while in use, and the processor's reads of slow memory; its settings (`WATCH_`, at its head) take an order away, limit the memory, fail a call from the n-th on, or give made-up cards; since round 380 also a wait that never ends, memory with no address, and a small limit of layers |
 | `host/shapes_test.c` | the list of shapes kept from run to run (round 373): host C, built and linked as `host/program_test.c` is: the file read back in the last run's order, cut off, damaged, of another record size and of another kind, and random runs against a model (step 51) |
 | `host/stream_test.c` | the vertex streams' attributes read into the vertex stage's rows (round 368): host C, built and linked as `host/program_test.c` is: random attributes over random bytes, half of them ending where the memory does, read both ways and compared bit for bit, and random programs run with their inputs filled into the rows and given as registers, every vertex compared (step 41) |
 | `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on; since round 349 the flip (the test keeps a copy of each buffer and compares the frame presented through a lock of the front buffer; `draw_test.cpp` the same); since round 353 the clears of some channels drawn on the backend's image with no copy back; since round 363 a line with what the frame file's writer thread got from `port_host_fault_stack`; since round 369 its every-frame run on the headless device takes its frames from the queue, and one more such run has the queued frames' check (step 42) |
@@ -1568,7 +1603,7 @@ run: no Windows host ran the image this round.)
 | `stipple_test.cpp` | the 32 by 32 stipple pattern's holes (round 373): random patterns on random draws, on both paths and with the backend's check (step 50) |
 | `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55); since round 376 the card lost and opened again, and the program stopped for seconds (step 56); since round 377 the counts that come round after days (step 58); since round 379 which card draws after a loss (step 65) |
 | `levels_test.cpp` | levels one after another (round 377, step 59): a made-up level's materials laid in the console's memory, its shapes made ahead and drawn, damaged materials passed over, and the program's memory level from one level to the next as pipelines are given back; since round 379 a device that is slow or refuses, and a list longer than the room (step 66) |
-| `room_test.cpp`, `host/watch_ask.c` | the backend as time passes and as the card's memory runs short (round 379, step 67): lane 15's tests, with `levels_test.cpp`'s level and a clock the program moves on; the small library through which the program asks the watch and tells it what to refuse |
+| `room_test.cpp`, `host/watch_ask.c` | the backend as time passes and as the card's memory runs short (round 379, step 67): lane 15's tests, with `levels_test.cpp`'s level and a clock the program moves on; the small library through which the program asks the watch and tells it what to refuse; since round 380 a device that does not answer, the program's own memory where the processor draws, the corners' memory, and pipelines handed from level to level (steps 69 and 70) |
 | `twosided_test.cpp`, `gamma_test.cpp` | the colours of a triangle's two sides, and the brightness curve the game sends (round 379, step 68): lane 13's tests |
 | `own_test.cpp` | the game's own passes (round 378, step 61): each drawn on real pictures, on both paths, with its pipeline made ahead, given back and made again for a level |
 | `water_test.cpp` | the game's water (round 376): texture mode 6 and textures of pairs of signed bytes, on both paths and with the backend's check (step 57) |
@@ -1638,8 +1673,8 @@ Windows a library or another program's part can sit there. The runtime then
 starts the program again, before anything is printed, until every fixed
 place is its own (since its round 309; port/runtime/README.md, "The fixed
 places"); on Linux the process keeps its id, arguments and environment.
-With an older runtime `graphics_memory.c` does it itself on Linux, once, as
-before: it goes by whether the runtime's `port_host_places_again` is there.
+(Until round 380 `graphics_memory.c` did it itself on Linux with an older
+runtime.)
 Frame buffers, palettes and created textures come from there, so the game's
 conversions land on the same memory. The window holds the frame buffers
 (3 x 1.2 MB at 640 x 480), the palette and the render textures the start-up
@@ -2358,7 +2393,9 @@ target's image with its shape's shader (below) and:
   them (and of the palette) on every draw, since the game writes its
   textures through locks and draws into the ones that are its render
   targets. Their texels pass through a staging ring of 32 MB; at most
-  256 images and 768 MB, the least recently read given up first;
+  256 images (1,024 since round 374) and 768 MB, the least recently read
+  given up first; since round 380, where the processor draws, those no draw
+  has read lately go past 384 MB already;
 - **the game's render targets read as textures from their own images**:
   a texture that is a target's whole surface in the format the target is
   drawn in (32 bits, linear: the game's own targets, function_1df20) is
@@ -3462,8 +3499,9 @@ times the frame's radius, the light frame's float at +0x40.
 `function_32350` writes the frame's two points, its forward and up
 vectors and its +0x74, and three of the definition's cone values, but
 never the radius: the pass reads what the record starts with, and the
-game source gives `g_light_frame_storage` no starting values yet, so it
-is 0. Then the far distance is 0, the inverse -3.4e38, constant -56
+game source gave `g_light_frame_storage` no starting values then (it has
+retail's since lane 5's round 350), so it
+was 0. Then the far distance is 0, the inverse -3.4e38, constant -56
 (1.98e38, 1.55e38, 2.29e38, infinite), constants -50 and -49 infinite,
 and every vertex's place no number. That is the game source's data, not
 the device's: the device reads the constants the game sets. (Round
@@ -3487,16 +3525,18 @@ every frame and every depth buffer (4,509 and 4,418 frames, 4,026 and
 software path. So the device draws the pass as it is once the game's
 constants are numbers, and nothing in the device was changed for it.
 
-**Until then.** With main's source as it stands the device leaves the
-pass's triangles out (round 346's rule; 4.6 to 5.8 million in runs of
+**Until the values came.** With main's source as it was the device left
+the pass's triangles out (round 346's rule; 4.6 to 5.8 million in runs of
 660 to 720 s), so the second level's objects cast no shadow of this
-kind. That is not all it changes, as this section said until round 374:
-the draw that lays the shadow on the floor has texture coordinates that
-are no number either, and the software path drew the floor under it black
+kind. That was not all it changed, as this section said until round 374:
+the draw that lays the shadow on the floor had texture coordinates that
+were no number either, and the software path drew the floor under it black
 (lanes 1 and 2 found it, on the second level and on the fourth). Since
 lane 2's round 260 such a coordinate counts as a place far off the
-texture, on both paths, so the floor is drawn as it is lit. The report
-asks the source's lanes for the light frame's starting values.
+texture, on both paths, so the floor is drawn as it is lit. Main's
+source has had the light frame's starting values since lane 5's round 350
+(retail's, below), and the shadows are drawn; the rule for a coordinate
+that is no number stays, for whatever else may hand one over.
 
 **What retail gives (round 348).** Read from the retail executable with
 the repository's own loader (`tools/xbe.py`, `tools/disasm.py`): the
@@ -8403,7 +8443,7 @@ exact; the counts are):
 The images are the reason not to keep every texture for good: 1,024 of them were
 722 MB there. So there is a second limit, 768 MB of images, and past either
 one the texture used longest ago goes. `HALO2_PORT_VULKAN_TEXTURE_ROOM` sets the
-count (8 to 1,024). The table's searches stop at the highest place used, so
+count (8 to 1,024; since round 380 the megabytes after a comma). The table's searches stop at the highest place used, so
 a level with few textures costs what it did. The third level keeps 360 and
 pushed out 186 with the old room, but not in its first view.
 
@@ -8456,8 +8496,8 @@ reach 2 where the draw's flag leaves it open. The kill and the sum are in
 the backend's shaders now. The draws by places (round 373) take the corners'
 steps and the coordinates' rule from lane 2's own calls, so there is one
 rule of each; a draw with a depth bias is written out as triangles, as
-before round 373. Those parts of `graphics_target.c` are compiled once lane
-2's calls are in the tree. With them, lane 2's own test of the faults
+before round 373. Lane 2's calls are in the tree since, and with them lane 2's
+own test of the faults
 passes on the backend with the kill of a draw that writes colour, the sum
 and a texture read by the draw into it added to its list: 12 parts,
 46 checks. Two rules of that round change what this file says further up.
@@ -8835,8 +8875,9 @@ kept apart ("first uses") and beside it what the same draws take later:
 
 **What is left.** A lost card on a real card and driver: here the stand-in
 loader of the tests loses it. The water in this tree by itself, once lane
-2's round 261 is in it. A list of all levels' shapes. The new start of
-`graphics_memory.c`, which can go once every tree has the runtime's.
+2's round 261 is in it (it is, since). A list of all levels' shapes. The new
+start of `graphics_memory.c`, which went in round 380: every tree has the
+runtime's.
 
 ### A level's shapes made before its first frame, pipelines given back, and counts that come round (round 377)
 
@@ -9163,7 +9204,8 @@ fail:
 the processor draws. A kept list longer than the room: what stands behind the
 first 160 is not known to a level's arrival. The water's texture mode and the
 alpha kill's other colour checks in the shader wait for lane 2's rounds in the
-same tree, and `graphics_memory.c`'s extra part for lane 12's. A card's own
+same tree, and `graphics_memory.c`'s extra part for lane 12's (all three done
+since, the last two in round 380). A card's own
 time for all of this: no computer here has one.
 
 ### The water in runs with fewer frames, a lost card's place, shapes that came late, and the whole list (round 379)
@@ -9349,7 +9391,8 @@ fail:
 | the curve used twice on the window's file | step 68: frame 64 on both paths |
 
 **What is left.** A card lost, and one that comes back, on a real card and
-driver: here the stand-in loader plays them. The waits for the host device
+driver: here the stand-in loader plays them. (For the waits, the corners and
+the layers see round 380, below.) The waits for the host device
 have no time limit, so a driver that hangs without saying so stops the game,
 and one that hangs while it is asked for a card keeps the asking thread until
 the program ends. A card opened again may keep a level waiting for its shapes
@@ -9357,3 +9400,168 @@ as at an arrival, four seconds at most. The corners' buffer is plain host
 memory that the shaders read at each pixel; on a card, memory of its own may
 be faster, which nothing here can measure. An image's layers are not held
 against the device's limit (the specification promises 256).
+
+### A device that does not answer, memory where the processor draws, and fewer pipelines made (round 380)
+
+**A wait has an end.** The backend waited for the host device without a
+limit. A driver that finds its card stuck says that the device is lost, and
+round 379's rules open it again; one that finds nothing let the game stand
+for good, and its window with it. Now every wait is one for a fence, in
+pieces of a tenth of a second, and one that has gone on for
+`HALO2_PORT_VULKAN_WAIT` seconds (unset 20 on a card and 120 where the
+processor draws; `0`: no limit) ends with "the device hangs". A piece that
+took longer than it was asked for counts as two at most, so a PC that slept,
+or a program that was stopped, is not taken for a device that does not
+answer. What follows:
+
+- Nothing of a device that hangs is waited for or let go: its driver may
+  still work on what it was given. What it had is forgotten, and stays taken.
+- The software path draws from the next draw on, and the thread of round 379
+  asks for the device again, also the first time (a driver that hangs may do so
+  in any call, and the game's thread is not to stand in it).
+- The second time in a run is the last, and so is the first where the
+  processor draws: what it had stays in the program's own addresses, and
+  would be taken once more.
+- The threads that make shapes get two seconds to end. One that does not is
+  left where it is, inside its driver, and then no device is opened again.
+- A call that never comes back out of the driver on the game's own thread
+  cannot be ended from the program. No limit helps there.
+
+**Where the processor draws, its memory is the program's.** From lane 8's
+round 354, an evening under Wine that ended by itself: the software driver
+takes its memory out of the program's own 4 GB. It counts a piece's bytes when
+it is allocated and looks for its addresses only when the piece is first
+mapped, and with none left both calls say success and hand out the system's
+word for failure as the address. The next write there ended the game. Taken
+from that lane's patch, fitted to round 379's rules:
+
+- A piece is asked for its addresses at once; one without them is given back
+  and counts as not to be had, which starts round 379's rules for a shortage.
+- The window's watch over the addresses (that lane's `window_room.c`) asks the
+  driver whether a piece of so many megabytes still fits, holds one back for the
+  end and lets it go (`port_vulkan_room`, for a tree that has the watch).
+  Before the answer is no, the textures no draw has read since the present before
+  the last go, and the driver is asked again. The patch answered no at once:
+  a level left behind would have ended the game.
+- That watch is told of a shortage only when it comes a second time within a
+  minute. The patch told it of each; but after the first everything is let go
+  and the device opened again, and then there is room.
+- Past 384 MB of textures (half the bound) those go that no draw has read for ten
+  seconds. What a view reads stays, up to the 768 MB: with 384 for all, as the
+  patch had it, the fourth level's 722 MB would be made again in every frame.
+
+The first form of that rule let go what no draw had read since the present before
+the last, as round 379 does when the card's memory runs short. In a run that
+leaves frames out (`HALO2_PORT_DRAW_FRAMES`) most presents have no draws, so all
+textures of the view counted as unread at each drawn frame: over the bound some
+were made again in every one, 24 to 213 ms a frame in place of 1 to 7. Presents
+without draws do not count any more, in round 379's rule either.
+
+What the bound still costs is at a level's coming: the menus' textures are gone
+after a game of some minutes. The making of textures took 48 to 52 s of the 25
+minutes below, 20 s before (at a lower load). In the median frame it is 0.03 ms,
+as before.
+
+**Fewer pipelines made again.** Two things were wasted where the processor draws,
+and the room was small. Runs under scripts that play an evening,
+with a line for each pipeline made, drawn with and given back, showed where:
+
+| 25 minutes of short games, each on the next map, the menus in between | Before | Handed on, open shapes alone | And a room of 240, as it is now |
+| --- | --- | --- | --- |
+| levels that came, the menus among them | 30 | 30 | 30 |
+| pipelines made | 5,506 | 2,723 | 2,074 |
+| of them made again | 4,742 | 2,341 | 1,646 |
+| made by a draw, in its frame | 596 | 414 | 237 |
+| drawn with, given back | 2,366 | 1,033 | 399 |
+| addresses in use, the mean | 2,491 MB | 2,120 MB | 2,195 MB |
+| the largest free piece, when it was smallest | 862 MB | 1,287 MB | 1,416 MB |
+
+(Loads of 39 to 98 before and 59 to 105 after, so nothing is said of speed. The
+addresses are fewer by the textures' lower bound too.) A second script, with
+settings changed, split screen games and the campaign begun and left, for as long:
+3,063 made and 2,530 of them again before, 1,535 and 1,196 with the first two
+changes; 2,542 MB in use before, 2,073 after.
+
+- *A level's list was thrown away at the next level.* What was made ahead and
+  not drawn yet was destroyed, also what the next level's list has, and the
+  menus come after every game. Now it is put aside while the new list is made:
+  a shape on it takes the pipeline that is there, and of the rest as many stay
+  behind the list as the room has place for, the newest first.
+- *One material in several states of its bitmaps was several pipelines.* A
+  settled shape has the way each stage's levels are read written into its
+  shader (round 356); an open one takes it from the uniform buffer, and draws
+  every one of them. Where the processor draws, the open ones are now the only
+  ones (`HALO2_PORT_VULKAN_OPEN_SHAPES`: `1` so on a card too, `0` as before on
+  both).
+- *The menus and each level took each other's place.* Each has up to 120 made ahead
+  of it, and there was room for 160. The room is 240 now: the textures' lower
+  bound and the open shapes give more addresses back than the 80 more take.
+
+What the open shapes cost was measured by turning the setting round at every
+fourth present of one run, through the menus and the first levels, and comparing
+each four frames with those before and after that had as many draws (275 pairs,
+load 48 to 67): 6% more processor time a frame (172 ms in the median, over all
+threads; 5% where a frame has 500 draws or more, 7% below), and as much more of the
+clock's. On the other side stand the pipelines not made: one takes about 30 ms, and
+its first draw half a second (rounds 376 and 379). In a long level with few new
+pipelines the settled ones may be the better choice; the setting is there.
+
+**An image has no more layers than the device takes.** The specification
+promises 256, and a volume may be 512 deep; a driver need not refuse. The
+texture with more layers, or a longer side, than the device's own limits is the
+software path's, with a line in the log.
+
+**The corners in the card's own memory.** The draws' corners are written once
+by the processor and read by the vertex shader, and by the fragment shader at each
+pixel its cache has lost. They lay in the PC's memory, so each such read crossed to
+the card. Now the backend tries once for the card's memory that the processor
+sees (all of it on a new PC, a window of 256 MB on others), lets nothing go for
+it, and takes the PC's memory where there is none
+(`HALO2_PORT_VULKAN_CARD_WRITES`: `0` as before). No computer here has a card, so
+what it gives is not measured; the test shows that it is used where it is there.
+
+**What waited for main.** Lane 2's rounds 259 to 262 and lane 12's round 309 are
+on main, so the alpha kill's colour check and the final sum past 1 are asked of the
+backend's shaders in step 53 (12 parts and 49 checks on the backend, 10 and 37
+before), the tests' ways round a path without the kill, the stipple's second
+column or the water are out, and `graphics_memory.c` asks the runtime alone for
+the memory at its two addresses.
+
+**Two sides.** Round 379 left a question: a vertex whose draw has colours for both
+sides costs 83 ns, any other 71. Counted in 21,900 drawn frames of fourteen
+different levels, the menus among them: no draw had them. Plants are what the
+game draws that way (function_4e260), and none came into view there. For 100,000
+vertices of plants in a frame it would be 1.2 ms, so nothing was changed.
+
+**What the tests notice.** Each of these was put in once, to see the test fail:
+
+| Change | What says so |
+| --- | --- |
+| a wait's pieces with no limit | step 69: the watch reports it |
+| a device that hangs let go as a lost one is | step 69: 47 reports of the watch |
+| a second hang opened again | step 69: "hang-twice" |
+| a thread left in its driver not minded | step 69: "stuck" |
+| a piece with no address taken as good | step 70: the watch reports the images and buffers in it |
+| no texture let go before a no | step 70: "asks" |
+| no lower bound for unread textures | step 70: "bound" |
+| the lower bound for the textures a view reads, too | step 70: "bound" |
+| the ten seconds left out | step 70: "bound", the look away |
+| presents without draws counted | step 70: "asks" |
+| the corners always in the PC's memory | step 70: "corners" |
+| nothing taken from the level before | step 70: "between" |
+| more kept than there is room for | step 70: "between" with a room of 50 |
+| an image with more layers than the device takes | step 70: `merge_test.cpp` with four layers |
+| settled shapes made although the open ones are alone | step 71 |
+| the kill left out of the backend's shader | step 53: "kill" |
+| the final sum held at 1 in the backend's shader | step 53: "sum" |
+| the last work of a lost device not waited for | steps 56 and 66: the watch reports the commands' pool |
+| the settled shapes of an older list made where the open ones are alone | step 71: 49 made at the start |
+
+**What is left.** A real card for all of this: a driver that hangs, the corners in
+the card's memory, and what lies between. A level that comes again has its whole
+list of 120 made, though the run knows which of them it drew: of the 1,646 made
+again above, 1,157 had not been drawn with once. Making the others alone, with a
+few of the likeliest beside them, would save most of those, but a campaign level
+continued at a later place would then make its new shapes at their draws. And the
+window's watch asks the driver only when the system had a piece for it: a driver
+with textures to let go could be asked before the watch gives up.

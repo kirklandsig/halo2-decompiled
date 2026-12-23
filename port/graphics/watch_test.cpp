@@ -599,9 +599,6 @@ static void kill_part(void)
 	printf("note two stages, behind each half %08lx and %08lx, behind both %08lx\n", both[0], both[1], both[2]);
 	printf("note texel alpha 0: off %08lx, on %08lx, behind it %08lx and %08lx; alpha 1: off %08lx, on %08lx, behind it %08lx and %08lx\n",
 		seen[0][0], seen[1][0], behind[0][0], behind[1][0], seen[0][1], seen[1][1], behind[0][1], behind[1][1]);
-	/* (known to test.py: the state that says so is lane 2's part) */
-	if (seen[1][0] == 0x00ff0000 && behind[1][0] == 0xff102030)
-		printf("kill: this path draws every pixel\n");
 	TEST_CHECK("kill", "off, both halves are drawn", seen[0][0] == 0x00ff0000 && seen[0][1] == 0xff00ff00);
 	TEST_CHECK("kill", "off, both halves write their depth", behind[0][0] == 0xff102030 && behind[0][1] == 0xff102030);
 	TEST_CHECK("kill", "on, a texel of alpha 1 is drawn, with its depth", seen[1][1] == 0xff00ff00 && behind[1][1] == 0xff102030);

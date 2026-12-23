@@ -19,7 +19,23 @@
      submit  one submission refused for want of memory: the backend is on
              again a little later, with every picture right
      image   the same for a new target's image
-     again   a pipeline refused once for want of memory is asked for later */
+     again   a pipeline refused once for want of memory is asked for later
+     hang    (round 380) the device stops answering in the middle of the
+             run, with no word: the game goes on after HALO2_PORT_VULKAN_WAIT
+             seconds, nothing is let go of a device that may still work, and
+             another opening of it draws; "twice" of it, or one of the
+             processor's own, is the last
+     stuck   the same while its driver keeps a thread of the port as well
+     asks    the window's question whether a piece of memory still fits:
+             what no draw reads goes before the answer is no
+     bound   past a number of megabytes the textures go that no draw reads,
+             and those that a view does read all stay
+     between a level left for another one and come back to, as the menus are
+             after every game: what was made ahead of it is still there, and
+             with a small room no more is kept than the room has place for
+     corners the buffer the corners are written to lies in the card's own
+             memory where the processor sees it and there is room, else in
+             the host's: the same picture */
 #define main levels_main
 #include "levels_test.cpp"
 #undef main
@@ -30,6 +46,10 @@ extern "C" void __cdecl test_fail(char const *name, long count, int result);
 extern "C" int __cdecl port_vulkan_on(void);
 extern "C" void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);
 extern "C" void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
+extern "C" int __cdecl port_vulkan_room(int what, unsigned megabytes);
+extern "C" void __cdecl port_vulkan_room_asks(unsigned long counts[3]);
+extern "C" void __cdecl port_vulkan_level_handed(unsigned long counts[2]);
+extern "C" int __cdecl port_test_clock(int which, long long out[2]);
 extern "C" int __cdecl fflush(void *file);
 extern "C" void __cdecl _exit(int status);
 
@@ -137,7 +157,7 @@ static void twice_part(void)
 	TEST_CHECK("twice", "a shape wanted again is made by a thread while its open one stands in", own == 0);
 }
 
-static void small_part(void)
+static void small_part(int processor)
 {
 	enum { TEXTURES = 32, SIDE = 256, FRAMES = 12, SETTLED = 4 };
 	static D3DTexture *t[TEXTURES];
@@ -172,7 +192,9 @@ static void small_part(void)
 	double const made = (double)(long)(last[0] - first[0]) / (FRAMES - SETTLED);
 	printf("note the backend is %s; %.1f of %d textures made again in every frame\n", port_vulkan_on() ? "on" : "off", made, TEXTURES);
 	printf("hash small %08lx\n", hash);
-	TEST_CHECK("small", "a few textures too many are not all of them made again in every frame", port_vulkan_on() && made <= 4);
+	/* (where the processor draws there is no other memory to go to) */
+	TEST_CHECK("small", "a few textures too many are not all of them made again in every frame", port_vulkan_on() &&
+		(made <= 4 || processor));
 }
 
 /* a new target, whose image the device has no room for */
@@ -269,6 +291,240 @@ static void again_part(void)
 	TEST_CHECK("again", "a pipeline refused once for want of memory is there a minute later", after[3] == before[3] + 1);
 }
 
+/* the seconds since the first call */
+static double seconds(void)
+{
+	/* (the host's structure: 64-bit seconds, then the nanoseconds in 32 bits) */
+	static long long first;
+	long long now[2];
+	port_test_clock(1, now);
+	if (!first)
+		first = now[0];
+	return (double)(now[0] - first) + (double)(long)now[1] / 1e9;
+}
+
+/* TIMES: the devices that hang in the run; AGAIN: whether the backend draws
+   at its end */
+static void hang_part(int times, int again)
+{
+	enum { FRAMES = 60 };
+	DWORD want = 0;
+	unsigned long losses[3], before = 0;
+	double longest = 0;
+	int wrong = 0, after = 0, last = -1;
+	level_there(0);
+	for (int n = 0; n < FRAMES; n++)
+	{
+		double const from = seconds();
+		DWORD const hash = frame(0, 0);
+		double const took = seconds() - from;
+		port_vulkan_loss_counts(losses);
+		if (n == 0)
+			want = hash;
+		if (losses[0] != before)
+		{
+			longest = took > longest ? took : longest;
+			last = n;
+		}
+		else
+			wrong += hash != want;               /* (the frame it hangs in may be whole or not) */
+		before = losses[0];
+		after += last >= 0 && last < n && port_vulkan_on() != 0;
+		usleep(last >= 0 ? 30000 : 0);
+	}
+	printf("note of %d frames it hung in %lu, for at most %.1f s; %d others wrong; the backend drew %d after the last; opened again "
+		"%lu times\n", FRAMES, losses[0], longest, wrong, after, losses[1]);
+	TEST_CHECK("hang", "a device that never answers holds the game for the seconds asked for, no less and little more", longest >= 0.9 &&
+		longest < 3.5);
+	TEST_CHECK("hang", "every other picture is right", wrong == 0);
+	TEST_CHECK("hang", "the backend draws again after the first, and not after the last", again ? port_vulkan_on() && after > 10 :
+		!port_vulkan_on());
+	TEST_CHECK("hang", "one frame each time, and each device that hung is opened again but the last", losses[0] == (unsigned long)times &&
+		losses[1] == (unsigned long)(again ? times : times - 1));
+}
+
+static void stuck_part(void)
+{
+	double from, longest = 0;
+	int n;
+	load_level(0);
+	/* (its threads make pipelines now, five seconds each: clears alone) */
+	for (n = 0; n < 200 && port_vulkan_on(); n++)
+	{
+		from = seconds();
+		clear_all(0xff203040);
+		D3DDevice_Swap(0);
+		longest = seconds() - from > longest ? seconds() - from : longest;
+	}
+	for (int i = 0; i < 20; i++)
+	{
+		from = seconds();
+		clear_all(0xff203040);
+		D3DDevice_Swap(0);
+		longest = seconds() - from > longest ? seconds() - from : longest;
+		usleep(5000);
+	}
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	printf("note it hung after %d frames; the longest frame %.1f s; the backend is %s\n", n, longest, port_vulkan_on() ? "on" : "off");
+	TEST_CHECK("stuck", "a driver that keeps a thread holds the game no longer than that wait and two seconds", longest < 4.5);
+	TEST_CHECK("stuck", "and is not opened again", !port_vulkan_on());
+	TEST_CHECK("stuck", "the port's own drawing goes on", (g_pixels[0] & 0xffffff) == 0x203040);
+	usleep(6000000);                            /* (the threads come back, and touch nothing) */
+}
+
+static D3DTexture *plain[32];
+static void plain_textures(int count, int side)
+{
+	for (int i = 0; i < count; i++)
+	{
+		D3DLOCKED_RECT r;
+		plain[i] = D3DDevice_CreateTexture2(side, side, 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+		D3DTexture_LockRect(plain[i], 0, &r, NULL, 0);
+		for (int k = 0; k < side * side; k++)
+			((DWORD *)r.pBits)[k] = 0xff000000 | (DWORD)(i * 0x070503 + 0x202020);
+		D3DTexture_UnlockRect(plain[i], 0);
+	}
+}
+
+static DWORD plain_frame(int from, int to)
+{
+	DWORD hash = 2166136261u;
+	clear_all(0xff203040);
+	for (int i = from; i < to; i++)
+	{
+		pictures[0] = plain[i];
+		material_draw(0, 12, 0, i, 0);
+	}
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	D3DDevice_Swap(0);
+	for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
+		hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
+	return hash;
+}
+
+/* ROOM: the megabytes the device has */
+static void asks_part(int room, int processor)
+{
+	enum { FITS, HOLD, LET_GO };
+	unsigned long asks[3];
+	plain_textures(32, 256);
+	DWORD const want = plain_frame(0, 32), few = plain_frame(0, 1);
+	if (!processor)
+	{
+		TEST_CHECK("asks", "a card's memory is none of the program's addresses: there is always room",
+			port_vulkan_room(FITS, 4000) == 1 && port_vulkan_room(HOLD, 4000) == 1);
+		return;
+	}
+	plain_frame(0, 32);
+	long const full = test_ask("mb");
+	unsigned const over = (unsigned)(room - full + 4);
+	/* (they were read a moment ago: they stay, and the answer is no; frames
+	   left out in between have no draws and do not make it longer ago) */
+	for (int left = 0; left < 3; left++)
+		D3DDevice_Swap(0);
+	int const no = port_vulkan_room(FITS, over);
+	long const kept = test_ask("mb");
+	for (int n = 0; n < 4; n++)
+		plain_frame(0, 1);
+	int const yes = port_vulkan_room(FITS, over);
+	long const after = test_ask("mb");
+	port_vulkan_room_asks(asks);
+	printf("note %ld of %d MB in use with 32 textures; %u more: %d, %ld in use then; with one texture read since: %d, %ld in use then\n",
+		full, room, over, no, kept, yes, after);
+	TEST_CHECK("asks", "a piece with no room for it: no, and nothing a view reads has gone", no == 0 && kept == full);
+	TEST_CHECK("asks", "what no draw has read lately goes before the answer is no", yes == 1 && after < full);
+	TEST_CHECK("asks", "each question counted", asks[0] == 2 && asks[1] == 1 && asks[2] == 1);
+	int const held = port_vulkan_room(HOLD, 8);
+	long const with = test_ask("mb");
+	port_vulkan_room(LET_GO, 8);
+	TEST_CHECK("asks", "a piece is held back, and let go", held == 1 && with >= after + 7 && test_ask("mb") <= after + 1);
+	TEST_CHECK("asks", "more than there is: no", port_vulkan_room(FITS, room + 1) == 0);
+	TEST_CHECK("asks", "the pictures after it are right", plain_frame(0, 1) == few && plain_frame(0, 32) == want && port_vulkan_on());
+}
+
+static void bound_part(void)
+{
+	unsigned long long first[2], last[2], round[2];
+	plain_textures(32, 256);
+	DWORD const want = plain_frame(0, 32);
+	port_vulkan_texture_four_counts(first);
+	int wrong = 0;
+	for (int n = 0; n < 24; n++)
+	{
+		/* (as with frames left out: three presents of four have no draws) */
+		for (int left = 0; left < (n & 1 ? 3 : 0); left++)
+			D3DDevice_Swap(0);
+		test_later(1);
+		wrong += plain_frame(0, 32) != want;
+	}
+	port_vulkan_texture_four_counts(last);
+	long const all = test_ask("mb");
+	/* the player looks away for some seconds, and back */
+	for (int n = 0; n < 6; n++)
+	{
+		test_later(1);
+		plain_frame(0, 1);
+	}
+	plain_textures(4, 128);
+	plain_frame(0, 4);
+	wrong += plain_frame(4, 32) == 0;
+	port_vulkan_texture_four_counts(round);
+	/* a room of its own: a few textures, and now and then a new one */
+	for (int n = 0; n < 12; n++)
+	{
+		test_later(1);
+		plain_frame(0, 1);
+	}
+	plain_textures(8, 128);
+	for (int n = 0; n < 8; n++)
+		plain_frame(0, n + 1);
+	long const few = test_ask("mb");
+	printf("note %ld MB with 32 textures read in every frame, %lu made again in 24 frames, %lu for four new ones after a look away; "
+		"%ld MB once few of them are read\n", all, (unsigned long)(last[0] - first[0]), (unsigned long)(round[0] - last[0]), few);
+	TEST_CHECK("bound", "a view that reads more than the bound keeps all of it", last[0] == first[0] && wrong == 0);
+	TEST_CHECK("bound", "and finds it again after some seconds' look away", round[0] - last[0] == 4);
+	TEST_CHECK("bound", "what no draw reads for ten seconds goes past it", few <= all - 16);
+}
+
+static void between_part(int room)
+{
+	unsigned long counts[5], handed[2];
+	long made[4];
+	for (int n = 0; n < 4; n++)
+	{
+		load_level(n & 1);
+		/* (the level's own list is whole and waited for by the first frame) */
+		some_frames(n & 1, 0, 1, 0, 40);
+		settle(n & 1, 0, 1, 0);
+		made[n] = test_ask("asked");
+	}
+	port_vulkan_pipeline_counts(counts);
+	port_vulkan_level_handed(handed);
+	DWORD const hash = frame(1, 0);
+	printf("note pipelines made after each of four levels, two in turn: %ld %ld %ld %ld; %lu taken by the next level, %lu kept behind it; "
+		"%lu there drawn, %lu undrawn\nhash between %08lx\n", made[0], made[1], made[2], made[3], handed[0], handed[1], counts[3],
+		counts[4], hash);
+	if (room)
+	{
+		TEST_CHECK("between", "no more are kept than the room has place for", (int)(counts[3] + counts[4]) <= room);
+		TEST_CHECK("between", "and what there is place for is kept", handed[1] > 0);
+	}
+	else
+		TEST_CHECK("between", "a level come back to finds everything made ahead of it before", made[3] == made[1] && made[2] == made[1]);
+}
+
+static void corners_part(int seen)
+{
+	level_there(0);
+	DWORD const first = frame(0, 0);
+	int wrong = 0;
+	for (int n = 0; n < 6; n++)
+		wrong += frame(0, 0) != first;
+	printf("note buffers in the card's memory that the processor writes: %ld\nhash corners %08lx\n", test_ask("seen"), first);
+	TEST_CHECK("corners", "they lie in the card's memory where it has the room, and nowhere else", test_ask("seen") == seen);
+	TEST_CHECK("corners", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
 int main(int count, char **words)
 {
 	char const *part = count > 1 ? words[1] : "";
@@ -281,7 +537,7 @@ int main(int count, char **words)
 	else if (!strcmp(part, "twice"))
 		twice_part();
 	else if (!strcmp(part, "small"))
-		small_part();
+		small_part(count > 2);
 	else if (!strcmp(part, "off"))
 		off_part(0);
 	else if (!strcmp(part, "exit"))
@@ -297,6 +553,18 @@ int main(int count, char **words)
 		once_part("image", "vkAllocateMemory", 1);
 	else if (!strcmp(part, "again"))
 		again_part();
+	else if (!strcmp(part, "hang"))
+		hang_part(count > 2 ? atoi(words[2]) : 1, count > 3 ? atoi(words[3]) : 1);
+	else if (!strcmp(part, "stuck"))
+		stuck_part();
+	else if (!strcmp(part, "asks"))
+		asks_part(count > 2 ? atoi(words[2]) : 0, count > 2);
+	else if (!strcmp(part, "bound"))
+		bound_part();
+	else if (!strcmp(part, "between"))
+		between_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "corners"))
+		corners_part(count > 2 ? atoi(words[2]) : 0);
 	else
 		TEST_CHECK("room", "the program's word names a part", 0);
 	level_there(0);

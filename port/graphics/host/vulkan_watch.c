@@ -29,8 +29,8 @@
                              discrete one of another make (round 379)
        WATCH_MB=n            device memory for n MB and no more
        WATCH_FAIL=call:first:count:result[,...]  those calls fail so
-       WATCH_SLOW=call:ms    vkQueueWaitIdle, vkWaitForFences or
-                             vkCreateGraphicsPipelines takes that much longer
+       WATCH_SLOW=call:ms    vkWaitForFences or vkCreateGraphicsPipelines
+                             takes that much longer
                              (round 375: a driver that stops the program)
        WATCH_LOST=n[,n...]   the first device is lost at its n-th submission,
                              the next one opened at its own n-th, and so on
@@ -43,6 +43,20 @@
        WATCH_CARDS_BACK=ms:a,b  and those there so long after the first loss
                              (round 379)
        WATCH_BROKEN=name     a card of WATCH_CARDS that cannot be opened
+       WATCH_HANG=n[,n...]   as WATCH_LOST, but the device says nothing: what
+                             it is given from its n-th submission on never
+                             ends (round 380); a wait for it without a limit
+                             is reported, and whatever of it is let go
+       WATCH_HOLLOW=1        with WATCH_MB: what is past the room is given
+                             all the same, and has no addresses: mapped, it
+                             is at the system's word for failure (all bits
+                             set), as the software driver's is; one that is
+                             used is reported (round 380)
+       WATCH_LAYERS=n        the most layers of an image; one of more is
+                             reported (round 380)
+       WATCH_SEEN=n          with WATCH_KINDS: a fourth kind of memory, the
+                             card's own that the processor writes too, room
+                             for n MB (round 380)
        WATCH_IMAGES_ANY=1    with WATCH_KINDS: an image may lie in the
                              processor's memory too, as most cards allow
    The program can ask of it while it runs (watch_ask) and have calls fail
@@ -87,12 +101,14 @@ static void (*r_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *)
 static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static pthread_mutex_t commands_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static int no_loader;
-static int o_lazy, o_kinds, o_fill, o_float, o_noorder;
-static double o_mb;
+static int o_lazy, o_kinds, o_fill, o_float, o_noorder, o_hollow;
+static double o_mb, o_seen;
+static uint32_t o_layers;
 static struct { char name[64]; long first, count; int result; long seen; } fails[8];
 static int fail_count;
 static unsigned long hits, max_live, live, total_allocs, submits_n;
-static double live_mb, max_mb;
+static double live_mb, max_mb, live_seen;
+static long seen_buffers;            /* buffers put into the fourth kind of memory */
 
 static struct { char text[200]; unsigned long count; } reports[256];
 static int report_count;
@@ -182,13 +198,23 @@ static void slow(char const *name)
 	while (nanosleep(&rest, &rest))
 		;
 }
+/* WATCH_HANG: the device open now ends nothing any more; its pipelines so far */
+static int hangs;
+static void hung_wait(char const *name, uint64_t t)
+{
+	struct timespec const rest = { t < 1000000000u ? 0 : 1, t < 1000000000u ? (long)t : 0 };
+	if (t > 60000000000ull)
+		report("%s without a limit on a device that hangs", name);
+	else
+		nanosleep(&rest, NULL);
+}
 #define FAIL(name) do { int result_; if (failing(#name, &result_)) return result_; } while (0)
 /* the devices opened so far; the submissions of the one open now */
 static int devices_n;
 static long device_submits;
-static long lost_at(void)
+static long lost_at(char const *setting)
 {
-	char const *v = getenv("WATCH_LOST");
+	char const *v = getenv(setting);
 	int i;
 	for (i = 1; v && i < devices_n; i++)
 		if ((v = strchr(v, ',')) != NULL)
@@ -229,6 +255,9 @@ __attribute__((constructor)) static void start(void)
 	o_float = getenv("WATCH_FLOAT") != NULL;
 	o_noorder = getenv("WATCH_NOORDER") != NULL;
 	o_mb = getenv("WATCH_MB") ? atof(getenv("WATCH_MB")) : 0;
+	o_hollow = getenv("WATCH_HOLLOW") != NULL;
+	o_seen = getenv("WATCH_SEEN") ? atof(getenv("WATCH_SEEN")) : 0;
+	o_layers = getenv("WATCH_LAYERS") ? (uint32_t)atol(getenv("WATCH_LAYERS")) : 0;
 	v = getenv("WATCH_FAIL");
 	while (v && *v && fail_count < 8)
 	{
@@ -272,6 +301,7 @@ struct object
 	int depth, pass_name;
 	uint64_t size, memory;
 	uint32_t memory_kind;
+	int hollow;                  /* memory with no addresses (WATCH_HOLLOW) */
 	/* views, framebuffers, passes */
 	uint64_t of, views[3];
 	int view_count;
@@ -323,12 +353,15 @@ static struct object *make(int kind, uint64_t handle)
 	return o;
 }
 static unsigned long recording = 1, finished;
+static int held_count;               /* WATCH_LAZY's submissions held back */
 static void use(struct object *o) { if (o) o->used = recording; }
 static void drop(int kind, uint64_t handle)
 {
 	struct object **at = &table[slot_of(kind, handle)], *o;
 	if (!handle)
 		return;
+	if (hangs)
+		report("%s of a device that hangs let go", kind_names[kind]);
 	while (*at && !((*at)->kind == kind && (*at)->handle == handle))
 		at = &(*at)->next;
 	if (!(o = *at))
@@ -543,7 +576,7 @@ static void finish(void)
 {
 	if (__atomic_load_n(&inside_driver, __ATOMIC_SEQ_CST))
 		report("the program ends while a thread makes a pipeline");
-	if (recording > finished + 1)
+	if (recording > finished + 1 && !hangs)
 		report("the program ends while its commands are out");
 	write_log();
 }
@@ -699,6 +732,8 @@ EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_d
 {
 	r_vkGetPhysicalDeviceProperties(REAL(d), p);
 	as_card(d, p);
+	if (o_layers)
+		p->rest.limits.maxImageArrayLayers = o_layers;
 }
 EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_t *n, VkQueueFamilyProperties *p)
 {
@@ -719,6 +754,15 @@ EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDe
 		p->memoryTypes[2].heapIndex = 1;
 		p->memoryHeapCount = 2;
 		p->memoryHeaps[1] = heap;
+		if (o_seen)
+		{
+			p->memoryTypeCount = 4;
+			p->memoryTypes[3].propertyFlags = 0x7;
+			p->memoryTypes[3].heapIndex = 2;
+			p->memoryHeapCount = 3;
+			p->memoryHeaps[2] = heap;
+			p->memoryHeaps[2].size = (VkDeviceSize)(o_seen * 1048576.0);
+		}
 	}
 }
 EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, VkFormatProperties *p)
@@ -741,6 +785,22 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	return r;
 }
 static VkDevice open_device;         /* the one that a queue was asked of */
+static void forget_all(void)
+{
+	struct object *o;
+	int i;
+	hangs = held_count = 0;
+	live = 0;
+	live_mb = 0;
+	for (i = 0; i < 65536; i++)
+		while ((o = table[i]) != NULL)
+		{
+			o->used = 0;
+			drop(o->kind, o->handle);
+		}
+	finished = recording - 1;
+	write_log();
+}
 EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 {
 	int i, kind;
@@ -751,6 +811,8 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 		r_vkDestroyDevice(d, a);
 		return;
 	}
+	if (hangs)
+		report("a device that hangs is destroyed");
 	open_device = NULL;
 	for (i = 0; i < 65536; i++)
 		for (o = table[i]; o; o = o->next)
@@ -760,13 +822,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 		if (left[kind] && kind != SET && kind != COMMANDS)
 			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
 	/* another device's may have the same names */
-	for (i = 0; i < 65536; i++)
-		while ((o = table[i]) != NULL)
-		{
-			o->used = 0;
-			drop(o->kind, o->handle);
-		}
-	write_log();
+	forget_all();
 	r_vkDestroyDevice(d, a);
 }
 EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
@@ -774,6 +830,9 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 	r_vkGetDeviceQueue(d, f, i, q);
 	if (d != open_device)
 	{
+		if (hangs)
+			forget_all();                    /* (left where it was: another device's may have the same names) */
+		hangs = 0;
 		open_device = d;
 		devices_n++;
 		device_submits = 0;
@@ -783,7 +842,7 @@ EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 
 /* ---- submissions ---- */
 static struct { VkQueue queue; VkCommandBuffer commands; VkFence fence; } held[16];
-static int held_count, status_asked;
+static int status_asked;
 static VkResult let_go(void)
 {
 	int i, n = held_count;
@@ -798,7 +857,7 @@ static VkResult let_go(void)
 		s.sType = 4;
 		s.commandBufferCount = 1;
 		s.pCommandBuffers = &held[i].commands;
-		one = r_vkQueueSubmit(held[i].queue, 1, &s, held[i].fence);
+		one = r_vkQueueSubmit(held[i].queue, held[i].commands != NULL, &s, held[i].fence);
 		if (one)
 			r = one;
 	}
@@ -808,6 +867,11 @@ EXPORT VkResult vkDeviceWaitIdle(VkDevice d)
 {
 	VkResult r;
 	FAIL(vkDeviceWaitIdle);
+	if (hangs)
+	{
+		hung_wait("vkDeviceWaitIdle", UINT64_MAX);
+		return 0;
+	}
 	IN(vkDeviceWaitIdle);
 	if (is_lost)
 	{
@@ -832,11 +896,13 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	VkResult r = 0;
 	struct object *f;
 	FAIL(vkQueueSubmit);
-	if (++device_submits == lost_at())
+	if (n && ++device_submits == lost_at("WATCH_LOST"))
 		lose();
 	LOST();
 	IN(vkQueueSubmit);
-	if (n != 1 || s->commandBufferCount != 1)
+	if (n && device_submits == lost_at("WATCH_HANG"))
+		hangs = 1;
+	if (n > 1 || (n && s->commandBufferCount != 1))
 		report("a submission of more than one command buffer (not followed)");
 	f = fence ? find(FENCE, fence) : NULL;
 	if (f)
@@ -844,22 +910,27 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		if (f->pending)
 			report("a fence given twice");
 		f->pending = 1;
-		f->submission = recording;
+		f->submission = n ? recording : recording - 1;       /* (none: all that was given) */
 	}
-	f = find(COMMANDS, (uintptr_t)s->pCommandBuffers[0]);
+	f = n ? find(COMMANDS, (uintptr_t)s->pCommandBuffers[0]) : NULL;
 	if (f)
 	{
 		f->pending = 1;
 		f->submission = recording;
 	}
-	recording++;
-	submits_n++;
-	if (o_lazy)
+	if (n)
+	{
+		recording++;
+		submits_n++;
+	}
+	if (hangs)
+		;                                    /* (never given to the host's own) */
+	else if (o_lazy)
 	{
 		if (held_count == 16)
 			let_go();
 		held[held_count].queue = q;
-		held[held_count].commands = s->pCommandBuffers[0];
+		held[held_count].commands = n ? s->pCommandBuffers[0] : NULL;
 		held[held_count++].fence = fence;
 	}
 	else
@@ -874,7 +945,11 @@ EXPORT VkResult vkQueueWaitIdle(VkQueue q)
 	VkResult r;
 	FAIL(vkQueueWaitIdle);
 	LOST();
-	slow("vkQueueWaitIdle");
+	if (hangs)
+	{
+		hung_wait("vkQueueWaitIdle", UINT64_MAX);
+		return 0;
+	}
 	IN(vkQueueWaitIdle);
 	r = let_go();
 	if (!r)
@@ -919,6 +994,11 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 	uint32_t i;
 	FAIL(vkWaitForFences);
 	LOST();
+	if (hangs)
+	{
+		hung_wait("vkWaitForFences", t);
+		return VK_TIMEOUT;
+	}
 	slow("vkWaitForFences");
 	pthread_mutex_lock(&lock);
 	let_go();
@@ -940,6 +1020,8 @@ EXPORT VkResult vkGetFenceStatus(VkDevice d, VkFence f)
 	struct object *o;
 	FAIL(vkGetFenceStatus);
 	LOST();
+	if (hangs)
+		return 1;
 	pthread_mutex_lock(&lock);
 	if (held_count && ++status_asked > 40)
 		let_go();
@@ -1031,6 +1113,8 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 		report("an image of more levels than its size has");
 	if (side > 4096)
 		report("an image over 4096 a side (the least a card promises)");
+	if (o_layers && i->arrayLayers > o_layers)
+		report("an image of more layers than the device takes");
 	if (i->arrayLayers > 256)
 		report("an image of over 256 layers (the least a card promises)");
 	if ((i->flags & 0x10) && (i->extent.width != i->extent.height || i->arrayLayers < 6))
@@ -1058,6 +1142,8 @@ EXPORT VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDev
 	pthread_mutex_lock(&lock);
 	if ((o = find(IMAGE, i)))
 		o->memory = m;
+	if ((o = find(MEMORY, m)) && o->hollow)
+		report("an image in memory that has no addresses");
 	pthread_mutex_unlock(&lock);
 	return r_vkBindImageMemory(d, i, m, at);
 }
@@ -1119,7 +1205,7 @@ EXPORT void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequir
 {
 	r_vkGetBufferMemoryRequirements(d, b, m);
 	if (o_kinds)
-		m->memoryTypeBits = 7;
+		m->memoryTypeBits = o_seen ? 15 : 7;
 }
 EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize at)
 {
@@ -1131,7 +1217,11 @@ EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkD
 	if (o && k)
 	{
 		o->memory = m;
-		if (o_kinds && (o->usage & 2) && k->memory_kind == 1)
+		if (k->hollow)
+			report("a buffer in memory that has no addresses");
+		if (k->memory_kind == 3)
+			seen_buffers++;
+		if (o_kinds && (o->usage & 2) && (k->memory_kind == 1 || k->memory_kind == 3))
 			report("a buffer copies go into (usage %x, %s) in memory the processor reads uncached", o->usage, o->size > 32u << 20 ? "over 32 MB" : "under 32 MB");
 	}
 	pthread_mutex_unlock(&lock);
@@ -1143,11 +1233,15 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	VkResult r;
 	struct object *o;
 	double mb = (double)i->allocationSize / 1048576.0;
+	int hollow = 0;
 	FAIL(vkAllocateMemory);
-	if (o_mb && (!o_kinds || i->memoryTypeIndex == 0) && live_mb + mb > o_mb)
+	if ((o_mb && (!o_kinds || i->memoryTypeIndex == 0) && live_mb + mb > o_mb) ||
+		(o_kinds && i->memoryTypeIndex == 3 && live_seen + mb > o_seen))
 	{
 		hits++;
-		return -2;
+		if (!o_hollow)
+			return -2;
+		hollow = 1;
 	}
 	if (o_kinds)
 		info.memoryTypeIndex = 0;
@@ -1157,7 +1251,7 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	if (o_fill)
 	{
 		void *bytes;
-		if (!r_vkMapMemory(d, *m, 0, info.allocationSize, 0, &bytes))
+		if (!hollow && !r_vkMapMemory(d, *m, 0, info.allocationSize, 0, &bytes))
 		{
 			uint32_t *w = bytes;
 			size_t n = info.allocationSize / 4, k;
@@ -1170,7 +1264,9 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	o = make(MEMORY, *m);
 	o->memory_kind = i->memoryTypeIndex;
 	o->size = i->allocationSize;
-	o->mb = !o_kinds || i->memoryTypeIndex == 0 ? mb : 0;
+	o->hollow = hollow;
+	o->mb = !hollow && (!o_kinds || i->memoryTypeIndex == 0) ? mb : 0;
+	live_seen += o_kinds && i->memoryTypeIndex == 3 ? mb : 0;
 	live_mb += o->mb;
 	if (live_mb > max_mb)
 		max_mb = live_mb;
@@ -1193,6 +1289,7 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 	{
 		live--;
 		live_mb -= o->mb;
+		live_seen -= o_kinds && o->memory_kind == 3 ? (double)o->size / 1048576.0 : 0;
 	}
 	drop(MEMORY, m);
 	pthread_mutex_unlock(&lock);
@@ -1207,6 +1304,11 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 	{
 		report("memory the processor cannot see is mapped");
 		return -5;
+	}
+	if (o && o->hollow)
+	{
+		*p = (void *)(uintptr_t)-1;
+		return 0;
 	}
 	return r_vkMapMemory(d, m, at, n, f, p);
 }
@@ -2006,10 +2108,12 @@ EXPORT void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool q, uint32_t
 	OUT;
 }
 /* round 379: what the program asks while it runs: the allocations live, the
-   pipelines asked for so far; and calls that fail from now on, COUNT of them */
+   pipelines asked for so far, the buffers in the fourth kind of memory (round
+   380: WATCH_SEEN), the device's memory live in MB; and calls that fail from now on, COUNT of them */
 EXPORT long watch_ask(char const *what)
 {
-	return !strcmp(what, "live") ? (long)live : !strcmp(what, "asked") ? __atomic_load_n(&pipelines_asked, __ATOMIC_SEQ_CST) : -1;
+	return !strcmp(what, "live") ? (long)live : !strcmp(what, "asked") ? __atomic_load_n(&pipelines_asked, __ATOMIC_SEQ_CST) :
+		!strcmp(what, "seen") ? seen_buffers : !strcmp(what, "mb") ? (long)live_mb : -1;
 }
 EXPORT void watch_fail(char const *name, long count, int result)
 {

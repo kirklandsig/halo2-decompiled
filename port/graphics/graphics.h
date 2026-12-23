@@ -1136,6 +1136,9 @@ struct port_pixel_counts
 	unsigned long dot_lookups;          /* pixels read through a dot-product texture mode */
 	unsigned long fog_reads;            /* draws with fog on whose pixel program reads the fog register */
 	unsigned long fog_unwritten;        /* vertices whose program wrote no fog output (the factor read as 1) */
+	/* (these two are found by work of their own that no pixel needs: since
+	   lane 2's round 263 the software path counts them only with a frame
+	   file or HALO2_PORT_RASTER_COUNTS=1, and they are 0 without) */
 	unsigned long past_level0;          /* triangles that read a texture past level 0 (its mip levels) */
 	unsigned long lod_per_pixel;        /* triangles whose level of detail is worked out at each pixel (in memory) */
 	unsigned long lod_biases_unknown;   /* draws with a level bias that is no number within 16 levels (read as 0) */
@@ -1852,6 +1855,15 @@ struct port_vulkan_level_counts
 	unsigned long unused;        /* made for an earlier level and given back undrawn */
 };
 void port_vulkan_level_counts(struct port_vulkan_level_counts *out);
+/* round 380: pipelines made ahead of a level and undrawn when the next one
+   came: taken by that one, kept behind it for a later one */
+void port_vulkan_level_handed(unsigned long counts[2]);
+/* round 380: whether a piece of so many megabytes fits the host device, one
+   is held back, or that one let go (port/window/window.h's three words; the
+   window's watch over the addresses asks), and for the notes the questions,
+   those that had something let go first, and those answered no */
+int port_vulkan_room(int what, unsigned megabytes);
+void port_vulkan_room_asks(unsigned long counts[3]);
 /* round 378: the shapes of the game's own passes (graphics_own.c): put on
    the list at the start, made, taken by a draw */
 void port_vulkan_own_counts(unsigned long counts[3]);
