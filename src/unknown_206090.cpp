@@ -124,7 +124,7 @@ struct s_206090_contact
     vector3f torque;
     bool moving_surface;
     byte padding_71[3];
-    vector3f surface_velocity;
+    vector3f ground_velocity;
     bool active_compression;
     bool sliding;
     bool locked;
@@ -149,7 +149,7 @@ struct s_206090
     s_206090_definition *definition;
     transform4x3f matrix;
     matrix3x3 rotation;
-    point3f center_of_mass;
+    point3f mass_center;
     real mass;
     real load_torque;
     vector3f control;
@@ -2221,7 +2221,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
     {
         s_206090_point *point = &state->points[i];
         s_206090_point_def *pdef = &definition->points[i];
-        vector3d_from_points3d(&state->center_of_mass, &point->position, &point->lever_arm);
+        vector3d_from_points3d(&state->mass_center, &point->position, &point->lever_arm);
         cross3f_staged(&angular_velocity, &point->lever_arm, &point->velocity);
         vector3f_add(&point->velocity, &linear_velocity, &point->velocity);
         real bank_x = PIN(definition->steer_scale * state->steering * 0.31830987f, -1.0f, 1.0f);
@@ -2309,7 +2309,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             s_206090_contact_def *cdef = &definition->contacts[i];
             bool powered = (bool)((cdef->flags >> 1) & 1);
             vector3f friction_force = *g_4687a4;
-            vector3d_from_points3d(&state->center_of_mass, &contact->position, &contact->lever_arm);
+            vector3d_from_points3d(&state->mass_center, &contact->position, &contact->lever_arm);
             cross3f_staged(&angular_velocity, &contact->lever_arm, &contact->velocity);
             vector3f_add(&contact->velocity, &linear_velocity, &contact->velocity);
             contact_count++;
@@ -2317,9 +2317,9 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
             function_207ab0(i, arg_0, (s_vehicle_contact_result *)query_result);
             if (contact->moving_surface)
             {
-                contact->velocity.i -= contact->surface_velocity.i;
-                contact->velocity.j -= contact->surface_velocity.j;
-                contact->velocity.k -= contact->surface_velocity.k;
+                contact->velocity.i -= contact->ground_velocity.i;
+                contact->velocity.j -= contact->ground_velocity.j;
+                contact->velocity.k -= contact->ground_velocity.k;
                 moving_surface = true;
             }
             if (contact->compression > 0.0001f)
