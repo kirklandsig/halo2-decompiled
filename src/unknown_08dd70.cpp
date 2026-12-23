@@ -27,8 +27,7 @@ struct s_session_interface_globals;
 struct s_search_value_globals;
 
 extern bool g_4d8ba0;
-extern long g_510584;
-extern bool g_510580;
+#include "online_result_cache.h"
 
 #include "online_round_state.h"
 extern s_search_value_globals g_509450;

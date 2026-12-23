@@ -8,17 +8,6 @@
 #include <xonline.h>
 #include <string.h>
 
-struct s_controller_event
-{
-	long type;
-	long controller;
-	long value;
-	short amount;
-};
-
-s_controller_event g_551aa0[4];
-bool g_551ae4;
-extern bool g_551ae0[4];
 #if !GAME_BUILD
 extern dword g_54d5b8;
 #endif

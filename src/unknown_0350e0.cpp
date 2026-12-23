@@ -588,14 +588,18 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_definition const *definition, transform4x3f *matrices, rigid_transform_scaled const *orientations);
 
-// The flag, the count and the matrices are one block: the matrices are passed by address.
+/* The flag, the count and the matrices are one block: the matrices are passed by address. In retail
+   (0x4c5038) they are the end of the 0x6a8 bytes 0x2b540 clears from 0x4c5018 on, which leaves room
+   for 32 matrices. */
 struct s_node_matrix_cache
 {
 	bool valid;
 	long count;
-	transform4x3f matrices[255];
+	transform4x3f matrices[32];
 };
-s_node_matrix_cache g_4c5038;
+extern byte g_4c5018[0x6a8];
+#define g_4c5038 (*(s_node_matrix_cache *)(g_4c5018 + 0x20))
+typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
 
 void function_4c690(long tag, transform4x3f const *nodes);
 bool __stdcall function_3ebd0(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
@@ -1126,7 +1130,7 @@ void function_4b3d0(s_vector_perturbation *state)
 	state->step = state->step_scale * g_509418;
 }
 
-real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 real g_4c19b0, g_4c19b4;
 
 // a scalar for a selector: constants, frame values and their products, the clamped luminance of the
@@ -3040,6 +3044,30 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // the speed cap at both reads 529, with the bounded draws 539. rotate_axis_vector in place for
 // world, both projections or all three 546/520/566. With direct projection outputs 552 for both
 // projections and 505 for all three. Only 552 shares the old point at +0x3c. Frames 0x44/0x4c.
+// M3 lane GB r200 (25 clean + 5 diagnostic untried compiled fast trials across 3 batches with all 9 matched peers
+// 0x36f50, 0x37a60, 0x391f0, 0x398d0, 0x4b3d0, 0x259d0, 0x24590, 0x30bf0 and 0x142570 MATCH on every clean run,
+// 0x36b50=242 unless noted, 0 caveats; control 486 at 2036/2035 B, +0x2, fr=0x60; body unchanged): calling-convention
+// forms dropping `__stdcall`, using `__fastcall`, or using a member-function form all tie 486 (`0x36b50` stays 242;
+// `__cdecl` 485 at `2035 B` regresses `0x36b50` to 269); dropping `__stdcall` with `s_vector_perturbation` (or with
+// `for` and `0.0f > phase`) scores 503; `dot3f_kij` for `delta` (with or without non-compound velocity adds) 549
+// (`fr=0x5c`), from stored view position 569; retail entry store -> byte cycle -> `view` -> dword flags 522 (same
+// without `__stdcall`); inline double-precision `k, i, j` normalize with `tan(0.5f * g_485640)` 517; `for` + byte
+// cycle + `0.0f > phase` + `maximum < magnitude` 484 (`2035 B`, -2 under keep bar, NOT kept). Key structural leads on
+// HEAD: dropping the `velocity` local pointer (`((vector3f *)(state + 0x24))[i]`) alone stops forwarding into
+// `normalize_inline` (`495`, `2045 B`, `fr=0x64`), and adding existing `magnitude3d` on its address stops forwarding
+// into both x87 roots (`526`, `1995 B`, `fr=0x50`; same `526` with `normalize3d`, `556` with `vector3f_add`, `492`
+// at `fr=0x54` with indexed adds before the `velocity` pointer); combining that with retail's `[edi]` `state+0x18`
+// compare, direct `maximum` and `divisor`, `phase`-before-`fade` with `distance` per arm, and `size` `if/else`
+// (`544`, `1975 B`, `fr=0x4c`; keeping `velocity` pointer `488`/`494`/`495`/`502` at `fr=0x5c`) moves `state` into
+// `EDX` (`add edx, 0x2c`), puts all five loop pointers in registers, and matches the entire divisor/velocity/both-
+// roots/scale/size block instruction for instruction. Diagnostic `0x142570` trials (5, NOT kept: edits
+// `transform4x3f_apply_point` outside this lane): marking `0x142570` `inline` and calling it three times on that
+// combined base reaches retail's exact `0x38` frame at `505` (`+0x10`, `2011 B`), `483` (`+0x3`, `2014 B` with stored
+// delta, byte cycle and shared `previous`/`old`, matching `+0x3c..+0x44` and both projections' stack layout), `514`
+// with `function_36a40` (`0x36b50=250`), and `506`/`512` with indirect `(*matrix_reference)->scale`; all five break
+// the same five callers (`0x10b4d0` 30, `0xc2d00` 246, `0x1396c7` 48, `0x24e59f` 42 via lost register summaries on
+// calls to an `inline` callee, and `0x2907d0` 347 via expansion under our higher inline limit). Still BLOCKED-BY
+// `0x142570`'s `/Ob1` file flags and the 64-vs-71 inline limit on `0x2907d0`. Body unchanged at 486.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -4311,6 +4339,41 @@ bool __stdcall function_391f0(void *state);
 // listings line up better, but no form scores below 242. Left in all of them: the zero kept in XMM4 from the entry
 // across the 0x398d0 call (retail makes it in each block), the structure pointer in a stack home in place of ESI, and
 // 0x38450's state on the stack. BLOCKED-BY 0x38450 and 0x37260. Body unchanged at 242.
+// M3 lane GB r200 (21 untried compiled fast trials across 2 batches with all 4 matched peers 0x37a60, 0x391f0,
+// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
+// fr=0x74; body unchanged): clean trials on HEAD (12): inline on 0x37260, direct g_485618.position without camera
+// locals, existing s_motion_state_groups for definition, existing s_motion_material_map for count/entries,
+// point3f const *camera, continue in place of else on current cluster, and explicit long casts on portal/cluster
+// indices all tie 242 (1016 B); short visible loop counter 253; real dt = g_509418 ahead of loop 1 258 (1021 B);
+// direct clusters read inside visible loop 268; direct camera + direct visible indices 277; inline update/render
+// helpers taking dt and bool flags 386 (892 B, update stays a call). Diagnostic Fact-2 trials marking 0x398d0
+// inline (9, NOT kept: 0x398d0 is outside this round's two bodies in this file): 0x398d0 stays out of line and MATCH
+// at 420 B, immediately eliminating the hoisted entry xorps xmm4, xmm4 across call 0x398d0, matching the entire
+// timestamp block byte for byte, restoring retail's xorps xmm1, xmm1 and xmm2..xmm7 allocation inside the portal
+// loop, and dropping 242 -> 238 alone (same 238 with 0x4b3d0 inline; + direct camera/indices or plane_distance_to_point
+// 267; + long camera_cluster and direct camera 249, moving xmm3..xmm6 into retail's loop preheader; + update/render
+// helpers 382 at 894 B; + state pointers in all four phase loops and camera_z before camera_y 222 at 1016 B, + long
+// camera_cluster 250, + direct indices 248). BLOCKED-BY 0x38450, 0x37260 and inline on 0x398d0. Body unchanged at 242.
+// M3 lane GB r201 (45 untried compiled fast trials across 4 batches with all 4 matched peers 0x37a60, 0x391f0,
+// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
+// fr=0x74, al=158, mk=208; body and 0x398d0 unchanged): with inline on 0x398d0 (0x398d0 stays out of line and MATCH
+// at 420 B, matching the timestamp block and portal SSE registers), the clean retail-shaped visible/portal walk
+// (long camera_cluster, long count, direct visible indices, plane_distance_to_point, cluster row pointer, counted
+// portal for loop, plane inside the 2-side loop with break) scores 245 (1016 B, fr=0x6c, al=118, mk=93; nested
+// guards, direct visible count, direct portal count, existing s_motion_material_map/s_motion_state_groups, direct
+// clusters, direct visible list, visible before current, const pointers, nested cluster test, and unary-minus abs
+// all tie 245; without inline 0x398d0 257). Adding a short fog local drops 242 -> 236 (1016 B, fr=0x6c, al=119,
+// mk=95; direct clusters, direct visible list, counted while portal loop, portal continue, direct plane math, no
+// cluster-row local, and minimal locals all tie 236; short side or fog-block pointer 237; combined array init loop
+// 238; short portal counter 245; without inline 0x398d0 249; NOT kept: gains -2 beyond inline 0x398d0's 238 and -6
+// total, below the round-201 keep bar). Other inline-0x398d0 forms: while portal loop with row fog 238 (short fog
+// 243, latch pointer step 272/276), plane after side loop 244, long fog 244, plane inside side loop on main's body
+// 249, direct g_4e0348 throughout 253, uniform phase loops without Loop-1 state local 253, direct distance[i] at
+// 0x38450 260, portals[k] 262, short camera cluster 264, countdown portal for 272/276, diagnostics with step local
+// in Loop 1 and phase state pointers 272 (al=100). Remaining blocker: 7 live GP registers inside the portal loop;
+// retail keeps structure in ESI and spills remaining ([esp+0x10]) and fog ([esp+0x24]) for fr=0x70, whereas counted
+// for holds remaining in EBP and while holds fog in EBP, spilling structure in both (fr=0x6c), alongside unmatched
+// callees 0x38450 and 0x37260. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -4660,7 +4723,13 @@ void function_4ff50(byte const *definition, byte const *state, bool facing, real
 
 s_frame_storage g_frame_storage;
 
-s_light_frame_storage g_light_frame_storage;
+/* verified at 0x47fd18: the frame points down with y up, radius and both factors 1, a warm white
+   first colour, no second colour, intensity 2 */
+s_light_frame_storage g_light_frame_storage = {{{
+    {0}, {0}, 0.0f, {0},
+    {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
+    {0.9f, 0.9f, 0.8f}, {0}, 2.0f, {0}, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f
+}}};
 
 s_light_definition_storage g_0047fda0 = {{{
     0x1000a, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
@@ -5043,7 +5112,6 @@ void __stdcall function_41cc0(void *payload)
 #include "depth_parameters_storage.h"
 extern long g_4ba03c;
 extern byte g_509430;
-byte g_48575c;
 bool function_13450(s_depth_parameters_13450 const *parameters);
 bool function_289e0();
 bool function_159610();

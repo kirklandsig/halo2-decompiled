@@ -36,7 +36,10 @@ struct s_online_round_state
 	s_session_id unknown_510540;
 };
 
-extern s_online_round_state g_online_round_state;
+/* the last 0x34 of the 0x70f8 bytes at 0x509450, which 0x8d9f0 and 0x8dd70 clear whole */
+struct s_search_value_globals;
+extern s_search_value_globals g_509450;
+#define g_online_round_state (*(s_online_round_state *)((byte *)&g_509450 + 0x70c4))
 #define g_510514 (g_online_round_state.end_reason)
 #define g_510518 (g_online_round_state.state)
 #define g_51051c (g_online_round_state.unknown_51051c)
