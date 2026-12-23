@@ -266,9 +266,13 @@ void __stdcall function_2056e0(long vehicle_index, s_vehicle_physics_state *stat
 	function_142eb0(&rotation, &inverse_inertia, &inverse_inertia);
 	function_142eb0(&inverse_inertia, function_142b80(&rotation, &rotation), &inverse_inertia);
 	vector3f local_461a4b_2;
-	for (long axis = 0; axis < 3; axis++)
+	long axis = 0;
+	while (axis < 3)
+	{
 		local_461a4b_2.n[axis] = inverse_inertia.up.n[axis] * angular_change.k +
 			inverse_inertia.left.n[axis] * angular_change.j + inverse_inertia.forward.n[axis] * angular_change.i;
+		axis++;
+	}
 	vector3f_add_scaled(&linear_velocity, &linear_change, dt, &linear_velocity);
 	vector3f_add_scaled(&angular_velocity, &local_461a4b_2, dt, &angular_velocity);
 	if (braking > 0.0f)
