@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2718717 of 2786206 bytes, 97.58%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 702 (#2291): `0x38450` match.
+
+## 2026-12-22: 11296 functions match
+
+```
+matched 11296 of 11326 game functions (2715234 of 2786206 bytes, 97.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- @andrewnakas's #2283, #2284, #2285: three functions by andrewnakas: `0x184440` (471 to 0, 4,590 bytes, the breaking window), `0xc1d90` (290 to 0, 2,840 bytes, a light's projections) and `0x10b850` (748 to 0, 4,096 bytes, built on a form from one of our lanes); `0x41640`, a function that comes and goes with unrelated layout, matches again.
+
 ## 2026-12-22: 11292 functions match
 
 ```

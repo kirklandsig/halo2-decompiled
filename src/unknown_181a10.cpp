@@ -2196,6 +2196,31 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // the classifier, each bound loaded into the result register, and `setne al` / `test al, al` behind the byte test;
 // the next node's shape loaded into ECX, tested and copied to EAX; origin and hit copied as floats (z, y, x and
 // y, x, z).
+// M3 lane GA r201 (109 compiled trials across 8 batches with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800,
+// 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0
+// caveats on 0x1822f0; main 238 at 1247/1243 B, +0x2, fr=0x40, al=192; rewrite best 224 at 1249/1243 B, +0x1e,
+// fr=0x44, al=164, and 224 at 1243/1243 B, +0x2, fr=0x40, al=191; body unchanged). Two findings: (1) Single-view
+// record types for the +8 word: a one-field dword wrapper with inline decode methods, a typed material pointer (as
+// in 0x182b90), a void pointer, and an inline data getter all tie 233 (`1245 B`) when snapshotted once and all emit
+// the same 224 (`1243 B`) bytes as repeated field reads when read at each kind-24 use (NOT kept: same direct-read
+// register shift as r182's rejected 224); pure non-overlapping bitfields score 337 (`1268 B`, OR-tested) or 233
+// (`1243 B`, split words reloading +0xa); `if/else-if/else` clamp chains in `batch_shape_pointer` tie 236 (`1245 B`)
+// on direct reads (same code as ternary). (2) Frame 0x44 and split-`origin` recovery: rewriting from retail with
+// `0x182020`'s clamp, `real_point3d_set(&origin, ...)` from a typed motion transform (`hkTransform::m_translation` at
+// +0x50), `plane_distance_to_point`, `switch (data >> 29)` (`case 5:` / `case 1:` / unreachable `default:`), and a
+// block-scoped `short material` (or a file-local material-index helper as in 0x182b90) recovers retail's exact `0x44`
+// frame, exact prologue through `+0x1d` (`first` at `+0x10`, `ebx=second`, `edi=second->next`), retail's split
+// `origin` (`origin.z`/`origin.y` spilled to `+0x14/+0x18`, `origin.x` at `+0x38` with `+0x3c/+0x40` untouched), and
+// retail's 20-instruction kind-24 decode (`225` at `1249 B, +0x1e, al=166` with zero new helpers; `224` at `1249 B,
+// +0x1e, al=164` writing `plane.n` ahead of `plane.d`; `305` at exact `1243 B, +0x1e, fr=0x44, al=159` with a
+// file-local in-place plane transformer, matching retail's exact `origin.z=+0x18, origin.y=+0x14, origin.x=+0x38`
+// slots). NOT kept: requires the unreachable default (`316` at `fr=0x40` without it, `238` at `fr=0x40` with
+// `default:` / `case 1:`) and grows to `1249 B` against retail's `1243 B`. Cause of first differing row on the 224
+// rewrite (`+0x1e`): `second`/`restitution` takes `+0x1c` (`+0x18` before `push esi`) ahead of `index`/`other_index`
+// (`+0x20/+0x24`) where retail places `index`/`other_index` at `+0x1c/+0x20` and `second`/`shape`/`restitution` at
+// `+0x24` (renaming or reordering locals keeps `225`); remaining diffs are the memory root-type compare, the dead
+// walk's alignment pad, the 1..16 classifier's three data loads, and `hit` via `real_point3d_set` + aggregate publish
+// (`304..347`, moving `contact` into `esi`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

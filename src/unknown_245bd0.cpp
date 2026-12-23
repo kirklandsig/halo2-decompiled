@@ -179,7 +179,7 @@ struct s_shapes
 	byte unknown06[2];
 	s_sphere spheres[256];
 	s_capsule capsules[256];
-	s_prism prisms[64];
+	s_prism prisms[256]; // as many as 0x16a8e0's frame has room for; verified at 0x16a8e0
 };
 
 /* the deepest shape a point is in */
