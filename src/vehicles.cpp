@@ -2753,7 +2753,7 @@ struct s_vehicle_hover_definition
 	real lift;
 	byte unknown2e4[0x2e8 - 0x2e4];
 	long friction_point_count;
-	struct s_vehicle_friction_point *friction_points;
+	struct s_vehicle_friction_point *grip_points;
 };
 
 /* a friction point of the vehicle's definition: with its first flag set, its strength follows the damage state of a region */
@@ -3192,7 +3192,7 @@ void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state
 	function_ba690(vehicle_index, &region_count, NULL, NULL, (long *)&regions);
 	for (i = 0; i < definition->friction_point_count; i++)
 	{
-		s_vehicle_friction_point const *point = &definition->friction_points[i];
+		s_vehicle_friction_point const *point = &definition->grip_points[i];
 		state->points[i].unknown9c = mass;
 		if (field_bit_test(point->flags, 0) && point->region_index >= 0 && point->region_index < region_count)
 			state->points[i].unknowna0 = point->strengths[regions[point->region_index].state];
