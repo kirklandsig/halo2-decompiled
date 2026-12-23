@@ -674,7 +674,9 @@ off by default or what drew the game. `play.cmd`:
   game at once, and says that a game is left by the last line of its own menu
   first (lane 7's round 354).
 - says, where the log has it, that the game's music was silent since this
-  Windows has no decoder for it, and what brings one; and that the game cannot
+  Windows has no decoder for it, and what brings one (by either of the two
+  lines the sound writes: none found, or none that takes the game's music;
+  round 355); and that the game cannot
   run on this PC, with the game's own line on why (a fixed place in memory that
   no start could get).
 - refuses to start a second game on the same folder while one runs there

@@ -28,6 +28,9 @@
 
    It changes nothing: the game starts as before, also with no data at all,
    which the port's test runs do. A folder with nothing wrong gets no line.
+   On Linux a player who started the game from the file manager has no
+   terminal to read a line in: the first one comes in a message window too,
+   and all of them are in the game's log (port/runtime/player.c).
    With HALO2_PORT_DATA_CHECK set to anything the program ends after the
    look, with status 1 when a line was written and 0 when none was: a
    start file can so say what is wrong before it starts the game.
@@ -59,6 +62,10 @@
 #endif
 
 #include "../runtime/host_paths.h"
+#if !defined(_WIN32) && __has_include("../runtime/host_player.h")
+#include "../runtime/host_player.h"
+#define SAID_TO_THE_PLAYER 1
+#endif
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
@@ -66,6 +73,7 @@
 
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
 #define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
+#define SPEAKER "port link: "
 #define PREFIX "port link: game data: "
 
 enum
@@ -119,6 +127,31 @@ static const struct
 };
 #define NEEDED (sizeof(needed) / sizeof(needed[0]))
 
+#ifdef SAID_TO_THE_PLAYER
+/* weak names: a program without player.c writes the lines itself */
+extern __typeof__(port_host_player_say) port_host_player_say __attribute__((weak));
+extern __typeof__(port_host_player_note) port_host_player_note __attribute__((weak));
+
+/* A line with its end. The first is the one for a window: a player closes
+   one window, not nine, and mends the first thing first. */
+static void put_line(char *said)
+{
+	static int others;
+	size_t last = strlen(said) - 1;
+	if (!port_host_player_say || !port_host_player_note)
+	{
+		fputs(said, stderr);
+		return;
+	}
+	if (said[last] == '\n')
+		said[last] = 0; /* these calls end the line themselves */
+	(others ? port_host_player_note : port_host_player_say)(SPEAKER, said + sizeof(SPEAKER) - 1);
+	others = 1;
+}
+#else
+#define put_line(said) fputs(said, stderr)
+#endif
+
 /* One line, written whole however long a folder's name makes it: fprintf
    cuts a line for the standard error at 1 KB on Windows. */
 #define SAY(...) \
@@ -129,7 +162,7 @@ static const struct
 		if (said) \
 		{ \
 			snprintf(said, (size_t)said_length + 1, PREFIX __VA_ARGS__); \
-			fputs(said, stderr); \
+			put_line(said); \
 			free(said); \
 		} \
 	} while (0)

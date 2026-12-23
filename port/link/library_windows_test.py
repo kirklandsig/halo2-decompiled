@@ -36,7 +36,9 @@ Three things differ from the Linux build, each for the object format's sake:
   port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
   a Microsoft name. So the link's copies of the objects are renamed to the same effect (round 327,
   wrap_copies): each object that calls the name calls the fixture's observer, and the observer's call of
-  the real one calls the name.
+  the real one calls the name. LLVM's object copier does it, from the package the Windows link's other
+  tools come from, or else the system's: that one reads a Windows object on some systems and not on
+  others (round 355).
 
 The movie, compression and page allocator fixtures print one line for each check and DONE at the end:
 a family passes when its program ends with status 0, DONE is its last line and no line says FAIL. The
@@ -63,7 +65,6 @@ import os
 import re
 import runpy
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -89,6 +90,8 @@ STARTUP_UNITS = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_
 # copies of the objects are renamed to the same effect (wrap_copies): (the name, the observer, the
 # observer's name for the real one), as a Windows object names them
 WRAPPED = {"pages": (None, "_observe_page_delete", "_real_page_delete")}
+# the object copiers wrap_copies tries, in this order (link.py's find_tool: also by a versioned name)
+COPIERS = ("llvm-objcopy", "objcopy")
 # the library's files are held to the warnings port/library/test.py holds them to on Linux
 STRICT = ["-Wall", "-Wextra", "-Werror"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
@@ -202,6 +205,9 @@ def main():
     class NotBuilt(Exception):
         pass
 
+    class NoCopier(NotBuilt):
+        """a tool is missing, not a check failed: exit status 2"""
+
     def build(what, cmd, source, obj, again=None):
         """source built to obj with cmd, or with again when cmd fails; the command that worked"""
         used = cmd
@@ -221,14 +227,32 @@ def main():
         """The family's objects with a watched call wrapped (WRAPPED), as the Linux link's --wrap does:
         in a copy of each object that calls the name and does not define it, the fixture's own apart,
         the call goes to the fixture's observer; in a copy of the fixture, the observer's call of the
-        real one goes to the name. The fixture's own calls of the name stay the real one's. Returns
-        (the objects, a line on what was done); NotBuilt when objcopy cannot rename them."""
+        real one goes to the name. The fixture's own calls of the name stay the real one's. The copies are
+        made with the first of the object copiers here (LLVM's, then the system's) that can rename a name
+        in one of these objects. Returns (the objects, a line on what was done); NoCopier when none can."""
         name, observer, real = WRAPPED[family]
         name = name or getattr(library_test, "MICROSOFT_SCALAR_DELETE", None)
-        tool = shutil.which("objcopy")
-        if not name or not tool:
-            raise NotBuilt("objcopy cannot wrap the watched call in a Windows object (%s)" % (
-                "no objcopy" if not tool else "port/library/test.py names no scalar delete"))
+        if not name:
+            raise NotBuilt("port/library/test.py names no scalar delete for the fixture to watch")
+        tool, refused = None, []
+        for candidate in COPIERS:
+            path = link.find_tool(candidate)
+            trial = OUT / ("%s_trial.obj" % fixture.stem)
+            trial.unlink(missing_ok=True)
+            if not path:
+                refused.append("%s is not installed" % candidate)
+                continue
+            p = run([path, "--redefine-sym", "%s=%s" % (real, name), fixture, trial])
+            if p.returncode == 0 and trial.exists() and name in names(trial, "--undefined-only") \
+                    and real not in names(trial, "--undefined-only"):
+                tool = path
+                break
+            refused.append("%s: %s" % (path, p.stderr.strip()[-300:] or "the copy still calls %s" % real))
+        (OUT / ("%s_trial.obj" % fixture.stem)).unlink(missing_ok=True)
+        if not tool:
+            raise NoCopier("no object copier here can rename a name in a Windows object (%s); llvm-objcopy can, "
+                           "from the package the Windows link's other tools come from (llvm on Debian and Ubuntu)"
+                           % "; ".join(refused))
         done, callers = [], []
         for obj in objects:
             renames = []
@@ -243,12 +267,12 @@ def main():
             copy = OUT / ("%s_wrapped.obj" % obj.stem)
             p = run([tool] + renames + [obj, copy])
             if p.returncode != 0 or not copy.exists():
-                raise NotBuilt("objcopy cannot wrap the watched call in a Windows object: %s" % p.stderr.strip()[-300:])
+                raise NotBuilt("%s renamed no name in %s: %s" % (tool, obj.name, p.stderr.strip()[-300:]))
             done.append(copy)
         if not callers:
             raise NotBuilt("no object of the family calls %s, which its fixture watches" % name)
-        return done, "%s wrapped for the fixture in %d objects (%s), as the Linux link's --wrap" % (
-            name, len(callers), ", ".join(callers))
+        return done, "%s wrapped for the fixture in %d objects (%s) with %s, as the Linux link's --wrap" % (
+            name, len(callers), ", ".join(callers), os.path.basename(tool))
 
     # the objects every family's link has: the host layer, the compiler layer's runtime, the start-up
     try:
@@ -370,7 +394,7 @@ def main():
             built[family], how = build_family(family)
         except NotBuilt as error:
             report.append("%s, Windows: NOT BUILT: %s" % (family, error))
-            status = 2 if str(error).startswith("objcopy cannot") and status == 0 else 1
+            status = 2 if isinstance(error, NoCopier) and status == 0 else 1
             continue
         report.append("%s, Windows: built with no warnings (%s); linked with %s"
                       % (family, how, ", ".join("%s.dll" % l for l in wanted)))

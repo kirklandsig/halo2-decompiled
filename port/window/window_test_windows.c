@@ -4012,7 +4012,9 @@ static int play_stand_in(const char *how, const char *self)
 	if (strstr(how, "drives"))
 		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
 	if (strstr(how, "music"))
-		fputs("sound: music: no decoder for the game's music here (a stand-in), the music is silent\n", stderr);
+		fputs("sound: music: the game's music is silent: this Windows has no decoder for it (a stand-in)\n", stderr);
+	if (strstr(how, "piece"))
+		fputs("sound: music: a stand-in does not take the game's music, the music is silent\n", stderr);
 	if (strstr(how, "page"))
 		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);

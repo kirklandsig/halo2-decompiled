@@ -616,8 +616,8 @@ without the media player (an N in their name) lack it, and the music is silent
 there, the other sounds are not: add the Media Feature Pack, one of the optional
 features in Windows's settings. play.cmd says so after the game.
 
-The controls (the keyboard and mouse stand for the game's gamepad; a gamepad
-plugged into the PC works beside them):
+The controls (the keyboard and mouse stand for player one's gamepad; the first
+gamepad plugged into the PC is player two's):
 
 @CONTROLS@
 
@@ -700,9 +700,10 @@ DATA_LINE = "port link: game data: "
 # (port/runtime/memory.c; exit status 2)
 CRASH_LINE = "port windows: the program crashed"
 CANNOT_RUN = "the game cannot run"
-# the end of the game's own lines on its music when this PC has no decoder
-# for it, or one that does not take it (port/sound/music.c)
-MUSIC_LINE = "the music is silent"
+# the game's own lines on its music when this PC has no decoder for it, or
+# one that does not take it (port/sound/music.c: "the game's music is
+# silent: ..." and "..., the music is silent")
+MUSIC_LINE = "music is silent"
 # the game's own lines on what is wrong with the folders it writes in, or
 # with a disk that fails while it runs (port/runtime/drives.c)
 DRIVES_LINE = "port runtime: drives: "

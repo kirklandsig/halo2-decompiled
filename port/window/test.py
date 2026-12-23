@@ -2814,6 +2814,8 @@ PLAY_CASES = [
     # a PC without the decoder of the game's music (port/sound/music.c)
     ("music", "data", "music on", {}, 0, ["What drew the game:", "an N in its name", "The game ended by itself."],
      ["stopped at a fault", "nothing: the game"]),
+    ("music-piece", "data", "piece on", {}, 0, ["What drew the game:", "an N in its name", "The game ended by itself."],
+     ["stopped at a fault", "nothing: the game"]),
     ("no-data", None, "own on", {}, 2, ["Drag the folder that holds the game's own maps folder"],
      ["The game starts", "ended by itself"]),
     ("no-image", "unpacked", "own on", {}, 2, ["is not beside this file.", "unpack the whole ZIP file into a folder"],
@@ -2942,7 +2944,7 @@ def play_case(wine, exe, out, windows_path, base, start, demo, case):
     has_not = has_not + PLAY_COMPLAINTS
     if name not in ("data-lines", "data-page"):
         has_not = has_not + [PLAY_DATA_WORDS]
-    if name == "music":
+    if name.startswith("music"):
         has = has + [PLAY_MUSIC_WORDS]
     else:
         has_not = has_not + [PLAY_MUSIC_WORDS]

@@ -1971,6 +1971,26 @@ HOST_LINK_FILES = ("crt1.o", "crtbegin.o", "libc.so.6", "libm.so.6", "libstdc++.
 HOST_LINK_PACKAGE = "g++-multilib"
 
 
+def own_library_flags():
+    """The driver's words that keep the host's C++ library and the
+    compiler's support library (libstdc++.so.6, libgcc_s.so.1) out of what
+    the program asks a player's system for: both are linked into it. The
+    port's compiler gives the game's C++ calls Microsoft's names, which the
+    port's own files answer, so the player's program takes four divisions
+    from them and nothing else. Where the host has no static C++ library
+    (some systems have it in a package of its own) the shared one is asked
+    for only by a program that names something in it."""
+    return (["-static-libgcc"] if host_file("libgcc_eh.a") else []) + \
+        (["-static-libstdc++"] if host_file("libstdc++.a") else ["-Wl,--as-needed"])
+
+
+def asked_libraries(image):
+    """The shared libraries a program asks the system for as it starts
+    (readelf -d): [names], or None when they cannot be read."""
+    p = subprocess.run(["readelf", "-d", "-W", str(image)], capture_output=True, text=True, env=ENV)
+    return None if p.returncode else re.findall(r"\(NEEDED\)[^\[]*\[([^\]]+)\]", p.stdout)
+
+
 def gnu_ld():
     """GNU ld, the linker Microsoft-named objects need (ld.lld reads their
     '@' as a symbol version: "Microsoft names and the linkers" in
@@ -12576,7 +12596,7 @@ def main():
         # graphics device's vertical blank); a no-op where the C library has them
         hcmd = drv + ["-no-pie", "-pthread", "-o", os.path.relpath(himage, ROOT), "@" + os.path.relpath(rsp, ROOT),
                       "-Wl,--warn-unresolved-symbols", "-Wl,--no-demangle",
-                      "-Wl,--allow-multiple-definition", "-Wl,--noinhibit-exec"]
+                      "-Wl,--allow-multiple-definition", "-Wl,--noinhibit-exec"] + own_library_flags()
         # every thread the port's code starts gets the runtime's alternate
         # signal stack (port/link/thread_start.c, THREAD_WRAP)
         if thread_wrap:
@@ -13083,8 +13103,10 @@ def main():
             p = run(rcmd)
             (out / "run-link.log").write_text(" ".join(asm) + "\n" + " ".join(rcmd) + "\n" + p.stdout + p.stderr)
             left = set(unlink.get(n, n) for n in host_unresolved(p.stderr))
+            asks = None
             if rimage.exists():
                 debug_note = split_debug(rimage)
+                asks = asked_libraries(rimage)
             run_note = "image-run.elf %s, %d bytes; stand-ins for %d missing functions%s; %d missing " \
                 "globals given zero-filled stand-ins (globals.tsv), %d left at address 0" % (
                     "linked" if rimage.exists() else "failed (exit %d)" % p.returncode,
@@ -13093,6 +13115,8 @@ def main():
                         sum(1 for f in funcs if f[3] is not None),
                         "; %d store stand-in objects, fake-objects.tsv" % len(fills) if args.fake_objects else "")
                     if args.run_through else "", len(gstand), len(left))
+            if asks is not None:
+                run_note += "; it asks the system for %s" % (", ".join(asks) or "no library")
         if args.run is not None and rimage.exists() and interrupted:
             run_note += "; not run: Ctrl+C ended %s first" % ", ".join(interrupted)
         elif args.run is not None and rimage.exists():

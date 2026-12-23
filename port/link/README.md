@@ -62,8 +62,19 @@ options and the keys). The steps below are the same by hand.
    32-bit package in place of `mesa-vulkan-drivers`) and the sound:
 
        sudo dpkg --add-architecture i386 && sudo apt update
-       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 \
-           libavcodec60:i386   # the game's music; libavcodec61:i386 on newer systems
+       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
+       sudo apt install libavcodec60:i386      # the game's music; without it the menus are silent
+
+   The last one is a command of its own because its number goes with the
+   system, and a name the system does not have makes `apt` install nothing:
+   `libavcodec58:i386` on Ubuntu 22.04, 59 on Debian 12, 60 on Ubuntu 24.04
+   and Mint 22, 61 on Debian 13, 62 on Ubuntu 26.04 (lane 1's list, round 278;
+   `port/sound/README.md`, "The game's music", has Fedora, openSUSE and Arch
+   too). The game's log names the package when none is there.
+
+   The C++ library and the compiler's support library are not in the list: the
+   program holds what it uses of them ("The program's size and its start",
+   below), so it runs on a system that has neither in 32 bits.
 
 2. **The source:**
 
@@ -293,6 +304,14 @@ none; nothing of the game runs. `play.cmd` uses it (round 349): it says
 what is wrong **before** it starts the game, waits for a key, and says it
 again after the game. Before that a player who started from `play.cmd`
 saw the lines only once the game had ended.
+
+On Linux a player may have started the game from the file manager, with no
+terminal to read a line in. There the first line comes in a message window as
+well, by the runtime's call for a line the player must see
+(`port/runtime/host_player.h`, lane 12's round 311), and all of them are in the
+game's log, whose place the window names. One window, for the first thing
+wrong: that is the one to mend first. A program linked without the runtime's
+file writes its lines as before (round 355).
 
 The program started by hand writes the lines in its own terminal. Under
 link.py, and so under `port/window/demo.py`, the program's standard error
@@ -1467,7 +1486,7 @@ SSE2", below). A family passes when its program ends with
 status 0, its last line is DONE and no line says FAIL; the script's
 last line is the total (174 checks for each C library DLL at round 324;
 175 since main's round 641 added the page fixture's delete check, which
-the Linux build counts with its two link checks as 177). Four things
+the Linux build counts with its two link checks as 177). Three things
 differ from the Linux build, for the object format's sake:
 
 - The Linux link drops every section nothing reaches and then lacks no
@@ -1479,9 +1498,6 @@ differ from the Linux build, for the object format's sake:
   allocator's table of virtual functions, weak in the game's file on
   Linux) is the library's: its objects come first and the link keeps the
   first definition. Any other pair fails the family.
-- The movie fixture reads two variables private to the library's file;
-  `objcopy` makes them visible in the link's copy of the object, as on
-  Linux (it must know the Windows object format; the host's does).
 - Since round 327, the page fixture's count of the game's scalar delete
   (main's Codex lane B round 641, "holder releases its allocator through
   scalar delete once"). On Linux the fixture is linked with the linker's
@@ -1491,7 +1507,13 @@ differ from the Linux build, for the object format's sake:
   file and the fixture's factory) call the fixture's observer, and the
   observer's call of the real delete calls the name. Without it, that
   check failed on both C library DLLs at this round's start (48 passed,
-  1 failed); with it, 49 pass on each.
+  1 failed); with it, 49 pass on each. The copies are made with LLVM's
+  object copier, from the package the Windows link's other tools come from
+  (`llvm-objcopy`, found under its versioned name too), or with the
+  system's where that one is missing. Until round 355 it was the system's
+  alone, which on some systems is built without the Windows object format:
+  there the test stopped as not built. Each is tried on one object first,
+  and the script says what each answered when neither can do it.
 
 The check that every name the library's files define is one the game's
 files name leaves out the names a Windows object gives the compiler's
@@ -4003,6 +4025,33 @@ into the next ones ("Variables shorter than their use", below). The port's
 C files were not split this way, so their unreached functions are not in
 the count.
 
+**The C++ library (round 355).** The program asked the player's system for
+four libraries: the C library, its mathematical part, the C++ library and the
+compiler's support library, the last two each a 32-bit package of its own.
+The game's C++ calls carry Microsoft's names and the port's own files answer
+them, so the player's program named nothing at all in the C++ library, and four
+divisions of 64-bit numbers in the other. link.py now links both into the
+program (`own_library_flags`). The same objects, linked both ways:
+
+| | Both asked for | Both held |
+| --- | --- | --- |
+| the player's program (`--game-opt 2 --port-opt 3`), before its debug information is split off | 10,291,680 bytes | 10,291,624 |
+| the unoptimised program | 13,772,368 | 13,772,312 |
+| the Linux-named image and GCC's (measuring only) | 15,043,260 and 5,200,876 | 15,170,652 and 5,327,644 |
+| from the start to the look at the data folder (median of 300 starts in turn, load 95) | 4.7 ms, 2.5 ms of the processor | 3.3 ms, 1.8 ms |
+| the loader's look-ups at the start | 1,791 | 120 |
+| with neither library on the system | "error while loading shared libraries" | runs: six minutes, through the menus to the first level's load, drawn by the processor, with sound |
+
+Nothing spoke against it. The C library loads the support library by itself for
+a few calls (a thread that ends itself or is ended from outside, a list of the
+callers), and the program names none of them. A library of the system's that
+uses the C++ library, as a graphics driver may, still brings its own. The
+Linux-named images grow by 127 KB because they do name it. On a system with no
+static C++ library (some have it in a package of its own) the shared one is
+asked for only by a program that names something in it, which the player's does
+not. link.py's line on the run image ends with what it asks the system for, and
+`link_test.py`'s `ownlibs` check holds both ways.
+
 **Memory.** 45.6 MB of the program is memory that starts as zero, 38.8 MB
 of it one table of the software drawing (`port_plan_pool`,
 `port/graphics/graphics_pixel.c`). It costs nothing until it is used: 5 s
@@ -4292,25 +4341,22 @@ the name apart the file was written once, 195 s in, and a second change, made in
 the split-screen lobby, was still not in it at the end; joined, it was written
 at 90 s, as the profile was chosen, and at 235 s, in the lobby.
 
-Two of the objects left apart are questions for the game source, since in the
-port a clearing does not reach what it reached in the console's memory. Lane
-5's rounds 350 and 351 answer both, with the other records split in two; main
-does not have them yet. Round 354 linked that source ahead of time, together
-with the port files of every lane: **29 of the known list's 36 rows are answered
-and 7 are left** (the shader program table's, the unit requests' table's, the
-cache record's second flag's, the drawing's state's, and three left apart). No
-link then ends with a new row: the
-port's compiler plain and optimised, clang's Linux-named one, GCC's partial one
-and the two Windows images. 33 names are joined to 4 records, 30 of them the
-drawing's state. The 29 rows go when main has that source, and not before. The
-two questions:
+**What the game source answers itself since (round 355).** Lane 5's rounds 350
+and 351 (main since batch 701) made the other records split in two one record
+each, and answered the two objects left apart that were questions: `g_4c5018`,
+cleared as one with the node matrix cache inside it, and `g_54e8e0`, declared
+with 16 player slots where the game has 4. In those two a clearing did not
+reach what it reached in the console's memory. 29 of the known list's 36 rows
+had nothing left to say and are gone. **7 are left:**
 
-- `g_4c5018` is cleared as one, and the node matrix cache `g_4c5038` lies
-  inside it. The cache is declared with 255 matrices where 32 fit, so it ends
-  past the object that holds it and cannot be a place there.
-- `g_54e8e0` is declared with 16 player slots where the game has 4. The
-  slots' start clears the four and the 0x48 bytes after them, which are the
-  held controller events (`g_551aa0`), `g_551ae0` and `g_551ae4`.
+| | Names | Objects |
+| --- | --- | --- |
+| joined | 33 | 4 records: the drawing's state `g_reset_storage` (30), and one name each in the shader program table, the unit requests' table and the cache record's state |
+| left apart | 3 rows | three objects declared longer than they are |
+
+Round 354 had rehearsed that list with the source ahead of time. Held to it, no
+link has a new row or one that is gone: the port's compiler plain and optimised,
+clang's Linux-named link, GCC's partial one and the two Windows images.
 
 `link_test.py`'s `inside` check compiles three small files with such names,
 links them as before round 350, when the program reads zeros, and joined, when
@@ -4554,7 +4600,104 @@ the port:
 | the lanes' own test programs, which use the compiler's check runtime: it exports every name, so game code that nothing uses stays in and its missing names with it | a version script that exports the memory calls alone, `malloc_usable_size` among them (without it a system library stops with "buffer overflow detected") |
 | a test that forks, or that puts its own library loader in the system's place | its stop is the check runtime's: "already joined thread", or a signal before `main` |
 
+#### The port's threads, checked (round 355)
+
+The compiler has a second kind of check: a call before every access to memory,
+from which a run time tells whether two threads touch the same bytes with
+nothing between them that puts the two in an order. The compiler's own run time
+for it exists for 64-bit programs alone. The calls it puts in do not care, so a
+scratch folder held a run time of its own for them, given in place of the
+compiler layer's C file (`--source`), with the flags by `--port-flag`
+(`-Xclang -fsanitize=thread`, and `-mllvm -tsan-distinguish-volatile`). It keeps
+for each 8 bytes the last four accesses, and for each thread how far it has seen
+every other one. What puts two threads in an order: a lock, a wait, a once, a
+thread's start and end, and the numbers the code reads and writes as atomic
+ones, by the order each names. Five faults planted in a small program were each
+written down (a plain number, a hand-over by a volatile one, a read against a
+write, an atomic access against a plain one, two ranges that overlap); seven
+right ways were not.
+
+It sees the port's C and C++ files. It does not see the game's own code, the
+system's libraries or the drivers, so two threads that the game itself puts in
+an order look as if they had none.
+
+| Run | What it did | Written down |
+| --- | --- | --- |
+| the first level, software drawing, one frame in two drawn, every port file looked at | the menus and the load, to the level's first frames; 900 s, 1,758 frames | 37 pairs of functions |
+| the same, one frame in eight, the sound's arithmetic left out | the menus and the level's opening scene; 1,500 s, 10,327 frames | 24 pairs, one of them new (a setting) |
+| a split-screen game, Vulkan, one frame in four, every port file | the menus and 403 ticks; ended by hand after 14 minutes | 3 pairs |
+| the same, one frame in eight, the sound's arithmetic left out | the menus, a whole game of two players to the 25th point (tick 13,537), its results and the start of the next; 1,196 s, 13,930 frames | 5 pairs, the two new ones the game's own requests |
+
+**One place does harm**, and only where two threads meet within a few dozen
+instructions. It is lane 2's, in the kept textures of the software drawing
+(`graphics_pixel.c`, `port_kept_is_written`). A drawing thread that meets a
+texture level for the first time asks whether draws write its memory: it reads
+the time, then goes through the ranges that are drawn into, each with the time it
+was last drawn into, and takes the difference. The game's thread moves the time
+on and gives a range it knows the new time without the lock. A range drawn into
+between the two reads is then later than now, the difference is a very large
+number, and the level counts as an ordinary texture. Nothing looks again: later
+draws into the range find it known and tell no level. A small program made of
+the file's own functions, with the game's thread put between the two reads, has
+the level wrong and still wrong after 10,000 more draws into it. With the
+difference taken as a signed number it is right (offered to lane 2; the drawing's
+own tests pass with it, and the second level run above had it).
+
+**The others do no harm**, each read in the code:
+
+| Where | What the threads share | Why it does none |
+| --- | --- | --- |
+| `graphics_raster.c`, `graphics_pixel.c` (lane 2): 16 settings read once (`port_pipe_ahead`, `port_pipe_spin`, `port_pipe_take`, `port_pipe_passes`, `port_raster_half`, `port_corners_mode`, `port_setup_mode`, `port_lods_mode`, `port_pixel_plan_mode`, `port_pixel_wrap_mode`, `port_pixel_span_mode`, `port_pixel_span_lods_mode`, `port_pixel_code_mode`, `port_plan_bytes_mode`, `port_plan_flat_mode`, `port_plan_level_slots`) | the first use, by several threads at once | each writes the same whole number |
+| `graphics_raster.c`: `port_pipe_generation` | counted up with the lock held, looked at without it by a thread that waits a moment before it sleeps | a hint: it is read again with the lock before any sleep |
+| `graphics_raster.c`: `port_pipe_meets` and what it calls, against `port_pipe_ranges_of` | a draw compared with one just done, whose place another thread sets up again | the draw's number is written before the place and read again after the comparison, and the answer is dropped when it has changed; no number read there leads out of a table that is written |
+| `graphics_raster.c`: `port_pipe_ready` and `port_pipe_work`, after the band is let go | whether draws are left in the band | at worst a thread is woken for nothing |
+| `graphics_raster.c`: `port_raster_queue_thread` | reads both counts of draws and uses one | the other is only this thread's when it is used |
+| `graphics_pixel.c`: `port_mix_of` | which of two kept pieces of code was used last | a hint; the pieces themselves are held by one thread at a time |
+| `graphics_pixel.c`: `port_kept_ask` | whether a level has room yet, asked ahead of a draw | a hint: at worst the level is asked for later |
+| `graphics_device.c` (lane 4): the count of frames shown, the vertical blank's counts | one thread writes each, another reads it | whole numbers, for the game's record of the blank and for the notes |
+| `graphics_target.c` (lane 4) with `graphics_raster.c`: the frame's notes | the drawing's counts read while threads add to them | notes alone |
+| `port/runtime`: paths and signatures read by the game's own file thread | the text and the data the game gave with its request | in an order: the game waits for its request before it writes there again, by a number of its own that the check does not see |
+
+The sound's threads (its clock, the one that feeds the system, and the game's)
+wrote down nothing, with a stand-in for the sound server taking the sound. Nor
+did the eight threads with which the Vulkan drawing makes a level's pipelines,
+which ran in both split-screen games.
+
+With every file looked at, the mixing takes longer than the sound lasts, and the
+game stands and waits for it: about one tick a second. The four files left out
+in the longer runs (`routing.c`, `reverb.c`, `filter.c`, `effects.c`, by
+`-Xclang -fsanitize-ignorelist=FILE`) only work on numbers that one thread has at
+a time, under the sound's lock; with them out a split-screen game ran at about 13
+ticks a second. The first of the two level runs had them in.
+
 ## Current numbers (2026-12-23, 1,829 game files)
+
+Round 355 (main 82787a1b6, no define; lane 5's rounds 350 and 351 are in it):
+1,829, 1,825 and 340 objects; 188, 227 and 451 names undefined, the same ones at
+the start and the end; 0 platform names; the one weak override; the "one name"
+lists and `--reach` 0 new and 0 gone. **33 names are joined to 4 records**, where
+round 354 joined 58 to 18, all at their place in every image; the known list
+went from 36 rows to 7, and no link has a new row or one that is gone. Both
+Windows images lack no name (9,423,360 and 9,424,896 bytes). The program is
+10,828,340 bytes unoptimised, 10,832,492 before. The runs end with **0 fix-up
+moves at 0 places**.
+
+New: the program asks a player's system for the C library and its mathematical
+part and for nothing else ("The program's size and its start", above). The first
+thing wrong with the game's data comes in a message window on Linux ("What the
+program says of the game's data"). The library tests' Windows programs are made
+with LLVM's object copier. The port's drawing and sound threads were checked for
+memory they share with no order ("The port's threads, checked").
+
+The longer runs went at most two at a time, under a load of 66 to 104 at the
+start and 29 to 58 at the end, so their numbers are not to be compared. The data
+runs (150 s) presented 644 and 624 frames at the start, 1,677 and 1,781 at the
+end, frame 200 with 99.9 % of its pixels lit or all of them. The level runs
+(420 s, 8 drawing threads) had begun map C by 202.3 and 192.0 s, with 1,749 and
+3,000 frames, and the next level by 409.6 and 383.9 s. The census: 38 threads in
+the runs with the software drawing, 23 in the level runs. The Windows runs: 30 s
+with samples, 1,602 and 1,778 frames, 15 of 15 requests answered in both; 60 s
+with the game's data, 387 and 665 frames, 12 of 12 answered in both.
 
 Round 354 (main 925b5e3e2, no define): one game file more than in round 353, and
 it compiles everywhere. Every list the same at its start and end in each link:
