@@ -1,0 +1,47 @@
+/* BOX_POINTS.H: boxes grown to hold points */
+
+#ifndef BOX_POINTS_H
+#define BOX_POINTS_H
+
+#include "unknown_0259d0.h"
+#include "unknown_11cb00.h"
+
+/* grows the box to hold the point (the loop body of 0x11f5f0) */
+static inline void box2f_include_point(box2f *box, point2f const *point)
+{
+	if (box->x0 > point->x)
+		box->x0 = point->x;
+	if (point->x > box->x1)
+		box->x1 = point->x;
+	if (box->y0 > point->y)
+		box->y0 = point->y;
+	if (point->y > box->y1)
+		box->y1 = point->y;
+}
+
+/* grows the box to hold the point (the loop body of 0x11f770) */
+static inline void box3f_include_point(box3f *box, point3f const *point)
+{
+	if (box->x0 > point->x)
+		box->x0 = point->x;
+	if (point->x > box->x1)
+		box->x1 = point->x;
+	if (box->y0 > point->y)
+		box->y0 = point->y;
+	if (point->y > box->y1)
+		box->y1 = point->y;
+	if (box->z0 > point->z)
+		box->z0 = point->z;
+	if (point->z > box->z1)
+		box->z1 = point->z;
+}
+
+/* the middle of the box */
+static inline void box3f_center(box3f const *box, point3f *center)
+{
+	center->x = (box->x1 + box->x0) * 0.5f;
+	center->y = (box->y1 + box->y0) * 0.5f;
+	center->z = (box->z1 + box->z0) * 0.5f;
+}
+
+#endif
