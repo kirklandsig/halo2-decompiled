@@ -3578,9 +3578,10 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
 # moved sets out from the gain it has reached, in a straight line, and takes
 # as long over it as the voice's last move is old (its first placed block
 # counts as a move): at an even pace it arrives as the next move comes, so a
-# steady move is one line. A voice at rest for more than half a second takes
-# one frame of the game instead, the frames between the game's last two
-# commits of its deferred settings. Either time is at least a block (256
+# steady move is one line. A voice at rest for more than three frames of the
+# game (round 279) or half a second takes one frame of the game instead, the
+# frames between the game's last two commits of its deferred settings. Either
+# time is at least a block (256
 # frames) and at most half a second (24,000). positions_test.c plays one voice for
 # 0.4 s: with "moving" it goes through the positions, a new one every
 # second work call (1,920 frames: each glide takes all of them); with
@@ -3599,9 +3600,9 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
 # "pacing" the voice moves at an uneven pace (PACE, positions_test.c's
 # table), each move deferred as the game's are and the device's commit made
 # before every work call, as the game makes it every frame: the glides'
-# lengths must be PACE_GLIDES (the time since the move before, 160 ms among
-# them; a block at the least where two moves are 5 ms apart; after more
-# than half a second at rest the game's frame: 20 ms, a block where it was
+# lengths must be PACE_GLIDES (the time since the move before, 60 ms with a
+# frame of 20 among them; a block at the least where two moves are 5 ms
+# apart; after 80, 160 and 600 ms at rest the game's frame: 20 ms, a block where it was
 # 5 ms, half a second where it was 600 ms, and a block again where the
 # block that follows the move is only 48 frames long: the glide goes on
 # through the next), four moves come before the last has arrived and set
@@ -3611,15 +3612,22 @@ MOVE_STEPS, MOVE_STEP_FRAMES, MOVE_BLOCK = 20, 960, 256
 MOVE_AFTER = 5      # the work calls after the last move ("restarting": the last start's sound plays on in them)
 MOVE_FACINGS = tuple(((single(x), single(y), single(z)), (0.0, 1.0, 0.0))
                      for x, y, z in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))
-GLIDE_LEAST, GLIDE_MOST = 256, 24000
+GLIDE_LEAST, GLIDE_MOST, GLIDE_STILL = 256, 24000, 3
 # (a work call's milliseconds, whether the voice moves before it)
 REST = (20, 0)
 PACE = ((REST,) * 2 + ((20, 1), REST, (20, 1), (20, 1), REST, REST, (5, 1), (5, 1), (20, 1)) + (REST,) * 7 +
         ((20, 1),) + (REST,) * 3 + ((20, 1),) + (REST,) * 29 + ((20, 1), REST, (5, 0)) + (REST,) * 25 +
         ((5, 0), (20, 1), (600, 0), (20, 1)) + (REST,) * 24 + ((5, 0), (1, 1), REST, REST))
 # each move's glide: its frames, and how many of them were rendered when the next move came (or the sound ended)
-PACE_GLIDES = ((1920, 1920), (1920, 960), (960, 960), (2880, 240), (256, 240), (256, 256), (7680, 3840),
-               (3840, 3840), (960, 960), (256, 256), (24000, 24000), (256, 256))
+PACE_GLIDES = ((1920, 1920), (1920, 960), (960, 960), (2880, 240), (256, 240), (256, 256), (960, 960),
+               (960, 960), (960, 960), (256, 256), (24000, 24000), (256, 256))
+
+
+def glide_length(since, pace):
+    """A glide's frames: the voice's last move is SINCE frames old, and the game's last frame took PACE (0: not
+    known, before its second commit)."""
+    rest = since > GLIDE_MOST or pace and since > GLIDE_STILL * pace
+    return min(max(pace if rest else since, GLIDE_LEAST), GLIDE_MOST)
 
 
 class PlacedVoice:
@@ -3657,7 +3665,7 @@ class PlacedVoice:
             self.moved_at = frame
         else:
             since = frame - self.moved_at
-            length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+            length = glide_length(since, self.pace)
             moves = False
             for b, pair in target.items():
                 route = self.routes[b]
@@ -3792,8 +3800,8 @@ def moving_checks(host, nm, objects, device_objects, env, log):
                   "from the first frame", "6", "light", "ahead", "restarting", []),
                  ("six speakers, the voice stopped, moved and played on: the new place's gains from the first "
                   "frame", "6", "light", "ahead", "stopping", []),
-                 ("six speakers, moves at an uneven pace: each glide as long as the move before is old, after half "
-                  "a second at rest one frame of the game, a block at the least, half a second at the most, a move "
+                 ("six speakers, moves at an uneven pace: each glide as long as the move before is old, after three "
+                  "frames of the game at rest one frame of it, a block at the least, half a second at the most, a move "
                   "before the last arrived sets out from where the gain is", "6", "light", "ahead", "pacing",
                   [list(g) for g in PACE_GLIDES]),
                  ("the stereo pair, moves at an uneven pace: the same through the fold", "2", "light", "ahead",
@@ -3842,7 +3850,7 @@ def moving_checks(host, nm, objects, device_objects, env, log):
 # voice's send to the rooms. Once the game has selected the positional
 # processing, every path of every route glides by round 268's rule
 # (GlidingVoice below: as long as the voice's last move is old, the game's
-# frame after half a second at rest, a block at the least, half a second at
+# frame after three of them or half a second at rest, a block at the least, half a second at
 # the most, a move before the last has arrived sets out from where the gain
 # is); a route whose level goes to nothing glides there and one that comes
 # back from nothing glides up from it; a route given another bin starts
@@ -3873,9 +3881,9 @@ ROOM_PACE = (REST, (20, 1), (5, 2), (15, 3), (20, 4)) + (REST,) * 10
 ROOM_LEVELS = (0, -600, -1500, -300, -900)
 ROOM_SOUND_FRAMES = 4800
 # each mode's glides' frames, one for each block with a move: the time since the move before (a block at the
-# least; after 600 ms at rest the game's frame, 20 ms)
-LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 1920, 1920, 960],
-                "stream": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 3840, 960],
+# least; after 80, 160 and 600 ms at rest the game's frame, 20 ms)
+LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 1920, 960],
+                "stream": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 960, 960],
                 "rooms": [960, 960, 256, 720]}
 SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("centre", 0), 3: ("centre", 1),
              4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
@@ -4033,7 +4041,7 @@ class GlidingVoice:
             return out
         known = set(self.known) if self.at == frame else set()
         since = frame - self.moved_at
-        length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+        length = glide_length(since, self.pace)
         routed, moves = set(), False
         for route, b, send, pairs in routes:
             if self.bins.get(route, 0) != b:
@@ -4227,7 +4235,7 @@ def level_checks(host, nm, objects, device_objects, env, log):
         run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
             [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        each = "each glide as long as the move before is old, the game's frame after half a second at rest, a " \
+        each = "each glide as long as the move before is old, the game's frame after three of them at rest, a " \
                "block at the least"
         cases = (("a voice that is not 3D, six speakers: its levels glide, to nothing and back, its volume, a route "
                   "given another bin starts plain; " + each, "6", "light", "voice"),
