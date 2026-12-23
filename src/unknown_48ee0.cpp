@@ -117,8 +117,7 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     point.y = direction.j * 0.01f + origin.y;
     point.z = direction.k * 0.01f + origin.z;
     vector3f_negate_ab(&direction, &normal);
-    plane->n = normal;
-    plane->d = dot3f(&plane->n, (vector3f const *)&point);
+    plane3f_from_normal_and_point(plane, &normal, &point);
     plane->i *= 100.0f;
     plane->j *= 100.0f;
     plane->k *= 100.0f;
@@ -131,8 +130,7 @@ void function_48ee0(byte const *matrix, byte const *state, byte const *tag)
     point.x = direction.i * near_distance + origin.x;
     point.y = direction.j * near_distance + origin.y;
     point.z = direction.k * near_distance + origin.z;
-    plane->n = direction;
-    plane->d = dot3f(&plane->n, (vector3f const *)&point);
+    plane3f_from_normal_and_point(plane, &direction, &point);
     plane->i *= scale;
     plane->j *= scale;
     plane->k *= scale;

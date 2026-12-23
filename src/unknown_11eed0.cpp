@@ -4,6 +4,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "vector_products.h"
+#include "box_points.h"
 #include <math.h>
 
 real function_30bf0(vector3f *v);
@@ -284,14 +285,6 @@ void function_11f5f0(
 
 	for (i = 0; i < count; i++)
 	{
-		point2f const *p = points + i;
-		if (bounds->x0 > p->x)
-			bounds->x0 = p->x;
-		if (p->x > bounds->x1)
-			bounds->x1 = p->x;
-		if (bounds->y0 > p->y)
-			bounds->y0 = p->y;
-		if (p->y > bounds->y1)
-			bounds->y1 = p->y;
+		box2f_include_point(bounds, points + i);
 	}
 }

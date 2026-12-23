@@ -4,6 +4,7 @@
 #include "globals.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "box_points.h"
 #include <xmmintrin.h>
 #include <float.h>
 #include <new>
@@ -780,11 +781,6 @@ struct s_slot_entry_list;
 extern s_bounds3d *g_4687e0;
 extern s_slot_entry_list *g_4e0340;
 
-struct s_vertex_bounds
-{
-	real x0, x1, y0, y1, z0, z1;
-};
-
 struct s_bounds_vertex
 {
 	point3f point;
@@ -808,21 +804,13 @@ c_shape_global_owner::c_shape_global_owner()
 {
 	field_8 = 0;
 	g_51e9d0 = this;
-	s_vertex_bounds bounds = *(s_vertex_bounds *)g_4687e0;
+	box3f bounds = *(box3f *)g_4687e0;
 	s_bounds_source *source = (s_bounds_source *)g_4e0340;
 	for (long i = 0; i < source->count; i++)
 	{
-		point3f *point = &source->vertices[i].point;
-		if (point->x < bounds.x0) bounds.x0 = point->x;
-		if (point->x > bounds.x1) bounds.x1 = point->x;
-		if (point->y < bounds.y0) bounds.y0 = point->y;
-		if (point->y > bounds.y1) bounds.y1 = point->y;
-		if (point->z < bounds.z0) bounds.z0 = point->z;
-		if (point->z > bounds.z1) bounds.z1 = point->z;
+		box3f_include_point(&bounds, &source->vertices[i].point);
 	}
-	center.x = (bounds.x1 + bounds.x0) * 0.5f;
-	center.y = (bounds.y1 + bounds.y0) * 0.5f;
-	center.z = (bounds.z1 + bounds.z0) * 0.5f;
+	box3f_center(&bounds, (point3f *)&center);
 	center.w = 0.0f;
 	bounds_half_extent_set(bounds.x1, bounds.x0, &extent.x);
 	bounds_half_extent_set(bounds.y1, bounds.y0, &extent.y);
