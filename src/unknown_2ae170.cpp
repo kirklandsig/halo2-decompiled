@@ -571,7 +571,6 @@ public:
 
 
 struct s_mixbin_list;
-void function_2216f0(s_mixbin_list *list, s_mixbin_settings *settings, LPDIRECTSOUNDBUFFER buffer);
 
 /* Retail stream mixing expands the mix-bin append operation here. */
 __forceinline void sound_stream_append_mixbin(s_mixbin_settings *settings, long mixbin, s_decibels decibels)
@@ -599,7 +598,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 		sound_stream_append_mixbin(&mixbins, 8, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
-	function_2216f0(NULL, &mixbins, m_buffers->buffer0c);
+	mixbins.set_on_buffer(NULL, m_buffers->buffer0c);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer0c, 0);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer18, -6400);
 
@@ -611,7 +610,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 		sound_stream_append_mixbin(&mixbins, 9, rear_level);
 	else
 		sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
-	function_2216f0(NULL, &mixbins, m_buffers->buffer10);
+	mixbins.set_on_buffer(NULL, m_buffers->buffer10);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer10, 0);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer1c, -6400);
 
@@ -621,7 +620,7 @@ void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effe
 	sound_stream_append_mixbin(&mixbins, 7, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 9, s_decibels(k_decibels_muted_bits));
 	sound_stream_append_mixbin(&mixbins, 10, s_decibels(0ul));
-	function_2216f0(NULL, &mixbins, m_buffers->buffer20);
+	mixbins.set_on_buffer(NULL, m_buffers->buffer20);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer20, 0);
 	IDirectSoundBuffer_SetVolume(m_buffers->buffer14, -6400);
 }

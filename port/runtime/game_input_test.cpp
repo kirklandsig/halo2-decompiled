@@ -11,6 +11,7 @@
    layer's C headers. */
 
 #include "test.h"
+#include "test_root.h"
 #include "test_rumble.h"
 #include "host_input.h"
 #include "globals.h"
@@ -75,6 +76,7 @@ static void send_event(int fd, unsigned short type, unsigned short code, long va
 
 int main()
 {
+	test_own_root();
 	int fds[2];
 	TEST_CHECK("unknown_1248b0.cpp", "function_1248b0 starts the input layer", function_1248b0());
 	function_124950();

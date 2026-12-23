@@ -48,6 +48,7 @@
    own report of each place, which test.py reads (sse_fixup.c). */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_faults.h"
 #include <stdio.h>
 #include <xmmintrin.h>
@@ -803,6 +804,7 @@ static void fault_left(void)
 
 int main()
 {
+	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	unsigned char result[16];
 	unsigned long moves, places;

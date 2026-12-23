@@ -23,7 +23,7 @@ to the same cases on both builds:
 - import libraries made from the export lists of a folder of 32-bit Windows DLLs, and lld-link with the
   probe's flags; once for each C library DLL (msvcrt, ucrtbase).
 
-Four things differ from the Linux build, each for the object format's sake:
+Three things differ from the Linux build, each for the object format's sake:
 
 - The Linux link drops every section nothing reaches and then has no name missing. lld-link drops them
   too (/OPT:REF) but reports a name that only dropped code uses, so the link allows missing names
@@ -32,9 +32,6 @@ Four things differ from the Linux build, each for the object format's sake:
 - A name both a library file and a fixture's file define (the page allocator's table of virtual
   functions, which the game's file emits weak on Linux) is the library's: the link keeps the first
   definition (/FORCE:MULTIPLE), the library's objects come first, and any other pair fails the family.
-- The movie fixture reads two variables that are private to the library's file; port/library/test.py
-  makes them visible in the link's copy of the object, and so does this script (objcopy, which must know
-  the Windows object format; the family is skipped with a reason when it does not).
 - The page fixture counts the calls of the game's scalar delete (since main's Codex lane B round 641):
   port/library/test.py links it with the linker's --wrap of that name, which lld-link has no form of for
   a Microsoft name. So the link's copies of the objects are renamed to the same effect (round 327,
@@ -86,8 +83,6 @@ FACTORY = {"pages": ("unknown_081780", "pages_test_factory")}
 # the loader's family: its one file and the game files its fixture needs (measure_startup's list)
 STARTUP_SOURCES = ("startup",)
 STARTUP_UNITS = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_31c940", "unknown_3724f0")
-# variables private to a library file that its fixture reads (their names in a Windows object)
-MADE_VISIBLE = {"movie": ("_allocation_hook", "_release_hook")}
 # a call a fixture watches: port/library/test.py links the page fixture with the linker's --wrap of the
 # game's scalar delete (its MICROSOFT_SCALAR_DELETE), so every call of it reaches the fixture's observer and
 # the observer's own call reaches the real one. lld-link has no wrap for a Microsoft name, so the link's
@@ -320,16 +315,6 @@ def main():
             obj = OUT / (factory + ".obj")
             build("the fixture's", game, "%s/%s.cpp" % (LIBRARY, factory), obj)
             more.append(obj)
-        if family in MADE_VISIBLE:
-            tool = shutil.which("objcopy")
-            seen = OUT / (sources[0] + "_visible.obj")
-            p = run([tool] + ["--globalize-symbol=" + n for n in MADE_VISIBLE[family]] + [own[0], seen]) \
-                if tool else None
-            if p is None or p.returncode != 0 or not set(MADE_VISIBLE[family]) <= names(seen, "--defined-only"):
-                raise NotBuilt("objcopy cannot make %s visible in a Windows object%s" % (
-                    " and ".join(MADE_VISIBLE[family]), ": " + p.stderr.strip()[-300:] if p is not None else
-                    " (no objcopy)"))
-            own[0] = seen
         # the library's objects first: of a name defined twice the link keeps the first
         objects = own + [fixture] + call_objs + more + [compat, host]
         if family in WRAPPED:
