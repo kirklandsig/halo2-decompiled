@@ -140,20 +140,13 @@ inline void decal_project_point_17d9a0(real const *point, short axis, bool side,
 	point2f_set(out, point[g_440b94[axis * 2 + side][0]], point[g_440b94[axis * 2 + side][1]]);
 }
 
-/* the plane through a point with the given normal */
-PRIVATE inline void decal_plane_17d9a0(plane3f *plane, vector3f const *normal, point3f const *point)
-{
-	plane->n = *normal;
-	plane->d = dot3f(&plane->n, (vector3f const *)point);
-}
-
 // @retail 0x17d9a0
 void function_17d9a0(transform4x3f const *matrix, real const *bounds, s_decal_quad_17d9a0 *quad)
 {
 	real point[3];
 	quad->matrix = *matrix;
 	quad->bounds = *(box2f const *)bounds;
-	decal_plane_17d9a0(&quad->plane, &matrix->up, &matrix->position);
+	plane3f_from_normal_and_point(&quad->plane, &matrix->up, &matrix->position);
 	quad->axis = function_120850(&quad->plane.n);
 	quad->positive = ((real const *)&quad->plane.n)[quad->axis] > 0.0f;
 	decal_project_point_17d9a0(decal_corner_point_17d9a0(matrix, bounds, 0, 2, point), quad->axis, quad->positive, &quad->corners[0]);

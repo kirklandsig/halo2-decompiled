@@ -4360,14 +4360,7 @@ bool __stdcall function_1697c0(long flags, point3f const *point, vector3f const 
 vector3f *function_11d000(vector3f const *v, vector3f *out);
 long function_baf80(long object_index);
 
-PRIVATE inline bool collision_test_points(long flags, point3f const *start, point3f const *end,
-	long ignore_object_index, long ignore_unit_index, s_collision_result_1697c0 *result)
-{
-	vector3f vector;
-
-	vector3d_from_points3d(start, end, &vector);
-	return function_1697c0(flags, start, &vector, ignore_object_index, ignore_unit_index, result);
-}
+#include "collision_test_points.h"
 
 /* whether the structure blocks damage from the damage's origin to a point
    on an object; around units, four rays offset sideways by the
