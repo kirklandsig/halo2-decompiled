@@ -1684,6 +1684,11 @@ extern "C" void _ReadWriteBarrier(void);
 // 44; the state alone after the lookup 44; both in one test 44; the actor declared first with both tested 44 (each 208
 // B: the tests fold away and leave no boundary, so the slot loads after the busy branch and ESI is pushed at entry);
 // both tests with the barrier kept 6 (main's code). Body unchanged.
+// M3 lane 16 r299 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B, +0xd). The slot
+// parameter's type, to see whether the pool and slot loads follow it: typed `long` with the barrier kept 6 (main's
+// code), without the barrier 44 (208 B); typed `void *` with the barrier 6 (main's code), without it 44 (208 B).
+// With no barrier, the busy field read into a named `long` ahead of the state and tested after it 44 (208 B); that
+// order with the barrier placed after the state read 49 (210 B, +0xa). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
