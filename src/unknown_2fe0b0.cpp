@@ -7,13 +7,17 @@
 #include "word_holder_2df1f0.h"
 
 extern descriptor_callback const g_4133e0[6];
+struct object_4802f8;
+extern object_4802f8 g_4802f8;
 
 struct object_48052c
 {
-	registered_descriptor fields;
+	eight_values_2d96c0 fields;
 };
 
-object_48052c g_48052c = { g_4133e0 };
+object_48052c g_48052c = {
+	eight_values_2d96c0(0, (long)&g_4802f8, g_4133e0, 0xc, 0, 0, 0, 0) // verified at 0x378fb0
+};
 
 // @retail 0x2fe0b0
 void *c_pair_shape::v3()

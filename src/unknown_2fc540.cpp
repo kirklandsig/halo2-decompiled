@@ -5,6 +5,7 @@
 #include "sphere_set_shape.h"
 
 extern descriptor_callback const g_4131fc[6];
+extern eight_values_2d96c0 g_4802d0;
 
 // The creation info holds its array of centre/radius vectors at offset 4.
 static s_2d95e0_entry const sphere_members[] = {
@@ -17,7 +18,8 @@ struct object_48043c
 };
 
 object_48043c g_48043c = {
-	eight_values_2d96c0(0, 0, g_4131fc, 0x10, 0, 0, (long)sphere_members, 1)
+	// the parent verified at 0x378e40
+	eight_values_2d96c0(0, (long)&g_4802d0, g_4131fc, 0x10, 0, 0, (long)sphere_members, 1)
 };
 
 // @retail 0x2fc540

@@ -2,6 +2,7 @@
 // Havok (third-party physics library): a constructor that clears its only
 // field, the address of a static object, and a setter and getter of the
 // field at offset 8.
+#include "eight_values_2d96c0.h"
 
 struct class_2df1e0
 {
@@ -16,12 +17,16 @@ class_2df1e0::class_2df1e0()
     field_0 = 0;
 }
 
+extern eight_values_2d96c0 g_480120;
+
 struct object_4802f8
 {
-    long unknown0;
+    eight_values_2d96c0 fields;
 };
 
-object_4802f8 g_4802f8;
+object_4802f8 g_4802f8 = {
+    eight_values_2d96c0(0, (long)&g_480120, 0, 4, 0, 0, 0, 0) // verified at 0x378c80
+};
 
 struct class_2df1f0
 {
