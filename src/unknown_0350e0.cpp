@@ -263,7 +263,7 @@ extern long g_509420, g_509424;
 extern real g_4670fc, g_467100, g_509428;
 
 // @retail 0x398d0
-void function_398d0(real seconds)
+inline void function_398d0(real seconds)
 {
 	real const *time_reference = &seconds;
 	/* referenced first in the order the path without a record loads them */
@@ -1108,7 +1108,9 @@ struct s_vector_perturbation
 	vector3f second_axis;
 	vector3f perturbation;
 	real step_scale;
-	byte unknown80[0x18];
+	vector3f jitter_force;
+	real gravity;
+	byte unknown90[8];
 	real step;
 };
 
@@ -2457,722 +2459,183 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 }
 
 
-PRIVATE __forceinline real motion_random_step(double value, double step)
+/* what one view keeps of the three layers: where each stands, how it fades and how far it has drifted */
+struct s_motion_view
 {
-    // a float, so the 1.0f below stays a float constant as in retail (`fsub dword [1.0f]`); no rounding store is
-    // emitted, so the x87 keeps the fraction unrounded
-    real random = (real)random_unit_fraction(g_4e7408);
-    real next = (real)(step * (random + random - 1.0f) + value);
-    return next < -1.0f ? -1.0f : next > 1.0f ? 1.0f : next;
-}
+    point3f positions[3];
+    real fades[3];
+    byte unknown30[0xc];
+    real depths[3];
+    point3f camera;
+    point2f offsets[3];
+    real sizes[3];
+    real phase;
+    byte unknown7c[8];
+    real time;
+    vector3f jitter[3];
+    real maximum_speeds[3];
+};
 
-PRIVATE __forceinline point2f motion_project_point(point3f const *point)
+struct s_motion_layers
 {
-    real x = point->x, y = point->y, z = point->z;
-    if (g_48568c[0] != 1.0f)
+    byte unknown00[0x18];
+    real times[3];
+    vector3f velocities[3];
+    real sizes[3];
+    byte unknown54[0x24];
+    real nearest;
+    real farthest;
+    byte unknown80[8];
+    real strengths[3];
+    struct
     {
-        x *= g_48568c[0];
-        y *= g_48568c[0];
-        z *= g_48568c[0];
+        dword cycle : 1;
+        dword reset_times : 1;
+        dword scale_size : 1;
+    } flags;
+    byte unknown98[0x24];
+    real inertias[3];
+    s_motion_view views[4];
+};
+
+/* a definition: its groups of volumes and layers, then the wind that moves them */
+struct s_motion_definition
+{
+    s_motion_state_groups groups;
+    s_vector_perturbation wind;
+};
+
+typedef char assert_motion_view_size[(sizeof(s_motion_view) == 0xb8) ? 1 : -1];
+typedef char assert_motion_layers_size[(sizeof(s_motion_layers) == 0x3a8) ? 1 : -1];
+typedef char assert_motion_definition_step[(offsetof(s_motion_definition, wind.step) == 0xa8) ? 1 : -1];
+
+/* a point through a matrix's scale, axes and position (the body of 0x142570, in place in retail) */
+static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
+{
+    real x = point->x;
+    real y = point->y;
+    real z = point->z;
+    if (matrix->scale != 1.0f)
+    {
+        x = matrix->scale * x;
+        y = matrix->scale * y;
+        z = matrix->scale * z;
     }
-    point2f result;
-    result.x = g_48568c[7] * z + g_48568c[4] * y + g_48568c[1] * x + g_48568c[10];
-    result.y = g_48568c[8] * z + g_48568c[5] * y + g_48568c[2] * x + g_48568c[11];
-    return result;
+    out->x = matrix->forward.i * x + matrix->left.i * y + matrix->up.i * z + matrix->position.x;
+    out->y = matrix->forward.j * x + matrix->left.j * y + matrix->up.j * z + matrix->position.y;
+    out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// score 486 (was 486): frame 0x60 versus 0x38, stored velocity reloads and projection homes.
-// MiniMax G (11-20): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail keeps one 12-byte home for the previous camera position and each element's old position, reads the delta from the stored view position and copies the scaled projection inputs into fresh registers in both arms, while this build's locals and register plan differ from the start.
-// MiniMax I (11-20): no new form, no lower score (486): the first difference is the frame, 0x60 here against retail's 0x38; retail keeps one 12-byte home for the previous camera position and one per element.
-// MiniMax A (11-20): no new form, no lower score (486): the frame is 0x60 against retail's 0x38
-// MiniMax S (11-17): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail
-// keeps one 12-byte home for the previous camera position and each element's old position, reads the delta from
-// the stored view position and copies the scaled projection inputs into fresh registers in both arms, while this
-// build's locals and register plan differ from the start.
-// MiniMax I (11-15): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail keeps one 12-byte home for the previous camera position and each element's old position and reads the delta from the stored view position, while this build's locals and register plan differ from the start.
-// MiniMax R (11-16): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail keeps one 12-byte home for the previous camera position and each element's old position, reads the delta from the stored view position and copies the scaled projection inputs into fresh registers in both arms, so this build's locals and register plan differ from the start; the permuter (18 tries in 307 s, annealing) reached only 484 by splitting the flags declaration, narrowing the cycle flag to a byte and swapping two stores, so it was reverted.
-// Earlier 486 (was 486): frame 0x60 versus 0x38; retail keeps one 12-byte home for the previous camera position and
-// each element's old position, reads the delta from the stored view position, and copies the scaled projection
-// inputs into fresh registers in both arms; those forms lower the aligned count but shorten the body (below).
-// MiniMax C (11-15): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail keeps one 12-byte home for the previous camera position and each element's old position, reads the delta from the stored view position and copies the scaled projection inputs into fresh registers in both arms, and this build's locals and register plan differ from the start.
-// MiniMax B (11-13): no new form, no lower score (486): the frame is 0x60 against retail's 0x38 and retail multiplies the mode's short by 0xb8 where this build takes a hoisted constant, so the locals and the register plan differ from the start.
-// MiniMax H (11-12): no new form, no lower score (486); the frame is still 0x60 against retail's 0x38 - retail keeps
-// one 12-byte home for the previous camera position and each element's old position, reads the delta from the stored
-// view position and copies the scaled projection inputs into fresh registers in both arms, and those forms shorten
-// the body.
-// MiniMax D (11-11): no new form, no lower score (486).
-// MiniMax B (11-12): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail
-// keeps one 12-byte home for the previous camera position and one for each element's old position, reads the
-// delta from the stored view position and copies the scaled projection inputs into fresh registers in both arms.
-// MiniMax C (11-14): no new form, no lower score (486): the frame is still 0x60 against retail's 0x38 - retail keeps
-// the entry pointer in edx and the view pointer in ebx, reuses the previous camera position's three homes for each
-// element's old position and walks five pointers with a countdown, while this build keeps the entry pointer in ebx,
-// the view pointer in edi and addresses the arrays through the index; writing the first store as retail does (the
-// entry base plus the index times 0xb8) rebuilds the body at 498, a 12-byte union for the velocity components shrinks
-// the frame to 0x5c but raises the score to 513, and the permuter (18 tries, 312 s, annealed) reached 484 only with a
-// volatile pointer, so all three were restored.
-// MiniMax H (11-06): 486 (was 486): no new form, no lower score.
-// MiniMax E (11-09): no new form, no lower score (486).
-// MiniMax H (11-06): score 486 (was 486): no new form, no lower score.
-// The frame is the main difference: retail's is 0x38 against our 0x60. Retail keeps the entry pointer in
-// edx and the object pointer in ebx and reads the three velocity components back from memory before both
-// square roots, while we push four registers, keep the velocity in registers and spill the results through
-// the stack. The rest of the loop and the two square roots agree.
-// Earlier 486 (was 517): frame 0x60 versus 0x38; retail reads the added velocity back from memory for both square
-// roots (ours spills its registers), and the projection results are copied through the stack.
-// Earlier at 517: frame 0x60 versus 0x38; stored velocity reads and loop homes differ.
-// MiniMax R (11-01): no new form, no lower score.
-// Earlier counts 529 and 561; the logic matches retail block by block (walked statement by statement against
-// Earlier at 517 (529, 561 before): frame 0x60 versus 0x38; stored velocity reads and loop homes remain.
-// Earlier: the logic matches retail block by block (walked statement by statement against
-// 0x37260-0x37a50: offsets, argument order, condition directions, the z,x,y random order and the clamps all agree); what
-// is left is register allocation and scheduling. Retail's loop keeps one pointer per (base, stride) group starting at
-// state+0x18, view+0x104, view+0x120 (offset[1]), view+0x158 and state+0x2c. Reading the strength before the cycle test
-// and storing the fade before the phase now give the first two as retail; the offset group still starts at view+0x11c
-// (offset[0]) with every order of its loads and stores (6 spellings, 520-525), and the frame is 0x60 vs 0x38. Retail also
-// reads the velocity back from memory for the speed limit (we reuse the registers and spill them), keeps `step` on the
-// x87 stack and multiplies with `fmul st(2)` where we emit `fld st(2); fmulp st(1)` (the product's operand order makes no
-// difference), computes dz, dy, dx before the three products, and reads the flags byte at state+0x94 for the cycle bit
-// (a byte read scores 538 but is a type pun, not kept). Tried: a speed-limit helper (560, same code), factor order in the
-// random step (no change), the lane order of offset and of the view fields (no change), dz/dy/dx from the stored
-// position (587), phase read before the cycle test (+7 over the per-branch read), structs for the state and view
-// layouts (517 with the two reorders, 536 without; the byte offsets are kept).
-// Round 344: output projection, shared moved-point add, their pair, shared phase publication,
-// its three combinations and complete projection input staging: 556/589/645/526/545/593/644/539.
-// Original projection helper and complete body restored; frame 0x60 versus 0x38, stored velocity
-// acquisition and loop pointer ownership remain.
-// F321: shared phase/reciprocal/previous-position workspaces in subsets
-// 1/2/4/3/5/6/7 give 518/517/517/518/572/571/572; all with complete point
-// and projection role names 572. Original executable body restored; frame and velocity reloads remain.
-// Round 527: Native repeated flag reads/double random rate/real random-helper input subsets
-// 1/2/4/3/5/6/7 give 511/520/537/514/530/535/528; all with shared maximum scaling 526.
-// Six-point lead rejected; original flags, helper formals, rate and full body restored.
-// Frame 0x60 versus 0x38, stored velocity reads and loop ownership remain.
-// Round 530: native acceleration vector alone, with shared add, divisor scale, add/divisor,
-// add/normalization, add/maximum, add/divisor/normalization and all scales: 517 each.
-// Caller stays 251; original scalars, helpers, observations and complete body restored.
-// P267: native long cycle/size/reset carriers, subsets 1/2/4/3/5/6/7: 515/511/519/516/518/513/519; all byte carriers 517.
-// Best lead is below the keep threshold; original flag types and complete body restored.
-// Round 369: actual state-scalar/view-and-offset/three-component cursor subsets
-// 1/2/4/3/5/6/7 give 533/523/525/536/536/530/526; all with repeated native
-// flags 557 (frame 0x5c). Original indexed graph and whole body restored; frame and velocity reads remain.
-// F334: Existing random bounded-result initialized/early-return/local-clamp/completed
-// graphs: 502/517/517/517; with coherent per-use rate 500/524/500/524.
-// Local next-value clamp with the rate read at all three uses 500 (2052/2035 bytes, frame 0x64)
-// NOT kept: retail loads the rate once (fld [eax+0xa8] at 0x375a1, held across the three steps)
-// and the clamp alone ties 517. Body restored at 517; frame and velocity/loop homes remain.
-// AC488: complete double component/square ownership in the speed test and normalization:
-// component/original, original/component, both components, square/original, original/square,
-// both squares, component/square, square/component 491/494/515/506/506/557/523/515.
-// NOT kept: independent components 491/494 and independent squares 506 enlarge the frame
-// to 0x64 versus retail 0x38; combined components 515 gain only two. Original body restored.
-// Frame 0x60/0x38, stored velocity acquisition and loop homes remain; original trees/helper preserved.
-// Y538: Last-consumer acceleration/speed/projection scope subsets 1/2/4/3/5/6/7
-// give 533/517/517/533/533/517/533; all with the existing position receiver before
-// old-position capture 526. All restored; frame 0x60 and stored-velocity/loop homes remain.
-// Lane 12 r86: the norm block as the existing normalize3d 497, as normalize_inline 486 (kept;
-// the velocity scalings as vector3f_scale alone 517). Both projections through the out-of-line
-// transform4x3f_apply_point 820 (not inlined); the projection result brace-initialized 497; the
-// projection helper with an output pointer 514 (frame 0x44); speed test as sqrt(dot3f) 519, as
-// normalize_inline's float sum 527, its double sum grouped j + (i + k) 486 (same code); acceleration
-// as a vector3f with vector3f_scale and vector3f_add 513, with vector3f_scale only 513.
-// P312: Existing projection input value/const-reference/reference/native snapshot, returned result
-// 589/486/486/589; reference output on those inputs 498/514/514/487. NOT kept: no match or gain;
-// original projection helper/body restored. Frame 0x60/0x38 and velocity/loop homes remain.
-// DL257: Actual state scalar fields, scalar arrays, velocity vectors, complete state, view
-// geometry, view scalar/random fields, complete view and complete state/view fields: 486 each on
-// the retained inline-normalization graph. Original body and field accesses restored; frame 0x60
-// versus 0x38 and stored-velocity/projection homes remain.
-// B425: Existing random-helper standard lower/upper clamp boundaries, direct and named,
-// composed and sequential: 587/590/587/587/504/507/637/626. All regress; native frame 0x38
-// and velocity/projection homes remain. Original helper, include list and body restored.
-// Y568: Actual position-transform/moved-point/acceleration-add component loops, seven subsets,
-// then all with the divisor loop: 548/542/547/549/565/580/593/579. All regress and
-// shorten away from retail; original scalars, vector statements, helpers and body restored.
-// Frame 0x60 versus 0x38 and stored-velocity/projection homes remain.
-// M365: Existing projection helper with scalar pointer/reference/returned-x/returned-y outputs,
-// original rows then parallel row accumulation: 600/600/596/595/600/600/595/595.
-// NOT kept: all regress and shorten to 1920-1925/2035 bytes. Original helper and complete
-// body restored; frame, stored-velocity acquisition and projection/loop homes remain.
-// DH343: Stored-position readback, native old-point constructor, native new-point publication,
-// their pairs/all and all with shared complete displacement: 513/519/534/548/535/509/519/507.
-// Original body restored; frame 0x60 versus 0x38 and independent velocity reloads remain.
-// DH347: Complete previous/old point memcpy boundaries, moved-point initialization and
-// projection declarations: 486/486/516/486/516/516/516/516. Original body restored;
-// frame 0x60 versus 0x38 and stored-velocity/projection homes remain.
-// J252: Projection receiver returns, helper expansion and component-array access: 514/514/486/486/486/486/486/486/486/535/501/501.
-// NOT kept: no qualifying native-frame gain or byte equality; original full graph restored.
-// P328: Complete double speed-squared expression/compound/separate/partial reductions,
-// original named root then root at the comparison: 486/486/486/486/497/486/486/486. Original body
-// restored; frame 0x60/0x38 and stored-velocity/projection homes remain.
-// M385: Actual loop old-point receiver advanced in place, native/library/setter/initializer
-// captures with direct/existing scaled-add updates: 535/556/535/556/495/558/570/570.
-// NOT kept: all regress and shorten away from retail; original point receivers and full body restored.
-// M387: Existing projection producer as two genuine matrix-row iterations, long/int/dword/uint,
-// full expressions then complete accumulators: 498/498/498/498/510/510/510/510. NOT kept:
-// frames 0x68/0x70 grow beyond native 0x38; original helper/body restored, velocity/projection homes remain.
-// AC549: Complete actual input fields, scalar/vector/array/named-record triples,
-// each with direct typed accesses or one typed receiver: eight 486s, frame 0x60
-// versus 0x38, 2036/2035 bytes. NOT kept: no velocity/frame/projection repair;
-// original raw input observations, types and entire body restored.
-// M392: Actual three-pass main ordinal int/uint/dword/short/word/schar/byte/char: 486/492/492/485/485/485/485/485.
-// NOT kept: no eligible native frame and stored-velocity recovery; original long ordinal retained. Original complete body restored.
-// J256: Native maximum/divisor/projection-scale observation subsets and complete projection initialization:
-// 508/490/518/495/496/515/504/504. NOT kept: every form regresses from 486; maximum observations recover only four frame bytes, while scale capture enlarges it
-// Original executable source restored; native frame and allocation gaps remain.
-// DL274: Entry capture/position-transform/first-projection scopes, seven subsets then both output declarations: 486/486/486/486/486/486/486/486.
-// NOT kept: native velocity reloads and frame/projection homes remain; no eligible byte match or native repair.
-// Original complete executable source restored.
-// F395: Plain x/y random-update loop after the original z update, long/int/dword/short,
-// scalar-array then native-vector receivers: 490/490/490/543/490/490/490/543.
-// NOT kept: all regress and enlarge the frame to 0x68/0x38; original complete body restored.
-// Native stored-velocity acquisition and projection/loop homes remain.
-// N390: Declared native cycle-byte/shared-dword flags, cycle bool/byte/schar/short/word/int/long/dword,
-// 490/490/490/497/497/493/493/493. NOT kept: all regress; original state observations,
-// type set and complete body restored; native frame, velocity reloads and projection/loop homes remain.
-// Round 64 (lane 15, fast): `previous` reused for each element's old position 535 (1985 bytes, frame 0x58, aligned
-// 485 -> 428); the cycle bit read from the field (other bits from `flags`) 490, with the shared `previous` 533; dz/dy/dx
-// from the stored view position 513 (2004 bytes, aligned 421), with the shared `previous` 513; projection scaling
-// `x = g_48568c[0] * x` 486, also in the position transform 486, with the stored-position delta 513.
-// Lane 5 r164 (fast; aligned/register-masked LCS counts of 353/187 for the 486 body in brackets): `previous` reused for
-// each element's previous position with the delta read back from the stored view position 513 (2004 bytes [332/201]); with
-// the projection helper writing a point2f through an output pointer 531 (1986 bytes, frame 0x44, both projections now stay
-// in registers as retail [322/196]); on that, the phase compare reading the field before the load 526 [327/205], a `for`
-// loop 532 [329/203], no velocity pointer (every access and helper argument spelled from state) 534 (1982 bytes [287/177]),
-// that with the speed test through existing magnitude3d 550 (stays a call). Diagnostic only: the speed test read through a
-// second pointer formed as state + i * 12 + 0x24 makes the first root load the stored velocity as retail (no spill), and
-// with normalize/scale on it the frame is retail's 0x38 [292/164] but 1945 bytes: retail also re-reads the velocity after
-// each normalize and scale store, as if each inline helper reached it through its own parameter. The 12 bytes left on 0x44
-// are the three velocity spills; retail keeps view in EBX and state in EDX from the first instruction (ours the reverse).
-// Lane 12 r102 (fast; the fast control agrees at 486): the speed limit (magnitude test, normalize_inline and
-// vector3f_scale) in a forceinline helper 486 (identical code: the velocity reads from memory do not come from a helper
-// boundary); `old` renamed to sort after `previous` 486 (identical); the size store as an if/else reading the field in
-// each arm 495 (2044 bytes; that block then compiles as retail's, integer copy in the else arm); with retail's visible
-// phase-block order too (phase stored before the fade, strength read at its use, copied in the else arm) 502 (2019
-// bytes: the loop pointers then start at state+0x88 and view+0xec); that order alone 494 (2024 bytes).
-// Lane 14 r81 (fast; agrees with the full 486; second number is the register-masked aligned count, 277 for 486): new:
-// the existing out-of-line normalize 0x30bf0 for the norm block 531 (stays a call, 1989 bytes). Listed forms paired with
-// J256's maximum read at each use (508 alone, re-measured): one shared old-position local for the camera's and each
-// element's old position 560 (1960 bytes, 332); the output-pointer projection 525 (frame 0x40, 323); retail's
-// phase-block order (phase stored before the fade, strength read in each arm) 501 (frame 0x5c, 272); that with the
-// output-pointer projection 530 (frame 0x40, 317). Retail's velocity add leaves no value live (xmm1 reused for all three) and both roots and
-// the normalize reload the components from memory; every form here still forwards the added values into the first
-// root (spilled to the stack for the x87) and into the normalize.
-// R151 (m3 lane 7, fast): retail computes the distance inside both phase arms (after the phase store), copies the
-// strength field to the fade with integer moves in the else arm, and reads flag bit 0 as a byte and bits 1-2 from one
-// dword read (the field read at each use). Distance at the end of both arms 485 (the tails cross-jump back into one);
-// retail's visible arm order (phase store, distance, fade with the strength read at its use, field copy in the else arm)
-// 488 (2032 bytes; loop pointers then start at state+0x88/view+0xec); cycle arm fade, phase store, distance with the else
-// arm copying both fields and taking the distance from the times field 482 (2035 bytes; statement order, under the bar);
-// the strength read before the test on retail's order 498; output-pointer projection (514 re-measured) with the 482 form
-// 499, with retail's order 523; flags read from the field at each use 491 (re-measured on this base), with the 482 form
-// 495, plus output pointer 506, plus divisor and maximum read at each use 587 (1926 bytes); 482 form + flags + divisor and
-// maximum at each use 485 (frame 0x5c); 482 form + divisor and maximum at each use 505 (frame 0x5c); 482 form with the
-// else arm keeping a phase local for the store and the distance 492. Diagnostic: `#pragma optimize("p", on)` around the
-// function 754 (2285 bytes), so float consistency is not what keeps retail's velocity reloads.
-// MiniMax G (11-14): no new form, no lower score (486): re-measured in the batch; the frame is still 0x60 against
-// retail's 0x38, and retail's one 12-byte home for the previous camera position and one for each element's old
-// position are still absent, so the delta and the scaled projection inputs keep our register colours.
-// MiniMax G (11-14, later): no new form, no lower score (486): the permuter (18 tries, 311 s) found one variant a
-// single instruction better in the full image (484 against 485), which is under the keeping threshold and is not
-// written; the frame is still 0x60 against retail's 0x38.
-// M3 lane 3 r243 (fast, base 486 [register-masked aligned 187]): the velocity add into a local vector stored back as
-// one aggregate (`*velocity = updated;`) 505 (2012 B [214]): the speed test then reads the stored velocity from memory
-// as retail, but the copy goes through integer registers and the stack; with the maximum field read at each use 518
-// (2003 B, frame 0x5c [211]); with the output-pointer projection too 493 (2021 B, frame 0x44 [202]). Diagnostics (not
-// keepable): the speed test, normalize and scale through a second pointer formed as `state + i * 12 + 0x24` with the
-// maximum read at each use 503 (2009 B, frame 0x50 [167]), plus the output-pointer projection 563 (1958 B, frame 0x34
-// [205]). Body unchanged.
-// M3 lane 5 r186 (fast with 0x36b50, control 486): the y offset updated before x 486 (stores reordered only); the
-// magnitude written into the test (no `magnitude` local) 497 (2023 B); the previous camera position, its store and the
-// delta in a block of their own 486 (identical code: block scopes do not let `previous` and `old` share retail's one
-// 12-byte home); `old` copied through the `position` pointer declared first 486 (different code); on that, `old`
-// advanced in place for the first projection (M385's in-place receiver on this base) 544 (1977 B). Body unchanged.
-// M3 lane 15 r92 (fast, control 486): one combined trial of the retail-shaped pieces (`previous` reused for each
-// element's old position, the delta from the stored view position, phase store then distance then fade in each arm
-// with the strength read at its use, the size store as an if/else reading the field in each arm, the projection
-// writing through an output pointer) 531 (1985 B, frame 0x44, one home for both positions); on it: the
-// delta as dot3f of the forward vector with vector3d_from_points3d 609 (1909 B); the velocity add through the
-// indexed state array 560 (1957 B, frame 0x38 and that home at +0x3c as retail: the root loads the stored velocity); on that,
-// the normalization written with the speed test's k, i, j sum 562 (the length is shared with the speed test, retail
-// computes it twice); the speed test summed in float and the normalization's in double 529 (1989 B: the second root
-// appears as retail's). The float speed test alone on this body 510 (2011 B). Left: the first projection's x copy,
-// the second projection's if/else with z in a register, and the cycle flag's byte read.
-// MiniMax C (11-16): no new form tried this round, no lower score (486): the frame is still 0x60 against retail's 0x38, so the returned
-// MiniMax C (11-16): projected-point temporaries and the phase publication are still laid out differently; the earlier rounds' projection,
-// MiniMax C (11-16): publication and offset-order forms are recorded above.
-// M3 lane 11 r111 (fast): the delta through the existing vector3d_from_points3d from `previous` to the stored view
-// position into a displacement vector, dotted k, j, i 512 (2005 B); a camera-position pointer to view+0x110 for the
-// copy, the store and dz/dy/dx 524 (1994 B), with that displacement 512 (2005 B); a pointer to the phase field at
-// view+0x140 for its five uses 486 (same code); the speed test as `maximum < magnitude` 485 (2035 B, retail's length).
-// Paired projection aggregate, paired assignments, indexed projection and projection cursors:
-// 486/486/510/537; with the shared velocity setter 513/513/517/537. NOT kept: the setter
-// reduces the frame on direct calls but grows the difference and moves away from retail length.
-// Returned projection copies and the independent velocity reloads remain.
-// F408: Velocity setter 513; moved-point setter 561; both 561. Signed screen displacement with
-// the existing point-difference helper 498; in place 500; in place with typed offset 500;
-// signed projection result 530; signed result in place with typed offset 530.
-// NOT kept: all regress or move length away from retail. The velocity and projection homes remain.
-// Five stride groups with countdown 530 or phase end 542; independent arrays
-// with countdown 505 or phase end 504; random-base cursor 526; screen-y cursor
-// 530; separate position/random cursors 485; independent view scalars 507.
-// NOT kept: the separate position/random form gains one at retail length
-// and grows the frame to 0x64.
-// DH393: Half-angle, tangent and radius-product locals 486/498/486.
-// Half-angle/tangent, half-angle/product and tangent/product 505/490/489.
-// All three with direct assignment or a short producer scope 494/494.
-// NOT kept: ties or regressions. The 0x60 frame, velocity reads and projection homes remain.
-// Separate projection input and scaled ordinates, scaling/identity arm first, whole point input,
-// or whole scaled point output, with field reads/one scale sample: 530/518, 515/505,
-// 576/552, 530/510. Frame 0x5c except whole input 0x7c; velocity reloads still differ.
-// The two x87 lengths still need independent stored-velocity loads, and the projection outputs contribute
-// to the 0x60 frame. sampled placement scale 497; shared scaled horizontal input 524; separate placement
-// scale arms 485; velocity cursor 485; complete screen offset point 504; typed screen offset fields 486;
-// maximum field reload through shared address 508; velocity end bound 495. NOT kept: The explicit placement
-// inputs and independent velocity cursor both reach the retail extent at 485. The former enlarges the frame
-// to 0x64 and the latter keeps 0x60. Their one-point gains fall below the threshold. The other forms tie or
-// regress.
-// Round 422: Scalar previous camera / element / both snapshots 491/491/528;
-// camera readback 530, moved point initialized from previous coordinates 551, both 523,
-// camera displacement with original/scalar element capture 500/489.
-// The shared previous-position home, frame and independent velocity reloads remain.
-// Round 190 (m3 lane 8, fast): the cycle bit read straight from the field after the flags local 485 (2035 B, still one
-// dword load); that read ahead of the flags local 490 (2039 B: it gives retail's separate byte load of the cycle bit), as
-// `(bool)(field & 1)` 490; the previous position, its deltas and the dot in their own block 486 (same 0x60 frame); that
-// block through a pointer to the stored camera position with the deltas read back from it 524 (1994 B).
-// Stored bitfield cycle/size/reset, cycle+size/cycle+reset/size+reset:
-// 490/486/489, 490/491/489. All direct bitfields 491; one bitfield snapshot 486.
-// The 0x60 frame, velocity inputs and projection homes remain. Original flag word restored.
-// Cycle-local camera displacement 485; range after time reset 491; local phase wrap 492,
-// conditional publication 506, per-arm publication 492; separate phase advance/accumulator/
-// fraction 500; radius in size arm 495; optional size update 486. NOT kept: cycle-local
-// displacement gains one at retail length and still reserves 0x60 bytes.
-// M3 lane 5 r205 (fast, control 486): the old position advanced in place as the moved point (no `moved` local) 535 (1985 B,
-// frame 0x5c); the two projections as const locals 486; the offset updates as `+=` 486; the current position projected
-// before the moved point 546 (2097 B); `old` copied through the position pointer declared ahead of it 486.
-// Size before velocity/limit/offset or after offset 488/499/486/487. Scaled add 518,
-// with size before velocity/limit/offset 493/517/518. NOT kept: the scaled add
-// shrinks the frame to 0x50 and the body to 2001 bytes. Both velocity roots and
-// the 0x38 frame still differ.
-// M3 lane 1 r131 (fast with 0x36b50, control 486): the velocity pointer as `&((vector3f *)(state + 0x24))[i]` 486 (same
-// code); every velocity access as `velocities[i]` off a base pointer, no element pointer 509 (2009 B, frame 0x5c, the
-// adds still forwarded into the root); the divisor field read at its test and in the reciprocal (retail's `divss
-// xmm2, [edi+0xa4]`) 490 (2030 B, aligned 337 against 346); the adds written `vx + velocity->i` 486 (same code); one
-// saved-position local used for the camera copy and each element's old position 535 (1985 B, frame 0x58), with the
-// divisor read at each use 544 (1976 B).
-// M3 lane 1 r134 (fast with 0x36b50, control 486; a compile-only build gives this function's code but for the random
-// generator's pointer, which it reloads at each draw, so shapes were screened there with an aligned count first; A =
-// aligned unmatched lines of the fast listing, ours/retail, 353 for the kept body). One combined body of the
-// retail-shaped pieces (camera copy and delta through a pointer to the stored view position; phase stored ahead of the
-// fade in both arms with the distance between them and the strength read at its use; one saved-position local for the
-// camera and each element; the divisor and the maximum read at each use; the size store as an if/else): 537 (1983 B,
-// frame 0x58, A 322/340). On it, the velocity sums written through the indexed state array (`*(real *)(state + 0x24 +
-// i * 12) = vx + ...`, `+=` for j and k) with the pointer local kept for the reads: 532 (1988 B, frame 0x4c, A
-// 281/290): the three sums are then stored and read back for the length as retail does. On that, the speed test as
-// `sqrt(dot3f(velocity, velocity))` with normalize3d and vector3f_scale: 567 (1951 B, A 255/277): from the velocity
-// sums to the size store every line is then retail's (the first length's x87 sequence, `1 / length` and the maximum
-// each scaled as copy, `[i]`, store, then j and k loaded and scaled) except that the second length is shared with
-// the first, where retail computes it again in the same form. Keeping them apart: the speed test through
-// length_sq3f and the helpers given the element's address in place of the pointer local 532 (1988 B, A 285/294;
-// both lengths then load all three components and keep them on the x87 stack to the end); a second named pointer for
-// normalize3d and the scale 545 (1975 B, A 282/294; the first length is retail's, the second keeps its loads).
-// Compile-only only: the kept double-cast length with normalize3d, normalize_inline with the dot3f test, the dot
-// through a one-pointer private length helper, `(double)dot3f(...)` and dot3f given the element's address twice
-// (each product then loads its component twice) are no closer. Readings for the next round: retail takes the cycle
-// bit from a byte load of state+0x94 and the other two bits from one dword load (`mov al, [state + 0x94]`, then
-// `mov esi, [state + 0x94]`), keeps the state pointer in EDX up to the loop and reloads it from its parameter home
-// inside it, keeps the view in EBX with a home, and walks five pointers (state+0x18, view+0x120, view+0x104,
-// state+0x2c, view+0x158); both projections copy the point into three locals and scale those (the first in
-// registers, the second in stack homes), and the moved point is `step * i + old.x` with j and k scaled in place.
-// None of the pieces lowers the positional count while the frame (0x38) and the entry registers differ.
-// Single scale read for world, projections or all transforms 497/518/491.
-// Selected original or scaled projection coordinates 518, with world scale read once 505.
-// World point setter 521, with world scale read once 524, or with selected projection coordinates 508.
-// NOT kept: the smallest frame is still 0x5c and shortens the body; all eight raise the score.
-// Divisor sampled before x, y or z acceleration 485/485/486. Compare at
-// those points with the same divisor for the inverse 494/494/495. Early
-// comparison before x or z with a fresh divisor for the inverse 487/488.
-// NOT kept: the one-point gains reach 2035 bytes and retain frame 0x60. Both
-// velocity roots still spill forwarded values instead of reading the fields.
-// Shared projection coefficients for forward/left/up 531/532/532, forward+left/forward+up/left+up
-// 519/518/519, all axes 500, all axes and translation 486. NOT kept: the axis-only forms shorten
-// the body. All forms stop at a 0x5c frame, and the full coefficient form ties at the opening extent.
-// Single scale read for world, projections or all transforms 497/518/491.
-// Selected original or scaled projection coordinates 518, with world scale read once 505.
-// World point setter 521, with world scale read once 524, or with selected projection coordinates 508.
-// NOT kept: the smallest frame is still 0x5c and shortens the body; all eight raise the score.
-// Round 499: indexed velocity for speed/advance, normalization, cap, normalization/cap, speed/normalization,
-// speed/cap, all three limit stages, and normalization/advance.
-// Fast scores in order 520/496/490/495/486/503/521/558.
-// NOT kept: Indexed loads for the speed test and normalization recover both velocity memory reads at a 0x5c frame
-// and tie 486 at 2039 bytes. Indexing all three limit stages shortens the function and raises the score. Neither
-// gives the native addressing or frame.
-// The 0x38 frame still needs independent stored-velocity loads and register-only projection results.
-// Y inversion at the moved, stored or both projections 530/486/530,
-// with both inverted and a shared displacement 513. Screen-y result in the
-// projection helper as field, named row or direct expression 517 each;
-// the named row with shared displacement 530.
-// NOT kept: the stored-only form ties; the others add frame storage and length.
-// The independent velocity reads and register projection results remain.
-// M3 lane 5 r223 (H2M_FAST, control 486, aligned 485 of 487 retail lines): the velocity sums written through the
-// indexed state array with the element pointer kept for the reads 492 (2027 B, aligned 456); that with the maximum
-// read at each use 505 (2016 B); the speed test as sqrt(dot3f) on main's body 510 (2011 B); the indexed sums with that
-// test 487 (2036 B, aligned 460); that with normalize3d for the norm block 531 (1990 B). Body unchanged.
-// The excess frame and the separate stored-velocity and projection homes remain.
-// In-place random pointer 485. In-place random reference 485.
-// Random value and output pointer 486. Random value and output reference 486.
-// Double adjustment with a pointer 525. Double adjustment with a reference 525.
-// Accumulated value with a pointer 485. Accumulated value with a reference 485.
-// NOT kept: The four direct-update forms reach retail length and gain one point while growing the frame to
-// 0x64. Passing the previous value separately keeps 0x60 and ties. Naming the double-precision adjustment
-// shrinks the frame to 0x5c and raises the score to 525 at 1995 bytes. The reduced controls for 0x36b50
-// and 0x39e50 stay at 251 and 334.
-// M3 lane 2 r132 (h2m fast with 0x36b50; control 486 at 2036 B): the three flag bits as plain bool conversions (no
-// `!= 0`) 486 (same code); scale_size declared ahead of cycle 486 (same code); the range computed ahead of the camera
-// copy 487; the range start read once into a local used for the range and each distance 494 (2028 B); the view pointer
-// declared const 486 (same code). Restored.
-// M3 lane 5 r237 (H2M_FAST with 0x36b50, control 486; retail multiplies the rate as `fmul st(2)` where this build
-// emits `fld st(2); fmulp st(1)`): in the random step, the sum written value-first 486 and `random * 2.0f - 1.0f` 486
-// (same code each), the clamp as two early returns 513 (2004 B), the offset named before the product 513 (2004 B), the
-// fraction kept as a double 486 (same code). Body unchanged.
-// M3 lane 6 r241 (h2m fast with 0x36b50; control 486, aligned 353): retail's else arm copies the strength as a dword
-// (read at its use) and both arms store the phase before the fade; on this body the strength read at its use in both
-// arms with the phase stored first 494 (2024 B), that with the distance computed in each arm 491 (2041 B), that with the
-// projection helper writing through an output pointer 541 (1979 B, frame 0x44); only the phase store moved first 488
-// (2038 B); only the strength local dropped 504 (2017 B). Frame reading: retail's 0x38 holds the two flag bytes, ten
-// dwords and one 12-byte home shared by the previous camera position and each element's old position; ours adds four
-// 8-byte projection results (the by-value returns stay in memory) and gives `old` its own slot (it interferes with the
-// first projection result, which shares the previous position's slot). Body unchanged.
-// The 0x60 frame, independent stored-velocity reads and projection output homes remain.
-// One reused projected point with returned results, direct/delta updates and plain/signed first Y 510/510/539/532.
-// The same four forms with the existing projection helper writing its output 549/549/549/549.
-// NOT kept: returned forms grow. Output forms shrink the frame but finish 64 bytes short and raise the score.
-// M3 lane GB r4 (fast with 0x36b50, 0x24590 and 0x259d0; control 486, al 422, mask 267; 20 trials): calling
-// function_259d0(&g_4e7408->seed, NULL, 0, -1.0f, 1.0f) in motion_random_step with (double, double) 486 (same code),
-// with (real, real) 502 (2019 B, al 400, step-first same 502: reproduces all 92 instructions of retail's random-step
-// block including all three `fmul st(2)` and the third step's double `fstp st(0)`), inline without helper 571 (fr 0x5c);
-// LTCG-inlined magnitude3d(velocity) (0x24590 linked) 510 (2011 B, mask 264), with normalize3d 522 (1999 B, al 406);
-// unified 3x transform4x3f point helper (`point3f *out`) for world pos and both projections 537 (fr 0x44, yxz same 537),
-// proj-only 514 (fr 0x44, al 357), proj-only with real-param 259d0 and `x *= scale` 517 (fr 0x44, al 365); unified
-// transform4x3f + magnitude3d + 259d0 563 (fr 0x44); full retail-shaped body (byte cycle read, shared saved position,
-// stored camera delta, phase/distance/fade arm order, field-read divisor/maximum, size if/else, unified transform4x3f)
-// with magnitude3d + normalize_inline 585 (fr 0x3c), + normalize3d 604 (fr 0x3c), + vector3f_add 610 (fr 0x3c), + indexed
-// velocity writes 612 (fr 0x30, 1907 B); on that indexed-write retail base with real-param 259d0 + `x *= scale` + double
-// k,i,j speed test + normalize_inline 594 (fr 0x30, 1928 B, al 390, mask 254, 0x36b50 247: velocity add, separate double
-// reloads, normalize+max scales and size if/else match retail), float k,i,j speed test 585 (fr 0x3c), same-pointer
-// velocity add 589 (fr 0x3c), point2f output helper 561 (fr 0x34, mask 263); real-param 259d0 + float k,i,j speed test on
-// main 520 (al 390, 0x36b50 247). Body unchanged.
-// One camera/element/advanced point with the source camera reads: components 535, setter
-// 540, point value 485, scaled add 535. With stored camera reads 512/512/523/512.
-// NOT kept: the 485 form gains one with a larger 0x64 frame. The forms that shrink the
-// frame shorten and regress. Independent velocity reads and projection homes still differ.
-// Scalar projection by point, direct row/accumulator/row pointer/sampled scale
-// 530/530/543/491; by corresponding ordinate 500/500/517/507.
-// NOT kept: scalar projection reduces the frame to 0x3c–0x48. All forms raise
-// the score, and the independent velocity reads and native frame remain unresolved.
-// Two-point projection traversal, raw/screen y: returned point 510/542,
-// point pointer 502/499, point reference 502/499, scalar outputs 502/499.
-// NOT kept: returned points enlarge the frame. Output arguments retain
-// 0x60 and shorten the body. The independent velocity reads still differ.
-// Immutable moved point, immutable projected points, immutable saved points, fixed position/velocity
-// receivers, named projected points with compound offset updates, scoped speed limiter, and one
-// particle position receiver 486 each. Signed screen difference helper 498; shared scaled-add
-// for the moved point 556. NOT kept: the signed difference increases the score and length;
-// the scaled-add shortens the body to 1964 bytes and raises the score. The frame, stored-velocity
-// reloads and projection homes remain different.
-// M3 lane 15 r147 (fast screen with 0x259d0, MATCH; control 486): the cycle flag alone read from the flags' low byte, as
-// retail's `mov al, byte ptr [state + 0x94]`, 485 (2035 B, retail's length; one point, not kept); the camera delta alone
-// read from the stored copy at view + 0x110 513 (2004 B), with the byte read 513; the reset flag as `(flags >> 1) & 1`
-// without `!= 0` 486 (same code), with both others 513. Body unchanged.
-// M3 lane 8 r245 (h2m fast with 0x36b50; control 486). Frame reading: the two inlined projection results and `a` and
-// `b` each take an 8-byte slot (not split into scalars) and `old` gets its own 12-byte slot because `previous` shares
-// `a`'s; a forced-ranking search over single decisions finds nothing below 482. Forms: the projection result built
-// with a brace initialiser 486, `a` and `b` bound as const references to the returned values 486, `point2f a, b;`
-// declared at the top of the loop body 486, the projection helper taking the point by const reference 486, the moved
-// point as a brace-initialised point3f 486 (same code each). Body unchanged.
-// M3 lane 12 r199 (fast screen with 0x36b50; control 486). Reading: retail's two projections end in registers, and the
-// second scales a memory copy of the element position field by field in place. Forms: the element loop as
-// `for (long i = 0; i < 3; i++)` 485 (2035 B, retail's length; one point, not kept); on that, the moved point as a copy
-// of `old` with three `+=` 517 (2001 B), `old` read through the element's position pointer declared ahead of it 485
-// (same code), the size store as an if/else 504 (2018 B), the phase read once ahead of the cycle test 503 (2018 B).
-// Body unchanged.
-// M3 lane 3 r327 (fast screen with 0x36b50 and 0x259d0; control 486; A = difflib-aligned unmatched lines with addresses
-// masked / stack offsets masked too, 485/412 for the control). The flags read ahead of the view pointer 486 at retail's
-// 2035 B (A 505/433: the flags load then sits ahead of the time store, further from retail's order); the flags read
-// between the view pointer and the time store 486 at 2035 B (same code as that); the view index named in a long 486
-// (same code as the control); the range computed ahead of the camera copy 487; the reset flag declared ahead of the
-// camera copy 486 (same code); the loop ended `while (++i < 3)` 486 (same code); the maximum read ahead of the length
-// 486 (same code); the view pointer const 486 (same code); `old` copied through the position pointer declared ahead of
-// it 486 (A 523/466); the random step and its pointer read ahead of the position stores 486 (A 562/507). Reading of
-// retail's tail: the x row's three coefficients are loaded once for the first projection and stay in registers for the
-// second, which is why the second point's three copies live in stack cells and are scaled there; both results end in
-// registers, so retail's projection does not return a two-member record by value. Body unchanged.
-// coldspear (12-02) walk against retail, fast build on r1131: no change, 486 (2036 B against retail 2035). Walked
-// 0x37260..0x37a50 statement by statement and found no behaviour difference: the view index (word at 0x485600 * 0xb8,
-// 0x37270), the 0x14c store, the flag bits (0x37286, 0x37298, 0x37329), the delta dot (k, j, i at 0x372e3..0x37333),
-// range (0x37337), reset times 0.25/0.5/0.75 (0x37351..0x37373), phase wrap (0x37383..0x373b4), strength/fade and
-// distance (0x37410..0x37482), the tangent radius (0x37482..0x374d2), the scale test and position rows (0x374e6..
-// 0x37599), the three random steps on random[2], [0], [1] (0x375a1, 0x3760e, 0x37677) with clamps, the velocity
-// inputs and divisor test (0x376e6..0x37759), the velocity adds, both root tests and the cap (0x37759..0x3783a),
-// the size store (0x3783a), the moved point and both projections (0x3785a..0x37a28) and the offset stores (0x37a23,
-// 0x37a28) all agree. What still differs is the 0x60 frame against 0x38 and the register plan, as listed above.
-// Same-session lesson from 0x32350 that did not carry over: a store order or a sign macro that matches retail's
-// evaluation order helped there; here the stores (position, velocity, offsets) already follow retail's order.
-// coldspear (12-02, second pass, fast build on r1131, control 486): stack map. Retail's 0x38 frame (offsets from the
-// esp after `sub`): +2/+3 the cycle and scale_size bytes, +4/+8/+0x18 the three scaled position copies of the second
-// projection, +0xc distance, +0x10 a float temporary, +0x14 moved.x, +0x1c the loop count, +0x20 range, +0x24 view,
-// +0x28 radius, +0x2c..+0x34 one 12-byte home for the previous camera position and every element's old position.
-// Ours (0x60) adds the stored-velocity spills (12), two 8-byte projection results (16) and a second 12-byte home.
-// Combining the real forms that remove those (old shared with previous, projection results as output references,
-// velocity sums written through the indexed state array, first store as `state + g_485600 * 0xb8 + 0x14c`, delta read
-// from the stored view position, cycle bit read as a byte) gives frame 0x30, 1939 B, 582, still 8 bytes under
-// retail's frame and 96 B short: retail keeps view and range in homes (+0x24, +0x20) and the second projection's
-// copies in memory, where this build keeps them in registers. Variants (score): shared old/previous alone 535 (frame
-// 0x58); + output-reference projection 600 (0x3c); + indexed velocity sums 615 (0x30); + first-store form 599 (0x30);
-// + stored delta and byte cycle read 582 (0x30); the same with a scalar-argument projection helper 582 (same code);
-// the second point copied to a local first 594 (0x3c); separate old and previous with the same forms 582 (compiler
-// shares the slot anyway); the first-store form alone 498 (0x60, 2049 B); the five stride arrays as walked cursors
-// (times[], phases[]) on top 587 (0x2c, 1929 B). None lowers 486, so none is kept; retail's extra homes are the lead.
-// coldspear (12-03) helper walk, fast build on r1201: 486, body unchanged. The position transform at 0x37482..0x37599
-// is the body of transform4x3f_apply_point (0x142570: scale test, then `up * z + left * y + forward * x + position`) on
-// the 4x3 transform at 0x4856c0 (g_48568c + 13 reals), and the two projections are its x and y rows on the transform at
-// 0x48568c. 0x142570 stays out of line (its file is /Ob1), so there is no inline helper to call; forms (0x36b50 with
-// it, control 486 / 242 at 2036 B): a local inline copy of that helper taking the point by pointer for the world
-// position 559 (1961 B), taking x, y, z by value 559 (same code), and the original expression with `world` as a
-// `transform4x3f const *` over &g_48568c[13] 559 (same code: the typed access alone moves it and shortens the body
-// by 75 B); the projection helper over a `transform4x3f const *`
-// on g_48568c 487; the moved point written `velocity->i * step + old.x` 486 (same code); the
-// offsets updated with `+=` 486 (same code). NOT kept: all raise the score. Retail loads the world rows from memory at
-// each iteration (0x374e6..0x37599) and keeps view in EBX and state in EDX; the 0x60 frame against 0x38 stands.
-// Commit all three world rows as one point with early capture, capture at commit, a setter or memcpy: 505 each.
-// Project the committed local 483. Exchange coordinates with an initialised or setter-filled point 498/497.
-// Exchange whole points and advance the displaced value in place 478. Advance the commit snapshot through
-// the setter, its returned pointer, a coordinate loop, or the shared previous-position slot 498/498/580/525.
-// NOT kept: the 478 form grows the frame to 0x68 and the length to 2039 versus retail's 0x38 and 2035.
-// M3 lane 13 r194 (fast screen with 0x36b50 and 0x259d0; control 486 at 2036 B, frame 0x60; body unchanged). Second
-// measure: instructions left unaligned once stack offsets and register names are masked (control 233 of 487, "m"
-// below). The speed test's three reads through a second pointer spelled `state + i * 12 + 0x24` 501 (2019 B, m 247);
-// that pointer for the speed test, the normalize and the scale 501 (2020 B, frame 0x54, m 213: the three velocity
-// spills go and the first root reads the stored velocity as retail), with the moved point through it as well 501
-// (same code); the flags field read at each of its three uses 491 (2029 B, m 254); the delta from the stored view
-// position 513 (2004 B, m 237); both of those on the one-read pointer 518 (2002 B, m 240), on the three-use pointer
-// 522 (1997 B, frame 0x54, m 235); on the three-use pointer, retail's visible phase order (time read for the compare
-// and again for the value, phase stored ahead of the fade, strength read at its use) 505 (2014 B, m 236), the two
-// offsets through indexed addresses 517 (2004 B, m 230), the element's old position kept in `previous` 552
-// (1969 B, frame 0x4c, m 257), the loop as a `for` 502 (2019 B, m 221), the phase order, indexed offsets, per-use
-// flags and stored delta together 523 (1993 B, m 239), with `previous` 523 (frame 0x50, m 245), with the `for` too
-// 524 (1992 B, m 253); the phase order alone on main's body 511 (2010 B, m 258). The three-use pointer is the
-// closest structure reached but 15 B short; every form nearer retail's visible code shortens the body, because
-// retail reloads `state` and `parameters` from their argument homes inside the loop and keeps `view`, the range
-// and the count in stack homes, which this build's register plan never needs.
-// M3 lane GA r159 (24 untried compiled fast trials with 0x259d0, 0x30bf0 and 0x142570 MATCH every run, 0x36b50 242
-// unless noted, 0 caveats; control 486 at 2036/2035 B, +0x2, fr=0x60; body unchanged): a three-pointer random-step
-// helper `(step, &random[2], &random[0], &random[1])` calling motion_random_step 485 (2035 B, fr=0x64), calling
-// function_259d0 with real step 488 (2031 B, fr=0x60); `while (i < 3)` loop 485 (2035 B); running `k, j, i` delta sum
-// 485 (2035 B), from stored view position 515 (2003 B), combined with `while` 486 (2036 B), with `while` and the
-// three-pointer random-step helper 493 (2027 B, fr=0x64); symmetric running sums in motion_project_point 487 (2037 B,
-// fr=0x64), in both world transform and projection 541 (1979 B, fr=0x5c); a double-precision `k, i, j` normalize helper
-// 515 (2006 B); a three-component output-pointer projection helper with in-place y negation 497 (2020 B, fr=0x48,
-// masked diffs down cleanly), with symmetric running sums 497 (same code), with `while` and running `k, j, i` delta 499
-// (2020 B, fr=0x48), with byte cycle read and `if/else` size store 488 (2031 B, fr=0x48), with indexed velocity writes
-// 511 (2008 B, fr=0x3c), plus `while`/running delta/byte cycle/`if/else` size 497 (2019 B, fr=0x3c); unified
-// three-component point-transform helper for world and both projections with indexed velocity writes 553 (1965 B, +0x3,
-// exact retail fr=0x38); typed state and view structs on main 531 (1991 B, fr=0x60), with the three-component projection
-// 551 (1971 B, fr=0x48); combined retail-shaped forms (`while`, byte cycle, stored running delta, phase-before-fade,
-// three-pointer random step, unified point transform, `if/else` size) with function_259d0 538/569/564 (1976/1951/1948 B,
-// fr=0x3c/0x30/0x40, 0x36b50 250) and with single-multiply view and motion_random_step 568 (1945 B, fr=0x30) / 603
-// (1919 B, main's phase order). NOT kept: best forms gain only 1 (485 at 2035 B), and every form reaching retail's 0x38
-// frame shortens to 1919-1965 B against retail's 2035 B. Body unchanged at 486.
-// M3 lane 13 r238 (fast screen with 0x36b50, 0x259d0 and 0x142570; control 486 at 2036 B, frame 0x60; A = aligned
-// unmatched rows with addresses / stack offsets masked, 485 / 412 for the control; body unchanged). Cause tested:
-// retail expands the existing 0x142570 three times here (the element position from a local {0, 0, 0 - distance}
-// on the transform at g_48568c + 13, then the moved point and the element position on the one at g_48568c, each
-// result's y negated after both), and no build of this tree expands it here alone. Three calls with a declaration
-// of it in this file marked __forceinline or inline: the calls stay (953 at 1565 B). `inline` on its definition:
-// expanded here (497 at 2019 B, frame 0x48) but also in 0xc2d00, 0x10b4d0, 0x1396c7, 0x24e59f and 0x2907d0, which
-// retail calls. Its definition moved into this file (diagnostic only): expanded here, still called by ten of the
-// eleven other callers screened, expanded in 0x2907d0 (347 there). On that diagnostic base: three calls on main's
-// body 518 (2003 B, frame 0x44), with the y's negated in place 497 / 500 (2019 / 2016 B, 0x48); with retail's
-// visible statements as well (cycle bit from the flags' low byte, delta from the stored view position, phase
-// stored ahead of the fade with the strength read at its use and the distance in each arm, divisor read at both
-// uses, size store as if/else) 484 at 2039 B (0x48, A 353 / 313); with the offsets as `+=` after negating a then
-// b 480 at 2036 B (A 319 / 277); the delta through a pointer to the stored position 481 at retail's 2035 B
-// (A 388 / 347); old kept in `previous` 484 (same length); the negations between the calls or in a two-call
-// helper 489 (2028 B, 0x44); the distance from the stored phase 493 (2047 B); the distance after the join 481
-// (2037 B); velocity sums through indexed addresses 518 (1994 B, 0x3c); main's flag reads 488 (2027 B); the
-// element pointer formed after the call 494 (2048 B); a static three-pointer random-step helper stays a call
-// (812 at 1710 B), `inline` 788 (1727 B). Held as a patch (diagnostic: it moves 0x142570's definition).
-// The same statements on the real base (hand-written transforms, 21 rows): all of them 492 (2025 B); that with
-// one part back as on main 494-513, the distance from the stored phase 486 (2031 B); one part alone on main:
-// phase order with the distance in each arm 491 (2041 B), after the join 511, from the stored phase 493, divisor
-// read twice 490 (2030 B), size if/else 495 (2044 B), byte cycle read 490 (2039 B), stored delta 513 (2004 B),
-// through a pointer 524, old in `previous` 535 (0x58). None lowers 486, so none is kept. Next: what lets the link
-// expand 0x142570 here and not in 0x2907d0 (its file's inline setting stops it today), then retail's 0x38 frame
-// (view, range and the count in homes) on that base.
-// M3 lane 5 r333 (fast screen with 0x36b50 242 and 0x259d0 MATCH each run; control 486 at 2036 B; body unchanged).
-// Stack homes: retail's locals sit at esp+0x0e..0x47 (17 reads and writes of one dword at +0x20); ours spread to
-// +0x6c with eight dwords written once and read once at +0x38..+0x54 (the by-value projection results and copies).
-// The moved point through the existing point_offset_along_vector 556 (1964 B); with the cycle bit from the flags'
-// low byte 554 (1966 B); with the divisor read at both uses 559 (1961 B); with the size store as if/else 558 (1961 B);
-// with all three 546 (1973 B). None lowers 486. Still BLOCKED-BY 0x142570's file inline setting (see above).
-// M3 lane 14 r269 (reduced-image screens with 0x259d0 MATCH each run; control 486 at 2036 B, frame 0x60; A = aligned
-// rows that do not pair, fr = frame; body unchanged). Two whole bodies in retail's shape, one switch at a time. Both
-// send the element position, the moved point and the element position again through one shared three-component
-// transform (diagnostic: it stands in for the existing 0x142570, which this file may not expand, see above). Raw
-// offsets: 571 (1948 B, fr 0x30, A 353); the three random steps through one helper 867 (1654 B); speed test in doubles
-// 559 (1958 B, A 453), its components read once into locals 540 (1979 B, fr 0x3c, A 344), on a copied vector 556 (1962
-// B, fr 0x40); a velocity pointer per element 580; acceleration added through the shared helper 569; do/while 571 (same
-// code); travel read from the camera 545 (1973 B), as one expression 577, as a k, i, j dot 562 (1954 B); flags in one
-// local 582, three flag reads up front 595; the fade ahead of the phase store with the distance after the arms join
-// 587; the parameters as typed vectors 577. With the speed components in locals: travel from the camera 516 (2004 B, fr
-// 0x40, A 365, the best count here), that with the added acceleration 524 (1996 B, fr 0x34), do/while 540, k, i, j dot
-// 531 (1985 B), velocity pointer 532. Typed records for the entry, view and parameters: 564 (1941 B, fr 0x38 as retail,
-// A 438); fade ahead of the phase store 547 (1939 B, fr 0x38), phase read back from its store 568; offsets y first 564,
-// through a reference 564; speed components in locals 547 (1958 B, fr 0x44); travel as one expression 555 (fr 0x30), k,
-// i, j dot 564; acceleration through the shared helper 563; the random vector through a reference 563 (1940 B, fr
-// 0x38); flags read cycle, size, reset 563. With the random reference: fade first 578, that with the added acceleration
-// 594, speed locals 543 (1958 B), fade first and flags cycle, size, reset 551 (1915 B, fr 0x38, A 329, the best pairing
-// here), fade first with speed locals and the added acceleration 553 (1962 B, fr 0x30). NOT kept: none lowers 486.
-// Next: on the typed form with the random reference the frame is retail's and the body is about 100 bytes short; find
-// which values retail reads again.
-// F663. Still 0x60 vs 0x38 at +2. The old point uses +0x64 instead of the previous camera slot.
-// The three draws through function_36a40 give all three fmul st(2) at 546. random_signed_value
-// 529, function_x82e52f 486. The s_vector_perturbation written by function_4b3d0 at +0x10 gives
-// 485 at 2035 bytes. NOT kept, only one point and the velocity spills remain. With that record,
-// vector3f_scale then vector3f_add 527, passing the scale result to the add 527. Scaled or plain
-// add in separate divisor arms 518 recovers both roots from memory but splits the stores. With
-// the speed cap at both reads 529, with the bounded draws 539. rotate_axis_vector in place for
-// world, both projections or all three 546/520/566. With direct projection outputs 552 for both
-// projections and 505 for all three. Only 552 shares the old point at +0x3c. Frames 0x44/0x4c.
-// M3 lane GB r200 (25 clean + 5 diagnostic untried compiled fast trials across 3 batches with all 9 matched peers
-// 0x36f50, 0x37a60, 0x391f0, 0x398d0, 0x4b3d0, 0x259d0, 0x24590, 0x30bf0 and 0x142570 MATCH on every clean run,
-// 0x36b50=242 unless noted, 0 caveats; control 486 at 2036/2035 B, +0x2, fr=0x60; body unchanged): calling-convention
-// forms dropping `__stdcall`, using `__fastcall`, or using a member-function form all tie 486 (`0x36b50` stays 242;
-// `__cdecl` 485 at `2035 B` regresses `0x36b50` to 269); dropping `__stdcall` with `s_vector_perturbation` (or with
-// `for` and `0.0f > phase`) scores 503; `dot3f_kij` for `delta` (with or without non-compound velocity adds) 549
-// (`fr=0x5c`), from stored view position 569; retail entry store -> byte cycle -> `view` -> dword flags 522 (same
-// without `__stdcall`); inline double-precision `k, i, j` normalize with `tan(0.5f * g_485640)` 517; `for` + byte
-// cycle + `0.0f > phase` + `maximum < magnitude` 484 (`2035 B`, -2 under keep bar, NOT kept). Key structural leads on
-// HEAD: dropping the `velocity` local pointer (`((vector3f *)(state + 0x24))[i]`) alone stops forwarding into
-// `normalize_inline` (`495`, `2045 B`, `fr=0x64`), and adding existing `magnitude3d` on its address stops forwarding
-// into both x87 roots (`526`, `1995 B`, `fr=0x50`; same `526` with `normalize3d`, `556` with `vector3f_add`, `492`
-// at `fr=0x54` with indexed adds before the `velocity` pointer); combining that with retail's `[edi]` `state+0x18`
-// compare, direct `maximum` and `divisor`, `phase`-before-`fade` with `distance` per arm, and `size` `if/else`
-// (`544`, `1975 B`, `fr=0x4c`; keeping `velocity` pointer `488`/`494`/`495`/`502` at `fr=0x5c`) moves `state` into
-// `EDX` (`add edx, 0x2c`), puts all five loop pointers in registers, and matches the entire divisor/velocity/both-
-// roots/scale/size block instruction for instruction. Diagnostic `0x142570` trials (5, NOT kept: edits
-// `transform4x3f_apply_point` outside this lane): marking `0x142570` `inline` and calling it three times on that
-// combined base reaches retail's exact `0x38` frame at `505` (`+0x10`, `2011 B`), `483` (`+0x3`, `2014 B` with stored
-// delta, byte cycle and shared `previous`/`old`, matching `+0x3c..+0x44` and both projections' stack layout), `514`
-// with `function_36a40` (`0x36b50=250`), and `506`/`512` with indirect `(*matrix_reference)->scale`; all five break
-// the same five callers (`0x10b4d0` 30, `0xc2d00` 246, `0x1396c7` 48, `0x24e59f` 42 via lost register summaries on
-// calls to an `inline` callee, and `0x2907d0` 347 via expansion under our higher inline limit). Still BLOCKED-BY
-// `0x142570`'s `/Ob1` file flags and the 64-vs-71 inline limit on `0x2907d0`. Body unchanged at 486.
+/* one random step of up to `step` either way, kept in [-1, 1] */
+static inline void jitter_value(real *value, real step)
+{
+    *value = function_36a40(*value, step, -1.0f, 1.0f);
+}
+
+// Matched (was 486): M3 lane 11 r276, the body written again from retail's listing. The old body's first differing
+// row was the frame (0x60 against 0x38): it kept the phase, the velocity and both projected points in locals where
+// retail stores them in the records and reads them back. What the bytes need:
+// - the flags read in the order cycle, reset, scale, ahead of the camera's copy;
+// - the depth stored in each branch and read back at each use, and the same in the arm without the cycle;
+// - the centre set by the shared point helper and moved through the matrix in place, both screen points too;
+// - the three steps in the order z, x, y, each through a pointer to its component, with 0x36a40 in place;
+// - jitter_force read through one pointer to the triple, gravity taken off in the same sum as its k component;
+// - the change added through a pointer to the velocity, every later use reading the record again;
+// - the half angle and the fade named. The compiler ranks the i component by the count of locals declared ahead
+//   of the jitter_force pointer: none or one more leaves 2 rows (that product's operands swapped), two to five match.
+// On the way (rows that differ): 277, 204, 103, 72, 50, 22, 8, 2.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
-    byte *view = state + g_485600 * 0xb8;
-    *(real *)(view + 0x14c) = g_4670fc;
-    dword flags = *(dword *)(state + 0x94);
-    bool cycle = (flags & 1) != 0;
-    bool scale_size = (flags & 4) != 0;
-    point3f previous = *(point3f *)(view + 0x110);
-    *(point3f *)(view + 0x110) = g_485618.position;
-    real dz = g_485618.position.z - previous.z;
-    real dy = g_485618.position.y - previous.y;
-    real dx = g_485618.position.x - previous.x;
-    real delta = g_485618.forward.k * dz + g_485618.forward.j * dy + g_485618.forward.i * dx;
-    real range = *(real *)(state + 0x7c) - *(real *)(state + 0x78);
-    bool reset_times = ((flags >> 1) & 1) != 0;
+    s_motion_layers *layers = (s_motion_layers *)state;
+    s_motion_definition const *definition = (s_motion_definition const *)parameters;
+    long view_index = g_485600;
+    layers->views[view_index].time = g_4670fc;
+    bool cycle = layers->flags.cycle;
+    bool reset_times = layers->flags.reset_times;
+    bool scale_size = layers->flags.scale_size;
+    point3f previous = layers->views[view_index].camera;
+    layers->views[view_index].camera = g_485618.position;
+    vector3f moved;
+    moved.i = layers->views[view_index].camera.x - previous.x;
+    moved.j = layers->views[view_index].camera.y - previous.y;
+    moved.k = layers->views[view_index].camera.z - previous.z;
+    real travel = g_485618.forward.i * moved.i + g_485618.forward.j * moved.j + g_485618.forward.k * moved.k;
+    real range = layers->farthest - layers->nearest;
     if (reset_times)
     {
-        *(real *)(state + 0x18) = 0.25f;
-        *(real *)(state + 0x1c) = 0.5f;
-        *(real *)(state + 0x20) = 0.75f;
+        layers->times[0] = 0.25f;
+        layers->times[1] = 0.5f;
+        layers->times[2] = 0.75f;
     }
     if (cycle)
     {
-        real phase = delta / range + *(real *)(view + 0x140);
+        real phase = travel / range + layers->views[view_index].phase;
         phase -= (real)(long)phase;
-        *(real *)(view + 0x140) = phase;
-        if (phase < 0.0f) *(real *)(view + 0x140) = phase + 1.0f;
+        layers->views[view_index].phase = phase;
+        if (phase < 0.0f)
+            layers->views[view_index].phase = phase + 1.0f;
     }
-    long i = 0;
-    do
+    for (long i = 0; i < 3; ++i)
     {
-        real phase;
-        // the strength is read before the cycle test and the fade is stored before the phase: in this order the
-        // compiler starts its loop pointers at state+0x18 and view+0x104, where retail's start
-        real strength = *(real *)(state + 0x88 + i * 4);
+        real distance;
         if (cycle)
         {
-            phase = *(real *)(state + 0x18 + i * 4);
-            if (*(real *)(view + 0x140) > phase) phase += 1.0f;
-            phase -= *(real *)(view + 0x140);
-            real centered = phase * 2.0f - 1.0f;
-            *(real *)(view + 0xec + i * 4) = (1.0f - centered * centered) * strength;
-            *(real *)(view + 0x104 + i * 4) = phase;
+            if (layers->views[view_index].phase > layers->times[i])
+                layers->views[view_index].depths[i] = layers->times[i] + 1.0f - layers->views[view_index].phase;
+            else
+                layers->views[view_index].depths[i] = layers->times[i] - layers->views[view_index].phase;
+            distance = layers->views[view_index].depths[i] * range + layers->nearest;
+            real centered = layers->views[view_index].depths[i] * 2.0f - 1.0f;
+            real fade = 1.0f - centered * centered;
+            layers->views[view_index].fades[i] = fade * layers->strengths[i];
         }
         else
         {
-            phase = *(real *)(state + 0x18 + i * 4);
-            *(real *)(view + 0xec + i * 4) = strength;
-            *(real *)(view + 0x104 + i * 4) = phase;
+            layers->views[view_index].depths[i] = layers->times[i];
+            distance = layers->views[view_index].depths[i] * range + layers->nearest;
+            layers->views[view_index].fades[i] = layers->strengths[i];
         }
-        real distance = phase * range + *(real *)(state + 0x78);
-        real radius = (real)(tan(g_485640 * 0.5f) * distance);
-        point3f old = *(point3f *)(view + 0xc8 + i * 12);
-        real x = 0.0f, y = 0.0f, z = 0.0f - distance;
-        if (g_48568c[13] != 1.0f)
+        real half_angle = g_485640 * 0.5f;
+        real radius = (real)(tan(half_angle) * distance);
+        point3f *position = &layers->views[view_index].positions[i];
+        point3f old = *position;
+        vector3f *jitter = &layers->views[view_index].jitter[i];
+        point3f center;
+        real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
+        transform_point(&g_4856c0, &center, position);
+        real jitter_step = definition->wind.step;
+        jitter_value(&jitter->k, jitter_step);
+        jitter_value(&jitter->i, jitter_step);
+        jitter_value(&jitter->j, jitter_step);
+        vector3f const *jitter_force = &definition->wind.jitter_force;
+        vector3f change;
+        change.i = jitter_force->i * jitter->i + definition->wind.velocity.i;
+        change.j = jitter_force->j * jitter->j + definition->wind.velocity.j;
+        change.k = jitter_force->k * jitter->k + definition->wind.velocity.k - definition->wind.gravity;
+        if (layers->inertias[i] > 0.0001f)
+            vector3f_scale(&change, 1.0f / layers->inertias[i], &change);
+        vector3f *velocity = &layers->velocities[i];
+        vector3f_add(velocity, &change, velocity);
+        if (magnitude3d(&layers->velocities[i]) > layers->views[view_index].maximum_speeds[i])
         {
-            x *= g_48568c[13];
-            y *= g_48568c[13];
-            z *= g_48568c[13];
+            normalize3d(&layers->velocities[i]);
+            vector3f_scale(&layers->velocities[i], layers->views[view_index].maximum_speeds[i], &layers->velocities[i]);
         }
-        point3f *position = (point3f *)(view + 0xc8 + i * 12);
-        position->x = g_48568c[20] * z + g_48568c[17] * y + g_48568c[14] * x + g_48568c[23];
-        position->y = g_48568c[21] * z + g_48568c[18] * y + g_48568c[15] * x + g_48568c[24];
-        position->z = g_48568c[22] * z + g_48568c[19] * y + g_48568c[16] * x + g_48568c[25];
-        real random_step = *(real const *)(parameters + 0xa8);
-        real *random = (real *)(view + 0x150 + i * 12);
-        random[2] = motion_random_step(random[2], random_step);
-        random[0] = motion_random_step(random[0], random_step);
-        random[1] = motion_random_step(random[1], random_step);
-        real vx = *(real const *)(parameters + 0x90) * random[0] + *(real const *)(parameters + 0x30);
-        real vy = *(real const *)(parameters + 0x94) * random[1] + *(real const *)(parameters + 0x34);
-        real vz = *(real const *)(parameters + 0x98) * random[2] + *(real const *)(parameters + 0x38) - *(real const *)(parameters + 0x9c);
-        real divisor = *(real *)(state + 0xbc + i * 4);
-        if (divisor > 0.0001f)
-        {
-            real inverse = 1.0f / divisor;
-            vx *= inverse;
-            vy *= inverse;
-            vz *= inverse;
-        }
-        vector3f *velocity = (vector3f *)(state + 0x24 + i * 12);
-        velocity->i += vx;
-        velocity->j += vy;
-        velocity->k += vz;
-        double magnitude = sqrt((double)velocity->k * velocity->k + (double)velocity->i * velocity->i + (double)velocity->j * velocity->j);
-        real maximum = *(real *)(view + 0x174 + i * 4);
-        if (magnitude > maximum)
-        {
-            normalize_inline(velocity);
-            vector3f_scale(velocity, maximum, velocity);
-        }
-        real size = *(real *)(state + 0x48 + i * 4);
-        *(real *)(view + 0x134 + i * 4) = scale_size ? size * radius : size;
-        point3f moved;
-        moved.x = step * velocity->i + old.x;
-        moved.y = step * velocity->j + old.y;
-        moved.z = step * velocity->k + old.z;
-        point2f a = motion_project_point(&moved);
-        point2f b = motion_project_point(position);
-        real *offset = (real *)(view + 0x11c + i * 8);
-        offset[0] = b.x - a.x + offset[0];
-        offset[1] = (0.0f - b.y) - (0.0f - a.y) + offset[1];
-        ++i;
-    } while (i < 3);
+        if (scale_size)
+            layers->views[view_index].sizes[i] = layers->sizes[i] * radius;
+        else
+            layers->views[view_index].sizes[i] = layers->sizes[i];
+        point3f advanced;
+        point_offset_along_vector(&old, &layers->velocities[i], step, &advanced);
+        point3f from, to;
+        transform_point((transform4x3f const *)g_48568c, &advanced, &from);
+        transform_point((transform4x3f const *)g_48568c, position, &to);
+        from.y = 0.0f - from.y;
+        to.y = 0.0f - to.y;
+        layers->views[view_index].offsets[i].x += to.x - from.x;
+        layers->views[view_index].offsets[i].y += to.y - from.y;
+    }
     return true;
 }
 
@@ -3184,11 +2647,40 @@ struct s_motion_material_entry
     byte unknown28[0x60];
 };
 
+struct s_motion_cluster
+{
+    byte unknown00[0x76];
+    short fog_index;
+    byte unknown78[0x14];
+    long portal_count;
+    short const *portals;
+    byte unknown94[0x1c];
+};
+
+struct s_motion_portal
+{
+    short clusters[2];
+    long plane_index;
+    byte unknown08[0x1c];
+};
+
+struct s_motion_collision
+{
+    byte unknown00[0xc];
+    plane3f const *planes;
+};
+
 struct s_motion_material_map
 {
-    byte unknown00[0x84];
+    byte unknown00[0x18];
+    s_motion_collision const *collision;
+    byte unknown1c[0x44];
+    s_motion_portal const *portals;
+    byte unknown64[0x20];
     long count;
     s_motion_material_entry *entries;
+    byte unknown8c[0x14];
+    s_motion_cluster const *clusters;
 };
 
 real g_50941c;
@@ -4100,280 +3592,26 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
 bool __stdcall function_37a60(void *state);
 bool __stdcall function_391f0(void *state);
 
-// score 251 (was 251): frame 0x74 versus 0x70, early zero and portal/fog loop homes remain. BLOCKED-BY 0x38450
-// (state on the stack instead of EBX). The 0x391f0 stack argument now agrees.
-// MiniMax H (11-06): no new form, no lower score.
-// The frame is 0x74 against retail's 0x70 and the value saved right after the index test sits at [esp+0x30]
-// where retail keeps it at [esp+0x2c]; we zero a register before the test where retail zeroes one after it,
-// and the portal and fog loop bodies and their homes still differ.
-// Earlier: frame 0x74 versus 0x70, early zero and portal/fog loop homes remain.
-// Earlier short-fog gain 272 -> 251; 257 with a volatile counter was not retained.
-// MiniMax R (11-01): no new form, no lower score.
-// earlier 257 with a volatile counter; frame 0x74 vs 0x70, early zero and loop homes differ.
-// Earlier 272 (was 272; earlier 257 with a volatile counter): frame 0x74 vs 0x70, early zero and loop homes differ.
-// Earlier note: 272 (was 272; earlier 257 with a volatile counter): frame 0x74 vs 0x70, early zero and loop homes differ.
-// Earlier: no volatile any more. The portal loop is now `while (remaining-- > 0)` with
-// `*portals++` and the two sides are a real 2-iteration loop (`for (side...) if (sides[side] == cluster) break;`), which compiles
-// to retail's loop (movsx ebp, word [portal+eax*2]; inc eax; cmp eax, 2; jl). A plain `for (; remaining > 0; --remaining)` counter
-// is unrolled four times by the compiler (1535 bytes, 956); retail keeps the count in memory ([esp+0x10], dec; jne) and does not
-// unroll, which the post-decrement form also gives without volatile. What still differs: retail compares the portal
-// side with `je found` straight into the plane code, ours re-tests `side == 2` after the loop (a `do { if (..) goto found; } while
-// (++side < 2); continue; found:` form removes that but scores 274); retail reads the current cluster as a long (movsx ebx, word
-// [0x547f90]; cmp ebx, -1) and reloads the global inside the fog loop, ours compares a cached copy (`long current_cluster`
-// makes the front match retail's order but scores 299 with the later spills); the camera x/y/z and 32767.0f stay in xmm3-xmm6 across
-// the portal loop, and retail re-makes zero with xorps inside each block (here one zero is shared from the function start); the
-// outer loop's index lives in edi in retail (spilled around the portal loop) and in ebx here.
-// Tried: the 2-iteration for loop with the volatile counter (299), with a plain counter (273); a plain counter with the
-// unrolled tests (956, the loop is unrolled and grows to 1535 bytes); `for (k < count) portals[k]` (972, unrolled);
-// a while loop with a side index (295); camera_z read before camera_y (no change).
-// Round 435: native camera 321, signed long count 268, cluster/camera 324, cluster/count 294,
-// camera/count 325, all three 343; all plus shared plane helper 343. Early uninitialized step
-// and step/distance declarations with the long count 268/268. All restored; four-point lead rejected.
-// Round 503: native signed fog word 251; native flag initialization 299; both 291;
-// fog word with byte flags 251; byte flag initialization 299; all three 291;
-// fog word plus long count 300; all three plus long count 301. Keep only the fog word;
-// retail tests AX before widening the index. Frame 0x74 versus 0x70 and early zero remain.
-// Round 524: native short portal side, array declarations reversed, both 297/251/297;
-// native short fog-pass ordinal, with side/array/both 323/325/323/325; all with short
-// visible ordinal 274. Complete original body restored; narrow-side/fog homes do not recover frame.
-// Round 469: Direct global step/update-success loop condition/render-success loop condition subsets 1-7, then complete graph with short visible ordinal: 249/277/298/265/276/296/318/316. Two-point direct-step lead rejected; original observations and loops restored.
-// F323: Frame 0x74 versus 0x70, early zero and array/loop homes remain; original observations restored.
-// Consistent structure/visibility/live count-table observations, seven subsets,
-// 284/266/306/278/281/306/281; all with the bounded native short ordinal 288.
-// Original complete body restored; stacked numeric headers merged.
-// Round 527: Two-use previous timestamp/native short frame/single-exit admission subsets
-// 1/2/4/3/5/6/7 give 294/262/251/290/294/262/290; all with double previous time 324.
-// Original time observations, frame carrier, gates and complete body restored; extra frame dword and zero/loop homes remain.
-// AC480: Natural portal-cursor for increment with the signed post-decrement condition; conditional
-// absolute / array-home names / independent phase ordinal combinations: 266/266/266/266/266/266/266/266. Original
-// loop and complete body restored; extra frame dword and zero/portal/fog homes remain.
-// Round 530: portal-phase current-cluster workspace, existing native material fields, scan-time
-// minimum, current/fields, current/minimum, fields/minimum, all three and native ordinal role names:
-// 273/251/251/273/273/251/273/273. Original body restored; frame 0x74, early zero and loop homes remain.
-// DL247: Standard count/end-point distance fill with CRT zero, aggregate false,
-// count false or end-point false fill: 295/295/296/296/295/279/296/296.
-// All restored: shorter than retail, no frame recovery, and a reduced control regresses.
-// Round 533: One genuine element ordinal shared by update pair/render pair/corresponding
-// first/corresponding second/opposite first/opposite second/all phases/all with ordinal role name:
-// 251 each. Original independent ordinals and body restored; frame 0x74 versus 0x70,
-// early zero and portal/fog homes remain.
-// DH301: Clock at each use, twice-used native elapsed result and distance-array reads
-// at each consumer, subsets 1/2/4/3/5/6/7, then immutable elapsed on the complete graph:
-// 310/251/277/295/288/277/275/275. All tie or regress; original complete body, reads,
-// publications and loops restored. Frame 0x74 versus 0x70 and zero/portal/fog homes remain.
-// M323: Existing native state-group fields with bool/byte/short/long outcomes 251/251/281/286; explicit conditional assignments 297/297/263/281. The 263 form reaches 1014 bytes but regresses; original body and phase observations restored.
-// Round 64 (fast, aligned counts from 132): long current cluster at the guard 302 (frame 0x6c, aligned 129); camera read at the plane
-// test 251 (aligned 131); fog word widened into a long after its NONE test 251 (132); current+camera 302; current+fog 302;
-// camera+fog 251; all three 284 at 1020 bytes (aligned 127, frame 0x6c). Retail's slots: remaining 0x10, ordinal 0x14, structure 0x18.
-// DH337: Native cluster/portal/plane field subsets and complete read-only geometry
-// 251/251/251/251/251/251/251/251. Original views/body restored; frame 0x74
-// versus 0x70, early zero and loop homes remain.
-// Y569: Positive visible-fog, portal-side and selected-tag payload scopes,
-// seven subsets, then positive portal-key scope on the complete graph:
-// 251/251/251/251/251/251/251/251. NOT kept: no qualifying native repair; complete original body restored;
-// extra frame word, early zero and portal/fog homes remain.
-// F369: Whole timestamp/elapsed-result joins (explicit/default/conditional/default plus
-// common clamp), then each with direct clock observations: 301/315/324/315/295/326/327/326.
-// All restored: no match or qualifying gain; original publications and every loop remain.
-// F371: Genuine byte-offset carriers in each update/render phase, then
-// update pair/render pair/large-record pair/all phases: 250/251/251/251/250/251/250/250.
-// NOT kept: the complete graph gains only one and retains frame 0x74;
-// native zero/portal/fog homes remain. Original traversals and body restored.
-// P318: One phase-success accumulator for update/render in bool/byte/short/long,
-// selected-tag then function-entry declaration: 251/251/281/286/251/251/281/286.
-// All retain frame 0x74 versus 0x70; no gain. Original independent flags and complete
-// body restored; every calibrated control survives.
-// P324: Independent portal plane/value, cursor/count/key and side/minimum
-// uninitialized entry declarations, masks 1-7, then complete visible-scan
-// declarations: 251 each. All initializers stay at their original statements.
-// Original body restored; extra frame word, early zero and portal/fog homes remain.
-// Y593: Found-side owns plane/minimum payload, for/while side traversal in long/dword/short/word:
-// 257/257/289/289/257/257/289/289. NOT kept: all regress; native frame and zero/portal homes remain.
-// Original complete body and every phase call restored.
-// F387: Complemented update/render failure predicates in bool (update/render/both), byte
-// (update/render/both), then both in short/long: 252/253/254/252/253/254/288/277.
-// NOT kept: all regress; frame 0x74 and early zero/portal homes remain. Original body restored.
-// F390: Existing visible-list native header, mutable/read-only receiver, signed short/long count,
-// snapshot/per-use index base: 251/276/300/306/251/276/300/306. NOT kept: no gain; frame
-// stays 0x74 versus 0x70, wide counts grow to 1036/1014. Original complete body and header
-// contract restored; early zero and visible/portal/fog homes remain, all callee controls stable.
-// F390: Actual two-side standard find/count/search producers, direct mutable and const table
-// views, then find/search iterator results: 353/352/394/353/352/394/353/394. NOT kept: frames
-// 0x84/0x8c versus native 0x70 and extents 1087/1119 versus 1014; original side loop, whole body
-// and include set restored. Early zero and portal/fog homes remain.
-// F392: Actual distance aggregate initialization with CRT/aggregate flags and independent constant-array entry lifetimes: 302/332/319/349/305/340/305/340.
-// NOT kept: no exact match. Original arrays, initialization loop, CRT zero, reads and full body restored; native zero and frame 0x70 remain unresolved.
-// J259: Failure-only positive outcomes in four phases, update/render pairs, all and nested all: 276/261/301/297/263/263/262/262.
-// NOT kept: no eligible native repair; opening executable source restored. Complete forms reach 1014 bytes but retain frame 0x74 versus 0x70; original outcomes, live bounds and all phase loops restored. Native zero/portal/fog homes remain; downstream interfaces untouched.
-// J261: Twice-used first-frame predicate bool/byte/dword 298/298/315; two-side ordinal byte/signed-byte
-// 297/297; bounded fog-pass ordinal byte/word/signed-byte 323/323/323. Every form regresses, grows the body and
-// retains frame 0x74. All matched controls preserved; original observations and domains restored.
-// NOT kept: no eligible native repair; opening executable source restored. Native frame 0x70, early zero and
-// portal/fog homes remain; narrowed domains did not repair them.
-// b6Q (11-06): score 251 (was 251, fast build): second statement-by-statement walk, no behaviour difference, no lower score.
-// Walked 0x36b50-0x36f45 block by block: timestamp step (the 0.0 test at 0x36b94 is made on the unrounded difference
-// that 0x36b88 stores as a float, as ours compiles), the two guards and the 0x46fffe00 fill, the visible-cluster loop
-// (fog word, NONE tests, the selected store, the -1.0 for the current cluster), the portal and side walk, the plane
-// distance (y, z, x order, 0.0 minus the sum, absolute value, minimum) and the four phase loops with their
-// arguments all agree. What differs is allocation: retail rereads the current cluster word at 0x36ce2 where we keep
-// it in a slot (that slot is the extra frame dword), reads g_509418 at 0x36e49 inside the update guard into ebp
-// where we load it before the guard into a float slot, and keeps the fog index in a slot where we use ebp.
-// Tried in this walk: the selected store moved after the fog branch (265), the side loop with the plane
-// block inside it and a break (257, drops retail's jmp at 0x36d45 but regresses). Retail passes 0x38450's state in ebx
-// (0x36e84) and pushes 0x391f0's (0x36efa); ours pushes the first and passes the second in eax. That follows the
-// unmatched callee bodies, not this function.
-// M3 lane 11 r162 (H2M_FAST; control 251, difflib-aligned 173, register-masked 131). Reading: our frame's bottom dword
-// (+0x10) is never used; the current-cluster word is kept in a slot where retail re-reads the global. A long local for the
-// guard and the row pointer with the loop compare still reading the global (a mixed read, match-only) gives retail's
-// `movsx ebx; cmp ebx, -1` front and its in-loop re-read: 302 (frame 0x6c, masked 115; fog then keeps EBP instead of
-// retail's ECX plus slot). Forms: the step passed as the global at the call 249 (masked 131); the plane through the
-// existing plane_distance_to_point with the camera position global, no camera locals, 251 (masked 124, retail's y, z, x
-// product order; with `-` for `0.0f -` the same code); that with a `point3f` camera copy 320 (frame 0x7c); the side search
-// with a found flag and break 257 (retail's `jmp` exit, no `side == 2` test); the portal walk as `for (long remaining =
-// count; remaining > 0; --remaining, ++portals)` with the step global 256 (retail's load/dec/store latch); `portals[k]`
-// with a k < count for 290 (not strength-reduced, bound re-read); the visible indices read inside the loop 263 with the
-// step global; a long count 293; plane helper + step global 249; + the for walk 256; + the in-loop indices 289; all five
-// 257; plane helper + step + in-loop indices 270. With the long-local mix: + plane helper 302 (masked 104); + step 263; +
-// found flag 275; all four 263 (masked 100); + the for walk 277 (masked 98); + in-loop indices 295 (masked 95, unmasked
-// 146). The zero stays one register hoisted to the entry in every form (retail makes it per block, xorps inside the
-// portal loop); without the timestamp block it is hoisted ahead of loop 1 (diagnostic 334).
-// The cached current cluster and the frame 0x74 versus 0x70 remain. Short camera-cluster snapshot 269; compare cluster records 272; direct visible ordinal 275; visible-list end pointer 266; portal end pointer 307.
-// Portal distance before the current-cluster case 288; common fog-distance candidate 278; conditional minimum update 251.
-// NOT kept: the record identity and visible cursor shrink the frame to 0x6c; the common candidate shortens to 1005 bytes. None beats the opening score.
-// coldspear (12-02) walk against retail, fast build on r1131: 258 -> 226 (1016 B against retail's 1014), no
-// behaviour difference found (re-walked 0x36b50-0x36f45: timestamp step, 0x46fffe00 fill, guards, visible-cluster loop,
-// portal and side walk, plane distance in y, z, x order, the four phase loops all agree). Kept, both retail-order
-// forms: (1) the step is no longer copied to a local; the update loop passes g_509418 at the call, so the load is
-// hoisted after the loop guard into a register as retail does at 0x36e49 (258 -> 242); (2) every phase loop takes the
-// state pointer into a local before the `&&` test (`byte *state = base + j * size;`), as retail computes it ahead of
-// flag test at 0x36e89, 0x36ec5 and 0x36ef6 (242 -> 226; loop 1 already did, 0x36e56). Tried on top, not
-// kept: the plane through plane_distance_to_point with the camera position global 242 (same code); the plane sum
-// written z first 242; camera_z read before camera_y 242 (same code); a long local for the cluster index at the guard,
-// the loop compare still reading the global (match-only, retail's front) 264. Still differs: frame 0x74 against 0x70
-// (the cached current cluster index at [esp+0x24], where retail re-reads the word at 0x36ce2 and keeps the fog index
-// there), the zero hoisted to the entry (retail makes it with xorps per block), the loop registers (retail: state in
-// ebx for 0x38450, fog index in a slot), and the outer loop's byte-offset stride (retail's add ecx, 0x88 at 0x36f23).
-// coldspear (12-02, second round) 0x36b50 226 -> 225 (1015 B): the outer loop steps a byte offset by the record size
-// (`++i, record_offset += 0x88`, the fog record read at `+ record_offset + 0x24`), as retail's `add ecx, 0x88` /
-// `cmp ecx, 0x880` at 0x36f23/0x36f2a do; kept as retail's induction variable, a gain of one. Not kept: a byte pointer
-// stepped by 0x88 (`record += 0x88`, tag read from it) 311 (982 B); a per-iteration `record + i * 0x88` pointer 311;
-// a block-scoped `real zero = 0.0f` used at both abs tests 226; the sum named before `0.0f - sum` 226; the abs test
-// written `value < 0.0f` 226 (all the same code: the zero stays hoisted to the entry). Reading: in our reduced build
-// the update call re-loads g_509418 each iteration (`mov edx, [0x586544]`), where retail holds it in ebp loaded after
-// the loop guard at 0x36e49; the whole-program build probably knows 0x37260 leaves it alone.
-// coldspear (12-02, review): kept only g_509418 passed at the call (258 -> 242). The state pointers formed
-// before the flag tests and the byte-offset loop are match-only, so they were taken out.
-// coldspear (12-03) helper walk, fast build on r1201: 242 unchanged (1016 B against retail's 1014), body unchanged.
-// Looked for helpers the repo already has: plane_distance_to_point (tried by earlier lanes, same code), the cluster
-// record type s_11c120_cluster / s_11c120_bsp of include/location_zones.h (+0xa0 clusters, 0xb0 stride; it does not
-// name the fog word at +0x76 and would only retype the loads), the visible list (s_masked_list: count word at +4,
-// values at +0xc, as read here) and the tag-block reads (there is no shared tag-block helper). Tried: the camera
-// cluster read through a pointer to the location (`s_location const *location = &g_547f88.location`) at the guard, the
-// current-cluster offset and the loop compare: 242 (same code: the compiler still keeps the cluster word in a slot
-// where retail re-reads it at 0x36ce2). Still differs as before: frame, the zero hoisted to the entry, the loop
-// registers, and the state pointers formed after the flag tests.
-// AC758: 242 unchanged. The frame is still 0x74 and XMM4 holds zero across the clock call.
-// Typed fog at every use 268, via the cluster record 288, with map blocks 268, direct
-// cluster table 242, live portal count 274. Plane helper with fabs 279, scalar fabs 313,
-// negative plane with fabsf 279 (x87 replaces SSE). Minimum from the array 280, in place 285.
-// Clock update, whole tick, interval and tick-local sample helpers 338/338/331/354,
-// expanded update and local tick 288/268. Current portal fields indexed directly 286
-// (recovers the cluster reload at +0x192 but frame 0x6c), optional current record by
-// selection or assignment 294/294, all live record reads with plane_distance_to_point 293.
-// AC785: 242 unchanged. The frame stays 0x74 with zero shared across the clock call.
-// Current portal block 274, with signed camera index 259 (recovers the reload, frame
-// 0x6c), block indexed at both uses 286, by signed index 286, once per remote cluster 287.
-// Saved camera components or plane_distance_to_point with opposite separations
-// 247/247, keeping the positive side 246/246, reducing each side 273/273. Side search
-// yielding the plane 270, bounded range 257, distance on hit 259 (drops the second end test).
-// Skip resolved fog 291, stop on zero distance 299, empty visible list return 294.
-// M3 lane 5 r334 (fast screen with 0x391f0, 0x398d0 and 0x4b3d0 MATCH; control 242 at 1016 B): the portal walk with
-// nested tests (`if (portal_index != NONE)`, `if (side != 2)`) and the pointer stepped at the end of the body 256 (the
-// step then sits in the latch as retail's `add edi, 2` does, but registers and homes move); that with the plane inside
-// the side loop and a break 275; the nesting with the pointer stepped at the top 242 (same code); the timestamp test as
-// `== 0.0f` with the zero arm first 242 (same code); the fog NONE and tag NONE tests as two continues 242 (same code).
-// Retail also keeps the step global in EBP across the 0x37260 calls where ours re-reads it each time, which follows
-// what the link knows of 0x37260's body. Body unchanged at 242.
-// M3 lane 1 r257 (fast screen with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at 1016/1014 B,
-// +0x2). Still BLOCKED-BY 0x38450 (822; retail passes its state in EBX and the distance in XMM0, ours pushes the state)
-// and 0x37260 (486). At the front retail sign-extends the camera cluster word into EBX for both the NONE test and the
-// row multiply and re-reads the word in the loop; ours tests it as a word and keeps the long in the extra frame dword.
-// The fog index as a `long` 285 (1000 B); the visible list read ahead of the cluster table and row (retail's load
-// order) 286 (1032 B); the current-cluster arm last (a `!=` test, the -1.0 in an else) 288 (1032 B); the structure
-// global read at each use in the visible-cluster loop 258; the visible count read at the loop test in place of the
-// `short count` local 263. Body unchanged at 242.
-// M3 lane 15 r248 (reduced-image screens with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at
-// 1016 B). Allocator reading: the structure pointer's weighted cost is not above zero here, so it stays in a stack
-// slot, where retail holds it in ESI through the whole body and spills the fog index instead; retail also passes
-// 0x38450's state in EBX and keeps the step global in EBP across the 0x37260 calls. Forms: the cluster table and
-// current row formed ahead of the count and cluster guard 269; the fog distance read ahead of the 0x4b3d0 call 242
-// (same code); the structure pointer read after the two array fills 242 (same code); the visible-list global read at
-// both uses 268; the portal count read ahead of the portal list 242 (same code). Still BLOCKED-BY 0x38450 and
-// 0x37260. Body unchanged at 242.
-// F658: 242 unchanged. A signed camera index with the list read in the scan gives
-// both camera sign extensions, but in EDI then EAX, frame 0x6c. ESI holds the map
-// at +0x70 then takes the material table at +0x171. With camera fields live or
-// saved 259/259, widening the count too 271. Direct portal side and plane fields
-// 292, signed camera 291, typed map 291, both cluster reads on the map 294.
-// Signed camera and live list with portal step at the latch 296, distance inside
-// the side search 295, bounded side span 275, portal ordinal 268. Direct clock
-// on list/map/wide count 288/309/291 leaves the frames alone, short list ordinal
-// with wide count 273. Wide count with fog widened after NONE or read from the
-// row throughout 271/271. Widening after NONE on the portal ordinal 268 swaps
-// only the fog and ordinal reloads. Portal table indexed inside the counted walk
-// 276. Per-material step 258. 0x37260 still takes three stack arguments but the
-// step reloads at each call. 0x38450 takes the state on the stack instead of
-// in EBX and ends with ret 8 versus ret 4.
-// M3 lane 16 r296 (fast screens with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at 1016 B;
-// aligned rows unpaired raw/registers masked, 131/53 for the control). The whole body rewritten in one natural shape:
-// nested guards, one `long camera_cluster` for the guard, the row and the compare, the visible count and list read
-// where they are used, a counted portal loop, the plane test inside the side search with a break. With main's four
-// phase loops 249 (122/35); the state pointer named in each phase loop 251 (108/29), that with the step in a local 266
-// (1021 B, 108/30), with a `while` portal walk 257 (133/38), with the fog index read from the row 256 (108/28), with
-// the count and list in locals 266 (104/32). On the 249 form: the plane test after the search 247 (123/36), the plane
-// through plane_distance_to_point 249 (122/34), early returns for the guards 249, camera components in locals 251
-// (124/38), a `while` portal walk 256, the fog index from the row 257, the camera cluster read from its global 270,
-// the count, list and cluster table in locals 267, the portal list in a pointer 279 (1032 B). The phase loops in
-// one-caller update and render helpers 368 (904 B, the update stays a call), on main's own shape 386 (892 B), expanded
-// in place 251 (the named-pointer code). Main's body with the plane test inside the side search 274. NOT kept: the
-// listings line up better, but no form scores below 242. Left in all of them: the zero kept in XMM4 from the entry
-// across the 0x398d0 call (retail makes it in each block), the structure pointer in a stack home in place of ESI, and
-// 0x38450's state on the stack. BLOCKED-BY 0x38450 and 0x37260. Body unchanged at 242.
-// M3 lane GB r200 (21 untried compiled fast trials across 2 batches with all 4 matched peers 0x37a60, 0x391f0,
-// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
-// fr=0x74; body unchanged): clean trials on HEAD (12): inline on 0x37260, direct g_485618.position without camera
-// locals, existing s_motion_state_groups for definition, existing s_motion_material_map for count/entries,
-// point3f const *camera, continue in place of else on current cluster, and explicit long casts on portal/cluster
-// indices all tie 242 (1016 B); short visible loop counter 253; real dt = g_509418 ahead of loop 1 258 (1021 B);
-// direct clusters read inside visible loop 268; direct camera + direct visible indices 277; inline update/render
-// helpers taking dt and bool flags 386 (892 B, update stays a call). Diagnostic Fact-2 trials marking 0x398d0
-// inline (9, NOT kept: 0x398d0 is outside this round's two bodies in this file): 0x398d0 stays out of line and MATCH
-// at 420 B, immediately eliminating the hoisted entry xorps xmm4, xmm4 across call 0x398d0, matching the entire
-// timestamp block byte for byte, restoring retail's xorps xmm1, xmm1 and xmm2..xmm7 allocation inside the portal
-// loop, and dropping 242 -> 238 alone (same 238 with 0x4b3d0 inline; + direct camera/indices or plane_distance_to_point
-// 267; + long camera_cluster and direct camera 249, moving xmm3..xmm6 into retail's loop preheader; + update/render
-// helpers 382 at 894 B; + state pointers in all four phase loops and camera_z before camera_y 222 at 1016 B, + long
-// camera_cluster 250, + direct indices 248). BLOCKED-BY 0x38450, 0x37260 and inline on 0x398d0. Body unchanged at 242.
-// M3 lane GB r201 (45 untried compiled fast trials across 4 batches with all 4 matched peers 0x37a60, 0x391f0,
-// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
-// fr=0x74, al=158, mk=208; body and 0x398d0 unchanged): with inline on 0x398d0 (0x398d0 stays out of line and MATCH
-// at 420 B, matching the timestamp block and portal SSE registers), the clean retail-shaped visible/portal walk
-// (long camera_cluster, long count, direct visible indices, plane_distance_to_point, cluster row pointer, counted
-// portal for loop, plane inside the 2-side loop with break) scores 245 (1016 B, fr=0x6c, al=118, mk=93; nested
-// guards, direct visible count, direct portal count, existing s_motion_material_map/s_motion_state_groups, direct
-// clusters, direct visible list, visible before current, const pointers, nested cluster test, and unary-minus abs
-// all tie 245; without inline 0x398d0 257). Adding a short fog local drops 242 -> 236 (1016 B, fr=0x6c, al=119,
-// mk=95; direct clusters, direct visible list, counted while portal loop, portal continue, direct plane math, no
-// cluster-row local, and minimal locals all tie 236; short side or fog-block pointer 237; combined array init loop
-// 238; short portal counter 245; without inline 0x398d0 249; NOT kept: gains -2 beyond inline 0x398d0's 238 and -6
-// total, below the round-201 keep bar). Other inline-0x398d0 forms: while portal loop with row fog 238 (short fog
-// 243, latch pointer step 272/276), plane after side loop 244, long fog 244, plane inside side loop on main's body
-// 249, direct g_4e0348 throughout 253, uniform phase loops without Loop-1 state local 253, direct distance[i] at
-// 0x38450 260, portals[k] 262, short camera cluster 264, countdown portal for 272/276, diagnostics with step local
-// in Loop 1 and phase state pointers 272 (al=100). Remaining blocker: 7 live GP registers inside the portal loop;
-// retail keeps structure in ESI and spills remaining ([esp+0x10]) and fog ([esp+0x24]) for fr=0x70, whereas counted
-// for holds remaining in EBP and while holds fog in EBP, spilling structure in both (fr=0x6c), alongside unmatched
-// callees 0x38450 and 0x37260. Body unchanged at 242.
+struct s_motion_cluster_list
+{
+    byte unknown00[4];
+    short count;
+    byte unknown06[6];
+    long const *indices;
+};
+
+// Matched (was 249): M3 lane 11 r276, the body written again from retail's listing. The old body's first differing
+// row was the frame (0x74 against 0x70), which came from the old 0x37260: its random step worked on doubles, so its
+// callers kept an aligned stack. The next was a zero cleared ahead of the frame test and kept over the call to
+// 0x398d0. What the bytes need:
+// - 0x398d0 declared inline: it is called here, not expanded, and the caller then treats every scratch register as
+//   lost over the call;
+// - the flags cleared ahead of the distances;
+// - the fog index read through the cluster's row at every use (one local for it leaves the row's address folded);
+// - one counter for the four walks over the groups (a counter for each swaps the operands of the plane's x product).
+// The four registers saved at entry, ahead of the early ways out, depend on the graphics code the callees reach: a
+// link without it saves them late from the same body.
+// On the way (rows that differ): 78, 65, 43, 40, 37.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -4384,77 +3622,105 @@ void function_36b50()
         if (g_50941c != 0.0f)
         {
             g_509418 = (real)(now - g_50941c);
-            if (g_509418 < 0.0f) g_509418 = 0.0f;
+            if (g_509418 < 0.0f)
+                g_509418 = 0.0f;
         }
-        else g_509418 = 0.0f;
+        else
+            g_509418 = 0.0f;
         g_50941c = (real)now;
         function_398d0(g_509418);
     }
-    if (g_509420) return;
-    byte *structure = (byte *)g_4e0348;
-    real distance[16];
-    bool selected[16];
-    memset(selected, 0, sizeof(selected));
-    for (long i = 0; i < 16; ++i) distance[i] = 32767.0f;
-    if (*(long *)(structure + 0x84) <= 0 || g_547f88.location.cluster_index == NONE) return;
-    byte *clusters = *(byte **)(structure + 0xa0);
-    byte *current = clusters + g_547f88.location.cluster_index * 0xb0;
-    byte *visible = (byte *)g_547f94;
-    short count = *(short *)(visible + 4);
-    long *indices = *(long **)(visible + 0xc);
-    real camera_x = g_485618.position.x;
-    real camera_y = g_485618.position.y;
-    real camera_z = g_485618.position.z;
-    for (long i = 0; i < count; ++i)
+    if (!g_509420)
     {
-        long cluster = indices[(short)i];
-        short fog = *(short *)(clusters + cluster * 0xb0 + 0x76);
-        if (fog == NONE || *(long *)(*(byte **)(structure + 0x88) + fog * 0x88 + 0x24) == NONE) continue;
-        selected[fog] = true;
-        if (cluster == g_547f88.location.cluster_index) distance[fog] = -1.0f;
-        else
+        s_motion_material_map *structure = (s_motion_material_map *)g_4e0348;
+        real distances[16];
+        bool visible[16];
+        memset(visible, 0, sizeof(visible));
+        for (long i = 0; i < 16; ++i)
+            distances[i] = 32767.0f;
+        if (structure->count > 0)
         {
-            real minimum = 32767.0f;
-            short *portals = *(short **)(current + 0x90);
-            long remaining = *(long *)(current + 0x8c);
-            while (remaining-- > 0)
+            long camera_cluster_index = g_547f88.location.cluster_index;
+            if (camera_cluster_index != NONE)
             {
-                short portal_index = *portals++;
-                if (portal_index == NONE) continue;
-                byte *portal = *(byte **)(structure + 0x60) + portal_index * 0x24;
-                long side;
-                for (side = 0; side < 2; ++side)
-                    if (((short *)portal)[side] == cluster) break;
-                if (side == 2) continue;
-                real *plane = (real *)(*(byte **)(*(byte **)(structure + 0x18) + 0xc) + *(long *)(portal + 4) * 16);
-                real value = 0.0f - (camera_y * plane[1] + camera_z * plane[2] + camera_x * plane[0] - plane[3]);
-                if (0.0f > value) value = 0.0f - value;
-                if (minimum > value) minimum = value;
+                s_motion_cluster_list const *clusters = (s_motion_cluster_list const *)g_547f94;
+                s_motion_cluster const *camera_cluster = &structure->clusters[camera_cluster_index];
+                for (long i = 0; i < clusters->count; ++i)
+                {
+                    long cluster_index = clusters->indices[(short)i];
+                    s_motion_cluster const *cluster = &structure->clusters[cluster_index];
+                    if (cluster->fog_index != NONE && structure->entries[cluster->fog_index].state_index != NONE)
+                    {
+                        visible[cluster->fog_index] = true;
+                        if (cluster_index == g_547f88.location.cluster_index)
+                            distances[cluster->fog_index] = -1.0f;
+                        else
+                        {
+                            real nearest = 32767.0f;
+                            for (long j = 0; j < camera_cluster->portal_count; ++j)
+                            {
+                                short portal_index = camera_cluster->portals[j];
+                                if (portal_index != NONE)
+                                {
+                                    s_motion_portal const *portal = &structure->portals[portal_index];
+                                    for (long side = 0; side < 2; ++side)
+                                    {
+                                        if (portal->clusters[side] == cluster_index)
+                                        {
+                                            real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_485618.position);
+                                            if (0.0f > distance)
+                                                distance = 0.0f - distance;
+                                            if (nearest > distance)
+                                                nearest = distance;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if (distances[cluster->fog_index] > nearest)
+                                distances[cluster->fog_index] = nearest;
+                        }
+                    }
+                }
+                for (long i = 0; i < 16; ++i)
+                {
+                    if (visible[i])
+                    {
+                        s_motion_material_entry *fog = &structure->entries[i];
+                        if (fog->state_index != NONE)
+                        {
+                            s_motion_definition *definition = (s_motion_definition *)g_4e3b44[fog->state_index & 0xffff].bytes;
+                            if (frame == 0)
+                                function_4b3d0(&definition->wind);
+                            real distance = distances[i];
+                            bool updated = true;
+                            long j;
+                            for (j = 0; j < definition->groups.large_count; ++j)
+                            {
+                                byte *layer = definition->groups.large_entries + j * 0x3a8;
+                                updated = updated && function_37260(layer, g_509418, (byte const *)definition);
+                            }
+                            for (j = 0; j < definition->groups.count; ++j)
+                            {
+                                byte *particles = definition->groups.entries + j * 0x8c;
+                                updated = updated && function_38450(particles, (byte const *)definition, distance);
+                            }
+                            bool rendered = true;
+                            for (j = 0; j < definition->groups.large_count; ++j)
+                            {
+                                byte *layer = definition->groups.large_entries + j * 0x3a8;
+                                rendered = rendered && function_37a60(layer);
+                            }
+                            for (j = 0; j < definition->groups.count; ++j)
+                            {
+                                byte *particles = definition->groups.entries + j * 0x8c;
+                                rendered = rendered && function_391f0(particles);
+                            }
+                        }
+                    }
+                }
             }
-            if (distance[fog] > minimum) distance[fog] = minimum;
         }
-    }
-    for (long i = 0; i < 16; ++i)
-    {
-        if (!selected[i]) continue;
-        long tag = *(long *)(*(byte **)(structure + 0x88) + i * 0x88 + 0x24);
-        if (tag == NONE) continue;
-        byte *definition = g_4e3b44[tag & 0xffff].bytes;
-        if (frame == 0) function_4b3d0((s_vector_perturbation *)(definition + 0x10));
-        real fog_distance = distance[i];
-        bool updated = true;
-        for (long j = 0; j < *(long *)(definition + 8); ++j)
-        {
-            byte *state = *(byte **)(definition + 0xc) + j * 0x3a8;
-            updated = updated && function_37260(state, g_509418, definition);
-        }
-        for (long j = 0; j < *(long *)definition; ++j)
-            updated = updated && function_38450(*(byte **)(definition + 4) + j * 0x8c, definition, fog_distance);
-        bool rendered = true;
-        for (long j = 0; j < *(long *)(definition + 8); ++j)
-            rendered = rendered && function_37a60(*(byte **)(definition + 0xc) + j * 0x3a8);
-        for (long j = 0; j < *(long *)definition; ++j)
-            rendered = rendered && function_391f0(*(byte **)(definition + 4) + j * 0x8c);
     }
 }
 
