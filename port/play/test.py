@@ -19,7 +19,7 @@ their screens, the files by game path with map files by letter and never
 by name, the scratch root deleted); the frame picture's counts and PNG
 copy; the clean-up of kept frames; and the driver (drive.py) walked
 through a made-up world, with run.py --drive's command and the wrapper's
-words (round 402); and ways.py on a made-up map file (round 407).
+words; and ways.py on a made-up map file.
 Nothing here reads the game's data:
 every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard
 library only; scratch files go to a temporary folder under build/play.
@@ -99,8 +99,7 @@ def scripts_read():
         name = os.path.relpath(path, ROOT)
         assert not problems, "%s: %s" % (name, problems)
         assert steps, "%s has no step" % name
-        # each clock's own times in order (lane 12's round 280: a step on the
-        # other clock than the line before has a time only the run knows)
+        # each clock's own times in order
         for clock in ("seconds", "reads"):
             times = [s["time"] for s in steps if s["clock"] == clock and s["time"] is not None]
             assert times == sorted(times), "%s: %s steps out of time order" % (name, clock)
@@ -141,7 +140,7 @@ def campaign_order(path):
     for a, b in zip(presses, presses[1:]):
         assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
         assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
-    # round 391 (lanes 2 and 13): every press held long enough for a read of
+    # every press held long enough for a read of
     # a slow frame to see it, at least 12 s up between two, and the first
     # press after the title screen has drawn in every run so far (by 31 s
     # with no file trace, main's device at a load of 90; by about 50 s
@@ -160,7 +159,7 @@ def campaign_order(path):
 
 @check
 def scripts_resume():
-    """The script for a run from a kept save (round 405): start on the title screen, one step down the profile
+    """The script for a run from a kept save: start on the title screen, one step down the profile
     list (its first entry makes a new profile), then A on the profile, the main menu and the campaign screen's
     first entry, each held and apart as the campaign script's presses are, and nothing after them (the driver
     plays on)."""
@@ -177,7 +176,7 @@ def scripts_resume():
 
 @check
 def scripts_level_list():
-    """The script for a run from the start of the last level a kept profile has come to (round 410): resume.txt's steps
+    """The script for a run from the start of the last level a kept profile has come to: resume.txt's steps
     to the campaign screen, one step down there to the level list (its first entry is the saved game), then A on the
     entry, on the level the list opens on and on the difficulty; run.py's --difficulty finds its line."""
     path = os.path.join(HERE, "scripts", "level-list.txt")
@@ -198,49 +197,34 @@ def scripts_level_list():
 
 @check
 def scripts_tutorial():
-    """Rounds 395 to 399: tutorial.txt has campaign.txt's presses at its
-    times first; nothing in the second level before 600 s (its first look
-    test begins at about its game tick 456, 322 to 566 s into round 396's
-    runs); four look pushes in seconds (the look turns by the run's
-    seconds, not by ticks), up, down, up and down (round 397: main starts
-    the look threshold at its retail value, so the first test, up, no longer
-    passes by itself), pitch only, full, 15 s apart or more, the first three
-    let go after 8 to 12 ticks (round 398: a full push speeds
-    up by frames, and the next test begins 6 or more reads after a pass;
-    counted in ticks since round 408, as a read lasts half as long with few
-    frames drawn: 4 to 6 reads until then;
-    a push held on past its test's pass runs into the next test, which
-    wants the other way, and the tests count the look inverted or reset the
-    count: round 395's v4 and w4, round 397's c7 and i7, round 398's k8 and
-    l8, whose pushes in seconds ran on at a faster pace) and the fourth
-    held 3 s or more
-    (round 394's t8: a short last push at a slow pace left the view above
-    level); then the walk test's step forward and, from there on, every step
-    timed in the game's ticks (round 399: the player moves by the ticks, and
-    legs counted in reads went half as far at 25 ticks a second as at 10, so
-    round 399's a9 and b9 missed the place and device tests): a route of the
-    move stick (right, forward and back only), ending with a strafe right and a push forward
-    into the console (round 396: into trigger volume 5, which the device
-    test's loop wants the player in); a wait of 200 ticks or more for the
-    device test; only then the look stick, at half deflection or less and
-    timed in seconds (round 399: at half deflection the view turns by
-    seconds, not by the game's ticks), and
-    the action button (X), each press held 4 of the game's ticks or more
-    (round 397: the control takes a hold of several reads, not a tap), with
-    X pressed before any step; then steps along the console (across the
-    volume wherever the route ended), right and left, both ways, each
-    followed by a push forward into the console, every push stopped after
-    8 ticks or fewer; the look stick centred; then (round 397) a route to
-    trigger volume 0 (the next script's wait), begun with a step back off the
-    console, its moves left, forward and back and a last full push forward
-    and left (left at 0.6 or more), and, 2,500 ticks or more later, once the
-    lift is up, a step right of 4 to 12 ticks on its top and one back off it
-    of 45 to 70 ticks (into volume 3, stopping in it: its wait wants the
-    player and the second character in it at once; round 399), every stop
-    counted in ticks; both sticks centred at the end, nothing else pressed. Then (rounds 400 and 401) one
-    `level5 mark` (the next level's play is the fifth level the runtime counts: lane 12's round 292) and that
-    level's steps counted from it. Steps are taken in the file's order (the runtime's
-    order for lines chained by +TIME)."""
+    """tutorial.txt has campaign.txt's presses at its times first, and
+    nothing in the second level before 600 s. Then, in the file's order:
+
+    - the look tests: four pushes, up, down, up and down, pitch only, full,
+      in seconds (the look turns by the run's seconds) 15 s apart or more;
+      the first three let go after 8 to 12 ticks (one held on past its
+      test's pass runs into the next test, which wants the other way), the
+      fourth held 3 s or more (a short one leaves the view above level);
+    - the walk test's step forward, and from there on every step in the
+      game's ticks, as the player moves by them: right, forward and back
+      only, then a strafe right and a push forward into the console (into
+      trigger volume 5, where the device test wants the player);
+    - a wait of 200 ticks or more for the device test, and only then the
+      look stick, at half deflection or less and in seconds, and the
+      action button (X), each press held 4 ticks or more (the control takes
+      a hold of several reads, not a tap), X pressed before any step; then
+      steps along the console, right and left, each followed by a push
+      forward into it, every push stopped after 8 ticks or fewer; the look
+      stick centred;
+    - the route to trigger volume 0: a step back off the console, moves
+      left, forward and back, a last full push forward and left (left at
+      0.6 or more), and, 2,500 ticks or more later, once the lift is up, a
+      step right of 4 to 12 ticks on its top and one back off it of 45 to
+      70 ticks (into volume 3, stopping in it: its wait wants the player
+      and the second character there at once); both sticks centred at the
+      end, nothing else pressed;
+    - one `level5 mark` (the next level's play is the fifth level the
+      runtime counts), and that level's steps counted from it."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
     path = os.path.join(run.SCRIPTS, "tutorial.txt")
     steps, problems = run.read_script(path)
@@ -258,11 +242,11 @@ def scripts_tutorial():
     level = steps[len(menu):]
     assert level and level[0]["time"] is not None and level[0]["time"] >= 600, \
         "a push in the second level before its look tests begin"
-    # round 401: one mark, at the fifth level the runtime counts (the next
+    # one mark, at the fifth level the runtime counts (the next
     # level's play), for that level's steps to count from
     marks = [s for s in level if s["action"] == "mark"]
     assert len(marks) == 1 and marks[0]["clock"] == "levels" and marks[0]["time"] == 5, \
-        "not one `level5 mark` (the next level's play is the runtime's fifth level of the run: round 401)"
+        "not one `level5 mark` (the next level's play is the runtime's fifth level of the run)"
     for s in level:
         assert s["action"] in ("stick", "press", "mark"), s
         if s["action"] == "press":
@@ -290,7 +274,7 @@ def scripts_tutorial():
     for p in pushes[:-1]:
         end = [s for s in looks if s["line"] > p["line"]][0]
         assert end["line"] == p["line"] + 1 and end["clock"] == "ticks", \
-            "line %d: a look push not let go a number of ticks after it (round 408)" % p["line"]
+            "line %d: a look push not let go a number of ticks after it" % p["line"]
         assert 8 <= delay(end, "ticks") <= 12, \
             "line %d: a look push let go after under 8 ticks (short of its test) or over 12 (the next test " \
             "begins that long after a pass and wants the other way)" % p["line"]
@@ -303,18 +287,18 @@ def scripts_tutorial():
     route = [s for s in left if s["line"] < wait["line"]]
     steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
     after_look = [s for s in left if s["line"] > right[-1]["line"]]
-    # rounds 400 and 401: the next level's steps are the ones after the mark
+    # the next level's steps are the ones after the mark
     to_lift = [s for s in after_look if s["line"] < marks[0]["line"]]
     next_level = [s for s in after_look if s["line"] > marks[0]["line"]]
-    assert next_level, "no steps for the next level (round 400)"
+    assert next_level, "no steps for the next level"
     assert all(s["line"] < marks[0]["line"] for s in level if s["action"] == "press" or stick(s, "right")), \
         "a press or a look push after the mark (the next level's steps are walks)"
-    assert steps_after, "no steps along the console after the wait (round 396)"
+    assert steps_after, "no steps along the console after the wait"
     for moves in (route, steps_after, to_lift):
         for a, b in zip(moves, moves[1:]):
             assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
         assert moves and not pushed(moves[-1]), "the move stick left pushed"
-        assert all(s["clock"] == "ticks" for s in moves[1:]), "a step after the walk test not timed in ticks (round 399)"
+        assert all(s["clock"] == "ticks" for s in moves[1:]), "a step after the walk test not timed in ticks"
     assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in route if pushed(s)), \
         "a move of the route that is not right, forward or back"
     moved = [s for s in route if pushed(s)]
@@ -339,7 +323,7 @@ def scripts_tutorial():
         first_x = min(x["line"] for x in level if x["action"] == "press")
         if stick(s, "right") and wait["line"] < s["line"] < first_x:
             assert s["clock"] == "seconds", \
-                "line %d: the device test's look not timed in seconds (round 399's e9: at half deflection the " \
+                "line %d: the device test's look not timed in seconds (at half deflection the " \
                 "view turns by seconds, and 155 ticks at 25 a second left it 40 degrees short)" % s["line"]
     presses = [s for s in level if s["action"] == "press"]
     assert presses, "no action press for the device test"
@@ -349,37 +333,37 @@ def scripts_tutorial():
         held = p["words"][1]
         assert held.endswith("t") and int(held[:-1]) >= 4, \
             "line %d: X held under 4 of the game's ticks (the control wants a hold)" % p["line"]
-        assert p["clock"] == "ticks", "line %d: X not timed in ticks (round 399)" % p["line"]
-    # round 397: the route to volume 0 after the steps along the console, then the step off the lift
+        assert p["clock"] == "ticks", "line %d: X not timed in ticks" % p["line"]
+    # the route to volume 0 after the steps along the console, then the step off the lift
     lift = [s for s in to_lift if pushed(s)]
     diagonal = [i for i, s in enumerate(lift) if "0" not in s["words"][1:]]
     assert len(diagonal) == 1 and diagonal[0] >= 2, \
-        "the route to volume 0 does not end with one push forward and left (round 397)"
+        "the route to volume 0 does not end with one push forward and left"
     to_volume, off_lift = lift[:diagonal[0] + 1], lift[diagonal[0] + 1:]
     assert to_volume[0]["words"][1:] == ["0", "-1"], "the route to volume 0 does not begin with a step back"
     assert all(s["words"][1:] in (["-1", "0"], ["0", "1"], ["0", "-1"]) for s in to_volume[:-1]), \
         "a move of the route to volume 0 that is not left, forward or back"
     x, y = [float(v) for v in to_volume[-1]["words"][1:]]
     assert x <= -0.6 and y > 0 and abs(x * x + y * y - 1) < 0.05, \
-        "the last push is not a full one forward and left, left at 0.6 or more (round 397's f7 stalled beside the guide)"
+        "the last push is not a full one forward and left, left at 0.6 or more (with less a run stalled beside the guide)"
     assert [s["words"][1:] for s in off_lift] == [["1", "0"], ["0", "-1"]], \
-        "not a step right on the lift's top and then one back off it (into volume 3; round 398)"
+        "not a step right on the lift's top and then one back off it (into volume 3)"
     assert delay(off_lift[0], "ticks") >= 2500, \
         "the steps off the lift less than 2,500 ticks after the route: the lift is not up yet"
     stops = [s for s in to_lift if s["line"] > off_lift[0]["line"] and not pushed(s)]
     assert 4 <= delay(stops[0], "ticks") <= 12, \
-        "the step right on the lift's top not 4 to 12 ticks (round 398: about 0.5)"
+        "the step right on the lift's top not 4 to 12 ticks (about 0.5)"
     assert 45 <= delay(stops[1], "ticks") <= 70, \
-        "the step back off the lift not 45 to 70 ticks (round 398's s8: 55 put the player 0.95 into volume 3's 1.74)"
+        "the step back off the lift not 45 to 70 ticks (55 put the player 0.95 into volume 3's 1.74)"
     assert stops[1] is to_lift[-1], "a step between the stop in volume 3 and the next level's"
-    # round 400: the next level (script 337): a full push forward and left
+    # the next level (script 337): a full push forward and left
     # into trigger volume 27, a stop, a wait of 60 ticks or more (its test
     # every 10 ticks, then two devices and a 15-tick sleep), a full push
     # forward and left on into volume 28 and a stop, all in ticks (script
     # 334's device wait wants the player still there)
     assert all(s["clock"] == "ticks" for s in next_level), "a step of the next level not timed in ticks"
     assert next_level[0]["line"] == marks[0]["line"] + 1 and 250 <= delay(next_level[0], "ticks") <= 450, \
-        "the next level's first step not 250 to 450 ticks after its play's start (round 401: the player can " \
+        "the next level's first step not 250 to 450 ticks after its play's start (the player can " \
         "move from about its tick 250)"
     assert [pushed(s) for s in next_level[:4]] == [True, False, True, False], \
         "the next level does not begin with two pushes, each stopped (volume 27, then volume 28)"
@@ -387,14 +371,14 @@ def scripts_tutorial():
         x, y = [float(v) for v in s["words"][1:]]
         bearing = math.degrees(math.atan2(-x, y))
         assert abs(x * x + y * y - 1) < 0.05 and 20 <= bearing <= 40, \
-            "line %d: not a full push 20 to 40 degrees left of forward (volumes 27 and 28; round 400: the frame " \
+            "line %d: not a full push 20 to 40 degrees left of forward (volumes 27 and 28; the frame " \
             "from the start's settled facing)" % s["line"]
     walks = [delay(s, "ticks") for s in next_level[1:4:2]]
     assert 70 <= walks[0] <= 140, "the walk into volume 27 not 70 to 140 ticks (its near side about 4.5 away, its middle 9.4)"
     assert 80 <= walks[1] <= 140, \
         "the walk on into volume 28 not 80 to 140 ticks (from volume 27's stop its middle is about 7.9 on, at 0.055 to 0.067 a tick)"
     assert delay(next_level[2], "ticks") >= 60, "the wait in volume 27 under 60 ticks"
-    # round 401: whatever follows the stand in volume 28 begins 450 ticks or
+    # whatever follows the stand in volume 28 begins 450 ticks or
     # more after it (the device took 357 to 460 ticks to come down while the
     # player stood), is full pushes, and ends stopped
     rest = next_level[4:]
@@ -503,7 +487,7 @@ def scripts_two_copies():
 
 @check
 def scripts_two_copies_slow():
-    """Round 392: the two-copy scripts paced for main's graphics device
+    """The two-copy scripts paced for main's graphics device
     (menu frames of 1 to 4 s with two copies at once): the same screens and
     presses as the faster pair, the same steps at the same times to the
     system-link profile choice, the first press at 55 s or later (after the
@@ -580,7 +564,7 @@ def online_loopback():
             raise AssertionError("--online-loopback %r was taken" % bad)
         except SystemExit:
             pass
-    # round 391: a run's own base must have the game's seven ports free; one
+    # a run's own base must have the game's seven ports free; one
     # held by another process is named and the run refused before anything
     # is built or started
     import socket
@@ -643,7 +627,7 @@ def scripts_runtime_reader():
             f.write(READ_FORMS_GOOD)
         paths = scripts() + [bad, reads]
         if '"mark"' in open(src).read():
-            # lane 12's round 283 forms, once the runtime reads them
+            # the forms counted in reads, once the runtime reads them
             pads = os.path.join(work, "pads.txt")
             with open(pads, "w") as f:
                 f.write(PAD_FORMS_GOOD)
@@ -696,7 +680,7 @@ def reader_refusals():
         shutil.rmtree(work)
 
 
-# lane 12's round 280 forms: the lines both readers take, and the ones they refuse
+# the forms counted in reads: the lines both readers take, and the ones they refuse
 READ_FORMS_GOOD = textwrap.dedent("""\
     8 press start-button 6     # seconds
     600r tap start-button      # after the game's 600th read
@@ -718,8 +702,7 @@ READ_FORMS_BAD = textwrap.dedent("""\
 
 @check
 def reader_reads():
-    """Lane 12's round 280 script forms in run.py's reader (its diff for
-    port/play, adapted): times and holds in the game's reads (600r, +3r,
+    """The script forms counted in reads, in run.py's reader: times and holds in the game's reads (600r, +3r,
     press X 4r) and tap; a +TIME on the other clock than the line before
     has no time before the run (None), nor has a +TIME after it on its
     clock; plug in reads, a hold of 0r or 2.5r, a tap with a hold and an
@@ -743,8 +726,8 @@ def reader_reads():
         shutil.rmtree(work)
 
 
-# lane 12's round 283 forms (lane 13's round 246 and lane 12's round 284
-# requests): the lines run.py's reader takes, and the ones the runtime refuses
+# the forms for more pads, ticks and levels:
+# the lines run.py's reader takes, and the ones the runtime refuses
 PAD_FORMS_GOOD = textwrap.dedent("""\
     300 pad 2 tap a-button     # the second pad
     level mark                 # the next level's start
@@ -768,9 +751,8 @@ PAD_FORMS_BAD = textwrap.dedent("""\
 
 @check
 def reader_pads_and_ticks():
-    """Round 397 (lane 13's round 246, lane 12's round 284): run.py's reader
-    takes lane 12's round 283 forms as the runtime on lane 12's branch
-    does: 'pad N' (1 to 4) before the action (the step keeps its pad), times
+    """run.py's reader takes the forms for more pads, ticks and levels as the
+    runtime does: 'pad N' (1 to 4) before the action (the step keeps its pad), times
     and holds on the game's ticks (525t, +30t, press X 90t), level and
     levelN, and mark (an action with nothing after it); and refuses pad 5,
     pad with no number, level0, +level, 2.5t, a mark with more words, the
@@ -798,7 +780,7 @@ def reader_pads_and_ticks():
             f.write("level mark\n+3t tap a-button\n")
         steps, problems = run.read_script(path)
         assert not problems and [(s["time"], s["clock"]) for s in steps] == [(1, "levels"), (None, "ticks")]
-        # now and now+TIME (lane 12's round 311): from the moment the line is read, so with no time before the run, nor
+        # now and now+TIME: from the moment the line is read, so with no time before the run, nor
         # has a +TIME after one
         with open(path, "w") as f:
             f.write("5 mark\nnow drop\n+0.4 tap a-button\nnow+30t mark\n+2t mark\nnow+2r tap a-button\n7 mark\n+1 mark\n"
@@ -808,14 +790,14 @@ def reader_pads_and_ticks():
         assert [s["clock"] for s in steps] == ["seconds"] * 3 + ["ticks"] * 2 + ["reads"] + ["seconds"] * 2
         assert [n for n, _ in problems] == [9, 10, 11], problems
         # scripts_runtime_reader counts these lines with the runtime too once
-        # its reader knows them (lane 12's round 283 on main)
+        # its reader knows them
     finally:
         shutil.rmtree(work)
 
 
 @check
 def network_bases():
-    """Round 395 (lane 13's rounds 242 and 243): port/play names the
+    """port/play names the
     network port bases its runs take (PLAY_BASES) and those other lanes'
     runs take (OTHER_LANE_BASES); no two clash (a base takes the game's
     ports 1000 to 1006 above it), every base a command in the README or
@@ -1014,6 +996,9 @@ with open(os.path.join(out, "files.tsv"), "w") as f:
     f.write("u\tprofiles\t1\t0\t1\t\t\tfolder\n")
     f.write("z\tcache000.map\t1\t0\t1\t\t\tfile\n")
 '''
+# the same stand-in for the checks that look at no frame: one frame, not twelve, and a shorter link
+QUICK_LINK = FAKE_LINK.replace("for n in range(1, 13):", "for n in range(1, 2):").replace(
+    "time.sleep(0.6)", "time.sleep(0.05)").replace("time.sleep(0.3)", "time.sleep(0.05)")
 
 
 @check
@@ -1059,17 +1044,17 @@ def harness_whole_run():
     assert stop["at"]["source"] == "src/unknown_31c100.cpp"
     assert [c["function"] for c in stop["chain"]] == ["function_3193c0", "simulation_316a20::function_316a20"]
     assert s["gamepad"][0]["note"] == "title screen" and s["gamepad"][0]["run second"] == 8.4
-    # a step timed in the game's reads (lane 12's round 280 log form) keeps its read
+    # a step timed in the game's reads (the log form) keeps its read
     assert "read" not in s["gamepad"][0]
     assert s["gamepad"][2]["line"] == 7 and s["gamepad"][2]["read"] == 61 and s["gamepad"][2]["run second"] == 12.5
-    # lane 12's round 283 log forms: a step on the game's ticks or levels gives
-    # its tick and level, a step of another pad names it (round 397)
+    # the log forms: a step on the game's ticks or levels gives
+    # its tick and level, a step of another pad names it
     g = s["gamepad"][3]
     assert (g["line"], g["tick"], g["level"], g["pad"], g["what"], g["run second"]) == (
         9, 525, 3, 2, "a-button tap", 13.5), g
     g = s["gamepad"][4]
     assert (g["line"], g["tick"], g["level"], g["what"]) == (8, 0, 3, "mark") and "pad" not in g, g
-    # lane 7's round 329: the script bodies the link wrote are kept with the run
+    # the script bodies the link wrote are kept with the run
     assert os.path.exists(os.path.join(run_dir, "script-bodies.txt")), "script-bodies.txt not kept"
     paths = [run.game_path(f) for f in s["files"]]
     assert paths[0] == "d:\\maps\\[map A]" and paths[1] == "d:\\maps\\[map B]", paths
@@ -1095,7 +1080,7 @@ def harness_whole_run():
 
 @check
 def ended_row():
-    """Round 396 (lane 7's round 326): run.txt's `ended` row (its kind in
+    """run.txt's `ended` row (its kind in
     field 1, its words in field 2) gives the stop when no signal or missing
     function row does, in place of the summary line's words; the summary
     line's words stay the fallback for a run.txt without the row, and a
@@ -1143,7 +1128,7 @@ time.sleep(300)
 
 @check
 def kept_cache():
-    """Round 392: --cache NAME points the game's cache drives z: and n: at
+    """--cache NAME points the game's cache drives z: and n: at
     build/play/cache/NAME (HALO2_PORT_DRIVE_Z and _N) and keeps them from
     run to run (a second run finds what the first left there), takes a
     lock no second live run can take (one a gone process left is taken
@@ -1153,7 +1138,7 @@ def kept_cache():
     os.makedirs(work)
     fake = os.path.join(work, "link.py")
     with open(fake, "w") as f:
-        f.write(FAKE_LINK)
+        f.write(QUICK_LINK)
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "maps"))
     play = os.path.join(work, "play")
@@ -1172,7 +1157,7 @@ def kept_cache():
             raise AssertionError("--cache %r was taken" % bad)
         except SystemExit:
             pass
-    # round 401 (lane 13's round 252): the kept z: keeps the game's
+    # the kept z: keeps the game's
     # preferences file with the map copies unless --forget-preferences, which
     # deletes that one file once the run holds the lock (never a map copy)
     prefs = os.path.join(folder, "z", run.CACHE_PREFERENCES)
@@ -1211,7 +1196,7 @@ def kept_cache():
     assert run.forget_preferences(os.path.join(play, "cache", "none")) == 0
     with open(prefs, "w") as f:
         f.write("y")
-    # --freeze-preferences (round 401): the first run that names it saves the
+    # --freeze-preferences: the first run that names it saves the
     # file as the run before left it, beside the drives' folders, and each
     # later one finds that file on z: again whatever the game wrote since
     # (the stand-in link writes "y" in every run); the map copies stay
@@ -1309,7 +1294,7 @@ print("stand-in link: the run had %s" % xbe)
 
 @check
 def kept_saves():
-    # a run's saved games kept, and a copy of them in a later run's own root (round 405), with a stand-in for
+    # a run's saved games kept, and a copy of them in a later run's own root, with a stand-in for
     # link.py that writes one save file where the runtime would and deletes the drives it made itself
     out = os.path.join(scratch(), "saves-out")
     os.makedirs(out)
@@ -1356,7 +1341,7 @@ def kept_saves():
 
 @check
 def player_executable():
-    """Round 393: --xbe FILE hands the player's own executable to the run
+    """--xbe FILE hands the player's own executable to the run
     (HALO2_PORT_XBE, port/library's loader of the physics library's
     start-up values) and never names it: not in the dry run's lines, the
     settings, the report or the logs kept (link.py's own and the copies),
@@ -1367,7 +1352,7 @@ def player_executable():
     os.makedirs(work)
     fake = os.path.join(work, "link.py")
     with open(fake, "w") as f:
-        f.write(FAKE_LINK + XBE_LINK_TAIL)
+        f.write(QUICK_LINK + XBE_LINK_TAIL)
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "maps"))
     exe = os.path.join(work, "secret-folder", "player-executable.bin")
@@ -1432,7 +1417,7 @@ with open(os.path.join(out, "run.log"), "w") as f:
 
 @check
 def bind_failure_line():
-    """Round 394 (lane 14's round 249): a run whose standard error has
+    """A run whose standard error has
     port/online's bind-failure line is a failed run: run.py exits 1 and the
     report says so on its own line, also when written again; a run without
     the line exits 0, and a bind-failure line an earlier run on the tag
@@ -1441,9 +1426,9 @@ def bind_failure_line():
     os.makedirs(work)
     fake, plain = os.path.join(work, "link.py"), os.path.join(work, "plain.py")
     with open(fake, "w") as f:
-        f.write(FAKE_LINK + BIND_LINK_TAIL)
+        f.write(QUICK_LINK + BIND_LINK_TAIL)
     with open(plain, "w") as f:
-        f.write(FAKE_LINK)
+        f.write(QUICK_LINK)
     data = os.path.join(work, "data")
     os.makedirs(os.path.join(data, "maps"))
     play, port_out = os.path.join(work, "play"), os.path.join(work, "port-out")
@@ -1504,7 +1489,7 @@ def harness_stopped():
 
 @check
 def run_locks():
-    """Round 394 (lane 6's round 330): while a run goes, a second run with
+    """While a run goes, a second run with
     its --name or its --tag is refused before anything is built or
     written (two runs of one tag share link.py's folder, two of one name
     the run's folder and scratch root); --clean leaves the live run's
@@ -1624,8 +1609,82 @@ def time_per_frame():
 
 
 @check
+def sampler_stops():
+    """How long link.py's sampler held the game still: its number, sum, middle, longest and share from run.txt's summary words,
+    nothing for a run without a sampler or one that was only read as it went, the report's line; and the driver's words for
+    the half minute since its last status line."""
+    note = ("image-run.elf linked, 1 bytes; the run was still going after 100 s; 802 samples every 0.12 s (samples.tsv), the "
+            "run stopped 800 times to read them (25.50 s in all, half of the stops under 31 ms, the longest 3780 ms); x")
+    want = {"samples": 802, "stops": 800, "seconds": 25.5, "middle": 0.031, "longest": 3.78, "share": 25.5}
+    assert run.sampler_stops(note, 100.0) == want, run.sampler_stops(note, 100.0)
+    assert run.sampler_stops(note, None)["share"] is None
+    for none in ("", "the run ended; no samples", "802 samples every 0.12 s (samples.tsv), the run stopped 0 times to read them; x",
+                 "802 samples every 0.12 s (samples.tsv), read while the run went (it is never stopped, so one sample's values)"):
+        assert run.sampler_stops(none, 100.0) is None, none
+    folder = os.path.join(scratch(), "stops")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "run.txt"), "w") as f:
+        f.write(note + "\nended\tlimit\tthe time limit\n")
+    with open(os.path.join(folder, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
+    summary = run.summarise(folder, run.MapLetters(os.path.join(folder, "key.tsv")))
+    assert summary["sampler"] == dict(want, share=51.0), summary["sampler"]
+    settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False, "stand_ins": [],
+                "defines": [], "trace": False}
+    text = run.report_text(settings, summary, [])
+    assert "held still by the sampler: 800 stops, 25.5 s in all, 51.0% of the run, half of them under 31 ms, the longest 3.78 s" in text, text
+    summary.pop("sampler")
+    assert "held still" not in run.report_text(settings, summary, [])
+    d = load_drive().Driver([].extend, lambda: "", lambda text: None)
+    assert d.held_still() == ""
+
+    class Held:
+        held = []
+    d.sampler = Held()
+    assert d.held_still() == ""
+    Held.held = [0.03, 0.05, 1.5]
+    assert d.held_still() == "; held still by 3 samples for 1.58 s, the longest 1.50"
+    assert d.held_still() == ""
+    Held.held = Held.held + [0.02]
+    assert d.held_still() == "; held still by 1 samples for 0.02 s, the longest 0.02"
+    d.s.pop("held_told")                # (as a level's beginning does: not the whole run's sum over again)
+    assert d.held_still() == ""
+
+
+@check
+def readme_is_a_document():
+    """README.md says what is true now to a reader who has never seen the project: 900 lines at most, no line far wider than the
+    rest outside its tables, no round, lane or run letter (nor a round or lane in the folder's other files), every file of the
+    folder named, and the sections that the kept
+    scripts and other folders' files name are there."""
+    text = open(os.path.join(HERE, "README.md")).read()
+    lines = text.split("\n")
+    assert len(lines) <= 900, "%d lines" % len(lines)
+    wide = [l for l in lines if len(l) > 100 and not l.startswith("|")]
+    assert not wide, wide[:3]
+    found = re.findall(r"(?i)\b(?:rounds? \d+|lanes? \d+|runs? [a-z] (?:and|was|had|came|did)\b|run [b-z]\b)", text)
+    assert not found, found[:5]
+    for name in ["drive.py", "run.py", "ways.py", "test.py"] + ["scripts/" + n for n in os.listdir(os.path.join(HERE, "scripts"))]:
+        dated = re.findall(r"(?i)\brounds? [1-9]\d\d|\blanes? [1-9]\d?\b|\b[Rr]uns? [b-z]\b", open(os.path.join(HERE, name)).read())
+        assert not dated, (name, dated[:5])
+    for name in os.listdir(os.path.join(HERE, "scripts")):
+        stem = name[:-4]
+        assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md" % name
+    heads = [l.lstrip("#").strip() for l in lines if l.startswith("#")] + re.findall(r"\*\*([^*]+?)\.?\*\*", text)
+    cited = set()
+    for folder, _, files in os.walk(os.path.join(ROOT, "port")):
+        for name in files:
+            if folder.startswith(os.path.join(HERE, "scripts")):
+                told = re.sub(r"\n# ?", " ", open(os.path.join(folder, name)).read())
+                cited.update(re.findall(r'README\.md,\s+"([^"]+)"', told))
+    assert len(cited) >= 4, cited
+    missing = [c for c in sorted(cited) if not any(h.startswith(c) for h in heads)]
+    assert not missing, "sections that a script names and README.md does not have: %s" % missing
+
+
+@check
 def held_frames_and_pace():
-    """Round 392: each press's frames while held, from progress.tsv's count
+    """Each press's frames while held, from progress.tsv's count
     of frames presented (several frames between two rows at that row's
     second), with the pace around it; a button's down is paired with its
     own up, a stick push with that stick's centring, a step with no up or
@@ -1776,7 +1835,7 @@ def map_letters_side_by_side():
         shutil.rmtree(work)
 
 
-# ---------------------------------------------------------------- the driver (round 402)
+# ---------------------------------------------------------------- the driver
 
 def load_drive():
     import importlib.util
@@ -1984,7 +2043,7 @@ class ToyWorld:
 @check
 def harness_link_makes_no_run():
     """link.py ends with no run made (a wrong option, a link that failed) where an earlier run left its files in
-    the tag's folder: the report says so with link.py's last lines, not the earlier run's outcome (round 407). And
+    the tag's folder: the report says so with link.py's last lines, not the earlier run's outcome. And
     an error of the harness's own stops link.py and what it started."""
     work = os.path.join(scratch(), "norun")
     os.makedirs(work)
@@ -2131,7 +2190,7 @@ class MadeUpMap:
 
 @check
 def ways_over_made_up_map():
-    """ways.py on a made-up map file (round 407): no way over a gap in the structure, a way over a machine's own arm
+    """ways.py on a made-up map file: no way over a gap in the structure, a way over a machine's own arm
     once its shape is added, round a wall and up the tilted arm; the lists of machines and volumes; no name out of the
     file; the file only read."""
     if not os.path.exists(os.path.join(ROOT, "port", "online", "menu_fight.py")):
@@ -2171,7 +2230,7 @@ def ways_over_made_up_map():
     assert "hangs" not in text, text
     assert code == 0 and "machine 0: type 0, script object 7, at (6.00, 0.00, 0.00), 5.0 across, not by itself" in text, text
     assert "volume 1: (1.00, 0.00, 0.00)" in text and "1.00 high" in text, text
-    # the weapons the level keeps, those in the region only (round 408)
+    # the weapons the level keeps, those in the region only
     code, text = told("--weapons")
     assert code == 0 and text == "weapon 0: type 1, script object -1, at (3.00, -1.00, 0.20)\n", text
     assert "name" not in text
@@ -2243,7 +2302,7 @@ def driver_toy_world():
     assert "the held lines (3) given back to the script: inside volume 3" in text
     assert done, "the walk did not reach the waits' end:\n" + "\n".join(text.splitlines()[-40:])
     # a unit that something holds beside the control's box goes back and round into it, a push at each place, and is
-    # not pushed at the same spot until its walks are over (round 407)
+    # not pushed at the same spot until its walks are over
     held5 = drive.Driver([].extend, lambda: "", [].append, ["x"], drive.parse_opts([]))
     mid = (0.0, -5.14)
     reads5 = {drive.box_spec(5, o): struct.pack("<3f", *v) for o, v in zip(
@@ -2269,7 +2328,7 @@ def driver_toy_world():
     passed = [g for g, _ in driver.s["passed"]]
     assert passed == [27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39,
                       18, 24, 19, 20, 32, 34, 35, 4, 29, 21, 31, 26, 22], passed
-    # a game that was going when volume 15 became a goal (round 404): a goal 45 counted within 60 ticks of
+    # a game that was going when volume 15 became a goal: a goal 45 counted within 60 ticks of
     # goal 0 is taken back, one counted later keeps its place with volume 15 put in before it
     for t45, want_goal, want_n in ((7010, 15, 10), (7900, 16, 12)):
         dm = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
@@ -2284,7 +2343,7 @@ def driver_toy_world():
         r"^\+\d+t? (stick left -?\d\.\d{3} -?\d\.\d{3}|stick left 0 0|stick left 0 1|press right-trigger 150t|"
         r"stick right -?[01]\.\d\d 0|stick right 0 -?0\.\d\d|stick right 0 0)$", l)]
     assert not odd, odd[:8]
-    # the view on the floor in the stand on the ramp, and level again at its end (round 405)
+    # the view on the floor in the stand on the ramp, and level again at its end
     assert re.search(r"the view tilted from 0 to -\d+ ", text) and re.search(r"tilted from -\d+ to .* \(wanted 0\)", text)
     # the view turned the way the walk goes, from goal 46 on only (the toy's look stick turns it 5 degrees a
     # tick), and the walk still reached every wait with it
@@ -2299,7 +2358,7 @@ def driver_toy_world():
     o = drive.parse_opts(["hold13_max=10", "stand13=1,2", "avoid=1,2,3/4,5,6", "hints=0"])
     assert o["hold13_max"] == 10 and o["stand13"] == (1.0, 2.0) and o["avoid"] == ((1, 2, 3), (4, 5, 6))
     # the retreat goes back along the trail walked with a full shield, 4 or more from where the shield fell,
-    # and further back when the body still falls there (round 403)
+    # and further back when the body still falls there
     out = []
     dr = drive.Driver(out.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
     for x in range(0, 11):
@@ -2319,26 +2378,26 @@ def driver_toy_world():
     dr.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
     assert dr.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
     assert trail[dr.s["retreat_i"]][0] == 5.0 and [p[0] for p in dr.s["retreat_path"]] == [5.0], dr.s["retreat_path"]
-    # a shield full again on the way back ends the retreat there, places left or not (round 407)
+    # a shield full again on the way back ends the retreat there, places left or not
     dr.s.pop("pending", None)
     dr.s["vit_now"] = (1.0, 1.0, 1.0, 1.0)
     assert not dr.shield(3.2, 320, (5.6, 0.0, 0.0), (1.0, 0.0, 0.0)) and "retreat" not in dr.s and (
         dr.s["return"][0][0] > 5.6)
-    # places more than 1.0 above the unit (it fell off a ledge on the way back) are left out, both ways (round 405)
+    # places more than 1.0 above the unit (it fell off a ledge on the way back) are left out, both ways
     dr.s.update(retreat_path=[(5.0, 0.0, 1.3), (4.0, 0.0, 1.3), (3.0, 0.0, 0.8)], retreat_last=None)
     dr.s.pop("pending", None)
     assert dr.retreat_step(400, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and [p[0] for p in dr.s["retreat_path"]] == [3.0]
     dr.s.update({"return": [(7.0, 0.0, 1.3), (8.0, 0.0, 1.3)], "return_from": 400})
     dr.s.pop("pending", None)
     assert not dr.returning(410, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and "return" not in dr.s
-    # the waits before volumes 2 and 17 (round 404): for global 36 or device 416, and for devices 445 and
+    # the waits before volumes 2 and 17: for global 36 or device 416, and for devices 445 and
     # 446, each at most its option's ticks after the goal before; none where nothing of them is read
     dh = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
     dh.s["passed"] = [(46, 1000)]
     assert dh.hold(2, 1100) is None and dh.hold(17, 1100) is None and dh.hold(4, 1100) is None
     dh.s["g36"], dh.s["dev"] = 0, {416: 0.0, 445: 0.0, 446: None}
     assert "global 36" in dh.hold(2, 1100) and "445" in dh.hold(17, 1100)
-    # (the walk goes on in the wait before volume 2, by its known way and no search, to the ramp's foot; round 405)
+    # (the walk goes on in the wait before volume 2, by its known way and no search, to the ramp's foot)
     dh.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0})
     assert dh.hold_walk(2, (40.0, -38.0, -4.0)) and not dh.hold_walk(2, (34.0, -38.5, -6.0))
     assert not dh.hold_walk(17, (40.0, -38.0, -4.0))
@@ -2433,7 +2492,7 @@ def driver_toy_world():
     left60 = (0.5, math.sqrt(0.75), 0.0)
     assert df.fight(3.0, 127, here, left60)                        # the push turned 60 degrees in 14 ticks
     assert abs(df.s["fight"]["rate"]["xlong"] - (0.5 * 5.0 + 0.5 * 60.0 / 14)) < 0.01, df.s["fight"]["rate"]
-    # (three quarters again where half deflection would not turn 0.6 of the way in one push, round 406)
+    # (three quarters again where half deflection would not turn 0.6 of the way in one push)
     assert sentf[5] == "+0 stick right -0.75 0" and "press" not in " ".join(sentf), sentf
     del sentf[:]
     df.s["fight"].pop("push")
@@ -2489,7 +2548,7 @@ def driver_toy_world():
     assert sentf[-2] == "+0 stick right 0.75 0", sentf[-3:]
     df.fight_end(1030, "the test")
     assert drive.parse_opts(["friends=2,5", "fight=0"])["friends"] == "2,5"
-    # a wide turn (round 405): one long push, let go early when a sample reads the view near its end; a turn
+    # a wide turn: one long push, let go early when a sample reads the view near its end; a turn
     # past the back is read as one; what it taught is kept apart from the short pushes' rate
     def at(deg, up=0.0):
         return (math.cos(math.radians(deg)), math.sin(math.radians(deg)), math.tan(math.radians(up)))
@@ -2545,7 +2604,7 @@ def driver_toy_world():
         dw.s["vit_now"], dw.s["hit_at"] = (30.0, 70.0, 1.0, vit), 1000
         assert dw.fight(1.0, 1000, here, ahead) and dw.fight(1.0, 1149, here, ahead)
         assert dw.fight(1.0, 1150, here, ahead) != ends and ("the shield holds" in logw[-1]) == ends, logw[-2:]
-    # nor while the bursts take from the enemy (round 407)
+    # nor while the bursts take from the enemy
     dw, sentw, logw = fighter([(0, 60, 3, (3.0, 0.0, 0.25), 3, 2.0)])
     dw.s["vit_now"], dw.s["hit_at"] = (30.0, 70.0, 1.0, 1.0), 1000
     for k, left_ in ((1000, 2.0), (1100, 1.8), (1200, 1.8), (1249, 1.8)):
@@ -2556,7 +2615,7 @@ def driver_toy_world():
     dw, sentw, logw = fighter([(0, 60, 3, (5.5, 0.0, 0.25))])
     dw.s["vit_now"], dw.s["goal"] = (30.0, 70.0, 1.0, 1.0), drive.GOALS.index(45)
     assert dw.fight(1.0, 1000, here, ahead) and dw.fight(1.0, 1149, here, ahead) and dw.fight(1.0, 1300, here, ahead)
-    # the rest after a fight is over at once with an enemy within 3, hit or not (round 405)
+    # the rest after a fight is over at once with an enemy within 3, hit or not
     for away, on_ in ((2.8, True), (3.8, False)):
         dc, sentc, logc = fighter([(0, 60, 3, (away, 0.0, 0.25))])
         dc.s["fight"] = {"on": True, "since": 900, "bursts": 0, "pushes": 0, "rate": {}, "sign": {"x": 1.0, "y": 1.0}}
@@ -2593,7 +2652,6 @@ def driver_toy_world():
     dch.s["actors"] = [(0, 60, 3, (1.2, 0.0, 0.25))]
     assert dch.fight(1.0, 1080, here, ahead) and "+0 press b-button 4t" in sentch, sentch[-4:]
     # with both weapons read dry it goes up at once; not with rounds in one, nor with a taken weapon that may still fire
-    # (round 407)
     for left_, fresh_, goes_ in (((0, 0), None, True), ((0, 12), None, False), ((9, 0), None, False),
                                  ((0, 0), 5, False)):
         dch, sentch, logch = fighter([(0, 60, 3, (3.0, 0.0, 0.25))])
@@ -2608,7 +2666,7 @@ def driver_toy_world():
     assert dt.fight(1.1, 1005, here, up) and len(sentt) == 5, sentt
     assert dt.fight(1.2, 1013, here, ahead) and "tilt" not in dt.s and sentt[5:] == ["+0 press right-trigger 15t"], sentt
     # an enemy above, under fire: the fight's push up is left to it, not taken back by the level view a hit
-    # asks for after a stand (round 405's run f stood 200 ticks between the two)
+    # asks for after a stand (a run stood 200 ticks between the two)
     da, senta, loga = fighter([(0, 62, 3, (2.4, 0.0, 2.55))])
     assert da.fight(1.0, 1000, here, ahead) and senta[3] == "+0 stick right 0 0.75", senta
     for k in range(1, 4):
@@ -2626,7 +2684,7 @@ def driver_toy_world():
             dd_.fight(1.0, 1000 + 16 * k, here, (math.cos(math.radians(42)), 0.0, math.sin(math.radians(42)))
                       if height > 1.0 else ahead)
         assert ("up to it" in " ".join(logd)) == (height < 1.0), (goal, height, logd)
-    # what an enemy sees of the unit (round 406): its references walked to the one whose object is the unit
+    # what an enemy sees of the unit: its references walked to the one whose object is the unit
     rf = {drive.UNIT_INDEX: 0xe1230007 - (1 << 32)}
     rf.update((w, 0xe2000010 + k) for k, w in enumerate(w for w in drive.sight_specs(4) if w.startswith("p4r")))
     for k, (what, state) in enumerate(((0xe1000003, 0x02000003), (0xe1230007, 0x01000003), (0xffffffff, 0))):
@@ -2644,7 +2702,7 @@ def driver_toy_world():
     assert drive.sight(rf, 4) is None
     assert all(w in drive.WATCHES for w in drive.sight_specs(0) + drive.sight_specs(drive.ACTORS_WATCHED - 1))
     assert all(w.split("=")[-1] in " ".join(drive.sight_specs(4)) for w in rf if "p4r" in w)
-    # the rounds of the weapon in hand and of the others (round 406); a dry one is changed for one with rounds,
+    # the rounds of the weapon in hand and of the others; a dry one is changed for one with rounds,
     # once in 60 ticks, and not for another dry one
     rw = {drive.HELD: 0x0001}
     for i, (handle, both) in enumerate(((0xe1000003, 0x0024006c), (0xe1000004, 0), (0xffffffff, 0x00090009), (0xe1000005, 7))):
@@ -2652,14 +2710,14 @@ def driver_toy_world():
     assert drive.rounds(rw) == (0, 0x24 + 0x6c) and drive.rounds({}) == (None, None)
     rw[drive.HELD] = 0x0100
     assert drive.rounds(rw) == (0x24 + 0x6c, 7) and all(w in drive.WATCHES for w in rw)
-    # an energy weapon has no rounds: what is left of its charge counts in hundredths once some is spent (round 407)
+    # an energy weapon has no rounds: what is left of its charge counts in hundredths once some is spent
     rw[drive.HELD], charge_ = 0x0001, drive.weapon_specs(1)[2]
     for spent_, left_ in ((0.0, 0), (0.25, 75), (0.97, 3), (0.99, 0), (1.0, 0), (None, 0)):
         for as_ in (spent_, spent_ if spent_ is None else struct.pack("<f", spent_)):       # (link.py gives its four bytes)
             rw[charge_] = as_
             assert drive.rounds(rw) == (left_, 0x24 + 0x6c), (as_, drive.rounds(rw))
-    # (a full one too, once its definition is read to have no magazine; a dry weapon with one stays dry: round 412)
-    # (or a magazine that holds no rounds: the weapon run b took on the fifth level's platform)
+    # (a full one too, once its definition is read to have no magazine; a dry weapon with one stays dry)
+    # (or a magazine that holds no rounds: the weapon a run took on the fifth level's platform)
     for spent_, (holds_, most_), left_ in ((0.0, (0, None), 100), (0.0, (1, 36), 0), (0.0, (1, 0), 100), (0.25, (0, None), 75), (1.0, (0, None), 0),
                                            (None, (0, None), 0)):
         rw.update(zip(drive.magazine_specs(1)[1:], (holds_, most_)))
@@ -2700,7 +2758,7 @@ def driver_toy_world():
                 dg_.take(now_, at_, ahead)
             assert sum("x-button" in l for l in sentg_) == 3 and "no weapon taken" in logg_[-1], (sentg_, logg_[-1])
             assert not dg_.take(now_ + 1, at_, ahead), "a second place where none fell"
-    # only the second dry and few rounds in the first (round 407): the dry one is taken into the hand before the
+    # only the second dry and few rounds in the first: the dry one is taken into the hand before the
     # action button, which changes the weapon in hand; with many rounds left, or a second that has some, nothing
     for have_, takes_ in (((30, 0), True), ((61, 0), False), ((30, 5), False), ((None, None), False)):
         dg_, sentg_, logg_ = fighter([])
@@ -2720,7 +2778,7 @@ def driver_toy_world():
             assert not dg_.take(1082, (2.9, 0.0, 0.0), ahead) and "a weapon taken" in logg_[-1], logg_
             assert sum("y-button" in l for l in sentg_) == 1, sentg_
     # on board of the fifth level's platform the second weapon that bursts is changed for a fallen enemy's, whatever the
-    # first one has left, once; elsewhere, or with the other one in hand, nothing is (round 412)
+    # first one has left, once; elsewhere, or with the other one in hand, nothing is
     for more_, takes_ in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"blast": -1}, False)):
         dg_, sentg_, logg_ = fighter([])
         dg_.s.update({"rounds": (96, 8), "weapon": 5, "blast": 9, "on_deck": 500, "fronts": 3, "due": 3, "actors": [],
@@ -2734,14 +2792,20 @@ def driver_toy_world():
             dg_.s.update({"rounds": (100, 96), "weapon": 7, "fallen": [((2.9, 0.1, 0.0), 900)]})
             assert not dg_.take(1082, (2.9, 0.0, 0.0), ahead) and dg_.s["blast"] == -1, logg_
             assert not dg_.take(1083, (2.9, 0.0, 0.0), ahead), "a second one for nothing"
-    # none past an edge of the third level (round 411): run b walked off it for one whose owner was read as he fell
+    # none past an edge of the third level: a run walked off it for one whose owner was read as he fell
     for place_, more_, takes_ in (((50.6, -81.1, -2.2), {}, False), ((50.6, -81.1, -2.2), {"fourth": True}, True),
                                   ((47.5, -78.5, -2.0), {}, True)):
         dg_, sentg_, logg_ = fighter([])
         dg_.s.update({"rounds": (0, 0), "weapon": 5, "fallen": [(place_, 900)], "actors": [], "origin": (0.0, 0.0, 0.0),
                       "fa": 0.0, "goal": drive.GOALS.index(35), "vit_now": (30.0, 70.0, 1.0, 1.0)}, **more_)
         assert dg_.take(1000, (48.5, -80.1, -2.0), ahead) == takes_, (place_, more_, logg_)
-    # low on rounds near weapons the level keeps (round 407): by the way's places to them, the dry weapon into the hand,
+    # and none on the gangway to the seventh level's lift, 1.9 wide over the shaft
+    for place_, takes_ in (((0.1, 88.8, 52.0), False), ((-0.4, 90.0, 52.0), False), ((0.4, 91.6, 52.0), True)):
+        dg_, sentg_, logg_ = fighter([])
+        dg_.s.update({"rounds": (0, 0), "weapon": 5, "fallen": [(place_, 900)], "actors": [], "origin": (0.0, 0.0, 0.0), "fourth": True,
+                      "sixth": True, "seventh": True, "fa": 0.0, "goal": 0, "vit_now": (30.0, 70.0, 1.0, 1.0)})
+        assert dg_.take(1000, (0.4, 92.6, 52.0), ahead) == takes_, (place_, logg_)
+    # low on rounds near weapons the level keeps: by the way's places to them, the dry weapon into the hand,
     # the action button; each place once until the level is set back, none with many rounds, far off or under fire
     dg_, sentg_, logg_ = fighter([])
     dg_.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": drive.GOALS.index(41),
@@ -2844,7 +2908,7 @@ def driver_toy_world():
     dh.s["blind"] = {0: 5000}
     assert not dh.hidden((0, 60, 3, (3.0, 0.0, 0.25), 0), 3.0, 1300) and dh.s["blind"] == {0: 1300}
     # one whose body and shield four full bursts do not lower is left alone while it stays there; one they lower
-    # is fought on; one within step_away is never left (round 406), nor one within 5.0 that hits the unit (round 409)
+    # is fought on; one within step_away is never left, nor one within 5.0 that hits the unit
     for away, falls, stays, hit_ in ((3.5, 0.0, False, False), (5.5, 0.0, False, True), (3.5, 0.0, True, True),
                                      (3.5, 0.05, True, True), (2.0, 0.0, True, True)):
         dz_, sentz, logz = fighter([(0, 60, 3, (away, 0.0, 0.25), 1, 2.0)], swap_bursts=0, charge=0, step_away=2.2)
@@ -2873,7 +2937,7 @@ def driver_toy_world():
     assert dp_.look_push("x", 120.0, 100, 0.0, 0.0) == ("+0 stick right -1.00 0", 32)
     assert dp_.look_judge(110, 60.0, 0.0) and not dp_.look_judge(120, 102.0, 0.0) and \
         abs(dp_.s["fight"]["rate"]["xfull"] - (1.5 + 0.5 * 102.0 / 20)) < 0.01, dp_.s["fight"]["rate"]
-    # a look push over a stall of the game teaches nothing (round 407: 8 ticks over 5 seconds turned the view 181
+    # a look push over a stall of the game teaches nothing (8 ticks over 5 seconds turned the view 181
     # degrees), the pace after it is the last second's, and a rate already spoilt does not cut a turn short
     for gap_, learns_ in ((5.0, False), (0.25, True)):
         dp_, sentp, logp_ = fighter([])
@@ -2898,7 +2962,7 @@ def driver_toy_world():
             dp_.s["pace"] = []
             assert dp_.look_push("x", 46.0, 9100, 0.0, 0.0)[1] == 8
     # a retreat with an enemy at the unit's side: the fight with it begins within 1.5 and, once on, goes on until
-    # none is within step_away, 2.2 (3.0 in round 406)
+    # none is within step_away, 2.2
     for away, on, fights in ((1.4, False, True), (2.1, False, False), (2.1, True, True), (2.6, True, False)):
         dc_, sentc_, logc_ = fighter([(0, 62, 3, (away, 0.0, 0.25), 1)], hints=0)
         dc_.actors, dc_.shield, calls = (lambda *a: None), (lambda *a: True), []
@@ -2909,7 +2973,7 @@ def driver_toy_world():
                       "passed": [(46, 10)]})
         dc_.play(50.0, 1000, {}, None, here, ahead)
         assert len(calls) == fights, (away, on, calls, logc_)
-    # beside the goal's box the unit goes on in whatever its shield, but not from under the box (round 407)
+    # beside the goal's box the unit goes on in whatever its shield, but not from under the box
     for below, shielded in ((0.0, 0), (-3.0, 1)):
         dc_, sentc_, logc_ = fighter([], hints=0)
         dc_.actors, dc_.fight, calls = (lambda *a: None), (lambda *a, **k: False), []
@@ -2920,7 +2984,7 @@ def driver_toy_world():
             (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (here[0] + 1.0, here[1] - 1.0, here[2] - below), (1.0, 2.0, 2.0)))},
                  None, here, ahead)
         assert len(calls) == shielded, (below, calls, logc_)
-    # the last stretch to volume 4 is run (round 407): from within 10 of it, no fight and no way back until the unit is
+    # the last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is
     # there, however low the shield gets, for 900 ticks; not from farther off, nor begun with less than 0.6 of the
     # shield, or from a retreat (as here) with less than all of it
     for off_, shield_, later_, ran_ in ((6.0, 0.96, 0, True), (6.0, 0.96, 300, True), (6.0, 0.96, 950, False),
@@ -2955,12 +3019,15 @@ def driver_toy_world():
     dp_.look_state()["rate"]["ytilt"] = 1.0
     assert dp_.look_push("y", -15.0, 100, 0.0, 0.0) == ("+0 stick right 0 -0.75", 12)
     assert dp_.look_push("y", -5.0, 100, 0.0, 0.0) == ("+0 stick right 0 -0.50", 8)
-    # the second level's look tests answered as they come (round 406): the script's pushes in seconds dropped
+    # the second level's look tests answered as they come: the script's pushes in seconds dropped
     # before the first is made, a push up in script 61 and down in 62 while the start-up thread waits there, once
     # in 60 ticks, and the walk test's step and what follows it once the thread waits in script 69
     with open(os.path.join(HERE, "scripts", "tutorial.txt")) as f:
         looks_script = run.drive_cut(f.read())[0]
-    look_line, after = drive.look_part(looks_script)
+    look_line, after, look_second = drive.look_part(looks_script)
+    assert look_second == 670.0
+    menus_made = looks_script + "now mark\n+0 tap start-button\nnow mark\n+0 press a-button 4t\n"
+    assert drive.look_part(menus_made) == (look_line, after, look_second), "the driver's own menu lines taken for the script's"
     assert looks_script.split("\n")[look_line - 1].split()[1:3] == ["stick", "right"] and after[0] == "+0 stick left 0 1"
     assert drive.look_part("30 press a-button 8\n") is None and all(l.startswith("+") for l in after), after
 
@@ -2986,10 +3053,31 @@ def driver_toy_world():
         at_ += 100
     d2.level2(313.0, at_, {}, here, ahead, thread("f0", "s69", "f0"))
     assert len(sent2) == 9
-    d2.level2(314.0, at_ + 9, {}, here, ahead, thread("f0", "f21", "f0", "s69", "f0"))
+    d2.level2(314.0, at_ + 9, {}, here, (0.0, 1.0, 0.0), thread("f0", "f21", "f0", "s69", "f0"))
+    assert abs(d2.s["fa"] - math.pi / 2) < 1e-6, "the start's frame not taken anew after the look tests"
     assert sent2[9:] == after and d2.s["l2"]["phase"] == "wait" and d2.s["l2"]["ticks"] == 177, d2.s["l2"]
     d2.level2(315.0, at_ + 20, {}, (0.6, 0.0, 0.0), ahead, None)
     assert d2.s["l2"]["moved_at"] == at_ + 20 and len(sent2) == 9 + len(after)
+    # with the menus by their screens the driver's own lines, after these in the file, were made long before: the push's second
+    # tells whether it is still to come
+    for sec_, dropped in ((400.0, True), (669.0, False), (700.0, False)):
+        d2, sent2, log2 = level2_at(look_line + 40)
+        d2.o["menus"] = "new:easy"
+        d2.level2(sec_, 110, {}, here, ahead, thread("f0", "s68", "f0"))
+        assert (sent2 == ["+0 drop"]) == dropped and bool(sent2) == dropped, (sec_, sent2)
+    # the first level's scene and the third's opening scene are skipped by the A button, every 150 ticks, only with the menus by
+    # their screens and never once the third level's play has begun
+    for menus_, count_, more, presses in (("new:easy", 0, {"menus_done": True}, 2), ("new:easy", 0, {}, 0), ("", 0, {"menus_done": True}, 0),
+                                          ("new:easy", 52, {"menus_done": True, "lvl": 300.0}, 2), ("new:easy", 7, {"menus_done": True}, 0),
+                                          ("new:easy", 52, {"menus_done": True, "lvl": 300.0, "play": 310.0}, 0),
+                                          ("new:easy", 52, {"menus_done": True, "lvl": 339.5}, 1)):
+        sent2 = []
+        d2 = drive.Driver(sent2.extend, lambda: looks_script, lambda text: None, [], drive.parse_opts([]))
+        d2.o["menus"] = menus_
+        d2.s.update(more)
+        for sec_, tick_ in ((330.0, 30), (340.0, 70), (341.0, 100), (344.0, 200), (345.0, 230)):
+            d2.first_scenes(sec_, tick_, count_, here)
+        assert sent2 == ["+0 press a-button 4t"] * presses, (menus_, count_, more, sent2)
     # a test that goes on is answered again; a script whose look pushes have begun, or a thread not read, is left
     # to its own pushes
     d2, sent2, log2 = level2_at(look_line - 1)
@@ -3000,7 +3088,7 @@ def driver_toy_world():
         d2, sent2, log2 = level2_at(made)
         d2.level2(301.0, 110, {}, here, ahead, threads_)
         assert not sent2 and d2.s["l2"]["phase"] == "wait", (made, sent2)
-    # round 407. The target is the nearest enemy that sees the unit, whatever stands nearer and does not; one
+    # the target is the nearest enemy that sees the unit, whatever stands nearer and does not; one
     # within step_away comes first all the same; and a target that has not seen it for 40 ticks is left for one that
     # does
     for foes_, aim_ in (([(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), (1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 1),
@@ -3127,7 +3215,7 @@ def driver_toy_world():
     for k in range(3):
         assert dn.fight(1.0 + k, 1000 + 16 * k, here, ahead)
     assert [l for l in sentn if "press" in l] == ["+0 press right-trigger 15t"] * 2 + ["+0 press y-button 4t"], sentn
-    # (not one with rounds for one that reads none, round 407)
+    # (not one with rounds for one that reads none)
     for left_, swaps_ in (((180, 0), 0), ((180, 30), 1), ((0, 0), 1)):
         dx_, sentx, logx = fighter([(0, 60, 3, (3.0, 0.0, 0.25))], swap_bursts=3, charge=0)
         dx_.s["rounds"] = left_
@@ -3144,8 +3232,8 @@ def driver_toy_world():
     dg, sentg, logg = fighter([(0, 60, 3, (5.0, 0.0, 0.25))])
     assert not dg.fight(1.0, 1000, here, ahead)
     dg.s["goal"] = drive.GOALS.index(43)
-    # (not while script 346's squads cannot die, before the doors past volume 42 open: only one at its side; round 407;
-    # another squad's is fought there, since round 409)
+    # (not while script 346's squads cannot die, before the doors past volume 42 open: only one at its side;
+    # another squad's is fought there)
     dg.s["actors"] = [(0, 62, 3, (5.0, 0.0, 0.25))]
     assert not dg.fight(1.1, 1010, here, ahead)
     dg.s["dev"] = {445: 0.1, 446: 0.3}
@@ -3153,7 +3241,7 @@ def driver_toy_world():
     dg, sentg, logg = fighter([(0, 60, 3, (5.0, 0.0, 0.25))])
     dg.s["goal"] = drive.GOALS.index(43)
     assert dg.fight(1.1, 1010, here, ahead)
-    # at the head of the stair before volume 17 the unit stands while one of script 346's is by the doorway (round 409)
+    # at the head of the stair before volume 17 the unit stands while one of script 346's is by the doorway
     for foe_, squad_, at_, holds_ in (((18.75, -45.7, -4.0), 62, (16.0, -47.7, -4.0), True),
                                       ((18.75, -45.7, -4.0), 63, (16.0, -47.7, -4.0), False),
                                       ((18.75, -45.7, -4.0), 62, (18.7, -47.1, -5.5), False)):
@@ -3163,8 +3251,8 @@ def driver_toy_world():
         dh_.s["actors"] = [(0, squad_, 3, place_, 3, 2.0)]
         assert dh_.head_of_stair(1000, unit_, ahead) == holds_, (foe_, squad_, at_, logh_)
         assert not holds_ or dh_.head_of_stair(1290, unit_, ahead) and not dh_.head_of_stair(1320, unit_, ahead)
-    # at that floor's doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3 (round
-    # 409); not farther off or in, nor before another goal
+    # at that floor's doorway, before volume 41, one that does not see the unit is fired at from as far as 7.3;
+    # not farther off or in, nor before another goal
     for goal_, at_, off_, fights_ in ((41, (19.8, -45.1, -4.0), 6.0, True), (41, (19.8, -45.1, -4.0), 7.2, False),
                                       (41, (23.5, -46.7, -4.0), 6.0, False), (40, (19.8, -45.1, -4.0), 6.0, False)):
         dm_, sentm_, logm_ = fighter([])
@@ -3178,14 +3266,14 @@ def driver_toy_world():
     assert dh_.cover(unit_) is None
     dh_.s["actors"] = []
     assert dh_.cover(unit_) is not None
-    # low on shield with the way back leading to the only enemy near: no way back, the fight goes on (round 409)
+    # low on shield with the way back leading to the only enemy near: no way back, the fight goes on
     for foe_, back_ in (((-4.0, 0.0, 0.25), False), ((4.0, 0.0, 0.25), True)):
         db_, sentb_, logb_ = fighter([(0, 60, 3, foe_, 3)])
         db_.s.update({"goal": drive.GOALS.index(40), "vit_now": (30.0, 70.0, 1.0, 0.4), "hit_at": 1000,
                       "trail": [(-5.0, 0.0, 0.0), (-3.0, 0.0, 0.0), (0.0, 0.0, 0.0)], "trail_full": [True] * 3, "dev": {}})
         assert db_.shield(1.0, 1000, here, ahead) == back_ and ("retreat" in db_.s) == back_, logb_
     # at a retreat's end still under fire from squads that cannot die: on after 60 ticks, with no retreat for 500; not
-    # when no longer hit, nor before another goal (round 407)
+    # when no longer hit, nor before another goal
     for goal_, hit_, on_ in ((17, 1060, True), (17, 900, False), (40, 1060, False)):
         dr_, sentr_, logr_ = fighter([(0, 60, 3, (4.2, 0.0, 0.0), 3)])
         dr_.s.update({"goal": drive.GOALS.index(goal_), "vit_now": (30.0, 70.0, 0.9, 0.0), "retreat": 950,
@@ -3199,7 +3287,7 @@ def driver_toy_world():
             dr_.s["trail"], dr_.s["trail_full"] = [(3.0, 0.0, 0.0)], [True]
             assert dr_.shield(1.4, 1600, here, ahead) and dr_.s["retreat"] == 1600, "a retreat again later"
     # before volumes 34 and 35 a fight's step back goes only where the unit has walked: straight back, else to a side of
-    # it, else none; before any other goal straight back whatever the trail (round 407)
+    # it, else none; before any other goal straight back whatever the trail
     for goal_, trail_, line_ in ((35, (-0.6, 0.0), "-1.000"), (35, (0.0, 0.6), "0.000"), (35, (3.0, 0.0), "0"),
                                  (40, (3.0, 0.0), "-1.000")):
         de_, sente_, loge_ = fighter([])
@@ -3208,7 +3296,7 @@ def driver_toy_world():
         assert got_[:2] == ["stick", "left"] and abs(float(got_[3]) - float(line_)) < 0.001, (goal_, trail_, got_)
         assert (got_[2:] == ["0", "0"]) == (line_ == "0") and de_.footing((0.0, 0.0, 0.0), 0.0) == (goal_ == 40), got_
     # nor does it stand where a retreat ended with its body falling and its bursts doing no harm: a run along the way,
-    # of 400 ticks (round 407); it stands on with the body whole, no longer hit, or while the bursts do harm
+    # of 400 ticks; it stands on with the body whole, no longer hit, or while the bursts do harm
     for body_, hit_, harm_, on_ in ((0.7, 1060, 0, True), (0.9, 1060, 0, False), (0.7, 990, 0, False),
                                     (0.7, 1060, 1040, False)):
         dr_, sentr_, logr_ = fighter([(0, 60, 3, (4.2, 0.0, 0.0), 3)])
@@ -3219,7 +3307,7 @@ def driver_toy_world():
         dr_.s.update({"vit_now": (30.0, 70.0, body_, 0.0), "hit_at": hit_})
         assert dr_.shield(1.2, 1061, here, ahead) != on_ and ("a run for it" in " ".join(logr_)) == on_, (body_, logr_)
         assert dr_.rush(1.3, 1400, here, 35, None) == on_ and not dr_.rush(1.4, 1470, here, 35, None), dr_.s
-    # a fight is not broken off by time while it takes of its target (round 409)
+    # a fight is not broken off by time while it takes of its target
     for harm_, on_ in ((-10000, False), (1500, True)):
         df_, sentf_, logf_ = fighter([(1, 60, 3, (4.0, 0.0, 0.25), 3, 1.0)])
         df_.s["hit_at"] = 990
@@ -3234,7 +3322,7 @@ def driver_toy_world():
         df_, sentf_, logf_ = fighter([(1, 89, 3, (3.0, 0.0, 5.0), 3, 1.0)])
         df_.s.update({"goal": drive.GOALS.index(goal_), "hit_at": 990})
         assert df_.fight(1.0, 1000, here, ahead) == begun_, (goal_, logf_)
-    # up to one that stands after its full bursts, not with rounds left and three that see the unit (round 407)
+    # up to one that stands after its full bursts, not with rounds left and three that see the unit
     for others_, left_, goes_ in ((0, (90, 30), True), (1, (90, 30), True), (2, (90, 30), False), (2, (0, 0), True)):
         dw_, sentw_, logw_ = fighter([(0, 60, 3, (4.0, 0.0, 0.25), 3, 2.0)] + [
             (1 + k, 61, 3, (6.0, 2.0 + k, 0.25), 3, 2.0) for k in range(others_)])
@@ -3286,7 +3374,7 @@ def driver_toy_world():
     dv, sentv, logv = fighter([])
     dv.s["goal"] = drive.GOALS.index(39)
     assert not dv.face((5.0, 0.0), here, at(4), 100, True) and not sentv
-    # the volumes that kill (round 405): those with a number whose bit is clear, kept out of by a search on their
+    # the volumes that kill: those with a number whose bit is clear, kept out of by a search on their
     # floor; one off, and a volume without a number, are not
     d7, sent7, log7 = fighter([])
     rk = {drive.KILL_BITS[0]: 0xffffffff & ~(1 << 3), drive.KILL_BITS[1]: 0xffffffff}
@@ -3305,7 +3393,7 @@ def driver_toy_world():
     d7.kills(120, rk, here)
     assert d7.s["kill"] == [] and "on now: none" in log7[-1]
     assert all(w in drive.WATCHES for w in (drive.kill_spec(51),) + drive.KILL_BITS)
-    # a run from a kept save (round 405): the start's frame taken from two boxes wherever the level lies, the
+    # a run from a kept save: the start's frame taken from two boxes wherever the level lies, the
     # goals before the option's counted as passed, and no walk before the ticks run on from the save's
     turn, shift = 0.7, (31.0, -12.0, 5.0)
     rs = {drive.VOLUMES: 52, drive.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
@@ -3327,7 +3415,7 @@ def driver_toy_world():
     assert d6.s["play"] == 4.0 and drive.GOALS[d6.s["goal"]] == 2 and len(d6.s["passed"]) == d6.s["goal"], d6.s
     assert all(abs(v) < 1e-3 for v in d6.frame((31.0, -12.0, 5.0))) and "from a kept save, at goal 2" in log6[-1], log6
     assert not sent6
-    # the sampler's call chains (round 405): the first thread's only, of each sample; asked again, no change
+    # the sampler's call chains: the first thread's only, of each sample; asked again, no change
     asked = []
 
     class Code:
@@ -3341,7 +3429,7 @@ def driver_toy_world():
             return None
         assert [sampler.code.call_chain(10 * k + i, 0, b"", read_mem) for i in range(3)] == [[10 * k], [], []]
     assert asked == [0, 10], asked
-    # the sampling interval (round 405): the run's own in a fight and soon after a hit, a second otherwise
+    # the sampling interval: the run's own in a fight and soon after a hit, a second otherwise
     dq = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
     dq.sampler = type("Sampler", (), {"every": 0.5})()
     for state, tick_, want in (({}, 100, 1.0), ({"fight": {"on": True}}, 200, 0.5), ({"fight": {}}, 300, 1.0),
@@ -3349,7 +3437,7 @@ def driver_toy_world():
         dq.s.update(state)
         dq.sample_rate(tick_)
         assert dq.sampler.every == want, (state, tick_, dq.sampler.every)
-    # (round 408: or 10 of the game's ticks at its pace, never under the run's own interval)
+    # (or 10 of the game's ticks at its pace, never under the run's own interval)
     for pace_, own_, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
         dq = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         dq.sampler = type("Sampler", (), {"every": own_})()
@@ -3365,7 +3453,7 @@ def driver_toy_world():
             dq.s["pace"] = [(k_ * 0.5, int(k_ * 0.5 * pace_)) for k_ in range(10)]
         dq.sample_rate(500)
         assert abs(dq.sampler.every - want) < 0.02, (pace_, dq.sampler.every)
-    # a long stand with the view on the floor (round 405): down once, and level again before the walk or with a
+    # a long stand with the view on the floor: down once, and level again before the walk or with a
     # hit; none within 300 ticks of a hit
     dv8, sentw, logw = fighter([])
 
@@ -3398,7 +3486,7 @@ def driver_toy_world():
     dv8.s["hit_at"] = 1100
     dv8.rest(pitched(0), 1200)
     assert len(sentw) == 6, sentw
-    # and on the walk (round 405): down with no enemy within 12, level with one within 9, no walk while it turns
+    # and on the walk: down with no enemy within 12, level with one within 9, no walk while it turns
     dv9, sentq, logq = fighter([(40, 3, (11.0, 0.0, 0.0))])
     dv9.s["goal"], dv9.s["actors"], dv9.s["team"] = 0, [(40, 6, 3, (11.0, 0.0, 0.0))], 1
     assert not dv9.quiet(here, pitched(0), 1000) and not sentq
@@ -3411,7 +3499,7 @@ def driver_toy_world():
     dv9.s["goal"] = drive.GOALS.index(46)
     dv9.s["actors"] = []
     assert not dv9.quiet(here, pitched(3), 1300) and len(sentq) == 4, sentq
-    # the state saved before a goal and gone on from (round 405): the pause's presses 60 ticks after the way is
+    # the state saved before a goal and gone on from: the pause's presses 60 ticks after the way is
     # open, the menus' once the level is gone, no walk until the save's ticks run on, and once a run
     sv, slog = [], []
     d8 = drive.Driver(sv.extend, lambda: "", slog.append, [], drive.parse_opts(["save_at=2", "resume=2"]))
@@ -3440,7 +3528,7 @@ def driver_toy_world():
     for k in range(20):
         d8.sample(95.0 + k, 18720 + 12 * k, r8)
     assert not any("start-button" in l for l in sv), sv
-    # no save with the game's last checkpoint long ago (round 408): it waits for one, at the next goals too
+    # no save with the game's last checkpoint long ago: it waits for one, at the next goals too
     sv2, slog2 = [], []
     d8b = drive.Driver(sv2.extend, lambda: "", slog2.append, [], drive.parse_opts(["save_at=2", "resume=2"]))
     old8 = dict(r8, **{drive.CHECKPOINT: 11000})
@@ -3451,10 +3539,16 @@ def driver_toy_world():
     d8b.sample(7.0, 18814, dict(r8, **{drive.CHECKPOINT: 18806}))
     assert sv2[-1] == drive.QUIT_LINES[-1] and d8b.s["saving"]["phase"] == "quit", sv2
     assert any("the game's checkpoint is of tick 18806" in t_ for t_ in slog2), slog2
-    # a file named save-now in the run's folder asks for a save at once, and is taken away
+    # a file named save-now in the run's folder asks for a save of the next checkpoint (or, with "at once" in it, of the last one,
+    # however old), and is taken away
     d8.folder = work
     open(os.path.join(work, "save-now"), "w").close()
-    d8.sample(120.0, 19000, r8)
+    was8 = len(sv)
+    d8.sample(119.0, 18990, dict(r8, **{drive.CHECKPOINT: 18990 - drive.SAVE_AGE - 40}))
+    assert not any("start-button" in l for l in sv[was8:]) and os.path.exists(os.path.join(work, "save-now")), sv[was8:]
+    with open(os.path.join(work, "save-now"), "w") as f:
+        f.write("at once\n")
+    d8.sample(120.0, 19000, dict(r8, **{drive.CHECKPOINT: 18990 - drive.SAVE_AGE - 40}))
     assert sv[-1] == drive.QUIT_LINES[-1] and d8.s["saving"]["phase"] == "quit", sv
     assert not os.path.exists(os.path.join(work, "save-now"))
     # a pause that did not open: closed and the walk taken up after 90 seconds
@@ -3475,19 +3569,19 @@ def driver_toy_world():
             k = [i for i, l in enumerate(sent5) if "a-button" in l][0]
             assert sent5[k - 1].startswith("+0 stick left") and sent5[k] == "+3t press a-button 4t", sent5
             assert sent5[k + 1].endswith("t stick left 0 0") and any("again with a jump" in l for l in log5)
-    # a known way's push that moved nothing is made again with a jump, before any goal (round 405)
+    # a known way's push that moved nothing is made again with a jump, before any goal
     dj, sentj, logj = fighter([], face=-1)
     dj.s.update({"goal": drive.GOALS.index(9), "moved_once": True})
     for k, x in enumerate((0.0, 1.0, 1.0)):
         dj.approach(9, far_box, (x, 0.0, 0.0), ahead, 1000 + 100 * k, 1.0 * k, hints={9: [(9.0, 0.0), (12.0, 0.0)]})
         assert sum("press a-button 4t" in l for l in sentj) == (k == 2), (k, sentj)
-    # a tilt that three quarters would take over 20 ticks for goes at full deflection (round 406), its rate apart
+    # a tilt that three quarters would take over 20 ticks for goes at full deflection, its rate apart
     dq_, sentq_, logq_ = fighter([])
     dq_.look_state()["rate"]["ytilt"] = 0.5
     assert dq_.tilt(0.0, at(0, -60), 1000) and sentq_ == ["+0 stick right 0 1.00", "+32t stick right 0 0"], sentq_
     assert not dq_.tilt(0.0, at(0, -4), 1040) and dq_.look_state()["rate"]["ytilt"] == 0.5, logq_
     assert abs(dq_.look_state()["rate"]["yfull"] - (0.75 + 0.5 * 56.0 / 32)) < 0.01, dq_.look_state()["rate"]
-    # volume 17 counts as passed once script 349 has cleared global 24, wherever the unit is by then (round 406)
+    # volume 17 counts as passed once script 349 has cleared global 24, wherever the unit is by then
     for g24, goal_ in ((1, 17), (0, 41), (None, 17)):
         ds_, sents_, logs_ = fighter([], hints=0)
         ds_.actors, ds_.extras = (lambda *a: None), (lambda *a: None)
@@ -3503,14 +3597,14 @@ def driver_toy_world():
                       "max_tick": 1000, "vit_now": (1.0, 1.0, 1.0, 1.0), "passed": [(17, 900)]})
         ds_.play(50.0, 1000, {}, None, here, ahead)
         assert drive.GOALS[ds_.s["goal"]] == goal_, (state_, ds_.s["goal"], logs_)
-    # a retreat goes to the latest place of the trail that is farther from the enemies (round 406), not merely back
+    # a retreat goes to the latest place of the trail that is farther from the enemies, not merely back
     for foe_, back_to in (((-6.0, 0.0, 0.0), (5.0, 0.0, 0.0)), (None, (-5.0, 0.0, 0.0))):
         de_, sente_, loge_ = fighter([(0, 62, 3, foe_, 1)] if foe_ else [])
         de_.s.update({"vit_now": (1.0, 1.0, 1.0, 0.1), "goal": drive.GOALS.index(16),
                       "trail": [(5.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-5.0, 0.0, 0.0), (-1.0, 0.0, 0.0)],
                       "trail_full": [True] * 4})
         assert de_.shield(1.0, 1000, here, ahead) and de_.s["retreat_path"][-1] == back_to, (foe_, de_.s["retreat_path"])
-    # on volume 17's floor (round 407), set back into the open with no trail behind it: to the nearest place known to
+    # on volume 17's floor, set back into the open with no trail behind it: to the nearest place known to
     # be out of the enemies' sight, whatever the trail, and from there forward again to where the shield fell
     # (in the world's places, as the driver's own are: this level's start frame is turned by -57.5 degrees)
     def in_world(d_, q):
@@ -3568,13 +3662,13 @@ def driver_toy_world():
         path_ = [(2.0, 0.0, up_), (3.0, 0.0, up_), (1.0, 5.0, 0.0), (4.0, 0.0, up_)]
         drive.Driver.skip_place(path_, here)
         assert path_ == left_, (up_, path_)
-    # an enemy that comes up while the view is still far off up or down is stepped back from meanwhile (round 406)
+    # an enemy that comes up while the view is still far off up or down is stepped back from meanwhile
     for away, steps in ((1.4, 1), (3.0, 0)):
         dt_, sentt, logt = fighter([(0, 62, 3, (away, 0.0, 0.25), 1)])
         assert dt_.fight(1.0, 1000, here, at(0, -70)) and dt_.s.get("tilt"), logt
         assert sum(l.startswith("+0 stick left -") for l in sentt) == steps == dt_.s["fight"].get("steps", 0), sentt
         assert not steps or sentt[-1] == "+10t stick left 0 0", sentt
-    # pushes that go back and forth between two spots and bring the unit no nearer (round 406): after four the
+    # pushes that go back and forth between two spots and bring the unit no nearer: after four the
     # way's later place nearest the unit, and in the end the way is given up for the search
     dk, sentk, logk = fighter([], face=-1)
     dk.hints = {9: [(5.0, 0.0), (9.0, 3.0), (1.0, 2.0), (4.0, 4.0)]}
@@ -3586,7 +3680,7 @@ def driver_toy_world():
             break
     assert dk.s.get("hint_off") and dk.s["hint_skips"] == {9: 2}, (dk.s.get("hint_skips"), logk)
     # on the platform before volume 21, at its lower end: 150 ticks, then a run off it; none while it is on its way or once
-    # the unit is off it (round 409's run s was taken back up in a fight there)
+    # the unit is off it (a run was taken back up in a fight there)
     dp_, sentp_, logp_ = fighter([])
     framed(dp_).s["goal"] = drive.GOALS.index(21)
     for tick_, at_, runs_ in ((1000, (1.9, -70.8, -13.0), False), (1149, (1.9, -70.8, -13.0), False),
@@ -3595,8 +3689,8 @@ def driver_toy_world():
                               (1400, (-3.0, -67.2, -13.0), True), (1530, (-5.6, -67.6, -13.0), False)):
         assert dp_.rush(1.0, tick_, in_world(dp_, at_), 21, None) == runs_, (tick_, logp_)
     assert "150 ticks on the platform at its lower end" in " ".join(logp_), logp_
-    # blocked before a place with one of another line much nearer: on from that one, by the way's own order (round
-    # 409's run a: from the weapons south of the doorway before volume 41 a corner stands before the place past it)
+    # blocked before a place with one of another line much nearer: on from that one, by the way's own order (a run: from
+    # the weapons south of the doorway before volume 41 a corner stands before the place past it)
     dk, sentk, logk = fighter([], face=-1)
     framed(dk).hints = drive.HINTS
     at_ = in_world(dk, (19.55, -47.4, -4.04))
@@ -3607,7 +3701,7 @@ def driver_toy_world():
             break
     assert dk.s["rejoins"] == {41: 1} and dk.s["hint_line"] == 1 and k <= 5 and \
         drive.LEADS[41][0][0][dk.s["hint_i"]][:2] == (18.95, -47.6), (k, dk.s, logk)
-    # a place marked "jump", a landing about 1.0 up (round 406): never where the walk takes up a way; one push from
+    # a place marked "jump", a landing about 1.0 up: never where the walk takes up a way; one push from
     # the place before it, crouched in the air; not up, back to that place for another run at it, twelve times;
     # up, or past it, on from the later place nearest the unit
     up_way = [(0.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3), (6.0, 3.0, 1.6)]
@@ -3655,7 +3749,7 @@ def driver_toy_world():
             du.approach(9, far_box, (0.0, 0.9, -0.7), ahead, 1030, 1.0)
             assert du.s.get("drops") == 1 and "pending" not in du.s and len(sentu) == 2, (du.s, sentu)
     # and before it, from 0.45 to 1.5 off, the pushes at such a place are at half the pace and end 0.35 before it, with
-    # no jump; further off, or at a ramp's foot, they are the usual ones (round 410)
+    # no jump; further off, or at a ramp's foot, they are the usual ones
     for from_, y_, z_, at_, slow_ in ((0.0, 0.0, 0.0, 0.3, True), (0.0, 0.0, 0.0, -0.4, True),
                                       (0.0, 0.0, 0.0, -0.7, False), (0.0, -2.0, 0.0, 0.3, False)):
         du, sentu, logu = fighter([], face=-1)
@@ -3667,7 +3761,7 @@ def driver_toy_world():
         assert go_.split()[3:] == (["-0.500", "0.000"] if slow_ else ["-1.000", "0.000"]), (at_, sentu)
         assert not slow_ or 0.5 * drive.SPEED * n_ <= max(1.0 - at_ - 0.3, 0.2), (at_, sentu)
     # in a run (where the process is known) every batch of lines begins with a mark of its own, at the moment it is read,
-    # so that it does not wait for the batch before it (rounds 410 and 412)
+    # so that it does not wait for the batch before it
     du, sentu, logu = fighter([], face=-1)
     du.send(["+0 drop"])
     du.pid = 1
@@ -3677,7 +3771,7 @@ def driver_toy_world():
     du.send(["level5 mark"])
     assert sentu == ["+0 drop", "now mark", "+0 stick left 0 1", "+66t stick left 0 0", "now mark", "+0 drop",
                      "+0 down right-trigger", "now mark", "+30t press a-button 4t", "level5 mark"], sentu
-    # a run that is on goes on over the goal passed, its time begun anew, but not to one that is fought for (round 410)
+    # a run that is on goes on over the goal passed, its time begun anew, but not to one that is fought for
     for goal_, on_ in ((1031, True), (1037, False)):
         du, sentu, logu = fighter([], face=-1)
         du.s.update({"fourth": True, "goal": drive.GOALS4.index(goal_), "rush": 400, "rush_for": 500,
@@ -3686,7 +3780,7 @@ def driver_toy_world():
         assert (du.s.get("rush") == 800) == on_ and ("rush_for" in du.s) == on_, (goal_, du.s)
     assert drive.GOALS4[drive.GOALS4.index(1037) + 1] in drive.FIGHT_FOR
     # a way given up as blocked, and the walk straight at the volume ended too: the way again from a later place of it
-    # within 3.0, twice a goal, and only then the search (round 410)
+    # within 3.0, twice a goal, and only then the search
     for after_, again_, taken_ in ((((0.0, 1.0, 0.0), (0.0, 2.5, 0.0), (0.0, 9.0, 0.0)), 0, 2),
                                    (((0.0, 1.0, 0.0), (0.0, 6.5, 0.0)), 0, None),
                                    (((0.0, 1.0, 0.0), (0.0, 2.5, 0.0)), 2, None)):
@@ -3710,7 +3804,7 @@ def driver_toy_world():
         assert d4.s["hint_line"] == line_, (start_, d4.s["hint_line"])
         if first_:
             assert d4.s["pending"]["target"] == first_, d4.s["pending"]
-    # (a way that gains its second line in a going run, round 406: the walk was on it with no line chosen yet)
+    # (a way that gains its second line in a going run: the walk was on it with no line chosen yet)
     d4.s.pop("hint_line")
     d4.s["hint_i"] = 0
     d4.approach(2, far_box_2, (39.6, -41.1, -4.0), ahead, 300, 2.0)
@@ -3727,7 +3821,7 @@ def driver_toy_world():
     assert sentp == ["+0 stick right 0.75 0", "+12t stick right 0 0"] * 2, sentp
     # a unit off the side of a known way's stair goes back to the way's nearest place on its own floor, not to a push
     # at the place above it; one on the way's line below its next place does not; and one down on the low floor takes
-    # the line up from there (round 407)
+    # the line up from there
     ds_, logs_ = drive.Driver([].extend, lambda: "", lambda t: None, [], drive.parse_opts([])), []
     ds_.log, ds_.s["origin"], ds_.s["fa"], ds_.s["passed"] = logs_.append, (0.0, 0.0, 0.0), 0.0, [(42, 10)]
     way17 = drive.HINTS[17]
@@ -3743,7 +3837,7 @@ def driver_toy_world():
     ds_.approach(17, box17, (23.93, -44.83, -7.0), (1.0, 0.0, 0.0), 300, 6.0)
     assert ds_.s["hint_line"] == 1 and "from its point 3 of 20" in "".join(logs_), logs_
     # fallen off volume 39's platform on the way to 18: by the line that goes back to the jump up to it, and on the
-    # platform by the way itself (round 408)
+    # platform by the way itself
     box18 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
     for start_, line_, said_ in (((25.0, -62.0, -2.5), 0, False), ((31.4, -62.5, -4.0), 1, True)):
         ds_.s.pop("pending", None)
@@ -3756,7 +3850,7 @@ def driver_toy_world():
         ds_.s.pop(k, None)
     ds_.s["goal"] = drive.GOALS.index(17)
     # a known way given up for the search is tried again after 1,200 ticks of it, and the search then goes on with
-    # what it had found (round 407)
+    # what it had found
     ds_.s.update(search=ds_.new_search((20.0, -42.0, -6.2)), hint_off=True, hint_i=7, detours=2, hint_line=0)
     ds_.s["search"].update(goal=17, steps=40)
     ds_.s.pop("pending", None)
@@ -3774,7 +3868,7 @@ def driver_toy_world():
     ds_.approach(17, box17, (20.0, -42.0, -6.2), (1.0, 0.0, 0.0), 2400, 9.5)
     assert ds_.s["search"] is kept_ and "search_kept" not in ds_.s and kept_["steps"] >= 40
     # three enemies in range that see the unit begin a fight before the first hit, two or three that do not see it do
-    # not; and one within 12 that sees it brings the quick samples (round 407)
+    # not; and one within 12 that sees it brings the quick samples
     for sights_, begun_ in (((3, 2, 1), True), ((3, 2), False), ((3, 2, 0), False), ((3, 2, -1), False),
                             ((3, 2, None), False)):
         df_, sentf_, logf_ = fighter([(k, 13, 3, (5.8 + k, 0.5 * k, 0.0), v) for k, v in enumerate(sights_)])
@@ -3792,7 +3886,7 @@ def driver_toy_world():
         assert df_.sampler.every == 0.12
         df_.sample_rate(1300)
         assert df_.sampler.every == 1.0
-    # ticks lost by a set back are no slow view (round 407)
+    # ticks lost by a set back are no slow view
     lost = [dp.pace(300.0 + k, 9000 + 20 * k - (300 if k >= 10 else 0)) for k in range(24)]
     assert not any(lost), lost
     # after a retreat: forward again along the places it went back by, then the way from its nearest place
@@ -3816,13 +3910,13 @@ def driver_toy_world():
     dw = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts(["ways=" + wf]))
     assert dw.hints[12] == [(1, 2), (3, 4), (5, 6)] and dw.hints[13] == drive.HINTS[13]
     assert (9, 9, 1.5) in dw.o["avoid"] and drive.DEFAULTS["avoid"][0] in dw.o["avoid"]
-    # a way's place with a height (round 403): the nearest place counts the height 4 times
+    # a way's place with a height: the nearest place counts the height 4 times
     dw.s["origin"], dw.s["fa"] = (0.0, 0.0, 0.0), 0.0
     assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 1
     assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -3.1)) == 0
     assert dw.nearest_point([(0.0, 0.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 0
     # a unit under a way's place again and again: four tries from the nearest place, then the way is given
-    # up for the search (round 404)
+    # up for the search
     logu = []
     du = drive.Driver(lambda l: None, lambda: "", logu.append, [], drive.parse_opts([]))
     du.s["origin"], du.s["fa"] = (0.0, 0.0, 0.0), 0.0
@@ -3856,7 +3950,7 @@ def driver_toy_world():
     d2.sample(900.0, 5, {drive.VOLUMES: 52}, None)
     assert sent2 == [l for l in held if not l.startswith("#")] and not d2.held, sent2
     # the device test passed (script 72) with given-back presses still to come: they are dropped 20 ticks later
-    # and the walk to volume 0 begins (round 405); before script 72 they are waited for
+    # and the walk to volume 0 begins; before script 72 they are waited for
     for script_, dropped in ((70, False), (72, True)):
         sent9 = []
         d9 = drive.Driver(sent9.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
@@ -4052,6 +4146,12 @@ def driver_look_rule():
                   {"actors": [(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
         dm, out = going(**state)
         assert not dm.moving(106, (0.0, 0.0, 0.0)) and not out, (state, out)
+    # (nor on a way beside an edge, where the feet would follow the view off it)
+    for name in drive.NO_SHOTS:
+        dm, out = going(seventh=True, goal=drive.GOALS7.index(name), actors=[(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
+        assert dm.goals[dm.s["goal"]] == name and not dm.moving(106, (0.0, 0.0, 0.0)) and not out, (name, out)
+        dm.s["goal"] = drive.GOALS7.index(4030)
+        assert dm.moving(106, (0.0, 0.0, 0.0)) and out, name
     dm, out = going(rounds=(0, 40))
     assert not dm.moving(106, (0.0, 0.0, 0.0)) and out == ["+0 press y-button 4t"], out
     # a change of weapon made in a later game time (the level set back since) holds the next one back until forgotten
@@ -4071,7 +4171,7 @@ def driver_look_rule():
         assert (bool(feet) and feet[-1] > 0.9) == up, (rounds, out)
     # a weapon that uses 3 rounds in a hold of 30 ticks fires once a pull, and is pulled every PULL ticks from then on,
     # whatever the samples' times; one that uses 12 is held
-    # (an energy weapon's charge goes by hundredths, 1 to 4 in as long: held, round 412)
+    # (an energy weapon's charge goes by hundredths, 1 to 4 in as long: held)
     for used, single, energy in ((3, True, False), (12, False, False), (0, False, False), (3, False, True)):
         dm, out = going(weapon=7, rounds=(60, 0), trigger=True, energy=energy)
         g, pulls = {}, []
@@ -4098,7 +4198,7 @@ def driver_look_rule():
 
 @check
 def driver_fourth_level():
-    """The fourth level (round 408): its play told from the opening scene's end or from a kept save, its goals kept apart
+    """The fourth level: its play told from the opening scene's end or from a kept save, its goals kept apart
     from the third level's rules, the stand between its first waves, the look at the gate, and its scripts' waits; and
     the rounds the unit takes with it to the third level's last group."""
     drive = load_drive()
@@ -4145,7 +4245,7 @@ def driver_fourth_level():
     assert d.s["fourth"] and d.goals[d.s["goal"]] == drive.GOALS4[0] and d.s["fight"] == {"rate": {"x": 1}}, d.s
     assert "arms" not in d.s and "the fourth level's play begins (tick 4)" in logs[-1], logs
     assert math.dist(d.s["origin"], start) < 1e-6 and d.s["fa"] == 0.0 and d.past(46) and d.past("last")
-    # after a skipped closing scene there is no opening scene, and the tick does not go back (round 409)
+    # after a skipped closing scene there is no opening scene, and the tick does not go back
     for opts, begun in (((), 500), (("skip=0",), 2500)):
         d, sent, logs = driver(opts)
         d.s.update({"play": 1.0, "lvl": 0.5, "goal": drive.GOALS.index("end"), "passed": [("last", 9000)],
@@ -4182,7 +4282,7 @@ def driver_fourth_level():
     d, sent, logs = at_goal("waves4", (yard[0], yard[1] - 5.0, yard[2]))
     d.waves4(2.0, 1010, (yard[0], yard[1] - 5.0, yard[2]), (0.0, 1.0, 0.0))
     assert any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
-    # from the start's own floor (round 411): down into the yard by the known way before an enemy there is gone to, but to
+    # from the start's own floor: down into the yard by the known way before an enemy there is gone to, but to
     # one that is up there
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
         d, sent, logs = at_goal("waves4", [a + b for a, b in zip(drive.START4, (6.1, 4.6, -0.33))], origin=drive.START4, fa=0.0,
@@ -4291,7 +4391,7 @@ def driver_fourth_level():
             assert way[d.nearest_point(way, at4(*unit))][:2] == first and way[-1][:2] == last, (foe, unit, way)
     d.s.pop("fourth")
     assert d.hunt_way(at4(25.2, 29.8, -0.42), at4(22.2, 29.2, -1.46)) is None
-    # the yard's own weapons (round 409): with little left the unit goes to the one on its floor, and to those up the
+    # the yard's own weapons: with little left the unit goes to the one on its floor, and to those up the
     # ramp once that one is had; from the start's side of the yard it goes to none
     for unit, went, want in (((13.8, 18.8, -1.57), {}, (6.85, 24.05)), ((10.4, 15.3, -1.57), {}, (6.85, 24.05)),
                              ((10.4, 15.3, -1.57), {(6.85, 24.05, -1.57): 900}, (7.85, 33.85)),
@@ -4506,9 +4606,9 @@ class ToyRide:
 
 @check
 def driver_vehicle_tips():
-    """The ridden vehicle's stick is let go as it tips over (round 411): at a thing it rides up on it comes back and goes
+    """The ridden vehicle's stick is let go as it tips over: at a thing it rides up on it comes back and goes
     round, where without the rule it turns over; on a slope that holds it at a slant it is driven on; and the lips that
-    threw it up in round 410 are come to at half the stick."""
+    threw it up in a run are come to at half the stick."""
     drive = load_drive()
     look_read, tip_, lost_ = drive.Look.read, drive.TIP, drive.TIP_LOST
     o, road = drive.START4, drive.ROAD4
@@ -4525,7 +4625,7 @@ def driver_vehicle_tips():
             ends.append((bool(w.seat), w.least, "\n".join(w.logs)))
         assert ends[0][0] and ends[0][1] > 0.0 and "the vehicle tips" in ends[0][2], ends[0]
         assert not ends[1][0] and ends[1][1] <= 0.0 and "the vehicle tips" not in ends[1][2], ends[1]
-        # the rule by itself, over samples (ticks since the last one, the upward axis) as round 410's traces had them
+        # the rule by itself, over samples (ticks since the last one, the upward axis) as the traces had them
         drive.TIP, drive.TIP_LOST = tip_, lost_
         d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
 
@@ -4535,15 +4635,15 @@ def driver_vehicle_tips():
                 tick += ticks
                 got.append(d.tips(r, tick, up, (0.0, stick), speed))
             return got, r, tick
-        # run e over the lip: from 0.93 to 0.01 between two samples, then upright again
+        # a run over the lip: from 0.93 to 0.01 between two samples, then upright again
         assert over(((11, 0.98), (10, 0.93), (13, 0.01), (10, -0.58), (12, -0.99), (12, 0.40), (13, 0.98)))[0] == \
             [False, False, True, True, True, True, False]
-        # run i rides up on something it was backed into: let go at the first of them, and then ahead, not back again
+        # a run rides up on something it was backed into: let go at the first of them, and then ahead, not back again
         got, r, tick = over(((8, 0.97), (6, 0.84), (6, 0.61), (6, 0.52), (6, 0.58), (6, 0.90)), -1.0, 0.3)
         assert got == [False, False, True, True, False, False] and r["back"] == -1, (got, r)
         got, r, tick = over(((8, 0.97), (6, 0.84), (6, 0.61), (6, 0.52), (6, 0.58)), 1.0, 0.3)
         assert got[-1] is False and r["back"] == tick + 30, (got, r)            # (and one it drove up on: back from it)
-        # run e along the slope at a slant: held for a moment, never for good
+        # a run along the slope at a slant: held for a moment, never for good
         slope = over([(6, 0.98), (4, 0.94), (4, 0.61), (2, 0.55), (4, 0.58), (5, 0.54), (4, 0.53)] + [(8, 0.60), (6, 0.58)] * 12)[0]
         assert sum(slope) <= 3 and not any(slope[7:]), slope
         # a slant that neither falls nor rises is driven on after TIP_LONG ticks
@@ -4568,7 +4668,7 @@ def driver_vehicle_tips():
 
 @check
 def driver_sixth_level():
-    """The level after that (round 412): the A button through its two opening scenes and its play begun at its start; its known
+    """The level after that: the A button through its two opening scenes and its play begun at its start; its known
     ways joined end to end; its waits at the lock, for the lift and on it; and the curb of the fifth level's ledge."""
     drive = load_drive()
     goals = [g for g in drive.GOALS6 if isinstance(g, int)]
@@ -4782,18 +4882,23 @@ def driver_sixth_level():
 
 @check
 def driver_seventh_level():
-    """The level after the sixth (round 412): its play begun where its opening scene puts the unit, from the sixth level's end
+    """The level after the sixth: its play begun where its opening scene puts the unit, from the sixth level's end
     and from the level list; its known ways; its two waits; and what of the sixth level's own rules must not reach into it."""
     drive = load_drive()
     goals = [g for g in drive.GOALS7 if isinstance(g, int)]
     assert drive.GOALS7[-1] == "end7" and not set(drive.GOALS7) & set(drive.GOALS + drive.GOALS4 + drive.GOALS5 + drive.GOALS6)
     assert all(0 <= g - drive.SEVENTH < drive.VOLUMES7 and drive.DWELL[g] == 5 for g in goals)
+    # (from the bridge at the shaft's foot, where the game saves, every way goes through the door at its end, y 82.2, first)
+    for g in (4018, 4019, 4020):
+        way = drive.HINTS[g]
+        k = min(range(len(way)), key=lambda i: math.dist(way[i][:2], (-4.2, 82.3)))
+        assert abs(way[k][1] - 82.1) < 0.3 and way[k][0] > -7.9 and any(q[0] < -8.5 and abs(q[1] - 82.1) < 0.3 for q in way[k:]), (g, way)
     last = (1.08, 136.01, 53.9 - drive.START6[2])
     for g in drive.GOALS7[:-1]:
         way = drive.HINTS[g]
-        assert g == 4018 or min(math.dist(last[:3], q[:3]) for q in way) < 4.0, (g, last, way)     # (the lift ride comes before 4018)
+        assert g in (4018, 4035) or min(math.dist(last[:3], q[:3]) for q in way) < 4.0, (g, last, way)     # (a lift, and a scene, come before)
         for a, b in zip(way, way[1:]):
-            assert 0.2 < drive.dxy(a, b) < 9.0 and -2.5 < b[2] - a[2] < 0.05 + 0.45 * drive.dxy(a, b), (g, a, b)
+            assert 0.2 < drive.dxy(a, b) < 9.0 and -2.5 < b[2] - a[2] < 0.05 + 0.5 * drive.dxy(a, b), (g, a, b)
         last = way[-1]
     at = lambda place, count: {drive.VOLUMES: count, drive.PLACE: struct.pack("<3f", *place), drive.FACING: struct.pack("<3f", 0.0, -1.0, 0.0)}
     for from_sixth in (True, False):
@@ -4842,13 +4947,68 @@ def driver_seventh_level():
     assert wait("yard7", drive.YARD7, 655) and stood.pop()[0] == "yard7" and not passed
     d.s["vit_now"], d.s["threads"] = (30.0, 70.0, 1.0, 1.0), {208: "", 221: ""}
     assert wait("yard7", drive.YARD7, 660) and passed.pop() and not stood
+    # (gone on from a save made before the door was free: back to the stand; and no more once it is free again)
+    d.s.update(goal=drive.GOALS7.index(4022), passed=[("yard7", 655)], threads={208: "", 221: ""})
+    assert wait(4022, drive.YARD7, 400) and stood.pop()[0] == "yard7" and d.goals[d.s["goal"]] == "yard7" and not passed
+    d.s.update(goal=drive.GOALS7.index(4022), passed=[("yard7", 655)], threads={208: "", 221: "f0"})
+    assert not wait(4022, drive.YARD7, 410) and d.s["south7"] == 410 and not wait(4022, drive.YARD7, 700) and not stood + passed
     d.s.pop("south7")
     d.s["vit_now"] = was
-    for place, up in (((0.5, 38.1, 20.0), 0.0), ((0.5, 38.1, 20.0), 0.6), ((0.1, 36.0, 20.0), None)):
-        d.s["dev"] = {356: up}
-        assert wait("door7", place, 670) and bool(passed) == (up != 0.0) and [g for g, _ in stood] == ["door7"] * (up == 0.0), (place, up)
+    # between the two doors: in the corner until script 233 runs or the door has been seen open, 300 ticks more, and the shield full
+    for tick, up, runs_, shield_, done in ((670, 0.0, "", 1.0, False), (700, 0.0, "f16,f21,f0", 1.0, False), (900, 0.6, "f0", 1.0, False),
+                                           (1010, 0.0, "", 0.6, False), (1020, 0.0, "", 1.0, True), (640, 0.0, "", 1.0, False),
+                                           (660, 0.6, "", 1.0, False), (965, 0.0, "", 1.0, True)):
+        d.s.update(dev={356: up}, threads={233: runs_}, vit_now=(30.0, 70.0, 1.0, shield_))
+        assert wait("door7", drive.DOOR7, tick) and bool(passed) == done and [g for g, _ in stood] == ["door7"] * (not done), (tick, passed)
         passed.clear()
         stood.clear()
+    assert wait("door7", (0.1, 36.0, 20.0), 1100) and passed.pop() and not stood
+    d.s.pop("free7")
+    d.s["vit_now"] = was
+    d.s.update(goal=drive.GOALS7.index(4024), actors=[])
+    for at_, last_, count in (((0.1, 33.0), (2.0, 38.7), 3), ((0.5, 38.0), (2.0, 38.7), 1), ((-1.5, 40.0), (-2.0, 38.9), 1)):
+        way = d.cover(at_ + (20.0,))
+        assert way and len(way) == count and math.dist(way[-1][:2], last_) < 0.01, (at_, way)
+    # before the core: until script 236 runs; the A button once nobody has been near for 300 ticks, the scene's; and an enemy in
+    # there is gone to by the door and round the middle on its own side
+    d.s.update(goal=drive.GOALS7.index("core7"), dev={}, spent={}, threads={236: "", 252: "f13,f21,f0"}, vit_now=(1, 1, 1.0, 1.0))
+    foe = [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
+    sent.clear()
+    for tick, who, runs_, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False), (2310, [], "", 1, False),
+                                            (2400, [], "", 1, False), (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
+        d.s.update(actors=who, threads={236: runs_, 252: "f13,f21,f0"}, vit_now=(1, 1, 1.0, 0.5 if who else 1.0))
+        assert wait("core7", drive.CORE7, tick) and bool(passed) == done and bool(stood) != done, (tick, passed, stood)
+        assert "\n".join(sent).count("press a-button") == presses, (tick, sent)
+        stood.clear()
+    assert d.s["trail"] == [] == d.s["trail_full"]      # (the scene moves the unit: no way back from there)
+    passed.clear()
+    assert drive.DASH[4035] == (1.2, 0.25) and drive.DASH["ride7"][0] < -50 and 4035 in drive.NO_PEN      # (its flyers passed by)
+    assert "ride7" in drive.NO_SHOTS
+    # the lift in the core's middle: beside it until it is down, then onto its plate, and the action button at its control, looked
+    # at, every 120 ticks until it goes up
+    d.s.update(goal=drive.GOALS7.index("ride7"), actors=[])
+    looks, d.look_to = [], lambda place, *_: looks.append(place) or len(looks) == 1
+    sent.clear()
+    for tick, at_, lift, place, presses in ((3000, (-0.1, 8.5, 30.0), 0.04, "SIDE7", 0), (3100, (-1.9, -4.3, 32.1), 0.0, "PLATE7", 0),
+                                            (3200, drive.PLATE7, 0.0, None, 0), (3210, drive.PLATE7, 0.0, None, 1),
+                                            (3300, drive.PLATE7, 0.0, None, 1), (3340, drive.PLATE7, 0.0, None, 2)):
+        d.s["dev"] = {372: lift}
+        assert wait("ride7", at_, tick) and not passed
+        assert [q[:2] for _, q in stood] == ([getattr(drive, place)[:2]] if place else []), (tick, stood)
+        assert "\n".join(sent).count("press x-button") == presses, (tick, sent)
+        stood.clear()
+    # (a step up to it before the second press, and no way back to the plate's middle for having taken it)
+    assert "\n".join(sent).count("stick left 0 0.6") == 1 and sent.index("+0 stick left 0 0.6") > sent.index("+2t press x-button 30t"), sent
+    assert wait("ride7", (0.0, 1.2, 32.4), 3350) and not stood and wait("ride7", (0.0, 1.2, 32.4), 3600) and stood.pop()
+    assert wait("ride7", (0.0, 0.5, 38.0), 3400) and passed.pop() and set(looks) == {drive.CONTROL7}
+    del d.look_to
+    # (come off that floor: the way up to it again)
+    d.s.update(goal=drive.GOALS7.index("ride7"), passed=[(4035, 2900)])
+    assert wait("ride7", (3.0, -2.0, 25.0), 3500) and d.goals[d.s["goal"]] == 4035 and not d.s["passed"] and not stood
+    d.s["goal"] = drive.GOALS7.index("core7")
+    for x, side in ((8.3, 1), (-8.5, -1)):
+        way = d.hunt_way((x, -0.5, 25.0), drive.CORE7)
+        assert way and way[1][1] == -9.1 and all(q[0] * side >= 0 for q in way[2:]) and drive.dxy(way[-1], (x, -0.5)) < 4.0, way
     # an enemy is gone to in that room only
     d.s.update(goal=drive.GOALS7.index("hall7"), spent={})
     for place, foe in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
@@ -4896,6 +5056,10 @@ def driver_seventh_level():
                                   ((-6.5, 82.1), -90.0, 1.1, False), ((0.0, 83.0), 0.0, 1.1, True), ((2.6, 83.0), 0.0, 1.1, False),
                                   ((-9.6, 80.0), 90.0, 1.1, True)):
         assert d.footing(at_ + (22.01,), math.radians(way_), reach_) == ok, (at_, way_, reach_)
+    # nor over those of the gangway to that lift, or its end
+    for at_, way_, ok in (((-0.2, 89.0), 180.0, False), ((-0.2, 89.0), 0.0, False), ((0.2, 88.8), -90.0, False), ((-0.2, 89.0), 90.0, True),
+                          ((0.2, 90.5), 90.0, True)):
+        assert d.footing(at_ + (52.01,), math.radians(way_), 1.1) == ok, (at_, way_)
     assert [d.in_shaft(q) for q in ((0.0, 83.0, 40.0), (-7.0, 82.0, 22.0), (-9.7, 82.0, 22.0), (0.0, 91.0, 52.0))] == [True, True, False, False]
     # with nothing left to fire it goes on from the shaft's foot, past everybody but one beside it, to the weapons in the hall
     # (and on the lift, where it also leaves the plate's side for its middle before it fights anybody 3 away)
@@ -4912,7 +5076,7 @@ def driver_seventh_level():
 
 @check
 def driver_fifth_level():
-    """The level after the fourth (round 411): begun once its opening scene is over or from a kept save, its goals and known
+    """The level after the fourth: begun once its opening scene is over or from a kept save, its goals and known
     ways joined end to end, no vehicle taken there, and stood at its last goal's end."""
     drive = load_drive()
     goals = [g for g in drive.GOALS5 if isinstance(g, int)]
@@ -5181,7 +5345,7 @@ def driver_fifth_level():
                     on_deck=on, vit_now=(1, 1, 1.0, 1.0), rounds=rounds, actors=[(3, 84, 3, (dist_, 0.0, dz), 3, 1.0)])
         df.fight(1.0, 9000, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert bool((df.s.get("fight") or {}).get("on")) == fights, (on, dz, rounds, dist_)
-    # from the ledge at those on the upper floor that do not see it too, and a nearly beaten one before a nearer whole one (round 412)
+    # from the ledge at those on the upper floor that do not see it too, and a nearly beaten one before a nearer whole one
     for at_, foes_, target in ((ledge, [(3, 84, 3, -1.8, 5.0, 0, 2.0), (4, 87, 3, -1.8, 7.0, 0, 0.5)], 4),
                                (ledge, [(3, 84, 3, -1.8, 5.0, 0, 2.0), (4, 87, 3, -1.8, 7.2, 0, 1.5)], 3),
                                (ledge, [(3, 84, 3, -1.8, 4.0, 0, 2.0), (4, 87, 3, -1.8, 7.0, 0, 0.5)], 3),
@@ -5203,8 +5367,8 @@ def driver_fifth_level():
     df.s["on_deck"] = None
     for way, good in ((0.0, False), (90.0, True), (180.0, True), (-90.0, False)):
         assert df.footing(ledge, math.radians(way)) == good, way
-    # (a side step goes twice as far, so none is made within 0.5 of the ledge's rim, nor one that ends at its corner: round
-    # 412's run b, its shield at 0.91, went over it into the street)
+    # (a side step goes twice as far, so none is made within 0.5 of the ledge's rim, nor one that ends at its corner: a run,
+    # its shield at 0.91, went over it into the street)
     back = (ledge[0] - 0.5, ledge[1] + 1.1, ledge[2])
     for at_, way, good in ((ledge, 180.0, False), (back, 180.0, True), (back, 0.0, False), (back, -90.0, False), (back, 90.0, True)):
         assert df.footing(at_, math.radians(way), 1.15) == good, (at_, way)
@@ -5245,7 +5409,7 @@ def driver_fifth_level():
 
 @check
 def driver_shut_in():
-    """A unit that does not come out of a small place (round 411) goes back to the game's last checkpoint by the pause
+    """A unit that does not come out of a small place goes back to the game's last checkpoint by the pause
     screen, once it was there for PEN_TICKS and when that checkpoint is older; not in a fight or a wait, on a way that
     goes on, in the third level, or a third time before one goal; and nothing is sent while the pause screen is up."""
     drive = load_drive()
@@ -5267,7 +5431,7 @@ def driver_shut_in():
     for why, more in (("a way that goes on", {"step": 0.2}), ("a fight", {"fight": {"on": True}}),
                       ("a wait", {"hold_said": "a door"}), ("the third level", {"fourth": False}),
                       ("a checkpoint made there", {"checkpoint": 1500}), ("none read", {"checkpoint": None}),
-                      ("no volume", {"goal_": "waves4"})):
+                      ("no volume", {"goal_": "waves4"}), ("the way up the core, with its waves", {"goal_": 4035})):
         assert not stay(6000, **more)[0], why
     # while the pause screen is up nothing is sent, and the walk goes on when no set back comes
     logs, sent = [], []
@@ -5286,7 +5450,7 @@ def driver_shut_in():
 
 @check
 def driver_vehicle():
-    """A vehicle in the fourth level (round 410): one that nobody drives is found in the pool of objects, gone to, taken
+    """A vehicle in the fourth level: one that nobody drives is found in the pool of objects, gone to, taken
     by the action button from beside it and driven along the known road, the goals on the way passed; one that is driven,
     far off, or on its side is left alone; one that a wall holds is backed out, and left if that does not help."""
     drive = load_drive()
@@ -5369,7 +5533,7 @@ def driver_vehicle():
         w.up, w.speed = 0.1, 0.0
         assert w.run(20.0, lambda w: w.seat) and w.up > 0.9, w.logs[-8:]
         assert "\n".join(w.logs).count("to turn it back up") == 1, w.logs[-8:]
-        # a crate beside the road's middle holds it, and it goes round that on the road's side (round 410)
+        # a crate beside the road's middle holds it, and it goes round that on the road's side
         a_, b_ = at(drive.ROAD4[n + 2]), at(drive.ROAD4[n + 3])
         side_ = math.atan2(b_[1] - a_[1], b_[0] - a_[0]) + math.pi / 2.0
         for off_ in (0.6, -0.6):
@@ -5448,7 +5612,7 @@ def driver_vehicle():
 
 @check
 def driver_menus_by_their_screens():
-    """The menus of a driven run (round 412): the script's presses that a menu's comment names are left out of its copy, and
+    """The menus of a driven run: the script's presses that a menu's comment names are left out of its copy, and
     the driver makes each once its screen is up, the focus moved to the row wanted first, whatever row the list opens on."""
     drive = load_drive()
     for name, way in run.MENU_SCRIPTS.items():
@@ -5625,7 +5789,7 @@ def driver_dry_run_and_beside():
     mod.sample(view)
     assert side.driver is not first_driver and side.driver.s["kept"] == 5 and side.made == 3
     # (with an older link.py, which has no view.watch, nothing is asked; with it the file loaded again adds its
-    # watches once, round 406)
+    # watches once)
     assert side.wanted is None
     grown = []
     view.watch = lambda *specs: grown.append(specs) or [specs[0]]
@@ -5650,7 +5814,7 @@ def driver_dry_run_and_beside():
     assert "drive.py loaded\n" in logged and "drive.py loaded again\n" in logged and "did not load" in logged
     assert logged.count("the driver failed at") == 5 and side.failures == 7, logged[-2000:]
     assert "the run's watches are now this file's %d; not to be read: 1\n" % len(mod.WATCHES) in logged, logged
-    # --difficulty (round 403): taps of the direction pad before the difficulty screen's press, normal none
+    # --difficulty: taps of the direction pad before the difficulty screen's press, normal none
     for name in ("campaign", "campaign-slow", "tutorial"):
         with open(os.path.join(HERE, "scripts", name + ".txt")) as f:
             kept = f.read()
@@ -5664,7 +5828,7 @@ def driver_dry_run_and_beside():
             for k in range(n):
                 w = got[i - n + k].split()
                 assert float(w[0]) == at - run.DIFFICULTY_LEAD + k and w[1:3] == ["tap", way], got[i - n + k]
-        # (round 407) the screen opens on the difficulty chosen last: the taps go from there to the one asked for
+        #  the screen opens on the difficulty chosen last: the taps go from there to the one asked for
         for opens in range(4):
             for goal, diff in enumerate(run.DIFFICULTIES):
                 got = run.with_difficulty(kept, diff, opens).split("\n")

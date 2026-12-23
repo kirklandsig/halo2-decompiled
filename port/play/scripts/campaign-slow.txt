@@ -5,14 +5,12 @@
 # press). Times are seconds after the game's input start-up; each line's
 # comment names the screen the press is meant for. Start and A both move a
 # screen on here (the name keyboard opens with its finishing key focused).
-# Since round 391 the first press waits for the title screen: it comes at
-# 60 s, after the title in every run so far (the latest, under the file
-# trace, by about 50 s), since a start press before the title is lost and
-# then every later press lands one screen early. Each press is held 8 s:
-# start and A act only on the first read of the gamepad that sees them
-# down, so a long hold is safe, and a short one can fall between two reads
-# of a slow frame. The spares at the end finish the menus if a press is
-# lost all the same.
+# The first press waits for the title screen: under the file trace that can
+# take 50 s, and a start press before the title is lost, so that every later
+# press lands one screen early. Each press is held 8 s: start and A act only
+# on the first read of the gamepad that sees them down, so a long hold is
+# safe, and a short one can fall between two reads of a slow frame. The spares
+# at the end finish the menus if a press is lost all the same.
 60    press start-button 8    # title screen: start
 105   press a-button 8        # choose profile: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard: start (ends it with the offered name)

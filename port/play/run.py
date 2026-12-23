@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/play/run.py: play the native port from start-up toward the first level.
 
-Builds the port with port/link.py (lane 7's link; with --reuse, so an object
+Builds the port with port/link.py (with --reuse, so an object
 whose command has not changed is kept), runs it on the user's own copy of
 the game's data with one of port/play's gamepad scripts, keeps the frames
 asked for while the run goes, and writes a short run report under
@@ -13,7 +13,7 @@ files the game opened (game path and result) and where the run stopped
     python3 port/play/run.py --script campaign --xbe FILE --name first
                           # with the player's executable: past the physics start-up (never named)
     python3 port/play/run.py --script tutorial --xbe FILE --drive --name walk
-                          # port/play/drive.py beside the run, walking the levels it knows (round 402)
+                          # port/play/drive.py beside the run, playing the levels it knows
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
@@ -58,7 +58,7 @@ BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "whit
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]
 ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark", "drop")
-# the gamepads a script may name (pad N before the action; lane 12's round 283)
+# the gamepads a script may name (pad N before the action)
 PADS = 4
 
 # the run settings every play run starts from: the Vulkan backend and the
@@ -74,7 +74,7 @@ DEFAULT_PORT_OPT = "3"
 def read_amount(word):
     """A time or a hold as the runtime reads it (gamepad_script.c): seconds,
     or the game's reads of the gamepad with an 'r' after a whole number, or
-    the game's ticks with a 't' (lane 12's round 283). Returns (value,
+    the game's ticks with a 't'. Returns (value,
     clock), clock "seconds", "reads" or "ticks"; ValueError if none."""
     if len(word) >= 2 and word[-1] in "rt":
         if not word[:-1].isdigit():
@@ -86,8 +86,8 @@ def read_amount(word):
 def read_when(word):
     """A step's time word as the runtime reads it: an amount, +amount, level
     (the next level after the line before) or levelN (the Nth level since
-    the script started, from 1; lane 12's round 283), or now and now+amount
-    (from the moment the runtime reads the line; its round 311). Returns
+    the script started, from 1), or now and now+amount
+    (from the moment the runtime reads the line). Returns
     (value, clock, relative), clock "levels" for the level words, relative
     "now" for the now ones; ValueError if none."""
     if word == "now" or word.startswith("now+"):
@@ -106,8 +106,8 @@ def read_when(word):
 def read_script(path):
     """Read a gamepad script the way the runtime does (gamepad_script.c):
     one step per line, '#' starts a comment, TIME is seconds or +SECONDS
-    after the step before, or the game's reads (READSr, +READSr), or, in
-    lane 12's round 283 forms, the game's ticks (TICKSt, +TICKSt), level
+    after the step before, or the game's reads (READSr, +READSr), or
+    the game's ticks (TICKSt, +TICKSt), level
     (the next level's start) or levelN (the Nth level's); 'pad N' (1 to 4)
     between the time and the action gives the step to that pad, and mark
     is an action that changes nothing. Returns (steps, problems); each step
@@ -147,7 +147,7 @@ def read_script(path):
                 continue
             pad = 1
             if len(words) >= 2 and words[1] == "pad":
-                # lane 13's round 246: the pad word as the runtime reads it
+                # the pad word as the runtime reads it
                 if len(words) < 3 or not words[2].isdigit() or not 1 <= int(words[2]) <= PADS:
                     problems.append((number, "pad takes a number from 1 to 4"))
                     continue
@@ -206,13 +206,13 @@ DRIVE = os.path.join(HERE, "drive.py")
 # both markers as comments
 HAND_OVER = "# drive: hand over"
 GIVEN_BACK = "# drive: given back"
-# the seconds between a driven run's samples: its look pushes are aimed from one to the next (1 until round 407, whose
-# three runs that were started without --sample turned to an enemy for 200 ticks and hardly fired)
+# the seconds between a driven run's samples: its look pushes are aimed from one to the next (with a second between
+# them the unit turns to an enemy for 200 ticks and hardly fires)
 DRIVE_SAMPLE = 0.12
 
 # The campaign's difficulty screen: four entries, opened on the difficulty chosen last (c_difficulty_list::v1,
 # src/unknown_2c4e9c.cpp, steps to the one the preferences remember), which is the second, normal, for a game
-# with no preferences yet (round 389's frames); a script's line that chooses there names the screen in its comment.
+# with no preferences yet; a script's line that chooses there names the screen in its comment.
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
@@ -223,7 +223,7 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
     """The script's text with the moves to the difficulty screen's entry NAME before its press: taps of the
     direction pad, up or down from the entry OPENS_ON (remembered_difficulty's) where the screen opens, a second
     apart from DIFFICULTY_LEAD seconds before the first line whose comment names the screen (a time in seconds;
-    in every run since round 399 the screen was up 15 s or more before that press). None when NAME is that entry."""
+    the screen is up 15 s or more before that press). None when NAME is that entry."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
     moves = DIFFICULTIES.index(name) - opens_on
@@ -242,7 +242,7 @@ def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
                      "seconds)" % DIFFICULTY_LINE)
 
 
-# the driver's own way through the menus (drive.py's menus option, round 412): each of these kept scripts' presses before its
+# the driver's own way through the menus (drive.py's menus option): each of these kept scripts' presses before its
 # level, whose comments name their screens, are taken out of a driven run's copy, and the driver makes them as the screens come
 MENU_SCRIPTS = {"campaign": "new", "campaign-slow": "new", "tutorial": "new", "resume": "saved", "level-list": "levels"}
 MENU_NOTES = ("title screen", "choose profile", "profile name keyboard", "main menu", "campaign options", "select level",
@@ -562,8 +562,8 @@ class MapLetters:
         self.read()
 
     def read(self):
-        """The key's file as it is now. A name the file gives twice (a key
-        two runs wrote at once before round 391) keeps its first letter,
+        """The key's file as it is now. A name the file gives twice (as
+        two runs that wrote at once would leave it) keeps its first letter,
         and no later map gets either letter again."""
         if not os.path.exists(self.path):
             return
@@ -643,9 +643,9 @@ def place(text):
 
 
 # a step as the runtime logs it; a step timed in the game's reads also
-# gives the read that first sees it (lane 12's round 280: "(line 7, read
-# 601)"), one timed on the game's ticks or levels its tick and level (lane
-# 12's round 283: "(line 40, tick 525 of level 3)", "(line 39, level 3, its
+# gives the read that first sees it ("(line 7, read
+# 601)"), one timed on the game's ticks or levels its tick and level
+# ("(line 40, tick 525 of level 3)", "(line 39, level 3, its
 # tick 0)"), and a step of a pad other than the first names it ("pad 2: ")
 PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)"
                     r"(?:, read (?P<read>\d+)|, tick (?P<tick>-?\d+) of level (?P<level>\d+)"
@@ -682,7 +682,7 @@ def summarise(tag_dir, letters, script_steps=()):
     for r in rows:
         kind = r[0] if r else ""
         if kind == "ended" and len(r) >= 2:
-            # lane 7's round 326: how the run ended, its kind in field 1 and
+            # how the run ended, its kind in field 1 and
             # its words in field 2 (Linux and Windows runs alike)
             ended = {"kind": r[1], "words": r[2] if len(r) > 2 else ""}
         elif kind == "signal" and len(r) >= 4:
@@ -730,10 +730,13 @@ def summarise(tag_dir, letters, script_steps=()):
             else:
                 pad.append({"what": r[2].replace(ROOT + os.sep, "")})
     out["gamepad"] = pad
-    # each press's frames while held, and the frame pace around it (round 392)
+    # each press's frames while held, and the frame pace around it
     held = held_frames(pad, progress)
     if held:
         out["held"] = held
+    stops = sampler_stops(note, out.get("reached", {}).get("seconds"))
+    if stops:
+        out["sampler"] = stops
     # the files the game opened, by drive, map files by letter
     fl = []
     for r in files:
@@ -767,6 +770,24 @@ def frame_instants(progress):
             out += [t] * (n - last)
         last = n if last is None or n > last else last
     return out
+
+
+SAMPLER_RE = re.compile(r"(\d+) samples every ([\d.]+) s \([^)]*\), the run stopped (\d+) times to read them"
+                        r"(?: \(([\d.]+) s in all, half of the stops under (\d+) ms, the longest (\d+) ms\))?")
+
+
+def sampler_stops(note, seconds):
+    """What link.py's sampler cost the run, from run.txt's summary line: how often
+    it held the game still to read it, the sum of those stops, the middle
+    one, the longest, and their share of the run's SECONDS. None for a run
+    with no sampler or one that was never stopped."""
+    m = SAMPLER_RE.search(note)
+    if not m or m.group(4) is None:
+        return None
+    total = float(m.group(4))
+    return {"samples": int(m.group(1)), "stops": int(m.group(3)), "seconds": total,
+            "middle": int(m.group(5)) / 1000.0, "longest": int(m.group(6)) / 1000.0,
+            "share": round(100.0 * total / seconds, 1) if seconds else None}
 
 
 def held_frames(pad, progress, around=20.0):
@@ -1044,6 +1065,12 @@ def report_text(settings, summary, frames):
         lines.append("reached: %s frames presented (the last at %.1f s of the run), %s draw calls, "
                      "run read until %.1f s" % (r.get("frames", "?"), r.get("frames_last_changed") or 0,
                                                 r.get("draw calls", "?"), r.get("seconds", 0)))
+    h = summary.get("sampler")
+    if h:
+        lines.append("held still by the sampler: %d stops, %.1f s in all%s, half of them under %.0f ms, the longest "
+                     "%.2f s (time the game did not run: no slowness of its own)" % (
+                         h["stops"], h["seconds"], ", %.1f%% of the run" % h["share"] if h.get("share") else "",
+                         1000 * h["middle"], h["longest"]))
     s = summary.get("stop", {})
     lines.append("")
     if s.get("time limit"):
@@ -1131,7 +1158,7 @@ def stop_signal(signum, frame):
 
 def folder_time(path):
     """A folder's time of change, or None where it is not there: read once, since link.py removes the run's folder
-    and makes it again while the harness looks (lane 13's round 257: the harness ended between two looks)."""
+    and makes it again while the harness looks."""
     try:
         return os.stat(path).st_mtime
     except OSError:
@@ -1167,7 +1194,7 @@ DISPLAY_SETTINGS = ("DISPLAY", "WAYLAND_DISPLAY")
 
 def link_command(args, tag, script, port_root, use_frame_file, drive=None):
     """link.py's command; with drive ({"script", "log", "held", "opts"}) the driver goes beside the run as
-    its --sample-module (link.py's round 339), called with each sample."""
+    its --sample-module, called with each sample."""
     cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
            "--reuse", "--port-opt", args.port_opt, "--run",
            "%g" % args.seconds if args.seconds else str(NO_LIMIT_SECONDS),
@@ -1201,15 +1228,14 @@ def link_command(args, tag, script, port_root, use_frame_file, drive=None):
 LOOPBACK_BASE_MAX = 65535 - 1006
 
 # The network port bases port/play's own runs take (README, "Network port
-# bases"; lane 13's rounds 242 and 243): the README's two-copy examples and
-# this lane's pairs since round 390. Each base takes the game's ports 1000
-# to 1006 above it, so two bases clash when they are 6 or less apart.
+# bases"): the README's two-copy examples and two more pairs. Each base
+# takes the game's ports 1000 to 1006 above it, so two bases clash when they
+# are 6 or less apart.
 # port/menus's test can read these to catch a clash before a run.
 PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
-# bases other lanes' runs take (from their READMEs and requests), which
-# port/play's own runs keep clear of; port/menus still runs through this
-# run.py on its own bases, so run.py does not refuse them (lane 13's round
-# 246: 48300 has not been port/menus's since its round 243)
+# bases other folders' runs take (from their READMEs), which port/play's own
+# runs keep clear of; port/menus still runs through this run.py on its own
+# bases, so run.py does not refuse them
 OTHER_LANE_BASES = {51300: "port/menus's single-copy native-network scripts (game ports 52300 to 52306)",
                     51500: "port/menus's join pairs and three-copy lobby (game ports 52500 to 52506)",
                     51600: "port/menus's join pairs and three-copy lobby (game ports 52600 to 52606)",
@@ -1244,7 +1270,7 @@ GAME_PORTS_ADDRESS = "0.0.0.0"
 
 def ports_in_use(base, address=GAME_PORTS_ADDRESS):
     """The ports of a copy's base that another process holds now. A copy
-    whose port is taken does not get it: round 391's first pair had a host
+    whose port is taken does not get it. So one pair had a host
     that held one of the five ports a lobby holds, and the other copy's
     search never found its game (the next pair, on bases of its own,
     did). So a run with --online-loopback checks its own base first."""
@@ -1364,7 +1390,7 @@ def cache_unlock(lock):
         shutil.rmtree(lock, ignore_errors=True)
 
 
-# Since round 401 (lane 13's round 252): the game writes its preferences
+# The game writes its preferences
 # file on z: again as each game starts, with that game's settings (the
 # session variant's name among them), so on a kept cache a later run's
 # lobby opens on the last game's type. --forget-preferences deletes the
@@ -1374,9 +1400,9 @@ def cache_unlock(lock):
 # src/unknown_2136c0.cpp) compares the stored language and version with its
 # own, and without the file the defaults (no language, version 0) differ,
 # so it deletes cache000 to cache005 on both drives (function_2138f0) and
-# the run copies its maps again (seen in round 401: a run on a kept cache
-# left all six cache files as they were, the next, with the file deleted,
-# made all six again in its start-up).
+# the run copies its maps again (a run on a kept cache leaves all six cache
+# files as they were; one with the file deleted makes all six again in its
+# start-up).
 # --freeze-preferences is the way that keeps the copies: the first run that
 # names it saves the file as the run before left it (preferences.kept,
 # beside the two drives' folders), and every run that names it after that
@@ -1455,7 +1481,7 @@ def freeze_preferences(folder):
     return "none", 0
 
 
-# Since round 394 (lane 6's round 330): two runs at once with one --tag
+# Two runs at once with one --tag
 # share link.py's folder (build/port/TAG: its objects, its image, its run
 # files and the frame file), and two with one --name share the run's folder
 # and its scratch root, so each would read or delete the other's. A live
@@ -1492,7 +1518,7 @@ def run_is_live(out_root, name):
     return lock_holder(os.path.join(out_root, LOCKS, "name-%s.lock" % name)) is not None
 
 
-# Lane 14's round 249: port/online prints this line on the run's standard
+# port/online prints this line on the run's standard
 # error when the game's port cannot be bound; such a run has failed (its
 # copies cannot find each other), whatever else it reached. link.py keeps
 # the run's standard error in run.log (its last part) and, when longer,
@@ -1595,7 +1621,7 @@ def clean(out_root=PLAY_OUT):
     live_caches = 0
     if os.path.isdir(caches):
         # the kept cache drives (--cache): the game's copies of the user's maps
-        # (since round 394 not one a run going now holds)
+        # (not one a run going now holds)
         for name in sorted(os.listdir(caches)):
             p = os.path.join(caches, name)
             if name.endswith(".lock") or not os.path.isdir(p) or os.path.islink(p):
@@ -1838,7 +1864,7 @@ def main(argv=None):
         settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
     if args.saves_from and args.cache and not args.freeze_preferences:
         # a kept cache's preferences may name the profile last played, where the profile list then begins, and
-        # not at its first entry as scripts/resume.txt expects (round 405: seen both ways)
+        # not at its first entry as scripts/resume.txt expects (both have been seen)
         args.forget_preferences = True
     if args.forget_preferences and not args.cache:
         raise SystemExit("run.py: --forget-preferences goes with --cache (a run without one has a fresh z:)")
@@ -1965,7 +1991,7 @@ def main(argv=None):
                     cache_unlock(lock)
                 return 130
             except BaseException:
-                # (a fault of the harness's own: link.py and the game do not go on without it; round 407)
+                # (a fault of the harness's own: link.py and the game do not go on without it)
                 stop_group(proc)
                 for lock in [held_lock] + run_held:
                     cache_unlock(lock)
@@ -1980,7 +2006,7 @@ def main(argv=None):
                 copy_saves(port_root, saves_folder(args, args.keep_saves)), args.keep_saves))
         if os.path.isdir(port_root):
             shutil.rmtree(port_root)
-        # script-bodies.txt: lane 7's round 329 --script-body (with --sample)
+        # script-bodies.txt: link.py's --script-body (with --sample)
         for name in ("run.txt", "progress.tsv", "files.tsv", "run.log", "samples.tsv", "scripts.tsv",
                      "watch.tsv", "script-bodies.txt"):
             src = os.path.join(tag_dir, name)
@@ -1992,8 +2018,8 @@ def main(argv=None):
         hide_executable(os.path.join(run_dir, "link.out"), args.xbe)
         if not os.path.exists(os.path.join(run_dir, "run.txt")):
             # no run was made (an option link.py refused, a link that failed): what an earlier run left in the
-            # tag's folder is not this one's outcome (round 407: one refused option gave the report of the run
-            # before, two and a half hours long, and took a minute to write it)
+            # tag's folder is not this one's outcome (one refused option once gave the report of a run
+            # two and a half hours long, from the time before)
             with open(os.path.join(run_dir, "link.out"), errors="replace") as f:
                 last = f.read().rstrip().split("\n")[-12:]
             text = "port/play run: %s\n\nlink.py ended with status %s and made no run; its last lines:\n%s\n" % (
