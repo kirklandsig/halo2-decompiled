@@ -133,19 +133,24 @@ extern short const g_440bb8[6][3];
 
 static inline real dot3f(vector3f const *a, vector3f const *b)
 {
-	return a->i * b->i + a->j * b->j + a->k * b->k;
+	real result = a->j * b->j + a->k * b->k;
+	return result + a->i * b->i;
 }
 
 static inline real length_sq3f(vector3f const *v)
 {
-	return v->i * v->i + v->j * v->j + v->k * v->k;
+	real result = v->i * v->i + v->k * v->k;
+	return result + v->j * v->j;
 }
 
 static inline void vector3d_from_points3d(point3f const *p0, point3f const *p1, vector3f *out)
 {
-	out->i = p1->x - p0->x;
-	out->j = p1->y - p0->y;
-	out->k = p1->z - p0->z;
+	real i = p1->x - p0->x;
+	out->i = i;
+	real j = p1->y - p0->y;
+	out->j = j;
+	real k = p1->z - p0->z;
+	out->k = k;
 }
 
 static inline void vector2d_from_points2d(point2f const *p0, point2f const *p1, point2f *out)

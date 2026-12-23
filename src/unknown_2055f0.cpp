@@ -101,7 +101,7 @@ void function_2079f0(long const *object_index, long type, bool preserve)
 		for (long i = 0; ; i++)
 		{
 			long index = component->unknown20;
-			long count = index == NONE ? 0 : ((s_havok_component_impacts *)g_51ec00->data)[index & 0xffff].count;
+			long count = havok_impact_list_count(index);
 			if (i >= count)
 				break;
 			long impact_index = ((s_havok_component_impacts *)g_51ec00->data)[index & 0xffff].impact_indices[i];

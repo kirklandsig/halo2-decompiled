@@ -21,9 +21,7 @@ static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f
 	real j = a->k * b->i - a->i * b->k;
 	real i = a->j * b->k - a->k * b->j;
 
-	result->i = i;
-	result->j = j;
-	result->k = k;
+	vector3f_assign(result, i, j, k);
 }
 
 /* result = -vector (shared by 0xc1d90 and 0x224fd0) */
@@ -101,14 +99,6 @@ static inline void vector3f_rotate_into_axes(matrix3x3 const *matrix, vector3f c
 	result->k = k;
 }
 
-/* the sum a + b; result may be either input */
-static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vector3f *result)
-{
-	result->i = a->i + b->i;
-	result->j = a->j + b->j;
-	result->k = a->k + b->k;
-}
-
 /* the point halfway between a and b */
 static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f *result)
 {
@@ -125,6 +115,12 @@ static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const 
 	result->k = a->k + b->k * scale;
 }
 
+
+/* the sum a + b; result may be either input */
+static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vector3f *result)
+{
+	vector3f_add_scaled(a, b, 1.0f, result);
+}
 
 static __forceinline void scaled_difference3f(real const *first, real const *second, real scale, real *result)
 {
@@ -163,9 +159,7 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 /* result = point + vector * t (shared by 0x1a83e0 and 0x2e540) */
 static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
-	result->x = vector->i * t + point->x;
-	result->y = vector->j * t + point->y;
-	result->z = vector->k * t + point->z;
+	vector3f_add_scaled((vector3f const *)point, vector, t, (vector3f *)result);
 }
 
 /* the plane through the point with the given normal */
