@@ -148,11 +148,29 @@ bool function_1da550(long object_index, long contact_index, s_collision_damage_e
 }
 
 
+/* whether the component's last contact (unknown10) is more recent than 0.35 seconds. It stands here and not with the
+   other component functions of src/unknown_1cec30.cpp because that file is compiled with /Ob1: retail calls it twice
+   in 0x1d96d0, keeping values in xmm1, xmm3 and xmm5 across the call, and expands it at two other places there, so it was
+   an ordinary function that the compiler was free to expand. */
+// @retail 0x1cfdf0
+bool havok_component_unknown10_recent(s_havok_component const *component)
+{
+	long game_time = g_510c54->game_time;
+	real seconds = g_510c54->field_2_3 * 0.35f;
+	long ticks;
+
+	__asm
+	{
+		fld seconds
+		fistp ticks
+	}
+	return game_time - component->unknown10 < ticks;
+}
+
 struct s_damage_owner;
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_index, vector3f const *direction);
 long function_1dac00(long object_index);
-bool havok_component_unknown10_recent(s_havok_component const *component);
 void havok_component_unknown10_expire(s_havok_component *component);
 
 struct s_collision_damage_limits
@@ -198,7 +216,7 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
 }
 
 // @retail 0x1da9e0
-bool function_1da9e0(long object_index, point3f const *position, real speed_a, real speed_b,
+bool function_1da9e0(long object_index, point3f const *position, real speed_b, real speed_a,
 	real impulse, bool use_owner, long owner_index)
 {
 	(void)&position;
@@ -389,7 +407,8 @@ void function_e3f00(long object_index);
 // second argument 16 (same code each); 0xd6660 called through undefined twins declared index-first 182 and with the
 // stack convention 185: in both the constructor's store still precedes the index load.
 // @retail 0x1da6d0
-bool function_1da6d0(long object_index, long other_object_index, point3f const *position, real speed_a, real speed_b, real impulse)
+bool function_1da6d0(point3f const *position, long object_index, real impulse, long other_object_index, real speed_b,
+    real speed_a)
 {
     s_havok_object *object = havok_object_get(object_index);
     s_havok_object *other = havok_object_get(other_object_index);
