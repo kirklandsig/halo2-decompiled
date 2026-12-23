@@ -222,9 +222,10 @@ void __cdecl port_windows_places(void);
    called before the interrupt's signal */
 void port_files_finish(void);
 /* around each step the end must not cut; begun before any lock the call
-   takes, since it may not come back. save: a file or folder of a save,
-   whose next file may follow */
-void port_writing_begin(void);
+   takes, since it may not come back. save: 1 for a file or folder of a
+   save, whose next file may follow; the same at both ends. What the port's
+   host code may ask about it: port_host_saves_rest (host_paths.h) */
+void port_writing_begin(int save);
 void port_writing_end(int save);
 
 /* ---- searches (files.c), shared with the saved-game search

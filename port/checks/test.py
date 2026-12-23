@@ -46,6 +46,7 @@ HOST_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-mstack
            "-mfpmath=sse", "-fno-pic"]
 HOST_LINK = ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", "-pthread"]
 POOL_SETTING = "HALO2_PORT_CHECKS_POOLS"
+CACHE_SETTING = "HALO2_PORT_CHECKS_CACHES"
 
 # a case of pools_test.cpp: the finding that is due (its kind and the function
 # it is in) or None, and what the case shows
@@ -67,6 +68,27 @@ POOL_CASES = (
     ("off", None, "a free record read with the pools left unmarked (%s=0)" % POOL_SETTING),
     ("other", None, "a free record of a pool outside the game's state"),
     ("unnamed", None, "a free record when the game has not taken the state's memory"),
+    ("pages", ("use-after-poison", "port_checks_test_read"), "a free record of a pool in a block of the game's page "
+     "allocator"),
+    ("pages-state", None, "the same with the game state's pools alone marked (%s=state)" % POOL_SETTING,
+     {POOL_SETTING: "state"}),
+    ("pages-disposed", None, "a pool given up by the game's own call, and its block taken again and filled"),
+    ("pages-freed", None, "a pool whose block is given back with no word of the pool, taken again and filled"),
+    ("console", ("use-after-poison", "port_checks_test_read"), "a free record of a pool over the console's memory"),
+    ("console-handed", None, "the same memory filled by its next owner"),
+    ("cache", None, "an entry of a page cache, filled in the bytes its owner asked for"),
+    ("cache-sector", None, "the same filled to the end of its last 512 bytes, as the game reads an entry from a file"),
+    ("cache-past", ("use-after-poison", "port_checks_test_read"),
+     "a read of the byte behind a cache entry's last 512 bytes"),
+    ("cache-pages", None, "the same with a block's pages opened whole (%s=pages)" % CACHE_SETTING,
+     {CACHE_SETTING: "pages"}),
+    ("cache-free", ("use-after-poison", "port_checks_test_read"), "a read of a cache's page that no block has"),
+    ("cache-off", None, "the same with the caches left unmarked (%s=0)" % CACHE_SETTING, {CACHE_SETTING: "0"}),
+    ("cache-deleted", ("use-after-poison", "port_checks_test_read"), "a read of a cache entry that was thrown out"),
+    ("cache-flushed", ("use-after-poison", "port_checks_test_read"), "a read of an entry after the cache was emptied"),
+    ("cache-again", None, "an entry thrown out and its pages taken by a longer one, filled whole"),
+    ("cache-given-up", None, "a cache's memory given up and filled by its next owner"),
+    ("cache-handed", None, "a cache's memory handed to a new owner with no word from the cache"),
     ("heap", ("heap-buffer-overflow", "port_checks_test_read"), "a read past a block of the host's allocator"),
     ("freed", ("heap-use-after-free", "port_checks_test_read"), "a read of a block that was freed"),
     ("returned", ("stack-use-after-return", "port_checks_test_read"), "a read of a variable of a function that returned"),
@@ -158,10 +180,12 @@ def test_pools(checks, probe, log):
     game = game_command(probe) + driver + game_words
     objects = []
     for source in (CHECKS / "pools_test.cpp", CHECKS / "pools_test_state.cpp", ROOT / "src" / "unknown_16b570.cpp",
-                   ROOT / "src" / "game_state_modules.cpp"):
+                   ROOT / "src" / "unknown_16b5d0.cpp", ROOT / "src" / "unknown_13d170.cpp",
+                   ROOT / "src" / "physical_memory_candidates.cpp", ROOT / "src" / "game_state_modules.cpp"):
         obj = OUT / (source.stem + ".o")
         must(game + ["-c", "-o", obj, source], log)
         objects.append(link_copy(obj, log))
+    # the compiler layer's own functions too: the page manager's file asks for the stack probe
     for source in (CHECKS / "checks.c", CHECKS / "pools_test_host.c"):
         obj = OUT / (source.stem + ".o")
         must(HOST_CC + driver + ["-c", "-o", obj, source], log)
@@ -169,10 +193,12 @@ def test_pools(checks, probe, log):
     program = OUT / "pools_test"
     must(HOST_LINK + driver + link_words + ["-o", program] + objects, log)
     wraps = [w for w in link_words if w.startswith("-Wl,--wrap=")]
-    check(len(wraps) == len(checks.pool_names()) >= 13, "the link puts checks.c in front of %d of the game's functions"
+    check(len(wraps) == len(checks.pool_names()) >= 21, "the link puts checks.c in front of %d of the game's functions"
           % len(wraps))
-    for name, due, what in POOL_CASES:
-        p = run([program, name], log, env={POOL_SETTING: "0"} if name == "off" else None, timeout=120)
+    for case in POOL_CASES:
+        name, due, what = case[:3]
+        setting = case[3] if len(case) > 3 else {POOL_SETTING: "0"} if name == "off" else None
+        p = run([program, name], log, env=setting, timeout=120)
         got = [(f["kind"], f["function"]) for f in checks.findings(p.stdout + "\n" + p.stderr)]
         went_on = ("case %s:" % name) in p.stdout
         if due is None:
@@ -250,6 +276,35 @@ src/unknown_000000.cpp:40:5: runtime error: 3e+09 is outside the range of repres
 src/unknown_000000.cpp:41:5: runtime error: 1e+20 is outside the range of representable values of type 'long'
     #0 0x813f966 in ?function_3000~~YIJM~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
 """
+# values at odd addresses: three places of one game function (a load of a type
+# the checker prints with its other name too, a store, a field's address), a
+# member call in a second, an address alone in a third, a negative number
+# shifted in a fourth, and a load in a file of the port's own
+ODD_REPORT = """src/unknown_000000.cpp:50:5: runtime error: load of misaligned address 0x82d946e6 for type 'const dword' (aka 'const unsigned long'), which requires 4 byte alignment
+0x82d946e6: note: pointer points here
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:51:5: runtime error: store to misaligned address 0x82d946ea for type 'long', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:52:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:60:5: runtime error: member call on misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6100~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:60:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6100~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:70:5: runtime error: member access within misaligned address 0x82d94666 for type 's_thing', which requires 4 byte alignment
+    #0 0x813f966 in ?function_6200~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+src/unknown_000000.cpp:80:5: runtime error: left shift of negative value -1
+    #0 0x813f966 in ?function_6300~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+
+port/runtime/files.c:90:5: runtime error: load of misaligned address 0x82d946e6 for type 'long', which requires 4 byte alignment
+    #0 0x813f966 in port_test_read (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
+"""
 ADDRESS_REPORT = """==123==ERROR: AddressSanitizer: use-after-poison on address 0x80a92d18 at pc 0x080f8a43 bp 0xffaa0468 sp 0xffaa0040
 READ of size 64 at 0x80a92d18 thread T0
     #0 0x80f8a42 in __asan_memcpy (/somewhere/image-run.elf+0x80f8a42) (BuildId: 00)
@@ -310,18 +365,45 @@ def test_command(checks):
     new, listed, same, unused = checks.sort_findings(found, known)
     check([f["function"] for f, _ in listed] == ["function_1000"] and listed[0][1]["class"] == "console",
           "list: a row holds for its kind in its function of its file")
-    check(sorted((f["kind"], f["where"].split(":")[1]) for f, _ in same) == [("bool", "30"), ("float", "40")],
-          "list: an odd bool and a float that fits 32 bits are the same on the console by their values",
+    check(sorted((f["kind"], f["where"].split(":")[1]) for f, _ in same) == [("float", "40")],
+          "list: a float that fits 32 bits is the same on the console by its value",
           str([(f["kind"], f["where"]) for f, _ in same]))
     check(sorted((f["kind"], f["where"].split(":")[1] if ":" in f["where"] else "") for f in new) ==
-          [("bool", "31"), ("float", "41"), ("use-after-poison", "")],
-          "list: an even bool, a float past 32 bits and a use of a free record are new",
-          str([(f["kind"], f["where"]) for f in new]))
+          [("bool", "30"), ("bool", "31"), ("float", "41"), ("use-after-poison", "")],
+          "list: a bool that holds neither 0 nor 1, odd or even, a float past 32 bits and a use of a free record "
+          "are new", str([(f["kind"], f["where"]) for f in new]))
+    # a place that is known and not mended: listed, named first, and no failure
+    known_file.write_text("undefined\tbounds\tsrc/unknown_000000.cpp\tfunction_1000\tconsole\tthe test's reason\n"
+                          "undefined\tbool\tsrc/unknown_000000.cpp\tfunction_2000\topen\tcopied, not only tested\n")
+    lines, still_new = checks.summary_lines(found, checks.read_known(known_file), 1)
+    check("2 of them open" in lines[0] and sum(1 for l in lines if l.startswith("  OPEN undefined bool")) == 2 and
+          not any(f["kind"] == "bool" for f in still_new),
+          "list: an open place is in the list, and the summary names it before the others", "\n".join(lines[:6]))
+    # values at odd addresses and negative numbers shifted: by function, not in the list
+    odd = checks.findings(ODD_REPORT)
+    table = dict((r["function"], r) for r in checks.table_by_function(odd))
+    check(sorted(table) == ["function_6000", "function_6100", "function_6200", "function_6300"],
+          "table: the game's functions with a value at an odd address or a negative number shifted, each once",
+          str(sorted(table)))
+    six = table.get("function_6000", {})
+    check((six.get("places"), six.get("value"), six.get("callee"), six.get("address"), six.get("stops")) ==
+          (3, 2, 0, 1, "yes") and "const dword (4)" in six.get("types", {}),
+          "table: a function that reads or writes a value at an odd address stops a processor that refuses it",
+          str(six))
+    check(table.get("function_6100", {}).get("stops") == "in the function called" and
+          table.get("function_6100", {}).get("callee") == 1 and
+          table.get("function_6200", {}).get("stops") == "no" and table.get("function_6300", {}).get("stops") == "no",
+          "table: a member call stops in the function called; an address alone and a shift stop nothing",
+          str([(k, v.get("stops")) for k, v in sorted(table.items())]))
+    odd_new = checks.sort_findings(odd, [])[0]
+    check([(f["kind"], f["file"]) for f in odd_new] == [("alignment", "port/runtime/files.c")],
+          "table: the same finding in a file of the port's own is sorted as any other, and is new",
+          str([(f["kind"], f.get("file")) for f in odd_new]))
     check([(r["file"], r["function"]) for r in unused] == [("src/another.cpp", "function_1000"),
                                                              ("src/unknown_000000.cpp", "function_9000")],
           "list: a row nothing came for, and one for the same name in another file, are told apart")
     for bad, why in (("undefined\tbounds\tsrc/a.cpp\tf\tconsole\n", "a row without its reason"),
-                     ("undefined\tbounds\tsrc/a.cpp\tf\tfine\tbecause\n", "a class that is none of the three")):
+                     ("undefined\tbounds\tsrc/a.cpp\tf\tfine\tbecause\n", "a class that is none of the four")):
         known_file.write_text(bad)
         try:
             checks.read_known(known_file)

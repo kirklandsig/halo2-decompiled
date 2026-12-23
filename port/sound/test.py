@@ -1,8 +1,10 @@
 """Build the sound device, verify the game ABI and check its calls and rendered samples."""
 import argparse
 import array
+import cmath
 from concurrent.futures import ThreadPoolExecutor
 import math
+import operator
 import os
 from pathlib import Path
 import re
@@ -236,31 +238,27 @@ def mix_reference():
 
 
 def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
-    """Recover the caller's quantized parameters and evaluate the direct difference equation."""
-    if 30 <= hz <= 8000:
-        word = int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
-        hz = 48000 / math.pi * math.asin(math.exp(word / 5909.2788) / 2)
-    hz = max(30, min(8000, hz))
-    if peak:
-        delta = int(math.expm1(db * .115129255) * 8192)
-        a = math.sqrt(1 + max(-8191, min(32767, delta)) / 8192)
-        q = 1 + quality
-    else:
-        word = min(65535, int(math.exp(-min(22.5, db) * .115129255) * 32768))
-        a = 1
-        q = min(10 ** (22.5 / 20), 32768 / max(1, word))
-    x1 = x2 = y1 = y2 = 0
+    """What the caller's quantized parameters make of SIGNAL: a peaking section by its difference equation, or the
+    low-pass as the loop of two integrators its two numbers belong to."""
+    word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
     out = []
-    for i, x in enumerate(signal):
-        frequency = hz if shifts is None else max(30, min(8000, hz * 2 ** shifts[i]))
-        w = 2 * math.pi * frequency / 48000
-        cosw = math.cos(w)
-        alpha = math.sin(w) / (2 * q)
-        if peak:
-            numerator = (1 + alpha * a) * x - 2 * cosw * x1 + (1 - alpha * a) * x2
-        else:
-            numerator = (1 - cosw) * (x + 2 * x1 + x2) / 2
-        y = (numerator + 2 * cosw * y1 - (1 - alpha / a) * y2) / (1 + alpha / a)
+    if not peak:
+        inverse = min(65535, int(math.exp(-min(22.5, db) * .115129255) * 32768)) / 32768
+        low = band = 0
+        for i, x in enumerate(signal):
+            step = 2 ** max(-8, min(0, word / 4096 + (shifts[i] if shifts else 0)))
+            band += step * (x - low - max(10 ** (-22.5 / 20), min(2 - step, inverse)) * band)
+            low += step * band
+            out.append(low)
+        return out
+    w = 2 * max(math.pi * 30 / 48000, min(math.pi / 6, math.asin(2 ** (word / 4096) / 2)))
+    delta = int(math.expm1(db * .115129255) * 8192)
+    a = math.sqrt(1 + max(-8191, min(32767, delta)) / 8192)
+    alpha = math.sin(w) / (2 * (1 + quality))
+    x1 = x2 = y1 = y2 = 0
+    for x in signal:
+        y = ((1 + alpha * a) * x - 2 * math.cos(w) * x1 + (1 - alpha * a) * x2 +
+             2 * math.cos(w) * y1 - (1 - alpha / a) * y2) / (1 + alpha / a)
         out.append(y)
         x2, x1, y2, y1 = x1, x, y1, y
     return out
@@ -321,69 +319,77 @@ def modulation_cases():
     return {name: stereo(map(round, values)) for name, values in spans.items()}
 
 
-def shelf(signal, bass, treble):
-    split = math.tan(math.pi * 5000 / 48000)
+def dulled(signal, levels):
+    """SIGNAL with its lows at one level and its highs, at 5,000 Hz, at another. LEVELS has the two for each sample, as
+    parts: a one-pole low-pass with a zero at half the rate, or, for two equal ones, no filter (its state follows)."""
     previous = low = 0
-    for x in signal:
+    for x, (bass, treble) in zip(signal, levels):
+        part = max(.001, treble / bass)
+        split = 7 if part == 1 else math.tan(math.pi * 5000 / 48000) * part / math.sqrt(1 - part * part)
         low = (split * (x + previous) + (1 - split) * low) / (1 + split)
         previous = x
-        yield low * bass + (x - low) * treble
+        yield bass * (x if part == 1 else low)
 
 
 def environment_cases():
     signals = {}
-    # DC plus a tone at Nyquist. Keep the crossover history through the
-    # committed setting changes, then weight the bands independently.
-    alternating = [12000, 0] * 136
-    bands = iter(zip(alternating, shelf(alternating, 1, 0)))
-    for name, count, base, low_db, high_db in (
-        ("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
-        ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700),
-    ):
-        values = []
-        for _ in range(count):
-            x, low = next(bands)
-            values.append(round(base * (low * 10 ** (low_db / 2000) + (x - low) * 10 ** (high_db / 2000))))
-        signals[name] = stereo(values)
-    wet = shelf(([12000, 0] * 64)[:127], 10 ** (-1100 / 2000), 10 ** (-2800 / 2000))
-    signals["occluded_wet"] = stereo(map(round, shelf(wet, 1, 10 ** (-600 / 2000))))
+    # DC plus a tone at Nyquist. The low-pass keeps its history through the
+    # committed setting changes.
+    cases = [("open_direct", 64, 1, 0, 0), ("obstructed_direct", 97, 10 ** (-600 / 2000), 0, -2000),
+             ("occluded_direct", 95, 10 ** (-600 / 2000), -600, -4700), ("muted_direct", 16, 0, -600, -4700)]
+    levels = [(10 ** (low / 2000), 10 ** (high / 2000)) for _, count, _, low, high in cases for _ in range(count)]
+    direct = dulled([12000, 0] * 136, levels)
+    for name, count, base, _, _ in cases:
+        signals[name] = stereo([round(base * next(direct)) for _ in range(count)])
+    wet = dulled(([12000, 0] * 64)[:127], [(10 ** (-1100 / 2000), 10 ** (-2800 / 2000))] * 127)
+    signals["occluded_wet"] = stereo(map(round, dulled(wet, [(1, 10 ** (-600 / 2000))] * 127)))
     source = filter_reference([12000] + [0] * 191, 2400, 6)
-    direct = shelf(source, 10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))
-    room = shelf(source, 10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))
+    direct = dulled(source, [(10 ** ((-602 - 602 / 4) / 2000), 10 ** ((-602 - 249 - 1204 - 602) / 2000))] * 192)
+    room = dulled(source, [(10 ** ((-1804 - 602 / 4) / 2000), 10 ** ((-1804 - 1804 - 602) / 2000))] * 192)
     # Bin 0 takes the direct path to the left; bin 10 feeds only the room.
     signals["game_environment"] = [(round((d + r) / math.sqrt(2)), round(r / math.sqrt(2)))
                                    for d, r in zip(direct, room)]
     return signals
 
 
-COMBS = ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203))
+# The rooms' late field, as reverb.c has it: eight lines, where along them the
+# two ears in front listen, the line each ear turns over, and which mix of the
+# lines' ends feeds each line.
+LINES = (1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203)
+LINE_PLACES = (0, .26, .47, .61, .03, .22, .43, .65)
+LINE_SIGNS = (1, 1, -1, 1, 1, -1, 1, 1)
+LINE_MIX = (2, 4, 7, 6, 1, 0, 3, 5)
 
 
 def late_level(lengths, decay):
-    """What an ear's late field is turned down by: the late level names the whole echo's loudness, which is the first
-    pass and what its four combs give back after it, whatever the DECAY time (in seconds) is."""
-    kept = [.001 ** (2 * delay / (48000 * decay)) for delay in lengths]
-    return (1 + sum(k / (1 - k) for k in kept) / 16) ** -.5
+    """What an ear's four lines are turned down by: the late level names the whole field's loudness, whatever the DECAY
+    time (in seconds) is. Every line has the click's power once, and an eighth of what all the ends give back."""
+    kept = sum(.001 ** (2 * length / (48000 * decay)) for length in lengths) / 8
+    return (4 * (1 + kept / (1 - kept))) ** -.5
+
+
+def late_field(click, start, decay, frames):
+    """What the two ears in front get of a CLICK whose late field begins at frame START, with no diffusion, no density
+    and a DECAY time (in seconds) that is the same for all tones, worked out frame by frame. A mix takes the same part
+    of every end, turned over where the two numbers have an odd count of ones in common."""
+    gains = [.001 ** (length / (48000 * decay)) / math.sqrt(8) for length in LINES]
+    turned = [[-1 if bin(row & end).count("1") % 2 else 1 for end in range(8)] for row in LINE_MIX]
+    lines = [[0.] * frames for _ in LINES]
+    for i in range(start, frames):
+        ends = [g * line[i - length] if i >= length else 0 for g, line, length in zip(gains, lines, LINES)]
+        for line, signs in zip(lines, turned):
+            line[i] = sum(map(operator.mul, signs, ends)) + (click if i == start else 0)
+    level = late_level(LINES, decay)
+    places = [round(length * place) for length, place in zip(LINES, LINE_PLACES)]
+    return [[level * sum(LINE_SIGNS[k] * lines[k][i - places[k]] for k in ear if i >= places[k]) for i in range(frames)]
+            for ear in (range(4), range(4, 8))]
 
 
 def room_cases():
     impulse = [0] * 96
     impulse[48] = 12000
     signals = {"early_wet": stereo(impulse)}
-    # With equal decay in both bands and zero diffusion each comb has a
-    # geometric impulse train. Sum those trains without running delay lines:
-    # the click once, whole, then a quarter of each comb's, the last turned
-    # over (reverb.c, take_ahead).
-    sides = []
-    for lengths in COMBS:
-        channel = [0.] * 24576
-        first = 12000 * late_level(lengths, .2)
-        channel[96] = first
-        for delay, turned in zip(lengths, (1, 1, 1, -1)):
-            for i in range(96 + delay, len(channel), delay):
-                channel[i] += turned * first / 4 * .001 ** ((i - 96) / (48000 * .2))
-        sides.append(map(round, channel))
-    signals["comb_tail"] = list(zip(*sides))
+    signals["late_tail"] = list(zip(*(map(round, ear) for ear in late_field(12000, 96, .2, 24576))))
     signals["diffuse_tail"] = None
     signals["before_reload"] = None
     for name, count in (("room_floor", 5000), ("cleared_tail", 2300), ("reloaded_tail", 2300)):
@@ -4414,10 +4420,11 @@ def check_diffusion(name, samples):
     count = 24000 if name == "diffuse_tail" else 192
     if len(samples) != count or any(frame != (0, 0) for frame in samples[:96]):
         raise RuntimeError(f"{name}: late onset differs")
-    # (at density .4 the combs are shorter by .45 * .4 of their length)
-    first = [round(12000 * (.8 * .7) ** 2 * late_level([round(.82 * delay) for delay in lengths], .6)) for lengths in COMBS]
-    if any(abs(got - due) > 1 for got, due in zip(samples[96], first)):
-        raise RuntimeError(f"{name}: expected the two series all-passes at the first arrival")
+    # the first arrival, after the four series all-passes: the left ear's first line, listened to at its start (at
+    # density .4 the lines are shorter by .45 * .4 of their length)
+    first = round(12000 * (.8 * .7) ** 4 * late_level([round(.82 * length) for length in LINES], .6))
+    if abs(samples[96][0] - first) > 1 or samples[96][1]:
+        raise RuntimeError(f"{name}: got {samples[96]} at the first arrival, not {(first, 0)}")
     if count == 24000:
         energy = [sum(l*l + r*r for l, r in samples[i:i+4000]) for i in (2000, 10000, 18000)]
         different = sum(l != r for l, r in samples[2000:12000])
@@ -4713,14 +4720,20 @@ def deep_checks(host, nm, objects, device_objects, env, log):
 # at that level from the speakers in front and from those behind, however long
 # the decay time is. The echo behind is another than the one in front, so on
 # two speakers, where it is folded in at 0.7071, both together are 1.8 dB
-# louder than the front alone (one echo from both would be 4.6 dB louder), and
-# a click comes back from behind a little later. Six speakers give the front
-# and the rear pair apart, and the sound itself on the centre speaker.
+# louder than the front alone (one echo from both would be 4.6 dB louder). Six
+# speakers give the front and the rear pair apart, and the sound itself on the
+# centre speaker. And no part of the echo may be the sound over again: a copy
+# that stands out some tens of milliseconds after a footstep or a shot is
+# heard as a second one. A click must come back as many small returns, on
+# every speaker, none of which stands out from those around it.
 ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
-ECHO_LEVEL_DB = 0.3         # the most the echo may be off its level (it is within 0.05 dB)
+ECHO_LEVEL_DB = 0.4         # the most the echo may be off its level (left and right are up to 0.35 dB apart from it)
 ECHO_FOLDED_DB = (1.4, 2.2) # both together over the front alone, on two speakers
 ECHO_RUMBLE_DB = 4.0        # the most a rumble under 35 Hz may come back over its level, after three seconds' decay
-ECHO_LATER = {"early": 389, "late": 571}    # the frames by which the rear begins after the front
+ECHO_COPY_PART = 0.05       # the most of a speaker's whole echo that one frame of a click's may have
+ECHO_STANDS_OUT_DB = 6.0    # the most its loudest millisecond may be over the mean of the ten on each side
+ECHO_FIRST_MS = 20          # the late field is dense from its start: in its first 20 ms
+ECHO_RETURNS = 150          # at least so many frames have a return within 20 dB of the biggest
 
 
 def echo_power(words, channels, speakers):
@@ -4777,16 +4790,221 @@ def echo_checks(host, nm, objects, device_objects, env, log):
         level = decibels(echo_power(six, 6, (0, 1)), echo_power(six, 6, (2,)))
         check(f"a decay of 3 s: a rumble under 35 Hz comes back at {level:+.2f} dB",
               [f"over {ECHO_RUMBLE_DB} dB"] if level > ECHO_RUMBLE_DB else [])
-        for kind, later in ECHO_LATER.items():
+        for kind, name in (("early", "early reflections"), ("late", "late field")):
             words, delays = echo(6, kind, 1500)
-            starts = [next((i for i, v in enumerate(words[c::6]) if v), None) for c in range(6)]
-            due = [delays[kind], delays[kind], 0, None, delays[kind] + later, delays[kind] + later]
-            check(f"a click's {'first reflection' if kind == 'early' else 'late field'} comes {later / 48:.1f} ms later "
-                  f"behind than in front", [f"the speakers begin at {starts}, not {due}"] if starts != due else [])
+            problems, worst = [], 0
+            for c in (0, 1, 4, 5):
+                heard = words[c::6]
+                begin = next((i for i, v in enumerate(heard) if v), len(heard))
+                # within the first tenth of the longest line's way: 5 ms
+                if not delays[kind] <= begin <= delays[kind] + 240:
+                    problems.append(f"speaker {c} begins at frame {begin}, not at {delays[kind]}")
+                worst = max(worst, max(v * v for v in heard) / max(1, sum(v * v for v in heard)))
+            check(f"a click's {name} hold no copy of it: the biggest single return has {100 * worst:.1f}% of a speaker's "
+                  "echo", problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
+        heard = [words[c::6] for c in (0, 1, 4, 5)]
+        loud = [sum(v * v for one in heard for v in one[i:i + 48]) for i in range(delays["late"], len(heard[0]) - 48, 48)]
+        most = max(range(len(loud)), key=loud.__getitem__)
+        around = [loud[i] for i in range(max(0, most - 10), min(len(loud), most + 11)) if i != most]
+        over = decibels(loud[most], sum(around) / len(around))
+        first = [[abs(v) for v in one[delays["late"]:delays["late"] + ECHO_FIRST_MS * 48]] for one in heard]
+        returns = min(sum(v > max(one) / 10 for v in one) for one in first)
+        likeness = max(abs(sum(map(operator.mul, a, b))) / math.sqrt(sum(v * v for v in a) * sum(v * v for v in b))
+                       for i, a in enumerate(heard) for b in heard[:i])
+        check(f"a click's late field is dense from its start: its loudest millisecond is {over:+.1f} dB over those around "
+              f"it, {returns} frames of its first {ECHO_FIRST_MS} ms have a return, and no two speakers have the same echo "
+              f"(likeness {likeness:.2f} at most)",
+              [w for w, bad in ((f"over {ECHO_STANDS_OUT_DB} dB", over > ECHO_STANDS_OUT_DB),
+                                (f"under {ECHO_RETURNS} returns", returns < ECHO_RETURNS),
+                                ("too alike", likeness > .2)) if bad])
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"the rooms' echo: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
     lines += ["FAIL the rooms' echo: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# The numbers the game gives the device (numbers_test.c plays one at a time over
+# a known sound): what each stands for and what comes out. The values are the
+# ones a campaign level and split screen games on several maps asked for, their
+# ends and some between. The device plays 48,000 frames a second, and a pitch is
+# 4,096 steps an octave from there, whatever the sound's own rate; every level is
+# in hundredths of a decibel, silent from -6,400 on; a highs' level holds at
+# 5,000 Hz. The low-pass is the loop of two integrators (filter.c), here as the
+# answer of its equation to a tone.
+NUMBER_MS = 400
+NUMBER_LEVEL_DB, NUMBER_PITCH_PART, NUMBER_TIME_MS, NUMBER_DECAY_PART = .1, .0005, .1, .08
+NUMBER_PITCHES = ((22050, -4597), (32000, -2396)) + tuple((44100, p) for p in (-5176, -3910, -2207, -1180, -501, 0, 523, 1225, 2011))
+NUMBER_LEVELS = (-14, -300, -600, -900, -1400, -2200, -3815, -5527, -6180, -6400)
+NUMBER_CORNERS = (0, 0xffb4, 0xfec6, 0xf589, 0xe898, 0xd540)
+NUMBER_HIGHS = (-18, -73, -141, -616, -889, -1200, -2634)
+NUMBER_ROOM = (-1200, 0, 1490, 590, -10000, 7, 441, 11, 100, 100, 5000)
+
+
+def tone_level(heard, hz, first=9600, count=9600):
+    """The size and the phase of a tone of HZ in COUNT frames of HEARD from FIRST on, as a complex number."""
+    turn = 2 * math.pi * hz / 48000
+    total = sum(v * (1 - math.cos(2 * math.pi * i / count)) * complex(math.cos(turn * i), -math.sin(turn * i))
+                for i, v in enumerate(heard[first:first + count]))
+    return 2 * total / count
+
+
+def decay_time(heard, hz):
+    """The seconds in which the tones about HZ (130 Hz to each side) lose 60 dB: the slope of their energy in steps of
+    50 ms from 100 ms on, as far as 25 dB down."""
+    turn = [complex(math.cos(2 * math.pi * hz * i / 48000), -math.sin(2 * math.pi * hz * i / 48000)) for i in range(160)]
+    parts = [abs(sum(map(operator.mul, heard[i:i + 160], turn))) ** 2 for i in range(4800, len(heard) - 159, 160)]
+    steps = [sum(parts[i:i + 15]) for i in range(0, len(parts) - 14, 15)]
+    levels = [10 * math.log10(step) for step in steps[:next((i for i, step in enumerate(steps) if step < steps[0] / 316),
+                                                           len(steps))]]
+    middle, mean = (len(levels) - 1) / 2, sum(levels) / len(levels)
+    slope = sum((i - middle) * level for i, level in enumerate(levels)) / sum((i - middle) ** 2 for i in range(len(levels)))
+    return -60 * .05 / slope if len(levels) > 2 else 0
+
+
+def loop_level(word, inverse, hz):
+    """What the low-pass of these two numbers makes of a tone of HZ, in decibels."""
+    step, z = 2 ** ((word - 65536 if word & 0x8000 else word) / 4096), complex(math.cos(2 * math.pi * hz / 48000),
+                                                                             -math.sin(2 * math.pi * hz / 48000))
+    return 20 * math.log10(abs(step * step / (1 - (2 - step * inverse - step * step) * z + (1 - step * inverse) * z * z)))
+
+
+def numbers_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "numbers"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "numbers_test.c", "numbers_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "numbers_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+
+        def heard(what, rate, hz, *numbers, ms=NUMBER_MS):
+            wave = out / "heard.wav"
+            capture("numbers_test", [what, str(rate), repr(hz), str(ms), *map(str, numbers)], out,
+                    dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS="2"), log)
+            words = array.array("h", wave.read_bytes()[44:])
+            wave.unlink()
+            return words[0::2]
+
+        def decibels(level, beside):
+            return 20 * math.log10(max(abs(level), 1e-9) / abs(beside))
+
+        def check(name, unit, most, rows):
+            """ROWS: what was given, what it stands for and what came out."""
+            wrong = [f"{given}: {got:.4g} {unit}, not {wanted:.4g}" for given, wanted, got in rows
+                     if not abs(got - wanted) <= (most * abs(wanted) if unit in ("Hz", "s") else most)]
+            worst = max(abs(got - wanted) / (abs(wanted) if unit in ("Hz", "s") else 1) for _, wanted, got in rows)
+            told = f"{100 * worst:.2g}%" if unit in ("Hz", "s") else f"{worst:.2g} {unit}"
+            (failed if wrong else passed).append(f"{name} ({len(rows)} values, {rows[0][0]} to {rows[-1][0]}): "
+                                                 f"within {told}" + "".join("; " + w for w in wrong))
+            log.write(f"NUMBERS {name}\n" + "".join(f"  {given}: wanted {wanted:.6g} {unit}, got {got:.6g}\n"
+                                                    for given, wanted, got in rows))
+
+        rows = []
+        for rate, pitch in NUMBER_PITCHES:
+            wanted = 1000 / rate * 48000 * 2 ** (pitch / 4096)
+            words = heard("pitch", rate, 1000., pitch)
+            a, b = (tone_level(words, wanted, first, 4800) for first in (4800, 9600))
+            turned = (cmath.phase(b / a) - 2 * math.pi * wanted / 10 + math.pi) % (2 * math.pi) - math.pi
+            rows.append((pitch, wanted, wanted + turned / (2 * math.pi) * 10))
+        check("a stream's pitch", "Hz", NUMBER_PITCH_PART, rows)
+
+        rows = []
+        for delta, depth in ((8, 25), (4, 25)):
+            # the wave's top, a quarter of a turn in, where the pitch stands still for a while
+            quarter = 65536 // delta // 4 * 32
+            words = heard("vibrato", 48000, 1000., 0, delta, depth, ms=quarter // 48 + 300)
+            wanted = 1000 * 2 ** (depth / 128)
+            a, b = (tone_level(words, wanted, first, 4800) for first in (quarter - 4800, quarter))
+            turned = (cmath.phase(b / a) - 2 * math.pi * wanted / 10 + math.pi) % (2 * math.pi) - math.pi
+            rows.append((f"{depth} at {delta}", wanted, wanted + turned / (2 * math.pi) * 10))
+        check("an oscillator's highest pitch, a quarter of its turn in", "Hz", NUMBER_PITCH_PART, rows)
+
+        whole = tone_level(heard("volume", 48000, 1000., 0), 1000)
+        check("full level", "dB", NUMBER_LEVEL_DB, [(0, 0, decibels(whole, 8000))])
+        for what, name, more, lost in (("volume", "a stream's volume", (), 0), ("bus", "a buffer's volume", (), 0),
+                                       ("send", "a send to one side", (6,), 0),
+                                       ("send", "a send to the centre, on two speakers", (2,), 10 * math.log10(.5))):
+            rows, silent = [], None
+            for level in NUMBER_LEVELS:
+                words = heard(what, 48000, 1000., *more, level)
+                if level > -6400:
+                    rows.append((level, level / 100 + lost, decibels(tone_level(words, 1000), whole)))
+                else:
+                    silent = any(words)
+            check(name, "dB", NUMBER_LEVEL_DB, rows)
+            if silent:
+                failed.append(f"{name}: -6400 is heard")
+
+        rows = []
+        for hz in (500, 4000, 12000, 18000):
+            open_level = tone_level(heard("volume", 48000, float(hz), 0), hz)
+            for word in NUMBER_CORNERS:
+                wanted = loop_level(word, 1, hz)
+                rows.append((f"{word:#x} at {hz} Hz", wanted, decibels(tone_level(heard("filter", 48000, float(hz), 1, 0, word, 0x8000), hz), open_level)))
+        check("a stream's low-pass", "dB", NUMBER_LEVEL_DB, rows)
+        words, plain = (heard(what, 48000, 0., *more) for what, more in (("bus_filter", (1, 0, 0, 0x8000)), ("bus", (0,))))
+        (passed if words == plain else failed).append("a buffer's low-pass at its end leaves every sample as it is")
+        words, plain = (heard(what, 48000, 1000., *more) for what, more in (("filter", (3, 0, 0xe742, 0)), ("volume", (0,))))
+        (passed if words == plain else failed).append("a stream's parametric filter at 0 dB leaves every sample as it is")
+
+        nothing = (0, 0, 0, 0, 0, 0, 250)
+        for name, place, low in (("a blocked source's highs", 4, 0), ("a source's highs through a wall", 5, .25)):
+            rows = []
+            for hz in (5000, 100):
+                open_level = tone_level(heard("source", 48000, float(hz), *nothing), hz)
+                for level in NUMBER_HIGHS:
+                    given = list(nothing)
+                    given[place] = level
+                    got = decibels(tone_level(heard("source", 48000, float(hz), *given), hz), open_level)
+                    if hz == 5000:
+                        rows.append((level, level / 100, got))
+                    elif level >= -889:
+                        rows.append((f"{level} at {hz} Hz", low * level / 100, got))
+            check(name, "dB", NUMBER_LEVEL_DB, rows)
+
+        # two runs of one room that differ in one number: what they give back differs by that number alone
+        at_level = tone_level(heard("room", 48000, 5000., *NUMBER_ROOM, ms=1000), 5000, 36000)
+        for name, place in (("a room's level", 0), ("a room's highs", 1), ("a room's late level", 6)):
+            rows = []
+            for less in (-100, -300, -698, -1200, -3300 if place == 1 else -2500):
+                given = list(NUMBER_ROOM)
+                given[place] += less
+                rows.append((less, less / 100, decibels(tone_level(heard("room", 48000, 5000., *given, ms=1000), 5000, 36000),
+                                                        at_level)))
+            check(name, "dB", NUMBER_LEVEL_DB if name != "a room's highs" else .2, rows)
+        for name, place, other in (("a room's first reflection", 5, 7), ("a room's late field", 7, 5)):
+            rows = []
+            for ms in (7, 11, 30, 100, 300):
+                given = [0, 0, 1490, 1000, *((0, ms, -10000, 0) if place == 5 else (-10000, 0, 0, ms)), 0, 100, 5000]
+                words = heard("room", 48000, 0., *given, ms=ms + 60)
+                rows.append((ms, ms, next((i for i, v in enumerate(words) if v), len(words)) / 48))
+            check(name, "ms", NUMBER_TIME_MS, rows)
+        rows = []
+        for decay, ratio in ((1000, 830), (1490, 590), (3000, 690), (4240, 330), (5240, 330)):
+            reference = 6000 if decay > 5000 else 5000
+            given = [0, 0, decay, ratio, -10000, 0, 1000, 0, 100, 100, reference]
+            words = heard("room", 48000, 0., *given, ms=1200)
+            for hz in (0, reference):
+                wanted = decay / 1000 * (ratio / 1000 if hz else 1)
+                rows.append((f"{decay} ms, highs {ratio / 1000:g} of it, at {hz} Hz", wanted, decay_time(words, hz)))
+        check("a room's decay time", "s", NUMBER_DECAY_PART, rows)
+
+        rows = []
+        for release in (9, 23):
+            words = heard("envelope", 48000, 1000., 0, release, 100, ms=600)
+            last = max(i for i, v in enumerate(words) if v)
+            rows.append((release, 100 + release * 512 / 48, (last + 1) / 48))
+        check("an envelope's release, from the flush at 100 ms to silence", "ms", 1, rows)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"the game's numbers: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL the game's numbers: " + f for f in failed]
     return lines, len(passed), not failed
 
 
@@ -5177,6 +5395,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and echo_ok
+        lines, count, numbers_ok = numbers_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and numbers_ok
         lines, count, music_ok = music_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

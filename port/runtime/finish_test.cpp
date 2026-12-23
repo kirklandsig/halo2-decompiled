@@ -27,6 +27,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "host_faults.h"
+#include "host_paths.h"
 
 extern "C" int __cdecl fflush(void *stream);
 extern "C" char *__cdecl getenv(const char *name);
@@ -142,13 +143,20 @@ int main()
 		g_end_begins = GetTickCount();
 		exit(38);
 	}
+	TEST_CHECK("port_host_saves_rest", "no save was written yet", port_host_saves_rest() == -1);
 	TEST_CHECK("CreateFileA", "the old save is there before the new one", save("u:\\profile", 1, 0));
 	/* the quiet after it is over, so that no run waits for its sake */
 	Sleep(400);
+	TEST_CHECK("port_host_saves_rest", "the time since a save was done",
+		port_host_saves_rest() >= 390 && port_host_saves_rest() < 60000);
 	g_half_way = false;
 	TEST_CHECK("CreateThread", "a thread writes", CreateThread(NULL, 0, writer, NULL, 0, NULL) != NULL);
 	while (!g_half_way)
 		Sleep(1);
+	if (mode_is("stuck"))
+		TEST_CHECK("port_host_saves_rest", "none while a save is being written", port_host_saves_rest() == 0);
+	if (mode_is("copy"))
+		TEST_CHECK("port_host_saves_rest", "a map's copy being written is no save", port_host_saves_rest() >= 390);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 	g_end_begins = GetTickCount();

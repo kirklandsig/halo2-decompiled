@@ -36,8 +36,10 @@ What a run leaves, in build/checks/NAME/: the checkers' own reports
 status is 0 when every finding is in the list of known ones, 1 when one is
 new, and port/play/run.py's own when that is not 0.
 
-The list is port/checks/known.tsv: one line for each place the console does
-the same way and that is harmless, with the reason.
+The list is port/checks/known.tsv: one line for each place that is known,
+with what it is (the console does the same, harmless on a PC, the port's own
+code, or open: the port answers differently and nothing is mended) and the
+reason.
 """
 
 import argparse
@@ -178,6 +180,24 @@ UB_KINDS = (
 )
 
 
+# the two kinds that every x86 does as the console did. In the game's own
+# files they are not sorted against the list: each run's are written to a
+# table by function (alignment.tsv), which says of each function whether a
+# processor that refuses a value at an odd address would stop in it
+SAME_ON_X86 = ("alignment", "shift-base")
+GAME_FOLDERS = ("src/", "include/")
+ALIGNMENT_LINE = re.compile(r"^(load of|store to|reference binding to|member access within|member call on|"
+                            r"constructor call on|downcast of|upcast of|cast to virtual base of|_Nonnull binding to|"
+                            r"dynamic operation on) misaligned address (0x[0-9a-f]+) for type '(.*?)'"
+                            r"(?: \(aka '.*?'\))?, which requires (\d+) byte alignment")
+# what an alignment report's first words say is done at the odd address:
+# "value" a value is read or written there; "callee" a member function is
+# called on an object there, whose own reads of the object the checker does
+# not look at again; "address" only an address is formed
+ALIGNMENT_ACTS = {"load of": "value", "store to": "value", "member call on": "callee",
+                  "constructor call on": "callee"}
+
+
 def plain_function(name):
     """A function's name without the linker's form: ?name~owner~~rest, as the
     link's copies carry Microsoft's names, gives owner::name; a C name stays."""
@@ -206,13 +226,6 @@ def ub_kind(message):
         if pattern.search(message):
             return kind
     return "undefined"
-
-
-def bool_differs(message):
-    """A bool's value that the console's code and the port's read differently:
-    the console tests the whole byte, the port's compiler its lowest bit."""
-    m = re.search(r"load of value (\d+)", message)
-    return bool(m) and int(m.group(1)) % 2 == 0 and int(m.group(1)) != 0
 
 
 def float_differs(message):
@@ -272,6 +285,7 @@ def findings(text):
             row = {"checker": "address", "kind": kind, "where": function, "file": "", "function": function,
                    "detail": (access + (" in " + via if via else "")).strip()}
         key = (row["checker"], row["kind"], row["where"] if ub else row["function"])
+        odd = ALIGNMENT_LINE.match(row["detail"]) if row["kind"] == "alignment" else None
         if key in found:
             found[key]["count"] += 1
             if ub and row["detail"] not in found[key]["details"] and len(found[key]["details"]) < 4:
@@ -280,7 +294,12 @@ def findings(text):
             row["count"] = 1
             row["details"] = [row["detail"]]
             row["callers"] = own[1:4] if own else names[1:4]
+            row["acts"], row["types"] = collections.Counter(), collections.OrderedDict()
             found[key] = row
+        if odd:
+            # one place has several reports: an object's address formed, and a value read through it
+            found[key]["acts"][odd.group(1)] += 1
+            found[key]["types"].setdefault("%s (%s)" % (odd.group(3), odd.group(4)), odd.group(2))
         i = max(j, i + 1)
     return list(found.values())
 
@@ -305,10 +324,13 @@ def read_known(path=KNOWN):
     return rows
 
 
-# what a finding can be
-CLASSES = ("console", "harmless", "port")
+# what a finding can be. "open" is a place where the port answers differently
+# from the console and nothing was mended yet (the reason says what and why):
+# it is known, so a run does not fail for it, and every summary names it.
+CLASSES = ("console", "harmless", "port", "open")
 CLASS_WORDS = {"console": "the console does the same", "harmless": "harmless on a PC",
-               "port": "the port's own code, for its folder"}
+               "port": "the port's own code, for its folder",
+               "open": "the port answers differently from the console, not mended"}
 
 
 def known_row(finding, known):
@@ -321,26 +343,39 @@ def known_row(finding, known):
 
 
 def by_value(finding):
-    """What a finding's own numbers say of it without a list: a bool that is
-    odd is true for both compilers, and a float that fits 32 bits is turned
-    into the same number by both; None when the numbers say nothing."""
-    if finding["kind"] == "bool" and not any(bool_differs(d) for d in finding["details"]):
-        return "the value is odd: true for the console's compiler and for the port's"
+    """What a finding's own numbers say of it without a list: a float that
+    fits 32 bits is turned into the same number by the console and the port;
+    None when the numbers say nothing. A bool's value says nothing alone:
+    the console tests the whole byte and copies it whole, the port's
+    unoptimised build tests the lowest bit and keeps only that bit when it
+    copies the bool, so 3 is true for both and still arrives as 1. Each
+    such place has its row in the list, written from the code."""
     if finding["kind"] == "float" and not any(float_differs(d) for d in finding["details"]):
         return "the number fits 32 bits: the console's conversion and the port's give the same"
     return None
 
 
+def tabled(finding):
+    """Whether a finding goes to the table by function and not to the list:
+    one of the kinds every x86 does as the console did, in a file of the
+    game's own. The same kinds in the port's code are sorted as any other
+    finding: that code is ours to mend."""
+    return finding["kind"] in SAME_ON_X86 and finding.get("file", "").startswith(GAME_FOLDERS)
+
+
 def sort_findings(found, known):
     """(new, listed, by their values): the findings no row holds for, those a
     row holds for (each with its row), and those whose own numbers show them
-    the same on the console; and the rows no finding came for."""
+    the same on the console; and the rows no finding came for. The findings
+    of the table by function (tabled) are in none of them."""
     new, listed, same, used = [], [], [], set()
     for f in found:
         row = known_row(f, known)
         if row is not None:
             used.add(row["line"])
             listed.append((f, row))
+            continue
+        if tabled(f):
             continue
         why = by_value(f)
         if why:
@@ -350,19 +385,94 @@ def sort_findings(found, known):
     return new, listed, same, [r for r in known if r["line"] not in used]
 
 
+def table_by_function(found):
+    """The tabled findings by function: a list of dicts with kind, file,
+    function, places, reports, value (places where a value is read or
+    written at the odd address), callee (places where a member function is
+    called on an object there and no value is read at the place itself),
+    address (places where only an address is formed), types (the types and
+    the alignment each asks for, with one address that came) and stops:
+    "yes" when a processor that refuses a value at an odd address would stop
+    in the function itself, "in the function called" when only its member
+    calls would, "no" when it only forms addresses. A shift of a negative
+    number stops no processor."""
+    rows = collections.OrderedDict()
+    for f in found:
+        if not tabled(f):
+            continue
+        key = (f["kind"], f["file"], f["function"])
+        row = rows.setdefault(key, {"kind": f["kind"], "file": f["file"], "function": f["function"], "places": 0,
+                                    "reports": 0, "value": 0, "callee": 0, "address": 0,
+                                    "types": collections.OrderedDict()})
+        row["places"] += 1
+        row["reports"] += f["count"]
+        if f["kind"] != "alignment":
+            continue
+        does = set(ALIGNMENT_ACTS.get(a, "address") for a in f["acts"])
+        row["value" if "value" in does else "callee" if "callee" in does else "address"] += 1
+        for name, address in f["types"].items():
+            row["types"].setdefault(name, address)
+    for row in rows.values():
+        row["stops"] = "no" if row["kind"] != "alignment" else "yes" if row["value"] else \
+            "in the function called" if row["callee"] else "no"
+    return sorted(rows.values(), key=lambda r: (r["kind"], r["file"], r["function"]))
+
+
+def write_table(path, rows):
+    with open(path, "w") as out:
+        out.write("kind\tfile\tfunction\tplaces\treports\tvalue read or written\tmember function called\t"
+                  "address only\tstops a processor that refuses odd addresses\ttypes (alignment asked for) and an "
+                  "address that came\n")
+        for r in rows:
+            out.write("\t".join([r["kind"], r["file"], r["function"], str(r["places"]), str(r["reports"]),
+                                 str(r["value"]), str(r["callee"]), str(r["address"]), r["stops"],
+                                 "; ".join("%s at %s" % (t, a) for t, a in list(r["types"].items())[:6])]) + "\n")
+
+
+def table_lines(rows):
+    """The summary's lines for the table by function."""
+    lines = []
+    odd = [r for r in rows if r["kind"] == "alignment"]
+    if odd:
+        lines.append("  alignment, by function (alignment.tsv): %d places in %d functions of %d files; a value is read "
+                     "or written at an odd address in %d functions (%d places), a member function is called on an "
+                     "object at one in %d more (%d places), %d functions only form such an address" % (
+                         sum(r["places"] for r in odd), len(odd), len(set(r["file"] for r in odd)),
+                         sum(1 for r in odd if r["stops"] == "yes"), sum(r["value"] for r in odd),
+                         sum(1 for r in odd if r["stops"] == "in the function called"),
+                         sum(r["callee"] for r in odd if r["stops"] == "in the function called"),
+                         sum(1 for r in odd if r["stops"] == "no")))
+    shifts = [r for r in rows if r["kind"] == "shift-base"]
+    if shifts:
+        lines.append("  shift-base, by function (alignment.tsv): %d places in %d functions: a negative number shifted "
+                     "left, the processor's own shift on the console and here" % (
+                         sum(r["places"] for r in shifts), len(shifts)))
+    return lines
+
+
 def summary_lines(found, known, logs):
     new, listed, same, unused = sort_findings(found, known)
-    lines = ["checks: %d findings in %d reports of %d logs: %d new, %d in the list, %d the same on the console by "
-             "their values" % (len(found), sum(f["count"] for f in found), logs, len(new), len(listed), len(same))]
+    in_table = len(found) - len(new) - len(listed) - len(same)
+    still_open = [(f, row) for f, row in listed if row["class"] == "open"]
+    lines = ["checks: %d findings in %d reports of %d logs: %d new, %d in the list%s, %d the same on the console by "
+             "their values%s" % (len(found), sum(f["count"] for f in found), logs, len(new), len(listed),
+                                 " (%d of them open: the port answers differently)" % len(still_open)
+                                 if still_open else "", len(same),
+                                 ", %d in the table by function" % in_table if in_table else "")]
     kinds = collections.Counter((f["checker"], f["kind"]) for f in found)
     lines.append("  by kind: " + (", ".join("%s %d" % (k[1], n) for k, n in sorted(kinds.items())) or "none"))
+    lines += table_lines(table_by_function(found))
     for f in new:
         lines.append("  NEW %s %s at %s in %s: %s%s" % (
             f["checker"], f["kind"], f["where"], f["function"], f["details"][0][:160],
             "; from " + " <- ".join(f["callers"]) if f["callers"] else ""))
+    for f, row in still_open:
+        lines.append("  OPEN %s %s at %s in %s: %s" % (f["checker"], f["kind"], f["where"], f["function"],
+                                                      row["reason"][:200]))
     for f, row in listed:
-        lines.append("  listed (%s) %s %s in %s: %s" % (row["class"], f["kind"], f["where"], f["function"],
-                                                       row["reason"][:120]))
+        if row["class"] != "open":
+            lines.append("  listed (%s) %s %s in %s: %s" % (row["class"], f["kind"], f["where"], f["function"],
+                                                           row["reason"][:120]))
     for f, why in same:
         lines.append("  same %s at %s in %s: %s" % (f["kind"], f["where"], f["function"], why))
     return lines, new
@@ -377,6 +487,8 @@ def write_findings(path, found, known):
         state[id(f)] = (row["class"], row["reason"])
     for f, why in same:
         state[id(f)] = ("same", why)
+    for f in found:
+        state.setdefault(id(f), ("table", "every x86 does it as the console did: alignment.tsv has it by function"))
     with open(path, "w") as out:
         out.write("state\tchecker\tkind\twhere\tfunction\treports\tdetail\tcallers\treason\n")
         for f in found:
@@ -404,6 +516,9 @@ def report(folder, logs, known_path=KNOWN, say=print):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     write_findings(folder / "findings.tsv", found, known)
+    table = table_by_function(found)
+    if table or (folder / "alignment.tsv").exists():
+        write_table(folder / "alignment.tsv", table)
     (folder / "summary.txt").write_text("\n".join(lines) + "\n")
     for line in lines:
         say(line)
