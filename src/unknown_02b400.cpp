@@ -451,14 +451,6 @@ struct s_2fd90_projection
     real half_width, half_height;
 };
 
-PRIVATE inline void rotate_projection_plane(transform4x3f const *matrix, plane3f const *source, plane3f *result)
-{
-    real distance = source->d;
-    vector3f *normal = &result->n;
-    matrix_transform_vector(matrix, &source->n, normal);
-    result->d = distance * matrix->scale + dot3f(normal, (vector3f const *)&matrix->position);
-}
-
 // @retail 0x2fd90
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
 {
@@ -484,7 +476,7 @@ void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out)
     plane3f plane;
     if (view->near_distance == 0.0f)
     {
-        rotate_projection_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
+        matrix_transform_plane(&projection->inverse, (plane3f const *)view->unknown48, &plane);
     }
     else
     {
@@ -2044,6 +2036,25 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`3449 B, +0x26`, same with pre-radius `g_4e0348` load), explicit real `(hi - lo) * rand + lo` spawn lifetime/size
 // 827 (`3435 B`), + named `0.0001f` threshold and `limit` ahead of `start` 834 (`3435 B`). Still BLOCKED-BY 0x38390
 // (the link's inline limit). Body unchanged at 822.
+// AC802. The definition still loads at +0xd8 for +0xd4. Taking the next volume at volumes[i++]
+// restores the call but loses four-way unrolling, 1469. Consuming nearby[k++] in the test 844,
+// both 1490. With the source step and a break on hit 1461 (EBX, ret 4, 2855 bytes). Source step
+// through a typed block or live array 1472 each, with vector3d_from_points3d 1487.
+// function_184445 on the return transform 827, input 860, both 946, both with input fields
+// or returning through the vertex 900/909. All draws via function_259a0 or function_180d82
+// restore the nine doublings at 875 each, with random_real_range_28580 on ten draws 874 each.
+// M3 lane GA r198 (15 untried compiled clean fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all
+// MATCH, 0x36b50 242 and 0 caveats every run; control 822 at 3483/3483 B, +0x17, fr=0xd0, al=877, mk=619; body
+// unchanged): on HEAD 822: fade ratio local with ternary, `real *jitter = &particle->jitter_x`, named `long ix/iy/iz`
+// wrap truncations, `fade * distance` alpha order, inverted `active > limit || inside` admission, `else`-arm `while`
+// exclusion scan, typed `real_bounds const *` spawn lifetime/size, separate `transform4x3f const *` pointers for both
+// matrices (`al=855`), inline `players` clamp inside `records->count / (...)`, and single-expression clamp `scale`
+// with `point_offset_along_vector` position update all tie 822 (`3483/3483 B`); named volume pointer with
+// `real_bounds` spawn 821 (`3483/3483 B`, NOT kept: under keep bar); jitter base pointer with `vector3f_add_scaled`
+// velocity update 827 (`3483 B`); fade ratio `if/else` 841 (`3483 B`); hoisted `vertices`/`particles` base pointers
+// ahead of the loop 862 (`3448 B, +0x2, fr=0xc4`); guard-free `while (i < volume_count)` with separate `transform4x3f
+// const *` pointers 963 (`3348 B, +0x2, fr=0xcc`, keeps 0x38390 out of line, 0x36b50 242). Still BLOCKED-BY 0x38390.
+// Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

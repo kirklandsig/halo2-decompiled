@@ -27,4 +27,16 @@ struct s_online_result_list
 };
 typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 : -1];
 
-extern s_online_result_list g_510588;
+/* One object in retail, 0x268 bytes from 0x510580: 0x8d9f0 clears it whole. */
+struct s_online_result_cache
+{
+    bool valid;         /* the upload server list is valid */
+    long server_list_task;    /* the online task that queries the server list, or NONE */
+    s_online_result_list list;
+};
+typedef char online_result_cache_size[sizeof(s_online_result_cache) == 0x268 ? 1 : -1];
+
+extern s_online_result_cache g_online_result_cache;
+#define g_510580 (g_online_result_cache.valid)
+#define g_510584 (g_online_result_cache.server_list_task)
+#define g_510588 (g_online_result_cache.list)

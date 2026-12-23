@@ -3946,6 +3946,24 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // retail multiplies from memory; the sides are retail's only while the transform's third row stays live, and move with
 // neither unread locals nor anything after the rotation. (c) The frame: the side speed maximum is spilled over the slope
 // arm, where retail keeps it in XMM7 and leaves the control's j in memory. (d) The airborne torque rows 763-796.
+// M3 lane 13 r262 (fast screens with 0xa75d0, 0x142640, 0x1427f0, 0xba690, 0xf6670, 0x2056e0 and 0xf44a0, all MATCH
+// each run; control 942 at 4698 B, aligned 847, registers and homes masked 447, 1092/1092 instructions). Body
+// unchanged. The clamps as written-out if/else-if chains, the form that brought 0xf2360's lead down: the yaw
+// acceleration 1136 (4746 B, aligned 739); the glide speed 942 and the fade 942 (same code each); the ground fraction
+// 940 (4680 B, 1085 instructions; retail's tail rows already equal main's but for registers, so this is not retail's
+// form, and a 2-point fall is not kept); the yaw magnitude taken once and then chained 1043 (4666 B, retail's
+// length: retail takes the magnitude once and stores per branch there); the pitch and roll gains chained 1096 (4714
+// B), each ahead of its own target 1136; six chains together 1063 (4648 B), four 1110, all with the two forms below
+// 1051 (4666 B, aligned 770). The drive push as vector3f_scale into a vector then vector3f_add 943; the end scales
+// through vector3f_scale 942 (same code).
+// The sign helper: retail takes the steering sign whole before the root (blocks -1, 1, 0, each an immediate store to
+// the cell the x87 multiply reads); main starts the root first and stores 0, -1, then a registered 1. The helper as a
+// `!=` ternary 1095 (4714 B, aligned 716); as an if/else chain into a local 1097 (aligned 715), with returns the same
+// code; the chain with the sign as the product's left operand 1112 (4730 B, aligned 662); that with the magnitude
+// chain 1066 (4682 B, aligned 665, masked 490); the `!=` ternary, left operand and magnitude chain 1063 (aligned
+// 679); the chain helper and magnitude chain 1052 (4666 B, aligned 718). None under the control; the aligned rows
+// fall while the position count rises, as the earlier notes found. Still BLOCKED-BY the call/inline split of 0xa75d0,
+// 0x142640 and 0x1427f0 and the entry's EBX.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
