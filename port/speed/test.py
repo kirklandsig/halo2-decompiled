@@ -670,6 +670,56 @@ def test_stipple():
           len(words) == 7 and min(words[1:3] + words[4:6]) > 50000, ended[0][1])
 
 
+def test_half():
+    """Round 261: the setting that works out every second row of a scene: a
+    draw with a depth test on a large target leaves the even rows as the
+    whole draw does and each odd one as the row above it, every other draw
+    is whole, and the forms the setting does not reach draw every row; a
+    draw made at once answers the pixels it wrote, both rows': the C test
+    host/half_test.c, which takes the raster stage in whole."""
+    forms = [("eight or four columns at a time", [], {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", [], {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one thread", [], {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("no queue", ["count"], {"HALO2_PORT_RASTER_QUEUE": "0"}), ("one", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("the band's check", ["whole"], {"HALO2_PORT_RASTER_BAND": "check"})]
+    failed, ended = host_test("half", "half_test.c", ["graphics_pixel.c"],
+                              [(["240"] + more, environment) for _, more, environment in forms])
+    if failed:
+        check("every second row (round 261): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("half: 240 draws, ") or not line.endswith(", 0 wrong")]
+    check("every second row (round 261): the even rows as they were, each odd one as the row above, other draws whole, "
+          "in seven forms", not bad, "; ".join(bad))
+    halves = [int(line.split()[3]) if line.startswith("half: ") else -1 for _, line in ended]
+    check("every second row: many draws where the setting reaches, none where it does not",
+          min(halves[:4]) > 100 and halves[4:] == [0, 0, 0], str(halves))
+
+
+def test_water():
+    """Round 261: the water's texture mode and its texture of pairs of
+    bytes in the software path, against the rule worked out in double and
+    in another way, each draw keeping the numbers it was queued with: the
+    C test host/water_test.c, which takes the pixel stage in whole and
+    links with the raster stage, in six forms."""
+    forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
+    failed, ended = host_test("water", "water_test.c", ["graphics_raster.c"],
+                              [(["300"], environment) for _, environment in forms])
+    if failed:
+        check("the water (round 261): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("water: 300 draws, ") or not line.endswith(", 0 wrong")]
+    check("the water (round 261): texture mode 6 and the pairs of bytes, every pixel by the rule, in six forms",
+          not bad, "; ".join(bad))
+    words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
+    check("the water: signed pairs, and stages fed by one of the same mode, both many",
+          len(words) == 7 and min(words[3], words[4]) > 300000, ended[0][1])
+
+
 def test_queue_counts():
     """Round 247: the draw queue's counts read from a made-up run log in
     the stage's own wording (the last line printed), none for a run
@@ -1275,6 +1325,8 @@ def main():
         test_levels()
         test_reads()
         test_stipple()
+        test_water()
+        test_half()
     test_analysis()
     test_by_time()
     test_command()

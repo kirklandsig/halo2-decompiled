@@ -5,7 +5,8 @@
 
    Random draws of a few triangles (whole rectangles, slivers, meshes of
    small ones; flat or weighed through 1/w; with the depth test on or off,
-   the stencil's operations, a blend, a mask of channels), each made twice
+   the stencil's operations, a blend, a mask of channels; one in eight with
+   no pixel stage, which goes through the pattern too), each made twice
    on the same memory: with the stipple off, then with it on and a random
    pattern of 32 words (some with one hole, some with one pixel, some with
    none, some the game's own kind, four by four). With the pattern a pixel
@@ -34,6 +35,7 @@
 
 /* the other files' parts */
 DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
+DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
 struct port_graphics_state port_graphics;
 struct port_target_counts port_target_counts;
 unsigned long port_memory_epoch = 1;
@@ -101,6 +103,7 @@ static unsigned test_count;
 static struct port_pixel_state test_pixel;
 static struct port_pixel_counts test_counts;
 static DWORD test_mask;
+static int test_plain;   /* no pixel stage: the corners' colours alone */
 static unsigned long long test_wrong, test_drawn[2], test_holes[2];
 
 static void test_corner(struct port_triangle *t, int i, float x, float y, float w)
@@ -133,6 +136,7 @@ static void test_draw(void)
 	test_pixel.definition.PSFinalCombinerInputsABCD = 4;
 	test_pixel.definition.PSFinalCombinerInputsEFG = 0x1400;
 	test_pixel.counts = &test_counts;
+	test_plain = test_next(8) == 0;
 	test_mask = test_next(4) ? 0xffffffffu : test_next(2) ? 0xffffffu : 0;
 	if (test_next(3) == 0)
 	{
@@ -230,7 +234,7 @@ static unsigned long test_make(DWORD words[2][TEST_WORDS])
 	test_pixel.depth_pitch = TEST_WIDTH * 4;
 	test_pixel.depth_width = TEST_WIDTH;
 	test_pixel.depth_height = TEST_HEIGHT;
-	return port_raster(&target, test_triangles, test_count, 0, 0, TEST_WIDTH, TEST_HEIGHT, test_mask, &test_pixel);
+	return port_raster(&target, test_triangles, test_count, 0, 0, TEST_WIDTH, TEST_HEIGHT, test_mask, test_plain ? NULL : &test_pixel);
 }
 
 /* the memory M against the draw without the pattern */

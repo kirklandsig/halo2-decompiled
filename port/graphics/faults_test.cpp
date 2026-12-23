@@ -568,6 +568,39 @@ static void range_part(void)
 			TEST_CHECK("range", values[k] ? "1 leaves out the pixels outside the range" : "0 leaves them out too (no clamp asked)",
 				in > 19700 && out < 300);
 	}
+	/* the same with the depth test on w: a rectangle past the far plane,
+	   as the sky's, over a cleared depth and over a nearer one */
+	D3DDevice_SetDepthClipPlanes(100.0f, 16777215.0f, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+	for (int k = 0; k < 3; k++)
+	{
+		long past = 0, over = 0;
+		clear_all(0xff000000);
+		for (int far_one = 0; far_one < 2; far_one++)
+		{
+			float w = far_one ? 3.0e7f : 1.0e6f, left = far_one ? 100.0f : 300.0f;
+			DWORD color = far_one ? 0xffffffffu : 0xff00ff00u;
+			depth_states(2, 0x203, !far_one, far_one ? values[k] : 0);
+			D3DDevice_Begin(D3DPT_QUADLIST);
+			for (int c = 0; c < 4; c++)
+			{
+				float x = c == 1 || c == 2 ? 500.0f : left, y = c > 1 ? 200.0f : 100.0f;
+				D3DDevice_SetVertexDataColor(9, color);
+				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.0f) / 320.0f * w, (240.0f - y) / 240.0f * w, 0.5f * w, w);
+			}
+			D3DDevice_End();
+		}
+		read_back();
+		for (int y = 100; y < 200; y++)
+			for (int x = 100; x < 500; x++)
+				if (g_pixels[y * WIDTH + x] == 0xffffffff)
+					(x < 300 ? past : over)++;
+		printf("note control %02lx on w: %ld pixels past the far plane, %ld over a nearer one\n", values[k], past, over);
+		if (values[k] == 0x10)
+			TEST_CHECK("range", "on w, 0x10 holds what lies past the far plane at the end, behind what is nearer",
+				past == 20000 && over == 0);
+		else
+			TEST_CHECK("range", "on w, without it what lies past the far plane is left out", past == 0 && over == 0);
+	}
 }
 
 /* ---- blue, sum: the combiners ---- */

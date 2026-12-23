@@ -56,10 +56,11 @@
    and the drawing thread's floating-point environment; so each pixel is
    worked exactly as by one thread, its tests, blend and writes in the
    draw's order, and the target's bytes are the same. The threads:
-   HALO2_PORT_RASTER_THREADS (1 for none), else the host's processors, at
-   most PORT_RASTER_THREADS_AT_MOST. (Round 251: the queued draws'
-   threads, further down, are up to PORT_PIPE_THREADS_AT_MOST, those past
-   the sixteenth at work only while the host has processors for them.) */
+   HALO2_PORT_RASTER_THREADS (1 for none), else the processors this
+   process may run on, at most PORT_RASTER_THREADS_AT_MOST. (Round 251:
+   the queued draws' threads, further down, are up to
+   PORT_PIPE_THREADS_AT_MOST, those past the sixteenth at work only while
+   the host has processors for them.) */
 
 #define _GNU_SOURCE
 /* round 256: this file includes itself twice at its end, with
@@ -91,6 +92,14 @@
 
 #include "graphics.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
+
+/* round 261: texture mode 6's four numbers a stage (graphics_pixel.c, "the
+   water"), kept with a queued draw as the fog colour's word is: what the
+   device has now, the numbers a thread is to hold (none: the device's),
+   and those it holds */
+void port_pixel_push_words(DWORD words[PORT_TEXTURE_STAGES][4]);
+void port_pixel_push_hold(DWORD const (*words)[4]);
+DWORD const (*port_pixel_push_holding(void))[4];
 
 /* round 260: a check's last counts at the end of a run. The port's end of
    a run (port/link/start.cpp) ends the process before the image's
@@ -2005,12 +2014,12 @@ struct port_raster_holes
 };
 static __thread DWORD const *port_raster_holes_held;   /* the rows of the draw this thread draws, or none */
 
-static void port_raster_holes_of(struct port_raster_holes *holes, struct port_pixel_state const *pixel)
+static void port_raster_holes_of(struct port_raster_holes *holes)
 {
 	DWORD const *pattern = port_graphics.stipple;
 	DWORD all = ~(DWORD)0, k;
 	holes->on = 0;
-	if (!pixel || !pattern || !D3D__RenderState[D3DRS_STIPPLEENABLE])
+	if (!pattern || !D3D__RenderState[D3DRS_STIPPLEENABLE])
 		return;
 	for (k = 0; k < 32; k++)
 		all &= pattern[k];
@@ -2535,7 +2544,38 @@ struct port_raster_wide
 	float fog_dx, fog_dy;
 	struct port_raster_carry *carry;
 	DWORD const *holes;   /* round 259: the stipple pattern's rows, or none */
+	int half;             /* round 261: every second row worked out, and written to two (port_raster_half_of) */
 };
+
+/* round 261: HALO2_PORT_RASTER_HALF=1, off by default: a host with few
+   processors draws a scene of half as many rows. A draw with a depth test
+   on a target of PORT_RASTER_HALF_LEAST rows or more has its even rows
+   worked out alone, and each of their pixels goes to the row below too:
+   the colour, the depth and the stencil. So the target keeps its size and
+   the game and the textures made of it know nothing of it; what is drawn
+   without a depth test (the menus, the text, the display over the scene)
+   and the small targets keep every row, and so does a draw that does not
+   go several columns at a time. Not where the band walk is being checked,
+   whose other form draws every row. */
+#define PORT_RASTER_HALF_LEAST 400
+
+static int port_raster_half_value = -1;
+
+static int port_raster_half(void)
+{
+	if (port_raster_half_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_RASTER_HALF");
+		port_raster_half_value = asked && strcmp(asked, "1") == 0;
+	}
+	return port_raster_half_value;
+}
+
+static inline int port_raster_half_of(struct port_target const *target, struct port_pixel_state const *pixel)
+{
+	return port_raster_half() && pixel && pixel->depth && target->height >= PORT_RASTER_HALF_LEAST &&
+		!(target->height & 1) && pixel->depth_height >= target->height;
+}
 
 /* round 256 (speed): the last pixels of the band's triangles, too few for
    a span of their own, that wait for the next triangle's of the same
@@ -2770,11 +2810,14 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 	/* round 257 (speed): the draw's stages go side by side, so only a
 	   triangle that does not needs its planes set out for the old way */
 	int beside;
-	/* round 259: the stipple pattern's rows, or none */
-	DWORD const *holes = pixel ? port_raster_holes_held : NULL;
+	/* round 259: the stipple pattern's rows, or none (round 261: a draw
+	   with no pixel stage goes through the pattern too) */
+	DWORD const *holes = port_raster_holes_held;
 	/* round 246 (speed): the band walk's forms (HALO2_PORT_RASTER_BAND),
 	   and the depth and stencil functions as bits, once a band */
 	int band_mode = port_corners_mode();
+	/* round 261: every second row alone (a setting) */
+	int half = band_mode != 2 && port_pixel_wide_mode() != 2 && port_raster_half_of(target, pixel);
 	unsigned test_bits = 0x3f;
 	/* round 236 (speed): the parts the draw's pixel stage reads
 	   (port_pixel_shade), weighed at each pixel; the others stay 0 */
@@ -3142,6 +3185,7 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 			w.fog_dy = fog_dy;
 			w.carry = &carry;
 			w.holes = holes;
+			w.half = half;
 			/* round 258 (speed): the next triangle's too, while this one is
 			   drawn (its place in the list is here by now) */
 			if (after != ~0u && list[after].kind == PORT_CORNERS_DRAWN)
@@ -3578,6 +3622,7 @@ struct port_raster_job
 	DWORD fog_word;
 	int fog_held;
 	DWORD const *holes;   /* round 259: the stipple pattern the drawing thread holds, which each band holds the same */
+	DWORD const (*push)[4];   /* round 261: and texture mode 6's numbers */
 	struct port_raster_state states[PORT_RASTER_BANDS];
 	struct port_raster_counts counts[PORT_RASTER_BANDS];
 	unsigned long written[PORT_RASTER_BANDS];
@@ -3615,9 +3660,11 @@ static void port_raster_work(unsigned band, int helper)
 	DWORD own_fog;
 	int own_held = port_pixel_fog_holding(&own_fog);
 	DWORD const *own_holes = port_raster_holes_held;
+	DWORD const (*own_push)[4] = port_pixel_push_holding();
 	fesetenv(&job->environment);
 	_mm_setcsr(job->sse_control);
 	port_pixel_fog_hold(job->fog_held, job->fog_word);
+	port_pixel_push_hold(job->push);
 	port_raster_holes_held = job->holes;
 	/* round 239 (speed): the band's own copy of the draw's pixel state
 	   and its counts from 0, made by the thread that draws the band
@@ -3633,6 +3680,7 @@ static void port_raster_work(unsigned band, int helper)
 		job->mask, job->pixel_on ? &job->states[band].s : NULL, job->pixel_on ? job->plan : NULL, band, job->bands,
 		job->list);
 	port_pixel_fog_hold(own_held, own_fog);
+	port_pixel_push_hold(own_push);
 	port_raster_holes_held = own_holes;
 	if (started)
 		__sync_fetch_and_add(&port_census_helper_ns, port_census_thread_ns() - started);
@@ -3707,13 +3755,26 @@ static void *port_raster_thread(void *argument)
 	return NULL;
 }
 
+/* round 261: the processors this process may run on: those the host has,
+   less any it was started without (a run held to 8 of 32 started 16
+   drawing threads and more before) */
+static long port_raster_processors(void)
+{
+#ifdef CPU_COUNT
+	cpu_set_t allowed;
+	if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && CPU_COUNT(&allowed) > 0)
+		return CPU_COUNT(&allowed);
+#endif
+	return sysconf(_SC_NPROCESSORS_ONLN);
+}
+
 /* the threads, the first time a draw could share: as many as
-   HALO2_PORT_RASTER_THREADS asks, or the host's processors, at most
+   HALO2_PORT_RASTER_THREADS asks, or the processors it may run on, at most
    PORT_RASTER_THREADS_AT_MOST (the drawing thread among them) */
 static void port_raster_start_threads(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
-	long wanted = asked && *asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN);
+	long wanted = asked && *asked ? strtol(asked, NULL, 10) : port_raster_processors();
 	unsigned made = 1, i;
 	if (wanted > PORT_RASTER_THREADS_AT_MOST)
 		wanted = PORT_RASTER_THREADS_AT_MOST;
@@ -4064,6 +4125,7 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 	fegetenv(&job->environment);
 	job->sse_control = _mm_getcsr();
 	job->fog_held = port_pixel_fog_holding(&job->fog_word);
+	job->push = port_pixel_push_holding();
 	job->holes = port_raster_holes_held;
 	for (band = 0; band < job->bands; band++)
 		job->written[band] = 0;
@@ -4462,6 +4524,7 @@ struct port_raster_queued
 	/* round 248: the fog colour's word when the draw was queued */
 	DWORD fog_word;
 	struct port_raster_holes holes;   /* round 259: the stipple pattern then */
+	DWORD push[PORT_TEXTURE_STAGES][4];   /* round 261: texture mode 6's numbers then, where a stage is of that mode */
 	/* round 250: a clear in the queue's order (port_raster_clear, 1): no
 	   triangles and no pixel state, the rectangle x0, y0 to x1, y1 of the
 	   target, the mask's bits of each pixel set to the colour's; or a copy
@@ -6061,6 +6124,7 @@ static void port_pipe_draw_band(struct port_pipe_draw *d, unsigned band)
 	port_raster_environment(&q->environment);
 	_mm_setcsr(q->sse_control);
 	port_pixel_fog_hold(1, q->fog_word);
+	port_pixel_push_hold((DWORD const (*)[4])q->push);
 	port_raster_holes_held = port_raster_holes_rows(&q->holes);
 	memset(&d->counts[band].c, 0, sizeof(d->counts[band].c));
 	if (q->pixel_on)
@@ -6172,6 +6236,7 @@ static unsigned port_pipe_help(unsigned limit)
 	fenv_t own;
 	unsigned int own_sse;
 	DWORD own_fog;
+	DWORD const (*own_push)[4] = port_pixel_push_holding();
 	int own_held;
 	unsigned did;
 	if (__atomic_load_n(&port_pipe_started, __ATOMIC_ACQUIRE) != 1)
@@ -6188,6 +6253,7 @@ static unsigned port_pipe_help(unsigned limit)
 	fesetenv(&own);
 	_mm_setcsr(own_sse);
 	port_pixel_fog_hold(own_held, own_fog);
+	port_pixel_push_hold(own_push);
 	return did;
 }
 
@@ -6262,8 +6328,9 @@ static void *port_pipe_thread(void *argument)
 }
 
 /* the threads and bands, the first time the queue's thread has a draw:
-   as many threads as HALO2_PORT_RASTER_THREADS asks, or the host's
-   processors (round 251: at most PORT_PIPE_THREADS_AT_MOST; those past
+   as many threads as HALO2_PORT_RASTER_THREADS asks, or the processors
+   this process may run on (round 261: port_raster_processors(); round 251:
+   at most PORT_PIPE_THREADS_AT_MOST; those past
    PORT_PIPE_THREADS_FLOOR at work only while the host has processors for
    them, unless a count was asked; with HALO2_PORT_RASTER_FOLLOW=0 or no
    clocks, at most PORT_RASTER_THREADS_AT_MOST as before), four bands
@@ -6274,7 +6341,7 @@ static int port_pipe_start(void)
 	{
 		char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
 		int count_asked = asked && *asked, follow = port_pipe_follow();
-		long wanted = count_asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN), bands;
+		long wanted = count_asked ? strtol(asked, NULL, 10) : port_raster_processors(), bands;
 		long most = count_asked || follow ? PORT_PIPE_THREADS_AT_MOST : PORT_RASTER_THREADS_AT_MOST;
 		unsigned made = 0;
 		int started = -1;
@@ -6725,6 +6792,7 @@ static void *port_raster_queue_thread(void *argument)
 		fesetenv(&q->environment);
 		_mm_setcsr(q->sse_control);
 		port_pixel_fog_hold(1, q->fog_word);
+		port_pixel_push_hold((DWORD const (*)[4])q->push);
 		port_raster_holes_held = q->clear ? NULL : port_raster_holes_rows(&q->holes);
 		/* (round 250: a queued clear is every row's on this thread) */
 		if (q->clear)
@@ -7238,7 +7306,9 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 	fegetenv(&q->environment);
 	q->sse_control = _mm_getcsr();
 	q->fog_word = port_pixel_fog_word();
-	port_raster_holes_of(&q->holes, pixel);
+	if (pixel && (pixel->texture_modes[1] == 6 || pixel->texture_modes[2] == 6 || pixel->texture_modes[3] == 6))
+		port_pixel_push_words(q->push);
+	port_raster_holes_of(&q->holes);
 	/* round 254: a visibility test's draw, its count to come */
 	if (port_raster_visibility_on && pixel)
 	{
@@ -7594,7 +7664,7 @@ static void port_raster_visibility_compare(struct port_target const *target, str
 	unsigned long now;
 	struct port_raster_holes holes;
 	port_raster_drain();
-	port_raster_holes_of(&holes, pixel);
+	port_raster_holes_of(&holes);
 	port_raster_holes_held = port_raster_holes_rows(&holes);
 	now = port_raster_now(target, triangles, count, x0, y0, x1, y1, 0, pixel);
 	port_raster_holes_held = NULL;
@@ -7707,7 +7777,7 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		DWORD const *outer = port_raster_holes_held;
 		struct port_raster_holes holes;
 		unsigned long written;
-		port_raster_holes_of(&holes, pixel);
+		port_raster_holes_of(&holes);
 		port_raster_holes_held = port_raster_holes_rows(&holes);
 		written = port_raster_now(target, triangles, count, x0, y0, x1, y1, mask, pixel);
 		port_raster_holes_held = outer;
@@ -7957,6 +8027,34 @@ PORT_W_INLINE void PORT_W(inputs)(struct port_raster_wide const *w, struct PORT_
 	}
 }
 
+/* round 261: a span's written words again in the row below (a draw whose
+   even rows alone are worked out; the target and the depth have an even
+   number of rows, so there is one) */
+static __attribute__((noinline)) void PORT_W(twice)(struct port_raster_wide const *w, DWORD *const *pixels,
+	DWORD *const *depths, int bits, unsigned lanes, int adjacent)
+{
+	struct port_pixel_state const *pixel = w->pixel;
+	size_t down = w->target->pitch, deep = pixel->depth_pitch;
+	unsigned lane;
+	if (adjacent && bits == PORT_W_ALL)
+	{
+		if (w->mask)
+			port_w_store((DWORD *)((BYTE *)pixels[0] + down), port_w_load(pixels[0]));
+		if (pixel->writes_depth || pixel->stencil)
+			port_w_store((DWORD *)((BYTE *)depths[0] + deep), port_w_load(depths[0]));
+		return;
+	}
+	for (lane = 0; lane < lanes; lane++)
+		if (bits & (1 << lane))
+		{
+			DWORD *at = adjacent ? pixels[0] + lane : pixels[lane], *word = adjacent ? depths[0] + lane : depths[lane];
+			if (w->mask)
+				*(DWORD *)((BYTE *)at + down) = *at;
+			if (pixel->writes_depth || pixel->stencil)
+				*(DWORD *)((BYTE *)word + deep) = *word;
+		}
+}
+
 /* a span's pixels from their colours: the alpha test, the blend, the
    depth, the stencil and the bytes; the pixels written */
 PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int const *column, int const *row,
@@ -8087,6 +8185,12 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 					*at = (*at & ~w->mask) | (words[lane] & w->mask);
 				}
 		}
+	}
+	if (w->half)
+	{
+		/* (two pixels each: a visibility test's count is the game's) */
+		PORT_W(twice)(w, pixels, depths, bits, lanes, adjacent);
+		return 2ul * (unsigned long)__builtin_popcount((unsigned)bits);
 	}
 	return (unsigned long)__builtin_popcount((unsigned)bits);
 }
@@ -8381,6 +8485,8 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 		DWORD *depths;
 		long first, last, column, end;
 		int narrow = 1;
+		if (w->half && (row & 1))
+			continue;
 		wide_vec places, down;
 		wide_ivec at[3], rows_at;
 #if PORT_WIDE_LANES == 8
@@ -8600,6 +8706,9 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 							else
 								for (lane = 0; column + lane < (long)pixel->depth_width; lane++)
 									depths[column + lane] = (DWORD)after[lane];
+							if (w->half)
+								for (lane = 0; lane < PORT_WIDE_LANES && column + lane < (long)pixel->depth_width; lane++)
+									*(DWORD *)((BYTE *)(depths + column + lane) + pixel->depth_pitch) = (DWORD)after[lane];
 						}
 					}
 				}
