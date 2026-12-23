@@ -42,10 +42,9 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
 4. counts, per call, the checks that pass; a call is done when every check of
    it passes. `build/port/runtime/summary.txt` holds the result.
 
-**No test writes into a folder of the user's.** Until round 312 the tests
-took the caller's settings, and `files_test.cpp`, run where
-`HALO2_PORT_DRIVE_D` named a real copy of the game, left three small files in
-it and above it. Two things keep that from happening, each without the other:
+**No test writes into a folder of the user's**, not even where a setting of
+the caller's names a real copy of the game. Two things see to it, each without
+the other:
 
 - `test.py` starts every test with none of the port's settings from the
   outside, nor the two that name the user's data folders (`XDG_DATA_HOME`,
@@ -58,9 +57,8 @@ it and above it. Two things keep that from happening, each without the other:
 
 `test.py` checks both at each run, on both systems: each test program is
 started twice more with a folder of somebody else's, once as the root and once
-as a drive (check `own-folder`), and for the whole run 35 of the port's settings point at stand-in folders, whose
-contents must be the same at the end. With both mends taken out in a scratch
-copy, those stand-ins get the same three files.
+as a drive (check `own-folder`), and for the whole run 35 of the port's
+settings point at stand-in folders, whose contents must be the same at the end.
 
 Three more tests run the game's own code on the runtime. `game_files_test.cpp`
 runs the game's file layer: test.py compiles `src/files.cpp` and `src/unknown_136770.cpp` as game
@@ -97,11 +95,9 @@ test.py runs every test with `HALO2_PORT_INPUT_DIR` set to an empty folder,
 so the gamepad backend never picks up a gamepad of the machine's own, and
 without the variables the backend reads gamepad maps and device lists
 from ("Maps for pads with another layout"), so the user's own settings
-change no test. Since round 309 every test runs with the host's address
-randomisation on, on both hosts, as a player's PC has it: the runtime gets
-its fixed places at every start ("The fixed places", below). Only
-`places_test.cpp` runs under Wine with it off, so that what sits in a place
-there is what the test put into it.
+change no test. Every test runs with the host's address randomisation on, as
+a player's PC has it ("The fixed places", below); only `places_test.cpp` runs
+under Wine with it off, so that what sits in a place is what the test put there.
 
 `namesakes_test.cpp` checks the 46 calls whose names a Windows system
 library also exports (below, "On Windows"); it links the online lane's
@@ -115,17 +111,15 @@ backend a pipe (`gamepad_test.cpp`, `gamepad_map_test.cpp`,
 programs only Windows has a use for, the Windows gamepad backend's test
 (`gamepad_windows_test.cpp`) and the host layer's
 (`windows/host_layer_test.c`, which also runs on Linux as a family of
-its own, against the host's own C library). `host_review_test.cpp` (lane
-8's round 349) tests the runtime's edges, on both hosts: handles closed
-while a call is on them, a closed handle's value, an empty path and the
-like. The fix-up of aligned SSE
-moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows
-run in which a fault the fix-up leaves ends in the start-up's crash
-report (on Linux a child process of the test ends by SIGSEGV instead);
-on Linux it also overflows a stack in child processes, on the main
-thread, a game thread and a host thread (round 290, "A stack overflow
-on Linux", below); test.py also reads its standard error (below,
-"Aligned SSE moves"). Where a test
+its own, against the host's own C library). `host_review_test.cpp` tests the
+runtime's edges, on both hosts: handles closed while a call is on them, a
+closed handle's value, an empty path and the like. `saves_test.cpp` ends the
+program in the middle of saves ("The program's end"). The fix-up of aligned
+SSE moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows run
+in which a fault the fix-up leaves ends in the start-up's crash report; on
+Linux it also overflows a stack in child processes ("A stack overflow on
+Linux", below), and `linux/sse_refused_test.c` runs the fix-up where Linux
+refuses it the calls that read another place's bytes. Where a test
 looks at the host itself it says how on each host: `test.h`'s `setenv` is
 the C library's `_putenv` on Windows; `files_test.cpp` and
 `gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
@@ -518,24 +512,19 @@ saves there, and a real Windows machine.
 
 ## Aligned SSE moves at addresses that are not aligned (the fix-up)
 
-`sse_fixup.c` (since 2026-12-15; the online lane's request of its rounds
-236 and 238) makes an SSE move that needs a 16-byte boundary, and faults
+`sse_fixup.c` makes an SSE move that needs a 16-byte boundary, and faults
 because its address has none, unaligned, and lets the thread go on: in
-every program that links the runtime, on Linux and on Windows, the game
-run of `port/link.py` and the Windows link among them.
+every program that links the runtime, on Linux and on Windows.
 
 Why. The console's compiler happens to put some of the game's stack
 buffers on a 16-byte boundary, and the game's code reads the objects it
 builds there with moves that need one. The port's compiler owes a char
 array no alignment (on the 32-bit x86 targets a local array of any size
 is aligned to 1), so such a move faults: a general protection fault, with
-no address. The online lane found the first one, its stop 10
-(`port/online/README.md`): `function_3009e0` builds a leaf's shape in
+no address. `function_3009e0`, for one, builds a leaf's shape in
 `char buffer[0x100]`, and the leaf's code reads it with `movaps`, on the
-vehicles' ray tests in a multiplayer game. No compile option answers it,
-and the game source's own answer (the buffer aligned) is its owner's.
-Until then the online lane's game test made the moves itself, in its own
-test host only; the port's own runs still faulted there.
+vehicles' ray tests in a multiplayer game. No compile option answers it, and
+the game source's own answer (the buffer aligned) is its owner's.
 
 What it makes: `movaps` and `movapd` (0f 28, 0f 29), `movntps` and
 `movntpd` (0f 2b), `movdqa` (66 0f 6f, 66 0f 7f) and `movntdq`
@@ -558,9 +547,10 @@ Memory: the 16 bytes are read or written only when the host says they
 can be (Linux: `process_vm_readv` and `process_vm_writev` on the process
 itself; Windows: `VirtualQuery` for every page, committed and readable,
 or writable for a store); a store the host takes only in part has that
-part put back. What cannot be made so goes on as below; a host that
-refuses those two calls (a container's system call filter can) leaves
-every move to fault as before.
+part put back. Where Linux refuses those two calls (a sandbox's rule: the
+usual one of Firejail names the reading call; a kernel built without them)
+the bytes go through a pipe, whose read and write fail at such memory too
+and raise no fault. What cannot be made so goes on as below.
 
 The fault: on Linux a SIGSEGV whose code is `SI_KERNEL` (a general
 protection fault, no address); on Windows the exception code 0xc0000005
@@ -583,7 +573,7 @@ Where it is put in: a constructor calls `port_sse_fixup_install`
 so it runs after the constructors with one and, among the rest, in the
 link's order: `port/link.py`'s run image installs its fault report from
 the first object of its link, so the fix-up keeps that report as the
-next handler (checked on the run image's constructor list, below). Host
+next handler. Host
 code that sets its own SIGSEGV action later replaces the fix-up; it calls
 `port_sse_fixup_install` again after it to put the fix-up in front (each
 call reads the switch again; a second call while in front changes
@@ -650,17 +640,7 @@ for a store, a store or load the host takes in part, the switch, a
 second install, the next handler of each kind, each move reported, the
 XMM registers' place in the saved state) each fail the Linux run.
 
-Checked on 2026-12-15 (none of it kept as a test, it needs a scratch
-copy or a game data folder):
-
-| check | result |
-|---|---|
-| `port/link.py`'s run image: its constructor list | 84 entries; the link's fault report is the 4th, the fix-up the 84th (after `port/link.py`'s pad script) |
-| `port/link.py`'s fault report object first in a link with an object whose `movaps` reads 3 past a boundary and then `mulps` does | the load made (one report line), then the fault report at the `mulps`, exit 99; with `HALO2_PORT_SSE_FIXUP=0` the report is at the `movaps` |
-| the online lane's system-link game test (`system_link_game_test.py`, two machines, map A, 60 s, `--actions 3`, its own fix-up off), its test host calling `port_sse_fixup_install` after it sets its own handler (a scratch copy of that file; the game source's stops 5 and 6 patched in the scratch copy as that lane does) | passes: menu 3 of 3, host 45 of 45, client 50 of 50, the client's player in a vehicle; on each machine 14 places, all stop 10's (8 in `function_2deb20`, 6 in `rotate_2da450`, from `function_3009e0`), every address 11 past a boundary, past 10000 moves (under 100000) by the end |
-| the same with `HALO2_PORT_SSE_FIXUP=0` | fails as before: host and client end at `function_2deb20`'s first `movaps` (stop 10), exit 99 |
-
-### A stack overflow on Linux (2026-12-16, round 290)
+### A stack overflow on Linux
 
 The kernel puts a signal's frame on the stack of the thread that
 faulted. When that stack is used up it cannot, and it ends the process
@@ -743,42 +723,14 @@ an overflow, and no faulting page below the stack. The test program ran
 400 times (100 eight at once, 300 sixteen at once), every run passing
 with its six lines.
 
-`port/link.py`'s run image (lane 7's), checked with its own fault report
-(`stand-ins.s` as its `standins_text` writes it, linked first with the
-new `sse_fixup.c` and a function that calls itself with 1,000-byte
-frames, outside the tree; nothing kept):
+The run image of `port/link.py` has a report of its own, which asks for the
+alternate stack too and begins its words of the stack at the next page where
+the stack pointer lies in the fault's. In the whole game, with the main
+thread's stack held to 32 KB, both come out whole and the run ends with status
+99; at 40 KB and more it runs with no overflow.
 
-| Way | Before round 290 | Now |
-| --- | --- | --- |
-| Main thread, the fix-up on (the default) | status 139, no line | status 139: the runtime's line, then the report's signal and register lines; the report then faults reading the stack's words from the stack pointer up, which lies in the page the overflow found missing |
-| A thread that called `port_host_fault_stack` (each the runtime starts) | status 139, no line | the same as the main thread |
-| A thread that did not | status 139, no line | status 139, no line |
-| `HALO2_PORT_SSE_FIXUP=0` | status 139, no line | status 139, no line: the report's own action asks for no alternate stack |
-| A scratch copy of the report with its action asking for the alternate stack and its stack words begun at the next page when the stack pointer lies in the fault's page | | status 99 (the report's own), the whole report: 64 stack words and 64 frames, the fix-up on or off |
-
-So the report itself needed those two changes, both in `port/link.py`
-(lane 7's file, asked of it on 2026-12-16); lane 7's round 333 made
-them.
-
-**The whole game** (2026-12-17, round 292, once lane 7's round 333, which
-made both changes, and round 290 were on main, both brought by port pull
-request #2186): `port/link.py --compiler clang --run 20` linked the whole
-game (1,828 game objects, 0 stand-ins) and ran it to its time limit, and
-the same run image was then run by hand in a fresh folder with its main
-thread's stack limited (`ulimit -s`; no game data, no switch set). At
-32 KB the main thread overflowed early in its start-up, at an address
-outside the image (a host library's code; the line before it was the
-physics library loader's own), and the run ended with status
-99: `port runtime: stack overflow on thread ... (the main thread): at
-..., address ... 740 bytes below its bottom`, then the run image's
-report whole, its signal and register lines and all 64 of its stack
-words. At 40, 48, 56, 64, 128 and 256 KB it ran to its 40 s limit with
-no overflow (the game with no data waits at its start).
-
-**The other folders' threads** (2026-12-18). In round 292 a thread that
-`port/link`, `graphics/`, `sound/` or `online/` started with the host's
-own thread start had no alternate stack. Since lane 7's round 335 every
-thread the port's own code starts in `port/link.py`'s Linux images gets
+**The other folders' threads.** Every thread
+the port's own code starts in `port/link.py`'s Linux images gets
 one through the link: `port/link/thread_start.c` takes each such start
 (the linker's wrap of it) and calls `port_host_fault_stack` first on the
 new thread, and the run's progress counts the threads started and those
@@ -2280,16 +2232,13 @@ land in the folder under it.
 
 ## The program's end
 
-Lane 1 read the runtime for a player on a PC nobody here knows (its round
-276). What it found about the end, and what happens since round 310:
-
-| What the player did | Before | Now |
-| --- | --- | --- |
-| closes the window, or presses Ctrl+C in the text window, while the game writes a save | the save was cut short: the game threw it away at the next start, and the progress with it | the end waits for it |
-| closes the window while a library of the PC's (a graphics card's, a sound card's, an overlay's) never comes back from its last call | the program stayed for ever, with no window; the next start found the drives' folder taken | no library is told of the end; the process just ends |
-| closes the window while one of the port's own functions for the end never comes back | the same | after 15 seconds the process ends, and says so |
-| looks for the reason of a crash | the reason was a line of numbers some way up in a log that the next start wrote over | the log's last line says it in words, `play.cmd` shows it, and the log of the game before is kept |
-| selects words in the text window, which holds every program that writes there | the game stood still at its next line | the line waits in a thread of its own, the game for half a second at most, once |
+| What the player does | What happens |
+| --- | --- |
+| closes the window, or presses Ctrl+C in the text window, while the game writes a save | the end waits for it |
+| closes the window while a library of the PC's (a graphics card's, a sound card's, an overlay's) never comes back from its last call | no library is told of the end; the process just ends |
+| closes the window while one of the port's own functions for the end never comes back | after 15 seconds the process ends, and says so |
+| looks for the reason of a crash | the log's last line says it in words, `play.cmd` shows it, and the log of the game before is kept |
+| selects words in the text window, which holds every program that writes there | the line waits in a thread of its own, the game for half a second at most, once |
 
 **A save under way** (`files.c`, `port_files_finish`, an exit-time function
 since the first write). A save is several files, so the runtime notes when a
@@ -2300,11 +2249,10 @@ thread may begin a new one, so a game that saves without a pause ends too,
 with its last save whole. After three seconds the program ends whatever is
 under way: the system gives a program five after its text window was closed. A
 copy of a map, which the game makes again if it is not whole, is waited for
-only while a call writes it. A game that writes nothing ends as fast as
-before. On Linux the window's close waits in the same way, and in the images
-`port/link.py` makes so do Ctrl+C, a termination request and the closing of
-the terminal, which end the run through `exit` there
-(`port/link/time_limit.c`).
+only while a call writes it, and the game's lists on `z:` and `n:`, which may
+stay open all along, are not waited for at all. On Linux the window's close
+waits in the same way, and so do Ctrl+C, a termination request and the closing
+of the terminal in the images `port/link.py` makes (`port/link/time_limit.c`).
 
 **No library's last call** (`windows/start.c`, `port_end_process`). At
 `ExitProcess` the system stops every other thread and then calls each library
@@ -2340,20 +2288,73 @@ the end that never return, a crash in a library, a division by zero, and
 it must and must not say and the logs it must keep. Every part was taken out
 in a scratch copy, and a test failed each time.
 
-**What is left.** A power cut in the middle of a save. A process the player
-ends in the list of tasks.
+**A save cut off by what the program cannot wait for**: a crash, the end by
+the list of tasks or by the system for want of memory, a power cut. The game
+writes a save over the old one in place, from an empty header on, and throws
+away what is not whole; an end in between would take the old save and the new
+one. So a file of a save that the game opens for writing alone is written
+beside the old one (`files.c`, "a save's files"), and as the game closes it:
+
+| Step | An end after it leaves |
+| --- | --- |
+| `NAME.port-new-NUMBER` is written and flushed to the disk (the number is the program's own: two copies of the game may share a folder of saves) | the save before |
+| it is renamed to `NAME.port-whole` | the new one: that file is the save from here on, and is put in its place when the saves are listed, one is opened by its name, or the file is |
+| it is renamed to `NAME`, and the folder is flushed | the new one |
+
+The first save of all goes the same way, so a cut one never has a save's
+name. A write that fails, or a disk that says only at the flush that it
+failed, leaves the old one. Where another program holds the old file (on
+Windows a virus scanner or a backup), the game's call waits for up to a
+second; after that the bytes are copied into `NAME` from the whole file, which
+goes only when the copy is on the disk. Where not even that may be written the
+whole file stays and is what the game reads. Without room for a second file
+(4 MB) the save is written in place, and there an end in the middle does cost
+it; so does a link's file, which stays the player's choice. Files that ended
+programs left go at the next save, a minute later at the earliest, and with
+the save when it is deleted.
+
+`saves_test.cpp` and `saves_test.py` try it on both hosts, at each run: every
+step made to fail, refused for a moment and for good, and on Windows with the
+old file really open in another program in each of three ways; the program
+ended at each host call of a save (15 of them, 9 for the first save, 24 where
+the name is refused or a server's folder replaces no file, 13 without room)
+and at 12 random moments of saves
+without a pause; two programs that save at once into one folder; and what may
+lie in the folder of the saves (names empty, cut, zeros or far too long, a
+folder or a file in the wrong place, dates from 1960 to 2110). `--kills N`
+asks for more random moments: in 200 on each host the campaign's save and the
+profile were whole each time. With the files written in place the same 200
+cost the campaign's save 177 times on Linux.
+
+**Every file the game and the port write**, tried with the whole game: ended
+in the middle, and started with the file empty, cut in half and full of zeros.
+None of them stops a start. (Read in the code alone: the players met online.)
+
+| File | How it is written | The end in the middle leaves | Empty, cut or zeros at the next start |
+| --- | --- | --- | --- |
+| the campaign's save, a profile, a game type of the player's own | the three steps above | the one before, or the new one; of a first one that was never written, nothing | the game says that it is damaged as the player chooses it; a new one can be begun, and the other saves are as they were. A save whose files are all empty is not in the list |
+| `savename.port`, a save's name | at once with its folder, and on the disk before the game's first file | no save | the save is not in the list, and its files stay as they are. Cut in the middle, the game calls the save damaged: it reads one only by its whole name |
+| `z:\preferences.dat`, the settings and who played last | in place, 508 bytes in one write | the ones before, or the new ones | the game's own settings; the profiles are all in the list |
+| `z:\fonts` | copied and flushed; the settings file then notes that they are | copied again | as they are: the game looks at the note alone. Without `preferences.dat` they are copied again |
+| the maps' copies, `z:` and `n:` | the first block last | copied again | copied again |
+| `n:\savegame0.bin`, `savegame1.bin`, the checkpoints of the level that is played | in place | nothing: both are begun anew at each start | the same |
+| `z:\player_configuration_cache.dat`, the players met online | in place, with a checksum | thrown away by the game | the same |
+| `shapes.bin`, the prepared shapes (`port/graphics`) | a record at a time, each with its sum | the records before it | empty: begun anew; cut: kept up to the cut; zeros: left alone, and no shapes are kept |
+| `log.txt` and its two others | a line at a time | the lines so far | nothing reads them |
+
+**What is left.** A real power cut was not tried: the test checks the order of
+the steps. No PC with Windows was there, nor a real FAT stick or a server's
+folder: Wine and a stand-in for the host's calls took their places.
 
 ## When a drive fails
 
 The console's drives are always there and the game's alone, so the game has
-few words for one that fails, and on a PC they are the wrong ones. Round 308
-tried what can go wrong with each of them, on Linux and under Wine. What the
-game does was right each time, and no broken file stayed behind; what was
-missing was the reason. `drives.c` writes it: one line on the standard error,
-beginning `port runtime: drives: `, on Windows in the text window behind the
-game too when the standard error goes to a file, as `play.cmd` has it, and on
-Linux in a message window where nobody reads it (round 311, next section; the
-line on the room at the start is in the log alone).
+few words for one that fails, and on a PC they are the wrong ones. What it does
+is right, and no broken file stays behind; the reason is written by `drives.c`:
+one line on the standard error, beginning `port runtime: drives: `, on Windows
+in the text window behind the game too when the standard error goes to a file,
+as `play.cmd` has it, and on Linux in a message window where nobody reads it
+(next section; the line on the room at the start is in the log alone).
 
 | What happens | What the game shows | What it leaves | The line says |
 | --- | --- | --- | --- |
@@ -2397,18 +2398,18 @@ that run is left out and said.
 
 ## On a Linux desktop
 
-What a player meets on an ordinary 64-bit Linux PC, read and tried in round
-311: the whole game on made-up PCs with few 32-bit libraries, a home folder
-with odd letters, a disk of 60 MB, and no terminal.
+What a player meets on an ordinary 64-bit Linux PC, tried with the whole game
+on made-up PCs with few 32-bit libraries, a home folder with odd letters, a
+disk of 60 MB, and no terminal.
 
-| What the player did or has | Before | Now |
-| --- | --- | --- |
-| starts the game from a file manager or a menu | no line of the game's was kept, and every reason the runtime has for the player was said to nobody | the lines are in `log.txt`, the last game's in `log-before.txt`, both in the folder of the saves; what the player must know comes in a message window |
-| the game crashes | the window was gone, with nothing to look at or to send | the crash is in the log in words, with the library it was in, and a message window says so and names the log |
-| the program that starts the game has closed its standard streams | the first files the game opened took their numbers, and the port's lines went into them; the whole game ended by itself within half a minute (status 231) | they are opened on the null device |
-| the reader of the game's lines ends first (a log's program, the system's log started anew) | the game ended at its next line, in the middle of a save too | the line is lost, the game goes on |
-| the 32-bit half of the system's libraries is missing | the program does not start, or runs with no window and no sound; the reason was for a terminal | `check-pc.sh` says what is missing and the command that installs it |
-| a desktop in German with English dates and numbers, or the other way round | the game spoke the language of the dates | `LANGUAGE` goes first, as for the desktop's own programs |
+| What the player does or has | What happens |
+| --- | --- |
+| starts the game from a file manager or a menu | the lines are in `log.txt`, the last game's in `log-before.txt`, both in the folder of the saves; what the player must know comes in a message window |
+| the game crashes | the crash is in the log in words, with the library it was in, and a message window says so and names the log |
+| the program that starts the game has closed its standard streams | they are opened on the null device, so no file of the game's gets their numbers and the port's lines with them |
+| the reader of the game's lines ends first (a log's program, the system's log started anew) | the line is lost, the game goes on |
+| the 32-bit half of the system's libraries is missing | `check-pc.sh` says what is missing and the command that installs it |
+| a desktop in German with English dates and numbers, or the other way round | `LANGUAGE` goes first, as for the desktop's own programs |
 
 A laptop that sleeps needs nothing by the code (no PC was put to sleep for
 it): the clock the runtime counts on stands still in the sleep, so the game
@@ -3269,75 +3270,48 @@ by position need the swap.
   deep.
 - **Launching:** a console program's path returns at once (the port cannot
   run one, and the game then launches the dashboard); the dashboard (NULL)
-  ends the program through `exit` with status 0, saying so on the standard
-  error with the launch data's first four words as function_2238f4 fills
-  them for the dashboard (round 278, lane 13's request: the end was
-  silent), and since round 280 (lane 13's round 241 request: why the
-  online settings choice ended its run) the page the reason names, by
-  function_2238f4's table of the game's six pages
+  ends the program through `exit` with status 0. It says so on the standard
+  error with the first four words of the launch data and the page they name,
+  by function_2238f4's table of the game's six pages
   (`include/dialog_callbacks.h`): `port runtime: the game asked for the
   dashboard (reason 9, context 1, parameters 2 3): its online menu page;
   the port has no dashboard, so the program ends through exit with status
   0`. The game asks for the main menu page after a "no" to the legal text
-  and when its settings changed (`unknown_213760.cpp`), the network
-  configuration page from the network problems dialog's troubleshooter
-  and the online menu page from its own choice (`dialog_callbacks.cpp`),
-  and the new account sign up page from the profile screen
-  (`unknown_24ae45.cpp`). test.py checks the line in the console test's
-  run.
+  and when its settings changed (`unknown_213760.cpp`), for the network
+  pages from its dialogs (`dialog_callbacks.cpp`), and for the sign up page
+  from the profile screen (`unknown_24ae45.cpp`). The console test's run
+  checks the line.
 - **Saved games:** each save is a folder named by 8 hex digits in the root's
-  drive, with its display name in `savename.port` beside the game's files.
-  A new save takes the first free number. The search (`XFindFirstSaveGame`,
+  drive, with its display name in `savename.port` beside the game's files. A
+  new save takes the first free number. The search (`XFindFirstSaveGame`,
   `XFindNextSaveGame`) hands the saves out in the order of their folders'
-  names, since round 296 (lane 14's round 265 question): the game lists a
-  drive's profiles in the order the search gives them (function_2163d0
-  sorts by that place), and the host's own order of a folder's entries
-  differs between hosts, so one drive listed its profiles in one order on
-  Linux and in another under Wine. By name is the order the saves were made
-  in, except that a number a delete freed is taken by the next save made.
-  The search reads the root's saves at its first call; a save made or
-  deleted while it is open is not seen by it. Of two folders with one
-  display name (which the runtime never makes), the first by name is the
-  one the game opens or deletes. The console test makes twelve saves named
-  in the reverse of their making, deletes the fifth, makes one more (it
-  takes the freed folder) and checks the order: with round 295's search
-  the host gave `0000000A` first.
-  A save is made whole or not at all (round 300): with no room for another
-  open file, a full disk or a buffer too short for its path, the call
-  fails and nothing of the save stays; before, a folder without a name
-  could stay, or a second save of the same name be made beside one that
-  could not be read just then. One save is made or deleted at a time, so
-  two threads that ask for one new save get the same one.
-  Since round 350 the same holds for a program that ends in the middle and
-  for a file another program holds. A folder with no display name, or an
-  empty one, is no save, so a half-made one is not listed; it stays, does no
-  harm, and the next save takes the next number. The name is on the disk
-  before the call returns, as the game's own files are once it has flushed
-  them. When it does not get there (a full disk may say so only then), the
-  call fails and nothing of the save stays. A delete takes the display name
-  first: one that ends half way leaves no save and a free name (before, the
-  game's file could go first, and then the game did not list the save and
-  yet its name was taken), and one that cannot take the name away leaves the
-  save whole. While the display name of a save (a folder of 8 hex digits)
-  cannot be read, no new save is made that might have the same one. The
-  console test checks each, and a scratch program killed at 600 moments as
-  it made and deleted saves left no nameless and no half-deleted save in the
-  list (round 300's: 6,053 sightings and 41).
-  Since round 303 the same holds between two copies of the port on one
-  drive's folder: each save call (make, delete, search) locks the root's
-  folder against other programs while it runs. On Linux the lock is on the
-  folder itself (`flock`), on Windows a hidden file in it
-  (`port~saves.lock`), opened so that no other program can open it and
-  gone with its handle. The system lets go the lock of a program that
-  ended. A lock held longer than 2 s (its program was stopped in the
-  middle of a call) is waited for that long, and then the call goes on
-  without it, as it does on a drive that cannot be locked. The game's own
-  files inside a save have no lock; since round 308 a second copy on the
-  same drives does not start ("When a drive fails"), so this matters only
-  where one save folder is given to two sets of drives
-  (`HALO2_PORT_DRIVE_U`). A display name whose read fails (a bad disk)
-  now also stops a new save, as one that cannot be opened does; before, it
-  counted as no name.
+  names, which is the order they were made in, except that a number a delete
+  freed is taken by the next one made; the game lists a drive's profiles in
+  that order (function_2163d0 sorts by the place), and a host's own order of
+  a folder's entries differs from host to host. The search reads the root's
+  saves at its first call; one made or deleted while it is open is not seen
+  by it. Of two folders with one display name (which the runtime never
+  makes) the first by name is the one the game opens or deletes.
+  A save is made whole or not at all: with no room for another open file, a
+  full disk, a buffer too short for its path or a name that does not get to
+  the disk, the call fails and nothing of the save stays. A folder with no
+  display name is no save, nor is one whose files are all still empty but for
+  its picture (the game makes a profile's file, closes it and then writes it)
+  and which nobody is making now: what a program that ended in the middle left
+  is not listed and does no harm. A delete takes the display name first, so
+  one that ends half way leaves no save and a free name, and one that cannot
+  take the name away leaves the save whole. While the name of a save cannot be
+  read (another program holds it, the disk fails) no new one
+  is made that might have the same.
+  One save is made or deleted at a time, by threads and by programs: each
+  call locks the root's folder, on Linux the folder itself (`flock`), on
+  Windows a hidden file in it (`port~saves.lock`) that goes with its handle.
+  The system lets go the lock of a program that ended; one held longer than
+  2 s is waited for that long, and then the call goes on without it, as on a
+  drive that cannot be locked. The game's own files inside a save have no
+  lock: a second copy on the same drives does not start ("When a drive
+  fails"), so two write one save only where a folder of saves is given to two
+  sets of drives (`HALO2_PORT_DRIVE_U`), and then the last one stands, whole.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end

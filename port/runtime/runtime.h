@@ -205,6 +205,10 @@ void port_writing_end(int save);
 /* ---- searches (files.c), shared with the saved-game search
    (console.c) ---- */
 
+/* a save's folder on the host: the whole files a program that ended has left
+   beside the save's own put in their places (files.c, "a save's files") */
+void port_save_settle(const char *folder);
+
 /* a search of a console pattern ("u:\\*" and the like), with its first
    name; NULL (last error set) when the folder is missing or nothing
    matches */

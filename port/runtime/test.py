@@ -37,6 +37,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import saves_test  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "port" / "runtime"
 OUT = ROOT / "build" / "port" / "runtime"
@@ -47,6 +50,7 @@ FAMILIES = [
     ("files", "files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
+    ("a save cut off", "saves_test.cpp"),
     ("the host layer's edges", "host_review_test.cpp"),
     ("times", "times_test.cpp"),
     ("memory", "memory_test.cpp"),
@@ -61,6 +65,7 @@ FAMILIES = [
     ("the game's task queue and file tasks", "game_async_test.cpp"),
     ("the names Windows's system libraries also export", "namesakes_test.cpp"),
     ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp"),
+    ("the fix-up where Linux refuses its calls", "linux/sse_refused_test.c"),
     ("a start with no terminal", "player_test.cpp"),
     ("the log's length", "log_test.cpp"),
     ("the host layer's C and POSIX calls, on Linux's own library", "windows/host_layer_test.c"),
@@ -443,10 +448,11 @@ def linux_start(exe, log, settings):
         return "", "timeout"
 
 
-def run_host_test(name, src, log):
+def run_host_test(name, src, log, objs=()):
     """A test that is plain host C (a .c file): built with the runtime's own
     compiler and flags and linked with the host's libraries alone, since
-    on Linux the calls it checks are the system's."""
+    on Linux the calls it checks are the system's (or with the runtime's
+    objects, for one of linux/)."""
     stem = src.stem
     obj, exe = OUT / (stem + ".o"), OUT / stem
     p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
@@ -454,7 +460,7 @@ def run_host_test(name, src, log):
         print("%s: %s" % (name, "the test did not compile" if p.returncode else "warnings"))
         print(p.stderr.strip()[-3000:])
         return {"built": False, "calls": {}}
-    p = run(LINK + [str(obj), "-lm", "-ldl", "-lpthread", "-o", str(exe)], log)
+    p = run(LINK + [str(obj), *objs, "-lm", "-ldl", "-lpthread", "-o", str(exe)], log)
     if p.returncode != 0:
         print("%s: the test did not link" % name)
         print(p.stderr.strip()[-3000:])
@@ -1007,7 +1013,9 @@ LINUX_TEST_RUNS = {"drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUN
 LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS, "window": -2, "crash": -11}
 # a system call of the host's a test puts its own in place of, for the
 # runtime's calls of it (the linker's --wrap)
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername"], "log_test.cpp": ["ftruncate64"]}
+LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername"], "log_test.cpp": ["ftruncate64"],
+                    "saves_test.cpp": saves_test.LINUX_WRAPS}
+SAVE_KILLS = None   # --kills
 
 
 def stack_limit(room):
@@ -1359,7 +1367,7 @@ def run_family(name, test, objs, log):
     if not src.exists():
         return None
     if src.suffix == ".c":
-        return run_host_test(name, src, log)
+        return run_host_test(name, src, log, objs if src.parent.name == "linux" else ())
     stem = src.stem
     obj = OUT / (stem + ".o")
     exe = OUT / stem
@@ -1431,6 +1439,12 @@ def run_family(name, test, objs, log):
             calls.setdefault(call, []).append((state, what))
         outputs = ["".join("%s %s %s\n" % check for check in checks)] + outputs
         (OUT / (stem + ".out")).write_text("".join(outputs))
+        return {"built": True, "calls": calls, "status": 0, "done": True, "notes": notes}
+    if test == "saves_test.cpp":
+        found, output = saves_test.checks([str(exe)], env, data.parent, mark_test_root, kills=SAVE_KILLS)
+        for state, call, what in found:
+            calls.setdefault(call, []).append((state, what))
+        (OUT / (stem + ".out")).write_text("".join("%s %s %s\n" % check for check in found) + output)
         return {"built": True, "calls": calls, "status": 0, "done": True, "notes": notes}
     for shows, extra in LINUX_TEST_RUNS.get(test, [(None, {})]):
         mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
@@ -1506,6 +1520,7 @@ WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("inp
                       ("times", "times_test.cpp"), ("clock and threads", "clock_threads_test.cpp"),
                       ("console", "console_test.cpp"), ("files", "files_test.cpp"),
                       ("the drives' folders", "drives_test.cpp"), ("saves at the program's end", "finish_test.cpp"),
+                      ("a save cut off", "saves_test.cpp"),
                       ("the host layer's edges", "host_review_test.cpp"),
                       ("memory", "memory_test.cpp"), ("the fixed places", "places_test.cpp"),
                       ("the log's length", "log_test.cpp"),
@@ -1632,6 +1647,8 @@ WINDOWS_STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/st
 # the layer declares the calls the stand-ins take over as a DLL's; the
 # linker says so of each one it finds in the program itself
 WINDOWS_STRICT_LINK = ["/IGNORE:4217"]
+# the same for the Windows program: the linker's own words for it
+WINDOWS_TEST_WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS]}
 # the C library's calls that take a file's name as bytes or have a fault of
 # their own on Windows (host_windows.c, "names"): no runtime file may call
 # one (as the C source has them)
@@ -2725,6 +2742,15 @@ def run_windows(args):
         report, log = [], []
         tally = {"wrong": 0, "good": set(), "bad": set(), "checks": 0, "passed": 0, "runs": 0}
         refusals = refused(exe, stem, log)
+        if test == "saves_test.cpp":
+            found, output = saves_test.checks([wine, str(exe)], env, out, mark_test_root, "Z:", SAVE_KILLS)
+            (out / (stem + ".out")).write_text("".join("%s %s %s\n" % check for check in found) + output)
+            found = refusals + found
+            bad = ["  FAIL %s: %s" % (call, what) for state, call, what in found if state == "FAIL"]
+            report += ["%s under Wine: %d of %d checks pass" % (family, len(found) - len(bad), len(found))] + bad
+            tally.update(wrong=1 if bad else 0, checks=len(found), passed=len(found) - len(bad), runs=1,
+                         good={call for _, call, _ in found}, bad={call for state, call, _ in found if state == "FAIL"})
+            return tally, report, log
         for shows, extra in WINDOWS_TEST_RUNS.get(test, [(None, {})]):
             letters = extra.get("HALO2_PORT_ROOT") == "LETTERS"
             test_root = out / ("root_" + stem + (" " + WINDOWS_LETTERS if letters else ""))
@@ -2871,7 +2897,7 @@ def run_windows(args):
         if failed:
             status = 1
             continue
-        p = link([obj] + game_objs + runtime + start, exe)
+        p = link([obj] + game_objs + runtime + start, exe, WINDOWS_TEST_WRAPS.get(test, []))
         if p.returncode != 0 or not exe.exists():
             report.append("%s: %s does not link:" % (family, test))
             report.append((p.stdout + p.stderr).strip()[-3000:])
@@ -3284,9 +3310,11 @@ def main():
     ap.add_argument("--windows-library", choices=("msvcrt", "ucrtbase"), default="msvcrt",
                     help="with --windows: the Windows C library DLL the programs are linked against (default "
                          "msvcrt; the start-up's own test runs with both either way)")
+    ap.add_argument("--kills", type=int, help="how many times the test of a save cut off ends the program at any moment "
+                                              "(default %d)" % saves_test.KILLS)
     args = ap.parse_args()
-    global COMPAT
-    COMPAT = args.compat.rstrip("/")
+    global COMPAT, SAVE_KILLS
+    COMPAT, SAVE_KILLS = args.compat.rstrip("/"), args.kills
     OUT.mkdir(parents=True, exist_ok=True)
     stand_ins = StandIns("Z:" if args.windows else "")
     try:

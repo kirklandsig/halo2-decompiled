@@ -375,19 +375,107 @@ static void port_save_end(void)
 	pthread_mutex_unlock(&port_save_lock);
 }
 
+/* whether a folder has a name the runtime gives a save's: 8 hex digits */
+static int port_save_folder_named(const char *name)
+{
+	int i;
+	for (i = 0; (name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F'); i++)
+		;
+	return i == 8 && !name[i];
+}
+
+/* the picture the game puts beside a save's files for the console's own menu,
+   before it writes them (saved_game_storage.cpp) */
+#define PORT_SAVE_PICTURE_FILE "SaveImage.xbx"
+
+/* whether the folder holds a file of the game's with something in it, its
+   picture apart (yes too where that cannot be seen) */
+static int port_save_has_files(const char *folder)
+{
+	char path[PORT_PATH_SIZE + 256];
+	struct stat status;
+	struct dirent *entry;
+	DIR *directory = opendir(folder);
+	int found = 0;
+	if (!directory)
+		return 1;
+	while (!found && (entry = readdir(directory)) != NULL)
+	{
+		if (entry->d_name[0] == '.' || strcmp(entry->d_name, PORT_SAVE_NAME_FILE) == 0 ||
+			strncmp(entry->d_name, PORT_SAVE_PICTURE_FILE, sizeof(PORT_SAVE_PICTURE_FILE) - 1) == 0 || strstr(entry->d_name, ".port-new-"))
+			continue;
+		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+		found = stat(path, &status) != 0 || (S_ISREG(status.st_mode) && status.st_size > 0);
+	}
+	closedir(directory);
+	return found;
+}
+
+/* the folders of the saves this program made last and has not deleted; under
+   the lock */
+#define PORT_SAVES_MADE 16
+static char port_save_made[PORT_SAVES_MADE][9];
+
+static void port_save_made_note(const char *folder_name)
+{
+	static unsigned int oldest;
+	int i;
+	for (i = 0; i < PORT_SAVES_MADE && port_save_made[i][0]; i++)
+		;
+	strcpy(port_save_made[i < PORT_SAVES_MADE ? (unsigned int)i : oldest++ % PORT_SAVES_MADE], folder_name);
+}
+
+/* whether the save was being made when a program ended. The game makes an
+   empty file, closes it, and writes it after that; listed, such a save would
+   only be one the game calls damaged. One that this program is making, or
+   that another one may be making just now, is none of these: the game takes
+   20 ms at most from one step to the other. (Not longer: it asks for its
+   saves as soon as it starts, and a player may start it again at once.) */
+#define PORT_SAVE_MAKING_MS 200
+
+static int port_save_half_made(const char *folder)
+{
+	const char *own = strrchr(folder, '/') + 1;
+	struct stat status;
+	struct timespec now;
+	int i;
+	if (!port_save_folder_named(own))
+		return 0;
+	for (i = 0; i < PORT_SAVES_MADE; i++)
+		if (strcmp(port_save_made[i], own) == 0)
+			return 0;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return stat(folder, &status) == 0 &&
+		((int64_t)now.tv_sec - status.st_mtim.tv_sec) * 1000 + (now.tv_nsec - status.st_mtim.tv_nsec) / 1000000 >= PORT_SAVE_MAKING_MS &&
+		!port_save_has_files(folder);
+}
+
 /* the display name stored in a save's folder: 1; 0 when it has none, as a
    save that was being made when the program ended; -1 (errno set) when it
    could not be read just now (another program holds it, the disk failed, or
-   there is no room for another open file) */
+   there is no room for another open file).
+
+   A save whose name the disk lost is not listed under a name made up here:
+   the game reads a save only when its name begins with the game's own word
+   for its kind, in one of its languages. Any other it calls damaged, and
+   offers to delete it. */
 static int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];
+	struct stat status;
 	int file, e;
 	ssize_t got;
 	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	file = open(path, O_RDONLY | O_CLOEXEC);
 	if (file < 0)
-		return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
+	{
+		e = errno;
+		/* (Windows opens no folder, with the word it has for a held file) */
+		if (e == ENOENT || e == ENOTDIR || (stat(path, &status) == 0 && S_ISDIR(status.st_mode)))
+			return 0;
+		errno = e;
+		return -1;
+	}
 	got = read(file, name, (count - 1) * sizeof(WCHAR));
 	e = errno;
 	close(file);
@@ -397,7 +485,7 @@ static int port_save_name(const char *folder, WCHAR *name, size_t count)
 		errno = e;
 		return -1;
 	}
-	return *name != 0;
+	return *name != 0 && !port_save_half_made(folder);
 }
 
 static int port_same_name(const WCHAR *a, const WCHAR *b)
@@ -427,15 +515,6 @@ static int port_save_root(const char *root, char *host_root, size_t size)
 		return -1;
 	}
 	return 0;
-}
-
-/* whether a folder has a name the runtime gives a save's: 8 hex digits */
-static int port_save_folder_named(const char *name)
-{
-	int i;
-	for (i = 0; (name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F'); i++)
-		;
-	return i == 8 && !name[i];
 }
 
 /* the folder name of the save with that display name; 0 when none, -1
@@ -528,7 +607,10 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 			snprintf(folder_name, sizeof(folder_name), "%08X", number);
 			snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
 			if (mkdir(folder, 0777) == 0)
+			{
+				port_save_made_note(folder_name);
 				break;
+			}
 			if (errno != EEXIST)
 				return port_error_from_errno(errno, 1);
 		}
@@ -563,6 +645,11 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 			errno = e;
 			return port_error_from_errno(e, 1);
 		}
+	}
+	else if (port_save_folder_named(folder_name))
+	{
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
+		port_save_settle(folder);
 	}
 	if (path && port_save_directory(root, folder_name, path, path_size) != 0)
 		return PORT_ERROR_INVALID_PARAMETER;
@@ -631,7 +718,13 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
 		snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 		if (unlink(name_path) == 0 || errno == ENOENT)
+		{
+			int i;
 			port_remove_tree(folder);
+			for (i = 0; i < PORT_SAVES_MADE; i++)
+				if (strcmp(port_save_made[i], folder_name) == 0)
+					port_save_made[i][0] = 0;
+		}
 		else
 			port_set_error(port_error_from_errno(errno, 1));
 	}
@@ -677,8 +770,12 @@ static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 	if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
 		return 0;
 	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
+	/* (the name first: a file put in its place makes the folder's time new,
+	   and a half made save would look like one being made just now) */
 	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0)
 		return 0;
+	if (port_save_folder_named(name))
+		port_save_settle(folder); /* before the game looks which of its files are there */
 	return port_save_directory(root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) == 0;
 }
 
