@@ -10,6 +10,20 @@
 const real g_45dc40 = -8388608.0f;
 const real g_45dc3c = 8388607.0f;
 
+#if GAME_BUILD
+/* a compiler that does not take a result an assembly block leaves on the
+   float unit's stack reads other registers and leaves the value there; the
+   product of two reals is exact in a double, so these give the same numbers */
+PRIVATE __forceinline double function_2221e9(real arg_0)
+{
+	return (double)arg_0 * g_45dc40;
+}
+
+PRIVATE __forceinline double function_222229(real arg_0)
+{
+	return (double)arg_0 * g_45dc3c;
+}
+#else
 PRIVATE __forceinline double function_2221e9(real arg_0)
 {
 	__asm
@@ -27,6 +41,7 @@ PRIVATE __forceinline double function_222229(real arg_0)
 		fmul g_45dc3c
 	}
 }
+#endif
 
 // @retail 0x2221d0
 long function_2221d0(real value)

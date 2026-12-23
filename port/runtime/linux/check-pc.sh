@@ -4,11 +4,14 @@
 # passed, what did not and what to install, and leaves the same words in one
 # short text file, pc-check.txt, which the player can send.
 #
-#     sh check-pc.sh                      what the PC has
-#     sh check-pc.sh PROGRAM              and whether the game's program
-#                                         starts on it
-#     sh check-pc.sh PROGRAM FOLDER       and the folder that holds the
-#                                         player's own maps folder
+#     sh check-pc.sh                      what the PC has; whether the game's
+#                                         program beside this file, halo2-port,
+#                                         starts on it; and the player's own
+#                                         copy of the game that play.sh
+#                                         remembers (or HALO2_PORT_DRIVE_D's)
+#     sh check-pc.sh PROGRAM              the same with another program
+#     sh check-pc.sh PROGRAM FOLDER       and with the folder that holds
+#                                         another maps folder
 #
 # Why a script of the shell. The port is a 32-bit program, and most of what
 # can be missing on a 64-bit desktop is the 32-bit half of its libraries: a
@@ -18,9 +21,10 @@
 # What it needs to know of the port: the libraries the game's program is
 # linked with (port/link.py), and the ones it opens as it runs: the window's
 # (port/window/window_library.c), the graphics driver's loader
-# (port/graphics/graphics_vulkan.c) and the sound's (port/sound/pulse.c,
-# alsa.c). A library is looked for as the system's loader does it, in the
-# loader's own list (ldconfig -p), and only its 32-bit form counts.
+# (port/graphics/graphics_vulkan.c), the sound's (port/sound/pulse.c,
+# alsa.c) and the music's (port/sound/music_linux.c). A library is looked for
+# as the system's loader does it, in the loader's own list (ldconfig -p), and
+# only its 32-bit form counts.
 #
 # What the text file may hold. No user name, computer name, address or
 # folder, and nothing out of the game's files: every line is a text of this
@@ -35,7 +39,7 @@
 
 root=${PORT_PC_CHECK_ROOT:-}
 program=${1:-}
-data=${2:-}
+data=${2:-${HALO2_PORT_DRIVE_D:-}}
 report=
 failures=0
 packages=
@@ -43,6 +47,10 @@ packages=
 LC_ALL=C
 export LC_ALL
 PATH=$PATH:/usr/sbin:/sbin
+# a double click gives no words: the program is the one beside this file
+# (port/runtime/linux/folder.py puts it there)
+beside=$(dirname "$(readlink -f "$0")")/halo2-port
+[ -z "$program" ] && [ -e "$beside" ] && program=$beside
 
 # ---- the text ----
 
@@ -195,22 +203,14 @@ else
 		failed "This system's kernel starts no 32-bit programs. Some systems ship with that switched off: start the PC with ia32_emulation=1 added to the kernel's command line."
 	fi
 fi
-missing=
-for name in libstdc++.so.6 libgcc_s.so.1 libm.so.6
-do
-	[ "$(find_32 $name)" ] && continue
-	missing="$missing${missing:+, }$name"
-	case $name in
-	libstdc*) want "$name" libstdc++6:i386 libstdc++.i686 lib32-gcc-libs libstdc++6-32bit ;;
-	libgcc*) want "$name" libgcc-s1:i386 libgcc.i686 lib32-gcc-libs libgcc_s1-32bit ;;
-	*) want "$name" libc6:i386 glibc.i686 lib32-glibc glibc-32bit ;;
-	esac
-done
-if [ "$missing" ]
+# the C++ library and the compiler's support library are in the program itself
+# (port/link.py), so the C library's mathematical part is left
+if [ "$(find_32 libm.so.6)" ]
 then
-	failed "The game's program does not start without these libraries in their 32-bit form: $missing."
+	passed "The library the game's program is linked with is here in its 32-bit form."
 else
-	passed "The libraries the game's program is linked with are here in their 32-bit form."
+	want libm.so.6 libc6:i386 glibc.i686 lib32-glibc glibc-32bit
+	failed "The game's program does not start without this library in its 32-bit form: libm.so.6."
 fi
 
 # a library the game opens as it runs: 0 when it is here with everything it
@@ -433,12 +433,17 @@ else
 fi
 
 part "The folder for saves and settings"
-# the runtime's own rule (port/runtime/paths.c, port_root_folder)
+# the runtime's own rule (port/runtime/paths.c, port_root_folder): in the
+# user's home, or beside the program for a user with none
+home=${HOME:-$(getent passwd "$(id -u)" 2> /dev/null | cut -d : -f 6)}
+[ "$home" ] || home=$(dirname "$(readlink -f "${program:-$0}")")
 case ${XDG_DATA_HOME:-} in
 /*) folder=$XDG_DATA_HOME/halo2-port ;;
-*) folder=${HOME:-.}/.local/share/halo2-port ;;
+*) folder=$home/.local/share/halo2-port ;;
 esac
 folder=${HALO2_PORT_ROOT:-$folder}
+# the player's copy of the game, as play.sh wrote it down
+[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
 nearest=$folder
 while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
 do
@@ -482,6 +487,9 @@ then
 	if [ ! -r "$program" ]
 	then
 		failed "The game's program could not be opened."
+	elif [ ! -x "$program" ] && case $(ls -ld "$program") in -??x*) ;; *) false ;; esac
+	then
+		failed "This folder is on a disk that runs no programs (a USB stick, a disk shared with Windows or a system folder is often set up so). Move the whole folder into your home folder and start it there."
 	elif [ ! -x "$program" ]
 	then
 		failed "The game's program is not marked as one: some ways of unpacking lose the mark. In the file manager: its properties, \"executable as a program\"; in a terminal: chmod +x and its name."
@@ -514,6 +522,26 @@ then
 	fi
 fi
 
+# the game's executable: the port reads the first level's own data in it, so
+# without it the menus work and a level does not begin. (A folder with no maps
+# folder is the wrong one, and the program has said so)
+maps=
+executable=
+for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee]
+do
+	[ -d "$name" ] && maps=$name
+	[ -f "$name" ] && executable=$name
+done
+if [ "$data" ] && [ "$maps" ] && [ -z "${HALO2_PORT_XBE:-}" ]
+then
+	if [ "$executable" ]
+	then
+		passed "Your copy of the game's executable is beside the maps folder, for the first level."
+	else
+		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
+	fi
+fi
+
 # ---- what to do ----
 
 put ""
@@ -534,8 +562,14 @@ then
 		put "    sudo apt install $packages"
 		;;
 	fedora)
-		put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
-		put "    sudo dnf install $packages"
+		if [ -e "$root/run/ostree-booted" ]
+		then
+			put "What is missing, in a terminal. Restart the PC after it:"
+			put "    sudo rpm-ostree install $packages"
+		else
+			put "What is missing, in a terminal (a library's file name alone names its 32-bit package):"
+			put "    sudo dnf install $packages"
+		fi
 		;;
 	arch)
 		put "What is missing, in a terminal, once the multilib part of /etc/pacman.conf is on:"

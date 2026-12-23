@@ -119,6 +119,7 @@ extern "C" unsigned long __cdecl port_vulkan_given_left_out(void);
 /* round 376: the host's device lost: whether it is, and how many were lost,
    opened again, and tries that failed (graphics_vulkan.c) */
 extern "C" int __cdecl port_vulkan_lost(void);
+extern "C" int __cdecl port_vulkan_away(void);
 extern "C" void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
 /* and the frames not shown because one was lost in them (graphics_target.c) */
 extern "C" unsigned long __cdecl port_frames_kept_back(void);

@@ -8,7 +8,7 @@
    runtime (_chkstk). async.cpp's two
    inline calls that unknown_1a08d0.cpp uses (function_120ba0,
    function_120d50) are emitted by a generated unit that includes async.cpp,
-   as lane 7's link does. Every check runs the game's code: its worker
+   as port/link.py does. Every check runs the game's code: its worker
    thread on the runtime's CreateThread, its locks on CreateMutexA and
    CreateSemaphoreA, its file tasks on the runtime's files. The game files
    include <string.h>, so this test needs the compiler layer's C headers. */

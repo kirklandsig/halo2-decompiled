@@ -36,12 +36,15 @@ sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "port" / "runtime" / "linux" / "check-pc.sh"
 OUT = ROOT / "build" / "port" / "pc-check-linux"
+# the newest version of the C library the program may ask for, 2.N: Ubuntu
+# 22.04 has 2.35, Debian 12 has 2.36
+NEWEST_LIBRARY = 34
 SHELLS = ("dash", "bash", "ksh", "mksh", "zsh")
 # words of the made folders that must not come back
 SECRET = "Zyx folder \u0418\u0433\u0440\u044b"
 ELF_32, ELF_64 = b"\x7fELF\x01\x01\x01" + bytes(57), b"\x7fELF\x02\x01\x01" + bytes(57)
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
-LIBRARIES = ("libstdc++.so.6", "libgcc_s.so.1", "libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
+LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
              "libasound.so.2", "libavcodec.so.60", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
 SYSTEMS = {
     "ubuntu": 'PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n',
@@ -68,13 +71,18 @@ ORDER = {
     "lacks": (),              # libraries that are here in their 64-bit form alone
     "without": {},            # what a library needs in turn and lacks
     "listed": True,           # whether ldconfig lists them
+    "ostree": False,          # a system whose own part is one image
     "packages": (),           # the libavcodec packages the system's own list has
     "music": None,            # the decoder's library under another version
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
     "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
     "desktop": True, "window": False,
+    "started": "with words",  # or "a double click": the program and the copy found by the script itself
     "program": "starts",      # the game's program: None: not given
     "data": True, "needs": 34,
+    "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case
+    "xbe": False,             # whether a setting names the executable
+    "home": "set",            # "listed": the list of users alone has it; "none": nothing does
 }
 
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -95,21 +103,20 @@ CASES = [
                                                     "needs version 2.34 of the C library, and this system has 2.31.")], None),
     ("no 32-bit programs", {"loader": None, "lacks": LIBRARIES, "program": "refused"}, [
         ("DID NOT PASS", "This system has no 32-bit programs' C library"),
-        ("DID NOT PASS", "The game's program does not start without these libraries in their 32-bit form: libstdc++.so.6, "
-         "libgcc_s.so.1, libm.so.6."),
+        ("DID NOT PASS", "The game's program does not start without this library in its 32-bit form: libm.so.6."),
         ("DID NOT PASS", "The window library (SDL 2) is not here"), ("DID NOT PASS", "The graphics drivers' loader (Vulkan) is not"),
         ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form (2 in the 64-bit form alone): the processor"),
         ("DID NOT PASS", "No sound library is here"), ("DID NOT PASS", NO_MUSIC),
         ("DID NOT PASS", "The game's program does not start here: no 32-bit program does."),
-    ], DEBIAN + "libc6:i386 libstdc++6:i386 libgcc-s1:i386 libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 "
+    ], DEBIAN + "libc6:i386 libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 "
        "libpulse0:i386 libavcodec60:i386"),
     ("32-bit programs switched off", {"loader": 2, "program": "refused"}, [
         ("DID NOT PASS", "This system's kernel starts no 32-bit programs."),
         ("DID NOT PASS", "The game's program does not start here: no 32-bit program does.")], None),
-    ("no C++ library", {"lacks": ("libstdc++.so.6",), "program": "library"}, [
-        ("DID NOT PASS", "The game's program does not start without these libraries in their 32-bit form: libstdc++.so.6."),
-        ("DID NOT PASS", "The game's program does not start here (status 127: the library libstdc++.so.6 is not here"),
-    ], DEBIAN + "libstdc++6:i386"),
+    ("no mathematical library", {"lacks": ("libm.so.6",), "program": "library"}, [
+        ("DID NOT PASS", "The game's program does not start without this library in its 32-bit form: libm.so.6."),
+        ("DID NOT PASS", "The game's program does not start here (status 127: the library libm.so.6 is not here"),
+    ], DEBIAN + "libc6:i386"),
     ("no window library", {"lacks": ("libSDL2-2.0.so.0",)}, [
         ("DID NOT PASS", "The window library (SDL 2) is not here in its 32-bit form.")], DEBIAN + "libsdl2-2.0-0:i386"),
     ("half a window library", {"without": {"libSDL2-2.0.so.0": "libX11.so.6"}}, [
@@ -156,6 +163,7 @@ CASES = [
         ("debian testing", {"packages": ("62", "63", "64")}, [], DEBIAN + "libavcodec63:i386"),
         ("ubuntu", {"packages": ("61", "-extra61")}, [], DEBIAN + "libavcodec61:i386"),
         ("fedora", {}, [], "    sudo dnf install libavcodec-free.i686"), ("alma", {}, [NO_PACKAGE], None),
+        ("fedora", {"ostree": True}, [], "    sudo rpm-ostree install libavcodec-free.i686"),
         ("suse", {}, [], "    sudo zypper install libavcodec62-32bit"), ("leap", {}, [], "    sudo zypper install libavcodec58_134-32bit"),
         ("leap 16", {}, [NO_PACKAGE], None),
         ("arch", {}, [("to know", "The decoder's package on this system is lib32-ffmpeg, from the AUR; pacman alone")], None),
@@ -165,15 +173,29 @@ CASES = [
     ("a gamepad that is closed", {"pads": (("event5", 0o644), ("event7", 0))}, [
         ("DID NOT PASS", "1 of 2 gamepads may not be read by your account.")], None),
     ("a folder that takes nothing", {"writes": False}, [("DID NOT PASS", "The folder cannot be written to")], None),
+    ("such a folder in a home that no variable names", {"writes": False, "home": "listed"}, [
+        ("DID NOT PASS", "The folder cannot be written to")], None),
+    ("such a folder beside the program, for a user with no home", {"writes": False, "home": "none"}, [
+        ("DID NOT PASS", "The folder cannot be written to")], None),
     ("little room", {"room": 300}, [("DID NOT PASS", "The folder's disk has 300 MB free.")], None),
     ("a crash before", {"log": "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000000, at "
                                "0x08050000; callers 0x08051234\n"}, [
         ("to know", "The last game started with no terminal ended in a crash: a bad address (signal 11).")], None),
     ("a program with no mark", {"program": "no mark"}, [("DID NOT PASS", "The game's program is not marked as one")], None),
+    ("a disk that runs no programs", {"program": "no programs"}, [("DID NOT PASS", "This folder is on a disk that runs no programs")], None),
     ("no program there", {"program": "nothing"}, [
         ("to know", "The C library is version 2.39."), ("DID NOT PASS", "The game's program could not be opened.")], None),
-    ("the wrong folder of files", {"program": "data"}, [
+    ("the wrong folder of files", {"program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
+    ("no executable beside the maps", {"copy": ("maps",)}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("a double click", {"started": "a double click"}, [], None),
+    ("a double click, a user with no home", {"started": "a double click", "home": "none"}, [], None),
+    ("a double click, no executable beside the maps", {"started": "a double click", "copy": ("maps",)}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("a double click, the wrong folder of files", {"started": "a double click", "program": "data", "copy": ()}, [
+        ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
+    ("an executable that a setting names", {"copy": ("maps",), "xbe": True}, [], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
@@ -182,21 +204,24 @@ CASES = [
 # case's line's beginning, the beginnings of those that go
 INSTEAD = [
     ("The C library is version", ["The C library is new enough", "The game's program starts here", "The folder of your copy"]),
+    ("Your copy of the game's exec", ["Your copy of the game's exec"]),
     ("This was not started", ["There is a desktop"]), ("This is a 32-bit", ["A 64-bit system"]), ("This PC's proc", ["A 64-bit system"]),
     ("This system's C library", ["The C library is new"]), ("The game's program was made", ["The C library is new"]),
     ("This system has no 32-bit", ["32-bit programs start"]), ("This system's kernel", ["32-bit programs start"]),
-    ("The game's program does not start without", ["The libraries the game's"]),
+    ("The game's program does not start without", ["The library the game's"]),
     ("The game's program does not start here", ["The game's program starts here", "The folder of your copy"]),
     ("The window library (SDL 2) is not", ["The window library"]), ("The 32-bit window library", ["The window library"]),
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
     ("No graphics card's driver", ["A graphics card's driver"]), ("Your account may not", ["Your account may use"]),
     ("The game's music will", ["The music's decoder"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
+    ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),
+    ("This folder is on a disk", ["The game's program starts here", "The folder of your copy"]),
     ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
     ("The game's program is not marked", ["The game's program starts here", "The folder of your copy"]),
     ("The game's program could", ["The game's program starts here", "The folder of your copy"]),
-    ("Something is wrong", ["The folder of your copy"]),
+    ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec"]),
     ("The game's program starts and", ["The game's program starts here", "The folder of your copy"]),
 ]
 LINE_RE = re.compile(r"^  (passed|DID NOT PASS|to know|not checked| {12})\s+(\S.*)$")
@@ -215,6 +240,9 @@ def make_pc(folder, pc):
     for place in ("etc", "usr/share/vulkan/icd.d", "dev/dri", "dev/input", "proc/bus/input", "sys/bus/pci/devices", "lib"):
         (system / place).mkdir(parents=True)
     home.mkdir()
+    if pc["ostree"]:
+        (system / "run").mkdir()
+        (system / "run/ostree-booted").write_bytes(b"")
     (system / "etc/os-release").write_text(SYSTEMS[pc["system"]])
     listed = ["2 libs found in cache `/etc/ld.so.cache'"]
     for name in LIBRARIES:
@@ -261,7 +289,9 @@ def make_pc(folder, pc):
         (system / "dev/input" / event).write_bytes(b"")
         (system / "dev/input" / event).chmod(mode)
     (system / "proc/bus/input/devices").write_text("\n".join(pads))
-    saves = home / ".local/share/halo2-port"
+    if pc["home"] != "set":
+        script(tools / "getent", "echo 'player:x:1000:1000::%s:/bin/sh'\n" % home if pc["home"] == "listed" else "exit 2\n")
+    saves = (folder if pc["home"] == "none" else home) / ".local/share/halo2-port"
     if pc["log"] or not pc["writes"]:
         saves.mkdir(parents=True)
     if pc["log"]:
@@ -272,17 +302,22 @@ def make_pc(folder, pc):
         return []
     program, data = folder / "the game", folder / "copy"
     data.mkdir()
+    for name in pc["copy"]:
+        (data / name).mkdir() if name.lower() == "maps" else (data / name).write_bytes(b"")
     if pc["program"] != "nothing":
-        ends = {"starts": "exit 0", "no mark": "exit 0", "data": "echo 'port link: game data: the folder is wrong' >&2; exit 1",
+        ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port link: game data: the folder is wrong' >&2; exit 1",
                 "memory": "exit 2",
                 # a kernel that refuses the program makes a shell try it as a script
                 "refused": "exit 2",
-                "library": "echo \"$0: error while loading shared libraries: libstdc++.so.6: cannot open shared object file: No "
+                "library": "echo \"$0: error while loading shared libraries: libm.so.6: cannot open shared object file: No "
                            "such file\" >&2; exit 127"}[pc["program"]]
         script(program, "# GLIBC_2.4 GLIBC_2.%d GLIBC_2.17\n[ \"$HALO2_PORT_DATA_CHECK\" ] && [ -d \"$HALO2_PORT_DRIVE_D\" ] || exit 9\n%s\n"
                % (pc["needs"], ends))
-        if pc["program"] == "no mark":
+        if pc["program"] in ("no mark", "no programs"):
             program.chmod(0o644)
+        if pc["program"] == "no programs":
+            # the mark is there and the system still says that it cannot be started
+            script(tools / "ls", "echo '-rwxr-xr-x 1 player player 100 Jan  1 00:00 a program'\n")
     return [str(program), str(data)]
 
 
@@ -308,10 +343,20 @@ def run_case(shell, number, case):
     place.mkdir()
     shutil.copy(SCRIPT, place / "check-pc.sh")
     shown = folder / "shown.txt"
-    env = {"HOME": str(folder / "home"), "PATH": "%s:/usr/bin:/bin" % (folder / "bin"), "PORT_PC_CHECK_ROOT": str(folder / "system"),
+    env = {"HOME": str(folder / "home") if pc["home"] == "set" else "", "PATH": "%s:/usr/bin:/bin" % (folder / "bin"), "PORT_PC_CHECK_ROOT": str(folder / "system"),
            "PORT_TEST_SHOWN": str(shown), "USER": getpass.getuser(), "LANG": "de_DE.UTF-8"}
     if pc["desktop"]:
         env["DISPLAY"] = ":port-test"
+    if pc["xbe"]:
+        env["HALO2_PORT_XBE"] = str(folder / "elsewhere.xbe")
+    if pc["started"] == "a double click" and words:
+        # no words: the program lies beside the script, and play.sh has
+        # written down where the copy is
+        saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
+        saves.mkdir(parents=True, exist_ok=True)
+        (saves / "data-folder.txt").write_text(words[1] + "\n")
+        shutil.copy(words[0], place / "halo2-port")
+        words = []
     command = [shutil.which(shell), "check-pc.sh"] + words
     # with no reader: the null device, or the file of every program's words
     out = open(str(folder / ".xsession-errors") if pc["window"] == "file" else os.devnull, "w") if pc["window"] else subprocess.PIPE
@@ -321,9 +366,9 @@ def run_case(shell, number, case):
         out.close()
     text = (place / "pc-check.txt").read_text() if (place / "pc-check.txt").exists() else ""
     window = shown.read_text() if shown.exists() else ""
-    saves = folder / "home/.local/share/halo2-port"
-    if saves.exists():
-        saves.chmod(0o755)
+    for home in (folder / "home", folder):
+        if (home / ".local/share/halo2-port").exists():
+            (home / ".local/share/halo2-port").chmod(0o755)
     return {"status": p.returncode, "screen": p.stdout, "errors": p.stderr, "text": text, "window": window}
 
 
@@ -333,6 +378,8 @@ def problems(case, run, order):
     pc, wrong = dict(ORDER, **differs), []
     got = said(run["text"])
     gone = [begin for label, words in lines for start, begins in INSTEAD if words.startswith(start) for begin in begins]
+    if pc["xbe"] or not pc["program"]:
+        gone.append("Your copy of the game's exec")  # nothing is said of it
     want = [line for line in order if not any(line[1].startswith(begin) for begin in gone)]
     if pc["system"] != ORDER["system"]:
         want = [(label, re.sub(r"(processors: ).*\.", r"\1NAME.", words)) for label, words in want]
@@ -373,7 +420,7 @@ def problems(case, run, order):
 
 
 # the settings play.sh makes, and one it leaves as it is
-PLAY_SETTINGS = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_GRAPHICS": "vulkan",
+PLAY_SETTINGS = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_NEEDED": "1", "HALO2_PORT_WINDOW_TITLE_RATE": "1", "HALO2_PORT_GRAPHICS": "vulkan",
                  "HALO2_PORT_SOUND_OUTPUT": "auto"}
 
 
@@ -391,8 +438,8 @@ class Play:
         program.write_bytes(ELF_32[:18] + b"\x03\x00" + ELF_32[20:])
         made = subprocess.run([sys.executable, str(SCRIPT.parent / "folder.py"), str(self.folder), str(program)],
                               capture_output=True, text=True)
-        self.made = made.returncode == 0 and sorted(p.name for p in self.folder.iterdir()) == ["check-pc.sh", "halo2-port", "play.sh"] \
-            and all(os.access(p, os.X_OK) for p in self.folder.iterdir())
+        self.made = made.returncode == 0 and sorted(p.name for p in self.folder.iterdir()) == ["READ ME FIRST.txt", "check-pc.sh", "halo2-port", "play.sh"] \
+            and all(os.access(p, os.X_OK) for p in self.folder.iterdir() if p.suffix != ".txt")
         self.game()
         self.window("exit 1")
 
@@ -430,6 +477,71 @@ class Play:
         return self.status == 1 and self.settings is None and words in (self.said or self.window_text)
 
 
+def with_runtime(source, program):
+    """a 32-bit program of this source and the whole runtime, as port/link.py
+    links the game: what start-up functions there are and in which order is
+    part of what is tested. What went wrong, or nothing"""
+    folder = OUT / "runtime"
+    files = sorted((ROOT / "port/runtime").glob("*.c"))
+    if not folder.exists():
+        folder.mkdir(parents=True)
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for p in pool.map(lambda file: subprocess.run(
+                    ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
+                     "-msse2", "-mfpmath=sse", "-I" + str(ROOT / "port/platform"), "-c", str(file), "-o", str(folder / (file.stem + ".o"))],
+                    capture_output=True, text=True), files):
+                if p.returncode:
+                    return p.stderr
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(program), str(source)] +
+                       [str(folder / (file.stem + ".o")) for file in files] + ["-lpthread"], capture_output=True, text=True)
+    return p.stderr if p.returncode else ""
+
+
+# a program that calls what a header of a new C library makes names of 2.38
+OLDER_PROGRAM = """#define _GNU_SOURCE
+#include <errno.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+int main(void)
+{
+	char *end;
+	int whole = 0, read;
+	char word[8] = "";
+	float part = 0;
+	printf("%ld %lu %ld", strtol(" -0x1f,", &end, 0), strtoul("4294967295", NULL, 10), strtol("077", NULL, 0));
+	printf(" %c", *end);
+	errno = 0;
+	printf(" %d", strtol("99999999999", NULL, 10) == LONG_MAX && errno == ERANGE);
+	read = sscanf("12:abc 1.5", "%d:%7s %f", &whole, word, &part);
+	printf(" %d %d %s %.1f\\n", read, whole, word, part);
+	return 0;
+}
+"""
+
+
+def older_checks():
+    """[(what, whether it is so)]: the program asks the C library for nothing
+    newer than an older system has (port/runtime/older_linux.c)"""
+    folder = OUT / "older"
+    folder.mkdir(parents=True)
+    source, program, plain = folder / "older.c", folder / "older", folder / "plain"
+    source.write_text(OLDER_PROGRAM)
+    asked = lambda path: max(int(n) for n in re.findall(rb"GLIBC_2\.(\d+)", path.read_bytes()))
+    built = with_runtime(source, program)
+    if built:
+        return [("a program with the port's runtime is built: %s" % built[-300:], False)]
+    checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
+        asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
+    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True)
+    checks.append(("and it reads numbers and texts as ever (status %d, %r)" % (p.returncode, p.stdout),
+                   p.returncode == 0 and p.stdout == "-31 4294967295 63 , 1 3 12 abc 1.5\n"))
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)], capture_output=True, text=True)
+    if p.returncode == 0:
+        print("note: without the runtime's own three names it asks for 2.%d on this system" % asked(plain))
+    return checks
+
+
 def play_checks(shell):
     """[(what, whether it is so)]"""
     checks = []
@@ -439,7 +551,7 @@ def play_checks(shell):
             what, play.status, play.settings, play.said[-300:], play.window_text[-300:]), good))
 
     play = Play(shell, 1)
-    checks.append(("folder.py puts the program and the two scripts in a folder", play.made))
+    checks.append(("folder.py puts the program, the two scripts and a text in a folder", play.made))
     check("the folder it is given", play.start(str(play.copy)).plays() and play.status == 0 and not play.said, play)
     check("the folder of last time", play.start().plays(), play)
     check("the maps folder itself", play.start(str(play.copy / "maps")).plays(), play)
@@ -488,15 +600,72 @@ def play_checks(shell):
     play.start()
     check("the question for the folder, taken back", play.status == 1 and play.settings is None and not play.window_text, play)
     play.window("echo '%s'; exit 0" % play.home)
-    check("a wrong answer", play.start().refused("There is no maps folder in %s." % play.home), play)
+    check("a wrong answer: no word of a terminal, the next start asks again", play.start().refused(
+        "There is no maps folder in %s. Start the game again and choose" % play.home), play)
     play.window("echo '%s'; exit 0" % play.copy)
     check("the question for the folder", play.start().plays(), play)
     play.window("exit 1")
     check("which is asked once", play.start().plays(), play)
+    # the player's copy moved, or its disk not connected: said before the question
+    moved = play.base / "moved copy"
+    play.copy.rename(moved)
+    words = "there is no maps folder in %s now" % play.copy
+    check("the copy of last time is gone: that is said, then the question", play.start().status == 1 and
+          play.settings is None and words in play.said, play)
+    play.window("echo '%s'; exit 0" % moved)
+    check("and its new place is taken", play.start().plays(moved) and words in play.said, play)
+    play.window("exit 1")
+    check("and kept, with no more words", play.start().plays(moved) and not play.said, play)
+    moved.rename(play.copy)
+    check("with nobody reading it is a message window", play.start(errors=subprocess.DEVNULL).status == 1 and
+          "there is no maps folder in %s now" % moved in play.window_text, play)
+    check("with no desktop it is said too", "there is no maps folder in %s now" % moved in play.start(desktop=False).said and
+          "sh play.sh /path/to/copy" in play.said, play)
+    kept = play.home / ".local/share/halo2-port/data-folder.txt"
+    kept.write_text("%s\n" % play.copy)
+    os.utime(kept, (1000000000, 1000000000))
+    check("the file that names it is not written anew", play.start().plays() and kept.stat().st_mtime == 1000000000, play)
 
     play = Play(shell, 3)
     (play.folder / "maps").mkdir()
     check("beside the maps folder", play.start().plays(play.folder), play)
+
+    # the program started by itself (port/runtime/start_beside.c), a small
+    # one in the game's place
+    play = Play(shell, 5)
+    small = play.base / "small.c"
+    small.write_text('#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nextern char **environ;\nint main(void)\n{\n'
+                     '\tFILE *file = fopen(getenv("PORT_TEST_STARTED"), "w");\n\tchar **e;\n\tfor (e = environ; *e; e++)\n'
+                     '\t\tif (!strncmp(*e, "HALO2_PORT_", 11))\n\t\t\tfprintf(file, "%s\\n", *e);\n\treturn fclose(file);\n}\n')
+    program = play.folder / "halo2-port"
+    program.unlink()
+    built = with_runtime(small, program)
+    checks.append(("a program with the port's runtime is built %s" % built[-300:], not built))
+    if not built:
+        alone = [str(program)]
+        play.start(str(play.copy))
+        check("the program by itself, a double click on it: play.sh's settings", play.start(command=alone).plays(), play)
+        other = play.base / "other"
+        (other / "maps").mkdir(parents=True)
+        check("with a folder dropped on it", play.start(str(other), command=alone).plays(other), play)
+        # play.sh must find the streams as the desktop left them, not as the
+        # runtime changes them for the game (player.c)
+        play.window("echo '%s'; exit 0" % play.home)
+        (play.home / ".local/share/halo2-port/data-folder.txt").unlink()
+        check("a wrong answer, with nobody reading: a message window", play.start(command=alone, errors=subprocess.DEVNULL).refused(
+            "--text=There is no maps folder in %s. Start the game again" % play.home), play)
+        play.window("echo '%s'; exit 0" % play.copy)
+        check("and the next double click asks again", play.start(command=alone, errors=subprocess.DEVNULL).plays(), play)
+        # a setting in the whole desktop's environment does not make a
+        # double click the bare program; the folder of files does
+        check("with another setting in the environment it is still play.sh's start",
+              play.start(command=alone, HALO2_PORT_WINDOW_SCALE="2").plays(HALO2_PORT_WINDOW_SCALE="2"), play)
+        check("and that setting is kept", play.start(command=alone, HALO2_PORT_WINDOW="0").settings.get("HALO2_PORT_WINDOW") == "0", play)
+        check("an empty folder setting names no folder", play.start(command=alone, HALO2_PORT_DRIVE_D="").plays(), play)
+        check("with the folder of files set it is the program itself", play.start(command=alone, HALO2_PORT_DRIVE_D="/x").settings ==
+              {"HALO2_PORT_DRIVE_D": "/x"}, play)
+        (play.folder / "play.sh").unlink()
+        check("and so it is with no play.sh beside it", play.start(command=alone).settings == {}, play)
 
     play = Play(shell, 4)
     play.start(str(play.copy))
@@ -506,6 +675,18 @@ def play_checks(shell):
     if entry.exists() and shutil.which("desktop-file-validate"):
         p = subprocess.run(["desktop-file-validate", str(entry)], capture_output=True, text=True)
         checks.append(("its entry is as the desktops want it %s" % p.stdout.strip(), p.returncode == 0 and not p.stdout.strip()))
+    if entry.exists():
+        # another copy of the game leaves the entry alone while its own
+        # file is there; the game's folder moved, the next start mends it
+        text, place = entry.read_text(), play.folder
+        second = play.base / "another copy"
+        shutil.copytree(place, second)
+        play.start(command=[shutil.which(shell), str(second / "play.sh")])
+        check("another copy's start leaves the menu's entry", play.plays() and entry.read_text() == text, play)
+        play.folder = place.with_name(place.name + " (moved)")
+        place.rename(play.folder)
+        check("the game's folder moved: a start from its new place", play.start().plays(), play)
+        checks.append(("and the menu's entry starts it there", entry.read_text() == text.replace("/play.sh\"", " (moved)/play.sh\"")))
     if entry.exists() and shutil.which("gio"):
         # the start a desktop makes of it, which does not wait for the game
         play.start(command=["gio", "launch", str(entry)], errors=subprocess.DEVNULL)
@@ -518,20 +699,35 @@ def play_checks(shell):
     play.start("--menu", XDG_DATA_HOME=str(play.home / "nowhere"))
     play.home.chmod(0o755)
     check("a menu that takes nothing", play.refused("could not be put into the desktop's menu"), play)
+    # the same places as the runtime's (port/runtime/paths.c) with no HOME
+    listed, kept = play.base / "a listed home", ".local/share/halo2-port/data-folder.txt"
+    listed.mkdir()
+    for what, answer, home in (("with no HOME the home in the list of users", "echo 'player:x:1000:1000::%s:/bin/sh'\n" % listed, listed),
+                               ("with no home at all the folder beside the program", "exit 2\n", play.folder)):
+        script(play.tools / "getent", answer)
+        play.start(str(play.copy), HOME="")
+        check(what, play.plays() and (home / kept).is_file(), play)
     return checks
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "port"))
+    import test_settings
+    test_settings.own(ROOT / "build" / "port" / "pc-check-linux-root", rootless=("halo2-port",))
     chosen = [(i, case) for i, case in enumerate(CASES) if not sys.argv[1:] or i == 0 or case[0] in sys.argv[1:]]
     shells = [shell for shell in SHELLS if shutil.which(shell)]
     if OUT.exists():
         shutil.rmtree(OUT)
     bad = 0
+    older = [] if sys.argv[1:] else older_checks()
+    for what, good in older:
+        print("%s: %s" % ("ok" if good else "FAIL", what))
+        bad += not good
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         for shell in shells:
             runs = list(pool.map(lambda one: run_case(shell, *one), chosen))
             order = said(runs[0]["text"])
-            if [label for label, _ in order] != ["passed"] * 16:
+            if [label for label, _ in order] != ["passed"] * 17:
                 print("FAIL %s: %s: the lines of a PC in order: %s" % (shell, CASES[0][0], order))
                 bad += 1
             for (_, case), run in zip(chosen, runs):

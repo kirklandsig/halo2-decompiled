@@ -37,6 +37,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.append(os.path.join(ROOT, "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 RUN_SECONDS = 60
 
 
@@ -63,6 +65,7 @@ def main():
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
     args = ap.parse_args()
+    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
 
     system_link = load("online_system_link_test", os.path.join(HERE, "system_link_test.py"))
     env = dict(os.environ, LC_ALL="C", LANG="C")

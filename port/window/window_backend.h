@@ -80,11 +80,11 @@ struct port_window_backend
 	   backend set it, 0 when it cannot (it says why in a note) */
 	int (*title)(const char *text);
 	/* the window taken off the display at once, at the player's close
-	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   (window.c, port_window_end): nothing is drawn in it or asked of
 	   it after that, while the program may still be ending; 1 when the
 	   backend did it */
 	int (*hide)(void);
-	/* round 342 (README.md "Where the events' time goes"): 0 when the
+	/* README.md "Where the events' time goes": 0 when the
 	   system's queue holds no message of any kind now (so a pump would
 	   take nothing), 1 when it may hold one; NULL when the backend cannot
 	   tell cheaply (its pump is always made). Asked at a frame whose
@@ -99,6 +99,10 @@ struct port_window_backend
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;
+/* the library's video driver when the window is one nobody can see and no
+   setting asked for that; else NULL. With no display the library falls back
+   to a driver that draws into memory, and says that the window opened */
+const char *port_window_library_unseen(void);
 /* the library's backend's 2-D renderer (HALO2_PORT_WINDOW_RENDERER): its
    name while it draws the frames, NULL while the window's surface does.
    For tests: from now on (on, 1) each frame the renderer draws is read
@@ -114,7 +118,7 @@ extern const struct port_window_backend port_window_system_backend;
    reads the display's place and the free room with (the display named
    for a window, that display's place, a window's rectangle, the screen's
    metrics, the system's parameters), or the call that sets the window's
-   title (round 342), by its name in the system's library, handed to a
+   title, by its name in the system's library, handed to a
    stand-in of the test's from now on and at a later opening; NULL gives
    the system's own back. 1 when the name is one of the table's
    (window_system.c, port_system_display_calls: also the calls through
@@ -129,11 +133,26 @@ unsigned long port_window_system_asked_again(void);
 
 /* events, from the backend's pump (on the presenting thread) */
 void port_window_on_key(unsigned key, int down);
+/* the system's own time (milliseconds, 32 bits of it) of the message whose
+   keys and buttons come next; a backend that knows none never calls it */
+void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
 void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y down */
 void port_window_on_wheel(int steps);                 /* positive away from the player */
 void port_window_on_focus(int gained);
-void port_window_on_close(void);
+void port_window_on_close(void);                      /* the player's close */
+void port_window_end(void);                           /* the end at once: the system's own (a session that ends) */
+/* the look at the addresses left, and a close that waits for the campaign's
+   save or for the other machines to be told (window_room.c): once a
+   presented frame */
+void port_window_room_step(double now);
+/* the player's close, on any thread: 1 when it waits for a campaign level or
+   a session with other machines to be left, which port_window_room_step then
+   does; 0 to end at once */
+int port_window_close_waits(double now);
+/* 0 no such close; asked for; what the game has been asked to leave */
+enum { PORT_WINDOW_CLOSING_ASKED = 1, PORT_WINDOW_CLOSING_LEVEL, PORT_WINDOW_CLOSING_SESSION };
+int port_window_closing(void);
 void port_window_on_resize(void);                     /* the inside changed size, or a part of it was uncovered */
 void port_window_on_refit(void);                      /* full screen put over its display again (counted) */
 void port_window_on_event(void);                      /* counts every event handled */
@@ -190,7 +209,7 @@ void port_window_on_refresh_wait(int waits, int hertz);
 void port_window_on_waited(double seconds);
 double port_window_clock(void);
 
-/* the showing's parts (README.md "The window's own cost", round 341): a
+/* the showing's parts (README.md "The window's own cost"): a
    backend's show tells the seconds each part of a frame took, timed with
    port_window_clock. PORT_WINDOW_PART_COPY: the frame's pixels read into
    memory of the window's or the library's (the window's surface drawn,
@@ -207,7 +226,7 @@ double port_window_clock(void);
 #define PORT_WINDOW_PARTS 3
 void port_window_on_part(int part, double seconds);
 
-/* the events' parts (README.md "Where the events' time goes", round 342):
+/* the events' parts (README.md "Where the events' time goes"):
    a backend's pump tells the seconds each ask of its queue took (the
    number PORT_WINDOW_EVENT_ASK when the ask gave a message,
    PORT_WINDOW_EVENT_EMPTY for the last, which found the queue empty), each
@@ -219,8 +238,8 @@ void port_window_on_part(int part, double seconds);
 void port_window_on_event_part(int part, double seconds);
 void port_window_on_message(int kind);
 
-/* a window with a thread of its own (round 302 of the runtime's lane:
-   window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
+/* a window with a thread of its own
+   (window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
    bar"). Its backend says so once it is open (port_window_on_thread) and
    then makes the calls above from that thread, at any moment: window.c
    takes them under its lock, and its pump takes nothing.

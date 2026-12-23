@@ -4,7 +4,11 @@ from pathlib import Path
 import resource
 import struct
 import subprocess
+import sys
 import tempfile
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import test_settings  # noqa: E402  (port/test_settings.py)
 
 FILE_SIZE = 4861952
 BASE = 0x10000
@@ -13,6 +17,8 @@ TEXT = 0x47f101  # made-up address and length; the fixture copies nothing from a
 TEXT_LENGTH = 40
 POINTER = 0x46fbf0
 MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
+# what port_startup_values_missing() answers: no such file; it does not open; not one the loader can read
+MISSING, CLOSED, UNREADABLE = "1", "2", "3"
 # Virtual and file order deliberately differ. The text ends at the stored boundary.
 SECTIONS = (
     (POINTER - 4, 16, 0x800, 16),
@@ -51,12 +57,13 @@ def no_core():
 
 def measure(binary, out):
     count = 0
+    clean = test_settings.fresh()  # no case gets a setting of the caller's it is not given
 
     def run(label, mode, env):
         nonlocal count
         proc = subprocess.run([binary, mode], env=env, stdout=subprocess.DEVNULL,
                               stderr=subprocess.PIPE, timeout=15, preexec_fn=no_core)
-        if proc.returncode or proc.stderr != (MESSAGE if mode == "failure" else b""):
+        if proc.returncode or proc.stderr != (MESSAGE if mode.isdigit() else b""):
             raise RuntimeError(f"Start-up test failed ({label})")
         count += 1
 
@@ -69,15 +76,25 @@ def measure(binary, out):
         missing = folder / "absent"
         make_fixture(default)
         make_fixture(selected)
-        env = dict(os.environ, HALO2_PORT_DRIVE_D=str(drive), PORT_SYNTHETIC_STARTUP="1")
-        env.pop("HALO2_PORT_XBE", None)
+        env = dict(clean, HALO2_PORT_DRIVE_D=str(drive), PORT_SYNTHETIC_STARTUP="1")
         run("disc root", "valid", env)
+        # a copy whose names have capital letters, on a file system that tells them apart
+        default.rename(drive / "DEFAULT.XBE")
+        run("disc root, capital letters", "valid", env)
+        (drive / "DEFAULT.XBE").rename(drive / "default.xbe.part")
+        run("disc root, another name", MISSING, env)
+        (drive / "default.xbe.part").rename(default)
         run("explicit path", "valid", dict(env, HALO2_PORT_XBE=str(selected), HALO2_PORT_DRIVE_D=str(missing)))
-        run("missing explicit path takes precedence", "failure", dict(env, HALO2_PORT_XBE=str(missing)))
-        run("empty explicit path takes precedence", "failure", dict(env, HALO2_PORT_XBE=""))
-        run("missing disc root", "failure", dict(env, HALO2_PORT_DRIVE_D=str(missing)))
-        run("directory as executable", "failure", dict(env, HALO2_PORT_XBE=str(drive)))
-        run("no configuration", "failure", {k:v for k,v in env.items() if k != "HALO2_PORT_DRIVE_D"})
+        run("missing explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=str(missing)))
+        run("empty explicit path takes precedence", MISSING, dict(env, HALO2_PORT_XBE=""))
+        run("missing disc root", MISSING, dict(env, HALO2_PORT_DRIVE_D=str(missing)))
+        # (Windows opens no folder, Linux does)
+        run("directory as executable", CLOSED + UNREADABLE, dict(env, HALO2_PORT_XBE=str(drive)))
+        run("no configuration", MISSING, {k:v for k,v in env.items() if k != "HALO2_PORT_DRIVE_D"})
+        if os.getuid():  # root may read everything
+            selected.chmod(0)
+            run("no right to read it", CLOSED, dict(env, HALO2_PORT_XBE=str(selected)))
+            selected.chmod(0o644)
 
         cases = (
             ("signature", dict(magic=b"test")),
@@ -111,12 +128,10 @@ def measure(binary, out):
         )
         for label, changes in cases:
             make_fixture(selected, **changes)
-            run(label, "failure", dict(env, HALO2_PORT_XBE=str(selected)))
+            run(label, UNREADABLE, dict(env, HALO2_PORT_XBE=str(selected)))
 
     if "HALO2_PORT_XBE" in os.environ:
-        env = dict(os.environ)
-        env.pop("PORT_SYNTHETIC_STARTUP", None)
-        run("player executable", "retail", env)
+        run("player executable", "retail", dict(clean, HALO2_PORT_XBE=os.environ["HALO2_PORT_XBE"]))
         real = "player executable passed"
     else:
         real = "player executable skipped (HALO2_PORT_XBE unset)"

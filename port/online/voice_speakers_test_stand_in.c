@@ -2,10 +2,10 @@
    sound device's voice source (port/sound/voice_source.h), for the
    programs that link port/online's host side without the sound device
    (build_test.py's two tests). It records what the host side asks of the
-   speakers (online_host.c, round 250) for the native test to check: the
+   speakers (online_host.c) for the native test to check: the
    last route, each talker's on or off, and the samples fed to each. It
    has no mixer, so it plays nothing: a talker holds what it was fed while
-   on, at most a second's worth as the voice source keeps (round 251).
+   on, at most a second's worth as the voice source keeps.
    Host code; the name keeps it out of port/link.py's game image, which
    links the sound device itself. Empty without PORT_ONLINE_NATIVE. */
 

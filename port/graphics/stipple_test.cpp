@@ -318,19 +318,6 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 	D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
 	D3DDevice_SetRenderState(D3DRS_STENCILPASS, 0x1e02);   /* one more, stopping at 255 */
-	{
-		/* does this path know the stipple? */
-		result r;
-		pattern_of(0, rows);
-		r = scene_checked(0, rows, depth);
-		if (r.colors >= r.holes && r.depths >= r.holes && r.holes > 1000)
-		{
-			printf("stipple: this path draws every pixel, holes too\n");
-			D3DResource_Release(depth);
-			printf("done 0 failures\n");
-			return 0;
-		}
-	}
 	for (DWORD number = 0; number < SCENES; number++)
 	{
 		char const *name = pattern_of(number, rows);

@@ -53,6 +53,47 @@ static bool host_same_path(const char *a, const char *b)
 }
 #endif
 
+#ifndef __ELF__
+/* the runtime's rule for the root (runtime.h), and the call that asks
+   Windows for the user's folder (lld-link's /wrap), which can be told to
+   have none */
+extern "C" int __cdecl port_root_folder(char *folder, unsigned long size);
+extern "C" int __cdecl port_host_program_folder(char *folder, unsigned long size);
+extern "C" int __cdecl __real_port_host_user_folder(char *folder, unsigned long size);
+static bool g_no_user_folder;
+extern "C" int __cdecl __wrap_port_host_user_folder(char *folder, unsigned long size)
+{
+	return g_no_user_folder ? -1 : __real_port_host_user_folder(folder, size);
+}
+
+/* where the saves are with no setting that names a folder. Only the names
+   are looked at: nothing is made there */
+static void roots()
+{
+	static char root[600], local[600], folder[600], want[620];
+	const char *value = getenv("LOCALAPPDATA");
+	test_copy(root, getenv("HALO2_PORT_ROOT"));
+	test_copy(local, value ? value : "");
+	setenv("HALO2_PORT_ROOT", "", 1);
+	setenv("LOCALAPPDATA", "x:\\a user\\local", 1);
+	TEST_CHECK("port_root_folder", "LOCALAPPDATA's folder, where nothing names another", port_root_folder(folder, sizeof(folder)) == 0 &&
+		test_same(folder, "x:\\a user\\local/halo2-port"));
+	setenv("LOCALAPPDATA", "", 1);
+	/* (the runtime asks once for as long as the program runs) */
+	const bool none = getenv("HALO2_PORT_TEST_MODE") && test_same(getenv("HALO2_PORT_TEST_MODE"), "no-user-folder");
+	g_no_user_folder = none;
+	if ((none ? port_host_program_folder(want, 600) : __real_port_host_user_folder(want, 600)) != 0)
+		want[0] = 0;
+	const bool whole = want[0] && want[1] == ':' && want[2] == '\\' && want[3];
+	test_copy(want + test_length(want), "/halo2-port");
+	TEST_CHECK("port_root_folder", none ? "without it, and with none in Windows's own list, the folder the program is in" :
+		"without it the folder Windows itself names", whole && port_root_folder(folder, sizeof(folder)) == 0 && test_same(folder, want));
+	TEST_CHECK("port_root_folder", "the same when it is asked again", port_root_folder(folder, sizeof(folder)) == 0 && test_same(folder, want));
+	setenv("LOCALAPPDATA", local, 1);
+	setenv("HALO2_PORT_ROOT", root, 1);
+}
+#endif
+
 static char g_root[512];
 
 /* the host path under the test's root */
@@ -77,6 +118,9 @@ int main()
 	char back[1000];
 	DWORD count;
 	test_copy(g_root, getenv("HALO2_PORT_ROOT"));
+#ifndef __ELF__
+	roots();
+#endif
 	for (long i = 0; i < 1000; i++)
 		buffer[i] = (char)(i * 7 + 3);
 
@@ -389,7 +433,7 @@ int main()
 	}
 
 	/* an open that finds no room, for its handle or for the host's file,
-	   leaves the disk as it was (round 300) */
+	   leaves the disk as it was */
 	{
 		static HANDLE held[9000];
 		static const char *const fills[2] = {"a full table of handles", "no room for the host's file"};

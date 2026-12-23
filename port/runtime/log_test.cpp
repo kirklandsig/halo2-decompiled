@@ -12,7 +12,10 @@
    - two: two threads that write at once, over several cuts;
    - whole: lines past 1 MB where no limit of 1 MB is set;
    - wrong: the same with a setting that is no number;
-   - crash (Linux): the end by a fault while the middle is taken out;
+   - crash: the end by a fault while the middle is taken out (its line
+     waits for that);
+   - endless (Windows): the same with a cut that never ends: the line waits two
+     seconds and is written all the same;
    - memory (Linux): the root may not be written to, so the lines stay in
      memory, which has the same limit; then it may, and they go to the log. */
 
@@ -28,6 +31,14 @@ static bool mode_is(const char *mode)
 	return now && test_same(now, mode);
 }
 
+/* 1 while the log is being cut off */
+static volatile long g_cutting;
+static void cut_slowly()
+{
+	g_cutting = 1;
+	Sleep(mode_is("endless") ? 600000 : 150);
+}
+
 #ifdef __ELF__
 extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
 extern "C" long __cdecl lseek(int file, long offset, int origin);
@@ -40,20 +51,33 @@ static void own_log() {}
 extern "C" int __cdecl __real_ftruncate64(int file, long long size);
 extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
 {
-	Sleep(150);
-	return __real_ftruncate64(file, size);
+	cut_slowly();
+	const int result = __real_ftruncate64(file, size);
+	g_cutting = 0;
+	return result;
 }
 /* one write each, under the C library's lock, as the port's lines are */
 static void put(const char *text) { fputs(text, stderr); }
 static void open_root() { chmod(getenv("HALO2_PORT_ROOT"), 0755); }
+/* where the next line goes, which is the log's length */
+static long length_now() { return lseek(2, 0, 1); }
 #else
-extern "C" int __cdecl _write(int file, const void *bytes, unsigned int length);
-extern "C" long __cdecl _lseek(int file, long offset, int origin);
+/* the same on Windows (lld-link's /wrap) */
+extern "C" int __cdecl __real_port_host_ftruncate(int file, long long size);
+extern "C" int __cdecl __wrap_port_host_ftruncate(int file, long long size)
+{
+	cut_slowly();
+	const int result = __real_port_host_ftruncate(file, size);
+	g_cutting = 0;
+	return result;
+}
+extern "C" void __cdecl port_host_error_text(const char *text);
 extern "C" int __cdecl _open_osfhandle(int handle, int flags);
 extern "C" int __cdecl _dup2(int from, int to);
 extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
 	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *other);
-#define lseek _lseek
+extern "C" __declspec(dllimport) int __stdcall GetFileInformationByHandle(void *file, unsigned long *words);
+static void *g_log;
 static void own_log()
 {
 	unsigned short path[600];
@@ -65,15 +89,25 @@ static void own_log()
 	for (int i = 0; i < (int)sizeof(name); i++)
 		path[length++] = (unsigned char)name[i];
 	/* to write; others may read (1); made anew (2) */
-	void *file = CreateFileW(path, 0x40000000, 1, NULL, 2, 0x80, NULL);
-	_dup2(_open_osfhandle((int)file, 0x4000 /* text, as the standard error is */), 2);
+	g_log = CreateFileW(path, 0x40000000, 1, NULL, 2, 0x80, NULL);
+	_dup2(_open_osfhandle((int)g_log, 0x4000 /* text, as the standard error is */), 2);
 }
-static void put(const char *text) { _write(2, text, test_length(text)); }
+static void put(const char *text) { port_host_error_text(text); }
 static void open_root() {}
+/* the log's length. (_lseek(2, 0, 1) asks for the place and then sets it: in
+   the middle of a cut that would be the old place again) */
+static long length_now()
+{
+	unsigned long words[13];
+	words[9] = 0;
+	GetFileInformationByHandle(g_log, words);
+	return (long)words[9];
+}
 #endif
 
-/* where the next line goes, which is the log's length */
-static long length_now() { return lseek(2, 0, 1); }
+/* the limit of 1 MB these runs set: a log that ends right below it is not
+   cut any more */
+static const long most = 1 << 20;
 
 /* 100 bytes each: who, a number of seven digits, and more */
 static void lines(char who, long from, long to)
@@ -97,9 +131,9 @@ static void lines(char who, long from, long to)
 
 static bool short_again()
 {
-	for (int i = 0; i < 400 && length_now() > 1000000; i++)
+	for (int i = 0; i < 400 && length_now() > most; i++)
 		Sleep(50);
-	return length_now() < 1000000;
+	return length_now() <= most;
 }
 
 static volatile long g_ended;
@@ -116,7 +150,16 @@ int main()
 	test_own_root();
 	own_log();
 	XMountSecondaryUtilityDrive(); /* the game begins */
-	if (mode_is("two"))
+	if (mode_is("endless"))
+	{
+		lines('a', 1, 11000);
+		printf("done ok\n");
+		fflush(NULL);
+		for (int i = 0; i < 5000 && !g_cutting; i++)
+			Sleep(1);
+		*(volatile long *)8 = 1;
+	}
+	else if (mode_is("two"))
 	{
 		CreateThread(NULL, 0, second_thread, NULL, 0, NULL);
 		lines('a', 1, 30000);
@@ -135,13 +178,13 @@ int main()
 		lines('a', 1, 30000);
 		TEST_CHECK("port_log_watch", "the log is short again within seconds", short_again());
 		lines('a', 30001, 30010);
-		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() < 1000000);
+		TEST_CHECK("port_log_watch", "and the next lines come right after", length_now() <= most + 2000);
 		lines('a', 30011, 60000);
 		if (mode_is("crash"))
 		{
 			printf("done ok\n");
 			fflush(NULL);
-			for (int i = 0; i < 5000 && length_now() > 1000000; i++)
+			for (int i = 0; i < 5000 && !g_cutting && length_now() > most; i++)
 				Sleep(1);
 			*(volatile long *)8 = 1;
 		}

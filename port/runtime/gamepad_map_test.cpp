@@ -930,6 +930,35 @@ int main()
 		TEST_CHECK("port_evdev_attach", "two wired pads with no number of their own keep their ports by where they are plugged in",
 			order && gone_both && right_port == 2 && left_port == 1);
 		unplug(wired, ends, 2, 6);
+
+		/* pads whose maker gave each one the same number */
+		stand_in *first = plain_layout(7, "Same number pad"), *second = plain_layout(7, "Same number pad");
+		first->place = "usb-1/input0";
+		second->place = "usb-2/input0";
+		first->serial = second->serial = "0000000001";
+		stand_in *same[2] = { first, second };
+		order = attach(first, &ends[0]) == 1 && attach(second, &ends[1]) == 2;
+		device_change(&insertions, &removals);
+		gone_both = unplug(same, ends, 2, 6);
+		int second_port = attach(second, &ends[1]), first_port = attach(first, &ends[0]);
+		device_change(&insertions, &removals);
+		TEST_CHECK("port_evdev_attach", "two pads with one and the same number keep their ports by where they are plugged in",
+			order && gone_both && second_port == 2 && first_port == 1);
+		gone_both = unplug(same, ends, 2, 6);
+		one = plain_layout(5, "Twin pad");
+		one->serial = "00:00:5e:00:53:04";
+		one->place = "usb-1/input0";
+		order = attach(first, &ends[0]) == 1 && attach(one, &ends[1]) == 2;
+		device_change(&insertions, &removals);
+		pads[0] = first;
+		pads[1] = one;
+		gone_both = gone_both && unplug(pads, ends, 2, 6);
+		one->place = "usb-3/input0";
+		one_port = attach(one, &ends[1]);
+		device_change(&insertions, &removals);
+		TEST_CHECK("port_evdev_attach", "a pad with a number of its own keeps its port in another socket too",
+			order && gone_both && one_port == 2);
+		unplug(&pads[1], &ends[1], 1, 4);
 	}
 	int flood_port = port_evdev_attach(open("/dev/zero", 0));
 	stand_in *after = new_pad(0, 0x555b, 0x0001, 0, "After the flood");

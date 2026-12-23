@@ -120,11 +120,11 @@ GCC_FLAGS = ["-m32", "-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
              "-fpermissive", "-w", "-fmax-errors=50"]
 
 # The port's own C code (here the compiler layer's runtime, msvc_runtime.c;
-# in port/link.py every port C file since lane 7's round 328): float and
+# in port/link.py every port C file): float and
 # double arithmetic in the SSE unit, as the game's own files do theirs
 # (-msse2 above). clang's 32-bit targets and GCC's -m32 pick a processor
-# with no SSE, so without these flags the port's C code computes on the x87
-# (round 285). Code for the host's own ABI that the game's code calls needs
+# with no SSE, so without these flags the port's C code computes on the x87.
+# Code for the host's own ABI that the game's code calls needs
 # -mstackrealign with them on Linux (below).
 HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
@@ -1278,7 +1278,7 @@ def run_runtime_test(args):
     runtime_src = compat + "/msvc_runtime.c"
     env = dict(os.environ, LC_ALL="C", LANG="C")
     # the runtime as the link builds a port C file: float arithmetic in the
-    # SSE unit (HOST_FP_FLAGS, round 285), and the stack realigned on entry
+    # SSE unit (HOST_FP_FLAGS), and the stack realigned on entry
     # to each function (-mstackrealign, as the runtime's RUNTIME_CC has it):
     # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI
     # does, and the SSE code keeps some locals at 16 bytes with aligned
@@ -2213,7 +2213,6 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
             stop += "; the image's addresses on the stack, most recent first: " + ", ".join(
                 where_in_map(rows, int(w, 16) - base + 0x400000) for w in m.group(6).split()[:6])
         # the threads' places the start-up writes after the crash line
-        # (round 293)
         places = windows_thread_places(output, rows, image)
         if places:
             stop += "; " + places
@@ -2253,7 +2252,7 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
     return lines
 
 
-# the start-up's lines at its time limit and, since round 293, at a crash
+# the start-up's lines at its time limit and at a crash
 # (port/runtime/windows/start.c, port_threads_places): when, their count,
 # then one line a thread, then the line that ends the list. A run may hold
 # lists written on request too, each under a line of its own

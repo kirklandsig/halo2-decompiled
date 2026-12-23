@@ -1,6 +1,6 @@
 /* port/speed/host/water_test.c: the water's texture mode, 6, and its
    texture of pairs of bytes, in the software path (graphics_pixel.c, "the
-   water", round 261), a host C test of port/speed/test.py's. It takes
+   water"), a host C test of port/speed/test.py's. It takes
    graphics_pixel.c in whole and links with graphics_raster.c (the things
    of other files they read are here).
 

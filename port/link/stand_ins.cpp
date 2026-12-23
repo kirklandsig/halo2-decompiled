@@ -20,11 +20,8 @@
    game's own command), so each global below has the game's object name on
    every compiler and target: the declarations are the game's own.
 
-   No stand-in is offered now. The last one, for stop 8 (g_484b38, the
-   physics solver's scratch block: a zero-filled record of its own), was
-   retired in round 332: the game source's start-up registration record
-   for the solver's workspace (src/unknown_2d7540.cpp, inside its
-   GAME_BUILD block) makes the game's own block into the global, and the
-   stand-in, which filled it before the game's main ran, kept the game's
-   start-up from making it (the menus ran on the stand-in's record until
-   the game made its services again at the first level's load). */
+   No stand-in is offered: the game source fills every global a run needs.
+   A script that still names one it once needed (g_484b38, the physics
+   solver's scratch block, which the registration record in
+   src/unknown_2d7540.cpp's GAME_BUILD block fills) links on, and link.py
+   says that the stand-in is left out. */
