@@ -24,7 +24,7 @@ __forceinline void class_311890::move_31a2b0(float duration, float fraction)
 	float length = duration * fraction;
 	field_60 = field_70;
 	as_vector_319f70(field_70).add_mul(broadcast_319f70(length), saved_40);
-	field_60.m128_f32[3] = as_vector_319f70(saved_50).xyz_length() * field_c * length;
+	field_60.m128_f32[3] = MOTION_UNROUNDED as_vector_319f70(saved_50).xyz_length() * field_c * length;
 	quaternion_319300 change;
 	{
 		quaternion_319300 spin;

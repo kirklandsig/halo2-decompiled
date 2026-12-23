@@ -1,19 +1,19 @@
 # port/menus/scripts/game-link-three-quit-guest.txt: a scripted gamepad in
 # port/runtime's format for the second copy of a three-copy system link game
-# whose host quits with both guests in (round 254; run with
-# game-link-three-quit-host.txt, which hosts, and game-link-three-quit-third.txt
-# at the same time: python3 port/menus/run.py game-link-three-quit-host
-# game-link-three-quit-guest game-link-three-quit-third --parallel; base 51600,
-# naming 51500 and 51700). As join-guest.txt to the games list; one down and A
-# join the host's lobby at 445 s, after the third copy. In the game (steps
-# counted from this copy's own level start, each a tap): start and B; the host
-# quits, the third copy (the first to join) takes the session over and keeps
-# the lead (the host's part went on to this copy in round 254's second run and
-# stayed with the third in its third). Then start, the pause list's last entry:
-# the handicap (end game is the leader's), A, up and A (handicap 3, back to the
-# pause screen), B. The third copy ends the game: B on the post-game statistics
-# gives this copy (not the leader) the leave choice (0x98), up and A leave
-# the session; B out of the games list, the sign-in and the sign-out dialog.
+# whose host quits with both guests in (run with game-link-three-quit-host.txt,
+# which hosts, and game-link-three-quit-third.txt at the same time: python3
+# port/menus/run.py game-link-three-quit-host game-link-three-quit-guest
+# game-link-three-quit-third --parallel; base 51600, naming 51500 and 51700).
+# As join-guest.txt to the games list; one down and A join the host's lobby at
+# 445 s, after the third copy. In the game (steps counted from this copy's own
+# level start, each a tap): start and B; the host quits, the third copy (the
+# first to join) takes the session over and keeps the lead (the host's part may
+# go on to this copy or stay with the third). Then start, the pause list's last
+# entry: the handicap (end game is the leader's), A, up and A (handicap 3, back
+# to the pause screen), B. The third copy ends the game: B on the post-game
+# statistics gives this copy (not the leader) the leave choice (0x98), up and A
+# leave the session; B out of the games list, the sign-in and the sign-out
+# dialog.
 # menus: --seconds 1150 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

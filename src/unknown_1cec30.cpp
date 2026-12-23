@@ -2464,7 +2464,13 @@ void __stdcall function_1d87b0(s_havok_component_rigid_body *body, long body_ind
         if (!function_181db0(materials[i], &local_c7c2ff))
             local_c7c2ff = *g_4687a4;
         vector3f_add(&velocity, &local_c7c2ff, &velocity);
+#if GAME_BUILD
+        /* the console adds the root to the sum on the float unit and rounds once: port/README.md, "Host differences" */
+        speed_sum = (real)(sqrt((double)local_c7c2ff.k * local_c7c2ff.k + (double)local_c7c2ff.j * local_c7c2ff.j +
+                                (double)local_c7c2ff.i * local_c7c2ff.i) + speed_sum);
+#else
         speed_sum += component_surface_length(&local_c7c2ff);
+#endif
     }
     normalize3d(&velocity);
     vector3f const *scaled = vector3f_scale(&velocity,

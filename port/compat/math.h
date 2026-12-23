@@ -2,12 +2,22 @@
    port_crt.h). The host's C library provides them.
 
    In C++ the game also relies on the float, long double and integer-power
-   forms that the C++ standard (1998) adds to these functions: sqrt(x) of a
-   float is a float, abs(x) of a float is not abs(int), and a long double
-   argument has a form of its own. They are written here for the functions
-   the game uses. The float and long double forms compute in double, which
-   is what the console's x87 code does (long double is double there) and
-   keeps one C library call per function. */
+   forms that the C++ standard (1998) adds to these functions: abs(x) of a
+   float is not abs(int), and a long double argument has a form of its own.
+   They are written here for the functions the game uses, and compute in
+   double (long double is double there), one C library call per function.
+
+   The standard's float forms return a float; these return the double. The
+   console's compiler leaves the result on the x87 unit, so in
+   (float)(cos(yaw) * cos(pitch)) only the product is rounded, and a float
+   form that returned a float would round three times and give another last
+   bit for about one such product in three. The source says (float) where the
+   console rounds. In the same way the console computes what stands under a
+   root on the x87 unit: with clang, sqrt and sqrtf below are macros that
+   evaluate their argument in double (port/README.md, "Host differences").
+   The shared header's two sums of products, dot3f and length_sq3f, return a
+   float; directly under a root the console adds their products unrounded
+   all the same, so the macro gives the two names a double form there. */
 
 #ifndef PORT_MATH_H
 #define PORT_MATH_H
@@ -72,10 +82,10 @@ PORT_EXTERN_C_END
 #ifdef __cplusplus
 
 #define PORT_MATH_1(f) \
-	inline float __cdecl f(float x) { return (float)f((double)x); } \
+	inline double __cdecl f(float x) { return f((double)x); } \
 	inline long double __cdecl f(long double x) { return f((double)x); }
 #define PORT_MATH_2(f) \
-	inline float __cdecl f(float x, float y) { return (float)f((double)x, (double)y); } \
+	inline double __cdecl f(float x, float y) { return f((double)x, (double)y); } \
 	inline long double __cdecl f(long double x, long double y) { return f((double)x, (double)y); }
 
 PORT_MATH_1(sqrt)
@@ -86,6 +96,9 @@ PORT_MATH_1(asin)
 PORT_MATH_1(acos)
 PORT_MATH_1(atan)
 PORT_MATH_2(atan2)
+/* one float and one double: the arc tangent of a float and a root */
+inline double __cdecl atan2(float y, double x) { return atan2((double)y, x); }
+inline double __cdecl atan2(double y, float x) { return atan2(y, (double)x); }
 PORT_MATH_1(exp)
 PORT_MATH_1(log)
 PORT_MATH_1(log10)
@@ -109,5 +122,43 @@ inline double __cdecl abs(double x) { return fabs(x); }
 inline long double __cdecl abs(long double x) { return fabs((double)x); }
 
 #endif /* __cplusplus */
+
+#ifdef __clang__
+#ifdef __cplusplus
+/* the two sums of include/unknown_0259d0.h as the console adds them under a
+   root: each product and the sum in double. They are templates so that this
+   header needs no type of the game; a file that never calls them pays
+   nothing. */
+struct port_root_dot3f
+{
+	template <class A, class B> double operator()(A const *a, B const *b) const
+	{
+		return (double)a->i * b->i + (double)a->j * b->j + (double)a->k * b->k;
+	}
+};
+struct port_root_length_sq3f
+{
+	template <class A> double operator()(A const *v) const
+	{
+		return (double)v->i * v->i + (double)v->j * v->j + (double)v->k * v->k;
+	}
+};
+/* the argument evaluated in double, whatever its operands are (see above).
+   Inside it the names dot3f and length_sq3f mean the double forms: a local
+   object hides the function of the same name for the length of the
+   argument. Where the console does round such a sum before its root, the
+   source keeps it in a named real ahead of the root. */
+#define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") \
+	port_root_dot3f dot3f; \
+	port_root_length_sq3f length_sq3f; \
+	(void)dot3f; (void)length_sq3f; (sqrt)(x); })
+#else
+#define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") (sqrt)(x); })
+#endif
+/* the console's float root is the same instruction as its double one: its
+   argument is not rounded first, and its result only where the source
+   stores it */
+#define sqrtf(x) sqrt(x)
+#endif
 
 #endif /* PORT_MATH_H */

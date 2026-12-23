@@ -608,6 +608,12 @@ bool __stdcall function_1b13b0(long arg_0, s_slot *arg_1, long arg_2)
                 if (normalize2d((point2f *)&local_13) == 0.0f)
                     local_13 = *g_468778;
                 /* as in retail, this path leaves local_12 unfilled */
+#if GAME_BUILD
+                /* retail keeps the vector between the two points in local_12's memory, so that is the place it goes on
+                   with; nothing sets the place's frame */
+                *(vector3f *)&local_12.point = local_18;
+                local_12.output_index = NONE;
+#endif
                 local_14 = local_16->unknown30;
                 local_15 = true;
             }

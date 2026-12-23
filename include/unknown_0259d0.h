@@ -79,6 +79,13 @@ struct plane3f
 };
 
 /* a float to integer truncation (cvttss2si), as retail's inlined casts */
+#if GAME_BUILD
+/* the cast itself, for a compiler that reads no assembly block */
+__forceinline long real_truncate(real x)
+{
+	return (long)x;
+}
+#else
 __forceinline long real_truncate(real x)
 {
 	__asm
@@ -87,6 +94,7 @@ __forceinline long real_truncate(real x)
 		cvttss2si eax, xmm0
 	}
 }
+#endif
 
 /* a copy of function_30bf0 (normalize) for files where retail inlines it;
    unknown_030290.cpp is /Ob1, which keeps its own out of line */

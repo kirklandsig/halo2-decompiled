@@ -2,10 +2,10 @@
 # port/runtime's format for a system link lobby's game options after its game
 # type is changed, and its squad privacy, never its start, with port/online's
 # native families on the loopback address (port/play's --online-loopback, on a
-# port base no other lane uses). Lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up),
-# then the online account choice and system link to a new game's lobby (as
-# system-link-lobby.txt). One d-pad right reaches the lobby's second entry,
+# port base nothing else here uses). The slow presses to the main menu (those
+# of port/play's campaign-slow.txt, at 60, 105 and 150 s, once the title screen
+# is up), then the online account choice and system link to a new game's lobby
+# (as system-link-lobby.txt). One d-pad right reaches the lobby's second entry,
 # which opens the squad settings; one down, the game types (0xcf), two downs to
 # the third type, A, A on its first variant (back to the lobby, whose second
 # entry stays focused). A there opens the squad settings again; two downs reach
@@ -15,10 +15,10 @@
 # squad settings afresh. X there opens the squad privacy (0x19;
 # c_squad_settings_screen::v10, in a system link or online lobby only) in the
 # squad settings' own window (3.4), and A on its focused (current) entry sets
-# it and closes that window, so the lobby is on top again (round 244's first
-# run: its B for the squad settings left the lobby and every press after fell
-# one screen back). Then B leaves the lobby, B back out of the games list and
-# the sign-in to the main menu, B there (the sign-out dialog) and B again (the
+# it and closes that window, so the lobby is on top again (a B meant for the
+# squad settings would leave the lobby, and every press after it would fall one
+# screen back). Then B leaves the lobby, B back out of the games list and the
+# sign-in to the main menu, B there (the sign-out dialog) and B again (the
 # profile stays signed in). Never X on the lobby itself: it sets the session's
 # countdown (function_19a7e9). The runner's guard stops the run if the lobby is
 # ever asked to start a game (the session's countdown). Times are seconds after

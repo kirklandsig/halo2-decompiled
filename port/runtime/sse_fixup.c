@@ -8,16 +8,14 @@
    kind). The port's compiler owes a char array no alignment (on the 32-bit
    x86 targets a local array of any size is aligned to 1; only the 64-bit
    targets' ABI gives a large one 16), so there such a move faults: a
-   general protection fault, for which the processor gives no address. The
-   online lane met it first, as its stop 10 (port/online/README.md):
-   function_3009e0 builds a leaf's shape in a char buffer[0x100], and the
-   leaf's code (function_2deb20, rotate_2da450) reads it with movaps, on
-   the vehicles' ray tests in a multiplayer game. No compile option answers
-   it (the online lane's round 236: the frame is already realigned, and the
+   general protection fault, for which the processor gives no address. One
+   such place: function_3009e0 builds a leaf's shape in a char
+   buffer[0x100], and the leaf's code (function_2deb20, rotate_2da450) reads
+   it with movaps, on the vehicles' ray tests in a multiplayer game. No
+   compile option answers it (the frame is already realigned, and the
    buffer sits at a fixed odd offset in it); the game source's own answer
-   (the buffer aligned) is its owner's to give. Until then, and for any
-   other place of the kind, the runtime does what that lane's test host
-   does, for every run.
+   would be to align the buffer. So the runtime answers it, for every place
+   of the kind and for every run.
 
    What. When the faulting instruction is one of the moves below and its
    memory operand is not on a 16-byte boundary, the fault handler makes the
@@ -58,8 +56,8 @@
    the frame pointer chain (the game's code keeps a frame pointer at -O0;
    only return addresses inside the program's image are named),
    and a count at 1000 moves and each power of ten after ("N moves made
-   unaligned so far, at P places": "at 1 place" for one, since round 296,
-   and "places or more" once the list is full); the first 64 places are
+   unaligned so far, at P places": "at 1 place" for one, and "places or
+   more" once the list is full); the first 64 places are
    kept (port_sse_fixup_moves). The text is made and written without the
    C library's print (a fault can come in the middle of it).
 
@@ -67,7 +65,7 @@
    before, and the handler is there for no signal); any other value, or
    none, leaves it on.
 
-   A stack overflow on Linux (round 290). The kernel puts a signal's frame
+   A stack overflow on Linux. The kernel puts a signal's frame
    on the faulting thread's stack, so a fault on a thread whose stack is
    used up runs no handler at all: the kernel ends the process by SIGSEGV
    with nothing written (measured: no line of the run image's report, of
@@ -91,7 +89,7 @@
    start-up keeps room on each stack for its crash report
    (windows/start.c) and the call, host_windows.c's there, does nothing.
 
-   A crash on Linux (round 311). With the default action the kernel ends
+   A crash on Linux. With the default action the kernel ends
    the process and writes nothing: the shell of a terminal says one word,
    and a player who started the game from the file manager has a window
    that is gone. So the handler is also there for the other signals of a

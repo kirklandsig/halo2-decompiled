@@ -1,6 +1,6 @@
 # port/menus/scripts/profiles.txt: a scripted gamepad (port/runtime's format)
-# for the profiles: lane 3's slow presses to the main menu
-# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up; the
+# for the profiles: the slow presses to the main menu (those of port/play's
+# campaign-slow.txt, at 60, 105 and 150 s, once the title screen is up; the
 # first profile is made at the start and signed in), then the settings' profile
 # list, a second profile made there with its name keyboard (the game then opens
 # its edit menu, and B saves it), that second profile picked (the list focuses

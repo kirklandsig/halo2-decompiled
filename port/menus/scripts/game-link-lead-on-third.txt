@@ -1,26 +1,25 @@
 # port/menus/scripts/game-link-lead-on-third.txt: a scripted gamepad in
 # port/runtime's format for the third copy of a three-copy system link game:
 # the guest a leading guest hands the lead on to, which starts the game and
-# takes the session back to the lobby after it (round 256; run with
+# takes the session back to the lobby after it (run with
 # game-link-lead-on-host.txt, which hosts, and game-link-lead-on-guest.txt at
 # the same time: python3 port/menus/run.py game-link-lead-on-host
 # game-link-lead-on-guest game-link-lead-on-third --parallel; base 51700,
-# naming 51500 and 51600). As game-link-lead-third.txt: one down and A join
-# the host's lobby at 420 s, before the second copy. The lead goes from the
-# host to the second copy, back to the host and to the second copy again;
-# the second copy's second request (about 685 s) makes this copy the leader,
-# which has led nothing before, and A on the lobby's start entry starts the
-# countdown through the host.
-# In the game (steps counted from this copy's own level start, each a tap):
-# start and A on the pause screen's first entry (quit): the leader's dialog
-# (0xa1), B closes it; then start, up to the pause list's last entry, end
-# game (the leader's), A, up and A on its dialog's first choice: the game
+# naming 51500 and 51600). As game-link-lead-third.txt: one down and A join the
+# host's lobby at 420 s, before the second copy. The lead goes from the host to
+# the second copy, back to the host and to the second copy again; the second
+# copy's second request (about 685 s) makes this copy the leader, which has led
+# nothing before, and A on the lobby's start entry starts the countdown through
+# the host. In the game (steps counted from this copy's own level start, each a
+# tap): start and A on the pause screen's first entry (quit): the leader's
+# dialog (0xa1), B closes it; then start, up to the pause list's last entry,
+# end game (the leader's), A, up and A on its dialog's first choice: the game
 # ends. B on the post-game statistics is the leader's way back to its lobby,
 # with the host and the second copy still in the session. They leave it one
 # after the other (the host's part comes here with the host's leave); B then
 # leaves the lobby alone, and B out of the games list, the sign-in and the
-# sign-out dialog. Needs the player's executable (port/menus/README.md,
-# "A game start").
+# sign-out dialog. Needs the player's executable (port/menus/README.md, "A game
+# start").
 # menus: --seconds 1300 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

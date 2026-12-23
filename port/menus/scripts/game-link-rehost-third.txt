@@ -1,7 +1,7 @@
 # port/menus/scripts/game-link-rehost-third.txt: a scripted gamepad in
 # port/runtime's format for the copy that takes over a three-copy system link
-# game and starts a second one (round 257; run with game-link-rehost-host.txt
-# and game-link-rehost-guest.txt at the same time: python3 port/menus/run.py
+# game and starts a second one (run with game-link-rehost-host.txt and
+# game-link-rehost-guest.txt at the same time: python3 port/menus/run.py
 # game-link-rehost-host game-link-rehost-guest game-link-rehost-third
 # --parallel; base 51700, naming the others', 51500 and 51600). As game-link-
 # three-quit-third.txt to the host's lobby at 420 s, and the host starts the

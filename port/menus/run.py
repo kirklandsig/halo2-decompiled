@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/menus/run.py: play every menu path of the native port and table it.
 
-Runs each gamepad script of port/menus/scripts through lane 3's harness,
+Runs each gamepad script of port/menus/scripts through the run harness
 port/play/run.py (called, never copied), on the user's own copy of the
 game's data, with link.py's sampler reading the window manager's screens
 while the run goes. For each script it writes a table under build/menus/:
@@ -28,55 +28,47 @@ only as numbers: once a table is written the run's frame folder is deleted
 unless --look asks to keep it (delete it with --clean). Python 3, standard
 library only; paths are taken from this file's place.
 
-While a run goes the runner reads the game itself (an ancestor may read
-its memory): the window manager's screens, and the game's own count of the
-frames each gamepad button has been down. That gives the second and screen
-at which the game read each press, and two run settings. The guard stops
-a run the moment a campaign screen opens, or the moment a game start is
-asked for in a lobby (the network session's countdown, or the session
-manager past its pre-game state); a script whose settings line gives
---game-start (round 251) starts a split screen or system link game on
-purpose, so for it the guard stops only at a campaign screen, and its steps
-in the game count from the level's start (the runtime's 'level mark').
-Since round 252 it also reads the session's game variant (its engine and
-team bits), each player's team and handicap, the finish countdown, a game
-options screen's rows and the built-in variants, and before each run that
-keeps port/play's cache the kept preferences file is deleted, so the lobby
-starts from the game's defaults (since round 255 by port/play's own
---forget-preferences; --preferences frozen hands it --freeze-preferences
-instead, which keeps the map copies, and --preferences kept does nothing).
-On a loaded machine a game's start and end take a minute or more of the run's
-clock; --slack SECONDS (round 257) plays copies of the game-start scripts that
-wait that much longer for both, in every copy of a group alike. The other way,
---draw-frames WHAT (round 273) has the device draw only some of the frames, so
-the game keeps its own pace on a loaded machine, and --pace FACTOR then plays
-copies of the scripts with every wait that much shorter. --ready SECONDS (round
-273) makes the steps from here, one by one, a press once the screen and row its
-comment names are up, and ends the run after the last step (ReadyClock,
-StepDriver).
-Since round 253 a game-start script's level mark is the runtime's own
-(lane 12's round 292 counts a level whose start falls between two of its
-looks), and the table gives the runtime's level lines; the runner's own
-reading of a level's start and its append of the steps after the mark
-(round 251) went in round 255, once every game run of three rounds had
-shown the runtime's mark made. The
-runner reads the session's player records (each player's member, slot,
-and the team and handicap its own copy asked for and the host set), so a
-copy's table shows the other copies' players.
+While a run goes the runner reads the game itself (an ancestor may read its
+memory): the window manager's screens, and the game's own count of the frames
+each gamepad button has been down. That gives the second and screen at which
+the game read each press, and two run settings. The guard stops a run the
+moment a campaign screen opens, or the moment a game start is asked for in a
+lobby (the network session's countdown, or the session manager past its
+pre-game state); a script whose settings line gives --game-start starts a split
+screen or system link game on purpose, so for it the guard stops only at a
+campaign screen, and its steps in the game count from the level's start (the
+runtime's 'level mark'). It also reads the session's game variant (its engine
+and team bits), each player's team and handicap, the finish countdown, a game
+options screen's rows and the built-in variants, and before each run that keeps
+port/play's cache the kept preferences file is deleted, so the lobby starts
+from the game's defaults (by port/play's own --forget-preferences;
+--preferences frozen hands it --freeze-preferences instead, which keeps the map
+copies, and --preferences kept does nothing). On a loaded machine a game's
+start and end take a minute or more of the run's clock; --slack SECONDS plays
+copies of the game-start scripts that wait that much longer for both, in every
+copy of a group alike. The other way, --draw-frames WHAT has the device draw
+only some of the frames, so the game keeps its own pace on a loaded machine,
+and --pace FACTOR then plays copies of the scripts with every wait that much
+shorter. --ready SECONDS makes the steps from here, one by one, a press once
+the screen and row its comment names are up, and ends the run after the last
+step (ReadyClock, StepDriver). A game-start script's level mark is the
+runtime's own (it counts a level whose start falls between two of its looks
+too), and the table gives the runtime's level lines. The runner reads the
+session's player records (each player's member, slot, and the team and handicap
+its own copy asked for and the host set), so a copy's table shows the other
+copies' players.
 
-A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly
-one of the game's reads, so it moves the focus once at any frame rate); a
-step of a second gamepad has the pad word (`TIME pad 2 ACTION ...`). When
-port/play/run.py's script reader does not know a form (it knows taps since
-lane 3's round 395, the pad word since its round 397, not on main at
-round 250), the runner hands it a copy of
-the script with each such line turned into a comment and the runtime's
-followed file (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends those
-lines, with their own times, once the game runs; a reader that knows
-both gets the script as it is. A held d-pad
-press (a script from elsewhere) still has the gate: once the game has
-read it twice the runner stops the game process (SIGSTOP) until the
-script has let the button go, then lets it go on (SIGCONT).
+A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly one of
+the game's reads, so it moves the focus once at any frame rate); a step of a
+second gamepad has the pad word (`TIME pad 2 ACTION ...`). When
+port/play/run.py's script reader does not know a form (a harness from another
+tree may know neither), the runner hands it a copy of the script with each such
+line turned into a comment and the runtime's followed file
+(HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends those lines, with their own
+times, once the game runs; a reader that knows both gets the script as it is. A
+held d-pad press (a script from elsewhere) still has the gate: once the game
+has read it twice the runner stops the game process (SIGSTOP) until the script
+has let the button go, then lets it go on (SIGCONT).
 """
 
 import argparse
@@ -101,6 +93,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)        # (a test loads this file from another folder)
+import frames as counting  # noqa: E402  (port/menus/frames.py)
 import saves as keeping  # noqa: E402  (port/menus/saves.py)
 import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
@@ -120,8 +113,8 @@ SRC = os.path.join(ROOT, "src")
 # In a game each player's pause screen opens in channel 5, in that
 # player's own window (window_manager_handle_multiplayer_event: index 0 to
 # 3, function_1910b8), and its dialogs and pages in the same window
-# (dialog_choice_show_default(screen->v20(), screen->v21(), ...)), so since
-# round 251 the runner reads channel 5's windows 1 to 3 as well.
+# (dialog_choice_show_default(screen->v20(), screen->v21(), ...)), so the
+# runner reads channel 5's windows 1 to 3 as well.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
            ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
            ("other", 0x34)]
@@ -129,12 +122,16 @@ SCREEN_ID = 0x70
 # a dialog's id (c_dialog_screen::dialog_id, +0x610, checked in
 # src/window_manager_events.cpp); dialogs open in channels 1 and 3, and a
 # controller's reconnect dialog in channel 0 (function_18f9be:
-# dialog_ok_show(0, 0x1c + the controller, ...); round 244 saw it there)
+# dialog_ok_show(0, 0x1c + the controller, ...))
 DIALOG_ID = 0x610
 DIALOG_WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("3.4", 0x2bc), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc),
                   ("5.0", 0x9c)]
 DIALOG_SCREENS = (7, 8, 0xf0)
 MANAGER = "g_54d598"
+# --times: beside a path's table, what was read at each of its frames
+# (frames.py), and the graphics device's own times of each
+FRAMES_KEPT, PARTS_KEPT = ".frames.tsv", ".parts.tsv"
+PARTS_ENV = "HALO2_PORT_GRAPHICS_TIMES"
 # The variant settings screens all share an id per kind, so the runner also
 # reads which one is open, from the field the game's own load procedures
 # write into the screen they made (src/unknown_2c4e9c.cpp: function_2c83e6
@@ -173,12 +170,12 @@ SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--gr
                   "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
                   "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
                   "--saves-harm": 1}
-# Saves kept from one run to the next (round 276): a script's --saves NAME
+# Saves kept from one run to the next: a script's --saves NAME
 # gives its run the two drives the game keeps saves on (u: and t:) in
 # build/menus/saves/NAME (NAME-windows for the Windows program); --saves-new
 # NAME does the same and begins with them empty. So a path that changes
 # settings is followed by one that starts the game again on what it saved.
-# --saves-harm KIND (round 277) beside --saves NAME: the run gets a copy of
+# --saves-harm KIND beside --saves NAME: the run gets a copy of
 # them with the newest save damaged (saves.py's HARMS), in NAME-KIND.
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
@@ -186,11 +183,11 @@ SAVES_DRIVES = ("u", "t")
 # last press opened, which no later press names. Every path comes back to the
 # main menu, so only a script that ends elsewhere, or that cannot say where,
 # gives it. A path that ends by leaving the game for the console's dashboard
-# gives --ends dashboard:REASON (round 272), the reason the game asks with:
+# gives --ends dashboard:REASON, the reason the game asks with:
 # the port has no dashboard, so its program ends there with status 0.
 ENDS = 0x6
 ENDS_DASHBOARD = "dashboard:"
-# A game start (round 251): a script whose settings line gives --game-start
+# A game start: a script whose settings line gives --game-start
 # starts a game from a lobby on purpose (split screen or system link, never
 # the campaign), so the guard there stops the run only at a campaign screen,
 # not at the lobby's start; its in-game steps count from the game's level
@@ -203,43 +200,34 @@ GAME_START = "--game-start"
 # The game's time globals (g_510c54 points to them, include/globals.h):
 # their first byte is set while a level runs, and the long at +8 counts the
 # level's ticks from 0. The runner reads the tick for its finish countdown
-# lines (read_facts). Rounds 251 and 252 also read a level's start from them
-# (the tick count gone back) and appended a game-start script's steps after
-# its 'level mark' then, because the runtime's own level count missed a
-# game's start from a lobby; lane 12's round 292 made the runtime count it,
-# and that reading went in round 255 (below).
+# lines (read_facts), not for a level's start, which the runtime counts.
 TIME_GLOBALS = "g_510c54"
 TIME_ACTIVE = 0x0
 TIME_TICK = 0x8
-# A game-start script's 'level mark' is the runtime's own (round 253). Lane
-# 12's round 292 (on main) has the runtime count a level whose end and next
-# start both fall between two of its looks (the tick count gone back to no
-# more than the game can have run since the last look), which is the case of
-# every game start from a lobby, so the script goes to port/play whole and
-# the runtime makes the mark and the '+SECONDS' steps after it. The runner
+# A game-start script's 'level mark' is the runtime's own: it counts a level
+# whose end and next start both fall between two of its looks (the tick count
+# gone back to no more than the game can have run since the last look), which
+# is the case of every game start from a lobby, so the script goes to port/play
+# whole and the runtime makes the mark and the '+SECONDS' steps after it. The runner
 # checks that the tree's runtime has the count (RUNTIME_LEVEL_COUNT is a
 # phrase of its log line) and refuses a game-start script without it; the
 # table gives the runtime's level lines (port/play's report keeps them).
-# Round 251's way, the runner's own level reading and append (--level-mark
-# runner), went in round 255: every game run of rounds 253 to 255 had the
-# runtime's mark made (lane 12's round 294 says it can go).
 RUNTIME_LEVEL_COUNT = "the last level's end not seen"
 RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
                               r"\(at (?P<run>[\d.]+) s of the run\)$")
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "sample": 2.0, "every": 3.0}
 # the gate needs a d-pad hold the game reads at least once: longer than the
-# slowest menu frame measured (round 239: 7 s)
+# slowest menu frame of a loaded machine (7 s)
 GATED_DPAD_HOLD = 6.0
 
-# A line port/play/run.py's reader cannot read but the runtime can: a tap
-# (TIME tap BUTTON, while port/play's reader knows no tap) or a step of
-# another gamepad (TIME pad N ACTION ..., lane 12's round 283, while the
-# reader knows no pad word). The runner hands port/play a copy with such
-# lines turned into comments and the runtime's followed file, and appends
-# the lines once the game runs, so their TIME is seconds after the
-# script's start (a '+' time would count from the append; a tap is one
-# read, so a time in reads is not needed). A form port/play's reader
-# knows goes to it as it is (reader_knows).
+# A line port/play/run.py's reader cannot read but the runtime can: a tap (TIME
+# tap BUTTON, while port/play's reader knows no tap) or a step of another
+# gamepad (TIME pad N ACTION ..., while the reader knows no pad word). The
+# runner hands port/play a copy with such lines turned into comments and the
+# runtime's followed file, and appends the lines once the game runs, so their
+# TIME is seconds after the script's start (a '+' time would count from the
+# append; a tap is one read, so a time in reads is not needed). A form
+# port/play's reader knows goes to it as it is (reader_knows).
 HELD_RE = re.compile(r"^\s*(?P<time>\S+)\s+(?P<pad>pad\s+(?P<n>\S+)\s+)?(?P<action>[^\s#]+)(?P<rest>[^#]*)"
                      r"(?:#(?P<note>.*))?$")
 HELD_COMMENT = "# held back, appended by port/menus/run.py once the game runs: "
@@ -249,21 +237,21 @@ HELD_ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plu
 PADS = 4
 # the runtime's log names a step of another pad "pad N: WHAT"
 PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")
-# the runtime source's mark of the pad word (lane 12's round 283)
+# the runtime source's mark of the pad word
 RUNTIME_SCRIPT = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
 RUNTIME_PAD_MARK = '"pad"'
 FOLLOW_ENV = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"
-# --draw-frames (round 273): port/graphics' setting for which frames are drawn
+# --draw-frames: port/graphics' setting for which frames are drawn
 # (port/graphics/README.md, "One frame in N drawn"), and the longest time
 # between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
 
-# a step's comment names the screen that should be on top when it comes and,
-# since round 272, the row that should have the focus there and the rows of
+# a step's comment names the screen that should be on top when it comes and
+# can name the row that should have the focus there and the rows of
 # its list ('[0x6 4/5]': row 4 of 5; '?' for one the script cannot know)
 NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<rows>\d+|\?))?\]")
 
-# The row that has the focus (round 272), read with the screens: each window
+# The row that has the focus, read with the screens: each window
 # keeps the widget its input goes to (c_window_channel::focus, 0x2c past its
 # current screen), and a widget is in the focus when that widget or one of its
 # parents is it (c_class_1a2c81::is_in_window). A menu's rows are the used
@@ -299,16 +287,16 @@ ROW_LOST_AFTER = 1.0
 # After the game read a d-pad press, the row is read with every look at the
 # button counts for this many seconds, not every tenth of a second only: a
 # press that comes a frame or two after the move (a slow frame puts the two
-# reads together) was else held to the row from before it (round 273).
+# reads together) would else be held to the row from before it.
 CLOSER_LOOKS = 1.0
 
-# The campaign's screens (lane 3's path): the guard stops a run as soon as
+# The campaign's screens (port/play plays the campaign): the guard stops a run as soon as
 # one of them opens, so a d-pad move that lands on the main menu's campaign
 # entry can never go on to the level select. Ids as the game source gives
 # them (main_menu_list_choose_campaign loads function_230616's screen, 0xda).
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
 
-# A lobby's start (lane 3's path too): the guard also stops a run the moment
+# A lobby's start: the guard also stops a run the moment
 # a game start is asked for, so a press that lands on a lobby's start entry
 # never reaches a level. A on the lobby's first entry
 # (c_session_lobby_screen::handle_lobby_choice, src/unknown_250155.cpp)
@@ -343,7 +331,7 @@ START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 # cache's generation, the file's number, its memory unit and its type,
 # with bit 21 set for a built-in one). A profile choice lists the saved
 # profiles whose handle no signed-in slot holds
-# (player_slot_profile_in_use, function_24a190), so since round 247 the
+# (player_slot_profile_in_use, function_24a190), so the
 # runner reads the slots with the session manager and a table says which
 # profile handle each pad holds. With it, the slot's network session user
 # (+0x4, NONE for none: function_190d4b clears that user when the slot
@@ -369,7 +357,7 @@ SLOT_COUNT = 4
 SAVE_NAME_FILE = "savename.port"
 SAVES_EVERY = 1.0
 
-# What the game holds about a game's teams (round 252), read with the
+# What the game holds about a game's teams, read with the
 # screens and kept at each change (read_facts):
 # - the session's game variant (c_class_58d20::data4db0, an s_game_variant
 #   of include/unknown_19d220.h, which network_session_interface_get_data_4db0
@@ -430,7 +418,7 @@ BUILTIN_SIZE = 0x1e4
 BUILTIN_DATA = 0x4
 BUILTIN_MAX = 101
 BUILTINS_EVERY = 5.0
-# The session's player records (round 253): c_class_58d20::player_mask
+# The session's player records: c_class_58d20::player_mask
 # (+0x111c, a bit per record in use) and ::players (+0x1120, 16 records of
 # 0x13c bytes, s_network_session_player in include/unknown_059ad0.h): the
 # member (machine) the player is on (+0xc), its slot on that machine
@@ -451,23 +439,21 @@ BUILTINS_EVERY = 5.0
 # copy sends its leave there, and function_061570 keeps it as the previous
 # host before a copy that takes the session over sets it to its own
 # member), so a table can say which records are its own players' and which
-# the host's. The field names read the other way round, and round 253's
-# first reading took them so: a guest's table then marked the host's record
-# as its own (its own pad's team change landed on the record marked the
-# host's), which the source lines above and the runs settle. Offsets of
-# the console's layout (test.py checks them).
+# the host's. The two field names read the other way round: taken so, a
+# guest's table would mark the host's record as its own. Offsets of the
+# console's layout (test.py checks them).
 SESSION_OWN_MEMBER = 0x72d8
 SESSION_HOST_MEMBER = 0x40
-# The session's leader (round 254): the member whose copy may end the game
+# The session's leader: the member whose copy may end the game
 # (the pause list's end game, function_592f0 in src/unknown_059670.cpp:
 # current_member == value50), takes the post-game statistics' B back to its
 # lobby and may boot a player (network_session_interface_kick_player in
 # src/unknown_054fe0.cpp) (c_class_58d20::value50, +0x50; removing the
 # leader's member makes member 0 the leader, src/unknown_059ad0.cpp). It is
-# not always the host's member: round 254's run of a host quitting with two
-# guests in had the first guest take the session over and hand the host's
-# part on to the other at once, keeping the lead, so a table marks the
-# leader's records apart ('l').
+# not always the host's member: when a host quits with two guests in, the
+# first guest may take the session over and hand the host's part on to the
+# other at once, keeping the lead, so a table marks the leader's records
+# apart ('l').
 SESSION_LEADER_MEMBER = 0x50
 SESSION_PLAYER_MASK = 0x111c
 SESSION_PLAYER_RECORDS = 0x1120
@@ -479,7 +465,7 @@ PLAYER_RECORD_ASKED = 0x18
 PLAYER_RECORD_SET = 0xa8
 PROPERTIES_TEAM = 0x7c
 PROPERTIES_HANDICAP = 0x7d
-# The variant the settings edit (round 253): the settings' variant list
+# The variant the settings edit: the settings' variant list
 # copies the variant picked, or a new one's defaults, into the window
 # manager's own variant (c_window_manager::edited_variant in
 # include/unknown_234c64.h, at +0xf08 of g_54d598;
@@ -501,7 +487,7 @@ EDIT_SCREENS = (0xb2, 0xdd, 0xdf)
 # checksum only (no picture). The picture is renamed into place before its
 # note, so a picture not newer than the note that names it is that frame's.
 # A menu frame with the 3D backdrop has more than BACKDROP_LIT of its
-# 640 x 480 pixels lit (round 242), from BACKDROP_FROM seconds of the run on.
+# 640 x 480 pixels lit, from BACKDROP_FROM seconds of the run on.
 EVERY_FRAME_ENV = ("HALO2_PORT_FRAME_FILE_THREAD=0", "HALO2_PORT_FRAME_FILE_SECONDS=0")
 FRAMES_EVERY = 0.03
 BACKDROP_LIT = 290000
@@ -642,7 +628,7 @@ def every_frame_summary(frames, after=BACKDROP_FROM):
 
 
 def load_play_run(path=PLAY_RUN):
-    """Lane 3's run.py as a module (its script reader and frame counts)."""
+    """port/play/run.py as a module (its script reader and frame counts)."""
     spec = importlib.util.spec_from_file_location("port_play_run", path)
     module = importlib.util.module_from_spec(spec)
     sys.dont_write_bytecode = True
@@ -875,8 +861,8 @@ def runtime_knows_pad(path=RUNTIME_SCRIPT):
 
 def runtime_counts_levels(path=RUNTIME_SCRIPT):
     """Whether the tree's runtime counts a level whose start came between
-    two of its looks (lane 12's round 292: its source has the log line's
-    phrase), or None when there is no source to look at."""
+    two of its looks (its source has the log line's phrase), or None when there
+    is no source to look at."""
     try:
         with open(path) as f:
             return RUNTIME_LEVEL_COUNT in f.read()
@@ -888,7 +874,7 @@ def runtime_levels(report):
     """The runtime's own level starts in port/play's report: [[run second,
     level, how]], HOW "seen" when the runtime saw the time globals set up
     after none ran, "tick back" when it counted the level by the tick count
-    gone back (the last level's end not seen: lane 12's round 292)."""
+    gone back (the last level's end not seen)."""
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
         m = RUNTIME_LEVEL_RE.match(p.get("what", "")) if "line" not in p else None
@@ -908,14 +894,10 @@ def mark_made(report):
     return None
 
 
-def level_mark_words(runtime, mark, after, mode="runtime"):
+def level_mark_words(runtime, mark, after):
     """The table's line on a game-start script's steps in the game: when
     the runtime made the level mark and how it counted that level. AFTER is
-    the count of steps after the mark; MODE "runner" is a table kept from
-    rounds 251 and 252, whose runner appended the steps itself."""
-    if mode != "runtime":
-        return "appended by the runner of rounds 251 and 252 at its own reading of the level's start (this " \
-               "runner has no such reading: the runtime makes the mark)"
+    the count of steps after the mark."""
     if not mark:
         return "on the runtime's own level mark, which was not made (%d steps after it; the runtime's level " \
                "starts: %s)" % (after, ", ".join("%.1f s: level %d" % (at, n) for at, n, _ in runtime) or "none")
@@ -963,7 +945,7 @@ def level_offsets(path):
 
 
 def check_script(play, path):
-    """Everything wrong with a script: the runtime's format (lane 3's
+    """Everything wrong with a script: the runtime's format (port/play's
     reader, and this runner's for taps), a first comment line, a comment
     with a screen id on every step, time order, and the settings line."""
     steps, problems = read_steps(play, path)
@@ -985,7 +967,7 @@ def check_script(play, path):
         last = s["time"]
     presses = [s for s in steps if s["action"] == "press"]
     if not presses or presses[0]["words"][0] != "start-button" or presses[0].get("pad", 1) != 1:
-        problems.append((0, "the first press is not start (lane 3's presses to the main menu)"))
+        problems.append((0, "the first press is not start (port/play's presses to the main menu)"))
     own, sp = script_settings(path)
     problems += sp
     for value in own.get("--preferences", []):
@@ -1019,7 +1001,7 @@ def dpad_hold_copy(path, hold, out_dir):
     return os.path.abspath(copy)
 
 
-# --slack (round 257): the finish countdown (209 game ticks) and the joining
+# --slack: the finish countdown (209 game ticks) and the joining
 # screen over a system link level's first frames come at the machine's own
 # speed: 17 to 20 s and 2 to 3 s of the run's clock at 6 to 12 frames a
 # second, up to 108 s and 65 s at 1 to 2 and less. A game-start script's
@@ -1156,7 +1138,7 @@ def slack_copies(play, paths, slack, out_dir):
     return made
 
 
-# --pace (round 273): the waits between the scripts' presses are for a machine
+# --pace: the waits between the scripts' presses are for a machine
 # that draws a menu frame in 0.3 to 7 s. With most frames undrawn
 # (--draw-frames) the game keeps about 30 a second, and most of a path's time
 # is those waits. A copy at pace FACTOR has every wait and hold of the script
@@ -1202,7 +1184,7 @@ def pace_copy(path, pace, out_dir):
     return os.path.abspath(copy)
 
 
-# --ready (round 273): a script's step comes at its time, whatever the game
+# --ready: a script's step comes at its time, whatever the game
 # shows. On a machine so loaded that the game stands still for some seconds, a
 # press then comes before its screen has opened, or before the row it is for
 # has the focus, and the path goes wrong from there. With --ready the runner
@@ -1595,8 +1577,8 @@ def parent_of(pid):
 
 def end_game(game):
     """Ends the run of GAME before its time limit, with its whole report:
-    link.py, which started it, takes an interrupt as it takes the time limit
-    (lane 7's round 331). Another program that started the game (a test's)
+    link.py, which started it, takes an interrupt as it takes the time limit.
+    Another program that started the game (a test's)
     gets nothing: the game itself is asked to end."""
     parent = parent_of(game)
     try:
@@ -1804,7 +1786,7 @@ def screen_names(src=SRC):
             for m in SCREEN_SET_RE.finditer(text):
                 add(m.group(2), m.group(1))
         # a constructor that gives itself another id in another window (the
-        # pause screen's stick and button layouts, round 276)
+        # pause screen's stick and button layouts)
         if "\tset_screen_id(0x" in text:
             for m in SCREEN_OWN_RE.finditer(text):
                 add(m.group(2), m.group(1))
@@ -1942,11 +1924,10 @@ def split_pad(what):
 
 def report_pad(p):
     """A run report's gamepad step: its gamepad's index (0 to 3) and its
-    text without the pad. port/play's reader on main leaves the runtime's
-    'pad N: ' prefix in the text (the runner's appended lines); lane 3's
-    round 397 reads the pad word itself and gives the step a 'pad' of its
-    own (1 to 4) with the prefix taken off the text (round 250: its run of
-    lobby-hand-over gave every pad 2 step to the first pad's reads)."""
+    text without the pad. The runtime's 'pad N: ' prefix stays in the text
+    of a line the runner appended; a port/play reader that knows the pad word
+    gives the step a 'pad' of its own (1 to 4) and takes the prefix off. A
+    step taken for the first pad's would claim the first pad's reads."""
     pad, bare = split_pad(p.get("what", ""))
     n = p.get("pad")
     if not pad and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= PADS:
@@ -2014,6 +1995,30 @@ def row_words(row, rows):
     def word(v):
         return "?" if v is None else str(v)
     return "no row" if row == 0 and rows is None else "row %s of %s" % (word(row), word(rows))
+
+
+# the presses of a run that set its clock (own_times)
+OWN_LEAST = 3
+
+
+def own_times(report, rows, made):
+    """The report's presses at the runtime's own seconds, set to the runner's
+    clock by the steps the runner made itself (MADE, {line: second}): a harness
+    notes a press when it reads the runtime's line, up to four tenths of a
+    second late and each time by another delay, while a move can have changed
+    the row by then. The runtime has a step no earlier than the runner makes it,
+    and some of them at once, so the two clocks are apart by the longest time
+    from the one to the other. (The game's reads cannot say it: how long they
+    come after the press is what the times are taken for.) Returns whether there
+    were enough of them."""
+    apart = [made[r["line"]] - r["script second"] for r in rows
+             if r["line"] in made and r.get("script second") is not None]
+    if len(apart) < OWN_LEAST:
+        return False
+    for p in report.get("summary", {}).get("gamepad") or []:
+        if "line" in p and p.get("script second") is not None:
+            p["run second"] = round(p["script second"] + max(apart), 3)
+    return True
 
 
 def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=(),
@@ -2138,7 +2143,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
 
 
 def answers(rows, focus, watch, pictures):
-    """Puts into each press's row what the game answered it with (round 276):
+    """Puts into each press's row what the game answered it with:
     [the second the game read it, the second the screens or the row in focus
     were seen changed, the second the first picture made after that was there],
     all from PICTURES, [(second, number)] of every picture the runner saw. A
@@ -2284,8 +2289,7 @@ def table_text(name, settings, rows, order, report, extra=None):
                                          if how == "tick back" else "the time globals seen set up")
                 for at, n, how in extra["runtime levels"]))
         lines.append("steps in the game: %s" % level_mark_words(
-            extra.get("runtime levels") or [], extra.get("mark"), extra.get("after mark", 0),
-            settings["level mark"]))
+            extra.get("runtime levels") or [], extra.get("mark"), extra.get("after mark", 0)))
         if settings.get("slack"):
             lines.append("slack: %g s more after each game's start and for its end than the script gives (--slack)" % settings["slack"])
     if settings.get("pace"):
@@ -2322,7 +2326,7 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines += finish_lines(extra["facts"])
     lines += every_frame_lines(extra.get("every frame"))
     lines += measuring.lines(filter(measuring.finished, extra.get("settings") or []))
-    lines += answer_lines(rows)
+    lines += answer_lines(rows) + counting.frame_lines(rows)
     own, pictures = own_pictures(rows)
     if pictures:
         lines.append("pictures: %d of %d presses have one kept after the game read them; the others' next press came "
@@ -2430,13 +2434,22 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     if dashboard is None and since is None:
         dashboard = watched.get("dashboard")
     known = watched.get("reads known")
+    made = dict(m[:2] for m in (watched.get("ready") or {}).get("made", ()))
     for again in (False, True):
         rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
-                          watched.get("focus") or (), dict(m[:2] for m in (watched.get("ready") or {}).get("made", ())))
-        if again or not settings.get("windows") or not windows.own_times(report, rows):
+                          watched.get("focus") or (), made)
+        if again or not own_times(report, rows, made):
             break
     if watched.get("pictures") and not settings.get("draw frames"):
         answers(rows, watched.get("focus") or (), watch, watched["pictures"])
+    kept = os.path.join(out_dir, name + FRAMES_KEPT)
+    if watched.get("samples"):
+        os.makedirs(out_dir, exist_ok=True)
+        counting.write_samples(kept, watched["samples"])
+    if settings.get("times") and os.path.exists(kept):
+        counting.timed_presses(rows, sorted([f[0] for f in watched.get("focus") or ()] + [w[0] for w in watch]),
+                               counting.read_samples(kept),
+                               counting.read_parts(os.path.join(out_dir, name + PARTS_KEPT)))
     # the script's presses that never came: the run ended before them
     came = set(r["line"] for r in rows)
     missed = [{"line": s["line"], "note": s["note"]} for s in steps
@@ -3034,13 +3047,12 @@ def signed_byte(value):
 
 
 def read_session_players(mem, session):
-    """The session's player records in use (round 253): {'own': this
-    copy's member, 'host': the host's member, 'leader': the leader's member
-    (round 254), 'players': [[record, member, slot, team asked, handicap
-    asked, team set, handicap set], ...]}, the asked values from the block
-    the player's own copy sent and the set ones from the block the host set
-    (a team is NONE, -1, for no team); or None when the memory cannot be
-    read."""
+    """The session's player records in use: {'own': this copy's member, 'host':
+    the host's member, 'leader': the leader's member, 'players': [[record,
+    member, slot, team asked, handicap asked, team set, handicap set], ...]},
+    the asked values from the block the player's own copy sent and the set ones
+    from the block the host set (a team is NONE, -1, for no team); or None when
+    the memory cannot be read."""
     mask = read_word(mem, session + SESSION_PLAYER_MASK)
     own = read_word(mem, session + SESSION_OWN_MEMBER)
     host = read_word(mem, session + SESSION_HOST_MEMBER)
@@ -3067,8 +3079,8 @@ def session_players_words(got):
     """The session's player records in words: each record in use with its
     member and slot, the team and the handicap as asked and as set (one
     number when both agree; 'none' for no team), '*' for this copy's own
-    players, 'h' for the host's and 'l' for the leader's (round 254; a
-    reading kept before then has no leader and no 'l')."""
+    players, 'h' for the host's and 'l' for the leader's (none
+    in a reading that has no leader)."""
     def pair(asked, set_, team=False):
         def word(v):
             return "none" if team and v == -1 else str(v)
@@ -3083,9 +3095,9 @@ def session_players_words(got):
 
 
 def read_facts(mem, addrs, windows=None):
-    """What the game holds about a game's teams (round 252): a dict with
-    'session players' (round 253: read_session_players of a live session,
-    else None), 'edited variant' (round 253: the [engine, team bits] of the
+    """What the game holds about a game's teams: a dict with
+    'session players' (read_session_players of a live session,
+    else None), 'edited variant' (the [engine, team bits] of the
     variant the settings edit, while one of EDIT_SCREENS is on top of a
     window and no session is live, else None),
     'variant' (the session variant's [engine, team bits] or None),
@@ -3168,6 +3180,14 @@ def facts_key(facts):
             json.dumps(facts.get("session players"), sort_keys=True), json.dumps(facts.get("edited variant")))
 
 
+def write_memory(pid, at, data):
+    """Puts DATA at address AT of the process PID (for the one measurement
+    that has a value no menu offers: settings.py)."""
+    with open("/proc/%d/mem" % pid, "r+b", buffering=0) as mem:
+        mem.seek(at)
+        mem.write(data)
+
+
 def read_builtins(mem, addrs):
     """The saved game cache's built-in variants: [[file type, engine, team
     bits], ...] in the cache's order (profiles, file type 0, left out), or
@@ -3216,26 +3236,25 @@ def builtins_words(builtins):
 # under build/play/cache/NAME) holds, beside the map copies, the console's
 # preferences on z: (z:\preferences.dat, src/unknown_120d80.cpp), where
 # function_19a728 keeps the name of the session's last game variant
-# (function_120e40) when a game starts. Round 252's second team run found
-# its lobby opened on the previous run's team type, and its game types list
-# focused there, so the script's moves picked another type. So before each
+# (function_120e40) when a game starts. A run that finds it has its lobby
+# opened on the last run's game type, and its game types list focused there,
+# so a script's moves would pick another type. So before each
 # run that keeps a cache the runner deletes that one file (never a map
 # copy, and never while another run holds the cache's lock): each run's
 # lobby starts from the game's own defaults.
 PREFERENCES_FILE = ("z", "preferences.dat")
-# Round 255 (lane 3's round 401, this lane's request of round 252): port/play
-# has the deletion as its own option, --forget-preferences, done once the
+# port/play has the deletion as its own option, --forget-preferences, done once the
 # run holds the cache's lock, and a second one, --freeze-preferences, which
 # gives every run the preferences file an earlier run left (saved beside the
-# cache's drives the first time) and so keeps the map copies: lane 3 found
-# that the game's start-up deletes all six copies when the file is gone
+# cache's drives the first time) and so keeps the map copies:
+# the game's start-up deletes all six copies when the file is gone
 # (its stored language and version go with it), so a reset run copies its
 # maps again. What a run does with a kept cache's preferences is the
 # runner's --preferences, or a script's own on its settings line:
 #   reset   the file is deleted before the run (the default: each lobby
 #           starts from the game's defaults; the maps are copied again):
 #           port/play's --forget-preferences when the harness has it, else
-#           the runner's own deletion (rounds 252 to 254)
+#           the runner's own deletion
 #   frozen  port/play's --freeze-preferences: the map copies stay, and the
 #           lobby opens as the saved file has it (the last game type of the
 #           run that left it), the same in every run after
@@ -3268,7 +3287,7 @@ def preferences_plan(mode, play, command):
         return None, False, None
     if mode == "frozen":
         if not play_has(play, command, PLAY_FREEZE[1]):
-            return None, False, ("--preferences frozen needs port/play's %s (lane 3's round 401)" % PLAY_FREEZE[0])
+            return None, False, ("--preferences frozen needs port/play's %s" % PLAY_FREEZE[0])
         return PLAY_FREEZE[0], False, None
     if play_has(play, command, PLAY_FORGET[1]):
         return PLAY_FORGET[0], False, None
@@ -3476,6 +3495,9 @@ class LinuxProgram:
     def address(self, name):
         return symbol_address(self.image, name)
 
+    def counter(self, folder):
+        return counting.linux_counter(self.image, folder)
+
     def started(self, game):
         return process_start(game)
 
@@ -3487,7 +3509,7 @@ class LinuxProgram:
 
 
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
-                frame_file=None, taps=None, driver=None, picture=None):
+                frame_file=None, taps=None, driver=None, picture=None, times=None):
     """Runs port/play/run.py and, while the game runs, reads it: its
     windows' screens every SCREENS_EVERY seconds and when a button is first
     read, and its gamepads' frames-down counts every TICK seconds.
@@ -3533,9 +3555,11 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     steps; PICTURE is the run's frame file, whose newest picture it goes by. The run ends once the driver says so (end_game), and the
     dict's 'ready' and 'ended' say what it did.
 
+    TIMES (a folder for small build files): a frames.Watcher reads the
+    program at every frame, and the dict's 'samples' are what it read.
+
     A game-start script's steps in the game are the runtime's to play (its
-    own level mark): the runner reads no level start (rounds 251 and 252
-    did, and appended those steps; that went in round 255)."""
+    own level mark): the runner reads no level start."""
     holds = holds or {}
     program = LinuxProgram(image) if isinstance(image, str) else image
     tapped = None
@@ -3558,6 +3582,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     last_poll = 0.0
     state = None
     sighted, known = 0.0, False
+    watcher = None
 
     def second():
         return round(time.time() - t0, 2)
@@ -3605,7 +3630,8 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                     mem.close()
                     mem = None
                 try:
-                    mem = open("/proc/%d/mem" % game, "rb")
+                    # (no buffer: a place read twice must be read twice)
+                    mem = open("/proc/%d/mem" % game, "rb", buffering=0)
                 except OSError:
                     game = None
                     continue
@@ -3616,10 +3642,16 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 addrs = dict((n, program.address(n)) for n in (
                     MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
                 t0 = program.started(game) or time.time()
+                if times and watcher is None:
+                    watcher = counting.Watcher(game, lambda: {
+                        "manager": program.address(MANAGER), "frames": program.counter(times),
+                        "jobs": (lambda at: at and at + counting.JOBS)(program.address("async_globals"))}, WINDOWS, t0)
+                    watcher.start()
                 if driver is not None and driver.prober is None:
                     driver.prober = measuring.Probe(
                         lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), program.address,
-                        lambda m: sess and read_word(m, sess + MANAGER_SESSION))
+                        lambda m: sess and read_word(m, sess + MANAGER_SESSION),
+                        put=lambda at, data: write_memory(game, at, data))
                 if driver is not None and tapped is None:
                     tapped = {"second": second(), "lines": driver.lines}
                     driver.clock.begin(driver.who, t0)
@@ -3730,6 +3762,8 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             resume()
         if mem is not None:
             mem.close()
+        if watcher is not None:
+            watcher.stop()
         if driver is not None:
             driver.clock.leave(driver.who, time.time())
         end_run(proc)
@@ -3742,6 +3776,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped,
             "pictures": [f[:2] for f in pictures.frames] if pictures is not None else None,
+            "samples": watcher.samples if watcher is not None else None,
             "focus": focus, "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins],
             "ended": ended, "settings": None if driver is None or driver.prober is None else driver.prober.results,
             "ready": None if driver is None else {
@@ -3824,6 +3859,8 @@ def play_command(args, path, name, own, gated=False, follow=False, play=None):
         cmd.append("--env=%s" % FOLLOW_ENV)
     if getattr(args, "draw_frames", None):
         cmd.append("--env=%s" % draw_frames_env(args.draw_frames))
+    if getattr(args, "times", False):
+        cmd.append("--env=%s=%s" % (PARTS_ENV, os.path.abspath(os.path.join(args.menus_out, name + PARTS_KEPT))))
     if args.data:
         cmd += ["--data", args.data]
     for v in args.play_arg:
@@ -3852,6 +3889,8 @@ def windows_command(args, path, name, own, seconds, tag, every, play):
     env = list(own.get("--env", [])) + (saves_env(saves, windows.wine_path) if saves else []) + [FOLLOW_ENV]
     if args.draw_frames:
         env.append(draw_frames_env(args.draw_frames))
+    if args.times:
+        env.append("%s=%s" % (PARTS_ENV, windows.wine_path(os.path.join(args.menus_out, name + PARTS_KEPT))))
     folder = None
     if "--cache" in own:
         folder = os.path.join(args.out or PLAY_OUT, "cache", own["--cache"][-1])
@@ -3936,6 +3975,8 @@ def main(argv=None):
                     "machine so loaded that presses come too early (README)" % (READY_LEAST, READY_MOST))
     ap.add_argument("--draw-frames", metavar="N|SECONDSs", help="have the graphics device draw one frame in N, or one "
                     "every so many seconds (1s): the game plays every frame, and a loaded machine keeps its pace")
+    ap.add_argument("--times", action="store_true", help="count the frames from each press to its finished screen, and "
+                    "say what they and their processor time went on (needs --ready; frames.py)")
     ap.add_argument("--spread", help="with --parallel: share the scripts that give no link tag of their own "
                     "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
     ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
@@ -3983,6 +4024,9 @@ def main(argv=None):
         return 1
     if args.pictures and args.ready is None:
         print("menus/run.py: --pictures needs --ready SECONDS: each press waits for its screen's picture")
+        return 1
+    if args.times and (args.ready is None or args.draw_frames):
+        print("menus/run.py: --times needs --ready SECONDS and every frame drawn (no --draw-frames)")
         return 1
     if args.windows and (args.no_gate or args.every_frame or args.play_arg):
         print("menus/run.py: --windows takes no --no-gate, --every-frame or --play-arg (they are port/play's)")
@@ -4074,7 +4118,7 @@ def main(argv=None):
     padded = [os.path.basename(p) for p, s in checked if any(x.get("pad", 1) != 1 for x in s)]
     if padded and not args.dry_run and not args.table_only and runtime_knows_pad(args.runtime) is False:
         print("menus/run.py: %s give steps to another gamepad (pad N), which this tree's runtime does not read "
-              "(port/runtime/gamepad_script.c, lane 12's round 283); run them from a tree that has it "
+              "(port/runtime/gamepad_script.c); run them from a tree that has it "
               "(port/menus/README.md, 'A second player')" % ", ".join(padded))
         return 1
     # (a dry run names no screen, and the source takes a while to read)
@@ -4141,13 +4185,13 @@ def main(argv=None):
             copy, lines = ready_copy(path, os.path.join(args.menus_out, "run-scripts"), write=write)
         level_mark = None
         if GAME_START in own:
-            # the runtime makes the script's level mark (round 253); a tree
+            # the runtime makes the script's level mark; a tree
             # whose runtime counts no level between two looks would never
             # make it at a game's start from a lobby
             level_mark = "runtime"
             if runtime_counts_levels(args.runtime) is False and not (args.dry_run or args.table_only):
                 say("menus/run.py: %s starts a game, and this tree's runtime does not count a level whose start "
-                    "falls between two of its looks (port/runtime/gamepad_script.c, lane 12's round 292), so "
+                    "falls between two of its looks (port/runtime/gamepad_script.c), so "
                     "its level mark would not be made; run it from a tree that has it" % os.path.basename(path))
                 return None
         if clock:
@@ -4173,6 +4217,8 @@ def main(argv=None):
                 settings["slack"] = args.slack
         if args.pace is not None:
             settings["pace"] = args.pace
+        if args.times:
+            settings["times"] = True
         if args.draw_frames is not None:
             settings["draw frames"] = args.draw_frames
         if tap_lines:
@@ -4188,7 +4234,7 @@ def main(argv=None):
             # what only the run knew (whether port/play had the executable,
             # what became of the kept preferences) comes from its table
             ran = table.get("settings") or {}
-            for key in ("game start", "preferences", "level mark", "slack", "pace", "draw frames", "ready"):
+            for key in ("game start", "preferences", "level mark", "slack", "pace", "draw frames", "ready", "times"):
                 if key in ran:
                     settings[key] = ran[key]
         else:
@@ -4214,7 +4260,8 @@ def main(argv=None):
                                       gate=gated, saves_root=settings["saves"] or os.path.join(run_dir, "root"),
                                       frame_file=picture if args.every_frame else None,
                                       taps=(copy, tap_lines, line_map) if tap_lines else None, driver=driver,
-                                      picture=picture)
+                                      picture=picture, times=os.path.join(args.menus_out, "offsets")
+                                      if args.times else None)
             finally:
                 if held:
                     held.close()

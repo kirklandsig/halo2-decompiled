@@ -111,7 +111,11 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 was not bridged; --no-linux-names leaves
                                 the bridge out (and builds the port's C
                                 files with Microsoft's member call)
-  replaced.tsv                  a Linux-named link only: the game objects
+  replaced.tsv                  the functions the port and the game's source
+                                both define, where the game's file names a
+                                function nobody has written: the port's is
+                                kept until it has (unfinished_bodies). And
+                                in a Linux-named link the game objects
                                 a port object takes the place of
                                 (port/link/member_tables.cpp: objects whose
                                 tables of virtual functions the game source
@@ -532,6 +536,15 @@ def named_by(objects, port_objs):
     if not objects - port_objs:
         return NAMED_BY_PORT
     return NAMED_BY_BOTH if objects & port_objs else NAMED_BY_GAME
+
+
+def platform_work(rows):
+    """The platform layer's work list from undefined.tsv's rows, by how many
+    objects reference each name. A name only the port's own code asks for,
+    and weakly, is not on it: the port calls that function only where there
+    is one, so nothing waits for it."""
+    return sorted((r for r in rows if r[0] == "platform" and not (r[6] and r[7] == NAMED_BY_PORT)),
+                  key=lambda r: (-r[3], r[1]))
 
 KINDS = ("platform layer", "C library", "SSE", "keyword", "inline assembly",
          "jump past an initialisation", "Microsoft language rule", "layout",
@@ -6440,7 +6453,7 @@ class Sampler(WatchList):
         self.script_addrs = script_globals(image)
         self.start_watches(image, None, watch, watch_file, watch_log)
         self.bodies = bodies
-        self.samples, self.last, self.stops = [], 0.0, 0
+        self.samples, self.last, self.now, self.stops = [], 0.0, None, 0
         # --sample-command: the program (an argument list) and its log's
         # path, emptied for this run
         self.command, self.command_log, self.command_runs = command, log, []
@@ -6457,10 +6470,12 @@ class Sampler(WatchList):
             open(module_log, "w").close()
 
     def due(self, now):
+        """Whether a sample is due at now, by the caller's clock; take goes by the same one."""
+        self.now = now
         return now - self.last >= self.every
 
     def take(self, pid, seconds, may_stop):
-        self.last = time.monotonic()
+        self.last = time.monotonic() if self.now is None else self.now
         self.look_for_watches(seconds)
         chains = self.chains
         ends = self.mapping_ends(pid) if chains != "none" else []
@@ -8549,8 +8564,9 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     """Copies of the objects in outdir with their symbols renamed by
     mapping (objcopy --redefine-syms, one map per object), and with the
     definitions weaken names for an object made weak ({key: names},
-    objcopy --weaken-symbol: the game's definition of a name a port object
-    replaces, port_replacements): ([paths], note). own_maps ({key: {name:
+    objcopy --weaken-symbol, by the name before and after mapping, as aside
+    below: the game's definition of a name a port object replaces,
+    port_replacements, unfinished_bodies): ([paths], note). own_maps ({key: {name:
     new name}}) renames names in that object only, after mapping: the game
     objects' C runtime calls (game_runtime_plan). aside ({key: names})
     makes an object's definitions of those names local to it (objcopy
@@ -8577,7 +8593,7 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
         each = dict((n, mapping[n]) for n in names if n in mapping)
         each.update((n, v) for n, v in own_maps.get(key, {}).items() if n in names)
         own = sorted(each)
-        weak = sorted(weaken.get(key, ()))
+        weak = sorted(set(n for m in weaken.get(key, ()) for n in (m, each.get(m, m))))
         local = sorted(set(n for m in aside.get(key, ()) for n in (m, each.get(m, m))))
         if not own and not weak and not local:
             return None, "", weak, local, ""
@@ -10537,7 +10553,7 @@ class WindowsSampler(WatchList):
         self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
             if all(n in names for n in SCRIPT_GLOBALS) else {}
         self.start_watches(None, names, watch, watch_file, watch_log)
-        self.samples, self.last, self.delta = [], 0.0, 0
+        self.samples, self.last, self.now, self.delta = [], 0.0, None, 0
         self.bodies = bodies
         # out: the rows of the sample whose request is out, filled by poll
         self.requests, self.maps, self.out = requests, [], None
@@ -10579,10 +10595,12 @@ class WindowsSampler(WatchList):
                             for spec, addr, steps, kind in self.watches]
 
     def due(self, now):
+        """Whether a sample is due at now, by the caller's clock; take goes by the same one."""
+        self.now = now
         return now - self.last >= self.every
 
     def take(self, read_mem, seconds, pid=None):
-        self.last = time.monotonic()
+        self.last = time.monotonic() if self.now is None else self.now
         self.look_for_watches(seconds)
         rows = []
         if self.requests is not None and self.requests.begin():
@@ -11374,6 +11392,36 @@ def port_replacements(tables, built, port_built):
     return rows, weaken
 
 
+UNFINISHED = "replaced: the game file's own names what no object defines"
+
+
+def unfinished_bodies(tables, built, port_built):
+    """The functions the port and the game's source both define, where the
+    game's file also names a game function no object of the link defines:
+    its body would end the program at the missing one, and the port wrote
+    its own because the game's was not there. The port's is kept until the
+    game's file is whole (lld-link keeps the port's in either case).
+    Returns (rows, weaken) as port_replacements does. The runtime's names
+    (no C++ name, or operator new and delete) are the host's to define."""
+    defined = set(n for syms in tables.values() for n, t, s in syms if t not in UNDEF_TYPES)
+    port_defs = {}
+    for r in port_built:
+        for n, t, s in tables.get(r["object"], ()):
+            if t == "T":
+                port_defs.setdefault(n, (r["file"], s))
+    rows, weaken = [], collections.defaultdict(set)
+    for r in built:
+        syms = tables.get(r["object"], ())
+        both = [(n, s) for n, t, s in syms if t == "T" and n in port_defs]
+        lacks = sorted(n for n, t, s in syms if both and t in UNDEF_TYPES and n not in defined and
+                       n.startswith(("?", "_Z")) and not n.startswith(("??2", "??3", "??_U", "??_V", "_Zn", "_Zd")))
+        for n, s in both if lacks else ():
+            weaken[r["object"]].add(n)
+            rows.append([n, port_defs[n][0], str(port_defs[n][1]), r["file"], str(s),
+                         "%s (%s)" % (UNFINISHED, ", ".join(lacks))])
+    return rows, weaken
+
+
 # ------------------------------------------- the game's C runtime calls
 
 # The game's objects call C runtime functions (memset, sqrt, strncpy, ...)
@@ -11563,12 +11611,13 @@ def image_word_reader(image):
     return word
 
 
-def replaced_in_image(image, rows, tables, port_built, unlink):
+def replaced_in_image(image, rows, tables, port_built, unlink, sizes=None):
     """What the image kept for each replaced name: where its first word
     points (every replaced object is a pointer to a table), named by the
     image's own symbols, and whether that is a name the replacing port
-    file's object defines. Fills each row's last columns in place and
-    returns how many replaced names the image holds the port's of."""
+    file's object defines. A function (unfinished_bodies) is told by its
+    size there (sizes: {name: bytes}). Fills each row's last columns in
+    place and returns how many replaced names the image holds the port's of."""
     port_of = dict((r["file"], r["object"]) for r in port_built)
     dsyms = data_symbols(image)
     addr_of = {}
@@ -11579,6 +11628,13 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
     for r in rows:
         if not r[5].startswith("replaced"):
             r += ["", ""]
+            continue
+        if r[5].startswith(UNFINISHED):
+            size = str((sizes or {}).get(r[0], ""))
+            ours = size == r[2] != r[4]
+            kept += ours
+            r += ["", "the port's (%s)" % r[1] if ours else "NOT the port's" if size == r[4] != r[2] else
+                  "not checked: the two bodies cannot be told apart by their size"]
             continue
         a = addr_of.get(r[0])
         v = word(a) if a is not None else None
@@ -12900,6 +12956,12 @@ def main():
     # port/link/member_tables.cpp): each game file's definition is made weak
     # in the link's copy of its object, so every link below keeps the port's
     replace_rows, weaken = port_replacements(tables, built, port_built)
+    # and the functions the port wrote whose bodies in the game's source
+    # still call what nobody has written
+    more_rows, more_weaken = unfinished_bodies(tables, built, port_built)
+    replace_rows += [r for r in more_rows if r[0] not in set(q[0] for q in replace_rows)]
+    for key, names in more_weaken.items():
+        weaken[key] |= names
     obj_file = dict((r["object"], r["file"]) for r in built)
     link_names, unlink = {}, {}
     inside, inside_rows, inside_gone, inside_wrong = load_inside(), [], [], []
@@ -12983,7 +13045,7 @@ def main():
             # the symbol tables as linked: the definitions that stepped aside
             # are weak, and a renamed datum has the name the game asks for
             for key, names in weaken.items():
-                tables[key] = [(n, "V" if n in names and t in STRONG_TYPES else t, s)
+                tables[key] = [(n, ("W" if t == "T" else "V") if n in names and t in STRONG_TYPES else t, s)
                                for n, t, s in tables[key]]
             if data_renames and not args.no_rename:
                 for key in list(tables):
@@ -13312,6 +13374,11 @@ def main():
     for name in undefined:
         g, where = group_of(name)
         by_group[g] += 1
+        if g == "platform" and name in weak_refs and named_by(refs[name], port_objs) == NAMED_BY_PORT:
+            where = "called by the port's own code only where there is one (a weak reference)"
+        elif refs[name] <= set(more_weaken) & set(weaken):
+            where += "; asked for only in a file whose %s the port's own stands in for (replaced.tsv)" % ", ".join(
+                sorted(set(r[0] for r in more_rows if any(r[0] in more_weaken[o] for o in refs[name]))))
         objs = sorted(obj_src.get(o, o) for o in refs[name])
         rows.append((g, dem.get(name, name), name, len(objs), ", ".join(objs), where,
                      "weak" if name in weak_refs else "", named_by(refs[name], port_objs)))
@@ -13322,8 +13389,7 @@ def main():
             f.write("\t".join(str(x) for x in r) + "\n")
 
     # the platform layer's work list, by how many objects reference each name
-    plat = [r for r in rows if r[0] == "platform"]
-    plat.sort(key=lambda r: (-r[3], r[1]))
+    plat = platform_work(rows)
     def convention(mangled, demangled):
         if not ms_names:
             return ""
@@ -14327,7 +14393,7 @@ def main():
     # the replaced game objects: what the image kept for each
     replace_note = ""
     if replace_rows:
-        nkept = replaced_in_image(aimage, replace_rows, tables, port_built, unlink) \
+        nkept = replaced_in_image(aimage, replace_rows, tables, port_built, unlink, image_sizes) \
             if aimage is not None and elf_objects else 0
         with open(out / "replaced.tsv", "w") as f:
             f.write("name\treplaced by (the port file that defines it)\tits size there\t"
@@ -14337,7 +14403,7 @@ def main():
                 f.write("\t".join(r + [""] * (8 - len(r))) + "\n")
         done = [r for r in replace_rows if r[5].startswith("replaced")]
         other = [r for r in replace_rows if not r[5].startswith("replaced")]
-        replace_note = "replaced game objects: %d (%s), each game file's own definition made weak in the " \
+        replace_note = "replaced game objects and functions: %d (%s), each game file's own definition made weak in the " \
             "link's copy of its object; the image (%s) keeps the port's for %d of %d%s (replaced.tsv)" % (
                 len(done), ", ".join("%s by %s" % (r[0], r[1]) for r in done) or "none",
                 aimage.name if aimage is not None else "none", nkept, len(done),

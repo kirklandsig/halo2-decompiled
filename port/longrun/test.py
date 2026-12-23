@@ -13,9 +13,8 @@ no wait more, and no run that never ends. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
 at once after it.
 
-An edge whose mend is not in the port's sources yet is reported as "waits
-for its mend" and does not fail the test; the same result with the mend in
-does (README.md has the list). Python 3 and clang, no game data, no window.
+README.md has the list of the counters and what each edge would do. Python 3
+and clang, no game data, no window.
 """
 import argparse
 import concurrent.futures
@@ -57,7 +56,7 @@ static void __attribute__((constructor)) longrun_%(name)s(void)
 # (graphics_raster.c includes itself with PORT_WIDE_LANES set: the start value belongs to the whole file once)
 # name: the file, what is set, what it counts, when a game reaches 2^32 (README.md has the sums)
 COUNTERS = {
-    "draws": ("graphics_vulkan.c", "%s = start - 1;", "the Vulkan backend's pixel stage draws", "about 3 days in a level"),
+    "draws": ("graphics_vulkan.c", "port_vk_draw_now = start - 1;", "the Vulkan backend's pixel stage draws", "about 3 days in a level"),
     "images": ("graphics_vulkan.c", "port_vulkan_clock = start;", "uses of the Vulkan backend's images",
                "about 1.5 days in a level"),
     "given": ("graphics_vulkan.c", "port_vk_submitted = port_vk_finished = start;",
@@ -68,14 +67,6 @@ COUNTERS = {
     "blanks": ("graphics_device.c", "port_blanks = port_shown_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),
     "epoch": ("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "the memory's epochs", "35 days at least"),
-}
-# the text each mend takes away: while it is there the edge waits for the mend
-UNMENDED = {
-    "draws": ("graphics_vulkan.c", "static unsigned long port_vk_draw_now;"),
-    "given": ("graphics_vulkan.c", "static unsigned long port_vk_submitted;"),
-    "queued": ("graphics_raster.c", "if (number >= port_pipe_flight)"),
-    "blanks": ("graphics_device.c", "if (port_blanks >= target)"),
-    "stop": ("graphics_device.c", None),
 }
 MERGE, PACE = "merge_test", "pace_test"
 # edge, program, on the Vulkan backend, the counts left before 2^32: one run each
@@ -106,16 +97,6 @@ def make_tree():
     for name, (file, words, _, _) in COUNTERS.items():
         path = graphics / file
         text = path.read_text()
-        if name == "draws":
-            # before its mend the count is a function's own: it is moved to the file's level
-            own = "\tstatic unsigned long draws;\n\tstruct port_vulkan_image *image = NULL"
-            if own in text:
-                text = text.replace(own, own.split("\n", 1)[1])
-                at = text.rindex("static int port_vulkan_pixel_draw_timed(")
-                text = text[:at] + "static unsigned long draws;\n" + text[at:]
-                words = words % "draws"
-            else:
-                words = words % "port_vk_draw_now"
         path.write_text(text + START % {"name": name, "set": words})
 
 
@@ -188,16 +169,6 @@ def stopped(program):
         return None
 
 
-def unmended(edge):
-    file, words = UNMENDED.get(edge, (None, None))
-    if file is None:
-        return False
-    text = (ROOT / "port" / "graphics" / file).read_text()
-    if edge == "stop":
-        return "clock_gettime(CLOCK_MONOTONIC, &now)" not in text[text.index("port_vblank_main"):text.index("port_vblank_start")]
-    return words in text
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="say what is counted and when 2^32 comes, run nothing")
@@ -257,10 +228,8 @@ def main():
         elif not bad[edge]:
             print("%s: holds in %d of %d runs" % (what, total, total))
         else:
-            waits = unmended(edge)
-            failed += not waits
-            print("%s: %s in %d of %d runs (%s)" % (what, "waits for its mend, breaks" if waits else "FAILS",
-                                                    len(bad[edge]), total, "; ".join(bad[edge][:3])))
+            failed += 1
+            print("%s: FAILS in %d of %d runs (%s)" % (what, len(bad[edge]), total, "; ".join(bad[edge][:3])))
     print("%d edges failed" % failed)
     return 1 if failed else 0
 

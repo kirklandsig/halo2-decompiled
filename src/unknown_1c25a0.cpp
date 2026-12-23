@@ -953,7 +953,7 @@ struct s_1c4040
 {
 	byte field_0[3];
 	bool field_3;
-	volatile long field_4;
+	long field_4;
 	long field_8;
 	s_simulation_island_array *field_c;
 	long field_10;
@@ -1226,21 +1226,8 @@ struct s_world_bounds_view
 void function_1c55e0(real const *bounds)
 {
 	s_world_bounds_query query;
-	real *local_0 = (real *)&query.lower;
-    real *local_1 = (real *)&query.upper;
-    real local_2 = *(volatile real const *)&bounds[0];
-    local_1[0] = *(volatile real const *)&bounds[1];
-    real local_3 = *(volatile real const *)&bounds[3];
-    local_0[0] = local_2;
-    real local_4 = *(volatile real const *)&bounds[2];
-    local_1[1] = local_3;
-    real local_5 = *(volatile real const *)&bounds[5];
-    local_0[1] = local_4;
-    real local_6 = *(volatile real const *)&bounds[4];
-    local_0[2] = local_6;
-    local_1[2] = local_5;
-    local_0[3] = 0.0f;
-    local_1[3] = 0.0f;
+	query.lower.set(bounds[0], bounds[2], bounds[4]);
+	query.upper.set(bounds[1], bounds[3], bounds[5]);
 	query.flags = 0;
 	__m128 half = _mm_set_ss(0.5f);
 	query.half_extent.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_sub_ps(query.upper.m_quad, query.lower.m_quad));

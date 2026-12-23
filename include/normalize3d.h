@@ -18,7 +18,11 @@ static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *re
 /* scales v to unit length and returns its old length, or 0 for a vector too short to normalize */
 static __inline real normalize3d(vector3f *v)
 {
+#if GAME_BUILD
+	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k); /* no rounded sum: port/README.md, "Host differences" */
+#else
 	real m = (real)sqrt(dot3f(v, v));
+#endif
 	if (!(fabs(m) < 0.0001f))
 		vector3f_scale(v, 1.f / m, v);
 	else

@@ -1,13 +1,13 @@
 # port/menus/scripts/profile-delete-signed-in.txt: a scripted gamepad in
 # port/runtime's format for a delete the game refuses: the signed-in profile's.
-# Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
-# 150 s, once the title screen is up), then the settings and their profile list
-# (0xc1), which focuses the signed-in profile (function_249fcc); A on it opens
-# its actions (0xc2), one up reaches delete (the third and last action; the
-# list wraps), and A there gives the OK dialog 0x57 for a profile signed in
-# (c_actions_list::handle_item, function_2ba953) in place of the actions (round
-# 243's first run: the actions closed as the dialog opened), which closes only
-# with A, back to the profile list. Then B back out of the profile list and the
+# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), then the settings and their
+# profile list (0xc1), which focuses the signed-in profile (function_249fcc); A
+# on it opens its actions (0xc2), one up reaches delete (the third and last
+# action; the list wraps), and A there gives the OK dialog 0x57 for a profile
+# signed in (c_actions_list::handle_item, function_2ba953) in place of the
+# actions (the actions close as the dialog opens), which closes only with A,
+# back to the profile list. Then B back out of the profile list and the
 # settings to the main menu; the profile stays (the save folders' count does
 # not change). No level is started. Times are seconds after the game's input
 # start-up; each step's comment names the screen the press is meant for and, in

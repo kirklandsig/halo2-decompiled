@@ -1,16 +1,16 @@
 # port/menus/scripts/game-split-screen-statistics.txt: a scripted gamepad
-# (port/runtime's format) that opens the last game's statistics from a lobby
-# (round 271): as game-split-screen-again.txt through its first split screen
-# game (the pause screen, end game and its dialog's first choice) and B on the
-# post-game statistics back to the lobby. A lobby that has seen a game shows a
-# hint for the white button (function_2503c0), which opens that game's
-# statistics once more as a screen of its own (0xb9: c_session_lobby_screen::v10,
+# (port/runtime's format) that opens the last game's statistics from a lobby:
+# as game-split-screen-again.txt through its first split screen game (the pause
+# screen, end game and its dialog's first choice) and B on the post-game
+# statistics back to the lobby. A lobby that has seen a game shows a hint for
+# the white button (function_2503c0), which opens that game's statistics once
+# more as a screen of its own (0xb9: c_session_lobby_screen::v10,
 # function_2510aa); there one d-pad right and B, which closes it over the same
-# lobby (the first showing's B, 0x10, is the way out of the game instead).
-# Then B out of the lobby, the sign-in and the main menu's sign-out dialog.
-# Every step after the level's start counts from it ('level mark', then
-# '+SECONDS'). A start here is a game, never the campaign. Needs the player's
-# executable (port/menus/README.md, "A game start").
+# lobby (the first showing's B, 0x10, is the way out of the game instead). Then
+# B out of the lobby, the sign-in and the main menu's sign-out dialog. Every
+# step after the level's start counts from it ('level mark', then '+SECONDS').
+# A start here is a game, never the campaign. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 860 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

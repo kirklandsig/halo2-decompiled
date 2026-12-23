@@ -4,10 +4,13 @@
    reads a vector's elements through a member, v.m128_f32[i], which the
    compilers' own vector type does not have. It declares only the names the
    game uses: the type, its m128_f32 member, 32 intrinsics, two prefetch hints
-   and the 4x4 transpose. */
+   and the 4x4 transpose. One of them, the approximate reciprocal root, can
+   come from a table (reciprocal.h) in place of the processor's instruction. */
 
 #ifndef PORT_XMMINTRIN_H
 #define PORT_XMMINTRIN_H
+
+#include "reciprocal.h"
 
 /* The compilers' own 16-byte vectors of four floats and four ints, which the
    intrinsics below compute on. */
@@ -49,8 +52,33 @@ static inline __m128 _mm_mul_ss(__m128 a, __m128 b) { a.m128_f32[0] *= b.m128_f3
 static inline __m128 _mm_div_ss(__m128 a, __m128 b) { a.m128_f32[0] /= b.m128_f32[0]; return a; }
 static inline __m128 _mm_sqrt_ss(__m128 a) { return port_m128(__builtin_ia32_sqrtss(a.v)); }
 /* the hardware's approximate reciprocal square root, as the game's code
-   expects (not an exact 1 / sqrt) */
-static inline __m128 _mm_rsqrt_ss(__m128 a) { return port_m128(__builtin_ia32_rsqrtss(a.v)); }
+   expects (not an exact 1 / sqrt). Processors of different makers give
+   different words for it. With HALO2_PORT_RECIPROCAL=table the word comes
+   from compat/reciprocal.h's table, the same on every processor; the flag is
+   compat/msvc_runtime.c's, and a program without that file (a test of one
+   game file) runs the instruction. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+#ifdef __ELF__
+extern int port_reciprocal_by_table __attribute__((weak));
+#define PORT_RECIPROCAL_TABLE (&port_reciprocal_by_table != 0 && port_reciprocal_by_table)
+#else
+extern int port_reciprocal_by_table;
+#define PORT_RECIPROCAL_TABLE port_reciprocal_by_table
+#endif
+#ifdef __cplusplus
+}
+#endif
+static inline __m128 _mm_rsqrt_ss(__m128 a)
+{
+	if (__builtin_expect(PORT_RECIPROCAL_TABLE, 0))
+	{
+		a.m128_f32[0] = port_reciprocal_root(a.m128_f32[0]);
+		return a;
+	}
+	return port_m128(__builtin_ia32_rsqrtss(a.v));
+}
 
 /* Comparisons: all ones in an element where the comparison holds. */
 static inline __m128 _mm_cmplt_ps(__m128 a, __m128 b) { return port_m128(__builtin_ia32_cmpltps(a.v, b.v)); }

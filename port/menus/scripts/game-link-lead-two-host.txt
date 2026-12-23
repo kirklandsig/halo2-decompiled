@@ -1,22 +1,22 @@
 # port/menus/scripts/game-link-lead-two-host.txt: a scripted gamepad in
 # port/runtime's format for the hosting copy of a three-copy system link game
 # whose lead the host hands to a guest with two players, and whose host then
-# quits the game (round 255; run with game-link-lead-two-guest.txt and
+# quits the game (run with game-link-lead-two-guest.txt and
 # game-link-lead-two-third.txt at the same time: python3 port/menus/run.py
 # game-link-lead-two-host game-link-lead-two-guest game-link-lead-two-third
 # --parallel; base 51500, naming 51600 and 51700). As game-link-lead-host.txt:
-# the third copy joins at 420 s and the second, with its two players, at
-# 445 s. B opens the squad leader screen (0xb1), whose first entry is the
-# session's last record, the second copy's second player; A on it makes that
-# player's copy the leader, and the second copy starts the game. In the game
-# (steps counted from the level's start, each a tap): start and A on the pause
+# the third copy joins at 420 s and the second, with its two players, at 445 s.
+# B opens the squad leader screen (0xb1), whose first entry is the session's
+# last record, the second copy's second player; A on it makes that player's
+# copy the leader, and the second copy starts the game. In the game (steps
+# counted from the level's start, each a tap): start and A on the pause
 # screen's first entry (quit): the dialog of a copy that does not lead (0x37),
 # B closes it; again, and up and A on its first choice: the host's copy leaves.
 # The host's part goes to the guest the host's own measure puts first, and a
 # copy with fewer players comes before one with more (function_619b0), so the
-# third copy is expected to take it while the second copy leads on. Then B
-# four times on the main menu and its sign-out dialog. Needs the player's
-# executable (port/menus/README.md, "A game start").
+# third copy is expected to take it while the second copy leads on. Then B four
+# times on the main menu and its sign-out dialog. Needs the player's executable
+# (port/menus/README.md, "A game start").
 # menus: --seconds 950 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

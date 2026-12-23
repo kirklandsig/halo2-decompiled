@@ -1,19 +1,19 @@
 # port/menus/scripts/game-link-three-quit-third.txt: a scripted gamepad in
 # port/runtime's format for the third copy of a three-copy system link game
-# whose host quits with both guests in (round 254; run with
-# game-link-three-quit-host.txt, which hosts, and game-link-three-quit-guest.txt
-# at the same time: python3 port/menus/run.py game-link-three-quit-host
-# game-link-three-quit-guest game-link-three-quit-third --parallel; base 51700,
-# naming 51500 and 51600). As join-guest-third.txt to the games list; one down
-# and A join the host's lobby at 420 s, before the second copy. In the game
-# (steps counted from this copy's own level start, each a tap): start and B;
-# the host quits and this copy takes the session over and keeps the lead (the
-# host's part went on to the second copy in round 254's second run and stayed
-# here in its third); two players are left and the game goes on. After the
-# second copy's handicap: start, up to the pause list's last entry, end game (the
-# leader's), A, up and A on its dialog's first choice: the game ends. B on the
-# post-game statistics takes the leader back to its lobby (the second copy
-# leaves it), B leaves it alone, and B out to the main menu and its dialog.
+# whose host quits with both guests in (run with game-link-three-quit-host.txt,
+# which hosts, and game-link-three-quit-guest.txt at the same time: python3
+# port/menus/run.py game-link-three-quit-host game-link-three-quit-guest
+# game-link-three-quit-third --parallel; base 51700, naming 51500 and 51600).
+# As join-guest-third.txt to the games list; one down and A join the host's
+# lobby at 420 s, before the second copy. In the game (steps counted from this
+# copy's own level start, each a tap): start and B; the host quits and this
+# copy takes the session over and keeps the lead (the host's part may go on to
+# the second copy or stay here); two players are left and the game goes on.
+# After the second copy's handicap: start, up to the pause list's last entry,
+# end game (the leader's), A, up and A on its dialog's first choice: the game
+# ends. B on the post-game statistics takes the leader back to its lobby (the
+# second copy leaves it), B leaves it alone, and B out to the main menu and its
+# dialog.
 # menus: --seconds 1250 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

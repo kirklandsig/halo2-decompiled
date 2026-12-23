@@ -1,7 +1,7 @@
 # port/menus/scripts/game-link-back-guest.txt: a scripted gamepad in
 # port/runtime's format for a copy that joins a system link lobby its host has
-# come back to from a game (round 257; run with game-link-back-host.txt, which
-# hosts, at the same time: python3 port/menus/run.py game-link-back-host game-
+# come back to from a game (run with game-link-back-host.txt, which hosts, at
+# the same time: python3 port/menus/run.py game-link-back-host game-
 # link-back-guest --parallel; base 51900, naming the host's 51800). As game-
 # link-late-guest.txt to the games list, where it waits while the host plays a
 # first game alone and comes back to its lobby; one down and A join that lobby,

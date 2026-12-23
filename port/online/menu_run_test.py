@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""port/online/menu_run_test.py: checks menu_run.py's Windows copies on a desktop of
+Wine's own (--windows-desktop) with no Wine and no game data: a small program
+stands in for Wine's explorer. It reads the desktop's name and size and the
+batch file from its command line, as Wine does, and runs the "image" as a
+process of its own that outlives the command, as Wine's are.
+
+    python3 port/online/menu_run_test.py
+
+Python 3, standard library only; scratch files go to a temporary folder.
+"""
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+
+FAKE_WINE = r'''#!%s
+import os, re, subprocess, sys
+desktop, cmd, option, batch = sys.argv[2:6]
+assert sys.argv[1] == "explorer" and cmd == "cmd" and option == "/c", sys.argv
+host = lambda p: p[2:].replace("\\", "/").replace("%%%%", "%%")
+text = open(host(batch), newline="").read()
+image, out, err = re.search(r'^"([^"]*)" > "([^"]*)" 2> "([^"]*)"', text, re.M).groups()
+status = re.search(r'> "([^"]*status\.txt)"', text).group(1)
+with open("seen.txt", "w") as f:
+    f.write("%%s display %%s\n" %% (desktop, os.environ.get("DISPLAY")))
+if os.path.exists("no-start"):
+    sys.exit(3)
+if os.fork() == 0:
+    with open(host(out), "w") as o, open(host(err), "w") as e:
+        code = subprocess.call([host(image)], stdout=o, stderr=e)
+    with open(host(status), "w") as f:
+        f.write("status %%d\n" %% code)
+    os._exit(0)
+'''
+
+# maps its own file from the first byte, as every Linux program does, and says so
+IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(void)\n{\n\tfprintf(stderr, \"it runs\\n\");\n" \
+        "\tusleep(1500000);\n\treturn 7;\n}\n"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("menu_run", os.path.join(HERE, "menu_run.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def wait(what, seconds=30.0):
+    until = time.time() + seconds
+    while time.time() < until:
+        got = what()
+        if got:
+            return got
+        time.sleep(0.02)
+    raise AssertionError("nothing came in %g s" % seconds)
+
+
+def a_copy_runs_on_its_own_desktop(mr, link, d):
+    """Found by its image and its own drives' folder beside another copy with
+    the same image; its output followed, its status its own, no display."""
+    wine, image = os.path.join(d, "wine"), os.path.join(d, "image")
+    with open(wine, "w") as f:
+        f.write(FAKE_WINE % sys.executable)
+    os.chmod(wine, 0o755)
+    with open(image + ".c", "w") as f:
+        f.write(IMAGE)
+    subprocess.run([shutil.which("clang") or "cc", "-o", image, image + ".c"], check=True)
+    copies = []
+    for i in range(2):
+        folder = os.path.join(d, "copy%d" % i)
+        os.makedirs(folder)
+        env = dict(os.environ, HALO2_PORT_ROOT="Z:" + os.path.join(folder, "root").replace("/", "\\"), DISPLAY=":77")
+        c = mr.Copy("copy%d" % i, None, folder)
+        c.windows = (image, 0)
+        c.proc = mr.DesktopCopy(link, wine, image, os.path.join(folder, "windows-desktop"), "800x600", "desk-%d" % i, env)
+        copies.append(c)
+    pids = [wait(lambda c=c: c.memory() and c.proc.pid) for c in copies]
+    assert len(set(pids)) == 2 and all(p != c.proc.starter.pid for p, c in zip(pids, copies)), pids
+    assert all(os.path.realpath("/proc/%d/exe" % p) == os.path.realpath(image) for p in pids)
+    with open("/proc/%d/mem" % pids[0], "rb") as mem:       # (a descendant of this process: it may be read)
+        mem.seek(copies[0].base)
+        assert mem.read(4) == b"\x7fELF"
+    assert copies[0].proc.poll() is None
+    start = time.time()
+    copies[0].follower(copies[0].proc.stderr, start)        # returns once the copy has ended
+    assert [l for _, l in copies[0].lines] == ["it runs"], copies[0].lines
+    assert [wait(c.proc.poll) for c in copies] == [7, 7]
+    with open(os.path.join(copies[1].proc.folder, "seen.txt")) as f:
+        assert f.read() == "/desktop=desk-1,800x600,null display None\n"
+    assert not [p for p in pids if os.path.exists("/proc/%d/exe" % p)], "a program is left"
+
+
+def a_program_that_never_starts_ends_the_copy(mr, link, d):
+    """Wine's command ends with no status written: its own status stands."""
+    folder = os.path.join(d, "never")
+    os.makedirs(folder)
+    was, mr.DESKTOP_STATUS_WAIT = mr.DESKTOP_STATUS_WAIT, 0.3
+    try:
+        wine = os.path.join(d, "wine-none")
+        with open(wine, "w") as f:
+            f.write("#!/bin/sh\nexit 3\n")
+        os.chmod(wine, 0o755)
+        copy = mr.DesktopCopy(link, wine, os.path.join(d, "image"), os.path.join(folder, "windows-desktop"), "800x600",
+                              "desk", dict(os.environ, HALO2_PORT_ROOT="Z:\\never"))
+        assert wait(copy.poll) == 3
+    finally:
+        mr.DESKTOP_STATUS_WAIT = was
+
+
+def the_option_is_refused_where_it_means_nothing(mr, link, d):
+    for more, words in ((["--windows-desktop"], "only a Windows copy"),
+                        (["--windows", "--windows-desktop", "wide"], "a size as WxH")):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "menu_run.py"), "--tag", "none", "--drive-d", d,
+                            "--copy", "a=system-link-host"] + more, capture_output=True, text=True)
+        assert p.returncode and words in p.stderr, (more, p.returncode, p.stderr[-400:])
+
+
+def main():
+    mr = load()
+    link = mr.load("port_link", mr.LINK)
+    link.child_subreaper(True)      # (as menu_run.py does, so a program's memory can be read)
+    failed = 0
+    with tempfile.TemporaryDirectory() as d:
+        for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,
+                      the_option_is_refused_where_it_means_nothing):
+            try:
+                check(mr, link, d)
+                print("ok      " + check.__name__)
+            except AssertionError as e:
+                failed += 1
+                print("FAILED  %s: %s" % (check.__name__, e))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -441,23 +441,7 @@ void s_animation_state::resources_request(long mode, long weapon_class, long wea
 // @retail 0x1cdf50
 void s_animation_state::channels_finish()
 {
-	c_animation_channel *local_0 = &channels[2];
-	*(volatile long *)&local_0->graph_tag_index = NONE;
-	volatile short *local_3 = (volatile short *)&local_0->animation_id;
-	local_3[0] = NONE;
-	local_3[1] = NONE;
-	long local_2 = 0;
-	*(volatile real *)&local_0->frame_position = 0.0f;
-	local_0->unknown10 = 0;
-	local_0->unknown11 = 0;
-	local_0->flags = (word)local_2;
-	local_0->rate = 1.0f;
-	local_0->unknown14 = (short)local_2;
-	local_0->unknown16 = (short)local_2;
-	local_0->unknown08 = NONE;
-	local_0->unknown0c = NONE;
-	local_0->unknown0d = NONE;
-	local_0->unknown0e = NONE;
+	channels[2].clear();
 	if (channel_valid(&channels[0]))
 	{
 		channels[0].set_frame_last();
@@ -972,13 +956,6 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 extern real_quaternion_transform *g_4687d8;
 
 
-#pragma inline_depth(0)
-PRIVATE __forceinline s_graph_inheritance *function_1cbec1(s_animation_state *arg_0, c_type_709360 arg_1)
-{
-    return arg_0->inheritance_get(arg_1);
-}
-#pragma inline_depth(255)
-
 // @retail 0x1cbec0
 void s_animation_state::animation_transform_get(c_type_709360 animation_id, real seconds,
 	real_quaternion_transform *transform)
@@ -989,7 +966,10 @@ void s_animation_state::animation_transform_get(c_type_709360 animation_id, real
 	{
 		return;
 	}
-	function_279d80(graph_get(), animation_id, 1, frame, 1.0f, function_1cbec1(this, animation_id), NULL, transform, true);
+	s_graph_tag *graph = graph_get();
+#pragma inline_depth(0)
+	function_279d80(graph, animation_id, 1, frame, 1.0f, inheritance_get(animation_id), NULL, transform, true);
+#pragma inline_depth()
 }
 
 // @retail 0x1cbf50
@@ -1032,15 +1012,6 @@ void s_animation_state::animation_velocity_get(c_type_709360 animation_id, real 
 	velocity->k = (current.position.z - previous.position.z) * scale;
 }
 
-PRIVATE __forceinline void function_1ce011(word *arg_0, vector3f *arg_1,
-	real_quaternion_transform const *arg_2, real_quaternion_transform const *arg_3)
-{
-	arg_1->i = arg_2->position.x - arg_3->position.x;
-	arg_1->j = arg_2->position.y - arg_3->position.y;
-	*(volatile real *)&arg_1->k = arg_2->position.z - arg_3->position.z;
-	*arg_0 |= 2;
-}
-
 // @retail 0x1ce010
 void s_animation_state::transition_offset_compute()
 {
@@ -1051,12 +1022,12 @@ void s_animation_state::transition_offset_compute()
 		__declspec(align(16)) real_quaternion_transform transition = *g_4687d8;
 		__declspec(align(16)) real_quaternion_transform current = *g_4687d8;
 
-		c_type_709360 local_0;
-		*(long *)&local_0 = *(volatile long const *)&channels[2].animation_id;
-		animation_transform_get(local_0, channels[2].get_duration(), &transition);
-		*(long *)&local_0 = *(volatile long const *)&channels[0].animation_id;
-		animation_transform_get(local_0, 0.0f, &current);
-		function_1ce011(&unknown6e, &unknown84, &current, &transition);
+		c_type_709360 animation_id = channels[2].animation_id;
+		animation_transform_get(animation_id, channels[2].get_duration(), &transition);
+		animation_id = channels[0].animation_id;
+		animation_transform_get(animation_id, 0.0f, &current);
+		vector3d_from_points3d(&transition.position, &current.position, &unknown84);
+		unknown6e |= 2;
 	}
 }
 
