@@ -7,7 +7,7 @@
 #include <xtl.h>
 #include <string.h>
 
-extern char g_509344[256];
+extern char g_509344[8];
 
 // @retail 0x12200
 bool function_12200(void)

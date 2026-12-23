@@ -34,7 +34,6 @@ extern s_unknown_485a88 g_unknown_485a88;
 extern char const *g_4e9bb8;
 long g_4ba030;
 long g_46701c = NONE;
-long g_4e9194;
 
 void function_2fd90(s_2f800_view const *view, box2f const *clip, byte *out);
 bool function_2f970(s_2f970_view const *view, real *out);
