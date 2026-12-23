@@ -487,12 +487,16 @@ GCC_OBJECT_FLAGS = PORT_CODEGEN_FLAGS + ["-fno-stack-protector"]
 # "An optimised game build"): memory read through a pointer of another type;
 # signed numbers that wrap round; a null pointer read or offset before it is
 # tested; a function that ends without its result; an endless loop written
-# on purpose; a number too large for an int converted to one; and a loop
+# on purpose; and a loop
 # that waits for another thread by reading plain memory again, whose read
 # clang's optimiser otherwise folds on a path with no call. None of the GCC
 # flags tried keeps that read (port/link/README.md), so a GCC build has the
 # game's one such wait endless, and --loops shows it; GCC is not the port's
-# compiler. The last flag (round 334) is not the source's: it keeps a frame
+# compiler. A float too large for its integer keeps clang's own conversion,
+# the processor's, as in the unoptimised build: -fno-strict-float-cast-overflow
+# is left out on purpose, because it stops at the integer's end (a byte of
+# 637.5 is 255) where the console keeps the low bits (125).
+# The last flag is not the source's: it keeps a frame
 # pointer in every function, as the unoptimised build does, so a fault
 # report's frame pointer chain and the port runtime's callers (a stack
 # overflow's line, the SSE fix-up's) name the callers in an optimised run
@@ -500,7 +504,7 @@ GCC_OBJECT_FLAGS = PORT_CODEGEN_FLAGS + ["-fno-stack-protector"]
 # ends at once.
 GAME_OPT_FLAGS = {
     "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
-              "-fno-finite-loops", "-fno-strict-float-cast-overflow",
+              "-fno-finite-loops",
               "-mllvm", "-enable-load-in-loop-pre=false", "-fno-omit-frame-pointer"],
     "gcc": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-finite-loops",
             "-fno-omit-frame-pointer"],

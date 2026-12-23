@@ -3895,7 +3895,6 @@ the 1,828 objects each flag changes at -O2; together they change 877.
 | `-fwrapv` | signed sums that wrap | 420 |
 | `-fno-delete-null-pointer-checks` | a null test after a use | 450 |
 | `-fno-strict-return` | code after a function's end with no return | 127 |
-| `-fno-strict-float-cast-overflow` | float to integer conversions out of range | 73 |
 | `-fno-omit-frame-pointer` (round 334, both compilers) | not the source's: a frame pointer in every function, as the unoptimised build keeps, so a fault report's frame pointer chain and the port runtime's callers (a stack overflow's line, the SSE fix-up's) name the callers in an optimised run | 1,684 (measured against the other seven, round 334) |
 
 The last row is the link's own: without it -O2 uses the frame pointer's
@@ -3908,6 +3907,12 @@ optimised level run lost no speed that a loaded machine shows (2,381
 frames in 300 s with it, 1,829 without at a higher load). `--flag
 -fomit-frame-pointer`, which comes after these, gives the objects without
 it.
+
+`-fno-strict-float-cast-overflow` is left out on purpose: with it a number
+too large for its integer stops at the integer's end, where the console
+keeps the low bits (a byte of 637.5 is 125 there, and 255 with the flag).
+Without it clang uses the processor's own conversion, as the
+unoptimised build does. `compat/console_results_test.py` checks it.
 
 Only the first is needed to reach the title screen (-O2 with it alone gets
 there); the others are precautions, and no run so far needs them. Five of
