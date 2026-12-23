@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11297 functions match
+
+```
+matched 11297 of 11326 game functions (2717183 of 2786206 bytes, 97.52%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2297: `0x21fa80` (534 to 0, 1,901 bytes, a playing sound channel's update) matches, written from the listing; two of its callees became members of the settings record they fill, and its file no longer needs its own floating-point switch.
+
 ## 2026-12-23: 11296 functions match
 
 ```
