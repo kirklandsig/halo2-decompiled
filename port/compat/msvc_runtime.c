@@ -20,13 +20,14 @@
      and with every C library version.
    - What the game's __assume(0) becomes (msvc.h): port_assume_reached,
      which reports the place once and returns. Every host.
-   - What clang's checks of a bool's value, of a call's type and of a
-     function's stack frame call in a build that has them
-     (HALO2_PORT_TYPE_CHECKS, port/probe.py): a place of the first two is
-     reported once, the third ends the program. Every host.
+   - What clang's checks of a bool's value, of a call's type, of a float
+     made an integer and of a function's stack frame call in a build that
+     has them (HALO2_PORT_TYPE_CHECKS, port/probe.py): a place of the
+     first three is reported once, the last ends the program. Every host.
    - What clang's code for the msvc targets calls by itself: _chkstk (the
      stack probe of a frame over 4 KB), _alldiv, _aulldiv, _allrem and
-     _aullrem (64-bit division and remainder), ELF host only; _purecall (a
+     _aullrem (64-bit division and remainder), ELF host only; exp2 (what
+     clang makes of a power of two), Windows only; _purecall (a
      call through a pure virtual function's slot) and the C++ allocation
      functions under Microsoft's names, every host. operator delete knows
      the blocks operator new handed out and refuses any other address (an
@@ -308,8 +309,14 @@ port_wchar *port_wcschr(const port_wchar *text, port_wchar c)
 }
 
 /* The wide character tests and case mapping with the C locale's rules:
-   letters and digits are the ASCII ones, white space is tab to carriage
-   return and the space. */
+   white space is tab to carriage return and the space, and only the ASCII
+   letters have another case. A letter for iswalnum is any of western
+   Europe's, the accented ones too (Latin-1's and Latin Extended-A's,
+   without the times and the divide sign among them): Microsoft's wide
+   tests go by the character's own kind in every locale, both Windows C
+   libraries tried under Wine count them, and the game's virtual keyboard
+   has a page of them, which its check of a name (src/unknown_23760b.cpp)
+   would refuse otherwise. */
 unsigned short port_towlower(unsigned short c)
 {
 	return (unsigned short)port_lower(c);
@@ -322,7 +329,8 @@ int port_iswspace(unsigned short c)
 
 int port_iswalnum(unsigned short c)
 {
-	return (c >= '0' && c <= '9') || port_lower(c) - 'a' < 26u;
+	return (c >= '0' && c <= '9') || port_lower(c) - 'a' < 26u ||
+	       (c >= 0xc0 && c <= 0x17f && c != 0xd7 && c != 0xf7);
 }
 #endif /* ELF host */
 
@@ -489,9 +497,10 @@ void port_qsort(void *base, size_t count, size_t size, port_compare compare)
    narrow in both, which the game uses to put 8-bit names into 16-bit text.
    Integer sizes h, l, I32, I64 (and ll) and the I for a 32-bit size; L
    reads a double (long double is double on the console). %p prints eight
-   upper-case hex digits. Integers are formatted by port_format_integer
+   upper-case hex digits. Integers are put out by port_put_integer
    below, by the C standard's rules; floating-point numbers by
-   port_format_float, Microsoft's way. A missing string prints as (null).
+   port_format_float, Microsoft's way. A width or a precision past
+   PORT_MOST_WIDTH is taken for that. A missing string prints as (null).
    Nothing here calls the host's own print functions, so the file needs
    no C99 library (an older Windows C library has no snprintf, and reads
    %lld its own way). */
@@ -524,7 +533,7 @@ static void port_pad(struct port_output *out, unsigned int c, int count)
 struct port_spec {
 	char flags[8];  /* the flag characters, in order */
 	int minus, zero;
-	int width;      /* -1 when none */
+	int width;      /* 0 when none */
 	int precision;  /* -1 when none */
 	int size;       /* 'h', 'l', 'L', '6' (64 bits) or 0 */
 	unsigned int conversion;
@@ -535,35 +544,26 @@ static int port_has_flag(const struct port_spec *spec, char c)
 	return strchr(spec->flags, c) != NULL;
 }
 
-/* a formatted number (narrow text) put out with a width; a float's zero
-   padding goes after its sign, as Microsoft's does for every float, the
-   spellings of infinity and NaN included */
-static void port_put_number(struct port_output *out, const struct port_spec *spec,
-                            const char *text, int is_float)
+/* a formatted float (narrow text) put out with a width; the zero padding
+   goes after the sign, as Microsoft's does for every float, the spellings
+   of infinity and NaN included */
+static void port_put_float(struct port_output *out, const struct port_spec *spec, const char *text)
 {
-	size_t length = strlen(text);
-	int pad;
-	size_t i;
-	pad = spec->width > (int)length ? spec->width - (int)length : 0;
-	if (spec->minus) {
-		for (i = 0; i < length; i++)
-			port_put(out, (unsigned char)text[i]);
+	int length = (int)strlen(text);
+	int pad = spec->width > length ? spec->width - length : 0;
+	if (!spec->minus && !spec->zero)
 		port_pad(out, ' ', pad);
-	} else if (spec->zero && is_float) {
-		i = 0;
-		if (text[0] == '-' || text[0] == '+' || text[0] == ' ')
-			port_put(out, (unsigned char)text[i++]);
+	if (text[0] == '-' || text[0] == '+' || text[0] == ' ')
+		port_put(out, (unsigned char)*text++);
+	if (!spec->minus && spec->zero)
 		port_pad(out, '0', pad);
-		for (; i < length; i++)
-			port_put(out, (unsigned char)text[i]);
-	} else {
+	while (*text)
+		port_put(out, (unsigned char)*text++);
+	if (spec->minus)
 		port_pad(out, ' ', pad);
-		for (i = 0; i < length; i++)
-			port_put(out, (unsigned char)text[i]);
-	}
 }
 
-/* An integer conversion (d, i, o, u, x, X) into text, width included, by
+/* An integer conversion (d, i, o, u, x, X) put out, width included, by
    the C standard's rules, which are the ones the runtime took from the
    host's snprintf before (probe.py --runtime compares the two): the
    precision is the fewest digits, and a zero value with precision 0 has
@@ -571,19 +571,16 @@ static void port_put_number(struct port_output *out, const struct port_spec *spe
    value start with 0; + or a space go before a signed value that is not
    negative; 0 pads with zeros after the sign and prefix, unless - or a
    precision is given; - pads on the right. magnitude is the value without
-   its sign. The text is cut at size - 1 characters, as the host's
-   snprintf into a buffer of that size did. */
-static void port_format_integer(char *text, size_t size, const struct port_spec *spec,
-                                unsigned int conversion, unsigned long long magnitude,
-                                int negative)
+   its sign. */
+static void port_put_integer(struct port_output *out, const struct port_spec *spec,
+                             unsigned int conversion, unsigned long long magnitude, int negative)
 {
 	char digits[24];
 	char prefix[3];
 	const char *letters = conversion == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
 	unsigned int base = conversion == 'o' ? 8 : conversion == 'x' || conversion == 'X' ? 16 : 10;
 	int is_signed = conversion == 'd' || conversion == 'i';
-	int count = 0, zeros, spaces, length, prefix_length = 0;
-	size_t at = 0;
+	int count = 0, zeros, spaces, prefix_length = 0;
 	int i;
 
 	for (; magnitude; magnitude /= base)
@@ -606,29 +603,22 @@ static void port_format_integer(char *text, size_t size, const struct port_spec 
 		prefix[prefix_length++] = (char)conversion;
 	}
 
-	length = prefix_length + zeros + count;
-	if (spec->zero && !spec->minus && spec->precision < 0 && spec->width > length) {
-		zeros += spec->width - length;
-		length = spec->width;
+	/* what the width leaves over (a width and a precision are PORT_MOST_WIDTH
+	   at most, so nothing here goes past an int) */
+	spaces = spec->width - prefix_length - zeros - count;
+	if (spec->zero && !spec->minus && spec->precision < 0 && spaces > 0) {
+		zeros += spaces;
+		spaces = 0;
 	}
-	spaces = spec->width > length ? spec->width - length : 0;
-
-#define PORT_EMIT(c) do { if (at + 1 < size) text[at++] = (c); } while (0)
 	if (!spec->minus)
-		for (i = 0; i < spaces; i++)
-			PORT_EMIT(' ');
+		port_pad(out, ' ', spaces);
 	for (i = 0; i < prefix_length; i++)
-		PORT_EMIT(prefix[i]);
-	for (i = 0; i < zeros; i++)
-		PORT_EMIT('0');
+		port_put(out, (unsigned char)prefix[i]);
+	port_pad(out, '0', zeros);
 	for (i = count - 1; i >= 0; i--)
-		PORT_EMIT(digits[i]);
+		port_put(out, (unsigned char)digits[i]);
 	if (spec->minus)
-		for (i = 0; i < spaces; i++)
-			PORT_EMIT(' ');
-#undef PORT_EMIT
-	if (size)
-		text[at] = 0;
+		port_pad(out, ' ', spaces);
 }
 
 /* a string argument of either kind, put out with precision and width */
@@ -976,9 +966,29 @@ static char *port_format_float(double value, const struct port_spec *spec)
 	return text;
 }
 
+/* a width or a precision: its digits in the format from *i on, or an
+   argument's value (-1 stays a precision that is not given) */
+#define PORT_MOST_WIDTH 0x1000000
+
+static int port_most_width(int value)
+{
+	return value > PORT_MOST_WIDTH ? PORT_MOST_WIDTH : value;
+}
+
 static unsigned int port_format_unit(const void *format, int wide, size_t i)
 {
 	return wide ? ((const port_wchar *)format)[i] : (unsigned char)((const char *)format)[i];
+}
+
+static int port_format_number(const void *format, int wide, size_t *i)
+{
+	int value = 0;
+	unsigned int c;
+	while ((c = port_format_unit(format, wide, *i)) >= '0' && c <= '9') {
+		value = port_most_width(value * 10 + (int)(c - '0'));
+		(*i)++;
+	}
+	return value;
 }
 
 static int port_format(void *buffer, int wide, size_t count, const void *format, va_list arguments)
@@ -994,7 +1004,6 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 
 	for (;;) {
 		struct port_spec spec;
-		char number[512];
 		char *text;
 		int n;
 		unsigned int c = port_format_unit(format, wide, i++);
@@ -1007,7 +1016,6 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 
 		/* flags, width, precision, size */
 		memset(&spec, 0, sizeof(spec));
-		spec.width = -1;
 		spec.precision = -1;
 		n = 0;
 		for (;;) {
@@ -1021,26 +1029,22 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 		if (port_format_unit(format, wide, i) == '*') {
 			spec.width = va_arg(arguments, int);
 			if (spec.width < 0) {
-				spec.width = -spec.width;
+				spec.width = spec.width < -PORT_MOST_WIDTH ? PORT_MOST_WIDTH : -spec.width;
 				if (n < (int)sizeof(spec.flags) - 1 && !strchr(spec.flags, '-'))
 					spec.flags[n++] = '-';
 			}
+			spec.width = port_most_width(spec.width);
 			i++;
 		} else {
-			for (c = port_format_unit(format, wide, i); c >= '0' && c <= '9';
-			     c = port_format_unit(format, wide, ++i))
-				spec.width = (spec.width < 0 ? 0 : spec.width * 10) + (int)(c - '0');
+			spec.width = port_format_number(format, wide, &i);
 		}
 		if (port_format_unit(format, wide, i) == '.') {
 			i++;
-			spec.precision = 0;
 			if (port_format_unit(format, wide, i) == '*') {
-				spec.precision = va_arg(arguments, int);
+				spec.precision = port_most_width(va_arg(arguments, int));
 				i++;
 			} else {
-				for (c = port_format_unit(format, wide, i); c >= '0' && c <= '9';
-				     c = port_format_unit(format, wide, ++i))
-					spec.precision = spec.precision * 10 + (int)(c - '0');
+				spec.precision = port_format_number(format, wide, &i);
 			}
 		}
 		spec.minus = port_has_flag(&spec, '-');
@@ -1125,9 +1129,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 				                  : (long long)va_arg(arguments, unsigned int);
 			magnitude = is_signed && value < 0 ? 0 - (unsigned long long)value
 			                                   : (unsigned long long)value;
-			port_format_integer(number, sizeof(number), &spec, c, magnitude,
-			                    is_signed && value < 0);
-			port_put_number(&out, &spec, number, 0);
+			port_put_integer(&out, &spec, c, magnitude, is_signed && value < 0);
 			break;
 		}
 		case 'e':
@@ -1138,7 +1140,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			/* Microsoft's digits and layout; the width is applied here */
 			text = port_format_float(va_arg(arguments, double), &spec);
 			if (text) {
-				port_put_number(&out, &spec, text, 1);
+				port_put_float(&out, &spec, text);
 				free(text);
 			}
 			break;
@@ -1147,9 +1149,7 @@ static int port_format(void *buffer, int wide, size_t count, const void *format,
 			   format gives one) */
 			if (spec.precision < 0)
 				spec.precision = 8;
-			port_format_integer(number, sizeof(number), &spec, 'X',
-			                    (unsigned long)(size_t)va_arg(arguments, void *), 0);
-			port_put_number(&out, &spec, number, 0);
+			port_put_integer(&out, &spec, 'X', (unsigned long)(size_t)va_arg(arguments, void *), 0);
 			break;
 		case 'n':
 			if (spec.size == 'h')
@@ -1509,8 +1509,82 @@ void __ubsan_handle_function_type_mismatch(struct port_type_place *place, unsign
 	port_tell(message);
 }
 
-/* how many reports of bools and of calls have been made. Not game names: for
-   the runtime's own test. */
+/* A float converted to an integer that cannot hold it
+   (HALO2_PORT_TYPE_CHECKS=float). The console converts in two ways: a file
+   built for SSE with the processor's conversion to 32 bits, as clang does
+   everywhere, and any other through a call that converts on the x87 unit
+   to 64 bits, of which the caller keeps the low ones. The two agree while
+   the value fits 32 bits, which leaves a negative one for an unsigned
+   integer, and one too large for a byte or a word, the same. Past that the
+   processor's gives 0x80000000 and the call the low bits of the 64-bit
+   value, or 0 when that does not fit either: a NaN or an infinity is 0
+   there and -2147483648 here. clang's check speaks up for every value the
+   type cannot hold; this reports only one the two ways differ for, each
+   place once, and the program goes on. An integer of 64 bits is left out:
+   the console converts to it one way. */
+struct port_cast_type {
+	unsigned short kind, info; /* a float: its bits; an integer: twice their logarithm, plus 1 when signed */
+	char name[1];
+};
+
+struct port_cast_place {
+	struct port_type_place at; /* its type is the float's */
+	const struct port_cast_type *to;
+};
+
+static volatile int port_cast_count;
+
+static int port_print(char *text, size_t size, const char *format, ...)
+{
+	va_list arguments;
+	int length;
+	va_start(arguments, format);
+	length = port_format(text, 0, size - 1, format, arguments);
+	va_end(arguments);
+	text[size - 1] = 0;
+	return length;
+}
+
+void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned long value);
+
+void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned long value)
+{
+	char message[500];
+	int width = 1 << (place->to->info >> 1), exponent;
+	unsigned int console = 0, here = 0x80000000u, mask = width < 32 ? (1u << width) - 1 : ~0u;
+	unsigned long long bits;
+	double number;
+	if (place->at.column == ~0u || width > 32)
+		return;
+	/* a float comes in the argument itself, a double by its address */
+	if (((const struct port_cast_type *)place->at.type)->info == 32) {
+		float single;
+		memcpy(&single, &value, sizeof(single));
+		number = single;
+	} else {
+		memcpy(&number, (const void *)(size_t)value, sizeof(number));
+	}
+	if (number > -2147483649.0 && number < (place->to->info == 10 ? 4294967296.0 : 2147483648.0))
+		return; /* it fits 32 bits (10: an unsigned integer of 32) */
+	/* the low bits of the 64-bit value, from the double's own bits */
+	memcpy(&bits, &number, sizeof(bits));
+	exponent = (int)(bits >> 52 & 0x7ff) - 1075;
+	if (exponent < 11) {
+		unsigned long long whole = (bits & 0xfffffffffffffULL) | 1ULL << 52;
+		whole = exponent < 0 ? whole >> -exponent : whole << exponent;
+		console = (unsigned int)(bits >> 63 ? 0 - whole : whole);
+	}
+	if (!((console ^ here) & mask) || __sync_lock_test_and_set(&place->at.column, ~0u) == ~0u)
+		return;
+	__sync_fetch_and_add(&port_cast_count, 1);
+	port_place_text(message, "float to integer", &place->at);
+	port_print(message + strlen(message), 200, " of %.9g to %d bits: 0x%x in the console's x87 code, 0x%x here\n",
+	           number, width, console & mask, here & mask);
+	port_tell(message);
+}
+
+/* how many reports of bools, of calls and of floats have been made. Not
+   game names: for the runtime's own test. */
 int port_bool_places(void)
 {
 	return port_bool_count;
@@ -1519,6 +1593,11 @@ int port_bool_places(void)
 int port_call_types(void)
 {
 	return port_call_count;
+}
+
+int port_cast_places(void)
+{
+	return port_cast_count;
 }
 
 /* The third check, of a function's stack frame. clang's code for the msvc
@@ -1547,6 +1626,23 @@ void __attribute__((fastcall)) __security_check_cookie(unsigned long value)
 	strcat(message, "\n");
 	port_stop(message);
 }
+
+/* exp2, for a Windows build: clang makes a call of it out of a power of
+   two that the source writes as pow or powf (the port's own C files do),
+   and the older of the two Windows C libraries has none. So it is the
+   power the source asked for: the base is read when it runs, or clang
+   would turn this one into a call of exp2 too. An ELF host's library has
+   its own. */
+#if !defined(__ELF__)
+double pow(double base, double power);
+double exp2(double power);
+
+double exp2(double power)
+{
+	volatile double two = 2.0;
+	return pow(two, power);
+}
+#endif
 
 /* _purecall: a pure virtual function's slot; reaching it is a bug in the
    program, so it stops there. */
@@ -1619,13 +1715,17 @@ static size_t port_heap_home(const void *block, unsigned int bits)
 	return (size_t)(((unsigned int)(size_t)block >> 3) * 2654435761u) >> (32 - bits);
 }
 
-static void port_heap_put(void **table, unsigned int bits, void *block)
+/* puts a block into a table; 0 when it was there already */
+static int port_heap_put(void **table, unsigned int bits, void *block)
 {
 	size_t mask = ((size_t)1 << bits) - 1;
 	size_t i = port_heap_home(block, bits);
 	while (table[i] && table[i] != block)
 		i = (i + 1) & mask;
+	if (table[i])
+		return 0;
 	table[i] = block;
+	return 1;
 }
 
 /* notes a block; 0 when the table cannot grow (the lock is held) */
@@ -1644,8 +1744,10 @@ static int port_heap_note(void *block)
 		port_heap_table = table;
 		port_heap_bits = bits;
 	}
-	port_heap_put(port_heap_table, port_heap_bits, block);
-	port_heap_blocks++;
+	/* a block that is still noted went back to the C library past operator
+	   delete, and was handed out again: counted once, or the table would
+	   grow with each such block until none could be noted */
+	port_heap_blocks += port_heap_put(port_heap_table, port_heap_bits, block);
 	return 1;
 }
 
@@ -1700,6 +1802,16 @@ int port_operator_new_owns(const void *block)
 	owns = port_heap_find(block) >= 0;
 	port_heap_leave();
 	return owns;
+}
+
+/* how many blocks the table holds: for the runtime's own test */
+size_t port_operator_new_blocks(void)
+{
+	size_t blocks;
+	port_heap_enter();
+	blocks = port_heap_blocks;
+	port_heap_leave();
+	return blocks;
 }
 
 static void *port_heap_allocate(size_t size)
