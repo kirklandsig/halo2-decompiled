@@ -86,6 +86,7 @@ extern s_input_globals g_4e61b8;
 #define g_4e61cc (g_4e61b8.gamepads)
 #define g_4e61dc (g_4e61b8.gamepad_states)
 #define g_4e630c (g_4e61b8.suppressed_gamepad_state)
+#define g_4e6364 (g_4e61b8.memory_unit_change_time)
 
 s_type_ff3a2a const *function_1249a0(short gamepad_index);
 

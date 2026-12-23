@@ -27,7 +27,6 @@ struct s_system_link_globals
 };
 
 #include "system_link_globals.h"
-void *g_4d8eb0;
 
 struct s_network_message_session_query
 {

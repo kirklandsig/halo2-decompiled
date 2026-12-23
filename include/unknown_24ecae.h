@@ -82,19 +82,7 @@ struct s_24ecae_bitmap_group
 	s_24ecae_bitmap *bitmaps;
 };
 
-struct s_4e6950
-{
-	color3f field_0;
-	point3f field_c;
-	real value18, value1c, value20, value24;
-	byte unknown28[0x3c - 0x28];
-	real value3c;
-	byte unknown40[0x70 - 0x40];
-	real user_values[4];
-};
-
-extern s_4e6950 g_4e6950;
-extern real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 
 struct s_float_rect;
 struct s_widget_quad_2b11;

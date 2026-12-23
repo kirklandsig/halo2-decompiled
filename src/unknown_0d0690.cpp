@@ -421,20 +421,6 @@ void __stdcall function_1130f0(long unit_index, long node_count, transform4x3f *
 void __stdcall function_114710(long arg_0, long arg_1, long arg_2);
 void __stdcall function_72c70(dword value);
 
-/* empty ret-12 handler folded with retail 0x2dae30 (marked on class_2dae30::function_2dae30 in src/unknown_2dae10.cpp) */
-PRIVATE void __stdcall unit_callback_empty_ret12(long, long, long) {}
-
-/* the callbacks of the unit object type's table at 0x4679c0 */
-void *g_4679c0[29] =
-{
-	0, 0, 0, 0, 0,
-	0, 0, (void *)function_c4410, 0, 0,
-	(void *)function_c4820, (void *)function_c4880, (void *)function_c6b30, 0, 0,
-	(void *)function_c6b90, 0, (void *)function_d0980, (void *)function_ced30, (void *)function_ceea0,
-	(void *)unit_callback_empty_ret12, 0, 0, (void *)function_112070, (void *)function_112dc0,
-	(void *)function_1130f0, 0, (void *)function_114710, (void *)function_72c70
-};
-
 struct s_vertex_block
 {
 	byte type;

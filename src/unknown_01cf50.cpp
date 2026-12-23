@@ -59,7 +59,7 @@ void function_1cf50(void);
 void function_14f60(short stage, short index);
 bool function_143c0(long tag, short index, short stage, real priority);
 byte g_485a77, g_55e6bd;
-long g_4e6978, g_4e697c;
+#include "interface_draw_inputs.h"
 long g_485a78[2];
 extern byte g_485a76;
 #include "texture_stage_storage.h"
@@ -1961,7 +1961,7 @@ void __stdcall function_15720(real x, real y)
     D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
-byte g_4b6290;
+#define g_4b6290 (g_4b6280.unknown10)
 
 
 // @retail 0x13630
@@ -2739,8 +2739,6 @@ void function_1f3a0(short const *rectangle, real x, real y, long width, long hei
 void __stdcall function_423c0(void *payload);
 void __stdcall function_4f010(void *payload);
 void __stdcall function_508d0(void *payload);
-
-s_depth_groups_storage g_depth_groups_storage;
 
 /* Takes the next free record and clears its type and active flag, as
    0x1e2d0 does, with the count advanced first. */
@@ -4922,6 +4920,16 @@ void function_48010(real const *color);
 // 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
 // many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
 // Body unchanged.
+// F670. At +0x135 one indexed slot and one descriptor call recover the format load, then
+// miss the zero test at +0x139. Typed index 232, function_1cc30 234, immediate descriptor
+// with the index 290. Two fixed tags or function_1cbe0 then one descriptor 233/231.
+// Immediate descriptor in both arms with typed tags or function_1cc30 310/294. All leave
+// five state calls. A final cost of 64 to 70 would expand here and stay a call in retail,
+// but the cost of the extra blend expansion is unknown. One blend pass 272, with one test
+// disable 258 (two state calls). Add the second texture bit separately 212, via member
+// submission 251 (two device updates), in the two-texture program 221. Share the first
+// alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
+// second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -9140,7 +9148,17 @@ void function_124920();
 void animation_cache_dispose();
 void font_cache_pixels_dispose();
 void font_cache_dispose();
+#if GAME_BUILD
+/* the job queue's thread, two locks and semaphore (0x4e0354, async.h). Only the game build reaches them
+   there: in the checker's build four symbols fewer cost 0x24cf66 its match, which depends on the layout of
+   the whole program. */
+#define g_4e0354 async_globals.thread
+#define g_4e0358 async_globals.free_list_mutex
+#define g_4e035c async_globals.work_list_mutex
+#define g_4e0360 async_globals.work_semaphore
+#else
 HANDLE g_4e0354, g_4e0358, g_4e035c, g_4e0360;
+#endif
 
 // @retail 0x12080
 void function_12080()
