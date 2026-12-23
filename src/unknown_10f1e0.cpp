@@ -225,13 +225,6 @@ void __stdcall function_112dc0(long unit_index, transform4x3f *matrix)
 	}
 }
 
-/* Partial view of the callback table slot at 0x467a20. */
-struct s_unit_matrix_callbacks
-{
-	void (__stdcall *update)(long, transform4x3f *);
-};
-s_unit_matrix_callbacks g_467a20 = { function_112dc0 };
-
 void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void function_141ce0(real yaw, real pitch, real roll, transform4x3f *out);
 vector2f *function_11df30(vector2f *angles, vector3f const *v);
@@ -2421,8 +2414,6 @@ void __stdcall function_114710(long arg_0, long arg_1, long arg_2)
         function_20d220(NONE, arg_0, NONE, (long const *)(local_1 + 0x20));
     }
 }
-
-void (__stdcall *g_467a2c)(long, long, long) = function_114710;
 
 
 long players_first_active_local_player();

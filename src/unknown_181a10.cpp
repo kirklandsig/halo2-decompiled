@@ -2133,6 +2133,64 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 233 (`1244 B`); `real_point3d_set` on `origin` alone 245 (`1257 B`); `word` `entry`/`surface` 297 (`1243/1243 B`);
 // `s_query_batch_result *result = &results[key]` in the publish block 399 (`1189 B`) or across the body 442 (`1145 B`).
 // Body unchanged at 238.
+// M3 lane 13 r261 (fast screens with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH each
+// run; control 238 at 1247/1243 B). Origin and hit through a file-local writer taking a pointer to the first
+// component, the hit published by assignment 334 (1260 B); the same with the point's array member passed 334; that
+// writer calling real_point3d_set 334; that writer with three named components 334; the pointer writer on both with
+// the hit still published through real_point3d_set 347 (1273 B); the pointer writer on origin alone 251 (1260 B). A
+// converter defined in 0x182020's file (it calls real_point3d_set) on origin alone 251, on origin and hit with the
+// hit published by assignment 334; that converter storing the members itself 251 / 334; a by-value setter defined
+// there 251 / 334. Origin through a helper that loads and stores each component with the scalar SSE intrinsics
+// through a float result 382 (1271 B, aligned frame), storing straight into the members 383 (1272 B); origin from a
+// four-float record passed by value to the converter 312 (1254 B, frame 0x44); origin returned by value from a
+// converter 355 (1284 B); the converter's stores under a null test of its output 251, with three named components
+// read ahead of that test 251; the converter's setter call under a null test of its input 313 (1261 B). Diagnostics,
+// reverted at once: y and z read into scalars ahead of origin.x and stored into origin, the later reads through
+// origin 312 (1248 B: the scalars fold away and one 12-byte home is left); the same with the plane tests reading the
+// two scalars 310 (1247 B, frame 0x48: z and y in four-byte cells and x alone in the 12-byte home, as retail has
+// them); that with the hit through real_point3d_set and published by assignment 346 (1247 B); one arm reading the
+// scalars and the other origin 310 either way (both arms then read the cells); that with the other arm through
+// plane_distance_to_point 310. Reading: retail's layout (origin.y and origin.z in four-byte cells, origin.x alone in
+// a 12-byte home whose other eight bytes are never written) is what the compiler gives when the y and z values are
+// temporaries that outlive their stores: it forwards them to the later origin.y / origin.z reads and drops both
+// stores, while x, copied straight from memory, stays in the home. Every converter or setter form above folds its
+// temporaries first (each is used once), so the home stays whole; no form with a real second use was found. NOT kept
+// (every form is above 238). Body unchanged at 238.
+// F671. Main 238, rewrite best 224. First +0x2, frame 0x40 against 0x44. Origin stays
+// together, retail shares y and z with first/material and friction. Common plane test
+// and normal vector 386, scalar normal 409, branching on kind 397. Per-arm plane tests
+// 328, one packed word 319, normal setter 346, whole inputs and both setters 238.
+// Direct bounds and a 16/13/3 key copied, read in place or decoded before kind 311/313/224,
+// signed metadata 313/224. NOT kept at 224, repeated views of one word for a register
+// change need a match. One key including presence or one word in the condition 233 each,
+// also on the original plane math, key alone 238. Keeping the shape for material 327,
+// with scalar origin 330, also whole hit publish 366. Separate transformed normal with
+// those inputs 337, keeping just the packed word 384. Second node still misses +0x20.
+// M3 lane GA r201 (109 compiled trials across 8 batches with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800,
+// 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0
+// caveats on 0x1822f0; main 238 at 1247/1243 B, +0x2, fr=0x40, al=192; rewrite best 224 at 1249/1243 B, +0x1e,
+// fr=0x44, al=164, and 224 at 1243/1243 B, +0x2, fr=0x40, al=191; body unchanged). Two findings: (1) Single-view
+// record types for the +8 word: a one-field dword wrapper with inline decode methods, a typed material pointer (as
+// in 0x182b90), a void pointer, and an inline data getter all tie 233 (`1245 B`) when snapshotted once and all emit
+// the same 224 (`1243 B`) bytes as repeated field reads when read at each kind-24 use (NOT kept: same direct-read
+// register shift as r182's rejected 224); pure non-overlapping bitfields score 337 (`1268 B`, OR-tested) or 233
+// (`1243 B`, split words reloading +0xa); `if/else-if/else` clamp chains in `batch_shape_pointer` tie 236 (`1245 B`)
+// on direct reads (same code as ternary). (2) Frame 0x44 and split-`origin` recovery: rewriting from retail with
+// `0x182020`'s clamp, `real_point3d_set(&origin, ...)` from a typed motion transform (`hkTransform::m_translation` at
+// +0x50), `plane_distance_to_point`, `switch (data >> 29)` (`case 5:` / `case 1:` / unreachable `default:`), and a
+// block-scoped `short material` (or a file-local material-index helper as in 0x182b90) recovers retail's exact `0x44`
+// frame, exact prologue through `+0x1d` (`first` at `+0x10`, `ebx=second`, `edi=second->next`), retail's split
+// `origin` (`origin.z`/`origin.y` spilled to `+0x14/+0x18`, `origin.x` at `+0x38` with `+0x3c/+0x40` untouched), and
+// retail's 20-instruction kind-24 decode (`225` at `1249 B, +0x1e, al=166` with zero new helpers; `224` at `1249 B,
+// +0x1e, al=164` writing `plane.n` ahead of `plane.d`; `305` at exact `1243 B, +0x1e, fr=0x44, al=159` with a
+// file-local in-place plane transformer, matching retail's exact `origin.z=+0x18, origin.y=+0x14, origin.x=+0x38`
+// slots). NOT kept: requires the unreachable default (`316` at `fr=0x40` without it, `238` at `fr=0x40` with
+// `default:` / `case 1:`) and grows to `1249 B` against retail's `1243 B`. Cause of first differing row on the 224
+// rewrite (`+0x1e`): `second`/`restitution` takes `+0x1c` (`+0x18` before `push esi`) ahead of `index`/`other_index`
+// (`+0x20/+0x24`) where retail places `index`/`other_index` at `+0x1c/+0x20` and `second`/`shape`/`restitution` at
+// `+0x24` (renaming or reordering locals keeps `225`); remaining diffs are the memory root-type compare, the dead
+// walk's alignment pad, the 1..16 classifier's three data loads, and `hit` via `real_point3d_set` + aggregate publish
+// (`304..347`, moving `contact` into `esi`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

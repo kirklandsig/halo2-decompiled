@@ -3,6 +3,7 @@
 // class: an entity, a phantom, an action, a constraint, or the last kind,
 // passed on with a yes.
 #include "world_3101c0.h"
+#include "eight_values_2d96c0.h"
 
 // whether a class (one of the static class objects) is in an object's chain
 // of classes (src/unknown_2d9710.cpp)
@@ -33,34 +34,38 @@ public:
 	bool_2d9710 is_in(class_2d9710_owner *owner) const;
 };
 
-// the static class objects
+// the static class objects: 40-byte descriptors, each linked to its parent's,
+// which is the chain is_in follows
 struct object_480608;
+struct s_class_descriptor_315b40;
 
 struct object_480af0
 {
-	long unknown0;
+	eight_values_2d96c0 fields;
 };
 
 struct object_480b90
 {
-	long unknown0;
+	eight_values_2d96c0 fields;
 };
 
 struct object_480b68
 {
-	long unknown0;
+	eight_values_2d96c0 fields;
 };
 
 struct object_48057c
 {
-	long unknown0;
+	eight_values_2d96c0 fields;
 };
 
 extern object_480608 g_480608;
-object_480af0 g_480af0;
-object_480b90 g_480b90;
-object_480b68 g_480b68;
-object_48057c g_48057c;
+extern eight_values_2d96c0 g_480120;
+extern s_class_descriptor_315b40 g_480ac8;
+object_480af0 g_480af0 = { eight_values_2d96c0(0, (long)&g_480ac8, 0, 0x18, 0, 0, 0, 0) }; // verified at 0x379420
+object_480b90 g_480b90 = { eight_values_2d96c0(0, (long)&g_480120, 0, 0xc, 0, 0, 0, 0) }; // verified at 0x3794f0
+object_480b68 g_480b68 = { eight_values_2d96c0(0, (long)&g_480120, 0, 4, 0, 0, 0, 0) }; // verified at 0x3794c0
+object_48057c g_48057c = { eight_values_2d96c0(0, (long)&g_480120, 0, 1, 0, 0, 0, 0) }; // verified at 0x379030
 
 // the world as the functions this one calls see it
 class c_contact_query_world

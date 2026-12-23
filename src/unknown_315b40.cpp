@@ -37,15 +37,22 @@ static s_2d95e0_entry const transform_members[] = {
 s_class_descriptor_315b40 g_480ac8 = {
 	eight_values_2d96c0(0, (long)&g_480120, 0, 0x18, 0, 0, 0, 0)
 };
+// These singleton types and definitions already belong to unknown_3109b0.cpp.
+struct object_480af0;
+extern object_480af0 g_480af0;
+struct object_480b90;
+extern object_480b90 g_480b90;
+
 s_class_descriptor_315b40 g_480b18 = {
-	eight_values_2d96c0(0, 0, 0, 0x60, 0, 0, (long)transform_members, 1)
+	eight_values_2d96c0(0, (long)&g_480af0, 0, 0x60, 0, 0, (long)transform_members, 1) // verified at 0x379450
 };
 s_class_descriptor_315b40 g_480b40 = {
 	eight_values_2d96c0((long)"hkEntity", (long)&g_480ac8.fields, 0, 0x1c, 0, 0, 0, 0)
 };
-// These singleton types and definitions already belong to unknown_3109b0.cpp.
-struct object_480af0;
-extern object_480af0 g_480af0;
+// Three parents that only other descriptors name: the joints' between two bodies, then the deactivators' two.
+eight_values_2d96c0 g_480bc0(0, (long)&g_480b90, 0, 0xc, 0, 0, 0, 0); // verified at 0x379540
+eight_values_2d96c0 g_480c10(0, (long)&g_480120, 0, 1, 0, 0, 0, 0); // verified at 0x3795a0
+eight_values_2d96c0 g_480be8(0, (long)&g_480c10, 0, 1, 0, 0, 0, 0); // verified at 0x379570
 
 // @retail 0x315b40
 s_class_descriptor_315b40 *__cdecl function_315b40()
@@ -432,9 +439,10 @@ template<class Storage, Storage &storage>
 class c_descriptor_registration
 {
 public:
-	c_descriptor_registration(descriptor_callback const *operations, long description_size)
+	c_descriptor_registration(eight_values_2d96c0 const &parent, descriptor_callback const *operations,
+		long description_size)
 	{
-		::new (&storage) eight_values_2d96c0(0, 0, operations, description_size, 0, 0, 0, 0);
+		::new (&storage) eight_values_2d96c0(0, (long)&parent, operations, description_size, 0, 0, 0, 0);
 	}
 
 	~c_descriptor_registration()
@@ -512,7 +520,7 @@ extern descriptor_callback const g_4145f8[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_record_3128f0, g_480658>
-	g_ragdoll_registration(g_4145f8, 0x90);
+	g_ragdoll_registration(g_480bc0, g_4145f8, 0x90);
 
 // Startup at 0x3791d0 installs the operations in the descriptor at 0x480680.
 extern descriptor_callback const g_4147c8[6] =
@@ -525,7 +533,7 @@ extern descriptor_callback const g_4147c8[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_record_3128f0, g_480680>
-	g_limited_hinge_registration(g_4147c8, 0x90);
+	g_limited_hinge_registration(g_480bc0, g_4147c8, 0x90);
 
 // Startup at 0x379210 installs the operations in the descriptor at 0x4806a8.
 extern descriptor_callback const g_4148e0[6] =
@@ -538,7 +546,7 @@ extern descriptor_callback const g_4148e0[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_record_3128f0, g_4806a8>
-	g_hinge_registration(g_4148e0, 0x60);
+	g_hinge_registration(g_480bc0, g_4148e0, 0x60);
 
 // Startup at 0x379250 installs the operations in the descriptor at 0x4806d0.
 extern descriptor_callback const g_414958[6] =
@@ -551,7 +559,7 @@ extern descriptor_callback const g_414958[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_3140b0, g_4806d0>
-	g_ball_socket_registration(g_414958, 0x30);
+	g_ball_socket_registration(g_480bc0, g_414958, 0x30);
 
 // Startup at 0x379290 installs the operations in the descriptor at 0x4806f8.
 extern descriptor_callback const g_414a08[6] =
@@ -564,7 +572,7 @@ extern descriptor_callback const g_414a08[6] =
 	0
 };
 static c_descriptor_registration<motion_registration_314370, g_4806f8>
-	g_motion_limits_registration(g_414a08, 0x14);
+	g_motion_limits_registration(g_480be8, g_414a08, 0x14);
 
 // Startup at 0x3792d0 installs the operations in the descriptor at 0x480720.
 extern descriptor_callback const g_414b0c[6] =
@@ -577,7 +585,7 @@ extern descriptor_callback const g_414b0c[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_3140b0, g_480720>
-	g_spring_registration(g_414b0c, 0x40);
+	g_spring_registration(g_480bc0, g_414b0c, 0x40);
 
 // Startup at 0x379310 installs the operations in the descriptor at 0x480748.
 extern descriptor_callback const g_414c08[6] =
@@ -590,7 +598,7 @@ extern descriptor_callback const g_414c08[6] =
 	0
 };
 static c_descriptor_registration<joint_registration_3140b0, g_480748>
-	g_prismatic_registration(g_414c08, 0xa0);
+	g_prismatic_registration(g_480bc0, g_414c08, 0xa0);
 
 // Startup at 0x3795d0 installs the operations in the descriptor at 0x480c38.
 extern descriptor_callback const g_415404[6] =
@@ -603,4 +611,4 @@ extern descriptor_callback const g_415404[6] =
 	0
 };
 static c_descriptor_registration<unsigned char[40], g_480c38>
-	g_constraint_aggregate_registration(g_415404, 0x1);
+	g_constraint_aggregate_registration(g_480be8, g_415404, 0x1);

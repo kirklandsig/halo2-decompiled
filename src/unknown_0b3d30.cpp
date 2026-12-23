@@ -16,8 +16,6 @@ extern s_http_connection_ab g_546a8c;
 bool __stdcall function_b5e40(void *block);
 void online_result_registration_clear(void);
 void function_6b640(long task_index);
-extern bool g_510580;
-extern long g_510584;
 
 // @retail 0xb3d30
 void __stdcall function_b3d30(long stage)
@@ -171,7 +169,12 @@ struct s_http_connection_ab
    in retail those are probably fields of one larger object */
 s_http_connection_ab g_546a8c;
 
+#if GAME_BUILD
+/* the upload servers' port in network order: zero in the image, stored at start-up. verified at 0x376bc0 */
+word g_546a80 = htons(1000);
+#else
 word g_546a80;
+#endif
 extern char const g_453094[] = "/upload_server/stats.ashx";
 char const *g_4672d8 = g_453094;
 bool online_result_get_address(long index, IN_ADDR *address);
@@ -490,8 +493,6 @@ void __stdcall function_b3e90(byte *results)
 }
 
 s_upload_storage g_upload_storage;
-
-s_transaction_storage g_transaction_storage;
 
 byte g_546a88;
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level);

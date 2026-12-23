@@ -605,17 +605,16 @@ long function_1895f0(s_sound_position const *position, real scale, long tag_inde
 	request.location.unknown02 = 0;
 	request.location.flags = 0;
 	request.location.spatial = *position;
-	request.location.unknown08 = 0;
-	request.marker = NULL;
-	request.source = NULL;
-	request.variant = NULL;
-	long local_0 = *(long const volatile *)&tag_index;
 	request.location.scale = scale;
 	request.location.audible = 1;
 	request.location.requested_audible = 1;
+	request.location.unknown08 = 0;
 	request.object_index = NONE;
 	request.platform_playback = NONE;
-	return function_189fe0(&request, local_0);
+	request.marker = NULL;
+	request.source = NULL;
+	request.variant = NULL;
+	return function_189fe0(&request, tag_index);
 }
 
 struct s_sound_label_play
