@@ -11,6 +11,7 @@
    error is test.py's to check. */
 
 #include "test.h"
+#include "test_root.h"
 
 /* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
@@ -527,6 +528,7 @@ static void language_list_check()
 
 int main()
 {
+	test_own_root();
 	/* settings */
 	setenv("LANGUAGE", "", 1);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);

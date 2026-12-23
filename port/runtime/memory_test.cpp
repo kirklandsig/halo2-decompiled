@@ -22,6 +22,7 @@
    places_test.cpp's. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_memory.h"
 
 extern "C" int __cdecl fflush(void *stream);
@@ -289,6 +290,7 @@ static int below_two_gigabytes()
 
 int main()
 {
+	test_own_root();
 #ifndef __ELF__
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "crash"))

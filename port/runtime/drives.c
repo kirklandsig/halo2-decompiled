@@ -479,6 +479,7 @@ void port_drives_start(void)
 		fflush(NULL);
 		exit(PORT_DRIVES_IN_USE_STATUS);
 	}
+	port_log_watch(); /* player.c */
 	port_look_at_drives(1);
 	errno = saved;
 }

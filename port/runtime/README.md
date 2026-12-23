@@ -36,11 +36,31 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
    (the port's clang command: `--target=i686-pc-windows-msvc-elf`, the
    Microsoft extensions, the fastcall default, `<xtl.h>` from
    `port/platform`), links it with the runtime (`-no-pie`, `-lpthread`) and
-   runs it with `HALO2_PORT_ROOT` set to a fresh folder under
+   runs it with `HALO2_PORT_ROOT` set to a fresh folder of its own under
    `build/port/runtime/root/`; the families are built and run eight at a
    time, and reported in their order;
 4. counts, per call, the checks that pass; a call is done when every check of
    it passes. `build/port/runtime/summary.txt` holds the result.
+
+**No test writes into a folder of the user's.** Until round 312 the tests
+took the caller's settings, and `files_test.cpp`, run where
+`HALO2_PORT_DRIVE_D` named a real copy of the game, left three small files in
+it and above it. Two things keep that from happening, each without the other:
+
+- `test.py` starts every test with none of the port's settings from the
+  outside, nor the two that name the user's data folders (`XDG_DATA_HOME`,
+  `LOCALAPPDATA`); a test that needs one gets it from `test.py`.
+- Each test's first call (`test_root.h`) looks at the root and at every drive
+  a setting maps. A drive has to lie in the test's root, or in a folder with
+  the file `test.py` marks a test's folder with. If one does not, the test
+  writes one line that names the setting, and ends with status 9 before it
+  has written anything. A test program started by hand needs that file too.
+
+`test.py` checks both at each run, on both systems: each test program is
+started twice more with a folder of somebody else's, once as the root and once
+as a drive (check `own-folder`), and for the whole run 35 of the port's settings point at stand-in folders, whose
+contents must be the same at the end. With both mends taken out in a scratch
+copy, those stand-ins get the same three files.
 
 Three more tests run the game's own code on the runtime. `game_files_test.cpp`
 runs the game's file layer: test.py compiles `src/files.cpp` and `src/unknown_136770.cpp` as game
@@ -87,10 +107,11 @@ there is what the test put into it.
 library also exports (below, "On Windows"); it links the online lane's
 `port/online/online_offline.cpp` as a game object for the five socket
 calls, and runs on Linux with the other families and as a Windows program
-with `--windows`. With `--windows` eleven more families run as Windows
-programs too: every family but the three that feed the Linux event-device
+with `--windows`. With `--windows` the other families run as Windows
+programs too, all but the three that feed the Linux event-device
 backend a pipe (`gamepad_test.cpp`, `gamepad_map_test.cpp`,
-`game_input_test.cpp`); and two
+`game_input_test.cpp`) and the one of a Linux start with no terminal
+(`player_test.cpp`); and two
 programs only Windows has a use for, the Windows gamepad backend's test
 (`gamepad_windows_test.cpp`) and the host layer's
 (`windows/host_layer_test.c`, which also runs on Linux as a family of
@@ -2407,6 +2428,32 @@ writes `log-second.txt` and leaves the first one's log alone. The log has the
 names of folders in it, and so may have the player's. `HALO2_PORT_LOG=0`
 turns the log and the messages off.
 
+**The log's length** (round 312, on both systems). A game that runs for days,
+or says the same line at every frame, could fill the disk. Once a second a
+thread looks at the log's size, and past 8 MB (`HALO2_PORT_LOG_MB`; `0` for no
+limit) the middle is taken out: the first 256 KB stay, which have the start
+and what the PC is, and the last 256 KB, which have what happened last. Between
+them is one line:
+
+    port runtime: the log had grown past 8 MB: 7681 KB of lines are left out here (HALO2_PORT_LOG_MB says how long it may get)
+
+It is done in the file itself, so it needs no room on a full disk and no second
+name, and it works while a start file holds the log open. Whole lines stay
+whole. On Linux a crash waits for a cut that is under way, so its line is the
+last one.
+Only the port's own log is ever cut: on Linux the one above, in memory too, on
+Windows a `log.txt` beside the program (`play.cmd`'s). A terminal, a pipe or
+another file somebody sent the lines to is left alone. Between two looks the
+log can be longer than the limit by what is written in a second, and on
+Windows a line another thread writes in the instant of a cut, a crash's too,
+can be lost or stand before the last part.
+
+`log_test.cpp` is its test, on both systems: past the limit twice, two threads
+that write at once, no limit, a limit that is no number, and on Linux a crash
+in the middle of a cut and the lines in memory. In the whole game, with a
+limit of 1 MB and a window that says three lines at every frame, the log was cut
+once in 150 seconds and the game went on.
+
 **The messages** go through the program the desktop has for them (zenity,
 kdialog, xmessage, or a notification), started by the shell in a session of
 its own: it is a program of the system's own kind, so it works where every
@@ -2442,6 +2489,28 @@ in `pc-check.txt`, with no name of a user, a folder or the PC. Only Ubuntu's
 package names were looked up in its lists; the others are from their
 distributions' usual names, not tried.
 
+Since round 312 it looks for the music's decoder too, the 32-bit libavcodec in
+any version from 58 to 63: without it the game runs and its music is silent.
+The package's name has the version in it, so it differs with each release. On
+Debian, Ubuntu, Mint and their like the system's own list of packages is asked
+first; else it is lane 1's table from the public lists (its round 278):
+
+| Release | Package |
+| --- | --- |
+| Debian 11, Ubuntu 22.04, Mint 21 | `libavcodec58:i386` |
+| Debian 12 | `libavcodec59:i386` |
+| Ubuntu 24.04, Mint 22 | `libavcodec60:i386` |
+| Debian 13 | `libavcodec61:i386` |
+| Ubuntu 26.04 and 26.10 | `libavcodec62:i386` |
+| Fedora (44 and 45 looked up) | `libavcodec-free.i686` |
+| openSUSE Tumbleweed | `libavcodec62-32bit` |
+| openSUSE Leap 15.6 | `libavcodec58_134-32bit` |
+
+Arch has it only outside its own packages (`lib32-ffmpeg`), and a release the
+table does not know has a name nobody looked up. There it says so in words and
+leaves the package out of the command, since one unknown name stops the whole
+command.
+
 **`linux/play.sh`** is the start file, as `play.cmd` on Windows: it finds the
 folder of the player's own copy (the word it was started with,
 `HALO2_PORT_DRIVE_D`, the one of last time, the maps folder beside it, or it
@@ -2454,7 +2523,7 @@ puts the program and both scripts in a folder.
 **How it is tested.** `player_test.cpp` is started in each of these ways by
 `test.py`, with stand-ins for the message programs in a search path that has
 nothing else, so no test shows a window. `linux/test.py` runs `check-pc.sh`
-on 34 made-up PCs and `play.sh` with a stand-in for the game, from a folder
+on 55 made-up PCs and `play.sh` with a stand-in for the game, from a folder
 whose name has quotation marks, `$`, backquotes, `%` and Cyrillic letters,
 its entry in the menu started by the desktop's own launcher, in each shell
 the host has. Each part was taken out in a scratch copy, and a test failed
@@ -2464,8 +2533,7 @@ each time.
 host's: one for older systems has to be linked on, or for, an older one. The
 C++ library could be in the program itself. Neither the window's reason for
 not opening nor the words on a wrong folder of files come in a message window
-yet (their files are the window's and the link's). The log has no limit to
-its length. No real PC but this one was tried.
+yet (their files are the window's and the link's). No real PC but this one was tried.
 
 ## Settings
 
@@ -2473,6 +2541,7 @@ its length. No real PC but this one was tried.
 | --- | --- | --- |
 | `HALO2_PORT_LANGUAGE` | XGetLanguage, 1-9 (function_11ca80's numbers) | the host's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`: en, ja, de, fr, es, it, ko, zh, pt), else 1 (English). On Windows, which sets none of the three, the language Windows shows its own windows in (round 310; until then every PC's game was English). On Linux `LANGUAGE`, a list with the most wanted first (`de:en`), goes before the three unless the locale is the C one (round 311) |
 | `HALO2_PORT_LOG` | none: `0` turns off the log and the message windows of a Linux start with no terminal ("On a Linux desktop") | on |
+| `HALO2_PORT_LOG_MB` | none: how long the log may get before its middle is taken out, 1 to 2000 MB; `0`: no limit. Anything else is said in one line and 8 is taken ("The log's length") | 8 |
 | `HALO2_PORT_VIDEO_STANDARD` | XGetVideoStandard | 1 (any value but 3, the 50 Hz standard) |
 | `HALO2_PORT_VIDEO_FLAGS` | XGetVideoFlags (function_123b0 reads 1, 8, 0x10, 0x40) | 0 |
 | `HALO2_PORT_GAME_REGION` | XGetGameRegion (1, 2, 4, 0x80000000) | 1 (North America) |

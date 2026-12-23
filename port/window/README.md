@@ -363,7 +363,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_KEY_SCRIPT=FILE` | for a run with nobody at the keyboard: a file of timed key and mouse steps that the window plays through its own map and port ("A scripted keyboard and mouse"); default none |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
-| `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
+| `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, `wayland` on a Wayland desktop with a library from version 2.30 on ("A player's first hour"), else the library picks one |
 | `HALO2_PORT_WINDOW_COUNTS=N` | three lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again, the times full screen was put over its display again and the frames not drawn (the window hidden or minimised); then the frame itself: its number, the seconds since the window opened, its size, how many of its pixels are not black (a pixel whose blue, green and red are all 0 is black) and a checksum of its colours (the 32-bit FNV-1a sum of every pixel's blue, green and red in the order of the rows: two frames with the same sum are the same picture). The frame's line is worked out only when a line of counts is due, outside the window's own time (default none) |
 | `HALO2_PORT_WINDOW_FULLSCREEN=1` | full screen from the first frame (F11 or Alt+Enter still switch; default: a window) |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY=K` | the key that switches full screen, a key's name as in the map (`f10`, `key70`, ...), or `none`; default `f11`. Alt+Enter switches whatever this is |
@@ -2109,6 +2109,78 @@ one, the longest stretch then at least that long), and by the fallback
 modes (no window: nothing). `events` checks the line of the unanswered
 stretches after each line of counts.
 
+## A player's first hour (lane 1's round 278)
+
+The window as a player of keyboard and mouse meets it, on a private
+desktop with no display (GNOME 46 on Wayland, its own X server, window
+library 2.30, a keyboard and a mouse made by the desktop's own input calls,
+and a small program in the game's place that writes down what its gamepad
+gets). Loads of 54 to 94 on 32 processors.
+
+Nothing wrong there: W held while full screen goes on stays held; a key held
+as the focus goes is let go in the game at once; a tap or a click of 20 ms
+is not lost at 4 frames a second; a mouse of 125 to 8,000 reports a second
+loses none of 3,626 motions; keys go by their place on French, German and
+Japanese keyboards; full screen covers the display the window is on, of two.
+
+What was wrong is below, each with its mend.
+
+- *The window's place after full screen.* With the library's X window each
+  way back from full screen put the window 36 pixels lower, the height of
+  its title bar: 409, 445, 481, 517. The place from before is kept, and a
+  shift no larger than 100 pixels is undone once the window has its old
+  size: 12 of 12 returns at the same place, none of 12 before. A larger
+  one is another place, chosen by the desktop, and stays. Check: the
+  made-up library's `place`.
+
+- *A mouse that comes late.* A Wayland desktop holds the pointer in the
+  window only for a mouse that is there when the window takes it. With one
+  plugged in, or awake, only later, the pointer walked out of the window:
+  the view stopped turning at the window's edge and a click there went to
+  another window, until the focus was lost and won again. The first motion
+  after a second without one now takes the mouse again: 3 motions of 3
+  after it, 1 before. It costs a motion or so of a player who rests the
+  mouse (197 of 200 over four pauses). With the library's Wayland driver a
+  mouse taken out and put in a second time is still not followed, which is
+  the library's. Check: `late-mouse`.
+
+- *The click that comes back to the window* fired a shot with the library's
+  Wayland driver, and by Windows's own calls the system gives that press on
+  too (with the library's X window it never did). With the library a press
+  within 50 ms of the focus coming back is left out (one with the window's
+  first focus is not); on Windows the system is told to
+  drop the press that makes the window the active one. Checks:
+  `return-click`, and `pc` under Wine (the system's question and the
+  answer; not yet seen on a real Windows PC).
+
+- *Keys past F12.* Windows's own calls knew no key past scan code 0x59, so
+  a map could not use F13 to F24 or the extra keys of Japanese, Brazilian
+  and Korean keyboards, while the library knew them. They now have the
+  library's numbers in a map: `key104` to `key115` for F13 to F24, `key135`
+  for the key by the right shift, `key136` katakana and hiragana, `key137`
+  yen, `key138` henkan, `key139` muhenkan, `key133` the keypad's comma.
+  Check: `pc`.
+
+- *The controls' letters* are a US keyboard's, and nothing in the printed
+  table or the Windows guide said so: a player with a French keyboard was
+  told W, A, S, D for the keys marked Z, Q, S, D. Three lines under the
+  table say it now. Check: `demo`.
+
+- *A dead mouse after full screen.* With the library's X window on a Wayland
+  desktop the pointer was left outside the window in 14 of 16 returns from
+  full screen, and still in 5 of 16 with the window's place kept. The game
+  then got no motion and no click until the player had moved it back over
+  the window. Moving it there by the library's calls before full screen
+  ends did not cure it. By the library's Wayland driver the mouse was alive
+  in 16 returns of 16, and the window kept its place. So on a
+  Wayland desktop a library from version 2.30 on is asked for that driver
+  first, and where it does not start for its own choice.
+  `HALO2_PORT_WINDOW_DRIVER=x11` or `SDL_VIDEODRIVER` goes back. What it
+  costs: the window has the focus 0.3 to 2.4 s after the start (0.3 to 0.9 s
+  by X), and a key held through Alt+Tab and back has to be pressed again (by X the
+  key's repeat brings it back after half a second). Only GNOME was tried.
+  Check: `wayland`.
+
 ## Held by its title bar
 
 On Windows, while a player holds a window by its title bar or a border, or
@@ -2830,10 +2902,11 @@ of the next run will carry each stretch's frame rate themselves.
    "the interrupt goes to the link", the link's report says "the run was
    interrupted (Ctrl+C)" and `demo.py` ends with 130. Alt+F4: the same as
    the close button. No game process is left after any of them.
-8. **The session's kind.** On a Wayland desktop the library uses the X
-   server inside it by default; `SDL_VIDEODRIVER=wayland` tries the
-   native one (the capture there needs the desktop's pointer-locking
-   support). Note which one was used: the opening line names the driver.
+8. **The session's kind.** On a Wayland desktop a library from version
+   2.30 on opens the window by Wayland itself (the capture there needs the
+   desktop's pointer-locking support); `HALO2_PORT_WINDOW_DRIVER=x11` takes
+   the X server inside it. Note which one was used: the opening line names
+   the driver.
 9. **A high-density display** (scaled 150 % or 200 %): the window's size
    and the picture's sharpness, and whether the scale chosen fits (the
    free room is in the library's or the system's units, which such a

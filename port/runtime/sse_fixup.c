@@ -1038,8 +1038,9 @@ static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start
 	return found;
 }
 
-/* player.c's: the message window; a weak name, null in a program without
-   it */
+/* player.c's: the log left alone, and the message window; weak names, null
+   in a program without it */
+void port_log_settle(void) __attribute__((weak));
 void port_player_crashed(void) __attribute__((weak));
 
 /* a crash, in words (see "A crash on Linux"): reported says that another
@@ -1104,6 +1105,8 @@ static void port_sse_handler(int signal_number, siginfo_t *information, void *co
 	sent = information && information->si_code <= 0; /* by a program, this one or another, and by no fault */
 	if (information && context && (!sent || information->si_pid == getpid()))
 	{
+		if (port_log_settle)
+			port_log_settle();
 		/* a stack overflow is reported before it goes on */
 		if (!(signal_number == SIGSEGV && (information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR) &&
 				port_fault_overflow(information, (ucontext_t *)context)))

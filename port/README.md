@@ -1374,6 +1374,17 @@ script for the scripted gamepad can time its lines from the moment they are
 read (`now`), and X and Y are where their letters are on PlayStation and
 Nintendo pads. The new family makes 79 checks on Linux; the Windows programs
 make 1,538 in 284 runs, every one passing with each C library.
+Round 312 (2026-12-22): a test that was run with a player's own folder set
+wrote three small files there, so no test takes the user's folders from the
+environment any more, and each looks before its first line at whether every
+drive it would write to is its own ("Building and testing" in
+`runtime/README.md`). The game's log has a limit to its length on both
+systems (`HALO2_PORT_LOG_MB`), `check-pc.sh` looks for the music's decoder
+too and names its package on each release lane 1 looked up, and the window
+has lane 1's six mends of round 278 (`window/README.md`, "A player's first
+hour"). The
+Windows programs, 23 now, make 1,609 checks in 289 runs, every one
+passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1541,6 +1552,7 @@ reads it.
 | `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
 | `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
 | `HALO2_PORT_LOG` | `runtime/` (Linux; round 311) | `0`: no `log.txt` and no message windows for a game started where nobody reads its lines (default on) |
+| `HALO2_PORT_LOG_MB` | `runtime/` (round 312) | how long the game's log may get, 1 to 2000 MB (default 8; `0`: no limit). Past it the lines in the middle are left out and one line says how many KB (`runtime/README.md`, "The log's length") |
 | `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
 | `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
 | `HALO2_PORT_DATA_CHECK` | `link/` (lane 7, round 349), `runtime/` (round 308) | set to anything: the program looks at the folder of the game's files (`d:`), writes a line for each thing wrong with it and ends before the game begins, with status 1 when there was one; `play.cmd` and `check-pc.exe` use it. Before that it looks at the folders the game writes in and says what is wrong with them, which leaves the status alone |
@@ -1560,6 +1572,7 @@ reads it.
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none); for the queued draws up to 32, all at work (lane 2, round 251) |
+| `HALO2_PORT_RASTER_HALF` | `graphics/` (lane 2, round 261) | `1`: the software path works out every second row of the scene and gives each pixel to the row below too, for 26% less work a frame (menus, text and the display over the scene keep every row); unset: every row |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
@@ -1622,6 +1635,7 @@ reads it.
 | `HALO2_PORT_VULKAN_MERGE` | `graphics/` (lane 4, round 371) | unset or `1`: draws next to each other with the same state go to the host device as one; `0`: each draw its own command, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_FIXED_STATE` | `graphics/` (lane 4, round 372) | unset or `1`: what a draw settles of its texture reads (the filters, the address modes, the kind of image) is written into its shader as constants; `0`: read from the uniform buffer at every pixel, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_TEXTURE_FOURS` | `graphics/` (lane 4, round 372) | unset or `1`: a texture whose channels are whole numbers over their divisors is kept as an image of fours (each texel with its three neighbours), so a filtered read takes one fetch; `0`: four floats a texel and four fetches, as before (no pixel changes). It counts only while `HALO2_PORT_VULKAN_FIXED_STATE` is on |
+| `HALO2_PORT_VULKAN_AGAIN` | `graphics/` (lane 4, round 376) | unset or `1`: a graphics card that is lost while the game runs is opened again; `0`: the processor draws from the first loss to the end |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

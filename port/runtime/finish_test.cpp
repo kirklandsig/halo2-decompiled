@@ -25,6 +25,7 @@
    reads the files (finish_file_checks) and the end's own lines below. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_faults.h"
 
 extern "C" int __cdecl fflush(void *stream);
@@ -131,6 +132,7 @@ static void __cdecl waited(void)
 
 int main()
 {
+	test_own_root();
 	atexit(waited);
 	if (mode_is("late"))
 	{

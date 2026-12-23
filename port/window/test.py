@@ -418,7 +418,8 @@ THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the
 # round 301 of the runtime's lane, the pc modes: a map whose bindings show
 # the keys two of which share a code, one only European keyboards have,
 # the walk key and the wheel
-PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,-lefty:w,+lefty:s,walk:lshift,"
+PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,"
+          "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
@@ -816,6 +817,10 @@ def demo_checks(log, notes):
                    "--no-title-rate sets 0, and the environment's own value passes through"))
     checks.append(("PASS" if sum(1 for line in lines if line.startswith("  ") and "  " in line.strip()) >=
                    len(demo.CONTROLS) else "FAIL", "demo", "demo.py prints the controls table"))
+    printed = run([sys.executable, "port/window/demo.py", "--controls"], log).stdout
+    checks.append(("PASS" if "by their place on a US keyboard" in printed and "marked Z, Q, A and W" in printed and
+                   "marked Y" in printed else "FAIL", "demo",
+                   "the controls say that the keys go by their place, with a French and a German keyboard's letters"))
     # the tree: demo.py builds in the tree itself, and only where the
     # graphics device calls the window; elsewhere a run is refused
     in_tree = demo.device_hands_frames(ROOT)

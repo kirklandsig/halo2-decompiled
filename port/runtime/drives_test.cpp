@@ -20,6 +20,7 @@
    - look: with HALO2_PORT_DATA_CHECK set the look is made before main. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_paths.h"
 
 extern "C" char *__cdecl getenv(const char *name);
@@ -158,6 +159,7 @@ static void the_reasons()
 
 int main()
 {
+	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	char folder[1024];
 	long lock = -1;

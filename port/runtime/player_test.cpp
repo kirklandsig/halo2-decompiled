@@ -20,6 +20,7 @@
      address, put in before the runtime's. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_memory.h"
 #include "host_player.h"
 
@@ -183,6 +184,7 @@ static void ends()
 
 int main()
 {
+	test_own_root();
 	if (mode_is("root"))
 		roots();
 	else if (mode_is("end"))

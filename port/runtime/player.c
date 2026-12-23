@@ -49,7 +49,11 @@
    (HALO2_PORT_DATA_CHECK) keeps and shows nothing either.
 
    On Windows a program with no text window gets one (windows/start.c), so
-   there only the calls for host code are needed. */
+   there only the calls for host code are needed, and the log's length: a
+   start file sends the lines to log.txt beside the program.
+
+   On both systems the log has a limit (port_log_watch): a line that comes
+   back with every frame would fill the player's disk. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -57,6 +61,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -75,6 +80,165 @@
 
 #include "runtime.h"
 #include "host_player.h"
+
+/* ---- the log's length ---- */
+
+/* The most the log may grow to, in MB: HALO2_PORT_LOG_MB, 0 for no limit.
+   Past it the middle goes: the first lines say what the game began with
+   (the graphics card, the settings), the last ones how it ended, and one
+   line between them how much is left out. The log's size is looked at once
+   a second, by a thread of its own, since a game that hangs may write
+   too. */
+#define PORT_LOG_MB 8
+#define PORT_LOG_MB_MOST 2000
+#define PORT_LOG_PART 262144 /* bytes kept of the beginning, and of the end */
+#define PORT_LOG_WORDS 200
+
+static int port_log_file = 2, port_log_reads = 2; /* the log to write, and to read */
+static long long port_log_most;
+static int port_log_busy, port_log_settled;
+
+/* one at a time: the cut, and the lines' way from the memory to the log. 0
+   when it is another's for longer than this; no lock of the C library's,
+   since the crash's handler comes here */
+static int port_log_take(int milliseconds)
+{
+	while (__atomic_exchange_n(&port_log_busy, 1, __ATOMIC_ACQUIRE))
+	{
+		const struct timespec moment = {0, 1000000};
+		if (milliseconds-- <= 0)
+			return 0;
+		nanosleep(&moment, NULL);
+	}
+	return 1;
+}
+
+static void port_log_give(void)
+{
+	__atomic_store_n(&port_log_busy, 0, __ATOMIC_RELEASE);
+}
+
+/* The middle taken out, in place: no second file, so it works on a full
+   disk, and while a start file holds the log. Every write of the program's
+   goes where the last one ended (the descriptor's one position), so that
+   is set back to the end of the first part; a line of another thread's then
+   goes there and is not lost, and this one's own, with the last part behind
+   it, comes after. What lies past that is cut off. (A line written between
+   the last two calls can be lost; on Linux only one written around the C
+   library, whose lock is held.) */
+static void port_log_cut(void)
+{
+	static long long first, left_out;
+	struct stat status;
+	long long at;
+	ssize_t got, from = 0, words;
+	char line[PORT_LOG_WORDS], *part = (char *)malloc(PORT_LOG_WORDS + PORT_LOG_PART);
+	if (!part)
+		return;
+	if (!first)
+	{
+		/* whole lines: the first part stays the same from here on */
+		got = pread(port_log_reads, part, PORT_LOG_PART, 0);
+		while (got > 0 && part[got - 1] != '\n')
+			got--;
+		first = got > 0 ? got : PORT_LOG_PART;
+	}
+#ifndef _WIN32
+	flockfile(stderr);
+#endif
+	if (lseek(port_log_file, first, SEEK_SET) == first && fstat(port_log_reads, &status) == 0)
+	{
+		got = pread(port_log_reads, part + PORT_LOG_WORDS, PORT_LOG_PART, status.st_size - PORT_LOG_PART);
+		if (got < 0)
+			got = 0; /* a disk that fails: the last part goes too */
+		while (from < got && part[PORT_LOG_WORDS + from] != '\n')
+			from++;
+		from = from < got ? from + 1 : 0;
+		left_out += status.st_size - got + from - first;
+		words = snprintf(line, sizeof(line), "port runtime: the log had grown past %lld MB: %lld KB of lines are left out here "
+			"(HALO2_PORT_LOG_MB says how long it may get)\n", port_log_most >> 20, (left_out + 1023) >> 10);
+		memcpy(part + PORT_LOG_WORDS + from - words, line, (size_t)words);
+		at = PORT_LOG_WORDS + from - words;
+		while (at < PORT_LOG_WORDS + got)
+		{
+			const ssize_t n = write(port_log_file, part + at, (size_t)(PORT_LOG_WORDS + got - at));
+			if (n <= 0)
+				break;
+			at += n;
+		}
+	}
+	at = lseek(port_log_file, 0, SEEK_CUR);
+	if (at >= first)
+		(void)!ftruncate(port_log_file, at);
+#ifndef _WIN32
+	funlockfile(stderr);
+#endif
+	free(part);
+}
+
+static void *port_log_look(void *argument)
+{
+	const struct timespec second = {1, 0};
+	struct stat status;
+	(void)argument;
+	for (;;)
+	{
+		nanosleep(&second, NULL);
+		if (fstat(port_log_reads, &status) == 0 && status.st_size > port_log_most && port_log_take(0))
+		{
+			if (!__atomic_load_n(&port_log_settled, __ATOMIC_SEQ_CST))
+				port_log_cut();
+			port_log_give();
+		}
+	}
+	return NULL;
+}
+
+#ifndef _WIN32
+static int port_log_own(void);
+
+void port_log_settle(void)
+{
+	__atomic_store_n(&port_log_settled, 1, __ATOMIC_SEQ_CST);
+	if (port_log_take(2000))
+		port_log_give();
+}
+#endif
+
+void port_log_watch(void)
+{
+	static int watched;
+	const char *setting = getenv("HALO2_PORT_LOG_MB");
+	char *end;
+	long most = PORT_LOG_MB;
+	pthread_attr_t attributes;
+	pthread_t thread;
+#ifdef _WIN32
+	if (!port_host_own_log("log.txt", &port_log_file, &port_log_reads))
+		return;
+#else
+	if (!port_log_own())
+		return;
+#endif
+	if (setting && *setting)
+	{
+		most = strtol(setting, &end, 10);
+		if (*end || most < 0 || most > PORT_LOG_MB_MOST)
+		{
+			fprintf(stderr, "port runtime: HALO2_PORT_LOG_MB is no whole number from 0 to %d: the log may get %d MB long\n",
+				PORT_LOG_MB_MOST, PORT_LOG_MB);
+			most = PORT_LOG_MB;
+		}
+	}
+	if (!most || __atomic_exchange_n(&watched, 1, __ATOMIC_ACQ_REL))
+		return;
+	port_log_most = (long long)most << 20;
+	pthread_attr_init(&attributes);
+	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	pthread_attr_setstacksize(&attributes, 262144);
+	pthread_create(&thread, &attributes, port_log_look, NULL); /* without it the log has no limit */
+	pthread_attr_destroy(&attributes);
+}
 
 #ifndef _WIN32
 
@@ -98,6 +262,12 @@ static char port_player_log[PORT_PLAYER_PATH + 32], port_player_before[PORT_PLAY
 	port_player_second[PORT_PLAYER_PATH + 32];
 static const char *port_player_named; /* the one that is written */
 static int port_player_first = -1;    /* the system's log, for one line that says where the rest is */
+
+/* whether the lines are in a log, or a memory, of the program's own */
+static int port_log_own(void)
+{
+	return port_player_lines != PORT_LINES_READ;
+}
 
 /* ---- the message window ---- */
 
@@ -176,7 +346,7 @@ static void port_player_write(int file, const char *text, size_t length)
 
 /* the log opened, the one of the game before kept; the descriptor, or -1.
    The file is locked as long as a program writes it, by the system, however
-   that ends */
+   that ends. It is read too, and not opened to append: port_log_cut */
 static int port_player_open(void)
 {
 	struct stat status;
@@ -184,14 +354,14 @@ static int port_player_open(void)
 	port_make_folders(port_player_folder);
 	for (turn = 0; turn < 2; turn++)
 	{
-		file = open(port_player_log, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0666);
+		file = open(port_player_log, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
 		if (file < 0)
 			return -1;
 		if (flock(file, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK)
 		{
 			close(file);
 			port_player_named = port_player_second;
-			return open(port_player_second, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0666);
+			return open(port_player_second, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 		}
 		port_player_named = port_player_log;
 		if (turn || fstat(file, &status) != 0 || status.st_size == 0 || rename(port_player_log, port_player_before) != 0)
@@ -204,13 +374,14 @@ static int port_player_open(void)
 void port_player_keep(void)
 {
 	char block[512];
-	int kept, file, saved = errno;
+	int kept, file, taken, saved = errno;
 	off_t at = 0;
 	ssize_t n;
 	/* one thread alone moves them */
 	enum port_player_lines before = PORT_LINES_MEMORY;
 	if (!__atomic_compare_exchange_n(&port_player_lines, &before, PORT_LINES_FILE, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
 		return;
+	taken = port_log_take(2000);
 	kept = fcntl(2, F_DUPFD_CLOEXEC, 3);
 	file = kept < 0 ? -1 : port_player_open();
 	if (file < 0)
@@ -218,6 +389,8 @@ void port_player_keep(void)
 		/* no place for a log: they stay in memory */
 		if (kept >= 0)
 			close(kept);
+		if (taken)
+			port_log_give();
 		__atomic_store_n(&port_player_lines, PORT_LINES_MEMORY, __ATOMIC_RELEASE);
 		port_player_named = NULL;
 		errno = saved;
@@ -237,6 +410,8 @@ void port_player_keep(void)
 	}
 	close(file);
 	close(kept);
+	if (taken)
+		port_log_give();
 	if (port_player_first >= 0)
 	{
 		static const char words[] = "port runtime: the game's lines go to ";

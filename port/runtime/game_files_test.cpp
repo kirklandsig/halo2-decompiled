@@ -7,6 +7,7 @@
    game's files include <string.h>). */
 
 #include "test.h"
+#include "test_root.h"
 #include "files.h"
 
 /* unknown_136770.cpp's own types and the listing call */
@@ -27,6 +28,7 @@ static file_reference_data g_list[8];
 
 int main()
 {
+	test_own_root();
 	char data[100], back[100];
 	dword error = 99;
 	dword size = 0;

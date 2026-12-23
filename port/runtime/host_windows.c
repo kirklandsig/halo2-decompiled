@@ -64,6 +64,7 @@ struct port_file_data
 	unsigned long size_high, size_low;
 };
 PORT_IMPORT int __stdcall GetFileInformationByHandle(void *file, void *information);
+PORT_IMPORT unsigned long __stdcall GetModuleFileNameW(void *module, unsigned short *name, unsigned long size);
 PORT_IMPORT int __stdcall GetFileAttributesExW(const unsigned short *path, int level, struct port_file_data *data);
 PORT_IMPORT int __stdcall GetFileTime(void *file, uint64_t *creation, uint64_t *access, uint64_t *write);
 #define PORT_FILE_READ_ONLY 0x1ul  /* FILE_ATTRIBUTE_READONLY */
@@ -950,6 +951,40 @@ void port_host_console_say(const char *line)
 		SleepEx(1, 0);
 	if (__atomic_exchange_n(&copy->done, 1, __ATOMIC_ACQ_REL))
 		free(copy);
+}
+
+int port_host_own_log(const char *name, int *writes, int *reads)
+{
+	unsigned short path[PORT_HOST_WIDE_SIZE];
+	unsigned long length = GetModuleFileNameW(NULL, path, PORT_HOST_WIDE_SIZE), log[13], beside[13];
+	void *errors = (void *)_get_osfhandle(2), *file;
+	int same;
+	if (!length || length + strlen(name) >= PORT_HOST_WIDE_SIZE || errors == PORT_INVALID_HANDLE)
+		return 0;
+	while (length && path[length - 1] != '\\')
+		length--;
+	do
+		path[length++] = (unsigned char)*name;
+	while (*name++);
+	/* a start file's own handle lets others read and no more, which is all
+	   that is asked for here */
+	file = CreateFileW(path, PORT_ACCESS_READ, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, 0, NULL);
+	if (file == PORT_INVALID_HANDLE)
+		return 0;
+	/* one file: the disk's number and the two words of the file's */
+	same = GetFileInformationByHandle(errors, log) && GetFileInformationByHandle(file, beside) && log[7] == beside[7] &&
+		log[11] == beside[11] && log[12] == beside[12];
+	*reads = same ? _open_osfhandle((intptr_t)file, PORT_O_BINARY) : -1;
+	if (*reads < 0)
+	{
+		NtClose(file);
+		return 0;
+	}
+	/* never closed: the handle is the standard error's */
+	*writes = _open_osfhandle((intptr_t)errors, PORT_O_BINARY);
+	if (*writes < 0)
+		_close(*reads);
+	return *writes >= 0;
 }
 
 int port_host_unlink(const char *path)

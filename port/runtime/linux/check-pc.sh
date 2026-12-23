@@ -101,10 +101,15 @@ want()
 
 # the family of the system's packages
 family=
+release=
 system="this system"
 if [ -r "$root/etc/os-release" ]
 then
 	kind=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$root/etc/os-release" | tr -d "\"'" | tr '\n' ' ')
+	# its own name first, then its release's number, or its name in the
+	# system it was built on
+	release=$(sed -n 's/^ID=/1/p; s/^VERSION_ID=/2/p; s/^UBUNTU_CODENAME=/3/p; s/^DEBIAN_CODENAME=/3/p; s/^VERSION_CODENAME=/4/p' \
+		"$root/etc/os-release" | tr -d "\"'" | sort | cut -c 2- | tr '\n' ' ')
 	system=$(sed -n 's/^PRETTY_NAME=//p' "$root/etc/os-release" | tr -d "\"'" | tr -cd 'A-Za-z0-9 ./()+-' | cut -c 1-60)
 	case " $kind " in
 	*" debian "* | *" ubuntu "*) family=debian ;;
@@ -343,6 +348,65 @@ then
 else
 	failed "No sound library is here in its 32-bit form: the game runs without a sound."
 	want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
+fi
+
+# the game's music is packed; the system's libavcodec unpacks it, any
+# version from 58 to 63 (one system names 58's file by its second number too)
+music=
+half=
+for number in 63 62 61 60 59 58 58.134
+do
+	if opens libavcodec.so.$number
+	then
+		music=$number
+		break
+	fi
+	[ "$lacks" ] && half=$lacks
+done
+if [ "$music" ]
+then
+	passed "The music's decoder (libavcodec) is here in its 32-bit form."
+else
+	if [ "$half" ]
+	then
+		failed "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in turn: $half."
+	else
+		failed "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form (any version from 58 to 63 does)."
+	fi
+	# one name a system does not know stops the whole command, so a name goes
+	# into it only where it is known
+	package=
+	case $family in
+	debian)
+		# the number goes with the release: the system's own list has it, and
+		# the public lists of these releases had
+		number=$(apt-cache search --names-only '^libavcodec[0-9]+$' 2> /dev/null | sed -n 's/^libavcodec\(5[89]\|6[0-3]\) .*/\1/p' | sort -n | tail -n 1)
+		[ "$number" ] || case " $release" in
+		*" jammy "* | " ubuntu 22.04 "* | *" bullseye "* | " debian 11 "*) number=58 ;;
+		*" bookworm "* | " debian 12 "*) number=59 ;;
+		*" noble "* | " ubuntu 24.04 "*) number=60 ;;
+		*" trixie "* | " debian 13 "*) number=61 ;;
+		" ubuntu 26.04 "* | " ubuntu 26.10 "*) number=62 ;;
+		esac
+		[ "$number" ] && package=libavcodec$number:i386
+		;;
+	fedora) case $release in "fedora "*) package=libavcodec-free.i686 ;; esac ;;
+	suse)
+		case $release in
+		"opensuse-tumbleweed "*) package=libavcodec62-32bit ;;
+		"opensuse-leap 15.6 "*) package=libavcodec58_134-32bit ;;
+		esac
+		;;
+	arch) to_know "The decoder's package on this system is lib32-ffmpeg, from the AUR; pacman alone does not find it." ;;
+	"") package="libavcodec, version 58 to 63" ;;
+	esac
+	if [ "$package" ]
+	then
+		want "$package" "$package" "$package" "" "$package"
+	elif [ "$family" != arch ]
+	then
+		to_know "This check does not know the decoder's package on this release: look for a 32-bit libavcodec in the system's list of packages."
+	fi
 fi
 
 part "Gamepads"

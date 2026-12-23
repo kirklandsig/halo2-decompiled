@@ -1072,10 +1072,16 @@ def print_frames(logs):
     return status
 
 
+# the letters above are a US keyboard's, and the window goes by a key's place
+KEYS_BY_PLACE = ["(The keys go by their place on a US keyboard, whatever yours has printed on them: on a",
+                 "French one W, A, Q and Z are the keys marked Z, Q, A and W; on a German one Z is the",
+                 "key marked Y.)"]
+
+
 def controls_table():
     rows = [(keys, element) for keys, _, element in CONTROLS] + WINDOW_KEYS
     width = max(len(keys) for keys, _ in rows)
-    return ["%-*s  %s" % (width, keys, element) for keys, element in rows]
+    return ["%-*s  %s" % (width, keys, element) for keys, element in rows] + KEYS_BY_PLACE
 
 
 def device_hands_frames(root):

@@ -27,6 +27,7 @@
    once, however many there are (pty slaves stand in for them). */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_input.h"
 
 /* the host's own calls */
@@ -427,6 +428,7 @@ static const char *join(char *buffer, const char *folder, const char *name)
 
 int main()
 {
+	test_own_root();
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals, counter = 0;
 	char path[512];

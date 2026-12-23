@@ -240,6 +240,12 @@ unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
    elsewhere (drives.c) */
 void port_host_console_say(const char *line);
+/* whether the standard error goes to the file of this name in the
+   program's own folder, as a start file sends it: then two descriptors, one
+   that writes bytes as they are where the standard error's next line would
+   go (the two share the one position), and one that reads the file
+   (player.c) */
+int port_host_own_log(const char *name, int *writes, int *reads);
 int port_host_unlink(const char *path);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);

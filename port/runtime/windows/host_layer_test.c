@@ -105,6 +105,7 @@ __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 /* the C library's change of a file's read-only mark */
 int __cdecl _chmod(const char *path, int mode);
+int __cdecl _access(const char *path, int mode); /* test_root.h's */
 #define chmod(path, mode) _chmod(path, mode)
 int __cdecl _dup(int handle);
 #define dup(handle) _dup(handle)
@@ -115,6 +116,8 @@ extern int port_strict_pending, port_strict_empty, port_strict_renames, port_str
 extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 extern volatile int port_strict_selecting;
 #endif
+
+#include "../test_root.h"
 
 static int test_failures;
 
@@ -1501,6 +1504,7 @@ int main(void)
 	FILE *file;
 	int fd;
 
+	test_own_root();
 	atexit(at_exit);
 
 	/* ---- math ---- */

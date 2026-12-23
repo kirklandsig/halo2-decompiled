@@ -19,6 +19,7 @@
    come through from the process the program went on in. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_memory.h"
 
 extern "C" int __cdecl fflush(void *stream);
@@ -179,6 +180,7 @@ static bool says_who(const char *text)
 
 int main(int count, char **words)
 {
+	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *wanted = getenv("PORT_TEST_AGAIN"), *there = NULL;
 	char *rest;
 	int places_count, held = 0;

@@ -42,13 +42,22 @@ SECRET = "Zyx folder \u0418\u0433\u0440\u044b"
 ELF_32, ELF_64 = b"\x7fELF\x01\x01\x01" + bytes(57), b"\x7fELF\x02\x01\x01" + bytes(57)
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
 LIBRARIES = ("libstdc++.so.6", "libgcc_s.so.1", "libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
-             "libasound.so.2", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
+             "libasound.so.2", "libavcodec.so.60", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
 SYSTEMS = {
-    "ubuntu": 'ID=ubuntu\nID_LIKE=debian\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
-    "debian": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n',
-    "fedora": 'ID=fedora\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\n',
+    "ubuntu": 'PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n',
+    "ubuntu 22": 'PRETTY_NAME="Ubuntu 22.04.5 LTS"\nVERSION_ID="22.04"\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=jammy\n',
+    "ubuntu 26": 'PRETTY_NAME="Ubuntu 26.04 LTS"\nVERSION_ID="26.04"\nID=ubuntu\nID_LIKE=debian\n',
+    "mint": 'ID=linuxmint\nID_LIKE="ubuntu debian"\nPRETTY_NAME="Linux Mint 22"\nVERSION_ID="22"\nVERSION_CODENAME=wilma\nUBUNTU_CODENAME=noble\n',
+    "mint debian": 'ID=linuxmint\nID_LIKE=debian\nPRETTY_NAME="LMDE 6 (faye)"\nVERSION_ID="6"\nVERSION_CODENAME=faye\nDEBIAN_CODENAME=bookworm\n',
+    "debian": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n',
+    "debian 11": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux 11 (bullseye)"\nVERSION_ID="11"\nVERSION_CODENAME=bullseye\n',
+    "debian testing": 'ID=debian\nPRETTY_NAME="Debian GNU/Linux forky/sid"\nVERSION_CODENAME=forky\n',
+    "fedora": 'ID=fedora\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\nVERSION_ID=43\n',
+    "alma": 'ID="almalinux"\nID_LIKE="rhel centos fedora"\nPRETTY_NAME="AlmaLinux 10.1"\nVERSION_ID="10.1"\n',
+    "leap": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"\nPRETTY_NAME="openSUSE Leap 15.6"\nVERSION_ID="15.6"\n',
+    "leap 16": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"\nPRETTY_NAME="openSUSE Leap 16.0"\nVERSION_ID="16.0"\n',
     "arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
-    "suse": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\n',
+    "suse": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\nVERSION_ID="20261220"\n',
     "other": 'ID=slack\nPRETTY_NAME="A system of its own"\n',
 }
 DEBIAN = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
@@ -59,12 +68,17 @@ ORDER = {
     "lacks": (),              # libraries that are here in their 64-bit form alone
     "without": {},            # what a library needs in turn and lacks
     "listed": True,           # whether ldconfig lists them
+    "packages": (),           # the libavcodec packages the system's own list has
+    "music": None,            # the decoder's library under another version
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
     "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
     "desktop": True, "window": False,
     "program": "starts",      # the game's program: None: not given
     "data": True, "needs": 34,
 }
+
+NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
+NO_PACKAGE = ("to know", "This check does not know the decoder's package on this release")
 
 # a case: its name, what differs from ORDER, the lines it must give
 # (a label and the words' beginning; in place of the line of the PC in
@@ -85,9 +99,10 @@ CASES = [
          "libgcc_s.so.1, libm.so.6."),
         ("DID NOT PASS", "The window library (SDL 2) is not here"), ("DID NOT PASS", "The graphics drivers' loader (Vulkan) is not"),
         ("DID NOT PASS", "No graphics card's driver is here in its 32-bit form (2 in the 64-bit form alone): the processor"),
-        ("DID NOT PASS", "No sound library is here"), ("DID NOT PASS", "The game's program does not start here: no 32-bit program does."),
+        ("DID NOT PASS", "No sound library is here"), ("DID NOT PASS", NO_MUSIC),
+        ("DID NOT PASS", "The game's program does not start here: no 32-bit program does."),
     ], DEBIAN + "libc6:i386 libstdc++6:i386 libgcc-s1:i386 libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 "
-       "libpulse0:i386"),
+       "libpulse0:i386 libavcodec60:i386"),
     ("32-bit programs switched off", {"loader": 2, "program": "refused"}, [
         ("DID NOT PASS", "This system's kernel starts no 32-bit programs."),
         ("DID NOT PASS", "The game's program does not start here: no 32-bit program does.")], None),
@@ -124,6 +139,28 @@ CASES = [
     ("no sound library", {"system": "other", "lacks": ("libpulse-simple.so.0", "libasound.so.2")}, [
         ("DID NOT PASS", "No sound library is here")],
      "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libpulse-simple.so.0"),
+    ("half a music decoder", {"without": {"libavcodec.so.60": "libvpx.so.9"}}, [
+        ("DID NOT PASS", "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in "
+         "turn: libvpx.so.9.")], DEBIAN + "libavcodec60:i386"),
+    ("the newest music decoder", {"system": "arch", "music": "libavcodec.so.63"}, [], None),
+    ("the music decoder under its second number", {"system": "leap", "music": "libavcodec.so.58.134"}, [], None),
+    ("a music decoder that is too old", {"music": "libavcodec.so.57"}, [("DID NOT PASS", NO_MUSIC)], DEBIAN + "libavcodec60:i386"),
+] + [
+    ("no music decoder, " + system, dict({"system": system, "lacks": ("libavcodec.so.60",)}, **more), [("DID NOT PASS", NO_MUSIC)] + told, command)
+    for system, more, told, command in (
+        ("ubuntu", {}, [], DEBIAN + "libavcodec60:i386"), ("ubuntu 22", {}, [], DEBIAN + "libavcodec58:i386"),
+        ("ubuntu 26", {}, [], DEBIAN + "libavcodec62:i386"), ("mint", {}, [], DEBIAN + "libavcodec60:i386"),
+        ("mint debian", {}, [], DEBIAN + "libavcodec59:i386"), ("debian 11", {}, [], DEBIAN + "libavcodec58:i386"),
+        ("debian", {}, [], DEBIAN + "libavcodec61:i386"),
+        ("debian testing", {}, [NO_PACKAGE], None),
+        ("debian testing", {"packages": ("62", "63", "64")}, [], DEBIAN + "libavcodec63:i386"),
+        ("ubuntu", {"packages": ("61", "-extra61")}, [], DEBIAN + "libavcodec61:i386"),
+        ("fedora", {}, [], "    sudo dnf install libavcodec-free.i686"), ("alma", {}, [NO_PACKAGE], None),
+        ("suse", {}, [], "    sudo zypper install libavcodec62-32bit"), ("leap", {}, [], "    sudo zypper install libavcodec58_134-32bit"),
+        ("leap 16", {}, [NO_PACKAGE], None),
+        ("arch", {}, [("to know", "The decoder's package on this system is lib32-ffmpeg, from the AUR; pacman alone")], None),
+        ("other", {}, [], "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libavcodec, version 58 to 63"))
+] + [
     ("no gamepad", {"pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a gamepad that is closed", {"pads": (("event5", 0o644), ("event7", 0))}, [
         ("DID NOT PASS", "1 of 2 gamepads may not be read by your account.")], None),
@@ -153,6 +190,7 @@ INSTEAD = [
     ("The window library (SDL 2) is not", ["The window library"]), ("The 32-bit window library", ["The window library"]),
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
     ("No graphics card's driver", ["A graphics card's driver"]), ("Your account may not", ["Your account may use"]),
+    ("The game's music will", ["The music's decoder"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
     ("No gamepad", ["Gamepads that"]), ("1 of 2 gamepads", ["Gamepads that"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
@@ -183,6 +221,8 @@ def make_pc(folder, pc):
         for place, kind, flags in ((FOLDER_64, ELF_64, "libc6,x86-64"), (FOLDER_32, ELF_32, "libc6")):
             if kind == ELF_32 and name in pc["lacks"]:
                 continue
+            if kind == ELF_32 and pc["music"] and name == "libavcodec.so.60":
+                name = pc["music"]
             (system / place[1:]).mkdir(parents=True, exist_ok=True)
             (system / place[1:] / name).write_bytes(kind)
             listed.append("\t%s (%s) => %s/%s" % (name, flags, place, name))
@@ -191,6 +231,7 @@ def make_pc(folder, pc):
         turns = "".join("*/%s) echo '\t%s => not found' ;;\n" % turn for turn in pc["without"].items())
         script(system / "lib/ld-linux.so.2", "[ \"$1\" = --list ] || exit %d\ncase $2 in\n%s*) echo '\tlibc.so.6 => /lib/libc.so.6 "
                "(0xf7d00000)' ;;\nesac\n" % (pc["loader"], turns))
+    script(tools / "apt-cache", "".join("echo 'libavcodec%s - a library'\n" % number for number in pc["packages"]) or "exit 1\n")
     script(tools / "uname", "echo %s\n" % pc["machine"])
     script(tools / "getconf", "echo %s\n" % pc["library"] if pc["library"] else "exit 1\n")
     script(tools / "df", "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\necho '/dev/made 200000000 1 %d 1%% /a'\n"
@@ -490,7 +531,7 @@ def main():
         for shell in shells:
             runs = list(pool.map(lambda one: run_case(shell, *one), chosen))
             order = said(runs[0]["text"])
-            if [label for label, _ in order] != ["passed"] * 15:
+            if [label for label, _ in order] != ["passed"] * 16:
                 print("FAIL %s: %s: the lines of a PC in order: %s" % (shell, CASES[0][0], order))
                 bad += 1
             for (_, case), run in zip(chosen, runs):

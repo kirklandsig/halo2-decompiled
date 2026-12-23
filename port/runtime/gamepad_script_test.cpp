@@ -56,6 +56,7 @@
    after a tap's read the test waits 0.2 s for its release. */
 
 #include "test.h"
+#include "test_root.h"
 #include "host_input.h"
 
 /* the host's own calls: POSIX's on Linux (ELF); on Windows the C
@@ -234,6 +235,7 @@ static const char g_bad_script[] =
 
 int main()
 {
+	test_own_root();
 	/* static: a frame past 4 KB would call _chkstk, which this test does not link */
 	static char path[1024], bad_path[1024], missing[1024];
 	const char *root = getenv("HALO2_PORT_ROOT");
