@@ -499,7 +499,7 @@ def older_checks():
         return [("a program with the port's runtime is built: %s" % built[-300:], False)]
     checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
         asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
-    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0"}, capture_output=True, text=True)
+    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True)
     checks.append(("and it reads numbers and texts as ever (status %d, %r)" % (p.returncode, p.stdout),
                    p.returncode == 0 and p.stdout == "-31 4294967295 63 , 1 3 12 abc 1.5\n"))
     p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)], capture_output=True, text=True)
@@ -572,6 +572,25 @@ def play_checks(shell):
     check("the question for the folder", play.start().plays(), play)
     play.window("exit 1")
     check("which is asked once", play.start().plays(), play)
+    # the player's copy moved, or its disk not connected: said before the question
+    moved = play.base / "moved copy"
+    play.copy.rename(moved)
+    words = "there is no maps folder in %s now" % play.copy
+    check("the copy of last time is gone: that is said, then the question", play.start().status == 1 and
+          play.settings is None and words in play.said, play)
+    play.window("echo '%s'; exit 0" % moved)
+    check("and its new place is taken", play.start().plays(moved) and words in play.said, play)
+    play.window("exit 1")
+    check("and kept, with no more words", play.start().plays(moved) and not play.said, play)
+    moved.rename(play.copy)
+    check("with nobody reading it is a message window", play.start(errors=subprocess.DEVNULL).status == 1 and
+          "there is no maps folder in %s now" % moved in play.window_text, play)
+    check("with no desktop it is said too", "there is no maps folder in %s now" % moved in play.start(desktop=False).said and
+          "sh play.sh /path/to/copy" in play.said, play)
+    kept = play.home / ".local/share/halo2-port/data-folder.txt"
+    kept.write_text("%s\n" % play.copy)
+    os.utime(kept, (1000000000, 1000000000))
+    check("the file that names it is not written anew", play.start().plays() and kept.stat().st_mtime == 1000000000, play)
 
     play = Play(shell, 3)
     (play.folder / "maps").mkdir()
@@ -603,8 +622,14 @@ def play_checks(shell):
             "--text=There is no maps folder in %s. Start the game again" % play.home), play)
         play.window("echo '%s'; exit 0" % play.copy)
         check("and the next double click asks again", play.start(command=alone, errors=subprocess.DEVNULL).plays(), play)
-        check("with a setting it is the program itself", play.start(command=alone, HALO2_PORT_WINDOW="0").settings ==
-              {"HALO2_PORT_WINDOW": "0"}, play)
+        # a setting in the whole desktop's environment does not make a
+        # double click the bare program; the folder of files does
+        check("with another setting in the environment it is still play.sh's start",
+              play.start(command=alone, HALO2_PORT_WINDOW_SCALE="2").plays(HALO2_PORT_WINDOW_SCALE="2"), play)
+        check("and that setting is kept", play.start(command=alone, HALO2_PORT_WINDOW="0").settings.get("HALO2_PORT_WINDOW") == "0", play)
+        check("an empty folder setting names no folder", play.start(command=alone, HALO2_PORT_DRIVE_D="").plays(), play)
+        check("with the folder of files set it is the program itself", play.start(command=alone, HALO2_PORT_DRIVE_D="/x").settings ==
+              {"HALO2_PORT_DRIVE_D": "/x"}, play)
         (play.folder / "play.sh").unlink()
         check("and so it is with no play.sh beside it", play.start(command=alone).settings == {}, play)
 
@@ -616,6 +641,18 @@ def play_checks(shell):
     if entry.exists() and shutil.which("desktop-file-validate"):
         p = subprocess.run(["desktop-file-validate", str(entry)], capture_output=True, text=True)
         checks.append(("its entry is as the desktops want it %s" % p.stdout.strip(), p.returncode == 0 and not p.stdout.strip()))
+    if entry.exists():
+        # another copy of the game leaves the entry alone while its own
+        # file is there; the game's folder moved, the next start mends it
+        text, place = entry.read_text(), play.folder
+        second = play.base / "another copy"
+        shutil.copytree(place, second)
+        play.start(command=[shutil.which(shell), str(second / "play.sh")])
+        check("another copy's start leaves the menu's entry", play.plays() and entry.read_text() == text, play)
+        play.folder = place.with_name(place.name + " (moved)")
+        place.rename(play.folder)
+        check("the game's folder moved: a start from its new place", play.start().plays(), play)
+        checks.append(("and the menu's entry starts it there", entry.read_text() == text.replace("/play.sh\"", " (moved)/play.sh\"")))
     if entry.exists() and shutil.which("gio"):
         # the start a desktop makes of it, which does not wait for the game
         play.start(command=["gio", "launch", str(entry)], errors=subprocess.DEVNULL)

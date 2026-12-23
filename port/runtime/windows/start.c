@@ -1040,7 +1040,7 @@ static volatile unsigned long port_exit_thread;
    the next start would say that another copy of the game runs. */
 #define PORT_EXIT_SECONDS 15
 
-static volatile int port_exit_limit_running;
+static volatile int port_exit_limit_begun, port_exit_limit_running;
 
 static void __cdecl port_exit_limit(void *unused)
 {
@@ -1072,8 +1072,14 @@ void __cdecl exit(int status)
 			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
 	/* the limit's thread first, and nothing more before it runs (two
-	   seconds at most): see port_watchdog */
-	if (_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
+	   seconds at most): see port_watchdog. One thread serves the whole end:
+	   an exit within an exit once began a second one and, as the first had
+	   set the word it waits for, did not wait for it, so the process could
+	   end while that thread was still starting (under Wine signal 11 in
+	   place of the status, in 2 of 300 runs of the start-up test's
+	   "exit-in-exit" mode) */
+	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST) &&
+		_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
 	{
 		int waited;
 		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_exit_limit_running, __ATOMIC_SEQ_CST); waited++)

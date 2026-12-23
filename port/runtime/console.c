@@ -341,6 +341,9 @@ static size_t port_wide_length(const WCHAR *text)
    stopped in the middle) is waited for this long, and then the call goes on
    without it, as it does on a drive that cannot be locked */
 #define PORT_SAVE_PATIENCE_MS 2000
+/* a save with a name and no file yet is left alone for this long: another
+   program with the same saves may be about to write its files */
+#define PORT_SAVE_BARE_SECONDS 3
 
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
 static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
@@ -639,6 +642,64 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
 	port_save_end();
 	port_writing_end(1);
+}
+
+/* whether a save's folder holds nothing, or nothing but its name, and was
+   not changed in the last moments; 0 too for one that cannot be looked at */
+static int port_save_is_bare(const char *folder)
+{
+	DIR *directory;
+	struct dirent *entry;
+	struct stat status;
+	int bare = 1;
+	if (lstat(folder, &status) != 0 || !S_ISDIR(status.st_mode) ||
+		time(NULL) - status.st_mtim.tv_sec < PORT_SAVE_BARE_SECONDS)
+		return 0;
+	directory = opendir(folder);
+	if (!directory)
+		return 0;
+	errno = 0;
+	while (bare && (entry = readdir(directory)) != NULL)
+		if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0 &&
+			strcmp(entry->d_name, PORT_SAVE_NAME_FILE) != 0)
+			bare = 0;
+	if (errno)
+		bare = 0; /* the list may have ended early */
+	closedir(directory);
+	return bare;
+}
+
+/* The game asks for a save's folder and then writes its files there. A
+   program that was ended between the two leaves a folder with a name and no
+   file: the game lists no such profile, so nobody can choose or delete it,
+   but its name counts as taken for good (the next new profile is offered as
+   Halo0002). So the drives' start takes such folders away. Only folders
+   named as this file names them, and only those with nothing in them but
+   the name: the first other file makes it the player's */
+void port_saves_start(void)
+{
+	char host_root[PORT_PATH_SIZE];
+	DIR *directory;
+	struct dirent *entry;
+	port_save_begin("u:\\");
+	if (port_save_folder != -1 && port_save_root("u:\\", host_root, sizeof(host_root)) == 0 &&
+		(directory = opendir(host_root)) != NULL)
+	{
+		while ((entry = readdir(directory)) != NULL)
+		{
+			char folder[PORT_PATH_SIZE + 64], name_path[PORT_PATH_SIZE + 96];
+			if (!port_save_folder_named(entry->d_name))
+				continue;
+			snprintf(folder, sizeof(folder), "%s/%.8s", host_root, entry->d_name);
+			if (!port_save_is_bare(folder))
+				continue;
+			snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+			unlink(name_path);
+			rmdir(folder); /* stays should a file have come after all */
+		}
+		closedir(directory);
+	}
+	port_save_end();
 }
 
 /* a saved-game search: the root's folders that hold a display name, each

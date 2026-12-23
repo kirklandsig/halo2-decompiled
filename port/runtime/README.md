@@ -1642,6 +1642,24 @@ addresses), the list of threads to every crash mode, and six modes:
   lists, at request 1 and request 2, each whole, the main thread once in
   each and the marked thread's word in each; status 0.
 
+**A program that does not end by itself** (`windows/run_program.py`, round
+315). A time limit on Wine's own command ends that command and not the
+program, which runs on unseen: a program on a desktop of its own is no child
+of the command that started it. This script starts one of the port's Windows
+programs on such a desktop with a mark in its environment, by which each
+process of the run is found again. At the limit it asks the program's window
+to close, then sends its own process Ctrl+C, and it names what is still there
+after that; it stops nothing by force:
+
+    python3 port/runtime/windows/run_program.py --seconds 300 --out DIR --folder DIR -- play.cmd
+
+`test.py` runs it on the start-up's test in five ways, at the same time: a
+program that ends by itself beside others of its name, one whose window closes
+when asked, the same one started by a start file, one whose window does not
+answer, and one that goes on after both ways (its function for the end never
+finishes, until the start-up's own 15 seconds end it). The script must say
+each time what it took, and name the last one as still there.
+
 The trace of the start-up's calls now has its two new questions to the
 environment (`HALO2_PORT_WINDOWS_STACK_WORDS`,
 `HALO2_PORT_WINDOWS_PLACES_FILE`) after the time limit's. With these the
@@ -1880,8 +1898,12 @@ code from under a thread. A thread that may be joined is now made with
 waits on the handle (ntdll's wait, since `WaitForSingleObject` is a game
 name) before it closes it; `pthread_detach` closes it (since round 295
 only for a thread that has ended: one that still runs keeps it and closes
-it itself at its end, below); a thread made detached is made with
-`_beginthread` as before. The host layer's test joins 200
+it itself at its end, below). Since round 315 (lane 8's round 354) a thread
+made detached is made with `_beginthreadex` too, and its handle closed at
+once: a thread that names no stack size gets 1 MB of addresses, where it had
+the 8 MB of the image's main thread, and the size a thread names is the room
+it keeps, not the memory taken at once (`_beginthread` has no flag for
+that). The host layer's test joins 200
 threads and looks at each at once: none may still be running (a thread
 that has ended can no longer be opened by its id, or its handle is
 signalled).
@@ -2343,8 +2365,32 @@ the end that never return, a crash in a library, a division by zero, and
 it must and must not say and the logs it must keep. Every part was taken out
 in a scratch copy, and a test failed each time.
 
-**What is left.** A power cut in the middle of a save. A process the player
-ends in the list of tasks.
+**A save that was only begun** (round 315; `console.c`, `port_saves_start`).
+The game asks for a save's folder first and then writes its files there. A
+program ended by force between the two (a power cut, the list of tasks)
+leaves a folder with a name and no file. The game lists no such profile, so
+nobody can choose it or delete it, and yet its name is taken: the next new
+profile was offered as `Halo0002`. So at the game's start, once it is sure
+that no other copy of the game has the drives, the runtime takes away each
+folder of `u:` that is named as it names a save's (8 hex digits), holds
+nothing or nothing but `savename.port`, and has not changed for three seconds.
+One more file in it, and it stays. `drives_test.cpp` checks both sides on both
+hosts, with folders `test.py` makes beforehand.
+
+**An exit within an exit** (round 315). The start-up's test of a function for
+the end that calls `exit` once more ended with Wine's signal 11 in 14 of
+3,200 runs. Three memory dumps showed the same: the thread that died was
+still in Wine's own start of a thread and had run no line of the port's.
+Each `exit` started a thread that watches the 15 seconds, the second one too,
+and the program ended before that thread had begun. Now the first `exit`
+alone starts it: 0 of 2,600 runs. The weakness is Wine's (a process that ends
+while one of its threads is still starting), what set it off was the port's.
+
+**What is left.** A power cut in the middle of a save, or a process ended in
+the list of tasks: the files already written stay, the one under way is cut
+short, and the game throws such a save away. A save written over an older one
+takes the older one with it, since the game writes its files in place (lane
+5's round 356 has a mend for that, not taken in yet).
 
 ## When a drive fails
 
@@ -2567,11 +2613,29 @@ GNOME's file manager opens `play.sh` in the text editor at a double click
 (tried on a desktop of its own with no display; "Run as a Program" is in the
 menu of the right button), and it starts `halo2-port`, which has a program's
 picture. That start had no settings: no folder of files, no window, no sound.
-So where no setting of the port's is in the environment and `play.sh` lies
-beside the program, the program becomes `play.sh`, which starts it again with
-the settings. The first double click then asks for the player's copy, and the
-next ones start the game with it. A start with any `HALO2_PORT_` name set,
-and one with no `play.sh` beside the program, is as before.
+So where the environment does not name the folder of the game's files
+(`HALO2_PORT_DRIVE_D`) and `play.sh` lies beside the program, the program
+becomes `play.sh`, which starts it again with the settings. The first double
+click then asks for the player's copy, and the next ones start the game with
+it. A start with that folder named, and one with no `play.sh` beside the
+program, is as before. (Until round 315 any `HALO2_PORT_` name kept the
+program from it, so a player who had put one setting into the session, the
+language say, got a game with no files and no window.)
+
+**Going out and in again** (round 315). What a player meets who ends a
+running game and starts it again was tried with the whole game, with
+`play.sh` and with the folder for Windows under Wine:
+
+| What the player did | Before | Now |
+| --- | --- | --- |
+| moved the folder with the program, with its entry in the desktop's menu | the entry did nothing | `play.sh`, started once from the new place, writes the entry again (only where the `play.sh` the entry names is gone: another copy's entry stays) |
+| moved the copy of the game, or did not plug its drive in | asked for the folder as at the first start | says first that the copy is not where it was last time, and names the folder |
+| ended the game by force in the instant a new profile was made | a folder with the profile's name and no file: the game did not list it, and still took its name for used, for good | the next start takes such a folder away ("The program's end") |
+| looked for a game that hangs in the list of tasks, on Linux | a game that had started itself again ("The fixed places") was in it as `exe` | it is there by its file's name, `halo2-port` |
+| started the game after a crash | the log names the crash, `check-pc.sh` says it in words, and the next start keeps that log as `log-before.txt` | the same |
+| put a newer version in the place of an older one | the profile is there (tried with a build four days older) | the same |
+| started the game a second time while it ran | the second one ends with a line that says why | the same |
+| ended the game while the maps were copied, at the first start | the next start copies them again | the same |
 
 **How it is tested.** `player_test.cpp` is started in each of these ways by
 `test.py`, with stand-ins for the message programs in a search path that has
@@ -2640,7 +2704,7 @@ the names in the program; it was not started on an older system.
 | scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port, and into the others a file names (`HALO2_PORT_GAMEPAD_SCRIPT`; one game name, the time globals' pointer `g_510c54`, defined weakly for steps timed on the game's ticks) |
 | aligned SSE moves | sse_fixup.c, host_faults.h | the fix-up of the aligned moves that fault on an address that is not aligned, on both hosts (no game name of its own) |
 | the player's lines | player.c, host_player.h | on Linux the standard streams of a start with no terminal, its log and its message windows; on both hosts the lines for the player (no game name of its own) |
-| a start by itself | start_beside.c | on Linux the program with no settings becomes `play.sh` (no game name of its own) |
+| a start by itself | start_beside.c | on Linux the program becomes `play.sh` where no folder of the game's files is named (no game name of its own) |
 | older Linux systems | older_linux.c | three calls of the C library by their older names (no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 

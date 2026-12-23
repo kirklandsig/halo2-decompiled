@@ -791,10 +791,12 @@ static void port_window_give_state(int from_read)
 		{
 			/* beside the first gamepad. When that one was pulled out the
 			   game asks for it, and a key held now is the player's answer:
-			   the keyboard is in again, and the game reads the key */
-			int held = buttons || lx || ly || rx || ry;
-			for (i = 0; i < 8; i++)
-				held = held || analog[i];
+			   the keyboard is in again, and the game reads the key. The
+			   mouse moved without a button is no answer: a bumped desk
+			   does that */
+			int held = 0;
+			for (i = 0; i < PORT_WINDOW_AXES; i++)
+				held = held || down[i];
 			if (held && !port_gamepad_beside_there(port_window.port))
 				port_gamepad_port_calls(port_window.port, port_window_before_read);
 			if (held || port_gamepad_beside_there(port_window.port))

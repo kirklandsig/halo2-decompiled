@@ -17,7 +17,9 @@
      whether the copies of the maps still have room, and whether another
      copy of the game has the same folders. Two would write over each
      other's maps (the console's game opens those files for itself alone,
-     and the runtime does not enforce that), so the second one ends;
+     and the runtime does not enforce that), so the second one ends. It
+     also has the saves that were ended in the middle of their making taken
+     away (console.c, port_saves_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
@@ -481,6 +483,7 @@ void port_drives_start(void)
 	}
 	port_log_watch(); /* player.c */
 	port_look_at_drives(1);
+	port_saves_start(); /* console.c */
 	errno = saved;
 }
 

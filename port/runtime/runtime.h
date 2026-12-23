@@ -132,6 +132,9 @@ void port_drive_fault(char drive, int e, enum port_drive_use use);
 /* the look at the drives' folders as the game starts; ends the program when
    another copy of the game has them */
 void port_drives_start(void);
+/* takes away the saves that a program ended in the middle of making left
+   with a name and no file (console.c) */
+void port_saves_start(void);
 #ifndef _WIN32
 /* a folder locked for this program alone until the unlock or the program's
    end: 1 with its lock, 0 when another program has it, -1 when it cannot be

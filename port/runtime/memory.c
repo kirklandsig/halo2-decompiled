@@ -815,6 +815,22 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 	port_places_start();
 }
 #else
+/* The system names a program after the file it was told to start, and a new
+   start is told "/proc/self/exe": a list of tasks then had the game as "exe",
+   where a player looks for halo2-port. The file's own name again; before any
+   thread is made, since a thread takes the name of the one that makes it */
+static void port_name_again(void)
+{
+	char place[1024];
+	ssize_t length = readlink("/proc/self/exe", place, sizeof(place) - 1);
+	const char *name;
+	if (length <= 0)
+		return;
+	place[length] = 0;
+	name = strrchr(place, '/');
+	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* 15 letters of it, as at a first start */
+}
+
 /* the Linux C library passes a start-up function the program's arguments */
 __attribute__((constructor(101))) static void port_physical_reserve(int argc, char **argv, char **envp)
 {
@@ -822,7 +838,8 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
 	if (port_player_start)
 		port_player_start(); /* before any line, and any file, of the program */
-	port_places_before();
+	if (port_places_before())
+		port_name_again();
 	if (port_places_hold(0))
 		port_start_again(argv);
 	port_places_start();

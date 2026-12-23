@@ -2365,6 +2365,14 @@ static void mode_beside_first()
 	}
 	TEST_CHECK("beside-first", "the gamepad pulled out empties the port, so the game asks for it",
 		removals == 1 && !read_pad(g_pad));
+	/* a desk that was bumped is no answer to the game's question */
+	host_usleep(30000);
+	push_motion(-3, 0);
+	present_test_frame();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("beside-first", "the mouse moved without a button leaves the port empty", insertions == 0 && !read_pad(g_pad));
+	host_usleep(30000);              /* (its speed is over at the next sample) */
+	present_test_frame();
 	XInputClose(g_pad);
 	push_key(KEY_Q, true);
 	present_test_frame();

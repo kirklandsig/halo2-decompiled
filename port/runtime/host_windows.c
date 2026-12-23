@@ -1509,8 +1509,16 @@ struct dirent *port_host_readdir(DIR *directory)
 		strcpy(directory->entry.d_name, directory->first-- == 2 ? "." : "..");
 		return &directory->entry;
 	}
-	if (!directory->first && _wfindnext64(directory->search, &directory->data) != 0)
-		return NULL;
+	if (!directory->first)
+	{
+		int e = errno;
+		if (_wfindnext64(directory->search, &directory->data) != 0)
+		{
+			if (errno == ENOENT)
+				errno = e; /* the list's end is no failure: POSIX leaves errno alone there */
+			return NULL;
+		}
+	}
 	directory->first = 0;
 	if (!WideCharToMultiByte(0 /* the process's code page */, 0, directory->data.name, -1, directory->entry.d_name,
 		sizeof(directory->entry.d_name), NULL, NULL))
@@ -1914,8 +1922,8 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
    reader is done with it.
 
    A thread that may be joined keeps its handle (_beginthreadex gives it to
-   the caller; _beginthread's is closed by the C library when the thread
-   ends), and pthread_join waits on it after the routine's result is in:
+   the caller; a thread made detached has its closed at once), and
+   pthread_join waits on it after the routine's result is in:
    the thread has then left this file's code and the C library's, as
    glibc's join waits for the thread's end. Without that wait, a library
    (a DLL) built with the host layer could not be unloaded safely after
@@ -1992,28 +2000,28 @@ static void port_thread_run(struct port_thread_record *record)
 	ReleaseSRWLockExclusive(&port_threads_lock);
 }
 
-/* a detached thread: _beginthread's routine */
-static void __cdecl port_thread_entry(void *start)
-{
-	port_thread_run((struct port_thread_record *)start);
-}
+#define PORT_THREAD_STACK_KEPT 0x10000 /* STACK_SIZE_PARAM_IS_A_RESERVATION */
 
-/* a thread that may be joined: _beginthreadex's routine */
+/* a thread: _beginthreadex's routine */
 static unsigned int __stdcall port_thread_entry_joinable(void *start)
 {
 	port_thread_run((struct port_thread_record *)start);
 	return 0;
 }
 
-/* _beginthread for a detached thread: the C library closes its handle when
-   it ends (CloseHandle is one of the runtime's own names); _beginthreadex
-   for one that may be joined, whose handle is the record's until
+/* _beginthreadex for both: a detached thread's handle is closed here (the
+   thread runs on without it; CloseHandle is one of the runtime's own
+   names, so NtClose), that of one that may be joined is the record's until
    pthread_join or pthread_detach closes it */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
 	int detached = attributes && attributes->detached;
-	unsigned int stack_size = attributes ? (unsigned int)attributes->stack_size : 0;
+	/* 1 MB for a thread that names no size: 0 would be the program's own
+	   main stack's (the link's /STACK, 8 MB), of the 4 GB of addresses a
+	   thread. The flag below makes the size the room kept; without it the
+	   size is what is committed at once, in a room of 8 MB still */
+	unsigned int stack_size = attributes && attributes->stack_size ? (unsigned int)attributes->stack_size : 1u << 20;
 	uintptr_t handle;
 	if (!record)
 		return ENOMEM;
@@ -2027,12 +2035,17 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 	/* set before the thread can end: a detached thread frees its record */
 	*thread = detached ? 0 : (pthread_t)(uintptr_t)record;
 	if (detached)
-		handle = _beginthread(port_thread_entry, stack_size, record) == (uintptr_t)-1 ? 0 : 1;
+	{
+		/* (_beginthread, which closes it itself, takes no flag) */
+		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, PORT_THREAD_STACK_KEPT, NULL);
+		if (handle)
+			NtClose((void *)handle);
+	}
 	else
 	{
 		/* the record holds the handle before anyone may join (the caller
 		   has not had the thread's name yet) */
-		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, 0, NULL);
+		handle = _beginthreadex(NULL, stack_size, port_thread_entry_joinable, record, PORT_THREAD_STACK_KEPT, NULL);
 		record->handle = (void *)handle;
 	}
 	if (!handle)

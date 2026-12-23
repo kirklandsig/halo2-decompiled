@@ -678,7 +678,8 @@ def run_settings(extra, root, small, prefix=""):
 
 def make_drives_folders(root, stem):
     """the folders drives_test.cpp reads: files on a full device, a folder
-    nobody may write in, a file nobody may open, a file that cannot be read"""
+    nobody may write in, a file nobody may open, a file that cannot be read,
+    and saved games"""
     if stem != "drives_test":
         return
     for name in ("full", "forbidden", "held", "failing"):
@@ -689,6 +690,22 @@ def make_drives_folders(root, stem):
     (root / "held" / "cache003.map").chmod(0)
     (root / "failing" / "a.map").symlink_to("/proc/self/mem")
     (root / "forbidden").chmod(0o555)
+    # saved games as an earlier program left them (console.c,
+    # port_saves_start): two it was ended in the middle of making, a whole
+    # one, one that another program may be making just now, a folder with a
+    # name the runtime gives none, and a file with a save folder's name
+    (root / "u").mkdir()
+    long_ago = time.time() - 3600
+    for name, files, when in (("00000001", ("savename.port",), long_ago), ("00000002", (), long_ago),
+                              ("00000003", ("savename.port", "profile"), long_ago),
+                              ("00000004", ("savename.port",), long_ago + 7200), ("Halo", ("savename.port",), long_ago)):
+        folder = root / "u" / name
+        folder.mkdir()
+        for file in files:
+            (folder / file).write_bytes(name.encode("utf-16-le"))
+        os.utime(folder, (when, when))
+    (root / "u" / "00000005").write_bytes(b"")
+    os.utime(root / "u" / "00000005", (long_ago, long_ago))
 
 
 def drives_line_checks(output, errors, mode):
@@ -1999,6 +2016,24 @@ WINDOWS_PLAY_RUNS = [
     ("another status", "play-status", 77, 77, ["The game ended with status 77: the end of", WINDOWS_PLAY_HELP], ["Windows ended"], False, False),
     ("the window's close", "play-status", 0xc000013a, 0xc000013a, ["ended by its window's close"], [WINDOWS_PLAY_HELP], False, False),
 ]
+# the helper that runs a Windows program of the port's for a set time
+# (windows/run_program.py), with the start-up test as the program, side by
+# side: (what it is, the mode, by a start file, how long it may run, the
+# seconds each request to end gets, what it takes to end it, the program's
+# status, words its output must have). The first two are programs of one
+# name at one time: the second is asked to close and the first is not. The
+# last cannot be ended in the time given (its exit-time function hangs): it
+# must be named as left, and the start-up ends it 15 s after the request
+WINDOWS_RUNNER = "windows/run_program.py"
+WINDOWS_RUNNER_RUNS = [
+    ("a program of the same name beside it", "window-short", False, 100, 20, "itself", 21, ["ok the window is open"]),
+    ("the window's close", "window-open", False, 3, 20, "window", 0xC000013A, ["the window is asked to close"]),
+    ("the window's close, by a start file", "window-open", True, 3, 20, "window", 0xC000013A, ["the window is asked to close"]),
+    ("a window that does not answer", "window-deaf", False, 2, 3, "interrupt", 0xC000013A,
+     ["the window is asked to close", "port windows: Ctrl+C"]),
+    ("a program that does not end", "window-stuck", False, 2, 1, "left", None,
+     ["port windows: Ctrl+C", "exit-time function begins and does not finish"]),
+]
 # what the start-up test's own checks (no mode) print about the C library
 # DLL it is linked against, which each run names in HALO2_PORT_TEST_LIBRARY:
 # ucrtbase.dll holds the start-up's abort setting (no fault reported to
@@ -2193,6 +2228,58 @@ def start_file_problems(exe, library, wine, env):
     with concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
         played = list(pool.map(play, range(len(groups)), groups))
     return [one for results, _ in played for one in results], "\n".join(line for _, said in played for line in said)
+
+
+def runner_problems(exe, library, env):
+    """WINDOWS_RUNNER_RUNS with this program: (each run's name with what was
+    wrong with it, the log's text)"""
+    spec = importlib.util.spec_from_file_location("port_run_program", ROOT / "port" / "runtime" / WINDOWS_RUNNER)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+    said = []
+
+    def running(number):
+        """whether the process is there and has not ended (one that has, and
+        nobody asked for its status yet, has no command line)"""
+        try:
+            return bool(pathlib.Path("/proc/%d/cmdline" % number).read_bytes())
+        except OSError:
+            return False
+
+    def one(number, name, mode, by_file, seconds, patience, how, status, has):
+        # names a start file must hold whole (Wine's %~dp0, which play.cmd
+        # asks for its own folder, loses a "%")
+        folder = exe.parent / ("%s.run (%d) %s" % (exe.stem, number, "x86" if by_file else "100%"))
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        program = pathlib.Path(shutil.copyfile(exe, folder / exe.name))
+        if by_file:
+            program = folder / "play.cmd"
+            program.write_bytes(b'@echo off\r\n"%%~dp0%s"\r\n' % exe.name.encode())
+        result = runner.run([program, "two words"], seconds, folder / "out", patience=patience, environment=run_env,
+                            settings={"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_LIBRARY": library})
+        text = (folder / "out" / "output.txt").read_text(errors="replace")
+        said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
+        wrong = [] if (result.how, result.status) == (how, status) else ["ended by %s, status %s" % result[:2]]
+        wrong += ["no '%s'" % words for words in has if words not in text]
+        if how == "itself" and "asked to close" in text:
+            wrong.append("it was asked to close with the other one")
+        if bool(result.left) != (how == "left"):
+            wrong.append("left: %s" % result.left)
+        # the start-up's own time limit ends what was left
+        end = time.monotonic() + 40
+        while any(running(number) for number, _ in result.left) and time.monotonic() < end:
+            time.sleep(0.2)
+        if time.monotonic() >= end:
+            wrong.append("what was left did not end")
+        else:
+            shutil.rmtree(folder)
+        return name, wrong
+
+    with concurrent.futures.ThreadPoolExecutor(len(WINDOWS_RUNNER_RUNS)) as pool:
+        results = [f.result() for f in [pool.submit(one, n, *run) for n, run in enumerate(WINDOWS_RUNNER_RUNS)]]
+    return results, "\n".join(said)
 
 
 def start_trace_problems(calls, library):
@@ -2700,7 +2787,9 @@ def run_windows(args):
     if not wine:
         report.append("control and test: built, not run (%s)" % why_not)
         return done(status)
-    wine_env = test_environment(WINEDEBUG="-all")
+    # a root for the programs that name none (the start-up's test and the
+    # like write no file, but none may have the player's folder)
+    wine_env = test_environment(WINEDEBUG="-all", HALO2_PORT_ROOT="Z:" + str(out / "root_of_none"))
     if c.returncode == 0 and control.exists():
         _, control_code = run_under_wine([wine, str(control)], log, out / "control.out", env=wine_env, timeout=600)
         report.append("control under Wine: without the runtime the game's Sleep is %s"
@@ -3229,6 +3318,15 @@ def run_windows(args):
                     report.append("  FAIL the start-up, %s, behind play.cmd, %s: %s" % (exe.stem, run_name, "; ".join(wrong)))
                 else:
                     good += 1
+            # and by the helper that ends it when its time is over
+            problems, said = runner_problems(exe, library, env)
+            log.append(said)
+            for run_name, wrong in problems:
+                runs += 1
+                if wrong:
+                    report.append("  FAIL run_program.py, %s, %s: %s" % (exe.stem, run_name, "; ".join(wrong)))
+                else:
+                    good += 1
         # the "shell" run: the status as the system's command shell
         # reads it, through a batch file beside the program
         batch = out / ("%s.status.bat" % exe.stem)
@@ -3308,7 +3406,8 @@ def run_windows(args):
                   % (WINDOWS_START, start_built, start_good, start_runs,
                      ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] +
                                ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS] +
-                               ["behind play.cmd, " + run[0] for run in WINDOWS_PLAY_RUNS if run])))
+                               ["behind play.cmd, " + run[0] for run in WINDOWS_PLAY_RUNS if run] +
+                               ["by run_program.py, " + run[0] for run in WINDOWS_RUNNER_RUNS])))
     if start_built < 4:
         status = 1
 

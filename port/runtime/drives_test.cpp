@@ -76,6 +76,19 @@ static bool is_there(const char *path)
 	return GetFileAttributesA(path) != 0xFFFFFFFF;
 }
 
+/* the saved games test.py puts on the drive before the start */
+static void the_saves()
+{
+	TEST_CHECK("XMountSecondaryUtilityDrive", "takes away a save with a name and no file, and one with neither",
+		!is_there("u:\\00000001") && !is_there("u:\\00000002"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save with a file as it was",
+		is_there("u:\\00000003\\savename.port") && is_there("u:\\00000003\\profile"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save that another program may be making just now",
+		is_there("u:\\00000004\\savename.port"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves what is no save's folder",
+		is_there("u:\\Halo\\savename.port") && is_there("u:\\00000005"));
+}
+
 static void the_reasons()
 {
 	char block[64];
@@ -202,6 +215,7 @@ int main()
 		XMountSecondaryUtilityDrive();
 		TEST_CHECK("XMountSecondaryUtilityDrive", "may be called again, and leaves no file of its own",
 			is_empty_of_trials("z:\\*") && is_empty_of_trials("n:\\*") && is_empty_of_trials("u:\\*"));
+		the_saves();
 		if (test_same(mode, ""))
 			the_reasons();
 	}

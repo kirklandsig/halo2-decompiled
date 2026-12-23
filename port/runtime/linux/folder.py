@@ -52,7 +52,9 @@ When it ends with a command to install something:
 To put the game in the desktop's menu
 
 Open a terminal in this folder (right-click an empty place in it, "Open in
-Terminal"), type    sh play.sh --menu    and press Enter.
+Terminal"), type    sh play.sh --menu    and press Enter. If you move this
+folder later, start the game once from its new place, and the menu's entry
+starts it there too.
 
 Where things are
 

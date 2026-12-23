@@ -680,6 +680,10 @@ static void test_renames(const char *folder)
 	if (fd >= 0)
 		close(fd);
 	TEST_CHECK("rename", "and leaves the new name alone in the folder", count_names(folder) == 1);
+	errno = 0;
+	good = count_names(folder) == 1 && errno == 0;
+	errno = EXDEV;
+	TEST_CHECK("readdir", "leaves errno as it was at the list's end", good && count_names(folder) == 1 && errno == EXDEV);
 	good = make_file(other, "newest") && chmod(name, 0400) == 0;
 	TEST_CHECK("rename", "replaces a read-only file", good && rename(other, name) == 0 && holds(name, "newest"));
 	/* what fails must leave both names as they were, open or not */

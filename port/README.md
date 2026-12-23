@@ -1044,7 +1044,7 @@ Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 341 |
+| GCC 13, the probe's command | 336 (341 before a merge from main gave five more files a header with Microsoft asm blocks, which GCC cannot parse) |
 | GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,821 |
 | clang 18, `i686-pc-windows-msvc`, the port's flags | 1,830: every file, all to COFF object code |
 | clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,830: every file, all to object code |
@@ -1412,6 +1412,17 @@ must see comes in a message window there too, and `check-pc.exe` counts a missin
 executable of the game among what did not pass, since every level stops
 without it. The Windows programs, still 23, make 1,676 checks in 293 runs, every one
 passing with each C library.
+Round 315 (2026-12-23): what a player meets going out of a running game and in
+again ("Going out and in again" in the runtime's README). A profile whose
+making was cut off by force no longer keeps its name for good; `play.sh` says
+when the copy of the game is not where it was, and mends its entry in the
+desktop's menu after the folder was moved; a double click on the program works
+with one of the port's settings in the session too; the mouse moved alone no
+longer takes the place of a gamepad that was pulled out. The start-up's rare
+signal 11 at an exit within an exit is gone (14 of 3,200 runs before, 0 of
+2,600 now). `runtime/windows/run_program.py` starts a Windows program for a set
+time and sees to it that it has ended. The Windows programs, still 23, make
+1,690 checks in 303 runs, every one passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1601,7 +1612,9 @@ reads it.
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none); for the queued draws up to 32, all at work (lane 2, round 251) |
-| `HALO2_PORT_RASTER_HALF` | `graphics/` (lane 2, rounds 261 and 262) | unset: every pixel is worked out; `1`: a draw with a depth test on a large target (400 rows or more) works out every second row and writes it to two; `2`: every second column of those rows too, for a host with few processors (menus, text and the display over the scene keep every pixel) |
+| `HALO2_PORT_RASTER_HALF` | `graphics/` (lane 2, rounds 261 to 263) | unset: every pixel; `1`: a draw with a depth test on a large target works out every second row and writes it to two (29% less work a frame in map C's steady scene); `2`: every second column of those too (40% less). Menus' panels, text and the display over the scene stay whole. For a host with few processors: `1` for four to six, `2` for four slow or busy ones |
+| `HALO2_PORT_RASTER_COUNTS` | `graphics/` (lane 2, round 263) | two of the notes' counts of triangles: unset, with a frame file; `1`: always; `0`: never |
+| `HALO2_PORT_RASTER_LATE` | `graphics/` (lane 2, round 263) | `0`: a triangle is set up before its first pixel is known to be seen (for a comparison) |
 | `HALO2_PORT_PIXEL_EVEN` | `graphics/` (lane 2, round 262) | `0`: the passes that step a texel a pixel are read the general way, for a comparison (no pixel changes) |
 | `HALO2_PORT_PIXEL_ALIKE` | `graphics/` (lane 2, round 262) | `0`: a texture of one colour is read like any other, for a comparison (no pixel changes) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
@@ -1631,7 +1644,7 @@ reads it.
 | `HALO2_PORT_RESOURCE_WAITS` | `graphics/` (lane 4, round 370) | unset or `1`: a lock and a vertex block's busy test wait for the queued draws that use that memory; `0`: for every queued draw, as before; `check`: both, one after the other, and the memory compared |
 | `HALO2_PORT_OUTSIDE` | `graphics/` (lane 4, round 370) | unset or `1`: a triangle whose corners all lie outside one side of the draw's rectangle is left out, and a draw of such triangles alone is not made; `0`: every triangle drawn, as before (no pixel changes) |
 | `HALO2_PORT_PLACES` | `graphics/` (lane 4, round 373) | unset or `1`: a draw no cut touches goes to the Vulkan backend as its vertices and its triangles' places among them; `0`: written out as triangles, as before; `check`: both, compared byte by byte |
-| `HALO2_PORT_SHAPES` | `graphics/` (lane 4, round 373) | a file's name: the shapes a run draws with are kept there, and the next run makes them on a thread of its own while the game starts; `0`: no list; unset: `shapes.bin` in the port's own folder (`HALO2_PORT_ROOT`) where that folder is there already |
+| `HALO2_PORT_SHAPES` | `graphics/` (lane 4, round 373) | a file's name: the shapes a run draws with are kept there, and the next run makes them on a thread of its own while the game starts; `0`: no list; unset: `shapes.bin` in the port's own folder (`HALO2_PORT_ROOT`) where that folder is there already. The file is read whole, up to 512 shapes |
 | `HALO2_PORT_SHAPES_WAIT` | `graphics/` (lane 4, round 373) | `1`: the first draw waits for the whole list, for tests |
 | `HALO2_PORT_VULKAN_TEXTURE_ROOM` | `graphics/` (lane 4, round 374) | how many textures the Vulkan backend keeps as images of its own, 8 to 1,024 (unset: 1,024; before that round 256); past them, or past 768 MB of images, the one used longest ago goes and is made again at its next draw |
 | `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |

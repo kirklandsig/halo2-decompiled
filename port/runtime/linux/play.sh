@@ -15,7 +15,8 @@
 #
 # The folder: the word it was started with, else HALO2_PORT_DRIVE_D's, else
 # the one of last time (data-folder.txt, beside the saves), else the folder
-# this file is in when the maps folder is there; else it asks for one.
+# this file is in when the maps folder is there; else it asks for one, and
+# says so first when the one of last time is gone.
 #
 # The game's own settings (the HALO2_PORT_ names) are left as they are where
 # they are set; the ones below are what a player wants and the program does
@@ -62,14 +63,15 @@ case ${XDG_DATA_HOME:-} in
 esac
 saves=${HALO2_PORT_ROOT:-$shares/halo2-port}
 
-if [ "${1:-}" = --menu ]
-then
+entry=$shares/applications/halo2-port.desktop
+write_entry()
+{
 	# a name in the entry's command: within quotation marks, where four
 	# letters have a backslash before them; then every backslash twice, as
 	# in any text of such a file, and a per cent sign twice. (sh in front:
 	# some desktops look for the program by its name as it is written here)
 	command=$(printf '%s' "$here/play.sh" | sed 's/[\\"`$]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
-	mkdir -p "$shares/applications" && cat > "$shares/applications/halo2-port.desktop" << END
+	mkdir -p "$shares/applications" && cat > "$entry" << END
 [Desktop Entry]
 Type=Application
 Name=$title
@@ -78,13 +80,26 @@ Exec=sh "$command"
 Terminal=false
 Categories=Game;
 END
-	if [ $? = 0 ]
+}
+
+if [ "${1:-}" = --menu ]
+then
+	if write_entry
 	then
-		echo "The game is in the desktop's menu now, under its games. (To take it out again, delete $shares/applications/halo2-port.desktop.)"
+		echo "The game is in the desktop's menu now, under its games. (To take it out again, delete $entry.)"
 		exit 0
 	fi
 	say "The game could not be put into the desktop's menu: $shares/applications cannot be written to."
 	exit 1
+fi
+
+# The game's folder was moved since it was put into the menu: the entry
+# starts a file that is gone, and a desktop says nothing about that. So it
+# gets this place. (An entry whose file is there stays: another copy's)
+if [ -f "$entry" ]
+then
+	there=$(sed -n 's/^Exec=sh "\(.*\)"$/\1/p' "$entry" | sed 's/%%/%/g; s/\\\\/\\/g; s/\\\([\\"`$]\)/\1/g')
+	[ "$there" ] && [ ! -e "$there" ] && write_entry 2> /dev/null
 fi
 
 # a folder as the game wants it: the one that holds the maps folder. Of the
@@ -105,6 +120,8 @@ folder_of()
 }
 
 data=
+last=
+[ -r "$saves/data-folder.txt" ] && last=$(cat "$saves/data-folder.txt")
 given=${1:-${HALO2_PORT_DRIVE_D:-}}
 if [ "$given" ]
 then
@@ -113,13 +130,14 @@ then
 		say "There is no maps folder in $given. Start the game with the folder that holds the maps folder of your own copy of the game."
 		exit 1
 	fi
-elif [ -r "$saves/data-folder.txt" ] && folder_of "$(cat "$saves/data-folder.txt")"
+elif [ "$last" ] && folder_of "$last"
 then
 	:
 elif folder_of "$here"
 then
 	:
 else
+	[ "$last" ] && say "Your copy of the game is not where it was last time: there is no maps folder in $last now. If it is on a disk that is not connected, connect that and start the game again. If you moved it, give its new place."
 	asked=
 	if [ "$DISPLAY$WAYLAND_DISPLAY" ]
 	then
@@ -142,7 +160,8 @@ else
 		exit 1
 	fi
 fi
-mkdir -p "$saves" 2> /dev/null && printf '%s\n' "$data" 2> /dev/null > "$saves/data-folder.txt"
+# (written only when it is another one: a full disk would leave the file empty)
+[ "$data" = "$last" ] || { mkdir -p "$saves" && printf '%s\n' "$data" > "$saves/data-folder.txt"; } 2> /dev/null
 
 HALO2_PORT_DRIVE_D=$data
 HALO2_PORT_WINDOW=${HALO2_PORT_WINDOW:-1}

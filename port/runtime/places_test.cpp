@@ -84,6 +84,7 @@ extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
 	return persona != 0xffffffff && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
 }
+extern "C" int __cdecl prctl(int option, ...);
 static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000); }
 #else
 extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
@@ -225,6 +226,9 @@ int main(int count, char **words)
 	TEST_CHECK("port_host_places_again", "the program has its words whole", count == 4 && test_same(words[1], "a word") &&
 		test_same(words[2], "a \"quoted\\ one\\") && test_same(words[3], ""));
 #ifdef __ELF__
+	char name[16] = "";
+	prctl(16 /* PR_GET_NAME */, name);
+	TEST_CHECK("port_host_places_again", "the list of tasks has the program by its own name", test_same(name, "places_test"));
 	if (test_same(mode, "stack"))
 		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind", !randomised());
 	else if (lacking)
