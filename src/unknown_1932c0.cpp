@@ -7,57 +7,13 @@
 #include "unknown_0259d0.h"
 #include "files.h"
 #include "pending_messages.h"
+#include "game_variants.h"
 #include "unknown_19d220.h"
 #include "physical_memory.h"
 
 extern wchar_t const g_453e04[];
 extern char const g_453e34[];
 extern char const g_453e60[];
-
-/* a game variant (0x614 bytes; the 16 of them are at 0x551ae8) */
-struct s_surface_description
-{
-	long type;
-	long field_4;
-	dword field_8;
-	char names[9][0x10];
-	char descriptions[9][0x80];
-	char field_51c[128];
-	byte unknown59c[0x5a4 - 0x59c];
-	long points[16];
-	long field_5e4;
-	bool flag_5e8;
-	byte unknown5e9[3];
-	long width;       // 0x5ec
-	long height;      // 0x5f0
-	long depth;       // 0x5f4
-	long field_5f8;   // 0x5f8
-	long field_5fc;
-	long field_600;
-	bool flag_604;    // 0x604
-	byte unknown605[3];
-	long field_608;   // 0x608
-	long field_60c;   // 0x60c
-	byte unknown610[4];
-};
-
-/* the game variant globals at 0x47d8f4 */
-struct s_game_variant_globals
-{
-	dword unknown0;
-	dword flags;
-	word count;
-	word state;
-	/* the rest of the pending message request (include/pending_messages.h,
-	   0x2c-byte prefix) that the online file calls read and write */
-	long unknown0c;
-	long unknown10;
-	long values[3];
-	long pending_index;
-	void *data;
-	long size;
-	long capacity;
-};
 
 extern struct s_46dd64 g_46dd64;
 /* retail's data at 0x47d8f4 (docs/unknown_06bff0.md, Data) */
@@ -93,14 +49,15 @@ long function_193300(s_surface_description* p)
 	case 2:
 		return p->height;
 	case 3:
-		return p->depth * p->width;
+		break;
 	case 4:
-		return p->depth * p->width;
+		break;
 	case 5:
-		return p->depth * p->width;
+		break;
 	default:
 		__assume(0);
 	}
+	return p->depth * p->width;
 }
 
 // @retail 0x00193340
@@ -254,17 +211,13 @@ long function_1931a0(long count, s_surface_description *p)
 {
 	long index = count;
 
-	if (count > 0)
+	while (index > 0)
 	{
-		do
-		{
-			if (p->field_51c[index - 1] < count)
-			{
-				break;
-			}
-			index--;
-		}
-		while (index > 0);
+		long value = p->field_51c[index - 1];
+
+		if (value < count)
+			break;
+		index--;
 	}
 	return index;
 }
@@ -333,34 +286,6 @@ bool function_1934f0(s_surface_description *p)
 	default:
 		__assume(0);
 	}
-}
-
-static inline bool game_variants_available(void)
-{
-	return g_47d8f4.count && (g_47d8f4.flags & 2);
-}
-
-static inline bool game_variant_valid(long index)
-{
-	bool result = false;
-
-	if (index >= 0 && index < 16 && game_variants_available())
-	{
-		result = function_1934f0(&g_551ae8[index]);
-	}
-	return result;
-}
-
-// @retail 0x192e60
-s_surface_description *function_192e60(long index)
-{
-	s_surface_description *result = NULL;
-
-	if (game_variant_valid(index))
-	{
-		result = &g_551ae8[index];
-	}
-	return result;
 }
 
 // @retail 0x192db0

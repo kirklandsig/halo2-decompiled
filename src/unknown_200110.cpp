@@ -18,7 +18,6 @@ PRIVATE __forceinline bool function_200111(s_prop_datum *arg_0, long arg_1, s_ob
 // @retail 0x200110
 bool function_200110(long arg_0, long arg_1, point3f *arg_2, s_type_c3b527 *arg_3)
 {
-    point3f *const *local_0 = &arg_2;
     s_type_c3b527 *const *local_1 = &arg_3;
     byte *local_2 = g_4f55f0->data + (arg_0 & 0xffff) * 0x888;
     s_prop_datum *local_3 = prop_ref_get(arg_1);
@@ -44,8 +43,8 @@ bool function_200110(long arg_0, long arg_1, point3f *arg_2, s_type_c3b527 *arg_
         local_6 = *(point3f *)((byte *)function_25d690(local_3) + 0x10);
         local_8 = true;
     }
-    if (*local_0)
-        **local_0 = local_6;
+    if (arg_2)
+        *arg_2 = local_6;
     if (*local_1)
     {
         local_8 = false;
