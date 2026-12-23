@@ -8,6 +8,7 @@
 #define UNKNOWN_146A20_H
 
 #include "unknown_11c920.h"
+#include <new.h>
 
 /* the reference count Havok's objects start with */
 struct s_havok_refcount_header
@@ -112,15 +113,30 @@ public:
 	byte unknownf03cc[4];
 };
 
+/* the memory of an allocator that is built with a size alone: it lies right behind the allocator */
+struct s_havok_fixed_storage
+{
+	s_havok_fixed_storage() {}
+
+	byte bytes[0x15000];
+};
+
 /* a fixed buffer: allocations grow up from its start, and the table of
    them (8 bytes each) down from its end (vtable 0x4576a4; its functions
    are at 0x22c0a0..0x22c330) */
-class c_havok_fixed_memory_base : public c_havok_abstract_allocator
+class __declspec(novtable) c_havok_fixed_memory_base : public c_havok_abstract_allocator
 {
 public:
 	c_havok_fixed_memory_base(void *buffer, long size)
 	{
 		m_buffer = buffer;
+		m_size = size & 0x0ffffffc;
+		m_count = 0;
+	}
+
+	c_havok_fixed_memory_base(long size)
+	{
+		m_buffer = new (this + 1) s_havok_fixed_storage;
 		m_size = size & 0x0ffffffc;
 		m_count = 0;
 	}
@@ -138,6 +154,11 @@ class c_havok_fixed_memory : public c_havok_fixed_memory_base
 public:
 	c_havok_fixed_memory(void *buffer, long size) :
 		c_havok_fixed_memory_base(buffer, size)
+	{
+	}
+
+	c_havok_fixed_memory(long size) :
+		c_havok_fixed_memory_base(size)
 	{
 	}
 
