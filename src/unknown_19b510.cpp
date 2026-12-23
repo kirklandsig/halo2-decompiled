@@ -134,7 +134,7 @@ void dialog_choice_show(long a, long dialog_id, long b, short user_flags, dialog
 		screen->list.first_chosen = first_chosen;
 		screen->list.second_chosen = second_chosen;
 		screen->closed = closed;
-		((c_dialog_screen volatile *)screen)->choices = ((s_dialog_definition const volatile *)&definition)->choices;
+		((c_dialog_screen volatile *)screen)->choices = definition.choices;
 		screen->set_screen_id(((s_dialog_definition const volatile *)&definition)->screen_id);
 	}
 }

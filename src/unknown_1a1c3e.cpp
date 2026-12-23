@@ -360,7 +360,7 @@ char motion_sensor_object_type(long local_player_index, long object_index)
 	return result;
 }
 
-__forceinline short function_1a1fb0(short height)
+static inline short function_1a1fb0(short height)
 {
 	if (height < 0)
 		height = 0;
@@ -433,15 +433,15 @@ local_0:
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
-	long *local_0 = &object_index;
-	s_sensor_object *object = SENSOR_OBJECT(*(volatile long *)local_0);
+	long const *local_0 = &object_index;
+	s_sensor_object *object = SENSOR_OBJECT(*local_0);
 	bool always = false;
 	bool unhidden = true;
 	bool flag30 = false;
 
 	if ((1 << object->type) & 3)
 	{
-		long zoom = function_e70e0(*(volatile long *)local_0);
+		long zoom = function_e70e0(*local_0);
 		if ((object->flags14a & 0x21) || (zoom != 0 && zoom != 3))
 			always = true;
 		flag30 = TEST_FIELD_BIT(object->flags134_30);
