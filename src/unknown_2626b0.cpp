@@ -216,7 +216,7 @@ PRIVATE inline bool reference_table_find(hash_table *table, void *key, void *dat
 }
 
 // @retail 0x262a30
-long function_262a30(s_reference reference)
+inline long function_262a30(s_reference reference)
 {
 	long result = NONE;
 	reference_table_find((hash_table *)g_557c6c, *(void **)&reference, &result);

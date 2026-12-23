@@ -5691,7 +5691,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
         bool valid = PIN(pass, 0, pass_count - 1) == pass && variant != NONE;
         if (!valid) continue;
         long target;
-        switch (*(word const *)(record + 0x60))
+        word resolution = *(word const *)(record + 0x60);
+        switch (resolution)
         {
         case 0: target = 0; break;
         case 1: target = 1; function_01ddd0(target, width, height); break;
@@ -5793,15 +5794,13 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
                 {
                     long target_width = 0, target_height = 0;
                     function_01dd60(target, &target_width, &target_height);
-                    real width_real = (real)target_width;
-                    long scaled_width = (long)(*(real const *)(entry + 0x58) * width_real > 64.0f ? *(real const *)(entry + 0x58) * width_real : 64.0f);
-                    real height_real = (real)target_height;
-                    long scaled_height = (long)(*(real const *)(entry + 0x58) * height_real > 64.0f ? *(real const *)(entry + 0x58) * height_real : 64.0f);
+                    long scaled_width = (long)(*(real const *)(entry + 0x58) * (real)target_width > 64.0f ? *(real const *)(entry + 0x58) * (real)target_width : 64.0f);
+                    long scaled_height = (long)(*(real const *)(entry + 0x58) * (real)target_height > 64.0f ? *(real const *)(entry + 0x58) * (real)target_height : 64.0f);
                     if (scaled_width * scaled_height > 76800)
                     {
                         real scale = sqrtf(76800.0f / (target_width * target_height));
-                        scaled_width = (long)(width_real * scale);
-                        scaled_height = (long)(height_real * scale);
+                        scaled_width = (long)((real)target_width * scale);
+                        scaled_height = (long)((real)target_height * scale);
                         if (scaled_width < 64 || scaled_height < 64)
                         {
                             if (!g_55e6c5) g_55e6c5 = true;
@@ -7448,308 +7447,12 @@ bool __stdcall function_3a5c0(byte const *configuration, real low, real high, lo
     bool center, bool shift, bool clip, bool skip_state, real *depth_out);
 void function_47ea0(short stage, byte flags);
 
-// score 317 (was 325): the first loop normalizes the direction through the shared
-// normalize_inline instead of the hand-expanded length and scale (retail's 1592 B). Still differs: the length sum
-// keeps the last component in st(0) where retail reloads it; loop 2's base and the perspective test, below.
-// MiniMax I (11-15): no new form, no lower score (325): the length written with the three squared components in
-//   retail's order (j, k, i) reproduces retail's x87 association byte for byte, but the whole function scores 327
-//   because retail's per-iteration perspective test (test al, al; setne dl) is two instructions more than this
-//   build's, and that test needs a byte parameter, which changes the name of the declaration in another file.
-//   What still differs: retail reloads the three direction floats for the length (i, k, j order) where this build
-//   keeps the last store in st(0); loop 2's base is points + 0x10 against points + 0xc here; retail tests the
-//   perspective per iteration where this build loads it as a bool.
-// Earlier 325 (was 383; 1582 bytes, retail 1592). Round 2 of #1066 found this form; it was held while it cost then-matched
-// 0x41640 (unknown_0350e0.cpp), which matched only through whole-image layout and was given up in r695. Walked against retail:
-// control flow, both clamps, the 0x3a5c0/0x484b0/0x480a0 arguments and the constants
-// (0.0001f at 0x45dbdc, 1.0f at 0x45dbc0) agree; no behaviour bug. Found: 0x30830 is called with
-// the camera and scale globals (retail loads 0x4b9e14 and pushes 0x4b9ecc; the callee would
-// substitute them for NULL, so only the bytes differed); retail tests its result as a byte (`test
-// al, al`); with 0x30830 returning bool (#1603) ours tests it the same way. The
-// 8-byte `double angle` local gave the frame a slot retail lacks (0x20bc) and moved the tag out of
-// ecx; cos/sin of atan2 written twice (one fpatan) gives tag in ecx, eight stack arguments and
-// retail's 0x20b8 frame, so the volatile pointer and `selected` local are gone (points/count are
-// assigned in place, as retail's stores to [esp+0x20cc]/[esp+0x20d0]). The width is formed inside
-// each branch as in retail; the (double) casts in the length are dropped (retail multiplies the
-// float stores directly). Still differs: retail reloads all three direction floats from memory for
-// the length (i, k, j order) where ours keeps the last store in st(0); loop 2's base is
-// points + 0x10 (ours points + 0xc); retail tests perspective per iteration (`test al, al; setne
-// dl`) where ours loads it as a bool; scheduling of the dot product and the vertex-shader
-// constants. Tried: `real radius = points[i].field_10;` first in loop 2 (320, but a stack slot
-// moves the arrays 4 bytes), `byte perspective` or `perspective != 0` (332: setne hoisted to a
-// stack byte), `long bitmap` (no change), all six orders of the length sum (the compiler
-// canonicalises them: 327/329), `source` local instead of assigning points (tag in ecx but 356),
-// vector3d_from_points3d for loop 2's delta (330).
-// MiniMax D (11-01): 385 (was 406): the points are read through a local, so the parameter
-// stays on the stack and all nine arguments travel there (ret 0x24); retail takes the tag in ecx
-// with the other eight on the stack (ret 0x20), which our call to 0x14560 still cannot match.
-// The vertex-shader constants now hold 1.0f at retail's indices 0, 5, 8, 13, 16, 21, 24 and 29.
-// Earlier 406 (was 406): retail takes the tag in ecx and the eight arguments on the stack
-// (ret 0x20), ours takes the points in ecx and the tag in edx with seven stack arguments
-// (ret 0x1c), so every stack offset differs; retail also calls 0x14560 with the stage in
-// ecx, and holds 1.0f in the vertex-shader constants at indices 0, 5, 8, 13, 16, 21, 24
-// and 29 where ours holds it at 0, 5, 10, 15, 16, 21, 26 and 31.
-// normalize3d 317, perspective ternary 328 (stack byte), explicit true and false branches
-// 299 (test al and setne dl in the right place, but 1603 bytes). NOT kept: flag, length.
-// Decrement count 323, input segment or midpoint or both named 317, index the second
-// endpoint from one 352 (also raises 0x4f010 to 260).
-// point_offset_along_vector 317, in place 315 (base +0x10 but adds the stack copy).
-// Local camera direction and basis_dot_xzy 328, with point offset 326. Also a local eye
-// and vector3d_from_points3d 401/397. Depth accumulated i, k, j 319, products named 317.
-// Both bounds before clipping 317, a radius local after the copy 318, also 318 for both
-// bounds from that local, bounds before copying 314. PIN on expressions 330 (base +0x10,
-// stores delayed), on named bounds 317, clamp_callback 333/317. One indexed point 319.
-// One radius with PIN or clamp_callback 332. Accumulated depth with PIN 331, sharing the
-// radius 332, also 332 with the last term separate. Perspective branches and one radius
-// with PIN 196 (1592 bytes), with accumulated depth 204. NOT kept: flag, combined changes.
-// Projection enabled on one branch 323, function_30bf0 404, separate displacement
-// and direction 361. Inline rotation from a displacement 359 or endpoints 319.
-// A position pointer with direct correction or point_offset_along_vector 317. Height
-// reused at both draws 323, basis_dot_xzy on a direction initialized by component 317,
-// i and k as a subtotal 317, radius between the displacement and the dot 315.
-// Alone / with the perspective branches and shared PIN radius: displacement first
-// 317/196, accumulated 319/204, subtotal then final term 317/195. basis_dot_xzy with
-// vector3f_assign 317/201, negative shift at the point offset 317/196. Use the first size
-// unless the second wins, with the same PIN bounds 329, also with the branches 227
-// (+0x10 base and 1592 bytes). NOT kept: flag, combined changes. The 195 is held as a patch.
-// real_point3d_set alone or with vector3f_assign, explicit ratio and depth change with
-// or without point_offset_along_vector 317. vector3f_assign with accumulation and PIN 332.
-// At 1592 bytes, +0x7f is a branch displacement. The missing in-loop test and SETNE, the retained
-// direction.k at 0x4f8e0 and the +0xc draw base still account for the first shifts. function_30bf0 404,
-// normalize3d 317, point pair 317, decrement count before/after the loop 323/317. Inline direction, projected
-// angle, both, whole segment 317/317/319/317. Explicit conversion with normalize_inline 328 (SETNE still
-// hoisted). point_offset_along_vector 317, forward copy for basis_dot_xzy 328, vector3f_assign 317.
-// PIN on the two depth expressions 330 (+0x10 base and both final draws align, 1575 bytes), clamp_callback 333,
-// real_bounds 338, both endpoints before clamps or before PIN 317. Height at each draw 323, indexed point
-// 319, s_shader_slot 317. Row pairs in a loop 514, sparse diagonal 568, copy first pair 502. Radius at interval
-// 318, inline depth query with explicit clamps 318, PIN on expressions 332 or locals 318. Forward set
-// by components for basis_dot_xzy 317, inline depth projection 316, one rotation loop for segments and
-// fixed angles 342, with explicit perspective comparison 344 (SETNE DL in loop). NOT kept: one-caller
-// helper for depth 316, only one point lower.
-// On the 195 form, return the displacement or normalized vector by value 360/319,
-// reuse one displacement across loops 319, copy both endpoints or first or last
-// 383/356/325. Inline screen projection 202, with midpoint 194 (moves the cursor step).
-// Screen in rotation output 313, store one rotation pair 317. Width via both branches
-// 195, first dimension named 237 (+0x10 base but JA instead of JBE/JMP), both named
-// 278. Pair with fallback or direct width 231/243, inline width by test or expression
-// 202, returned pair 358. NOT kept: one-caller helpers.
-// I and K subtotal, in-loop perspective branches and PIN directly on both height
-// expressions 177 at 1592 bytes. Both draws align at +0x10, but the second clamp reads
-// the height again. Named interval 295. One condition, either early continue, separate
-// equality test or query failure 177. Size factor after correction 275, all products
-// then translation 281, scale and shift in stages with point_offset_along_vector 186.
-// vector3f_scale in place or separate 281. NOT kept: flag and combined changes. The
-// 177 is held as a patch. The last segment component still stays in st(0) at 0x4f8e0.
-// On the 177 form, the height address throughout the loop or at both draws
-// with a single radius gives 182 at 1592 bytes. The loop base is +0x10, XMM1
-// spans both clamps and both width branches align. Direct bounds through that
-// pointer 177 (two reads). With one radius, height-first test 195, fallback
-// first 247, width from height 232, span pointer 202, height value 281.
-// On 182, position after clamps 186, position as input 249, also as origin 288.
-// Shift or coordinate order, point_offset_along_vector or real_point3d_set 182,
-// shift before ratio 280. Separate products 182, interleaved 193, horizontal
-// first 188. Camera copies with basis_dot_xzy or vector3d_from_points3d 337/332
-// lose 0x4f010. NOT kept: flag, field pointer and combined changes.
-// Direction or screen outside the loop 182, next endpoint as base 189, also
-// for the midpoint 356. normalize3d 182, rotation defaults before projection 347.
-// The 182 with one height pointer is held as a patch. K still stays in st(0).
-// On the single-radius form, scaled_difference3f with normalize_inline 340,
-// with normalize3d 335. Endpoint setters for start, end or both 313/310/172
-// (both use SSE for the differences). vector3f_assign before normalization
-// 275, after 285. The latter gets FSTP at 0x4f8e0 and FLD at 0x4f8ec, then
-// uses a second slot and branches around the scale. Whole vector copy after
-// 319, aggregate 206. K before I with one or two radius loads 182/177,
-// accumulated 182, named terms 192, K scaled in place 190, one sum 184.
-// Axis loops for delta, correction or both 309/314/320, in place 278/308,
-// copied position 287, products 187 or with differences 288. The 309 and
-// 288 cost 0x4f010. Moving the projection target or shortening the scope
-// of the normalized input 285. NOT kept: order, flag and combined changes.
-// Transfer after dot and scale 283, const projection 212, component
-// initialization before normalization 295, block copies after/before
-// 319/360. Rotation by value or pointer 318, by components 299 (K pops
-// and reloads, but separate output after the length test), with a setter
-// 261 or internal normalization 380. Scalar view differences across the
-// query 182, I K J 188, direct radius bounds 177 (two loads), corrected
-// point setter, leading axes or separate scales 182. Incremental depth
-// 186, horizontal pair 249, aggregate 182. Swapping depth and offset
-// names, splitting the declaration, K first or naming the axes 182
-// (depth still at ESP+0x40), one expression 184. NOT kept: one-caller
-// helpers and order.
-// Checked source and shader slots and draw point 317, on the one-radius
-// form 182. Endpoint values in a length helper with normalize_inline or
-// normalize3d 382/383, saved across midpoint 380 (all cost 0x4f010).
-// Carry position or record to the next segment 416/338. Eye setter with
-// vector3d_from_points3d 244, both camera setters and basis_dot_xzy 287
-// either way round, on the original loops 318. Transfer before or after
-// the depth query or between projection and correction vectors 182 each.
-// Both setters with subtotal 280, forward setter alone with basis_dot_xzy
-// or subtotal 197/189. Basis first 285, camera scope or nested eye setter
-// 287, both aggregates 280. The latter restores the correction at 0x4fb7d
-// but the clamps use XMM6/XMM7 for XMM3/XMM5. K still stays in st(0).
-// NOT kept: flag, field pointer, one-caller helper and combined changes.
-// F560 (317). On the one-radius form, component initializers for the first, second
-// or both endpoints 269/321/262 use SSE subtraction. Starting the offset at the eye
-// by aggregate or vector3f_assign 182/182, storing the camera products as a vector
-// by aggregate, setter or in-place copy 189/195/339. Forward aggregate alone with
-// basis_dot_xzy either way 197/197, camera first on J and K 182. K still stays in
-// ST(0) at 0x4f8e0. NOT kept: flag, field pointer and combined changes.
-// M3 lane 13 r235 (fast screen; control 317): retail reloads the perspective byte and
-// normalizes it (setne) every iteration of the first loop; `perspective != false`,
-// `? true : false` or `!!perspective` 328 each (hoisted to a stack byte), `perspective
-// && true` 299 (an always-true term, not keepable). On that: the length summed I, K, J
-// through basis_dot_xzy 157; the existing ordered normalize of 0xd4080 for the length
-// (loop 1 then retail's exactly) 225; + the depth as basis_dot_xzy(&delta, &g_4b9dac)
-// 221; + delta through vector3d_from_points3d 202; + the bounds as PIN(depth -/+
-// radius) with a radius local 24 (1592 B); + the position copy ahead of the depth or
-// the delta 20 (held as a patch). Left at 20: loop 2's induction pointer is points +
-// 0xc where retail's is points + 0x10, so every loop-2 displacement differs. Base
-// probes on 20: either width operand order 20, width/scale through the radius 218/212,
-// high's PIN on the field read 194 and no radius local 195 (both base +0x10 but a
-// second field load), shift through point_offset_along_vector 20, direct bounds then
-// PIN 230, a point pointer local 20; on 24 the radius read first 206. The same forms
-// without `&& true` 316 (1592 B). Body unchanged.
-// F626 (317). The two projection arms with lighting_normalize_ordered,
-// basis_dot_xzy, vector3d_from_points3d, position before depth and one PIN
-// radius give 20 at 1592 B. Only the +0xc base at +0x278 and 19 displacements
-// differ. NOT kept: flag, copied helper and order, held as a patch. Default
-// off 314, with depth and bounds 113, position first 109. On 20, clamp_callback
-// on fields, radius or endpoints 76/20/56, interval helper 20. Ordinary size
-// pair 60, planar_scale 174, both final pairs 194. Late heights, products
-// or widths in the calls 20. Both inputs named 139, scalar maximum 65/128,
-// standard maximum 230 (all cost 0x4f010). Limit initial width 61 (+0x10,
-// JA for JBE/JMP). Draw helpers singly 20, both 39. Input radius 248, either
-// side of the copy 207. Subtract from copy with either correction 51.
-// Projection with position, bounds or query 39/20/213. Original loops with
-// function_1cd90, function_1cc30 or both 316/334/339 (both on 20 cost 0x4f010
-// at 177). Shared camera products and PIN with either correction 331.
-// F627 (317). Byte match at 1592 B, held as a patch. NOT kept: the
-// full check loses 0x185be0 (0 to 2, XORPS and MOVSS swapped at +0x21c).
-// Review (machine 3): the reason it is held is steering, not 0x185be0 (an accepted
-// flip): the projection flag copied through two arms and file-local __forceinline
-// helpers. A match must come from real forms alone.
-// Use both projection arms, a segment length from basis_dot_xzy and
-// scale_particle_vector_2b in a normalization helper, then the position
-// before depth and PIN with one radius. This gets 20, draw base +0xc.
-// In both draws take span and radius by const reference, return the
-// greater width and write the radius to the height output. Base +0x10,
-// height loaded before scaling, 0 in preview, plain and full checks.
-// Writing both outputs only for the ordinary draw also gave 0 in preview.
-// Both outputs on both draws, reversed factors or height returned 20
-// (MOVAPS instead of MOVSS), value inputs 128, square branch 164.
-// Direct scale or inverse 238, original loops 319, unit segment from
-// endpoints 238. Separate comparison, maximum on fields or output 20,
-// maximum by reference 220. Bounds pair 146/165, correction 39/42/143.
-// Filtered size pair 80, scaled pair or planar_scale 163. Height for
-// ordinary or filtered maximum 127/44. Width at calls from point, fields
-// or scalars 20/20/65. Size from point 20, height first 133 or 142.
-// Height output in one draw or both 139/142, width floor 41/24. Query
-// on depth or point 213. Reference result and scalar inputs cost 0x4f010.
-// M3 lane 16 r274 (fast screens with 0x480a0, 0x484b0, 0x4fe20 and 0x501e0, MATCH each run; control 317 at 1592 B,
-// +0x7f): loop 2's depth sum written j, k, i 317 (1592 B); the draw test with the depth first 317; both depth bounds as
-// two plain ifs 318 (1595 B); the shift from the reversed difference `(adjusted_depth - depth) * radius` 322 (1584 B);
-// both bounds with the upper limit tested first 317. The per-iteration perspective test still shifts every row after
-// loop 1. Body unchanged at 317.
-// M3 lane 1 r251 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0 and 0x4f010, MATCH each run; control 317): the
-// perspective parameter typed `byte` 328, `char` 328 (first +0x1: the conversion to the callee's bool is hoisted to a
-// stack byte, as the explicit forms were); diagnostic, the argument as `perspective && segments` 299 (1603 B: the
-// re-test is emitted, not folded); loop 2 through a `s_501e0 const *` element pointer for every field read 319; the
-// position copy ahead of the delta 317 (same code); the width taken ahead of the bounds 331 (1598 B). Body unchanged.
-// 2026-12-17 (317, no score change on the reference build's full check): loop 2 through the
-// shared helpers: the delta by vector3d_from_points3d, both depth bounds by PIN, the shifted
-// position by point_offset_along_vector. Both bounds formed before the first is pinned 317 too.
-// A build with stand-in SDK headers shows 239 and 237 for these two forms: not a real gain.
-// Still open: the per-iteration perspective test in loop 1 and loop 2's induction base
-// (ours points + 0xc, retail points + 0x10).
-// M3 lane 5 r341 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0 and 0x4f010, MATCH each run; control 317
-// at 1592 B, aligned rows 71): one function-scope index for all three loops 319; the direction and screen declared
-// at function scope 317 (same code); loop 2's depth through the shared dot3f 316 (aligned 50); that with a two-use
-// radius local for both bounds 317 (aligned 42). Diagnostic, not kept (the normalize body written out): the segment
-// length as the square root of basis_dot_xzy with the scale written out 295 (1594 B; loop 1's length then matches
-// retail and only the perspective test is left there). Body unchanged.
-// M3 lane 15 r246 (fast screens with 0x4f010 and 0x501e0 MATCH each run; control 317 at 1592 B, +0x7f, aligned rows
-// 90). Loop 2's radius: a `real const &radius` bound to the field at the loop top and used for every read 316
-// (aligned 76; the walking base becomes points + 0x10 as retail's, match-only and loop 1's perspective test is still
-// missing); bound there but used only for the two bounds 319 (base + 0xc); the element as a `s_501e0 const &` for
-// every read 319. A value local for the radius at the loop top 287, scoped to the depth arm 283: not gains, the
-// value needs a stack slot across the calls (frame 0x20bc against retail's 0x20b8, 1601 and 1600 B) and the aligned
-// rows rise to 160 and 172; the count falls only because the extra code puts the rows after loop 1's two-row shift
-// back in step. Retail re-reads the field after the calls. Body unchanged.
-// M3 lane GB r181 (16 untried compiled fast trials across 2 batches with 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010
-// and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, aligned 89; body unchanged): a plain inline ordered
-// normalizer (the existing form of lighting_normalize_ordered without force-inlining) with basis_dot_xzy matches loop
-// 1's x87 length verbatim (239 alone at 1603 B, al=80, NOT kept: grows +11 B past retail and only phase-aligns loop 2;
-// with basis_dot_xzy depth, position before depth and direct PIN on the field 317 at 1593 B, al=26, base +0x10; with a
-// two-use radius local and PIN or clamp_callback 316 at 1592 B, al=23, base +0xc; same 316 with reversed width test,
-// plain if/else width, or direct delta subtractions at al=59; with direct-field clamp_callback 317 at 1593 B, al=41,
-// base +0xc). On HEAD: real angle local, point2f size union in s_501e0, forming both bounds before plain if/else-if
-// clamps (al=85), and plain if/else width tie 317 (1592 B); width initialized to height then raised 315 (1593 B); loop
-// 1 index-address syntax and inline basis_dot_xzy with vector3f_scale 319 (1592/1603 B); loop 2 basis_dot_xzy with
-// position before depth and direct PIN 329 (1577 B, al=30, base +0x10). Body unchanged at 317.
-// M3 lane GA r182 (12 real untried + 2 diagnostic compiled fast trials with 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
-// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, aligned 89; body unchanged): on HEAD,
-// 2D 8x4 constant array and inline width arguments at both draws tie 317 (1592 B, al=89); forming both bounds from
-// field_10 ahead of PIN with basis_dot_xzy depth 316 (1592 B, al=39, base +0xc, -1 under bar); dot3f_kij depth 318
-// (1592 B, al=60); decrementing count before loop 1 323 (1592 B, al=102); casting filtered to short with nested
-// bounds/depth guards 374 (1570 B, al=138). Pairing a plain inline ordered normalizer (lighting_normalize_ordered
-// shape) with basis_dot_xzy depth and both bounds formed ahead of PIN or clamp_callback (with or without position
-// first, inline width arguments or direct shift arithmetic) gives 195..203 (al=31..35, base +0xc, NOT kept: grows
-// to 1603..1605 B from two extra pre-branch bound stores that only phase-align loop 2 after loop 1's missing
-// perspective test); adding a height local at both draws recovers base +0x10 but grows frame to 0x20bc (286 at
-// 1612 B, al=35, NOT kept). Diagnostic always-true perspective term with the ordered both-bounds forms gives 208
-// (1605 B, al=27/28, base +0xc, NOT kept). Body unchanged at 317.
-// M3 lane GB r188 (15 untried compiled fast trials across 2 batches checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
-// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, al=89, mk=59, base +0xc; body unchanged):
-// on HEAD (5 trials): existing `vector3f_add_scaled`, a 3-use `origin` pointer (`&points[i].field_0`) in the
-// filtered arm, and a `real size[2]` union in `s_501e0` all tie 317 (`1592 B, al=89, mk=59, base +0xc`); swapped
-// `if (!filtered)` first 319 (`1592 B, al=126`); `while` loops 357 (`1624 B, fr=0x20c0`). On the clean loop-2 base
-// (`basis_dot_xzy` depth + `position` before `depth` + 2-use `radius` + `PIN`, 5 trials): 3-use `origin` pointer,
-// `vector3f_add_scaled`, `size[2]` union, and a post-width `height` local in the ordinary draw all score 331
-// (`1576 B, al=24, mk=23, base +0xc`); swapped `if (!filtered)` 332 (`1575 B, al=60, base +0xc`). Pairing that loop
-// 2 with a plain-inline ordered normalizer (the `lighting_normalize_ordered` form without `__forceinline`, 5 trials):
-// 3-use `origin` pointer and post-width `height` in the ordinary draw tie 316 (`1592 B, al=23, mk=22, base +0xc`);
-// post-width `height` in both draws 315 (`1592 B, +0x97, al=20, mk=19, base +0xc`, matching `movss xmm2` before the
-// multiply without growing the frame, NOT kept: match-only locals and -2 under bar); swapped `if (!filtered)` 318
-// (`1592 B, al=60, base +0xc`); `real width = field_c; if (!(width > field_10)) width = field_10;` recovers retail's
-// `add ebp, 0x10` base at exact `fr=0x20b8` (`318` at `1594 B, al=12, mk=11`, only loop-1 perspective normalization
-// and `ja` vs `jbe/jmp` remain, NOT kept). Body unchanged at 317.
-// M3 lane GA r192 (15 untried compiled fast trials across 2 batches checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
-// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, fr=0x20b8, base +0xc; body unchanged): on
-// HEAD (8 trials): single-reference `width` initialized from `field_c` then ternary-raised 314 (`1592 B, base +0x10,
-// fr=0x20b8`, -3 under bar, NOT kept); separate `span` local feeding the `width` ternary 322 (`1583 B, base +0x10`);
-// split `if (perspective)` `function_501e0` call 321 (`1603 B, base +0xc`, emits `je/mov/jmp/xor` per iteration);
-// brace-initialized constants array, member vertex-shader constant upload, unary-minus depth/shift, `1.0f + ratio *
-// 0.0f` scale, and post-increment `i++` loops all tie 317 (`1592 B`). On the clean loop-2 + plain-inline ordered
-// normalizer base (7 trials, NOT kept: match-only): separate `span` local feeding the `width` ternary 316 (`1592/1592
-// B, base +0x10, fr=0x20b8, al=12, mk=11`, matching all 360 other instructions including `movss xmm2` before the
-// multiply and the ordinary-draw spill verbatim, leaving only loop-1 perspective, two `ja` vs `jbe/jmp` width
-// branches, and 4 `int3` pad bytes; + post-width `height` local 317 at `al=16`); `width` initialized from `field_c`
-// then ternary-raised 318 (`1594 B, al=12, mk=11`, same with post-width `height` local), with `if (width < field_10)`
-// 316 (`1598 B, al=17`); split `if (perspective)` call with `width` ternary 308 (`1593 B, al=18`, + post-width
-// `height` 314 at `1594 B, al=15`). Body unchanged at 317.
-// M3 lane GB r195 (10 untried compiled fast trials checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010 and 0x508d0
-// MATCH every run; control 317 at 1592/1592 B, +0x7f, fr=0x20b8, base +0xc; body unchanged): on HEAD (7 trials):
-// `s_501e0` member width getter ties 317 (`1592 B`, same code); pre-width `height` local feeding `width` ternary 323
-// (`1594 B, fr=0x20bc, base +0x10`) or keeping field ternary 330 (`1601 B, fr=0x20bc, base +0x10, jbe/jmp`);
-// `perspective == true` and `!!perspective` both hoist `setne` to a stack byte at 328 (`1592 B, fr=0x20bc`);
-// `basis_dot_xzy` depth + 2-use `radius` + `PIN` (keeping `position` after `depth`) 331 (`1576 B, fr=0x20b8, base
-// +0xc, al=42`); existing `normalize3d` + clean loop 2 332 (`1575 B, fr=0x20b8, base +0xc, al=42`). On the clean
-// loop-2 + plain-inline ordered normalizer base (3 trials, NOT kept: match-only): `s_501e0` member width getter 315
-// (`1592 B, +0x97, fr=0x20b8, base +0xc, jbe/jmp`); pre-width `height` local feeding `width` 330 (`1599 B, fr=0x20bc,
-// base +0x10, al=29`) or keeping field ternary 309 (`1606 B, fr=0x20bc, base +0x10, jbe/jmp, al=14, mk=9`). Body
-// unchanged at 317.
-// M3 lane 16 r294 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010 and 0x508d0 MATCH each run; control
-// 317 at 1592 B). Everything but the per-pass projection test is solved: the direction through the ordered normalizer
-// of the lighting code with basis_dot_xzy, the position copied ahead of the depth, the depth through basis_dot_xzy and
-// one radius local in both PINs 316 (25 rows unpaired); with the height also taken by const reference in both draws
-// (loop 2's base is then points + 0x10 and both width selections are retail's) 315 at 1592 B, 4 rows unpaired:
-// retail's `test al, al` / `setne dl` in loop 1 and one pad. NOT kept: 2 points, with one-use references. The test on
-// that form: explicit true and false calls, either arm first, 312 (1592 B, 5 unpaired: `je`, `mov dl, 1`, `jmp`, `xor
-// dl, dl` where retail has `setne dl`); `!perspective ? false : true`, `== true`, and (on the 316 form) `? 1 : 0`,
-// that `!= 0` and the parameter read through its address with `!= 0` 326 each (1595 B: the conversion moves out of the
-// loop to a stack byte, frame 0x20bc). On the body alone the parameter read through its address with `!= 0` or `? true
-// : false` 327. Diagnostic only, never kept: a flag started false and set under the test 89 (`xor` / `je` / `mov`), an
-// always-true second term 20 (`setne` in the loop; one multiply's operands left), that with the depth bounds on the
-// field in place of the radius local 58. So retail's conversion still had two arms when the loop's constants were
-// moved out and became `setne` later; a plain form that does this is what is missing. Body unchanged.
+/* the transform of one texture stage in the vertex shader constants: a row for u and a row for v */
+struct s_stage_transform_4f7e0
+{
+    struct { real x, y, z, w; } rows[2];
+};
+
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -7778,7 +7481,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             long total = count - 1;
             for (; i < total; ++i)
             {
-                function_501e0(points + i, perspective, midpoints + i);
+                function_501e0(points + i, segments && perspective, midpoints + i);
                 vector3f direction;
                 vector3d_from_points3d(&points[i].field_0, &points[i + 1].field_0, &direction);
                 normalize_inline(&direction);
@@ -7811,12 +7514,11 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             {
                 vector3f delta;
                 vector3d_from_points3d(&points[i].field_0, &g_4b9da0, &delta);
-                real depth = 0.0f - (g_4b9dac.i * delta.i + g_4b9dac.k * delta.k + g_4b9dac.j * delta.j);
                 point3f position = points[i].field_0;
-                real low = depth - points[i].field_10;
-                low = PIN(low, g_4b9de0, g_4b9de4);
-                real high = depth + points[i].field_10;
-                high = PIN(high, g_4b9de0, g_4b9de4);
+                real depth = 0.0f - basis_dot_xzy(&delta, &g_4b9dac);
+                real radius = points[i].field_10;
+                real low = PIN(depth - radius, g_4b9de0, g_4b9de4);
+                real high = PIN(depth + radius, g_4b9de0, g_4b9de4);
                 if (high > low && depth != 0.0f)
                 {
                     real adjusted_depth;
@@ -7828,40 +7530,40 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
                         function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x84), 0);
                         function_1c710(g_51f0f0);
                         function_1cf50();
-                        real constants[32];
-                        constants[0] = 1.0f;
-                        constants[1] = 0.0f;
-                        constants[2] = 0.0f;
-                        constants[3] = 0.0f;
-                        constants[4] = 0.0f;
-                        constants[5] = 1.0f;
-                        constants[6] = 0.0f;
-                        constants[7] = 0.0f;
-                        constants[8] = 1.0f;
-                        constants[9] = 0.0f;
-                        constants[10] = 0.0f;
-                        constants[11] = 0.0f;
-                        constants[12] = 0.0f;
-                        constants[13] = 1.0f;
-                        constants[14] = 0.0f;
-                        constants[15] = 0.0f;
-                        constants[16] = 1.0f;
-                        constants[17] = 0.0f;
-                        constants[18] = 0.0f;
-                        constants[19] = 0.0f;
-                        constants[20] = 0.0f;
-                        constants[21] = 1.0f;
-                        constants[22] = 0.0f;
-                        constants[23] = 0.0f;
-                        constants[24] = 1.0f;
-                        constants[25] = 0.0f;
-                        constants[26] = 0.0f;
-                        constants[27] = 0.0f;
-                        constants[28] = 0.0f;
-                        constants[29] = 1.0f;
-                        constants[30] = 0.0f;
-                        constants[31] = 0.0f;
-                        D3DDevice_SetVertexShaderConstant(-78, constants, 8);
+                        s_stage_transform_4f7e0 transforms[4];
+                        transforms[0].rows[0].x = 1.0f;
+                        transforms[0].rows[0].y = 0.0f;
+                        transforms[0].rows[0].z = 0.0f;
+                        transforms[0].rows[0].w = 0.0f;
+                        transforms[0].rows[1].x = 0.0f;
+                        transforms[0].rows[1].y = 1.0f;
+                        transforms[0].rows[1].z = 0.0f;
+                        transforms[0].rows[1].w = 0.0f;
+                        transforms[1].rows[0].x = 1.0f;
+                        transforms[1].rows[0].y = 0.0f;
+                        transforms[1].rows[0].z = 0.0f;
+                        transforms[1].rows[0].w = 0.0f;
+                        transforms[1].rows[1].x = 0.0f;
+                        transforms[1].rows[1].y = 1.0f;
+                        transforms[1].rows[1].z = 0.0f;
+                        transforms[1].rows[1].w = 0.0f;
+                        transforms[2].rows[0].x = 1.0f;
+                        transforms[2].rows[0].y = 0.0f;
+                        transforms[2].rows[0].z = 0.0f;
+                        transforms[2].rows[0].w = 0.0f;
+                        transforms[2].rows[1].x = 0.0f;
+                        transforms[2].rows[1].y = 1.0f;
+                        transforms[2].rows[1].z = 0.0f;
+                        transforms[2].rows[1].w = 0.0f;
+                        transforms[3].rows[0].x = 1.0f;
+                        transforms[3].rows[0].y = 0.0f;
+                        transforms[3].rows[0].z = 0.0f;
+                        transforms[3].rows[0].w = 0.0f;
+                        transforms[3].rows[1].x = 0.0f;
+                        transforms[3].rows[1].y = 1.0f;
+                        transforms[3].rows[1].z = 0.0f;
+                        transforms[3].rows[1].w = 0.0f;
+                        D3DDevice_SetVertexShaderConstant(-78, transforms, 8);
                         real width = points[i].field_c > points[i].field_10 ? points[i].field_c : points[i].field_10;
                         function_484b0(&position, adjusted_depth, width * scale, points[i].field_10 * scale,
                             rotations[i].x, rotations[i].y, points[i].field_14);
@@ -7870,8 +7572,10 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             }
             else
             {
-                real width = points[i].field_c > points[i].field_10 ? points[i].field_c : points[i].field_10;
-                function_480a0(&points[i].field_0, width, points[i].field_10,
+                real const &span = points[i].field_c;
+                real const &radius = points[i].field_10;
+                real width = span > radius ? span : radius;
+                function_480a0(&points[i].field_0, width, radius,
                     rotations[i].x, rotations[i].y, points[i].field_14);
             }
         }
