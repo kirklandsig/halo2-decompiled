@@ -10,7 +10,10 @@
      path: the desktops' convention has a relative one ignored), else
      $HOME/.local/share/halo2-port, with the home the system's list of
      users gives where the variable is missing, and the folder the program
-     is in for a user with no home at all;
+     is in for a user with no home at all. On Windows
+     %HALO2_PORT_ROOT%, else %LOCALAPPDATA%\halo2-port, with the folder
+     Windows itself names where the variable is missing, and the one the
+     program is in where Windows names none;
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
      (d:) can stay where it is;
@@ -95,6 +98,32 @@ static const char *port_home_folder(void)
 	pthread_once(&port_home_once, port_home_ask);
 	return port_home;
 }
+#else
+/* the folder for the user's own files of a program, where the environment
+   does not name it (a service, a task, a start with an environment of its
+   own): Windows's own answer, else the folder the program is in, which stays
+   the same wherever it is started from. Asked for once */
+static char port_local[1024];
+static pthread_once_t port_local_once = PTHREAD_ONCE_INIT;
+
+static void port_local_ask(void)
+{
+	if (port_host_user_folder(port_local, sizeof(port_local)) == 0)
+		return;
+	if (port_host_program_folder(port_local, sizeof(port_local)) != 0)
+		strcpy(port_local, ".");
+	fprintf(stderr, "port runtime: Windows names no folder for this user's files: the saved games and the settings are in "
+		"%s\\halo2-port (HALO2_PORT_ROOT names another folder)\n", port_local);
+}
+
+static const char *port_local_folder(void)
+{
+	const char *local = getenv("LOCALAPPDATA");
+	if (local && *local)
+		return local;
+	pthread_once(&port_local_once, port_local_ask);
+	return port_local;
+}
 #endif
 
 int port_root_folder(char *folder, size_t size)
@@ -105,10 +134,8 @@ int port_root_folder(char *folder, size_t size)
 		length = snprintf(folder, size, "%s", value);
 #ifdef _WIN32
 	/* the user's local application data, as Windows programs keep theirs */
-	else if ((value = getenv("LOCALAPPDATA")) != NULL && *value)
-		length = snprintf(folder, size, "%s/halo2-port", value);
 	else
-		length = snprintf(folder, size, "halo2-port");
+		length = snprintf(folder, size, "%s/halo2-port", port_local_folder());
 #else
 	else if ((value = getenv("XDG_DATA_HOME")) != NULL && *value == '/')
 		length = snprintf(folder, size, "%s/halo2-port", value);

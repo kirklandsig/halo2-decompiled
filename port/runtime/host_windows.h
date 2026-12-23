@@ -517,6 +517,12 @@ uintptr_t port_host_highest_address(void);
 /* the language the user's Windows speaks, as a locale's two letters; NULL
    for one the console's settings do not have */
 const char *port_host_language(void);
+/* the folder in which Windows has this user's programs keep their own files,
+   as the system itself says it, whatever the environment has: 0, or -1 where
+   it names none; and the folder the program is in. Both with no backslash at
+   the end, -1 too when the name does not fit */
+int port_host_user_folder(char *folder, size_t size);
+int port_host_program_folder(char *folder, size_t size);
 
 /* memory that can be seen at more than one address (for host_memory.h's
    twin views): a block of the page file's memory, size bytes, zero-filled

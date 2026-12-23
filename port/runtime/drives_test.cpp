@@ -19,7 +19,12 @@
    - one-folder: every drive in one folder, which is no second copy;
    - ending: the start while another copy that has them is still ending: the
      program waits for it and goes on;
-   - look: with HALO2_PORT_DATA_CHECK set the look is made before main. */
+   - look: with HALO2_PORT_DATA_CHECK set the look is made before main;
+   - room, room-now, room-forbidden, room-many: the game asks for the
+     console's page for making room for its saves, which ends the program:
+     with less room on the disk of u: than it wants, with enough of it, with
+     a folder it may not write in, and as it does when it has as many saves
+     as it can list. */
 
 #include "test.h"
 #include "test_root.h"
@@ -28,6 +33,7 @@
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" void __stdcall OutputDebugStringA(const char *text);
 extern "C" int __cdecl fflush(void *stream);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 #ifdef __ELF__
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl flock(int file, int how);
@@ -116,6 +122,12 @@ static void the_saves()
 		is_there("u:\\00000003\\savename.port") && is_there("u:\\00000003\\profile"));
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save that another program may be making just now",
 		is_there("u:\\00000004\\savename.port"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save whose files may still be on their way from another PC",
+		is_there("u:\\00000006\\savename.port") && is_there("u:\\00000007\\profile"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "takes away an old save with a picture and empty files alone",
+		!is_there("u:\\00000008"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves an old one with a byte in one of its files",
+		is_there("u:\\00000009\\savename.port") && is_there("u:\\00000009\\profile") && is_there("u:\\00000009\\other"));
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves what is no save's folder",
 		is_there("u:\\Halo\\savename.port") && is_there("u:\\00000005"));
 }
@@ -213,6 +225,48 @@ static void the_own_lock()
 	TEST_CHECK("XDeleteSaveGame", "takes it away again, and neither waits", !is_there(path) && GetTickCount() - from < 1000);
 }
 
+static void __cdecl room_ended()
+{
+	printf("PASS XLaunchNewImage the page for making room ends the program\n");
+}
+
+/* the page as the game asks for it (function_2238f4, src/unknown_22376b.cpp):
+   the drive, and how many blocks of 16 KB it wants there */
+static void ask_for_room(const char *mode)
+{
+	static LAUNCH_DATA data;
+	LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
+	ULARGE_INTEGER available, total, free_bytes;
+	const bool known = GetDiskFreeSpaceExA("u:\\", &available, &total, &free_bytes) != 0;
+	DWORD blocks = 1, count;
+	char path[100];
+	const bool forbidden = test_same(mode, "room-forbidden");
+	/* two saves, 300,000 bytes in all */
+	for (int i = 0; i < 2 && !forbidden; i++)
+	{
+		static char bytes[150000];
+		TEST_CHECK("XCreateSaveGame", "(a save is made)",
+			XCreateSaveGame("u:\\", i ? L"One" : L"Two", CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS);
+		test_copy(path + test_length(path), "profile");
+		HANDLE file = create(path, GENERIC_WRITE, CREATE_NEW);
+		TEST_CHECK("WriteFile", "(and its file)", WriteFile(file, bytes, sizeof(bytes), &count, NULL) && count == sizeof(bytes));
+		CloseHandle(file);
+	}
+	if (test_same(mode, "room"))
+		blocks = (DWORD)(available.QuadPart >> 14) + 100;
+	dashboard->dwReason = XLD_LAUNCH_DASHBOARD_MEMORY;
+	if (!test_same(mode, "room-many"))
+	{
+		dashboard->dwParameter1 = 'u';
+		dashboard->dwParameter2 = blocks;
+	}
+	printf("%s GetDiskFreeSpaceExA (the disk's room is known)\nBLOCKS %lu\n", known ? "PASS" : "FAIL", (unsigned long)blocks);
+	atexit(room_ended);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	XLaunchNewImage(NULL, &data);
+	printf("FAIL XLaunchNewImage the page for making room returned\n");
+}
+
 int main()
 {
 	test_own_root();
@@ -235,6 +289,12 @@ int main()
 		if (have)
 			XMountSecondaryUtilityDrive();
 		printf("FAIL XMountSecondaryUtilityDrive ends a second copy of the game\n");
+		return 1;
+	}
+	if (test_same(mode, "room") || test_same(mode, "room-now") || test_same(mode, "room-forbidden") || test_same(mode, "room-many"))
+	{
+		XMountSecondaryUtilityDrive();
+		ask_for_room(mode);
 		return 1;
 	}
 	if (test_same(mode, "ending"))

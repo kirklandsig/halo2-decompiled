@@ -129,6 +129,13 @@ enum port_drive_use { PORT_DRIVE_READ, PORT_DRIVE_WRITE };
    words on the standard error, once for each, when it is the disk's or the
    folder's (a missing file is none). errno and the last error stay */
 void port_drive_fault(char drive, int e, enum port_drive_use use);
+/* the game asks for the console's page for making room for its saves, which
+   ends the program: tells the player which folder is full and how much is
+   missing, of so many of the game's blocks; 0 blocks: too many saves */
+void port_drives_want_room(char drive, unsigned long blocks);
+/* how many saves a drive's folder has, and the bytes their files hold
+   (console.c) */
+unsigned long port_saves_count(const char *folder, uint64_t *bytes);
 /* the look at the drives' folders as the game starts; ends the program when
    another copy of the game has them */
 void port_drives_start(void);
@@ -150,6 +157,10 @@ int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 int port_host_folder_lock(const char *folder, intptr_t *lock);
 void port_host_folder_unlock(intptr_t lock);
 
+/* port_host_player_say (host_player.h) for a program that ends right after:
+   on Windows the message window goes with the program, so the call waits
+   until the player has closed it, ten minutes at most */
+void port_player_say_end(const char *prefix, const char *text);
 /* the log kept below its limit from the game's start on, where the lines go
    to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
    else sends them to is left alone */

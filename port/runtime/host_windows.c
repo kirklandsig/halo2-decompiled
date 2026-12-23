@@ -2265,6 +2265,39 @@ const char *port_host_language(void)
 	return NULL;
 }
 
+/* a folder's name from the system in the program's own letters */
+static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
+{
+	int length = WideCharToMultiByte(0 /* the process's code page */, 0, name, -1, folder, (int)size, NULL, NULL) - 1;
+	while (length > 0 && (folder[length - 1] == '\\' || folder[length - 1] == '/'))
+		folder[--length] = 0;
+	return length > 0 ? 0 : -1;
+}
+
+/* asked for by name, in a library only this needs */
+int port_host_user_folder(char *folder, size_t size)
+{
+	unsigned short name[PORT_HOST_WIDE_SIZE];
+	long (__stdcall *ask)(void *owner, int which, void *user, unsigned long flags, unsigned short *name);
+	void *library = LoadLibraryA("shell32.dll");
+	*(void **)&ask = library ? GetProcAddress(library, "SHGetFolderPathW") : NULL;
+	name[0] = 0;
+	/* 0x1c: the user's application data that stays on this PC */
+	return ask && ask(NULL, 0x1c, NULL, 0, name) == 0 ? port_host_folder_given(name, folder, size) : -1;
+}
+
+int port_host_program_folder(char *folder, size_t size)
+{
+	unsigned short name[PORT_HOST_WIDE_SIZE];
+	unsigned long length = GetModuleFileNameW(NULL, name, PORT_HOST_WIDE_SIZE);
+	if (length >= PORT_HOST_WIDE_SIZE)
+		return -1; /* cut off */
+	while (length > 0 && name[length - 1] != '\\')
+		length--;
+	name[length] = 0;
+	return port_host_folder_given(name, folder, size);
+}
+
 /* SYSTEM_INFO's word at 12: the highest address a program may use */
 uintptr_t port_host_highest_address(void)
 {

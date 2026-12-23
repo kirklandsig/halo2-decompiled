@@ -4,11 +4,14 @@
 # passed, what did not and what to install, and leaves the same words in one
 # short text file, pc-check.txt, which the player can send.
 #
-#     sh check-pc.sh                      what the PC has
-#     sh check-pc.sh PROGRAM              and whether the game's program
-#                                         starts on it
-#     sh check-pc.sh PROGRAM FOLDER       and the folder that holds the
-#                                         player's own maps folder
+#     sh check-pc.sh                      what the PC has; whether the game's
+#                                         program beside this file, halo2-port,
+#                                         starts on it; and the player's own
+#                                         copy of the game that play.sh
+#                                         remembers (or HALO2_PORT_DRIVE_D's)
+#     sh check-pc.sh PROGRAM              the same with another program
+#     sh check-pc.sh PROGRAM FOLDER       and with the folder that holds
+#                                         another maps folder
 #
 # Why a script of the shell. The port is a 32-bit program, and most of what
 # can be missing on a 64-bit desktop is the 32-bit half of its libraries: a
@@ -36,7 +39,7 @@
 
 root=${PORT_PC_CHECK_ROOT:-}
 program=${1:-}
-data=${2:-}
+data=${2:-${HALO2_PORT_DRIVE_D:-}}
 report=
 failures=0
 packages=
@@ -44,6 +47,10 @@ packages=
 LC_ALL=C
 export LC_ALL
 PATH=$PATH:/usr/sbin:/sbin
+# a double click gives no words: the program is the one beside this file
+# (port/runtime/linux/folder.py puts it there)
+beside=$(dirname "$(readlink -f "$0")")/halo2-port
+[ -z "$program" ] && [ -e "$beside" ] && program=$beside
 
 # ---- the text ----
 
@@ -435,6 +442,8 @@ case ${XDG_DATA_HOME:-} in
 *) folder=$home/.local/share/halo2-port ;;
 esac
 folder=${HALO2_PORT_ROOT:-$folder}
+# the player's copy of the game, as play.sh wrote it down
+[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
 nearest=$folder
 while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
 do

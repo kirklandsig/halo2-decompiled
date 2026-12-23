@@ -109,6 +109,16 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
+def program_file(word, folder=None):
+    """the program this word names: a file as it stands, or else one in the
+    folder the program is to run in"""
+    places = [pathlib.Path(word)] + ([pathlib.Path(folder, word)] if folder else [])
+    for place in places:
+        if place.is_file():
+            return place.resolve()
+    raise FileNotFoundError("no program %s" % " or ".join(str(place.resolve()) for place in places))
+
+
 def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size="1280x720", wine="wine", during=None,
         environment=None):
     """Runs the program words[0] with the other words for at most this many
@@ -117,9 +127,7 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
     for its environment; during, if given, is called about once a second
     with the seconds since the start, and ends the run when it returns
     True."""
-    program = pathlib.Path(words[0]).resolve()
-    if not program.is_file():
-        raise FileNotFoundError(str(program))
+    program = program_file(words[0], folder)
     folder, out = pathlib.Path(folder or program.parent).resolve(), pathlib.Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     mark = "port-run-" + os.urandom(6).hex()
@@ -219,7 +227,8 @@ def main():
                                  "asks it to end when that is over.")
     ap.add_argument("--seconds", type=float, required=True, help="how long it may run")
     ap.add_argument("--out", required=True, metavar="DIR", help="a folder for its output (output.txt, status.txt)")
-    ap.add_argument("--folder", metavar="DIR", help="the folder it runs in (default: the program's)")
+    ap.add_argument("--folder", metavar="DIR", help="the folder it runs in, where PROGRAM is looked for too "
+                    "(default: the program's)")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="a setting for its environment")
     ap.add_argument("--size", default="1280x720", help="the desktop's size (default 1280x720)")
     ap.add_argument("words", nargs="+", metavar="PROGRAM", help="after --: the program (.exe or .cmd) and its words")

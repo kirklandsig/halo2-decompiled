@@ -174,9 +174,9 @@ DWORD WINAPI port_XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data)
    (the page's reason, a context, two parameters; zeros after a demo or
    downloader launch) and the page the reason names, so a run's log tells
    this end from others, and why the game asked: a "no" to the legal
-   text, changed settings (unknown_213760.cpp), the network problems
-   dialog's troubleshooter or the online menu (dialog_callbacks.cpp), the
-   new account sign up (unknown_24ae45.cpp). */
+   text, changed settings (unknown_213760.cpp), too little room for saves,
+   the network problems dialog's troubleshooter or the online menu
+   (dialog_callbacks.cpp), the new account sign up (unknown_24ae45.cpp). */
 static const char *port_dashboard_page(unsigned long reason)
 {
 	/* function_2238f4's table: each page (include/dialog_callbacks.h) and
@@ -199,6 +199,35 @@ static const char *port_dashboard_page(unsigned long reason)
 	return "a page the game does not name";
 }
 
+/* The same in words for the player, whose choice in the game's own window
+   it was: that window is gone a moment later. Nothing for the main menu's
+   page, which is the console's way of leaving the game. */
+static void port_dashboard_say(const LD_LAUNCH_DASHBOARD *dashboard)
+{
+	const char *line = NULL;
+	switch (dashboard ? dashboard->dwReason : XLD_LAUNCH_DASHBOARD_MAIN_MENU)
+	{
+	case XLD_LAUNCH_DASHBOARD_MEMORY:
+		/* the drive's letter and the blocks wanted; neither for the limit on
+		   the number of saves, which are on u: too */
+		port_drives_want_room(dashboard->dwParameter1 ? (char)dashboard->dwParameter1 : 'u', dashboard->dwParameter2);
+		return;
+	case XLD_LAUNCH_DASHBOARD_NETWORK_CONFIGURATION:
+		line = "the game asked for the console's network settings. A PC has its own, so there is no such page here, and the "
+			"game has ended. Look at the PC's network connection, then start the game again.";
+		break;
+	case XLD_LAUNCH_DASHBOARD_NEW_ACCOUNT_SIGNUP:
+	case XLD_LAUNCH_DASHBOARD_ACCOUNT_MANAGEMENT:
+	case XLD_LAUNCH_DASHBOARD_ONLINE_MENU:
+		line = "the game asked for the console's page for online accounts. The port has no online service, so there is no "
+			"such page, and the game has ended. Start it again and choose anything but the online game.";
+		break;
+	default:
+		return;
+	}
+	port_player_say_end("port runtime: ", line);
+}
+
 PORT_EXPORT(XLaunchNewImage, "_XLaunchNewImage@8");
 void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 {
@@ -214,6 +243,7 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 		dashboard ? (unsigned long)dashboard->dwContext : 0ul,
 		dashboard ? (unsigned long)dashboard->dwParameter1 : 0ul,
 		dashboard ? (unsigned long)dashboard->dwParameter2 : 0ul, port_dashboard_page(reason));
+	port_dashboard_say(dashboard);
 	fflush(NULL);
 	exit(0);
 }
@@ -341,9 +371,15 @@ static size_t port_wide_length(const WCHAR *text)
    stopped in the middle) is waited for this long, and then the call goes on
    without it, as it does on a drive that cannot be locked */
 #define PORT_SAVE_PATIENCE_MS 2000
-/* a save with a name and no file yet is left alone for this long: another
-   program with the same saves may be about to write its files */
-#define PORT_SAVE_BARE_SECONDS 3
+/* a save with nothing in its files is left alone for this long. Another
+   program with the same saves may be about to write them; and in a folder
+   that a service keeps the same on two PCs a save comes file by file, its
+   name perhaps long before the rest: taken away here, it would go from the
+   other PC too */
+#define PORT_SAVE_BARE_SECONDS (24 * 60 * 60)
+/* the picture the game puts beside a save's files before it writes them
+   (saved_game_storage.cpp) */
+#define PORT_SAVE_PICTURE_FILE "SaveImage.xbx"
 
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
 static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
@@ -644,8 +680,9 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	port_writing_end(1);
 }
 
-/* whether a save's folder holds nothing, or nothing but its name, and was
-   not changed in the last moments; 0 too for one that cannot be looked at */
+/* whether a save's folder holds nothing but its name, the game's picture
+   and empty files, or not even those, and was not changed for a day; 0 too
+   for one that cannot be looked at */
 static int port_save_is_bare(const char *folder)
 {
 	DIR *directory;
@@ -660,22 +697,48 @@ static int port_save_is_bare(const char *folder)
 		return 0;
 	errno = 0;
 	while (bare && (entry = readdir(directory)) != NULL)
-		if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0 &&
-			strcmp(entry->d_name, PORT_SAVE_NAME_FILE) != 0)
+	{
+		char path[PORT_PATH_SIZE + 64 + 256];
+		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0 ||
+			strcmp(entry->d_name, PORT_SAVE_NAME_FILE) == 0 || strcmp(entry->d_name, PORT_SAVE_PICTURE_FILE) == 0)
+			continue;
+		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+		if (lstat(path, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size != 0)
 			bare = 0;
+		errno = 0;
+	}
 	if (errno)
 		bare = 0; /* the list may have ended early */
 	closedir(directory);
 	return bare;
 }
 
+/* the empty files and the picture of such a folder, away */
+static void port_save_take_empty(const char *folder)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	struct stat status;
+	while (directory && (entry = readdir(directory)) != NULL)
+	{
+		char path[PORT_PATH_SIZE + 64 + 256];
+		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+		if (lstat(path, &status) == 0 && S_ISREG(status.st_mode) &&
+			(status.st_size == 0 || strcmp(entry->d_name, PORT_SAVE_PICTURE_FILE) == 0))
+			unlink(path);
+	}
+	if (directory)
+		closedir(directory);
+}
+
 /* The game asks for a save's folder and then writes its files there. A
    program that was ended between the two leaves a folder with a name and no
    file: the game lists no such profile, so nobody can choose or delete it,
    but its name counts as taken for good (the next new profile is offered as
-   Halo0002). So the drives' start takes such folders away. Only folders
-   named as this file names them, and only those with nothing in them but
-   the name: the first other file makes it the player's */
+   Halo0002). One that was ended a moment later leaves its files empty. So
+   the drives' start takes such folders away. Only folders named as this file
+   names them, and only those with nothing of the player's in them: the first
+   other file with a byte in it makes it theirs */
 void port_saves_start(void)
 {
 	char host_root[PORT_PATH_SIZE];
@@ -694,12 +757,44 @@ void port_saves_start(void)
 			if (!port_save_is_bare(folder))
 				continue;
 			snprintf(name_path, sizeof(name_path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+			/* (the empty files by their names, and the folder last: it stays
+			   should a file have come after all) */
 			unlink(name_path);
-			rmdir(folder); /* stays should a file have come after all */
+			port_save_take_empty(folder);
+			rmdir(folder);
 		}
 		closedir(directory);
 	}
 	port_save_end();
+}
+
+unsigned long port_saves_count(const char *folder, uint64_t *bytes)
+{
+	DIR *directory = opendir(folder), *save;
+	struct dirent *entry, *file;
+	unsigned long count = 0;
+	*bytes = 0;
+	while (directory && (entry = readdir(directory)) != NULL)
+	{
+		char path[PORT_PATH_SIZE + 64], file_path[PORT_PATH_SIZE + 64 + 256];
+		struct stat status;
+		if (!port_save_folder_named(entry->d_name))
+			continue;
+		snprintf(path, sizeof(path), "%s/%.8s", folder, entry->d_name);
+		if ((save = opendir(path)) == NULL)
+			continue;
+		count++;
+		while ((file = readdir(save)) != NULL)
+		{
+			snprintf(file_path, sizeof(file_path), "%s/%s", path, file->d_name);
+			if (stat(file_path, &status) == 0 && S_ISREG(status.st_mode))
+				*bytes += (uint64_t)status.st_size;
+		}
+		closedir(save);
+	}
+	if (directory)
+		closedir(directory);
+	return count;
 }
 
 /* a saved-game search: the root's folders that hold a display name, each

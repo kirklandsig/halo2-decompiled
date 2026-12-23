@@ -14,7 +14,8 @@ is in [docs/RECOMPILING.md](../docs/RECOMPILING.md), "Native port".
 For a player: [What works](#what-works-today), [Getting it and starting
 it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When
 something fails](#when-something-fails), [Settings](#settings).
-For work on the port: [The folders](#the-folders) and all that follows it.
+For work on the port: [First steps for work](#first-steps-for-work) and all that
+follows it.
 
 ## What works today
 
@@ -75,22 +76,31 @@ The port only reads these files. It never writes to them.
        cd halo2-decompiled
        python3 port/window/demo.py --data /path/to/your/copy --sound
 
-   The first start builds everything, which takes some minutes; later ones build
-   only what changed. It says before the build what the PC lacks and which
-   graphics card will draw, and at the end how the game ended. `--fullscreen`,
-   `--mouse 1.5` and the other options are in
-   [window/README.md](window/README.md), or `--help`.
+   The source is about 130 MB. The first start builds everything, two minutes on
+   a fast PC and longer on others; later ones build only what changed. It says
+   before the build what the PC lacks and which graphics card will draw, and at
+   the end how the game ended. It wants a desktop to open its window on: over a
+   plain ssh line it says so and ends. `--fullscreen`, `--mouse 1.5` and the
+   other options are in [window/README.md](window/README.md), or `--help`.
+
+   The window is dark for some seconds, then the title comes. Press Escape
+   there. The first time the game wants a profile: Enter makes a new one, and on
+   the screen's keyboard Escape takes the name it offers. Then the main menu is
+   there. A game started by this command ends by itself after the time that
+   `--seconds` gives, an hour if you give none; the next step's has no such end.
 
 3. To have the game in a folder of its own, one that starts with a double click
-   and can be given to another Linux PC:
+   and can be given to another Linux PC, put the program that step 2 built into
+   one:
 
-       python3 port/link.py --compiler clang --tag play --game-opt 2 --port-opt 3
-       python3 port/runtime/linux/folder.py ~/halo2 build/port/play/image-run.elf
+       python3 port/runtime/linux/folder.py ~/halo2 build/port/window-demo/image-run.elf
 
    In `~/halo2`, double-click `halo2-port`. The first time it asks for your copy
    of the game and remembers it. `READ ME FIRST.txt` there says the rest, among
    it how to put the game into the desktop's menu (`sh play.sh --menu`).
-   `check-pc.sh` says what a PC lacks and the command that installs it.
+   `check-pc.sh` says what a PC lacks and the command that installs it. The
+   profile of step 2 is not there: this program keeps its saves in another
+   place ([Where the saves are](#where-the-saves-are)).
 
    Such a program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by the
    versions it asks for; it was started on Ubuntu 24.04 only.
@@ -101,6 +111,8 @@ The port only reads these files. It never writes to them.
    (for the lists of what Windows's libraries offer; Wine itself is not run):
 
        python3 port/window/demo.py --windows-folder DIR --sound
+
+   This builds a second program, so it takes as long again as the first build.
 
 2. Copy `DIR` to the Windows PC, or a ZIP file of it, and unpack that whole.
 3. Double-click `check-pc.exe`. In half a minute it says what the PC lacks and
@@ -180,8 +192,9 @@ The console's own drives are folders on the PC. All of them lie in one place:
   save that another version made. If you do, keep a copy of `u` first.
 - One game at a time uses a folder. A second one says so and ends. Two on one PC
   need a folder each: `HALO2_PORT_ROOT`.
-- For a Linux user with no home folder they are in `.local/share/halo2-port` in
-  the folder of the program, and the game says so.
+- For a user with no such folder they are in the folder of the program: in
+  `.local/share/halo2-port` for a Linux user with no home, in `halo2-port` where
+  Windows names no folder for the user's files. The game says so in one line.
 
 ## When something fails
 
@@ -198,6 +211,7 @@ somebody who helps you.
 | a second or more for each picture | the processor draws. The graphics card's Vulkan driver is not there in its 32-bit form; the line "graphics: Vulkan backend ..." says what draws. With no card at all, `HALO2_PORT_RASTER_HALF=1` or `2` helps |
 | the game says that the disc is dirty or damaged | the disk is full, or the folder for the saves cannot be written to. The log says which |
 | the game says that there are too many profiles | the same, for the folder `u` |
+| the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one plays without saving |
 | the voices are there and the music is not | the decoder is missing; the log has "the music is silent" |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
@@ -243,6 +257,8 @@ with more words on each.
 | **The window, the keyboard and the mouse (`window/`)** | |
 | `HALO2_PORT_WINDOW` | `1`: a window; without it nothing is shown and only a gamepad plays |
 | `HALO2_PORT_WINDOW_NEEDED` | `1`: with no window to open the game says why and ends (status 4); `0`: it goes on; unset: `1` where nobody reads its lines |
+| `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |
+| `HALO2_PORT_WINDOW_ROOM` | the game has 4 GB of addresses, as every 32-bit program, and leaves the level in good order before they run out: the MB that must still fit in one piece, and after a comma the MB held back for the way out (unset `48,48`; `0`: no such watch) |
 | `HALO2_PORT_WINDOW_FULLSCREEN`, `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | `1`: full screen from the start; the key that switches it (unset `f11`; `none`), beside Alt+Enter |
 | `HALO2_PORT_WINDOW_SCALE` | the window's size in frames, 1 to 16; `auto`: the largest that fits |
 | `HALO2_PORT_WINDOW_FIT`, `HALO2_PORT_WINDOW_ASPECT` | `whole`: only whole multiples of the frame; the picture's shape, such as `16:9` |
@@ -280,7 +296,8 @@ with more words on each.
 | `HALO2_PORT_RASTER_THREADS` | the processor's drawing threads, up to 32 (unset: by its number of processors; 1: none beside the game's) |
 | `HALO2_PORT_RASTER_HALF` | where the processor draws, `1`: every second row of the scene is worked out and given to two (29% less work); `2`: every second column too (40% less). Menus, text and the display over the scene stay whole |
 | `HALO2_PORT_SHAPES`, `HALO2_PORT_SHAPES_WAIT` | the file of what was drawn before, so that it is ready; `0`: none (unset: `shapes.bin` with the saves); `1`: the first draw waits for all of it |
-| `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST`, `HALO2_PORT_OWN_SHAPES` | the seconds a level may prepare its shapes behind the loading screen (unset 4; `0`: none), and how many; those of the game's own passes, `0` none, `1` the usual, `2` all |
+| `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | what a level draws is made ready behind its loading screen: the seconds that may take (unset 4; `0`: it is not done, and only the other two kinds are made ready); how many shapes at most |
+| `HALO2_PORT_OWN_SHAPES` | the shapes of the game's own passes (the menus' pictures, the glow, the fog, the sun, the scopes), made ready at the start: `0` none, `1` the usual ones, `2` all (unset: `2` on a graphics card, else `1`) |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |
 | `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on |
 | `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for each material; `0`: one for each state it is drawn in (unset: `1` where the processor draws) |
@@ -343,6 +360,23 @@ with more words on each.
 
 Names that begin with `HALO2_PORT_TEST_` or `PORT_TEST_` belong to single test
 programs and are explained there.
+
+## First steps for work
+
+With the tools of "Getting it and starting it", from the checkout's root. Only the
+last line needs a copy of the game. The times are a PC's with 32 threads that had
+other work too:
+
+    python3 port/probe.py --compiler clang --target msvc-elf --files src/FILE.cpp   # does the port read this file: 4 s
+    python3 port/link.py --compiler clang --tag work --game-opt 2 --port-opt 3 --reuse  # the whole program: 2 min, then 45 s
+    python3 port/library/test.py                      # the tests of the folder you changed ("The tests"): 20 s to 5 min
+    python3 port/window/demo.py --data /path/to/your/copy --sound                   # build what changed, and play
+
+`--reuse` keeps every object whose source and headers did not change. `link.py`
+writes what it finds into `build/port/work/`: `summary.txt` first. The program
+is `image-run.elf` there. Each folder's README, below, begins with what the
+folder does and how it is tested; the rules that hold everywhere are at
+[the end](#rules).
 
 ## The folders
 
@@ -659,7 +693,8 @@ the PC check's, which want no other Wine program beside them.
 | Command, from the checkout's root | What it tests |
 | --- | --- |
 | `python3 port/probe.py` | which game files each compiler reads |
-| `python3 port/runtime/test.py` | the runtime on Linux; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
+| `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README, and each one in "Settings" is read |
+| `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |

@@ -681,3 +681,8 @@ void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text)
 {
 	port_player_say(prefix, text, 0);
 }
+
+void port_player_say_end(const char *prefix, const char *text)
+{
+	port_player_say(prefix, text, 1);
+}

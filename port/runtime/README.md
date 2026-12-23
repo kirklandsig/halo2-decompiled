@@ -30,11 +30,12 @@ file's opening comment names them); none is written from the console's library.
     python3 port/runtime/test.py --compat DIR    # with another compiler layer
     python3 port/runtime/test.py --windows --wine                              # as Windows programs
     python3 port/runtime/test.py --windows --wine --windows-library ucrtbase   # over the other C library
+    python3 port/runtime/settings_test.py        # the settings against the READMEs, one second
     python3 port/runtime/linux/test.py           # play.sh and check-pc.sh on made-up PCs
     python3 port/runtime/pc_check.py --test      # check-pc.exe with faults put in
 
-All three need Python 3 and clang and run from the repository's root; the
-Windows forms also need `lld-link` and Wine. Run `pc_check.py --test` with no
+They need Python 3 and clang and run from the repository's root; the Windows
+forms also need `lld-link` and Wine. Run `pc_check.py --test` with no
 other Wine program beside it.
 
 `test.py`:
@@ -54,6 +55,13 @@ other Wine program beside it.
 
 A run whose checks all pass and which ends with the wrong status, or before its
 last line, is a failure too.
+
+**Every setting has its word.** `settings_test.py`, which a run of every family
+includes, goes through the code of all of `port/` for the environment names it
+reads. Each needs a row in [port/README.md](../README.md), "Settings", or a word in
+the README of the folder that reads it, and each row there needs code that reads
+its name. Names that begin with `HALO2_PORT_TEST_` belong to the test programs and
+need neither. Rows that are there before their code stand in its list `TO_COME`.
 
 **No test writes into a folder of the user's.** `test.py` starts each test with
 none of the port's settings from outside and none of the variables that name
@@ -76,11 +84,11 @@ the game's; leave the tests out. `port/link.py` does it.
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, times to 100 ns; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, two handles on one file, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
-| `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives |
+| `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
 | `player_test.cpp` | Linux: a start with no terminal, the log, the messages, the folder of the saves |
@@ -110,7 +118,8 @@ a Wine process.
 
 `windows/run_program.py` starts one of the port's Windows programs under Wine
 with a time limit that reaches it. At the limit it asks the window to close, then
-sends Ctrl+C, and it names what still runs; it stops nothing by force:
+sends Ctrl+C, and it names what still runs; it kills nothing. The program
+is looked for in the folder it is to run in, too:
 
     python3 port/runtime/windows/run_program.py --seconds 300 --out DIR --folder DIR -- play.cmd
 
@@ -242,7 +251,7 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`,
 | Console path | Host path |
 | --- | --- |
 | the root, Linux | `$HALO2_PORT_ROOT`; else `$XDG_DATA_HOME/halo2-port`, where that is a whole path; else `$HOME/.local/share/halo2-port`; with no `HOME`, the home in the system's list of users; for a user with no home at all, `.local/share/halo2-port` in the folder the program is in, which one line says |
-| the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; else `halo2-port` in the folder the program was started in. `play.cmd` sets the first |
+| the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; where that variable is missing, the folder Windows itself names for it; where Windows names none, `halo2-port` in the folder the program is in, which one line says. `play.cmd` sets the first |
 | drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
 | a path with no drive | on `d:`, the title's own drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
@@ -273,8 +282,10 @@ lists the profiles in one order on every system.
   the program's other threads and against other programs. A lock held for longer
   than two seconds is not waited for any further.
 - **Leftovers.** At its start the game's runtime takes away each folder of `u:`
-  that is named as a save, holds nothing but its display name at most, and has
-  not changed for three seconds: a program ended by force left it.
+  that is named as a save, holds at most its display name, the game's picture and
+  empty files, and has not changed for a day: a program that was killed left it.
+  (A day, since a folder kept the same on two PCs may get a save's name long
+  before its files.)
 - **Downloaded content** is found, not downloaded: each folder in `content` on
   `t:` is one package (a map pack: its maps with their `patch.lvl`), and its
   display name is the folder's name.
@@ -298,7 +309,10 @@ takes the older one with it.
   program for ever. A function of the port's own for the end has 15 seconds; then
   the process ends and says so.
 - **The dashboard.** The port has none. When the game asks for it the program ends
-  through `exit` with status 0, with one line that says which page the game wanted.
+  through `exit` with status 0, since the game does not go on after that call. One
+  line says which page the game wanted. A second one is for the player, in a message
+  too: what the game wanted the page for, and what to do instead. For the page that
+  makes room for saves that is the next part's.
 
 Exit statuses are in [port/README.md](../README.md), "When something fails".
 
@@ -315,6 +329,8 @@ text window too, on Linux in a message window where nobody reads the lines.
 | the drives' folder may not be written to | the same | the folder, and what to do |
 | the profiles' folder may not be written to | too many profiles | the folder, and that the game's reason is not the true one |
 | the folder of the game's files goes away | problems reading the disc; that map is not tried again until the next start | that the folder is no longer there |
+| too little room for a save, and the player takes the game's offer to make some (its first choice) | nothing more: the program ends | which folder's disk is full, how much the game wants, how much is free and missing, and how many saves lie there and their size |
+| the same page, for as many saves as the game can list (4,096) | the same | their number, and how to get rid of some |
 | another copy of the game has one of the folders | nothing: this copy ends with status 2 | which folder, and which setting gives this copy another one |
 
 Each reason is said once for the game's files (`d:`), once for the copies of the
@@ -588,7 +604,9 @@ in its 32-bit form, the graphics driver, the sound, the music's decoder, the gam
 folder of the saves and its room, the last game's crash, the game's program, the player's
 copy of the game and the `default.xbe` beside it. It ends with one command that installs what
 is missing, for the families of Debian, Fedora, Arch and openSUSE, and leaves the same words
-in `pc-check.txt`. Only Ubuntu's package names were looked up in its own lists.
+in `pc-check.txt`. Only Ubuntu's package names were looked up in its own lists. Started with
+no words, as by a double click, it looks at the `halo2-port` beside itself and at the copy of
+the game that `play.sh` remembers.
 
 The music's decoder is the 32-bit libavcodec, version 58 to 63, whose package has the version
 in its name:
@@ -827,7 +845,7 @@ fall behind at another pace: use reads, ticks and levels.
 
 ## Rules
 
-- `test.py`, `linux/test.py` and `pc_check.py --test` pass before a change is handed on: on Linux, and as
+- `test.py` (which has `settings_test.py` in it), `linux/test.py` and `pc_check.py --test` pass before a change is handed on: on Linux, and as
   Windows programs with both C libraries.
 - A name Windows also exports is never imported ("On Windows: the runtime's own names").
 - A thread that host code starts calls `port_host_fault_stack()` first.

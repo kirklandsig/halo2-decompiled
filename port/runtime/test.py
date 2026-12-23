@@ -597,12 +597,18 @@ DASHBOARD_LINE = ("port runtime: the game asked for the dashboard (reason 9, con
                   "menu page; the port has no dashboard, so the program ends through exit with status 0")
 
 
+# and the one for the player, who chose that page
+DASHBOARD_PLAYER_LINE = r"port runtime: the game asked for the console's page for online accounts\. .*, and the game has ended\. .+"
+
+
 def dashboard_line_checks(output, errors, mode):
     """the dashboard's end says so on the standard error, once"""
     lines = errors.replace("\r", "").splitlines()
     return [("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
              "NULL (the dashboard) says so on the standard error, with the launch data's reason, context and "
-             "parameters and the page the reason names")]
+             "parameters and the page the reason names"),
+            ("PASS" if sum(re.fullmatch(DASHBOARD_PLAYER_LINE, line) is not None for line in lines) == 1 else "FAIL",
+             "XLaunchNewImage", "NULL (the dashboard) tells the player in words why the game has ended")]
 
 
 # the lines drives.c writes, by drives_test.cpp's mode and in its order: the
@@ -630,6 +636,19 @@ DRIVES_LINES = {
     "ending": [],
     "look": [("forbidden", "the game may not write in ", ", so it can keep no profile and no saved game, ")],
 }
+# the last line of the runs in which the game asks for the console's page for
+# making room for its saves, by mode; FOLDER is the one of u:
+DRIVES_ROOM_LINES = {
+    "room": r"the disk of FOLDER is full: the game wants ([0-9.]+) MB for what it saves and ([0-9.]+) MB are free "
+            r"there, so ([0-9.]+) MB are missing\. .* so the game has ended\. Make room on that disk \(the 2 profiles and other "
+            r"saves in that folder take 0\.3 MB\) and start the game again, or take the page's other choice, .*",
+    "room-now": r"the game could not save in FOLDER, and has ended\. There is room now \([0-9.]+ MB free\) and it may write "
+                r"there: start it again\.",
+    "room-forbidden": r"the game cannot write in FOLDER \([^)]+\), so it can keep no profile and no saved game, and it has "
+                      r"ended\. .*",
+    "room-many": r"there are as many profiles and other saves in FOLDER as the game can list: 2\. .* so the game has ended\. "
+                 r"Start it again and delete those .*",
+}
 DRIVES_PREFIX = "port runtime: drives: "
 # drives_test.cpp's runs on both hosts, as WINDOWS_TEST_RUNS has them: (what
 # the run shows, its extra environment). ROOT stands for the test's root,
@@ -647,6 +666,10 @@ DRIVES_RUNS = [
     ("a second copy while the first is still ending", {"HALO2_PORT_TEST_MODE": "ending"}),
     ("the look before the game", {"HALO2_PORT_TEST_MODE": "look", "HALO2_PORT_DATA_CHECK": "1",
                                   "HALO2_PORT_DRIVE_U": "ROOT/forbidden", "HALO2_PORT_DRIVE_Z": "ROOT/failing"}),
+    ("too little room for a save", {"HALO2_PORT_TEST_MODE": "room", "HALO2_PORT_DRIVE_U": "SMALL"}),
+    ("room for a save after all", {"HALO2_PORT_TEST_MODE": "room-now", "HALO2_PORT_DRIVE_U": "ROOT/shared"}),
+    ("no right to write a save", {"HALO2_PORT_TEST_MODE": "room-forbidden", "HALO2_PORT_DRIVE_U": "ROOT/forbidden"}),
+    ("as many saves as the game can list", {"HALO2_PORT_TEST_MODE": "room-many", "HALO2_PORT_DRIVE_U": "ROOT/shared"}),
 ]
 # the second copy's exit status, which a start file may look for
 DRIVES_STATUS = {"second": 2, "second-saves": 2, "second-maps": 2}
@@ -697,20 +720,42 @@ def make_drives_folders(root, stem):
     (root / "forbidden").chmod(0o555)
     # saved games as an earlier program left them (console.c,
     # port_saves_start): two it was ended in the middle of making, a whole
-    # one, one that another program may be making just now, a folder with a
-    # name the runtime gives none, and a file with a save folder's name
+    # one, one that another program may be making just now, two that a folder
+    # kept the same on two PCs has not whole yet, two with empty files, one of
+    # them with a byte in another, a folder with a name the runtime gives
+    # none, and a file with a save folder's name
     (root / "u").mkdir()
-    long_ago = time.time() - 3600
+    long_ago, today = time.time() - 2 * 86400, time.time() - 3600
     for name, files, when in (("00000001", ("savename.port",), long_ago), ("00000002", (), long_ago),
                               ("00000003", ("savename.port", "profile"), long_ago),
-                              ("00000004", ("savename.port",), long_ago + 7200), ("Halo", ("savename.port",), long_ago)):
+                              ("00000004", ("savename.port",), time.time() + 3600), ("Halo", ("savename.port",), long_ago),
+                              ("00000006", ("savename.port",), today), ("00000007", ("savename.port", "profile="), today),
+                              ("00000008", ("savename.port", "SaveImage.xbx", "profile="), long_ago),
+                              ("00000009", ("savename.port", "profile=", "other"), long_ago)):
         folder = root / "u" / name
         folder.mkdir()
         for file in files:
-            (folder / file).write_bytes(name.encode("utf-16-le"))
+            (folder / file.rstrip("=")).write_bytes(b"" if file.endswith("=") else name.encode("utf-16-le"))   # "=": empty
         os.utime(folder, (when, when))
     (root / "u" / "00000005").write_bytes(b"")
     os.utime(root / "u" / "00000005", (long_ago, long_ago))
+
+
+def room_line_checks(output, lines, mode):
+    """the last line says which folder it is, and the sizes in it agree with
+    each other and with the blocks the test asked for"""
+    line = lines[-1] if lines else ""
+    m = re.fullmatch(DRIVES_ROOM_LINES[mode].replace("FOLDER", r"(?P<folder>\S.*?)"), line)
+    folder = m.group("folder") if m else ""
+    ends = {"room-forbidden": "/forbidden", "room-now": "/shared", "room-many": "/shared"}.get(mode)
+    good = bool(m) and (folder.endswith(ends) if ends else "port-runtime-test-" in folder)
+    if good and mode == "room":
+        wants, free, missing = (float(m.group(i)) for i in (2, 3, 4))
+        blocks = re.search(r"^BLOCKS (\d+)", output, re.M)
+        good = bool(blocks) and abs(wants - int(blocks.group(1)) * 0x4000 / 1e6) < 0.11 and \
+            abs(free + missing - wants) < 0.01 and missing > 1.5
+    return [("PASS" if good else "FAIL", "XLaunchNewImage", "tells the player why the page for making room ended the game%s"
+             % ("" if good else " (it says: %s)" % (line or "nothing")))]
 
 
 def drives_line_checks(output, errors, mode):
@@ -720,6 +765,8 @@ def drives_line_checks(output, errors, mode):
     root = root.group(1).replace("\\", "/") if root else ""
     lines = [line[len(DRIVES_PREFIX):].replace("\\", "/") for line in errors.replace("\r", "").splitlines()
              if line.startswith(DRIVES_PREFIX)]
+    if mode in DRIVES_ROOM_LINES:
+        return room_line_checks(output, lines, mode)
     want = DRIVES_LINES[mode]
     if not (mode or "").startswith("small"):
         # the host's own disk may be too full for the copies of the maps
@@ -744,6 +791,15 @@ def drives_line_checks(output, errors, mode):
     checks.append(("PASS" if len(lines) == len(want) else "FAIL", "port_drive_fault",
                    "says each reason once: %d lines of %d" % (len(lines), len(want))))
     return checks
+
+
+def user_folder_line_checks(output, errors, mode):
+    """paths.c says once where the saves are for a user Windows names no
+    folder for, and nothing where it names one"""
+    told = re.findall(r"port runtime: Windows names no folder for this user's files: .* are in [A-Z]:\\.*\\halo2-port \(", errors)
+    good = len(told) == (mode == "no-user-folder")
+    return [("PASS" if good else "FAIL", "port_root_folder", "says where the saves are only where Windows names no folder "
+             "for them (said %d times)" % len(told))]
 
 
 # the crash report's line after a stack overflow (windows/start.c, written
@@ -1034,7 +1090,8 @@ def log_file_checks(root, output, mode):
 FILE_CHECKS = {"finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
 
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks, "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
-                "drives_test.cpp": drives_line_checks, "gamepad_windows_test.cpp": overflow_report_checks}
+                "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
+                "gamepad_windows_test.cpp": overflow_report_checks}
 
 
 # the Linux tests that run more than once
@@ -1638,6 +1695,7 @@ WINDOWS_TEST_RUNS = {
     "files_test.cpp": [
         (None, {}),
         ("under a folder named in Cyrillic, with a space", {"HALO2_PORT_ROOT": "LETTERS", "HALO2_PORT_GAMEPADS": "0"}),
+        ("for a user Windows names no folder for", {"HALO2_PORT_TEST_MODE": "no-user-folder", "HALO2_PORT_GAMEPADS": "0"}),
     ],
     # the fix-up's test, and its way out: a fault the fix-up leaves, with
     # no handler of the test's, ends in the start-up's crash report
@@ -1696,8 +1754,8 @@ WINDOWS_STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/st
 # linker says so of each one it finds in the program itself
 WINDOWS_STRICT_LINK = ["/IGNORE:4217"]
 # log_test.cpp makes the call that cuts the log off slow, as on Linux
-# (LINUX_TEST_WRAPS)
-WINDOWS_TEST_WRAPS = {"log_test.cpp": ["/WRAP:port_host_ftruncate"]}
+# (LINUX_TEST_WRAPS); files_test.cpp has Windows name no folder for the user
+WINDOWS_TEST_WRAPS = {"log_test.cpp": ["/WRAP:port_host_ftruncate"], "files_test.cpp": ["/WRAP:port_host_user_folder"]}
 # the C library's calls that take a file's name as bytes or have a fault of
 # their own on Windows (host_windows.c, "names"): no runtime file may call
 # one (as the C source has them)
@@ -2269,7 +2327,9 @@ def runner_problems(exe, library, env):
         if by_file:
             program = folder / "play.cmd"
             program.write_bytes(b'@echo off\r\n"%%~dp0%s"\r\n' % exe.name.encode())
-        result = runner.run([program, "two words"], seconds, folder / "out", patience=patience, environment=run_env,
+        # a start file as a person names one: by its name in the run's folder
+        named, place = (program.name, folder) if by_file else (program, None)
+        result = runner.run([named, "two words"], seconds, folder / "out", place, patience=patience, environment=run_env,
                             settings={"HALO2_PORT_TEST_MODE": mode, "HALO2_PORT_TEST_LIBRARY": library})
         text = (folder / "out" / "output.txt").read_text(errors="replace")
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
@@ -3537,6 +3597,12 @@ def run_linux(args, ap):
         report.append("C calls for the port's host code: %d defined, %d passing their tests (%s); not defined: %s" % (
             len(HOST_CALLS) - len(host_missing), len(host_passing), ", ".join(host_passing) or "none",
             ", ".join(host_missing) or "none"))
+        # the settings and the READMEs that explain them (here and not above:
+        # link.py and probe.py load this file as a module, from other folders)
+        import settings_test
+        settings_faults, settings_line = settings_test.check()
+        report += ["  FAIL " + fault for fault in settings_faults] + [settings_line]
+        status = 1 if settings_faults else status
     (OUT / "summary.txt").write_text("\n".join(report) + "\n")
     (OUT / "test.log").write_text("\n".join(log))
     print("\n".join(report))

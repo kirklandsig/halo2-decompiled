@@ -25,7 +25,11 @@
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
      reason is said once for the game's data, for the copies of the maps
-     and for the saved games.
+     and for the saved games;
+   - port_drives_want_room, as the game asks for the console's page on
+     which a player made room for saves. The port has no such page and
+     ends (console.c), so the player is told which folder it is about, how
+     much is free there and how much is missing.
 
    With HALO2_PORT_DATA_CHECK set (port/link/data_folder.c: the program ends
    after a look at the player's data) the look is made before that one, so a
@@ -324,6 +328,13 @@ static void port_size_shown(uint64_t bytes, char *text, size_t size)
 		snprintf(text, size, "%lu MB", (unsigned long)(bytes / 1000000));
 }
 
+/* a small one: megabytes with a tenth, rounded down, or up for what is wanted */
+static void port_small_size_shown(uint64_t bytes, int up, char *text, size_t size)
+{
+	unsigned long tenths = (unsigned long)((bytes + (up ? 99999 : 0)) / 100000);
+	snprintf(text, size, "%lu.%lu MB", tenths / 10, tenths % 10);
+}
+
 /* the folder itself, or the nearest one above it that is there: where it
    would be made */
 static void port_nearest_folder(const char *folder, char *nearest, size_t size)
@@ -379,6 +390,64 @@ static void port_look_at_room(void)
 		   happens when it does has a line of its own */
 		port_host_player_note(PREFIX, line);
 	}
+}
+
+/* The game counts a save's size in blocks of this many bytes, and refuses a
+   new save when there are as many as it can list (function_215c00,
+   src/unknown_215b40.cpp). */
+#define PORT_BLOCK_SIZE 0x4000u
+
+/* The game's page about a disk with too little room has two choices, and the
+   first, which has the focus, opens the console's own page for making room
+   (src/dialog_callbacks.cpp). BLOCKS is the room the game wants for a save
+   of the kind it could not make; 0 where the room is not the matter, but the
+   number of saves. The game cannot go on after this call, so the line says
+   that it has ended, and why. */
+void port_drives_want_room(char drive, unsigned long blocks)
+{
+	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];
+	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96];
+	const uint64_t wants = (uint64_t)blocks * PORT_BLOCK_SIZE;
+	uint64_t room = 0, saves_size;
+	struct statvfs disk;
+	unsigned long saves;
+	int counted, trial;
+	if (drive < 'a' || drive > 'z' || port_drive_folder(drive, folder, sizeof(folder)) != 0)
+		return;
+	port_shown(folder, shown, sizeof(shown));
+	port_nearest_folder(folder, nearest, sizeof(nearest));
+	counted = statvfs(nearest, &disk) == 0;
+	if (counted)
+		room = (uint64_t)disk.f_bavail * disk.f_frsize;
+	saves = port_saves_count(folder, &saves_size);
+	port_small_size_shown(room, 0, free_text, sizeof(free_text));
+	port_small_size_shown(wants, 1, wants_text, sizeof(wants_text));
+	port_small_size_shown(saves_size, 0, saves_text, sizeof(saves_text));
+	saves_words[0] = 0;
+	if (saves)
+		snprintf(saves_words, sizeof(saves_words), " (the %lu profile%s and other saves in that folder take %s)", saves,
+			saves == 1 ? "" : "s", saves_text);
+	if (counted && room < wants)
+	{
+		/* the difference of the two as they are shown: the reader's own sum */
+		port_small_size_shown((wants + 99999) / 100000 * 100000 - room / 100000 * 100000, 0, missing_text, sizeof(missing_text));
+		snprintf(line, sizeof(line), "the disk of %s is full: the game wants %s for what it saves and %s are free there, so "
+			"%s are missing. The console had a page of its own for making room; a PC has none, so the game has ended. Make "
+			"room on that disk%s and start the game again, or take the page's other choice, which goes on without saving.", shown,
+			wants_text, free_text, missing_text, saves_words);
+	}
+	else if (!blocks)
+		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list: %lu. The console "
+			"had a page of its own for deleting some; a PC has none, so the game has ended. Start it again and delete those you "
+			"no longer need in its own menus, or take the oldest folders out of that one.", shown, saves);
+	else if ((trial = port_folder_trial(nearest)) != 0)
+		snprintf(line, sizeof(line), "the game cannot write in %s (%s), so it can keep no profile and no saved game, and it has "
+			"ended. Give your account the right to write there, or move the game's folder to a place of your own.", shown,
+			strerror(trial));
+	else
+		snprintf(line, sizeof(line), "the game could not save in %s, and has ended. There is room now (%s free) and it may "
+			"write there: start it again.", shown, free_text);
+	port_player_say_end(PREFIX, line);
 }
 
 #ifndef _WIN32

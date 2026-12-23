@@ -77,6 +77,7 @@ ORDER = {
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
     "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
     "desktop": True, "window": False,
+    "started": "with words",  # or "a double click": the program and the copy found by the script itself
     "program": "starts",      # the game's program: None: not given
     "data": True, "needs": 34,
     "copy": ("Maps", "Default.xbe"),  # the player's own files, in letters of any case
@@ -188,6 +189,12 @@ CASES = [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
     ("no executable beside the maps", {"copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("a double click", {"started": "a double click"}, [], None),
+    ("a double click, a user with no home", {"started": "a double click", "home": "none"}, [], None),
+    ("a double click, no executable beside the maps", {"started": "a double click", "copy": ("maps",)}, [
+        ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
+    ("a double click, the wrong folder of files", {"started": "a double click", "program": "data", "copy": ()}, [
+        ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
     ("an executable that a setting names", {"copy": ("maps",), "xbe": True}, [], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
@@ -342,6 +349,14 @@ def run_case(shell, number, case):
         env["DISPLAY"] = ":port-test"
     if pc["xbe"]:
         env["HALO2_PORT_XBE"] = str(folder / "elsewhere.xbe")
+    if pc["started"] == "a double click" and words:
+        # no words: the program lies beside the script, and play.sh has
+        # written down where the copy is
+        saves = (place if pc["home"] == "none" else folder / "home") / ".local/share/halo2-port"
+        saves.mkdir(parents=True, exist_ok=True)
+        (saves / "data-folder.txt").write_text(words[1] + "\n")
+        shutil.copy(words[0], place / "halo2-port")
+        words = []
     command = [shutil.which(shell), "check-pc.sh"] + words
     # with no reader: the null device, or the file of every program's words
     out = open(str(folder / ".xsession-errors") if pc["window"] == "file" else os.devnull, "w") if pc["window"] else subprocess.PIPE
