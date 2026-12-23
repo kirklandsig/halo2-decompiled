@@ -1455,6 +1455,14 @@ __forceinline bool function_184448(long arg_0)
 // selection's arms swapped under `arg_0 != NONE` 986 (first +0x10; 0x9cca0 drops to 15); both pointers as conditional
 // definitions 999 (4613 B); the two pointers declared in the other order 973 (same code); the NULL store first in the
 // NONE arm 973 (same code). Body unchanged.
+// F666. At +0x1d the surface still goes to ESI. EDI carries the instance across the join
+// where retail leaves it at +0x98. The plane rotation copies i,j,k through +0x120..128.
+// matrix_transform_vector with the original distance 987, with bsp3d_get_plane 1003. Only j spills
+// at +0x124 but the frame shrinks to 0x11c4. Three vector3f_scale column products 1007, with
+// the lookup 995 (0x11d4). Accumulating via vector3f_add_scaled 1034. Search through the
+// insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
+// both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
+// Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
 // m3 lane 5 r347 on the held 6 (4590 bytes, 994/994 instructions, the peers and 0x185be0 matching; body unchanged): the
 // projected box as two axis bounds, a start helper, all three box helpers, dot3f or normalize3d in the normalise, both
 // start helpers 6 each. World box as three axis bounds with a loop 553, straight line or as six reals 41, six named
@@ -1476,6 +1484,17 @@ __forceinline bool function_184448(long arg_0)
 // insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
 // both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
 // Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
+// AC802. Both frames are 0x11cc. After the first power the distance returns last instead of first.
+// Using the returned plane of bsp3d_get_plane 975, also with copy_vector for the input normal,
+// the two tangents or all five vectors. On the original those copies 978/982/978, velocities 982.
+// Writing the rotated normal via copy_vector tests EBX, 981 or 984 with the returned plane.
+// Short scan while the opposite face is valid 1027. All locals named by role 973. Both squared
+// lengths via function_25eb45 with or without vector3f_scale 973. Projected end cursor alone or
+// with decal_project_point_17d9a0 1060/974. Using the world end through the bounds pass
+// 1090/1055, both ret 0xc and lose both callers.
+// Returned plane and shared projector 996, with output copy 993. With short_rectangle2d 1053/1043,
+// both restore the grid at +0x3c..42. The first gets EDI for the face, the second EAX for the
+// instance from +0x94. Neither restores both, or the single j spill at +0x12c.
 // M3 lane GB r202 (36 fast trials of a from-scratch rewrite from retail's listing, all 12 peers MATCH every run,
 // 0 caveats on 0x184440; main control 973 at 4594/4590 B, +0x1d, frame 0x11cc, al=791, mk=399). Rewrite deletes
 // private function_184441/42/46/47 for existing bsp3d_get_plane, matrix_transform_vector, dot3f,

@@ -2135,6 +2135,17 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // separate velocities and early returns 1299/1303. Direct wheel cross and five staged roots there
 // 1278 (6200 B, 0x58c, +0x62, release before search). NOT kept: one-caller list accessors, early
 // kinetic root and coefficient order. Existing shared lookups in their place give 1300.
+// M3 lane 13 r261 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run;
+// control 1291 at 6238/6238 B). The body's vector helpers written through vector3f_assign: the add helper's body
+// 1356 (6249 B); the scale helper's body in place of its component loop 1443 (6201 B); the normalise helper's
+// scaling with the reciprocal first 1291 and with the component first 1291 (the same code each); the magnitude
+// helper's input copy 1601 (5996 B: the copy is forwarded away, the same code as reading in place); add, scale and
+// normalise together 1454 (6185 B); the magnitude copy with the normalise scaling 1601 (5996 B); add and scale 1454
+// (6185 B). Reading: at retail's first magnitude site (0x206c5f on) the projected vector's members sit in XMM6, XMM7
+// and XMM1 and in their home, and the root reads the home in place; this body reaches retail's length only because
+// its five input copies stand in for other bytes retail has. Every form that removes the copies is closer once the
+// rows are lined up (1212 differing rows against 1455) but shorter, so the count rises. NOT kept (none below 1291).
+// Body unchanged at 1291.
 // M3 lane GB r202 (27 fast trials of a from-scratch rewrite from retail's listing, with 0x2056e0, 0x2078f0,
 // 0x2079f0 and 0x207ab0 MATCH every run, 0 caveats; main control 1291 at 6238/6238 B, +0x2, fr=0x5cc, al=1512,
 // mk=876). Rewrite deletes private function_206093..206096 for existing normalize3d, length_sq3f, dot3f,

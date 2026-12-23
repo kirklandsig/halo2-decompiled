@@ -168,7 +168,8 @@ s_record_pool *g_4e0320;
 
 
 s_record_pool *g_502414;
-s_player_slot g_54e8e0[16];
+#undef g_54e8e0
+s_player_slots_storage g_54e8e0;
 s_random_globals *g_4e7408;
 s_device_group_globals g_4e0328;
 short g_46fbe4 = -1;

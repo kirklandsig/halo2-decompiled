@@ -588,14 +588,18 @@ void render_model_get_default_orientations(s_render_model_definition const *defi
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_definition const *definition, transform4x3f *matrices, rigid_transform_scaled const *orientations);
 
-// The flag, the count and the matrices are one block: the matrices are passed by address.
+/* The flag, the count and the matrices are one block: the matrices are passed by address. In retail
+   (0x4c5038) they are the end of the 0x6a8 bytes 0x2b540 clears from 0x4c5018 on, which leaves room
+   for 32 matrices. */
 struct s_node_matrix_cache
 {
 	bool valid;
 	long count;
-	transform4x3f matrices[255];
+	transform4x3f matrices[32];
 };
-s_node_matrix_cache g_4c5038;
+extern byte g_4c5018[0x6a8];
+#define g_4c5038 (*(s_node_matrix_cache *)(g_4c5018 + 0x20))
+typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
 
 void function_4c690(long tag, transform4x3f const *nodes);
 bool __stdcall function_3ebd0(vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
@@ -1126,7 +1130,7 @@ void function_4b3d0(s_vector_perturbation *state)
 	state->step = state->step_scale * g_509418;
 }
 
-real g_4e69c0[4];
+#include "interface_draw_inputs.h"
 real g_4c19b0, g_4c19b4;
 
 // a scalar for a selector: constants, frame values and their products, the clamped luminance of the
@@ -3038,6 +3042,18 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
 // reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
 // operand order of the decay sum. Body unchanged.
+// AC804. Main 245 first differs at +0x33, EBP for the front count instead of EDX.
+// The indexed rewrite with the suppression call and both clamps scored 370. Searching
+// past unmarked or retained records, advancing only over retained records or leaving
+// the last for the stamp test scored 423/380/362/405. On the two-row form, paired
+// or duplicate decisions named 109/109, both 224, either with the query 100/100.
+// Front count live from entry 22, after clamping 406, first scan from that count 2,
+// separate reserved count from entry 22, populated length reduced after clamping 426.
+// Advancing on fetch in fallback, paired, duplicate or output scans 327/409/368/9,
+// both admissions 439, duplicate and output 394. At 368 EDI then ESI reload the cursor
+// and index in a 0x2c frame. NOT kept: best 2 repeats the third loop bound and mixes
+// field accesses. At +0x205 equal-priority reloads still restore the count in ESI
+// before the list in EDI. Retail restores the list first.
 // M3 lane GB r199 (36 untried compiled fast trials + 2 repros checking 0x4b160, 0x33400 and 0x13cb40 MATCH unless
 // noted, 0 caveats on 0x4ac30 except on member-signature trials; control 245 at 1324/1324 B, +0x33; body unchanged):
 // on clean 245 (12): dropping `__stdcall` on `function_4ac30`, making `function_4ac30` a plain `__thiscall` member of
@@ -5414,7 +5430,13 @@ void function_4ff50(byte const *definition, byte const *state, bool facing, real
 
 s_frame_storage g_frame_storage;
 
-s_light_frame_storage g_light_frame_storage;
+/* verified at 0x47fd18: the frame points down with y up, radius and both factors 1, a warm white
+   first colour, no second colour, intensity 2 */
+s_light_frame_storage g_light_frame_storage = {{{
+    {0}, {0}, 0.0f, {0},
+    {0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
+    {0.9f, 0.9f, 0.8f}, {0}, 2.0f, {0}, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f
+}}};
 
 s_light_definition_storage g_0047fda0 = {{{
     0x1000a, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
@@ -5797,7 +5819,6 @@ void __stdcall function_41cc0(void *payload)
 #include "depth_parameters_storage.h"
 extern long g_4ba03c;
 extern byte g_509430;
-byte g_48575c;
 bool function_13450(s_depth_parameters_13450 const *parameters);
 bool function_289e0();
 bool function_159610();

@@ -1407,32 +1407,6 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // 277 (`1208 B`); early `return` on negated shifted `0x20` bit 277 (`1204 B`); `component->rigid_bodies[0].rigid_body`
 // with `if (current->v5() == 0x17)` keeping `INPUT_SHAPE(input)` 294 (`1220 B`); explicit two-branch `parent != NONE`
 // / `else if` world-bounds store 303 (`1220 B, +0x5b`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body unchanged at 262.
-// M3 lane GB r198 (30 compiled untried single-file fast trials across 4 batches with all 16 matched peers 0x1e5b50,
-// 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70,
-// 0xdc370, 0x1ec690 and 0x241620 MATCH unless noted, 0 caveats on 0x1e55d0 every run; control 262 at 1192/1164 B,
-// +0xbb; body unchanged): `/Ob1` flag on this file alone 262 (`1192 B`, identical code — `/Ob1` is a callee attribute
-// and does not suppress cross-TU auto-inlining of `0x1c4a80` or `0xdc370`; with plain `inline` on
-// `capsule_update_1e55d0` 514 at `984 B`, with retail `if (v5() == 0x17)` + double-eval maximum radius + shifted 0x20
-// bit 278 at `1232 B`, plus two-use `g_4687a4` local + store-before-bind `velocity` + second `state + 4` read 230 at
-// `1236 B` either directly or through a file-local plain inline three-argument shape-membership helper, with `0xb77d0`
-// called 240 at `1140 B` losing `0x118700=146`; NOT kept: flag). Under clean `/O2 /arch:SSE /Gr`: `const` `v5()` with
-// `c_z_shape_view const *`, `bit_vector_set` only inside `capsule_update_1e55d0`, `!(radius >= g_47f05c)` clamp, typed
-// `s_biped_physics_output` passed directly into `capsule_update_1e55d0`, `real const` world-bounds limit, interval
-// `-32768.0f <= x && x <= 32768.0f` bounds, and typed `s_biped_physics_move` keeping `vector3f &velocity` all tie 262
-// (`1192 B`, identical code); separate `case 4:` and `case 5:` after `case 6:` 264 (`1192 B`); `current` declared once
-// after `v5()`, split `else if` on `same`, shared non-capsule `blocked` flag, and `!(dot3f(...) <= 0.0001f)` all 267
-// (`1196 B`); inline `v5() == 0x17` inside `||` without `compound`/`current` locals 268 (`1196 B`); combined existing
-// helpers (`g_4687a4` pointer, `length_sq3f`, `point_offset_along_vector`, `bit_vector_test`, typed move view) 272
-// (`1200 B`); shared two-use component index into `capsule_update_1e55d0` 276 (`1196 B`); file-local plain inline
-// three-argument shape-membership helper on `INPUT_SHAPE(input)` 280 (`1224 B`), and with two-use zero + store-before-
-// bind + double-eval maximum + shifted 0x20 bit + second `state + 4` read 230 (`1236 B`, matching 200 head instructions
-// through `0xb87b0` up to one `g_4e0300->data` SIB order, `+72 B` from expanded `0x1c4a80` + `0xdc370`; NOT kept:
-// longer than retail `1164 B`, plus store-before-bind, re-read and one-caller helper are match-only; ablations without
-// re-read 277, without store-before-bind 275, without both 281); `dword`-returning `capsule_update_1e55d0` 289
-// (`1212 B`); file-local plain inline position-move helper 455 (`932 B`), plus plain inline velocity helper 559
-// (`840 B`, `0x118700=146`), and file-local plain inline whole-shape helper 693 (`800 B`), confirming plain `inline`
-// stays out of line on all three. Still BLOCKED-BY `0xb7430` (`/Ob1`), `0x1c4a80` (compiled without `/Ob1`) and
-// `0xdc370` expansion inside `capsule_update_1e55d0`. Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
