@@ -43,8 +43,9 @@ int main()
             silent = silent && !samples[j];
         CHECK(decoder.Process, SUCCEEDED(hr) && done == 16 && state == 0 && silent);
     }
-    CHECK(decoder.Process, src.calls == 2 && src.offsets[0] == 0 && src.offsets[1] == 16 &&
-          src.requests[0] == 16 && src.requests[1] == 16);
+    /* the look for the music's container comes first (music.c) */
+    CHECK(decoder.Process, src.calls == 3 && src.offsets[0] == 0 && src.offsets[1] == 0 && src.offsets[2] == 16 &&
+          src.requests[0] == 16 && src.requests[1] == 16 && src.requests[2] == 16);
     memset(samples, 0xa5, sizeof(samples));
     p.pdwStatus = NULL;
     CHECK(decoder.Process, SUCCEEDED(decoder->Process(NULL, &p)) && done == 0 && samples[1] == 0xa5);

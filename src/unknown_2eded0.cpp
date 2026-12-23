@@ -3,6 +3,9 @@
 // a collector of their own: one that stops at the first hit, one that keeps
 // the nearest distance, and one that flips the vectors the children added.
 #include <xmmintrin.h>
+#if GAME_BUILD
+#include "lane_b_flip_collectors.h"
+#endif
 
 static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -21,6 +24,14 @@ class first_hit_2eded0 : public collector_2edb60
 {
 public:
 	virtual ~first_hit_2eded0() {}
+#if GAME_BUILD
+	/* 0x3018d0. verified at 0x412984 */
+	virtual void add_pair(void const *first, void const *second)
+	{
+		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+			(body_2ea940 const *)first, (body_2ea940 const *)second);
+	}
+#endif
 
 	long target;
 
@@ -41,6 +52,13 @@ class nearest_2edf30 : public nearest_base_2edf30
 {
 public:
 	virtual ~nearest_2edf30() {}
+#if GAME_BUILD
+	/* 0x3018f0. verified at 0x412974 */
+	virtual void add_hit(void const *hit)
+	{
+		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+	}
+#endif
 
 	long target;
 

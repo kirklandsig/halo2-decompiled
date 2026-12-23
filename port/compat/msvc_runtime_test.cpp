@@ -9,7 +9,7 @@
    for itself, which it declares below: the runtime's own questions about a
    block (port_operator_new_owns), about the __assume(0) places reached
    (port_assume_places) and about the type checks' reports
-   (port_bool_places, port_call_types), the stand-in for the platform's path
+   (port_bool_places, port_call_types, port_cast_places), the stand-in for the platform's path
    mapping, and getenv, which chooses the test's other modes.
 
    The second mode (the environment variable PORT_RUNTIME_TEST set to
@@ -21,9 +21,10 @@
    both after the checks and reads the messages, and checks that the first
    run reported each __assume(0) place it reached once. The fourth mode
    (PORT_RUNTIME_TEST=type-checks, in a second build of this file with
-   HALO2_PORT_TYPE_CHECKS=1,stack) reads bools that hold 2 and 3 and calls
-   functions through a pointer of another type: the runtime must report each
-   once and the program must go on as it does without the checks. The fifth
+   HALO2_PORT_TYPE_CHECKS=1,float,stack) reads bools that hold 2 and 3 and calls
+   functions through a pointer of another type, and converts floats that 32
+   bits cannot hold: the runtime must report each once and the program must
+   go on as it does without the checks. The fifth
    (PORT_RUNTIME_TEST=stack-check, the same build) writes past a variable of
    its own: the runtime must report it and stop the program. */
 
@@ -38,6 +39,9 @@
 #include <xmmintrin.h>
 #endif
 #include <new>
+#if !defined(__ELF__)
+extern "C" double __cdecl exp2(double power);
+#endif
 
 static int failures;
 static int checks;
@@ -418,6 +422,8 @@ struct constructed
 /* the runtime's own question: did operator new hand this address out, and
    has operator delete not taken it back? */
 extern "C" int __cdecl port_operator_new_owns(const void *block);
+/* and how many blocks its table holds */
+extern "C" size_t __cdecl port_operator_new_blocks(void);
 #else
 #define PORT_TEST_RUNTIME_HEAP 0
 #endif
@@ -558,6 +564,7 @@ static int reach_assume(void)
    a pointer handed on as a bool keeps its 4 bytes only on the console. */
 extern "C" int __cdecl port_bool_places(void) PORT_RUNTIME(bool_places);
 extern "C" int __cdecl port_call_types(void) PORT_RUNTIME(call_types);
+extern "C" int __cdecl port_cast_places(void) PORT_RUNTIME(cast_places);
 
 struct type_check_pair
 {
@@ -597,6 +604,24 @@ static short __stdcall type_check_bool(long value, bool other)
 
 typedef short (__stdcall *t_type_check)(long value, bool other);
 
+/* a float that 32 bits cannot hold becomes another integer on the console's
+   x87 unit than here: reported once a place; one that they can hold is not,
+   whatever the type can */
+static long type_check_long_of(float value)
+{
+	return (long)value;
+}
+
+static unsigned long type_check_unsigned_of(double value)
+{
+	return (unsigned long)value;
+}
+
+static unsigned char type_check_byte_of(float value)
+{
+	return (unsigned char)value;
+}
+
 static int reach_type_checks(void)
 {
 	static t_type_check volatile table[3] = {
@@ -619,8 +644,19 @@ static int reach_type_checks(void)
 	}
 	for (i = 0; i < 6; i++)
 		sum += table[i % 3](i, true);
-	printf("type checks: reads %010d, sum %d, bool reports %d, call reports %d\n",
-	       read, sum, port_bool_places(), port_call_types());
+	{
+		static const float volatile floats[5] = {2147483520.0f, -2147483648.0f, 2147483648.0f, 3e9f, -5e9f};
+		static const double volatile doubles[5] = {-1.0, -2147483648.5, 4294967295.0, 1e30, 0.0};
+		static const float volatile bytes[4] = {-1.0f, 256.0f, 1e6f, 2147483648.0f};
+		for (i = 0; i < 5; i++) {
+			type_check_long_of(floats[i]);
+			type_check_unsigned_of(doubles[i]);
+			if (i < 4)
+				type_check_byte_of(bytes[i]);
+		}
+	}
+	printf("type checks: reads %010d, sum %d, bool reports %d, call reports %d, float reports %d\n",
+	       read, sum, port_bool_places(), port_call_types(), port_cast_places());
 	return 0;
 }
 
@@ -792,6 +828,25 @@ int main()
 		      !strcmp(long_text + 305, "0000.000000"));
 	}
 
+	/* a number wider than any the game prints keeps its digits, and a width
+	   or a precision no int holds is only a large one */
+	{
+		static char wide_text[700];
+		int volatile least = (int)0x80000000;
+		int length = narrow_print(wide_text, sizeof(wide_text), "%600d|", 57);
+		CHECK(length == 601 && wide_text[597] == ' ' && !strcmp(wide_text + 598, "57|"));
+		length = narrow_print(wide_text, sizeof(wide_text), "%-600x|", 0x5a);
+		CHECK(length == 601 && !strncmp(wide_text, "5a ", 3) && wide_text[600] == '|');
+		length = narrow_print(wide_text, sizeof(wide_text), "%.600d|%+0520d", -57, 8);
+		CHECK(length == -1 && !strncmp(wide_text, "-000", 4) && !strncmp(wide_text + 598, "057|+000", 8));
+		length = narrow_print(wide_text, 8, "%99999999999d", 5);
+		CHECK(length == -1 && !strncmp(wide_text, "        ", 8));
+		length = narrow_print(wide_text, 8, "%*d", least, 5);
+		CHECK(length == -1 && !strncmp(wide_text, "5       ", 8));
+		length = narrow_print(wide_text, 8, "%.99999999999s|", "abc");
+		CHECK(length == 4 && !strcmp(wide_text, "abc|"));
+	}
+
 	/* infinity and NaN, Microsoft's spelling: the letters are rounded as
 	   digits when the precision cuts them */
 	{
@@ -848,6 +903,11 @@ int main()
 	CHECK(towlower('Q') == 'q' && towlower('q') == 'q' && towlower(0x263a) == 0x263a);
 	CHECK(iswspace(' ') && iswspace('\t') && !iswspace('x'));
 	CHECK(iswalnum('a') && iswalnum('Z') && iswalnum('5') && !iswalnum('-'));
+	/* the accented letters of the game's virtual keyboard are letters; the
+	   signs that lie among them are not */
+	CHECK(iswalnum(0xe9) && iswalnum(0xc9) && iswalnum(0xdf) && iswalnum(0xff) && iswalnum(0x153));
+	CHECK(!iswalnum(0xd7) && !iswalnum(0xf7) && !iswalnum(0xbf) && !iswalnum(0xa1));
+	CHECK(towlower(0xc9) == 0xc9 && towlower(0x5b) == 0x5b);
 	CHECK(!_wcsicmp(w("Profile"), w("pROFILE")) && _wcsicmp(w("a"), w("B")) < 0);
 	CHECK(!_strnicmp("HELLOx", "helloY", 5) && _strnicmp("abc", "ABD", 3) < 0);
 
@@ -918,8 +978,47 @@ int main()
 		for (long i = 0; i < 5000; i++)
 			owned += port_operator_new_owns(many[i]);
 		CHECK(owned == 0);
+		/* a block that goes back to the C library past operator delete
+		   stays noted; handed out again it is counted once, not once a
+		   time (the table grew by such a count without end) */
+		{
+			size_t before = port_operator_new_blocks(), kinds = 0;
+			for (long i = 0; i < 2000; i++) {
+				long k = 0;
+				many[i] = new constructed;
+				while (k < i && many[k] != many[i])
+					k++;
+				kinds += k == i;
+				free(many[i]);
+			}
+			CHECK(port_operator_new_blocks() - before == kinds);
+		}
 	}
 #endif
+#if !defined(__ELF__)
+	/* exp2, which clang calls for a power of two and the older Windows C
+	   library lacks */
+	{
+		volatile double whole = 10.0, below = -1.0, part = 0.3, large = 1024.0, two = 2.0;
+		CHECK(exp2(whole) == 1024.0 && exp2(below) == 0.5 && exp2(part) == pow(two, part));
+		CHECK(exp2(large) > 1.7e308 && exp2(-large * 2) == 0.0);
+	}
+#endif
+	/* a float converted to an integer, at the ends where the console's two
+	   ways and this compiler's agree: toward zero, minus zero 0, and the low
+	   bits of a value the type cannot hold but 32 bits can (past those they
+	   differ: HALO2_PORT_TYPE_CHECKS=float reports the places) */
+	{
+		volatile float zero = -0.0f, less = -1.75f, least = -2147483648.0f, most = 2147483520.0f;
+		volatile float most_unsigned = 4294967040.0f, byte_over = 300.0f, word_over = -70000.0f;
+		volatile double last = 2147483647.75, first = -2147483648.75, last_unsigned = 4294967295.5;
+		CHECK((long)zero == 0 && (long)less == -1 && (long)-less == 1);
+		CHECK((unsigned long)(long)least == 0x80000000 && (long)most == 0x7fffff80);
+		CHECK((long)last == 0x7fffffff && (unsigned long)(long)first == 0x80000000);
+		CHECK((unsigned long)most_unsigned == 0xffffff00 && (unsigned long)last_unsigned == 0xffffffff);
+		CHECK((unsigned long)less == 0xffffffff);
+		CHECK((unsigned char)byte_over == 44 && (short)word_over == -4464 && (unsigned short)word_over == 0xee90);
+	}
 	/* 64-bit division and remainder, which clang's code for the msvc
 	   targets leaves to _alldiv, _aulldiv, _allrem and _aullrem; volatile
 	   so that no compiler works the results out itself */
@@ -981,6 +1080,11 @@ int main()
 		CHECK(quotient == -2333333333LL && unsigned_quotient == 1844674407370955161ULL);
 		CHECK(remainder == -1 && unsigned_remainder == 5);
 		CHECK(at[0] % 16 == 4 && at[1] % 16 == 4 && at[2] % 16 == 4 && at[3] % 16 == 4);
+		/* the one quotient 64 bits cannot hold wraps to itself, and its
+		   remainder is 0: no divide error */
+		quotient = (long long)skewed_call((void *)helper_alldiv, 0x8000000000000000ULL, ~0ULL, &at[0]);
+		remainder = (long long)skewed_call((void *)helper_allrem, 0x8000000000000000ULL, ~0ULL, &at[2]);
+		CHECK((unsigned long long)quotient == 0x8000000000000000ULL && remainder == 0);
 	}
 #endif
 

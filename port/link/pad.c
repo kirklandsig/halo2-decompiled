@@ -14,11 +14,15 @@
    white-button, left-trigger, right-trigger (analog buttons, pressed at
    255), dpad-up, dpad-down, dpad-left, dpad-right, start-button,
    back-button, left-thumb, right-thumb (digital buttons). Entries are
-   followed in the order of their times; one that overlaps the one before
-   waits for it to end. Each press and release is written to the standard
-   error as "port link: pad: ..." with its time, which link.py lists. */
+   followed in the order of their times (of two with the same time, the
+   first in the script first); one that overlaps the one before waits for
+   it to end. An entry that is not of that form, or whose time or hold is
+   past PAD_MOST_SECONDS, is reported and left out. Each press and release
+   is written to the standard error as "port link: pad: ..." with its time,
+   which link.py lists. */
 
 #define _GNU_SOURCE
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +32,9 @@
 #include "../runtime/host_input.h"
 
 #define PAD_ENTRIES 64
+/* a day: no run is longer, and a larger number (or an infinity) is more than
+   the host's sleep takes */
+#define PAD_MOST_SECONDS 86400.0
 
 struct pad_button
 {
@@ -50,6 +57,7 @@ struct pad_entry
 	const struct pad_button *button;
 	double at;
 	double hold;
+	int order; /* its place in the script */
 };
 
 static struct pad_entry pad_entries[PAD_ENTRIES];
@@ -71,15 +79,17 @@ static void pad_sleep_until(double at)
 		struct timespec t;
 		t.tv_sec = (time_t)left;
 		t.tv_nsec = (long)((left - (double)t.tv_sec) * 1e9);
-		while (nanosleep(&t, &t) != 0)
+		while (nanosleep(&t, &t) != 0 && errno == EINTR)
 			;
 	}
 }
 
 static int pad_compare(const void *a, const void *b)
 {
-	double x = ((const struct pad_entry *)a)->at, y = ((const struct pad_entry *)b)->at;
-	return x < y ? -1 : x > y;
+	const struct pad_entry *x = a, *y = b;
+	if (x->at != y->at)
+		return x->at < y->at ? -1 : 1;
+	return x->order - y->order;
 }
 
 static void pad_set(int port, const struct pad_button *button, int down)
@@ -117,39 +127,60 @@ static void *pad_thread(void *unused)
 	return 0;
 }
 
+/* a number of seconds, from text to end (its last character's next): 0 when
+   it is not one, is negative or is past PAD_MOST_SECONDS */
+static int pad_seconds(const char *text, const char *end, double *seconds)
+{
+	char *stop;
+	*seconds = strtod(text, &stop);
+	/* a not-a-number fails the first comparison too */
+	return stop == end && stop != text && *seconds >= 0 && *seconds <= PAD_MOST_SECONDS;
+}
+
+/* one entry, its spaces taken off: 0 when it is not of the form above */
+static int pad_entry_read(const char *entry, const char *end, struct pad_entry *e)
+{
+	const char *at = memchr(entry, '@', end - entry), *hold;
+	size_t n;
+	if (!at)
+		return 0;
+	e->button = 0;
+	for (n = 0; n < sizeof(pad_buttons) / sizeof(pad_buttons[0]); n++)
+		if (strlen(pad_buttons[n].name) == (size_t)(at - entry) && !memcmp(entry, pad_buttons[n].name, at - entry))
+			e->button = &pad_buttons[n];
+	at++;
+	hold = memchr(at, '/', end - at);
+	e->hold = 0.5;
+	if (hold && (!pad_seconds(hold + 1, end, &e->hold) || e->hold == 0))
+		return 0;
+	return e->button && pad_seconds(at, hold ? hold : end, &e->at);
+}
+
 /* reads the script; a bad entry is reported and left out */
 static void pad_parse(const char *script)
 {
-	char copy[4096], *entry, *save = 0;
-	size_t n;
-	snprintf(copy, sizeof(copy), "%s", script);
-	for (entry = strtok_r(copy, ",", &save); entry; entry = strtok_r(0, ",", &save))
+	while (*script)
 	{
-		char *at = strchr(entry, '@'), *hold, *end;
-		struct pad_entry e;
-		while (*entry == ' ')
-			entry++;
-		if (!at || pad_count >= PAD_ENTRIES)
+		const char *entry, *end;
+		while (*script == ' ')
+			script++;
+		entry = script;
+		while (*script && *script != ',')
+			script++;
+		end = script;
+		if (*script)
+			script++;
+		while (end > entry && end[-1] == ' ')
+			end--;
+		if (end == entry)
+			continue;
+		if (pad_count == PAD_ENTRIES || !pad_entry_read(entry, end, &pad_entries[pad_count]))
 		{
-			fprintf(stderr, "port link: pad: entry left out: %s\n", entry);
+			fprintf(stderr, "port link: pad: entry left out: %.*s\n", (int)(end - entry), entry);
 			continue;
 		}
-		*at++ = 0;
-		e.button = 0;
-		for (n = 0; n < sizeof(pad_buttons) / sizeof(pad_buttons[0]); n++)
-			if (strcmp(entry, pad_buttons[n].name) == 0)
-				e.button = &pad_buttons[n];
-		e.at = strtod(at, &end);
-		e.hold = 0.5;
-		hold = strchr(at, '/');
-		if (hold)
-			e.hold = strtod(hold + 1, 0);
-		if (!e.button || end == at || e.at < 0 || e.hold <= 0)
-		{
-			fprintf(stderr, "port link: pad: entry left out: %s@%s\n", entry, at);
-			continue;
-		}
-		pad_entries[pad_count++] = e;
+		pad_entries[pad_count].order = pad_count;
+		pad_count++;
 	}
 	qsort(pad_entries, pad_count, sizeof(pad_entries[0]), pad_compare);
 }

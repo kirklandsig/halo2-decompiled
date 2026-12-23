@@ -168,4 +168,11 @@ static inline void point_offset_along_vector(point3f const *point, vector3f cons
 	result->z = vector->k * t + point->z;
 }
 
+/* the plane through the point with the given normal */
+static inline void plane3f_from_normal_and_point(plane3f *plane, vector3f const *normal, point3f const *point)
+{
+	plane->n = *normal;
+	plane->d = dot3f(&plane->n, (vector3f const *)point);
+}
+
 #endif

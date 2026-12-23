@@ -8,6 +8,9 @@
 
 #include "timer_mark_2ebc80.h"
 #include "keyed_list_2ec680.h"
+#if GAME_BUILD
+#include "lane_b_flip_collectors.h"
+#endif
 
 class shape_2ebc80;
 
@@ -312,7 +315,16 @@ class swapped_collector_2ec310 : public stopping_collector_2ec310
 public:
 	swapped_collector_2ec310(collector_2ebc80 *target) : target(target) {}
 	virtual ~swapped_collector_2ec310() {}
+#if GAME_BUILD
+	/* 0x3018d0. verified at 0x412984 */
+	virtual void add_pair(long first, long second)
+	{
+		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+			(body_2ea940 const *)first, (body_2ea940 const *)second);
+	}
+#else
 	virtual void add_pair(long first, long second) {}
+#endif
 
 	collector_2ebc80 *target;
 };
@@ -334,7 +346,15 @@ class flipped_collector_2ec370 : public nearest_collector_2ec370
 public:
 	flipped_collector_2ec370(void *target) : target(target) {}
 	virtual ~flipped_collector_2ec370() {}
+#if GAME_BUILD
+	/* 0x3018f0. verified at 0x412974 */
+	virtual void add_hit(void const *hit)
+	{
+		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+	}
+#else
 	virtual void add_hit(void const *hit) {}
+#endif
 
 	void *target;
 };

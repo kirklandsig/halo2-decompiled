@@ -4927,6 +4927,16 @@ void function_48010(real const *color);
 // 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
 // many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
 // Body unchanged.
+// F670. At +0x135 one indexed slot and one descriptor call recover the format load, then
+// miss the zero test at +0x139. Typed index 232, function_1cc30 234, immediate descriptor
+// with the index 290. Two fixed tags or function_1cbe0 then one descriptor 233/231.
+// Immediate descriptor in both arms with typed tags or function_1cc30 310/294. All leave
+// five state calls. A final cost of 64 to 70 would expand here and stay a call in retail,
+// but the cost of the extra blend expansion is unknown. One blend pass 272, with one test
+// disable 258 (two state calls). Add the second texture bit separately 212, via member
+// submission 251 (two device updates), in the two-texture program 221. Share the first
+// alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
+// second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
 // M3 lane GA r201 (25 compiled rewrite trials + 1 size-opt diagnostic across 2 batches with all 12 matched peers
 // 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0
 // MATCH every run, 0 caveats on 0x47930; main 202 at 1392/1392 B, +0x135, al=120; clean rewrite best 198 at

@@ -260,7 +260,12 @@ extern bool g_54d5a0;
 long g_main_menu_last_item;
 bool g_510819;
 #endif
+#if GAME_BUILD
+/* the window manager's byte at 0x54e7cd (see unknown_234c64.h) */
+#define g_main_menu_campaign_chosen (*(bool *)&g_54d598.unknown1235)
+#else
 bool g_main_menu_campaign_chosen;
+#endif
 
 /* the campaign */
 // @retail 0x230888
