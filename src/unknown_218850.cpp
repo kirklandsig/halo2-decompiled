@@ -184,21 +184,6 @@ PRIVATE __forceinline bool function_2186f1(s_data_datum_iterator *arg_0, s_recor
 	return local_2 != NULL;
 }
 
-PRIVATE __forceinline bool function_2186f2(long arg_0, s_record_pool *arg_1)
-{
-	s_sound_cache_entry *local_0 = &((s_sound_cache_entry *)arg_1->data)[arg_0 & 0xffff];
-	bool local_1;
-	if (local_0->lock_count || local_0->reference_count)
-		local_1 = true;
-	else
-	{
-		local_1 = false;
-		if (!local_0->loaded)
-			local_1 = true;
-	}
-	return local_1;
-}
-
 PRIVATE __forceinline bool function_2186f3(dword arg_0, dword arg_1, dword arg_2)
 {
 	return arg_0 - arg_1 >= arg_2;
@@ -218,8 +203,11 @@ void function_2186f0(void)
 	local_2 = local_1;
 	while (function_2186f1(&local_0, &local_2))
 	{
-		while (function_2186f2(local_0.datum_index, local_1))
+		for (;;)
 		{
+			s_sound_cache_entry *entry = &((s_sound_cache_entry *)local_1->data)[local_0.datum_index & 0xffff];
+			if (!entry->lock_count && !entry->reference_count && entry->loaded)
+				break;
 			async_globals.tasks_added = function_120bf0();
 			dword local_2 = GetTickCount();
 			local_1 = g_502104;

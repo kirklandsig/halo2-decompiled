@@ -14,7 +14,7 @@ extern s_record_pool *g_51ebfc;
 void function_277ec0(real *, real *, short *, short *, s_277ec0 *, s_277ec0 *, long, long);
 long havok_cd_body_shape_key_get(s_havok_cd_body const *);
 long havok_entity_property_2002_get(hkEntity const *);
-long __stdcall function_1d0400(s_havok_component *, short, void const *volatile,
+long __stdcall function_1d0400(s_havok_component *, short, void const *,
     long, long, long, char, hkEntity *, hkEntity *, real, real, short, short);
 void function_1cf520(s_1cf520 *, c_1cf520 *, bool, bool, long, long);
 long havok_component_impact_find(s_havok_component *, s_havok_impact_contact const *, bool);

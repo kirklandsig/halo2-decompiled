@@ -1509,7 +1509,7 @@ long __stdcall function_a73b0(s_entity_info *info)
 struct s_havok_component;
 bool havok_component_any_rigid_body_active(s_havok_component *component);
 bool havok_component_main_rigid_body_movable(s_havok_component *component);
-void function_1d4360(s_havok_component *component, transform4x3f *volatile result);
+void function_1d4360(s_havok_component *component, transform4x3f *result);
 void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long body, vector3f *velocity);
 void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long body, vector3f *velocity);
 void function_1d96d0(long index);

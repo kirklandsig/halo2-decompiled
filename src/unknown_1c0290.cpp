@@ -146,16 +146,6 @@ short __stdcall function_1c0300(long actor_index)
 	return result;
 }
 
-#pragma inline_depth(0)
-PRIVATE __forceinline bool function_1c04f1(s_slot_7c const *arg_0, s_actor_tag_entry_1e4f90 const *arg_1)
-{
-	long local_0 = g_510c54->game_time;
-	long local_1 = function_1469f0(*(real const *)&arg_1->unknown14);
-	return local_0 - arg_0->unknown10 > local_1;
-}
-
-#pragma inline_depth(255)
-
 // @retail 0x1c04f0
 short __stdcall function_1c04f0(long actor_index, s_slot *slot, bool active)
 {
@@ -176,24 +166,30 @@ short __stdcall function_1c04f0(long actor_index, s_slot *slot, bool active)
 		else if (prop->unknown3c != NONE || object_header_type(node->object_index) == 1)
 		{
 			s_actor_tag_entry_1e4f90 *entry = (s_actor_tag_entry_1e4f90 *)function_1e4f90(actor_index);
-			s_slot_7c *local_3 = (s_slot_7c *)*(s_slot *const volatile *)&slot;
-            bool local_0 = *(volatile bool const *)&local_3->unknown18;
+			bool started = *(volatile bool const *)&state->unknown18;
 			real distance = distance2d(&prop->position, (point2f *)&actor->position);
 
 			result = g_46fbe8;
-			if (local_0)
+			if (started)
 			{
 				int local_1 = g_510c54->game_time;
                 long local_2 = game_seconds_to_ticks_round(4.0f);
-                if (local_1 - local_3->unknown14 > local_2)
+                if (local_1 - state->unknown14 > local_2)
 				{
 					result = g_46fbe4;
 				}
 			}
-			else if (distance > entry->unknown10 ||
-				function_1c04f1(local_3, entry))
+			else if (distance > entry->unknown10)
 			{
 				result = g_46fbe4;
+			}
+			else
+			{
+				long current_time = g_510c54->game_time;
+				if (current_time - state->unknown10 > function_1469f0(*(real const *)&entry->unknown14))
+				{
+					result = g_46fbe4;
+				}
 			}
 		}
 	}

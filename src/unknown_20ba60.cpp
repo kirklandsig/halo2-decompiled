@@ -126,14 +126,7 @@ bool __stdcall function_20ba60(short arg_0, long arg_1, long arg_2, long arg_3, 
     {
         long local_1 = 0;
         s_audio_selection local_2[100];
-        s_audio_priority_table *local_3 = NULL;
-        byte *local_4 = (byte *)g_4e034c;
-        if (local_4 && *(long *)(local_4 + 0xc8) > 0)
-        {
-            long local_5 = *(long *)(*(byte **)(local_4 + 0xcc) + 0x64);
-            if (local_5 != NONE)
-                local_3 = (s_audio_priority_table *)g_4e3b44[local_5 & 0xffff].bytes;
-        }
+        s_audio_priority_table *local_3 = function_20cdc1();
         if (local_3)
         {
             short const volatile *local_7 = &arg_0;

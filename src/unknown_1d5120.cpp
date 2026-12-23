@@ -8,7 +8,7 @@ extern hkWorld *g_51e9a4;
 
 
 long __stdcall function_1d5940(s_havok_component *component, bool first, bool second, bool third);
-__declspec(noinline) void function_1d4360(s_havok_component *component, transform4x3f *volatile result);
+__declspec(noinline) void function_1d4360(s_havok_component *component, transform4x3f *result);
 struct s_havok_transform;
 void function_181f80(s_havok_transform *result, transform4x3f const *matrix);
 bool function_f1320(long object_index);

@@ -609,7 +609,7 @@ bool function_1e13f0(long actor_index);
 PRIVATE inline s_actor_datum *next_actor_204390(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
-	if (*(volatile bool *)&g_4f55d0->active && iterator->next_actor_index != NONE)
+	if (g_4f55d0->active && iterator->next_actor_index != NONE)
 	{
 		actor = actor_datum_get(iterator->next_actor_index);
 		iterator->actor_index = iterator->next_actor_index;
@@ -636,7 +636,7 @@ bool function_204390(long squad_index)
 	{
 		s_record_pool *local_0 = g_4f55f0;
 		s_actor_datum *actor = &((s_actor_datum *)local_0->data)[index & 0xffff];
-		long source_squad = *(volatile long *)((byte *)actor + 0x34);
+		long source_squad = *(long *)((byte *)actor + 0x34);
 		if (source_squad == squad_index && function_1e13f0(index))
 		{
 			result = true;
@@ -2017,7 +2017,6 @@ bool function_203bf0(long squad_index)
     }
     return (bool)((((dword)*flags) >> 7) & 1);
 }
-#pragma inline_depth(255)
 
 
 extern s_record_pool *g_5044c8;
@@ -2114,9 +2113,6 @@ void function_1e1150(long actor_index, short team);
 // @retail 0x203d70
 void function_203d70(long actor_index, short squad_index, bool keep_team)
 {
-    (void)&actor_index;
-    (void)&squad_index;
-    (void)&keep_team;
     if (g_4f55d0->active)
     {
         s_actor_datum *actor = actor_datum_get(actor_index);
