@@ -56,7 +56,7 @@ bool function_0bfe60(const dword *flags, long bit);
 bool function_15e020(short a, short b);
 void __stdcall function_1c9830(short team_a, short team_b, bool broken, bool removed);
 
-PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *volatile allegiance, bool broken, bool removed);
+PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *allegiance, bool broken, bool removed);
 
 // @retail 0x1df460
 void function_1df460(void)
@@ -214,11 +214,8 @@ void function_1df6c0(short team_a, short team_b, bool team_b_provokes, bool team
 }
 
 // @retail 0x1df770
-bool function_1df770(short volatile team_a, short volatile team_b)
+bool function_1df770(short team_a, short team_b)
 {
-	short first_team = team_a;
-	short const *second_reference = (short const *)&team_b;
-	short second_team = *second_reference;
 	bool result = false;
 
 	if (g_4e6948->state == _game_mode_campaign)
@@ -227,8 +224,8 @@ bool function_1df770(short volatile team_a, short volatile team_b)
 
 		for (short i = 0; i < g_4f55ec->allegiance_count; i++, allegiance++)
 		{
-			if (allegiance->team_a == first_team && allegiance->team_b == second_team ||
-				allegiance->team_b == first_team && allegiance->team_a == second_team)
+			if (allegiance->team_a == team_a && allegiance->team_b == team_b ||
+				allegiance->team_b == team_a && allegiance->team_a == team_b)
 			{
 				function_1df9c0(allegiance, true, true);
 				g_4f55ec->allegiance_count--;
@@ -243,66 +240,54 @@ bool function_1df770(short volatile team_a, short volatile team_b)
 }
 
 // @retail 0x1df820
-bool __stdcall function_1df820(volatile short team_a, volatile short team_b, short incident_type)
+bool __stdcall function_1df820(short team_a, short team_b, short incident_type)
 {
 	bool local_4 = false;
+	if (g_4e6948->state == _game_mode_campaign)
 	{
-		s_game_options_view *local_0 = g_4e6948;
-		short local_1 = *(short const *)&team_a;
-		short const *local_2 = (short const *)&team_b;
-		if (*(volatile long *)&local_0->state == _game_mode_campaign)
+		s_game_allegiance_globals *globals = g_4f55ec;
+		s_type_e695f2 *allegiance = globals->allegiances;
+
+		for (short i = 0; i < globals->allegiance_count; i++, allegiance++)
 		{
-
-			s_game_allegiance_globals *globals = g_4f55ec;
-			s_type_e695f2 *allegiance = globals->allegiances;
-
-			for (short i = 0; i < globals->allegiance_count; i++, allegiance++)
+			if (allegiance->team_a == team_a && allegiance->team_b == team_b && allegiance->team_a_provokes ||
+				allegiance->team_b == team_a && allegiance->team_a == team_b && allegiance->team_b_provokes)
 			{
+				s_game_time_globals *game_time = g_510c54;
+				long local_3 = game_time->game_time;
+				short delta = 0;
+				real seconds = game_time->field_2_3 * 0.2f;
+				long ticks;
 
-				if (allegiance->team_a == local_1 && allegiance->team_b == (*local_2) && *(volatile bool *)&allegiance->team_a_provokes ||
-					allegiance->team_b == local_1 && allegiance->team_a == (*local_2) && *(volatile bool *)&allegiance->team_b_provokes)
+				__asm
 				{
-					s_game_time_globals *game_time = g_510c54;
-					long local_3 = game_time->game_time;
-					short delta = 0;
-					real seconds = game_time->field_2_3 * 0.2f;
-					long ticks;
+					fld seconds
+					fistp ticks
+				}
 
-					__asm
+				if (local_3 - allegiance->last_incident_time > ticks)
+				{
+					allegiance->last_incident_time = local_3;
+					switch (incident_type)
 					{
-						fld seconds
-						fistp ticks
+					case 0: delta = 1; break;
+					case 1: delta = 3; break;
+					case 2: delta = -1; break;
 					}
-
-					if (local_3 - allegiance->last_incident_time > ticks)
+					allegiance->incidents += delta;
+					if (allegiance->incident_decay_ticks != NONE)
+						allegiance->decay_timer = allegiance->incident_decay_ticks;
+					if (allegiance->incident_threshold != NONE && allegiance->incidents >= allegiance->incident_threshold)
 					{
-
-						allegiance->last_incident_time = local_3;
-						switch (incident_type)
-						{
-						case 0: delta = 1; break;
-						case 1: delta = 3; break;
-						case 2: delta = -1; break;
-						}
-						allegiance->incidents += delta;
-						if (allegiance->incident_decay_ticks != NONE)
-							allegiance->decay_timer = allegiance->incident_decay_ticks;
-						if (allegiance->incident_threshold != NONE && allegiance->incidents >= allegiance->incident_threshold)
-						{
-							function_1df9c0(allegiance, true, false);
-							function_1c9830(allegiance->team_a, allegiance->team_b, true, false);
-							{
-								local_4 = true;
-								goto local_5;
-							}
-						}
+						function_1df9c0(allegiance, true, false);
+						function_1c9830(allegiance->team_a, allegiance->team_b, true, false);
+						local_4 = true;
 						goto local_5;
 					}
-					local_1 = *(short const *)&team_a;
+					goto local_5;
 				}
 			}
 		}
-		goto local_5;
 	}
 local_5:
 	return local_4;
@@ -345,22 +330,21 @@ PRIVATE void function_1dfaa0(dword *vector, long bit, bool value)
    Direct pointer copies, parameter references and a force-inline helper
    all used ret 8. Keeping the earlier guard held ret 12 but gave 217 bytes. */
 // @retail 0x1df9c0 standard
-PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *volatile allegiance, bool broken, bool removed)
+PRIVATE void __stdcall function_1df9c0(s_type_e695f2 *allegiance, bool broken, bool removed)
 {
-	s_type_e695f2 *local_0 = *(s_type_e695f2 *const *)&allegiance;
-	if (!removed && local_0->broken == broken)
+	if (!removed && allegiance->broken == broken)
 		return;
 
-	local_0->broken = broken;
-	if (local_0->team_a < k_maximum_game_teams && local_0->team_b < k_maximum_game_teams)
+	allegiance->broken = broken;
+	if (allegiance->team_a < k_maximum_game_teams && allegiance->team_b < k_maximum_game_teams)
 	{
-		function_1dfaa0(g_4f55ec->ally_bits, local_0->team_a * k_maximum_game_teams + local_0->team_b, !removed);
-		function_1dfaa0(g_4f55ec->ally_bits, local_0->team_b * k_maximum_game_teams + local_0->team_a, !removed);
-		function_1dfaa0(g_4f55ec->peace_bits, local_0->team_a * k_maximum_game_teams + local_0->team_b, !broken);
-		function_1dfaa0(g_4f55ec->peace_bits, local_0->team_b * k_maximum_game_teams + local_0->team_a, !broken);
+		function_1dfaa0(g_4f55ec->ally_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !removed);
+		function_1dfaa0(g_4f55ec->ally_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !removed);
+		function_1dfaa0(g_4f55ec->peace_bits, allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !broken);
+		function_1dfaa0(g_4f55ec->peace_bits, allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !broken);
 	}
-	local_0->changed = true;
-	function_1c9830(local_0->team_a, local_0->team_b, broken, removed);
+	allegiance->changed = true;
+	function_1c9830(allegiance->team_a, allegiance->team_b, broken, removed);
 }
 
 #include "data_array.h"

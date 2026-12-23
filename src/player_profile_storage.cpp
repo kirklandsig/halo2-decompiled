@@ -11,6 +11,7 @@
 #include "unknown_0259d0.h"
 #include "unknown_2accd0.h"
 #include "player_profile_storage.h"
+#include "bit_vector.h"
 #include <string.h>
 #include <wchar.h>
 
@@ -81,10 +82,9 @@ void function_1a0750(s_player_profile *profile)
 	*(volatile char *)&profile->appearance.colors[1] = 0;
 	*(volatile char *)&profile->appearance.colors[2] = 0;
 	*(volatile char *)&profile->appearance.colors[3] = 10;
-	*(volatile byte *)&profile->appearance.emblem_foreground = 0;
-	*(volatile byte *)&profile->appearance.emblem_background = 0;
-	dword *flags = &profile->flags;
-	*flags |= 1;
+	profile->appearance.emblem_foreground = 0;
+	profile->appearance.emblem_background = 0;
+	bit_vector_set(&profile->flags, 0, true);
 	profile->value102 = 3;
 	profile->type_flags = 0;
 	profile->value100 = 0;
