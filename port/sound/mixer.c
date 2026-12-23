@@ -3,6 +3,7 @@
    device's own clock between them. */
 #define _GNU_SOURCE
 #include "state.h"
+#include "music.h"
 #include "voice_source.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include <math.h>
@@ -14,6 +15,7 @@
 static int running, rendering;
 static unsigned session;
 static uint64_t last_ns, clock_fraction;
+static double guard = 1; /* the whole mix's gain (keep_under_full_scale) */
 
 /* The device's clock. The console's sound hardware plays between the
    game's calls; here the device renders only when it is called, and the
@@ -102,8 +104,13 @@ void sound_mix_start(void)
         sound_output_open();
         if (sound_output_active() && !registered)
             registered = atexit(sound_close_at_exit) == 0;
+        /* The music's decoder is read from the disk here, before the clock
+           starts, and not in the middle of the title's first sounds. */
+        if (sound_output_active())
+            sound_music_prepare();
         last_ns = sound_now();
         clock_fraction = sound_device.frame = 0;
+        guard = 1;
         ++session;
         running = 1;
         if (sound_output_live())
@@ -242,6 +249,48 @@ static int16_t quantize(double value)
 static struct sound_pair centre_low[sound_block_frames], rear[sound_block_frames];
 static int16_t speakers[sound_output_most * sound_block_frames];
 
+/* The guard against full scale. Where many loud voices add up to more than
+   the output's 16 bits hold, cutting each speaker's peaks flat adds a rasp
+   and moves the sound towards the speakers that are not cut. The whole mix
+   is therefore turned down, every speaker by the same gain, by as much as
+   its loudest sample asks for. The gain comes down in a line of guard_fall
+   frames before the peak where the peak's own block has them (the device
+   adds no delay to look further), and goes back up in a line that would
+   take guard_rise frames from nothing to one (0.4 s after a peak 4 dB
+   over). While the mix stays under full scale and the gain is at one no
+   sample is touched. */
+enum { guard_fall = 64, guard_rise = sound_output_rate };
+
+static double most_gain(double value)
+{
+    return value > 32767 ? 32767 / value : value < -32768 ? -32768 / value : 1;
+}
+
+static double lesser(double a, double b) { return a < b ? a : b; }
+
+static void keep_under_full_scale(struct sound_mix *mix, unsigned count)
+{
+    struct sound_pair *sums[] = {mix->dry, mix->centre, mix->rear};
+    unsigned pairs = mix->centre ? 3 : 1;
+    double gain[sound_block_frames], next = 1, least = guard;
+    for (unsigned i = count; i-- > 0;) {
+        next = lesser(1, next + 1.0 / guard_fall);
+        for (unsigned p = 0; p < pairs; ++p)
+            next = lesser(next, lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
+        gain[i] = next;
+        least = lesser(least, next);
+    }
+    if (least >= 1)
+        return;
+    for (unsigned i = 0; i < count; ++i) {
+        guard = lesser(gain[i], guard + 1.0 / guard_rise);
+        for (unsigned p = 0; p < pairs; ++p) {
+            sums[p][i].left *= guard;
+            sums[p][i].right *= guard;
+        }
+    }
+}
+
 static void render(unsigned count)
 {
     struct sound_mix sums;
@@ -265,6 +314,7 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
+        keep_under_full_scale(mix, count);
         if (mix->centre) {
             for (unsigned i = 0; i < count; ++i) {
                 int16_t *frame = speakers + sound_output_most * i;
@@ -293,8 +343,13 @@ static void render(unsigned count)
    back to more. Rendering a minute with 24 voices takes over a second, all
    of it under the device's lock, so a night's sleep would hold the game up
    for many minutes for sound nobody hears; the time beyond this is left
-   out, and every sound goes on from where it is. */
-enum { most_elapsed_s = 60 };
+   out, and every sound goes on from where it is.
+   While the clock thread runs, the device looks at the time every 10 ms,
+   so more than asleep_s between two looks is such a stop: none of it is
+   rendered. (A minute of it was: every sound jumped that far ahead, so a
+   line being spoken was lost and the music was elsewhere, and the game was
+   held up for over half a second with 24 voices.) */
+enum { most_elapsed_s = 60, asleep_s = 2 };
 
 void sound_mix_update(int callbacks)
 {
@@ -302,6 +357,8 @@ void sound_mix_update(int callbacks)
         return;
     uint64_t now = sound_now();
     uint64_t ns = now >= last_ns ? now - last_ns : 0;
+    if (tick_ms && ns > asleep_s * 1000000000ull)
+        ns = 0;
     if (ns > most_elapsed_s * 1000000000ull)
         ns = most_elapsed_s * 1000000000ull;
     last_ns = now;

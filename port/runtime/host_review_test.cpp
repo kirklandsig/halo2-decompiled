@@ -13,6 +13,7 @@
    one wait), so each case is the same in every run. */
 
 #include "test.h"
+#include "test_root.h"
 
 extern "C" char *__cdecl getenv(const char *name);
 
@@ -844,6 +845,7 @@ static void memory()
 
 int main()
 {
+	test_own_root();
 	test_copy(g_root, getenv("HALO2_PORT_ROOT"));
 	for (long i = 0; i < (long)sizeof(g_bytes); i++)
 		g_bytes[i] = (char)(i * 31 + (i >> 8) + 1);

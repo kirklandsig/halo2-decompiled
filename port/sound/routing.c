@@ -291,9 +291,12 @@ static int rooms_bin(DWORD bin)
      counts as a move): the game moves a moving voice at an even pace, so
      the gain arrives as the next move comes, and a steady move is one
      line, not a ramp and a flat each frame of the game;
-   - for a voice at rest longer than glide_most (half a second), one frame
-     of the game, the frames between its last two commits (device.c): the
-     soonest the next move can come.
+   - for a voice at rest longer than glide_still frames of the game or than
+     glide_most (half a second), one frame of the game, the frames between
+     its last two commits (device.c): the soonest the next move can come.
+     Such a move is no step of a steady one. The game cuts a kind of sound
+     to nothing where a scene cuts to another place, and a voice that had
+     last moved 0.4 s before took another 0.4 s to fall silent (round 279).
    Either time is held between glide_least (a block: no move is quicker
    than the one-block glide was) and glide_most (so no gain is ever more
    than half a second behind the game). The device times all of it on its
@@ -314,13 +317,13 @@ static int rooms_bin(DWORD bin)
    the device rendered no frame in the short pause, and over a block after
    one silent frame whenever it rendered one between the seek and the
    volume. */
-enum { glide_least = sound_block_frames, glide_most = sound_output_rate / 2 };
+enum { glide_least = sound_block_frames, glide_most = sound_output_rate / 2, glide_still = 3 };
 
 /* The frames a gain that moves in this block takes to its new value. */
 static unsigned glide_length(const struct sound_glide *glide)
 {
     uint64_t since = sound_device.frame - glide->moved_at;
-    if (since > glide_most)
+    if (since > glide_most || (sound_device.pace && since > glide_still * sound_device.pace))
         since = sound_device.pace;
     return since > glide_most ? glide_most : since < glide_least ? glide_least : (unsigned)since;
 }

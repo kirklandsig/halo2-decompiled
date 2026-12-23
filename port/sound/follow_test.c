@@ -1,13 +1,15 @@
 /* The queue's following of the device's own clock (host_output.c), for
    test.py, counted in samples on a clock of the test's own: "follow_test
-   PPM SECONDS [off]" builds the queue in, gives it a clock that only this
+   PPM SECONDS [on|off [A:MS:B]]" builds the queue in, gives it a clock that only this
    program moves on, and a device that plays PPM parts in a million fast
    (or slow, below 0) of that clock through a buffer of the usual reserve,
    and brings it 480 frames every 10 ms of the clock for SECONDS. The clock
    moves on only when the queue's thread is asleep until a later time or
    waits for frames, so nothing here depends on how busy the machine is:
    the same run gives the same counts every time. With "off" the queue does
-   not follow. It prints FOLLOW: the frames brought, taken by the device,
+   not follow. "on A:MS:B" has the player change devices: from second A to
+   second B the sound goes to a device that plays all of it MS later (a
+   wireless one), at the same pace. It prints FOLLOW: the frames brought, taken by the device,
    left out, repeated and dropped, and the times the device ran dry. */
 #define _POSIX_C_SOURCE 200809L
 #include <pthread.h>
@@ -62,6 +64,9 @@ unsigned sound_output_channels(void)
    the queue's thread. */
 static double frame_us, play_end;
 static unsigned long taken, dry;
+/* The change of devices: from when to when, and how much later it plays. */
+static uint64_t away_from = ~(uint64_t)0, away_to;
+static unsigned later;
 
 static double unplayed(void)
 {
@@ -82,7 +87,7 @@ static int play(const int16_t *samples, unsigned frames)
 
 static unsigned holding(void)
 {
-    return (unsigned)unplayed();
+    return (unsigned)unplayed() + (now_us >= away_from && now_us < away_to ? later : 0);
 }
 
 static void finish(int played)
@@ -112,7 +117,7 @@ int main(int argc, char **argv)
     static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
     static const int16_t frames[2 * sound_host_period];
     if (argc < 3) {
-        printf("usage: follow_test PPM SECONDS [off]\n");
+        printf("usage: follow_test PPM SECONDS [on|off [A:MS:B]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
@@ -122,6 +127,12 @@ int main(int argc, char **argv)
     if (!sink) {
         printf("NO QUEUE\n");
         return 2;
+    }
+    if (argc > 4) {
+        char *end;
+        away_from = now_us + strtoul(argv[4], &end, 10) * 1000000ull;
+        later = (unsigned)(*end ? strtoul(end + 1, &end, 10) : 0) * (sound_output_rate / 1000);
+        away_to = now_us + (*end ? strtoul(end + 1, NULL, 10) : 0) * 1000000ull;
     }
     unsigned long passes = strtoul(argv[2], NULL, 10) * 100;
     for (unsigned long pass = 0; pass < passes; ++pass) {

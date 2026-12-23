@@ -70,6 +70,11 @@ public:
 	virtual void v2();
 	virtual void dispose();
 	virtual void update();
+#if GAME_BUILD
+	/* 0x234dc7: this channel only calls its slot 3 here; the base's own (0x2352d3) also plays the closing screen's
+	   sound. verified at 0x4599a0 */
+	virtual void v9() { dispose(); }
+#endif
 	virtual void v10();
 
 	void *get_transition(short index, long *value, short *count, short *frames);
