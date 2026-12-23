@@ -31,12 +31,12 @@ typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 :
 struct s_online_result_cache
 {
     bool valid;         /* the upload server list is valid */
-    long query_task;    /* the online task that queries the server list, or NONE */
+    long server_list_task;    /* the online task that queries the server list, or NONE */
     s_online_result_list list;
 };
 typedef char online_result_cache_size[sizeof(s_online_result_cache) == 0x268 ? 1 : -1];
 
 extern s_online_result_cache g_online_result_cache;
 #define g_510580 (g_online_result_cache.valid)
-#define g_510584 (g_online_result_cache.query_task)
+#define g_510584 (g_online_result_cache.server_list_task)
 #define g_510588 (g_online_result_cache.list)
