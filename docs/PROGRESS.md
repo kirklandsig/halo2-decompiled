@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11307 functions match
+
+```
+matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2308, #2309: `0x54590` matches in all 64 states of the symbol table, where it held in 37 before (#2308): the players of a session's membership are read as one record through a shared accessor, in place of raw offsets in eight functions. Two tests for NULL that leave no code are there for the match, and the source says so. Four matched functions, `0x1d4880`, `0x18a600`, `0x18a6c0` and `0x18a750`, no longer need a compiler barrier (#2309): the first uses its file's own material test, the others the shared flag setter.
+
 ## 2026-12-23: 11306 functions match
 
 ```
