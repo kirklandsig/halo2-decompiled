@@ -195,8 +195,8 @@ void function_a7d50(long index, long group, long target, long node, point3f cons
     }
 }
 // @retail 0xa85c0
-void function_a85c0(long index, s_collision_result_1697c0 const *collision,
-    vector3f const *direction, bool flag, real first_scale, real second_scale)
+void function_a85c0(long index, vector3f const *direction,
+    s_collision_result_1697c0 const *collision, bool flag, real first_scale, real second_scale)
 {
     long mode = g_4e6948->mode;
     if (mode >= 4 && mode <= 5 && event_mode_sends(mode))

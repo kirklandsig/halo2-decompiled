@@ -14,6 +14,7 @@ detonation. */
 #include "object_markers.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "vector_split.h"
 #include "axis_rotation.h"
 #include "object_iterator.h"
 #include "effects.h"
@@ -45,73 +46,125 @@ struct s_projectile_target
 struct s_projectile
 {
 	long tag_index;
-	struct
+	union
 	{
-		dword unknown0 : 1;
-		dword unknown1 : 2;
-		dword unknown3 : 1;
-		dword : 28;
-	} object_flags;
-	byte unknown08[0x14 - 0x8];
-	long parent_object_index;
-	byte unknown18[0x64 - 0x18];
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	vector3f linear_velocity;
-	vector3f angular_velocity;
-	byte unknowna0[0xc1 - 0xa0];
-	byte unknownc1;
-	byte unknownc2[0xc4 - 0xc2];
-	long unknownc4;
-	byte unknownc8[0xd4 - 0xc8];
-	long unknownd4;
-	byte unknownd8[0x11c - 0xd8];
-	short attachment_states_size;
-	short attachment_states_offset;
-	byte unknown120[0x12c - 0x120];
-	struct
+		struct
+		{
+			struct
+			{
+				dword unknown0 : 1;
+				dword unknown1 : 2;
+				dword unknown3 : 1;
+				dword : 28;
+			} object_flags;
+			byte unknown08[0x14 - 0x8];
+			long parent_object_index;
+			byte unknown18[0x64 - 0x18];
+			point3f position;
+			vector3f forward;
+			vector3f up;
+			vector3f linear_velocity;
+			vector3f angular_velocity;
+			byte unknowna0[0xaa - 0xa0];
+			byte object_type;
+			byte unknownab[0xc1 - 0xab];
+			byte unknownc1;
+			byte unknownc2[0xc4 - 0xc2];
+			long unknownc4;
+			byte unknownc8[0xd4 - 0xc8];
+			long unknownd4;
+			byte unknownd8[0x11c - 0xd8];
+			short attachment_states_size;
+			short attachment_states_offset;
+			byte unknown120[0x12c - 0x120];
+		};
+		struct
+		{
+			dword flags;
+			byte unknown08[0x64 - 0x8];
+			point3f position;
+			byte unknown70[0xb8 - 0x70];
+			long unknownb8;
+			byte unknownbc[0xc2 - 0xbc];
+			short owner_team;
+			long owner_player_index;
+			long owner_object_index;
+			byte unknowncc[0xd4 - 0xcc];
+			long unknownd4;
+			byte unknownd8[0xf0 - 0xd8];
+			real unknownf0;
+			byte unknownf4[0x10a - 0xf4];
+			word unknown10a;
+			byte unknown10c[0x12c - 0x10c];
+		} object;
+	};
+	union
 	{
-		dword rotating : 1;
-		dword unknown1 : 1;
-		dword unknown2 : 1;
-		dword unknown3 : 1;
-		dword unknown4 : 1;
-		dword unknown5 : 1;
-		dword unknown6 : 1;
-		dword unknown7 : 1;
-		dword unknown8 : 1;
-		dword unknown9 : 1;
-		dword unknown10 : 1;
-		dword unknown11 : 1;
-		dword unknown12 : 1;
-		dword unknown13 : 1;
-		dword unknown14 : 1;
-		dword unknown15 : 1;
-		dword : 16;
-	} flags;
-	short action;
-	byte unknown132[0x140 - 0x132];
-	long ignore_object_index;
-	s_projectile_target target;
-	long attachment_index;
-	byte unknown150[0x158 - 0x150];
-	real unknown158;
-	real unknown15c;
-	real unknown160;
-	real unknown164;
-	real distance_traveled;
-	real unknown16c;
-	real speed;
-	vector3f rotation_axis;
-	real rotation_sine;
-	real rotation_cosine;
-	real unknown188;
-	real unknown18c;
-	real unknown190;
-	real unknown194;
-	byte unknown198[0x1aa - 0x198];
-	short unknown1aa;
+		struct
+		{
+			struct
+			{
+				dword rotating : 1;
+				dword unknown1 : 1;
+				dword unknown2 : 1;
+				dword unknown3 : 1;
+				dword unknown4 : 1;
+				dword unknown5 : 1;
+				dword unknown6 : 1;
+				dword unknown7 : 1;
+				dword unknown8 : 1;
+				dword unknown9 : 1;
+				dword unknown10 : 1;
+				dword unknown11 : 1;
+				dword unknown12 : 1;
+				dword unknown13 : 1;
+				dword unknown14 : 1;
+				dword unknown15 : 1;
+				dword : 16;
+			} flags;
+			short action;
+			byte unknown132[0x140 - 0x132];
+			long ignore_object_index;
+			s_projectile_target target;
+			long attachment_index;
+			byte unknown150[0x158 - 0x150];
+			real unknown158;
+			real unknown15c;
+			real unknown160;
+			real unknown164;
+			real distance_traveled;
+			real unknown16c;
+			real speed;
+			vector3f rotation_axis;
+			real rotation_sine;
+			real rotation_cosine;
+			real unknown188;
+			real unknown18c;
+			real unknown190;
+			real unknown194;
+			byte unknown198[0x1aa - 0x198];
+			short unknown1aa;
+		};
+		struct
+		{
+			dword flags;
+			short action;
+			short material_index;
+			vector3f surface_normal;
+			long ignore_object_index;
+			s_projectile_target target;
+			long attachment_index;
+			s_projectile_target stuck_to;
+			byte unknown158[0x168 - 0x158];
+			real distance_traveled;
+			real unknown16c;
+			real speed;
+			byte unknown174[0x188 - 0x174];
+			real unknown188;
+			byte unknown18c[0x1a8 - 0x18c];
+			short unknown1a8;
+		} projectile;
+	};
 };
 
 /* an object's attachment state (8 bytes) */
@@ -128,52 +181,82 @@ struct s_projectile_definition
 	s_object_definition object;
 	union
 	{
-		dword flags;
 		struct
 		{
-			dword unknown0 : 1;
-			dword gravity : 1;
-			dword unknown2 : 1;
-			dword unknown3 : 1;
-			dword unknown4 : 1;
-			dword drifts : 1;
-			dword unknown6 : 1;
-			dword unknown7 : 1;
-			dword unknown8 : 1;
-			dword unknown9 : 1;
-			dword difficulty_scaled : 1;
-			dword : 21;
-		} flag_bits;
+			union
+			{
+				dword flags;
+				struct
+				{
+					dword unknown0 : 1;
+					dword gravity : 1;
+					dword unknown2 : 1;
+					dword unknown3 : 1;
+					dword unknown4 : 1;
+					dword drifts : 1;
+					dword unknown6 : 1;
+					dword unknown7 : 1;
+					dword unknown8 : 1;
+					dword unknown9 : 1;
+					dword difficulty_scaled : 1;
+					dword : 21;
+				} flag_bits;
+			};
+			short unknownc0;
+			word unknownc2;
+			byte unknownc4[0xd8 - 0xc4];
+			real unknownd8;
+			real unknowndc;
+			real maximum_range;
+			byte unknowne4[0x13c - 0xe4];
+			long unknown13c;
+			byte unknown140[0x164 - 0x140];
+			real gravity_scale;
+			byte unknown168[4];
+			real initial_speed;
+			real unknown170;
+			byte unknown174[0x178 - 0x174];
+			real final_speed;
+			real unknown17c;
+			real unknown180;
+			byte unknown184[0x18c - 0x184];
+			real unknown18c;
+			byte unknown190[4];
+			real unknown194;
+			byte unknown198[4];
+			long material_response_count;
+			byte *material_responses;
+		};
+		struct
+		{
+			dword flags;
+			byte unknownc0[0xd8 - 0xc0];
+			real unknownd8;
+			real unknowndc;
+			byte unknowne0[0xec - 0xe0];
+			long attached_effect_index;
+			byte unknownf0[0x128 - 0xf0];
+			byte unknown128;
+			byte unknown129[0x144 - 0x129];
+			long material_effect_index;
+			byte unknown148[0x14c - 0x148];
+			long damage_effect_index;
+		} projectile;
 	};
-	short unknownc0;
-	word unknownc2;
-	byte unknownc4[0xd8 - 0xc4];
-	real unknownd8;
-	real unknowndc;
-	real maximum_range;
-	byte unknowne4[0x13c - 0xe4];
-	long unknown13c;
-	byte unknown140[0x164 - 0x140];
-	real gravity_scale;
-	byte unknown168[4];
-	real initial_speed;
-	real unknown170;
-	byte unknown174[0x178 - 0x174];
-	real final_speed;
-	real unknown17c;
-	real unknown180;
-	byte unknown184[0x18c - 0x184];
-	real unknown18c;
-	byte unknown190[4];
-	real unknown194;
-	byte unknown198[4];
-	long material_response_count;
-	byte *material_responses;
 };
 
 struct s_projectile_header
 {
-	byte unknown00[8];
+	union
+	{
+		byte unknown00[8];
+		struct
+		{
+			byte unknown00_0[3];
+			byte object_type;
+			byte unknown04[4];
+		};
+	};
 	s_projectile *object;
 };
 
@@ -236,7 +319,7 @@ void __stdcall projectile_clear_target(long projectile_index, long object_index)
 }
 
 // @retail 0xfaa30
-void function_faa30(long projectile_index, short action)
+static inline void function_faa30(long projectile_index, short action)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 
@@ -246,7 +329,7 @@ void function_faa30(long projectile_index, short action)
 
 /* a projectile's speed: its definition's final speed once it has one */
 // @retail 0xfbfd0
-inline void function_fbfd0(long projectile_index)
+static inline void function_fbfd0(long projectile_index)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
@@ -649,6 +732,12 @@ bool __stdcall function_f8de0(long projectile_index)
 }
 
 /* the response of a projectile to a material, or its parents' */
+struct s_projectile_response_bounds
+{
+	real lower;
+	real upper;
+};
+
 struct s_projectile_material_response
 {
 	word flags;
@@ -656,23 +745,34 @@ struct s_projectile_material_response
 	byte unknown04[0x10 - 0x4];
 	short material_index;
 	byte unknown12[2];
-	short potential_response;
-	word response_flags;
-	real chance_fraction;
-	real angle_lower_bound;
-	real angle_upper_bound;
-	real velocity_lower_bound;
-	real velocity_upper_bound;
+	/* the response that may take the place of the first one, and when */
+	struct
+	{
+		short response;
+		word flags;
+		real chance_fraction;
+		s_projectile_response_bounds angle;
+		s_projectile_response_bounds velocity;
+	} potential;
 	byte unknown2c[0x34 - 0x2c];
-	short scale_effects_by;
-	byte unknown36[2];
-	real angular_noise;
-	real velocity_noise;
+	struct
+	{
+		short scale_effects_by;
+		byte unknown02[2];
+		real angular_noise;
+		real velocity_noise;
+	} effects;
 	byte unknown40[0x48 - 0x40];
-	real initial_friction;
-	byte unknown4c[4];
-	real parallel_friction;
-	real perpendicular_friction;
+	struct
+	{
+		real initial_friction;
+		byte unknown04[4];
+	} penetration;
+	struct
+	{
+		real parallel_friction;
+		real perpendicular_friction;
+	} reflection;
 };
 
 s_projectile_material_response g_547660;
@@ -746,7 +846,6 @@ PRIVATE inline void projectile_effect_parameters_initialize(s_effect_parameters 
 	parameters->color_a = 0xff808080;
 	parameters->color_b = 0xff808080;
 	parameters->source = 0;
-	parameters->flags = 0;
 }
 
 /* pushes a projectile, and spins it at random by the push's strength */
@@ -830,7 +929,7 @@ void function_fcbc0(long definition_index, point3f const *point, vector3f const 
 	parameters.tag_index = effect_index;
 	parameters.marker_count = 4;
 	parameters.markers = markers;
-	parameters.flags |= 4;
+	parameters.flags = 4;
 	if (owner)
 		parameters.owner = *owner;
 	effect_new_from_parameters(&parameters);
@@ -1192,8 +1291,16 @@ struct s_collision_result_1697c0
 	s_location location;
 	short unknown24;
 	byte unknown26[2];
-	vector3f normal;
-	byte unknown34[0x3c - 0x34];
+	union
+	{
+		vector3f normal;
+		struct
+		{
+			vector3f normal;
+			real distance;
+		} plane;
+	};
+	byte unknown38[0x3c - 0x38];
 	long unknown3c;
 	long object_index;
 	short unknown44;
@@ -2383,12 +2490,13 @@ void function_b7740(long object_index, vector3f const *linear_velocity, vector3f
 void function_1c4b00(long object_index, void *a, void *b, bool c);
 void function_b7360(long object_index);
 void function_bba20(long object_index);
+bool function_a7670(long object_index);
 bool function_b9d20(long object_index);
 void __stdcall function_bef30(long object_index, long a, long b, long c, bool d);
 void function_b8b70(long object_index);
 void __stdcall function_b8540(long object_index);
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
-	point3f *end_point, vector3f *displacement, short collision_count);
+	point3f *end_point, vector3f *displacement, long collision_count);
 
 /* whether a projectile's arming is done: it has no arming time, or the
    time has passed */
@@ -2400,475 +2508,27 @@ PRIVATE inline bool projectile_armed(s_projectile const *projectile)
 /* whether an object is a predicted copy in a networked game */
 PRIVATE inline bool projectile_object_predicted(long object_index)
 {
-	return g_4e6948->mode == 4 && PROJECTILE_GET(object_index)->unknownd4 != NONE;
+	bool result = false;
+
+	if (g_4e6948->mode == 4)
+		result = PROJECTILE_GET(object_index)->unknownd4 != NONE;
+	return result;
 }
 
 /* a projectile's movement through a tick: guidance turning it toward its
    target, its speed curve and gravity, its range, then the line it moves
    along and what that line hits (up to 10 times), its orientation, and at
    the end its detonation or deletion */
-// MiniMax B (11-20): no new form, no lower score (947): retail expands the range check's 0xfaa30 body inline at two of its five uses and emits the call once per arm of the average-speed test, so our five calls stay and our frame remains 0x110 against retail's 0x118; marking that helper inline expands it at all five uses and scores 1093.
-// MiniMax D (11-20): score 1030 (was 1030; the brief's 947 predates main's merge of `inline` on magnitude3d (0x24590), which makes the compiler expand the helper at this function's second use where retail calls 0x24590 out of line): calling that helper through its own address keeps it out of line and scores 972 (4683 bytes against retail's 4682), but the helper's exported copy is then emitted with its pointer in ECX instead of EAX, so 0x24590 (score 3) and 0xe3380 (score 1) lose their matches; not kept.
-// MiniMax I (11-20): no new form, no lower score (1030): retail keeps the projectile index in EDI, the projectile in EBP and the definition in EBX, with the index times twelve live in ESI, while this build keeps the index in EBX and the definition in ESI, so the frame is 0x114 against retail's 0x118 and the definition, rate and flag homes sit at other offsets; the range check's call is duplicated per arm here as in retail, but retail expands 0xfaa30 inline at the fuse test and at the predicted end where this build calls it (4668 bytes against retail's 4682); the permuter's best form is 13 fewer differences but holds NONE in a local of its own and swaps one call's arguments, so it is not kept.
-// MiniMax S (11-20): no new form, no lower score (1030): the frame is 0x110 where retail has 0x118 and the prologue keeps
-// the projectile index in EBX where retail keeps it in EDI; the range check's 0xfaa30 call is emitted at all five of our uses
-// where retail inlines it at two of them and calls it twice, and the merged inline on magnitude3d expands that helper at our
-// second use.
-// score 975 (was 976): 0x1ca690 is given the collision's point, as retail passes it at 0xf9941 (a behaviour fix; plain-
-// confirmed 4682/4682 B). Earlier 976 (was 1025): guidance basis crosses via existing cross3f_staged (plain-confirmed 4682/4682 B); frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain (earlier 1013, was 1030; 946 noted earlier, was 1131).
-// Shared guidance producers 1149; shared basis crosses 1152; point producers 1131; common forward/up 1050; plus crosses 1046;
-// role names 1131/1131; direct current field 1149; shared magnitude 1131; shared rotation crosses 1180; common left 1096;
-// common rotated output 1096; both common 1069; existing state helper 1050/1131; complete guidance/roll inputs 994,
-// with separate bases 1099; native count 1050, plus complete inputs 990 (four-point tail restored); caller noinline magnitude
-// 1050/1131; all rotation inputs 1099; free-axis inputs 1011; complete inputs plus shared basis crosses 997;
-// consistent dot/output inputs 946 (kept); consistent free-axis/all rotations 1011/1101; inputs before sine/cosine 1006.
-// Round 1 of #1061: statement-by-statement walk of all 1055 retail instructions against this source (control flow, loop
-// rotation, field offsets, 1.0/0.5/0.0/0.0001/0.3 constants read from the XBE, condition directions, callee argument
-// registers and stack order, the end switch and its fall-through): no behaviour difference found. What differs is
-// layout (retail frame 0x118, collision at +0xcc, own slots for guidance forward/up/aim point/movement; ours 0x110)
-// and register/scheduling. Retail expands 0xfaa30 inline at two of its five uses (the 1.0 test before the loop and
-// the predicted case at the end, both re-reading the data array with the saved index * 12 in [esp+0x7c]); it emits
-// the range check's call twice (0xf97b4 and 0xf97ca, one per arm of the average_speed test), so its code has six
-// sites for the same five statements as ours (actions 1, 2, 1, 1 at collision_count == 10, 2). A local inline copy
-// at the first use 1040, at both 1055 (4750 bytes), so all five stay calls to 0xfaa30.
-// MiniMax D (MM-DD) round: score 947 (was 947): no form found that lowers the lockstep score by the review bar, so the
-// body is unchanged (the line above's 946 is this same body read in an earlier build context; the plain and the fast
-// check here both read 947). Read from retail: the frame is 0x118 against our 0x110, the prologue keeps the projectile
-// index in EDI and the projectile in EBP (ours: the index in EBX, the definition in ESI, the projectile in EBP), and the
-// range check's 0xfaa30 call is emitted twice (0xf97b4 after the division, 0xf97ca in the zero arm) with the fraction
-// left in xmm0 across the call. Our /Ob1 build calls 0xfaa30 at all five uses; retail inlines it at two (the 1.0 test
-// before the loop and the predicted case at the end). Trial (fast, base 947): `inline` on 0xfaa30's definition in this
-// file (0xfaa30 itself still matches, its out-of-line copy survives) inlines it at all five uses and takes 0xf8eb0 to
-// 1093 (4790 bytes, frame 0x114); reverted. The two per-arm calls and the two inlined uses are compiler-level, not
-// reachable from this source without writing 0xfaa30's body out by hand.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the velocity turn through include/axis_rotation.h's helper 1042 (4703 B). Restored.
-// Round 479: Frame 0x114 versus 0x118, with index EBX and definition ESI instead of EDI and EBX.
-// Shared long/word projectile slot 1064/1042; shared contrail index 1030; distinct step-time names 1030;
-// arming-word OR 1030; default fraction with conditional range fraction 1047; arming default first 1052;
-// computed motion predicate 1028 (two points). Shared point difference 1013 at 4682 bytes.
-// NOT kept: The point difference still flows through the inlined magnitude, and the score change comes
-// from a different later rotation schedule rather than the retail movement producer and call.
-// Frame remains 0x114 versus 0x118. Active-range distance product 1047, traveled distance 1046,
-// both 1034, range limit 1052, product and limit 1038, traveled and limit 1037, all three 1034.
-// Explicit full-step outcomes and both distances 1006 at retail length. NOT kept: the traveled-distance
-// snapshot removes retail's reload for the subtraction, and the frame still differs. Both field reads
-// with the named product 1030, zero range first 1027. NOT kept: the three-point gain shortens the body.
-// Index EBX and definition ESI still differ from retail's EDI and EBX.
-// Step-to-average or average-to-step velocity 1030/1030; library velocity copies 1030;
-// speed from step or average copy 1037/1038; named speed square 1030; vector setters 1048; speed before copies 1030.
-// Frame 0x114 and index EBX still differ. One live velocity field pointer or
-// reference, formed at entry, before the motion loop or inside it: 1048 each.
-// Loop pointer with iteration-local collision record 1049, with endpoint at its
-// producer 1048. NOT kept: the frame remains 0x114 and each body is shorter.
-// Player-hit result accumulated by call-first logical OR 976 or bitwise OR 1029.
-// Separate sweep outcome with conditional store or logical OR 967/1036, hit mask
-// 1021, hit count 1033, complemented miss state with conditional store or call-first
-// AND 1030/976. NOT kept: the 976 forms add a reload and extra stores, the 967
-// form adds sweep initialization and a tail copy, and all retain the 0x114 frame.
-// M3 lane 7 r228 (fast, plain-confirmed): kept the movement as the existing vector3d_from_points3d(&position, &end_point,
-// &movement) in place of three member subtractions, 1030 -> 1013 at retail's 4682 B (both builds now call the
-// out-of-line magnitude at the average-speed site). Reading: retail expands 0xfaa30 at two of its five sites, so its
-// growth budget leaves that magnitude a call; ours (0xfaa30 not inline) has budget to spare. Forms on the kept base: the
-// aim difference through vector3d_from_points3d 1029 (4695 B); the turn axis through cross3f(current, &to_aim, &axis)
-// 1048 (4721 B), both 1065; the speed-curve step through vector3f_add_scaled 1029 (4695 B); the end point through
-// vector3f_add_scaled 1077 (4738 B; the same code as main before the movement change); the gravity as one conditional
-// factor 1012 (one point, 1033 before the movement change). Same code: the speed through magnitude3d.
-// M3 lane 13 r158 (h2m fast; control 1013): retail's prologue pushes all four registers first and keeps index * 12 in ESI
-// (spilled to +0x7c) for the two expansions of 0xfaa30 that re-fetch the projectile, with the index in EDI and the contrail
-// index in a frame slot; our five calls leave EDI free, so the index takes EBX and the contrail EDI. The expansion at two
-// of five sites is the link-time inliner's choice for a non-/Ob1 callee, so the prologue waits on 0xfaa30's build (file
-// flags), not on this body. Forms: both rotating-branch turns through include/axis_rotation.h's in-place helper 1053
-// (4633 B); the up turn about forward through it 1031 (4689 B); both 1110 (4588 B); the guidance basis crosses through
-// cross3f or cross3f_staged 1029 (4695 B); the gravity factor chosen by the flag, then one product with the global 1014.
-// M3 lane GA r18 (18 compiled fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 all MATCH; baseline 1013 at
-// 4682/4682 B, +0x2; screened on the 1017 control with 0x1ca690 short, then 0x1ca690 restored so this function stays 1013):
-// projectile_object_predicted single-return bool (emits retail setne/test at both sites) 1037 (4697 B); existing length_sq3f(&velocity)
-// 1017 (same code); existing dot3f(current, &to_aim) 1017 (same code); bit_vector_set on flag 5 1045 (4711 B, with predicted bool 1063);
-// shared remaining=0.0f tail 1022 (4682 B); reused loop forward in speed curve 1029 (4665 B); velocity lerp via vector3f_add_scaled 1031
-// (4665 B); projectile_armed >= 1.0f 1017; separate guidance/moved forward/up scopes 1071 (4736 B); loop-scoped collision 1018;
-// movement before forward/up copy 1030 (4694 B), with distance_traveled before copy 1017; direct dword OR on flag 5 or flags 11/2 1017/1017;
-// case 2 reusing projectile 1027 (4692 B) or bitfield/bit_vector_set 1017; inline gravity fall ternary 1016 (4682 B). Body unchanged;
-// 0xfaa30 two-site expansion (/Ob1 file) and magnitude3d second-site inline remain the blockers.
-// M3 lane 14 r161 (H2M_FAST): 0x1ca690's 3rd/4th parameters as `short` 1017 (4683 B: the call's `xor`/`mov cx` becomes
-// retail's, the rest shifts one instruction); the speed curve's average velocity through vector3f_add + vector3f_scale
-// 1045 (4706 B); its forward read from the projectile at each use 1054 (4646 B); both 1032 (4663 B); the guidance block
-// reading the velocity field at each use, no pointer, 1029 (4698 B). Frame map: ours packs to 0x114 with no slot for the
-// saved index * 12 or the contrail index, which retail spills because 0xfaa30 is expanded at two sites (BLOCKED-BY 0xfaa30).
-// M3 lane GA r21 (21 compiled fast trials with 0xfaa30/0x24590/0x30bf0/0xf8de0/0xfa100/0x1ca690/0xfc330/0xfaa60; control 1013 at
-// 4682/4682 B, +0x2): collision loop `collision_count != 10 && action != 2` 1043 (4703 B), `< 10` 1046 (4703 B), nested `if` 1014
-// (4682 B), + `0x1ca690` short 1010 (4682 B, `0xfc330` 23); typing `s_collision_result_1697c0::unknown24` as `c_type_47f957` (keeping
-// `0xfaa60` `.m_index` at 1146) at top of function 987 (4701 B, `0xfc330` 38; + `!= 10` 1049) or inside the loop 1014 (4682 B,
-// `0xfc330` 38; + `0x1ca690` short 1017, `0xfc330` 21); velocity lerp through `old_velocity` pointer 981 (4682/4682 B, 3 trailing int3s;
-// NOT kept: extra field pointer alongside direct reads and 3 B shorter code; + `c_type_47f957` in loop 982, + `0x1ca690` short 1013,
-// + both 1014, + `!= 10` 1027); velocity lerp via `vector3d_from_points3d` + `vector3f_add_scaled` 1048 (4706 B; + pointer 1046; + `0x1ca690`
-// short 982, NOT kept: part regresses), via `scaled_difference3f` + `vector3f_add` 1030 (4695 B), 3 subtractions first with/without pointer
-// 981/1013; per-arm `function_faa30` in range check with `!= 10` 1023 (4687 B). Body unchanged.
-// M3 lane 5 r255 (fast screen with 0xfc330, 0x1ca690, 0xfaa60, 0xfaa30; plain-confirmed). With 0x1ca690's third and fourth
-// parameters `short` (held, see 0xfc330's note) this body measured 1017 (4683 B); held:
-// the collision velocity blend as the existing vector3d_from_points3d (velocity minus the projectile's) and
-// vector3f_add_scaled (the projectile's plus the difference times t) 1017 -> 982 at retail's 4682 B. Same base:
-// scaled_difference3f with vector3f_add 1032 (4694 B); the difference written into the velocity in place 1011 (4684 B);
-// with the functions this file already expands: vector3f_scale then vector3f_add 1015 (also with the scale call as the
-// add's argument, or collision.t read at each use 1015), the difference by helper and the sum written out 1031 (4665 B);
-// collision.t read at each use with the blend written out 1016; `remaining *= 1.0f - t` 1052 (4713 B); the definition's
-// +0xc2 field typed `short` 1017 (same code). The helper pair is held: one more function expanded in this file costs the
-// matched 0x1c4590 and 0x24cf66 in a full check, and the 0xfaa60 change that offsets that count has no gain of its own (see
-// its note). Body unchanged.
-// M3 lane 13 r179 (h2m fast; control 1013 at 4682 B): `inline` on 0xfaa30's definition 1107 (4792 B, all five sites
-// expand); 0xfaa60's collision count as `long` 1050 (4711 B: the call's `inc; movsx; push` becomes retail's, the later
-// rotation block reschedules); the speed curve's forward copy declared before the clamp (retail copies it inside the
-// clamp's first block) 1012; the clamp as `t = product; t = PIN(t, 0, 1)` (retail keeps the clamped value in the
-// product's register) 1028 (4694 B), with the forward copy first 1028; projectile_object_predicted as a bool started
-// false and set when the mode is 4 (retail's setne/test at both sites) 1014 (4696 B), with the forward copy first 1013;
-// all three 1047 (4708 B). The first 78 instructions align; the first 0xfaa30 site (expanded in retail) moves every
-// later block by three or more, so local fixes do not count. Retail also re-reads the target index after 0xbadc0, where
-// ours keeps it in EDI. Body unchanged; BLOCKED-BY 0xfaa30.
-// M3 lane 8 r264 (fast with 0xfaa30 MATCH, 0xf87f0 348, 0xfc030 163): the contrail index declared at function scope 1013
-// (same code); the definition lookup below the collision record 1015; `remaining` read before the lookups 1012 (one
-// point); `collision_count` as `long` 1004, not kept: retail compares it as a word (`cmp word ptr [esp + 0x44], 0xa` and
-// `, 0`) and widens it only for 0xfaa60's push (`inc eax; movsx edx, ax`), so the local is retail's `short`; the arming
-// test as `!(... < 1.0f)` 1029 (4695 B). Body unchanged.
-// M3 lane 6 r274 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xfaa60; control
-// 1013 at 4682 B, aligned rows 667): the closing velocity test through the existing length_sq3f 1013 (same code); the
-// local-player loop index as `short` 1055 (4714 B); the step counter as a pre-increment 1013 (same code); the unarmed
-// case-1 exit as `break` (single exit) 1013 (same code); both turns' incoming components as one aggregate copy
-// (`vector3f incoming = velocity;` / `= up;`) 1136 (4829 B). Body unchanged; BLOCKED-BY 0xfaa30 (contributor code:
-// retail expands it at two of its five sites here).
-// M3 lane 16 r225 (H2M_FAST with 0xfaa30, 0xfc330, 0xfaa60, 0x1ca690 and 0x24590; control 1013 at 4682 B, aligned
-// rows 669). Retail's site map for 0xfaa30 (expanded at the arming test before the loop and in the predicted case;
-// called in each arm of the range test, at the tenth collision and for action 2), with the two expansions through a
-// file-local inline copy of its body (diagnostic only, a copy of contributor code): both expansions 1061 (4748 B,
-// aligned 652), with the per-arm range calls 1059 (4746 B, 652); the first expansion alone 1049 (4742 B, 643), with
-// the per-arm calls 1047 (4740 B, 643); the predicted-case expansion alone 1023 (4688 B, 671); the per-arm range calls
-// alone 1015 (4682 B, 669). The first expansion's own instructions are retail's (the data array re-read, `mov eax, 1`,
-// the word compare and store); the growth comes after it (a loop-head pad and the guidance rotation's schedule).
-// Still BLOCKED-BY 0xfaa30 (contributor code in this /Ob1 file). Body unchanged.
-// M3 lane 15 r190 (fast screen with 0xfc330, 0x1ca690, 0xfaa60, 0xfaa30, 0x24590, 0xf8de0 and 0xfa100; control 1013 at
-// 4682 B). Whole-image re-test of the held blend on today's main: 0x1ca690's 16-bit parameters with the collision
-// velocity blend through vector3d_from_points3d and vector3f_add_scaled 982 at 4682 B (0xfc330 12), and the full check
-// loses 0x24cf66 (2 at +0x3bd) while 0x1c4590 and 0x185be0 stay matched; still held as a patch. With the 16-bit
-// parameters: the difference as member rows and the sum through vector3f_add_scaled 1031 (4665 B); collision.t at each
-// use with no local 982 and the two helper calls ahead of the remaining-time product 982 (the same code as the held
-// form); the sum into the difference with an aggregate copy to the velocity 1042 (4714 B). The blend without the
-// parameters 1048 (4706 B). Body unchanged.
-// At the measured 982, staging the outgoing time until loop end scores 987. Consuming the budget
-// before the query scores 1057. Carrying elapsed time or closing the interval after both callbacks
-// scores 1023 or 1051. Scoping movement to the query and continuing on cap or stop each score 1077.
-// Deciding movement before the query scores 1064, computing trail time at the hit 1021. Each reserves
-// 0x110 bytes. Retail stores the rounded remainder before the callbacks and subtracts it at trail update.
-// M3 lane 8 r277 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 12 and 0xfaa60
-// 1146 unchanged; control 982 at 4682 B, aligned 906). Forms: the end point through the existing
-// point_offset_along_vector 1061 (4722 B); the range fraction as one ternary 982 (same code); the rotating branch's
-// `along` and `rotated` as separate forward and up locals 986 (4682 B); end point and ternary together 1061; the speed
-// curve's forward bound by `vector3f const &` to the projectile's 1071 (4630 B). Body unchanged; BLOCKED-BY 0xfaa30
-// (contributor code in this /Ob1 file; retail expands it at two of its five sites here).
-// M3 lane 11 r213 (fast screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control
-// 982 at 4682 B, aligned 906, masked 410): the movement block testing `moved` first 1073 (4627 B: the arms that leave
-// `moved` false are threaded past it), the block nested under `if (moved)` the same 1073; the speed curve's velocity step
-// as compound `+=` 982 (same code); flag 5 set without its test 1010; the speed curve's else-arm copies dropped (the loop
-// head already copies) 1078 (4622 B). Retail calls 0x24590 at the distance site, where ours expands it. BLOCKED-BY
-// 0xfaa30. Body unchanged.
-// M3 lane 12 r237 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 MATCH, 0xfc330 4; control 982,
-// aligned 906). Retail spills the contrail index to a stack slot (the 4 bytes of frame ours lacks, 0x118 against
-// 0x114) and keeps the projectile's table displacement in ESI for later re-fetches, where ours keeps the contrail index
-// in EDI and spills the displacement; the callee-saved roles differ from the entry on. Forms: the definition looked up
-// after the contrail block 1016; `remaining` read just before the loop 1012; `armed` started true with no default
-// case 1004; the attachment cleared through a fresh object lookup after 0xfd460 1099 (4750 B); hit_player and the
-// collision count declared just before the loop 1012. BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 14 r208 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4, 0xfaa60 1168; control 982 at
-// 4682 B, aligned 906, masked 410). Retail expands 0xfaa30 at the arming test, re-reading the projectile through the
-// table offset it keeps in ESI from the entry (so the contrail index is spilled), and calls 0x24590 at both magnitude
-// sites where ours expands it. Forms: the guidance turn's field pointer to the velocity dropped (the field read at
-// each use) 1030 (4695 B); gravity chosen by one conditional and multiplied once 1032 (4662 B); the loop's speed
-// through the existing magnitude3d 982 (same code; retail's square root there is inline as well); the guidance
-// basis crosses through the header cross3f (forward x up, then left x forward) 1031 (4664 B); the movement block's
-// crosses through it 982 (aligned 912); both 997. BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 11 r233 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0x1ca690 MATCH, 0xfc330 4; control 982). The movement
-// distance site is one halving hotter than retail's: one extra enclosing test around it (diagnostic) makes magnitude3d
-// a call there as retail (1037, 4699 B), and so does the loop condition's action test written as a conditional (1047,
-// 4710 B), so the loop condition's shape weighs on that site. Forms: the average velocity copied from the velocity
-// local 982 (same code); the distance named first 1048 (4706 B); the loop written with a `for (; ...; )` header 982
-// (same code, still expanded); the end point through vector3f_add_scaled 1061 (4722 B). BLOCKED-BY 0xfaa30. Body
-// unchanged.
-// M3 lane GC r58 (12 compiled untried fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 MATCH,
-// 0xfaa60 1125 and 0xfc030 163 each run; control 982 at 4682/4682 B, +0x2): retail's speed-curve clamp as `if / else if`
-// 1014 (4682 B; with `forward` copied ahead of the clamp 1014); rotating branch updated in place without `rotated` via
-// `incoming` scalars 1125 (4574 B) or staged cross terms 1112 (4587 B; all four rotations in place with staged cross terms
-// 1104 at 4588 B); existing `include/axis_rotation.h` `function_x84d9e8` at all four sites 1136 (4561 B; at rotating branch
-// only 1039 at 4620 B) or `rotate_vector_170d70` at all four sites 1136 (4561 B); existing `cross3f_staged` at both basis
-// crosses 997 (4658 B; movement `cross3f` + `cross3f_staged` ties 982 at 4682 B); calling matched `function_b77d0` in place
-// of the velocity-update expansion 1154 (4542 B, stays a call under /Ob1); collision `if (collision_count != 10 && action != 2)`
-// on this base 1028 (4687 B). Body unchanged; still BLOCKED-BY 0xfaa30.
-// M3 lane 2 r228 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330, all MATCH each run;
-// control 982 at 4682 B, aligned 665, slots masked 541). Flag 5 through bit_vector_set re-measured 1045 (as listed).
-// Forms, none lower: 0xfaa60's collision count as a `long` parameter 1043 (4706 B); projectile_object_predicted as an
-// early `return false` for the other modes (retail's `setne; test` at both sites) 999 (4693 B; 0xfaa60 1165); the
-// rotating turn's results copied member by member into forward and up 1117 (4584 B); the rotating turn's cosine and
-// sine named 1059 (4643 B); cosine and sine named once for both turns 1033 (4685 B, frame 0x11c). Reading: retail
-// stores each rotated component straight into forward and up (all three inputs loaded first, no temporary); ours
-// stores a temporary and copies it with integer moves. With the expanded 0xfaa30 copies holding the table offset in
-// ESI, retail reloads the target index after 0xbadc0 where ours keeps it in EDI. Body unchanged; still BLOCKED-BY
-// 0xfaa30.
-// M3 lane 8 r313 (reduced-image screen with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690 and 0xfc330 MATCH,
-// 0xfaa60 1125; control 982 at 4682 B). In the turn axis retail multiplies `to_aim.k * current->i` and
-// `to_aim.j * current->i` with the to_aim component copied and the velocity component as a memory operand, where ours
-// loads current->i and leads with it; the guidance turn's dot is summed k first here, i first in retail. Forms: the
-// guidance block's locals declared with `current` first 982, as current, axis, to_aim, aim_point 982, with `current`
-// between aim_point and to_aim 982, as axis, to_aim, aim_point, current 982 (all the same code); the turn axis through
-// cross3f_staged(current, &to_aim, &axis) 1050 (4718 B); the guidance turn's incoming components named k, j, i 981
-// (register colouring only). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane GA r131 (26 untried fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf86f0, 0xf8db0 all MATCH, 0 caveats; control 982 at 4682/4682 B, +0x2, fr 0x114, 40/39 calls, mk 447):
-// `while (remaining > 0.0f) { if (...) break; }` (single, split and De Morgan), calling matched function_b9c60 in case 2,
-// case 2 bitfield, inline angle/gravity, range-step local, full velocity pointer, bit_vector_set on collision flags, and
-// end-point order all tied 982; rotate_vector_170d70 at guidance+roll dropped mk 447 -> 337 (1072, 4627 B; guidance only
-// 1025, function_x84d9e8 1025, basis_dot_xzy+cross3f 1047, basis_dot_xzy at both 1008); file-local inline clamp helper
-// on speed-curve PIN dropped mk 447 -> 357 (1014, 4682 B, 1055/1055 insns); per-arm 0xfaa30 1032 (4665 B); partial
-// velocity pointer 1048; contrail `> 0` 983. /Ob2 diagnostics automatically expanded 0xfaa30 at sites 1 and 5 and recovered
-// the entry through O[0..76] while keeping all 30 matched file peers MATCH, but also expanded site 4 and 0x24590 (1074 at
-// 37/39 calls; with full inline depth 1121 at 33/39 calls, 4536 B). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 3 r385 (H2M_FAST with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330 and 0xf87f0 MATCH, 0xfaa60
-// 1125; control 1025 at 4694 B, aligned 786, masked 401: 0xf87f0's match moved this caller from 982). The listing desyncs
-// at retail's first expanded 0xfaa30 site. Forms: a pointer to the target record for the three target reads, as
-// 0xf87f0 writes it, 1025; the aim difference through vector3d_from_points3d as the movement line has it 1025; both
-// 1004 (4682 B, aligned 834, masked 386; the same with other names; plain-confirmed) - a lead, not kept: neither part
-// moves alone and the change lands as a schedule shift in the rotating branch, past the desync; both with the pointer
-// at function scope 1016; the guidance dot summed i, j, k 1025 and the speed through magnitude3d 1025 (same code each).
-// BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 11 r241 (fast screen; control 1025 at 4694 B). 0xfaa30's body written out at the arming test only (a lead, to
-// test the cause) 1065 (4755 B): the entry is then retail's (the index in EDI, the table offset kept in ESI because the
-// expansion reuses it, the projectile in EBP, the definition in EBX, all four pushes first; frame 0x114 against
-// 0x118); with the predicted site written out too 1077 (4761 B); the predicted site alone 1037 (4700 B). Forms: `armed`
-// initialised true at its declaration with the switch's default dropped 1047; the definition looked up after the
-// tick's rate local 1026. Body unchanged; BLOCKED-BY 0xfaa30.
-// M3 lane GA r144 (24 untried compiled fast trials + 1 diagnostic across 2 batches with 0xfaa30, 0x24590, 0x30bf0,
-// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0 and 0xf8db0 all MATCH every run, 0 caveats; control 1025 at
-// 4694/4682 B, +0x2, fr 0x114, al 1147, mk 441): existing projectile_pin_real on speed curve 1026 (4693 B; with forward
-// copied ahead of clamp mk 441 -> 397); nested !unknown3 / moved 1025 (same code, magnitude3d still inlined); nested
-// guidance rate 1025 (same code); nested collision_count != 10 / action != 2 1024 (with projectile_pin_real 1018, -7,
-// under bar and match-only flipped compare; with projectile_object_predicted result bool 1035); existing
-// rotate_vector_170d70 or function_x84d9e8 at roll only 1019 (4682 B, fr 0x110, -6, under bar; with nested collision and
-// clamp 1032), at all three orientation sites 1052/1062 (with nested collision and clamp 1053/1067). Separate guidance
-// and movement forward/up scopes with existing rotate_vector_170d70 or function_x84d9e8 at three orientation sites 1018
-// (4646 B, fr 0x11c, mk 378; with clamp and nested collision 1058), at all four rotation sites 1029/1048 (mk 324/286);
-// separate forward/up with in-place k,j,i rotating branch 1009 (4694 B, fr 0x120, mk 362; held as a patch, NOT kept:
-// match-only moved declarations and scalar copies; without separate forward/up 1126; with clamp and nested collision
-// 1069). Diagnostic, reverted: dropping /Ob1 on HEAD 1099 (4778 B, 37/39 calls, over-inlines site 4 and 0x24590).
-// Body unchanged at 1025; still BLOCKED-BY 0xfaa30.
-// M3 lane GB r147 (96 compiled fast trials across 8 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0 caveats; control 1025 at 4694/4682 B, +0x2,
-// fr 0x114, al 792, mk 411; plain- and full-confirmed): KEPT existing cross3f_staged on the two guidance basis crosses
-// -> 976 (-49, 4682/4682 B, 1056/1055 insns, mk 411 -> 387, 0xfaa60 unchanged at 1125, zero new symbols, all 32 file
-// peers and 0x24cf66/0x185be0/0x1c4590/0x214ac0/0x214b80 MATCH). Possible fix against retail (NOT kept in closer body):
-// function_1ca690's second argument passes &collision where retail 0xf9941 passes &collision.point (+0x8; 1025 alone,
-// 1007 with both cross3f). Other /Ob1 trials on 1025: existing cross3f guidance only 976 (same code), movement only 1025,
-// both 1006 (4682 B, fr 0x118, mk 381; + b9c60 1006; + flag5 bit_vector_set 1042; all 3 crosses 1069); cross3f_staged
-// movement only 1025, both 1006, all 3 1069; single-return projectile_object_predicted 1042 (+ b9c60 + &collision.point
-// 1042); function_b9c60 alone 1025; magnitude3d head + vector3f_add_scaled speed curve 1025; point_offset_along_vector
-// end point 1025; clean all-helpers with function_x84d9e8 / rotate_vector_170d70 1015 / 1024 (mk 359 / 343). On kept 976:
-// length_sq3f, dot3f, magnitude3d head, function_b9c60, collision bit_vector_set, object_flags bitfield, direct collision.t,
-// and case-1 break all tie 976; point_offset_along_vector 976 (mk 405); combined helpers 980; range_step 1003 (mk 371);
-// avg vector3f_add+scale 1020; pin if/else-if 1021 (mk 376); roll rotate_vector_170d70/function_x84d9e8 1021; projectile_pin_real
-// 1023; gravity ternary 1026; manual collision lerp 1026; to_aim vector3d_from_points3d 1028; speed-curve vector3f_add_scaled
-// 1028; guidance rotate_vector_170d70 1034; flag5 bit_vector_set 1049; axis cross3f_staged 1052; definition flag bitfield 1054;
-// spin / all-4 rotate_vector_170d70 1091 / 1106 (mk 325). Match-pursuit /Ob2 lead (NOT kept: flag, held as a patch; retail
-// auto-inlines 0xfaa30 at 0xf8ff7 and 0xfa0a1 while calling it at 0xf96c0, 0xf97b4/0xf97ca and 0xf9975, and calls 0x24590 at
-// 0xf9665 and 0xf9a13): dropping /Ob1 + bit_vector_set flag 5 + ternary action condition in the while loop + separate
-// guidance/movement forward/up + if/else-if speed clamp + nested collision != 10 / action != 2 + &collision.point +
-// single-return predicted + function_b9c60 + cross3f recovers all 39/39 retail call sites (2/5 0xfaa30 inlined, 1/3 0x24590
-// inlined) and reaches 891 (function_x84d9e8, 4657 B) / 892 (rotate_vector_170d70, 4654 B) / 894 (cross3f_staged + to_aim,
-// 4682 B, mk 252) / 935 (rotate_vector_170d70 + cross3f, 4651 B, al 553, mk 222: entry+loop 1, move+basis 3, roll 3,
-// phys+contrail 0, spin 48, tail 65) and with to_aim vector3d_from_points3d recovers exact fr 0x118 and +0x2d first diff
-// (918, al 577, mk 263, entry+loop 0; 0xfaa60 moves 1125 -> 1138 under /Ob2); file-local in-place rotation helpers
-// (staged j/k cross terms, dot+cross3f/cross3f_staged, and copy-based) 930..1952, 0xfaa60 long collision_count 943 (0xfaa60 1166).
-// M3 lane GC r86 (18 untried compiled fast trials across 2 batches on 976 under /Ob1 with 0xfaa30, 0x24590, 0x30bf0,
-// 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030, plus 0xb77d0/0xb9c60 in batch 2, all
-// MATCH every run, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114, 0xfaa60 1125; body unchanged): nested
-// `collision_count != 10` / `action != 2` and `vector3f_add_scaled` on `end_point` tie 976 (`4682 B`, same code);
-// `s_projectile_target const *` + `vector3d_from_points3d` on `to_aim` 976 (`4683 B`, target pointer alone 1025 at
-// `4663 B`); `collision_count > 0` in contrail check 977 (`4682 B`); single-return `projectile_object_predicted`
-// (alone or with `function_b9c60`) 993 (`4693 B`, moves `0xfaa60` `1125 -> 1165`); pre-initialized `fraction = 1.0f`
-// 1027 (`4663 B`); collision lerp via `scaled_difference3f` + `vector3f_add` 1031 (`4708 B`); `function_x84d9e8` on
-// guidance / spin / all 4 rotations 1034 / 1085 / 1091 (`4712 / 4599 / 4581 B`, stays out of line under /Ob1);
-// `cross3f` on `axis` 1052 (`4718 B, +0x6, fr 0x118`); ternary action condition in `while` 1057 (`4713 B`); separate
-// guidance/movement `forward`/`up` scopes 1075 (`4738 B, fr 0x128`, + `cross3f_staged` movement basis 1116 at `4780 B`);
-// speed curve reading `projectile->forward` directly 1083 (`4616 B, fr 0x108`); calling `function_b77d0` 1176 (`4528 B`,
-// stays a call under /Ob1). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// M3 lane 2 r232 (fast screen with 0xfaa30, 0x30bf0, 0xfc030 and 0xb77d0 MATCH, 0xfaa60 1125; control 976 at 4682 B):
-// retail calls 0xfaa30 at the four sites inside the step loop and expands it at the two outside it, and calls 0x24590
-// at both of the loop's magnitude sites; ours calls 0xfaa30 at all six and expands 0x24590. Forms: the contrail's
-// elapsed time named inside its block 976 (same code); the average velocity copied from the velocity local 976 (same
-// code); `0.5f * fall` 976 (same code); gravity times the remaining time written at both uses with no `fall` local
-// 976 (same code); `collision_count > 0` at the contrail test 977. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
-// unchanged.
-// M3 lane GA r154 (22 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
-// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1125,
-// 0 caveats; control 976 at 4682/4682 B, +0x2; body unchanged): `case 1` `if (projectile_armed) { ... } else break;`
-// falling through to `case 2` calling `function_b9c60`, `basis_dot_xzy` on the velocity wake test, `dot3f` on both
-// spin `along` dots, and a typed target-unit struct view for `+0xaa`/`+0x13c` all tie `976` (`4682 B`); movement
-// basis crosses in retail's `(&up, &forward, &left)` / `(&forward, &left, &up)` order via `cross3f_staged` or
-// `cross3f` (or with `cross3f` guidance) `1006` (`4682 B, +0x6`, recovers `0x118` frame; with manual guidance `1014`
-// at `4689 B`); `cross3f_staged(&up, &forward, &left)` on guidance `1019` (`4693 B`); `basis_dot_xzy` on all four
-// rotation `along` dots `1011` (`4691 B`); `dot3f` on roll / guidance / all four `along` dots `1021` / `1023` / `1054`
-// (`4690`/`4690`/`4718 B`); `vector3f_scale` on `average_velocity` `1040` (`4709 B`); `basis_dot_xzy` on guidance
-// dot `1042` (`4709 B`); `copy_vector` on loop velocities / movement orientation `1042` / `1054` (`4702`/`4719 B`);
-// file-local inline delete-tail helper `1067` (`4596 B`, stays out of line under `/Ob1`); non-fallthrough `case 1`/
-// `case 2` calling `function_b9c60` (either case order) `1151` (`4791 B`; with movement `cross3f_staged`/`cross3f`
-// `1173` at `4802 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GC r94 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0 and 0xfc030 all MATCH every run, 0xfaa60 1125, 0 caveats; control 976 at
-// 4682/4682 B, +0x2, fr 0x114; body unchanged): gravity via `bit_vector_test` 976 (4682 B, same code); speed-curve
-// update via `vector3f_scale` + `vector3f_add` 976 (4683 B); case 2 reusing `projectile` instead of fresh
-// `PROJECTILE_GET` 968 (4688 B, -8, NOT kept: omits retail's 0xfa006 fresh object lookup and moves length away from
-// retail's 4682 B); collision lerp via `vector3d_from_points3d` + `vector3f_scale` + `vector3f_add` 1005 (4682 B);
-// collision `collision_count != 10 && action != 2` / `< 10 && action != 2` 1019 / 1031 (4690 / 4696 B, fr 0x110);
-// spin reading `projectile->rotation_axis` directly 1025 (4663 B); guidance reading `projectile->linear_velocity`
-// directly 1025 (4697 B); per-arm `function_faa30` in range check 1026 (4666 B); spin rotating flag dword mask 1034
-// (4703 B); loop-head speed via `sqrt(dot3f(...))` 1037 (4663 B); all `projectile->flags` via `bit_vector_test` 1049
-// (4718 B); spin in-place `incoming` scalars with `axis` pointer / direct `rotation_axis` 1119 / 1133 (4567 / 4554 B,
-// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// AC770. Still frame 0x114 against 0x118, index EBX against EDI. With vector3f_assign
-// on spin, guidance, roll or all turns 1086/1021/1035/1124. Speed step 976, mean 1001,
-// real_point3d_set on the endpoint 1010. Aim difference 976, turn axis 1052 (frame 0x118),
-// movement basis 1004. Bit 5 saved 1039, set before timer test 999, transition flag 1010.
-// Break on cap, stop or both 1031/1028/1074 (both 0x24590 calls restored, frame 0x110,
-// either break alone saves the displacement at +0x7c). Skip disabled or unqueried steps 976.
-// In-place cross3f_staged pairs for guidance 1014, movement 1008, both 1073.
-// The latter two restore frame 0x118. All six 0xfaa30 calls remain against four in retail.
-// fr 0x108). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// M3 lane GC r96 (20 untried compiled /Ob1 fast trials across 2 batches with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0,
-// 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0
-// caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): speed-curve `forward` ahead of `PIN`,
-// speed-curve `+=` with commuted average velocity/speed, flipped `== 0.0f || == 0.0f` speed-curve arm with chained
-// velocity copy, commuted range sum + `remaining * fraction` + `average_velocity * step`, and `remaining *= (1.0f - t)`
-// all tie `976` (`4682 B`); manual `difference` + `vector3f_add_scaled` `964` (`4682 B`, `-12`, NOT kept: writes out
-// existing `vector3d_from_points3d` by hand and loses retail's `[esi+4]`/`[esi+8]` addressing while shifting
-// `remaining`/`velocity` stack slots); `if/else` tail action dispatch `983` (`4682 B`); `vector3d_from_points3d` +
-// manual velocity blend `996` (`4682 B`); named `distance` local `1011` (`4691 B`); manual `movement` subtraction
-// `1014` (`4682 B`); negated `!(v == 0)` + separate `function_11d000`/`function_30bf0` `1017` (`4661 B, fr 0x110`);
-// combined `collision_count == 10 || action == 2` `1019` (`4690 B, fr 0x110`); cached roll `cosine`/`sine` `1020`
-// (`4669 B`); speed-curve `forward` before two-branch `if/else if` clamp `1021` (`4690 B`); staged-cross in-place
-// rotations: guidance+roll `1027` (`4693 B`), roll only `1043` (`4708 B`), guidance only `1050` (`4715 B`); grouped
-// `(k + j) + i` guidance dot (`to_aim` or `current` first) `1042` (`4709 B`); contrail `bit_vector_test` + two-return
-// `projectile_armed` `1054` (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GD r100 (10 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0x1ecf50, 0x146320 and 0x1eb550 all MATCH every run, 0xfaa60
-// 1112, 0 caveats; control 976 at 4682/4682 B, +0x2, fr 0x114; body unchanged): existing `dot3f_kij` on the wake dot
-// ties 976 (`4682 B`), on guidance 1023 (`4690 B`), and on all four rotation `along` dots 1024 (`4693 B`); existing
-// `vector3f_add` + `*= 0.5f` on `average_velocity` 1024 (`4697 B`); existing `physics_gravity_get` 1042 (`4709 B`);
-// cross-TU `rotate_direction` at roll / guidance / all four / spin 1021 / 1034 / 1091 / 1097 (`4689 / 4712 / 4588 /
-// 4586 B`); existing `rotate_vector_146320` at all four rotations 1091 (`4588 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1).
-// Body unchanged at 976.
-// M3 lane GA r162 (14 untried compiled /Ob1 fast trials with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690,
-// 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 all MATCH every run, 0xfaa60 1112, 0 caveats; control 976
-// at 4682/4682 B, +0x2, fr 0x114; body unchanged): `hit_player |= function_1897c0(...)` 972 (`4682 B`, -4 under keep
-// bar and drops retail's branch); flag-5 dword OR through a flags view, arming dword shifts + OR, `to_aim`-first subtracted axis
-// products, commuted `turn_rate`/`angle` multiplies, and zero-first range test all tie 976 (`4682 B`); movement
-// `cross3f(&up, &forward, &left)` + `cross3f_staged(&forward, &left, &up)` 1006 (`4682 B, +0x6, fr 0x118`); movement
-// `cross3f_staged(&forward, &up, &left)` + `cross3f_staged(&left, &forward, &up)` 1025 (`4701 B, +0x6, fr 0x118`);
-// roll / guidance `vector3f rotated` temp 1006 (`4682 B, fr 0x11c`) / 1026 (`4709 B, fr 0x11c`); loop-head `k,j,i`
-// `sqrt` sum 1010 (`4682 B`); `if/else if` armed dispatch 1048 (`4737 B`); `short` wake player loop 1051 (`4715 B, fr
-// 0x110`); guidance `sinf`/`cosf` 1054 (`4718 B`). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane 15 r233 (fast with 0xfaa30 and 0xfc330 MATCH; control 976): the loop-head and the speed curve's else-arm
-// average velocity copied from the `velocity` local 976 each, the collision `t` read from the record at both uses 976
-// and the guidance angle product written into both the sine and cosine calls 976 (the same code each);
-// `collision.unknown24 = NONE;` at the top of the loop body 1011. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged
-// at 976.
-// M3 lane 16 r278 (fast screen with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976 at 4682 B, +0x2): the
-// collision count as `long` 1017 (4663 B); `hit_player` declared ahead of `remaining` 976; the collision record declared
-// first 976; one function-scope contrail index for the head block and the tail block 976 (same code each); the
-// collision's 0x800 flag set ahead of the velocity blend 972 (4682 B, under the keep bar, an order picked by score: not
-// kept), with the 0.3 normal test moved up beside it 976. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged.
-// M3 lane 15 r239 (fast screens with 0xfaa30, 0x24590 and 0xfc330, MATCH each run; control 976). Reading: retail
-// expands 0xfaa30 at the arming-rate site ahead of the movement loop and at the one after the loop (the first expansion
-// uses the index times twelve held in ESI for its own lookup) and calls it at the four sites inside the loop, where ours
-// calls it at all six; with every callee-saved register taken, retail spills the head's contrail index to a stack cell
-// it later shares with a float temporary, which is the 4 bytes of frame ours lacks (0x114 vs 0x118). Forms: the
-// definition lookup declared after the contrail head block 1010; `remaining` declared just ahead of the loop 1006;
-// `hit_player` declared just ahead of the loop 1005; the arming switch with `armed = true` at its declaration and no
-// default arm 998; the head's contrail index passed to both release calls through a `long const &` 1041 (4704 B).
-// Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GB r177 (14 untried compiled /Ob1 fast trials on the 976 base with all 12 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 MATCH and 0xfaa60
-// 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body unchanged): existing
-// `point_offset_along_vector` on `end_point`, `bit_vector_set` + `TEST_FIELD_BIT` on tail `case 2` `object_flags`, and
-// `bit_vector_set` on collision flags 11 and 2 all tie 976 (4682 B, fr=0x114); existing `rotate_vector_170d70` on roll
-// alone 1021 (4689 B, fr=0x110), guidance alone 1034 (4712 B, fr=0x114), spin alone 1091 (4595 B, fr=0x104), and all
-// four rotations 1106 (4574 B, fr=0x104); `vector3f_add_scaled` in speed curve (alone or bundled with guidance
-// `vector3d_from_points3d` and `point_offset_along_vector` on `end_point`) 1028 (4661 B); loop-head `speed` via
-// `basis_dot_xzy` 1037 (4663 B) and via `dot3f_kij` 1037 (4702 B); arming flag 5 via `bit_vector_set` 1049 (4718 B);
-// guidance `axis` via `cross3f_staged` 1052 (4718 B, +0x6, fr=0x118); definition flags via `bit_vector_test` 1054
-// (4718 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GA r178 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
-// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
-// unchanged): existing `dot3f` on guidance dot and wake length-squared, range `average_speed == 0.0f` arm first, and
-// `projectile_armed` using `>= 1.0f` all tie 976 (4682 B, fr=0x114); movement `cross3f(&forward, &up, &left)` +
-// `cross3f(&left, &forward, &up)` 1025 (4701 B, +0x6, fr=0x118); `-function_fa170` in the non-underwater gravity arm
-// 1026 (4710 B); ternary gravity with `physics_gravity_get` 1026 (4694 B); `bit_vector_test` on pre-loop arming flags
-// 1031 (4699 B); movement `left`-only `cross3f(&up, &forward, &left)` 1031 (4666 B); loop-head `length_sq3f(&velocity)`
-// or `magnitude3d(&velocity)` 1033 each (4668 B); `bit_vector_test` on `while` and moved flags 1036 (4699 B);
-// `vector3f_assign` on guidance `axis` and speed-curve `average_velocity` 1052 (4716 B, +0x6, fr=0x118); head
-// `bit_vector_test` + tail `case 2` `object_flags.unknown0` bitfield 1054 (4718 B); `vector3f_add` +
-// `scale_vector_by_double` on `average_velocity` 1062 (4722 B, fr=0x11c). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
-// unchanged at 976.
-// M3 lane GB r184 (16 untried compiled /Ob1 fast trials on the 976 base with all 15 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0xfa170, 0x29c860 and
-// 0x293130 MATCH unless noted and 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682
-// B, +0x2, fr=0x114; body unchanged): existing `point_offset_along_vector` on collision velocity blend, commuted
-// `(speed + magnitude3d(&velocity)) * 0.5f`, movement `up`-only `cross3f_staged(&forward, &left, &up)` and
-// `cross3f(&forward, &left, &up)` (changes 18 rows), loop-head `magnitude3d(&projectile->linear_velocity)`, commuted
-// `unknown15c + unknown158` arming add, negated `!(velocity == 0)` movement guard alone, and
-// `(real)sqrt(length_sq3f(&movement))` distance all tie 976 (4682 B); `double angle` in guidance turn 995 (4682 B,
-// loses 0xfa100); `vector3f_scale` + `vector3f_add` `end_point` 999 (4695 B); existing `cross3f` on spin crosses 1002
-// (4687 B, +0x6); cross-TU `function_29c9ee` and `function_293133` on guidance turn 1017 (4690 B) and 1018 (4686 B);
-// plain `cross3f(&up, &forward, &left)` + `cross3f(&forward, &left, &up)` on guidance basis 1019 (4693 B); speed-curve
-// `average_velocity` via `vector3f_add` + `scale_particle_vector_2b` 1020 (4703 B); speed-curve velocity step via
-// `point_offset_along_vector` 1028 (4661 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// M3 lane GB r190 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
-// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
-// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
-// unchanged): prefix `++projectile->unknown1aa` with explicit timer additions, a 1-bit bitfield view on
-// `projectile->unknownc1` (keeping `0xfc330` MATCH), commuted `function_1e9700(19) * turn_rate`, mixed `cross3f` +
-// `cross3f_staged` pairs on the guidance basis (either order), `dword` wake player loop index, and
-// `object->object_flags.unknown0` bitfield in tail `case 2` all tie `976` (`4682 B, fr=0x114`); negated arming
-// `!(projectile->unknown158 < 1.0f)` scores `1003` (`4682 B`); 2-use range `travel = average_speed * remaining`
-// scores `1003` (`4663 B`); 2-use speed-curve `scale = projectile->unknown16c` scores `1007` (`4663 B`); reusing
-// the outer `while`-loop `forward` in the speed curve scores `1022` (`4644 B, fr=0x108`); shared `one_minus_t`
-// weighted collision velocity lerp scores `1029` (`4709 B`); movement `left`-only `cross3f_staged(&up, &forward,
-// &left)` scores `1031` (`4666 B`); cached `cosine`/`sine` in the rotating branch scores `1034` (`4647 B`). Still
-// BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
-// F657. Still 0x114 against 0x118, index in EBX against EDI and six 0xfaa30 calls against four.
-// Post-switch flag word 1003, timer result for both store and test 1025, OBJECT_DATUM_GET target 976,
-// guidance flag word 1025. Staged cross with vector3f_scale and vector3f_add_scaled for guidance, roll
-// or spin 1005, 1039, 1035. Spin in place with cross3f_staged alone 1103. Four dots before scaling 1054.
-// Component loops for speed change, mean or both 1065, 1053, 1049 put velocity at +0x10 but expand both
-// magnitude3d calls. Aim and endpoint component loops 1030 and 978.
-// M3 lane 11 r273 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xfc030,
-// 0xf8200, 0xfd7d0, 0xfd4c0 and 0xfd560 MATCH each run; control 976 at 4682/4682 B). KEPT, a behaviour fix: 0x1ca690
-// compares its second argument with stored positions and stores it as one, and retail 0xf9941 passes it esp+0xd8, the
-// collision record (+0xcc) plus 8, its point; the body passed the record itself. The fix alone 1025 (4663 B): rows 900
-// to 1000, in step with retail before it, move by a few instructions. With the aim difference
-// through the existing vector3d_from_points3d 980 (4682 B), and the target read through one pointer used at its three
-// reads, as 0xf87f0 reads it, 975 (4682 B): this form is the body now. Other forms, each with the fix: the target pointer
-// without the aim call 1025 (4663 B); 0xfaa60's collision count as `long` 1019 (4692 B), with the aim call 1034 (4704 B);
-// the movement crosses through cross3f_staged 1007 (4688 B), with the aim call 1000 (4683 B); the wake test through
-// length_sq3f 1025 (4663 B); on the aim call, the forward copy ahead of the clamp (retail's order) 980 (4682 B), the
-// clamp through projectile_pin_real 1023 (4690 B), both 1023 (4690 B); the kept form with projectile_pin_real 1023
-// (4690 B), and with the end point through point_offset_along_vector 1013 (4693 B). NOT kept: none is below 975.
-// Without the fix, 0xfaa60's count as `long` 1042 (4710 B). Left: the 0xfaa30 sites, 0x24590 expanded at the movement
-// distance where retail calls it, frame 0x114 against 0x118. Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
-	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
+	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	real remaining = g_510c54->rate;
-	bool hit_player = false;
+	bool sound_started = false;
 	short collision_count = 0;
-	s_collision_result_1697c0 collision;
 
-	if (!TEST_FIELD_BIT(projectile->flags.unknown1))
+	if (!bit_vector_test((dword const *)&projectile->flags, 1))
 	{
 		long contrail_index = function_fd410(projectile_index);
 
@@ -2881,302 +2541,269 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 		projectile->attachment_index = NONE;
 	}
 
-	projectile->unknown160 += projectile->unknown164;
-	projectile->unknown1aa++;
-
-	bool armed;
-
-	switch (definition->unknownc0)
 	{
-	case 1:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown2);
-		break;
-	case 2:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown4);
-		break;
-	case 3:
-		armed = TEST_FIELD_BIT(projectile->flags.unknown11);
-		break;
-	default:
-		armed = true;
-		break;
-	}
-	if (TEST_FIELD_BIT(projectile->flags.unknown5) || TEST_FIELD_BIT(projectile->flags.unknown3) || armed)
-	{
-		if (!TEST_FIELD_BIT(projectile->flags.unknown5))
-			projectile->flags.unknown5 = true;
-		projectile->unknown158 += projectile->unknown15c;
-		if (projectile->unknown158 >= 1.0f)
-			function_faa30(projectile_index, 1);
-	}
+		s_collision_result_1697c0 collision;
+		bool fading;
 
-	while (remaining > 0.0f &&
-		(projectile->action == 0 || projectile->action == 1 && !projectile_armed(projectile)) &&
-		!TEST_FIELD_BIT(projectile->flags.unknown3) && !(projectile->unknownc1 & 1) &&
-		!TEST_FIELD_BIT(projectile->flags.unknown14) && projectile->parent_object_index == NONE)
-	{
-		vector3f velocity = projectile->linear_velocity;
-		vector3f average_velocity = projectile->linear_velocity;
-		real speed = (real)sqrt(length_sq3f(&projectile->linear_velocity));
-		real average_speed = speed;
-		real starting_remaining = remaining;
-		point3f end_point;
-		vector3f forward;
-		vector3f up;
-		bool moved = false;
-
-		collision.unknown24 = NONE;
-
-		s_projectile_target const *aim_target = &projectile->target;
-
-		if (aim_target->object_index != NONE && function_badc0(aim_target->object_index, NONE) &&
-			projectile->unknown18c > 0.0f)
+		projectile->unknown160 += projectile->unknown164;
+		projectile->unknown1aa = projectile->unknown1aa + 1;
+		switch (definition->unknownc0)
 		{
-			byte *target = (byte *)PROJECTILE_GET(aim_target->object_index);
-			real turn_rate = projectile->unknown18c;
+		case 1:
+			fading = bit_vector_test((dword const *)&projectile->flags, 2);
+			break;
+		case 2:
+			fading = bit_vector_test((dword const *)&projectile->flags, 4);
+			break;
+		case 3:
+			fading = bit_vector_test((dword const *)&projectile->flags, 11);
+			break;
+		default:
+			fading = true;
+			break;
+		}
+		if (bit_vector_test((dword const *)&projectile->flags, 5) ||
+			bit_vector_test((dword const *)&projectile->flags, 3) || fading)
+		{
+			if (!bit_vector_test((dword const *)&projectile->flags, 5))
+				bit_vector_set((dword *)&projectile->flags, 5, true);
 
-			if (((1 << target[0xaa]) & 3) && *(long *)(target + 0x13c) != NONE)
-				turn_rate *= function_1e9700(19);
+			real fade_step = projectile->unknown15c;
 
-			point3f aim_point;
-			vector3f to_aim;
-			vector3f axis;
-			vector3f const *current = &projectile->linear_velocity;
+			projectile->unknown158 += fade_step;
+			if (projectile->unknown158 >= 1.0f)
+				function_faa30(projectile_index, 1);
+		}
 
-			function_f87f0(projectile_index, &aim_point);
-			vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
-			axis.i = current->j * to_aim.k - current->k * to_aim.j;
-			axis.j = current->k * to_aim.i - to_aim.k * current->i;
-			axis.k = to_aim.j * current->i - current->j * to_aim.i;
-			if ((TEST_FIELD_BIT(definition->flag_bits.unknown8) ||
-				current->k * to_aim.k + current->j * to_aim.j + current->i * to_aim.i > 0.0f) &&
-				function_30bf0(&axis) > 0.0f)
+		while (remaining > 0.0f &&
+			(projectile->action == 0 ||
+				(projectile->action == 1 && projectile->unknown164 != 0.0f && projectile->unknown160 < 1.0f)) &&
+			!bit_vector_test((dword const *)&projectile->flags, 3) && !field_bit_test(projectile->unknownc1, 0) &&
+			!bit_vector_test((dword const *)&projectile->flags, 14) && projectile->parent_object_index == NONE)
+		{
+			real step_start = remaining;
+			collision.unknown24 = NONE;
+			bool moved = false;
+			real speed = magnitude3d(&projectile->linear_velocity);
+			real average_speed = speed;
+			vector3f velocity = projectile->linear_velocity;
+			vector3f average_velocity = projectile->linear_velocity;
+
+			if (projectile->target.object_index != NONE && function_badc0(projectile->target.object_index, NONE) &&
+				projectile->unknown18c > 0.0f)
 			{
-				real angle = turn_rate * remaining;
-				real sine = (real)sin(angle);
-				real cosine = (real)cos(angle);
-				real incoming_i = velocity.i;
-				real incoming_j = velocity.j;
-				real incoming_k = velocity.k;
+				real rate = projectile->unknown18c;
+				s_projectile_target const *aim_target = &projectile->target;
 
-				real along = (axis.i * incoming_i + axis.k * incoming_k + axis.j * incoming_j) * (1.0f - cosine);
-
-				velocity.i = cosine * incoming_i + along * axis.i - (axis.k * incoming_j - axis.j * incoming_k) * sine;
-				velocity.j = cosine * incoming_j + axis.j * along - (axis.i * incoming_k - axis.k * incoming_i) * sine;
-				velocity.k = cosine * incoming_k + axis.k * along - (axis.j * incoming_i - axis.i * incoming_j) * sine;
-
-				if (TEST_FIELD_BIT(definition->flag_bits.unknown6))
+				if (TEST_FIELD_BIT((1 << PROJECTILE_GET(aim_target->object_index)->object_type) & 3) &&
+					*(long *)((byte *)PROJECTILE_GET(aim_target->object_index) + 0x13c) != NONE)
 				{
-					forward = to_aim;
-					up = projectile->up;
-					vector3f left;
-
-					function_30bf0(&forward);
-					cross3f_staged(&forward, &up, &left);
-					cross3f_staged(&left, &forward, &up);
-					function_30bf0(&up);
-					function_b75a0(projectile_index, NULL, &forward, &up, NULL, false);
+					rate *= function_1e9700(19);
 				}
-			}
-		}
 
-		if (!TEST_FIELD_BIT(projectile->flags.unknown8))
-		{
-			if (definition->unknown17c != 0.0f && definition->unknown180 != 0.0f)
-			{
-				real t = PIN((projectile->unknown194 - definition->unknown18c * projectile->unknown16c) *
-					definition->unknown194, 0.0f, 1.0f);
-				vector3f forward = projectile->forward;
-				real new_speed = ((definition->unknown180 - definition->unknown17c) * t + definition->unknown17c) *
-					projectile->unknown16c;
-				real delta = new_speed - projectile->unknown190;
+				point3f aim_point;
+				vector3f to_aim;
+				vector3f axis;
 
-				projectile->unknown190 = new_speed;
-				projectile->unknown194 += new_speed * remaining;
-				velocity.i = forward.i * delta + velocity.i;
-				velocity.j = forward.j * delta + velocity.j;
-				velocity.k = forward.k * delta + velocity.k;
-				average_velocity.i = (projectile->linear_velocity.i + velocity.i) * 0.5f;
-				average_velocity.j = (projectile->linear_velocity.j + velocity.j) * 0.5f;
-				average_velocity.k = (projectile->linear_velocity.k + velocity.k) * 0.5f;
-				average_speed = (magnitude3d(&velocity) + speed) * 0.5f;
-				if (definition->maximum_range == 0.0f && definition->unknownd8 == 0.0f &&
-					projectile->distance_traveled >= projectile->speed)
+				function_f87f0(projectile_index, &aim_point);
+				vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
+				cross3f_staged(&projectile->linear_velocity, &to_aim, &axis);
+				if ((bit_vector_test((dword const *)&definition->flag_bits, 8) ||
+					dot3f(&to_aim, &projectile->linear_velocity) > 0.0f) &&
+					function_30bf0(&axis) > 0.0f)
 				{
-					function_faa30(projectile_index, 2);
-				}
-			}
-			else
-			{
-				velocity = projectile->linear_velocity;
-				average_velocity = projectile->linear_velocity;
-			}
-		}
+					real angle = rate * remaining;
 
-		real gravity;
-
-		if (TEST_FIELD_BIT(projectile->object_flags.unknown3))
-			gravity = definition->unknown170 * *(real *)g_51e9c4;
-		else
-			gravity = definition->gravity_scale * *(real *)g_51e9c4;
-
-		real fall = gravity * remaining;
-
-		velocity.k -= fall;
-		average_velocity.k -= fall * 0.5f;
-
-		real fraction;
-
-		if (definition->maximum_range != 0.0f &&
-			projectile->distance_traveled + average_speed * remaining > definition->maximum_range)
-		{
-			if (average_speed != 0.0f)
-				fraction = (definition->maximum_range - projectile->distance_traveled) / (average_speed * remaining);
-			else
-				fraction = 0.0f;
-			function_faa30(projectile_index, 1);
-		}
-		else
-		{
-			fraction = 1.0f;
-		}
-
-		real step = fraction * remaining;
-
-		end_point.x = step * average_velocity.i + projectile->position.x;
-		end_point.y = step * average_velocity.j + projectile->position.y;
-		end_point.z = step * average_velocity.k + projectile->position.z;
-
-		if (collision_count == 10)
-		{
-			function_faa30(projectile_index, 1);
-			remaining = 0.0f;
-		}
-		else if (projectile->action == 2)
-		{
-			remaining = 0.0f;
-		}
-		else
-		{
-			moved = true;
-			if (function_fc030(projectile_index, &end_point, &collision))
-			{
-				real t = collision.t;
-				vector3f difference;
-
-				remaining = (1.0f - t) * remaining;
-				vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity, &difference);
-				vector3f_add_scaled(&projectile->linear_velocity, &difference, t, &velocity);
-				projectile->flags.unknown11 = true;
-				if (collision.normal.k > 0.3f)
-					projectile->flags.unknown2 = true;
-				function_1ca9f0(projectile_index, collision.object_index);
-				collision_count++;
-				projectile->ignore_object_index = NONE;
-				function_faa60(&velocity, projectile_index, &collision, &end_point, displacement, collision_count);
-				function_1ca690(projectile_index, &collision.point, 2, definition->unknownc2, 1);
-			}
-			else
-			{
-				remaining = 0.0f;
-			}
-		}
-
-		if (!TEST_FIELD_BIT(projectile->flags.unknown3) && moved)
-		{
-			vector3f movement;
-			forward = projectile->forward;
-			up = projectile->up;
-
-			vector3d_from_points3d(&projectile->position, &end_point, &movement);
-			projectile->distance_traveled += magnitude3d(&movement);
-
-			if (!hit_player && definition->unknown13c != NONE)
-			{
-				for (long local_player_index = 0; local_player_index < 4; local_player_index++)
-				{
-					if (function_1897c0(local_player_index, projectile->unknownc4, definition->unknown13c,
-						&collision.location, &projectile->position, &movement))
+					function_x84d9e8(&velocity, &axis, (real)sin(angle), (real)cos(angle));
+					if (bit_vector_test((dword const *)&definition->flag_bits, 6))
 					{
-						hit_player = true;
+						vector3f guided_forward = to_aim;
+						vector3f guided_up = projectile->up;
+						vector3f side;
+
+						function_30bf0(&guided_forward);
+						cross3f(&guided_forward, &guided_up, &side);
+						cross3f_staged(&side, &guided_forward, &guided_up);
+						function_30bf0(&guided_up);
+						function_b75a0(projectile_index, NULL, &guided_forward, &guided_up, NULL, false);
 					}
 				}
 			}
 
-			if ((definition->flags & 1) && (velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
+			if (!bit_vector_test((dword const *)&projectile->flags, 8))
 			{
-				forward = velocity;
-				if (function_30bf0(&forward) > 0.0f)
+				if (definition->unknown17c != 0.0f && definition->unknown180 != 0.0f)
 				{
-					vector3f left;
+					vector3f forward = projectile->forward;
+					real interpolation = PIN((projectile->unknown194 - definition->unknown18c * projectile->unknown16c) *
+						definition->unknown194, 0.0f, 1.0f);
+					real new_speed = ((definition->unknown180 - definition->unknown17c) * interpolation +
+						definition->unknown17c) * projectile->unknown16c;
+					real change = new_speed - projectile->unknown190;
 
-					left.i = up.j * forward.k - up.k * forward.j;
-					left.j = up.k * forward.i - forward.k * up.i;
-					left.k = forward.j * up.i - up.j * forward.i;
-					up.i = left.k * forward.j - left.j * forward.k;
-					up.j = forward.k * left.i - left.k * forward.i;
-					up.k = left.j * forward.i - forward.j * left.i;
-					if (function_30bf0(&up) == 0.0f)
-						function_30bf0(function_11d000(&forward, &up));
+					projectile->unknown190 = new_speed;
+					projectile->unknown194 += new_speed * remaining;
+					vector3f_add_scaled(&velocity, &forward, change, &velocity);
+					average_velocity.i = (projectile->linear_velocity.i + velocity.i) * 0.5f;
+					average_velocity.j = (projectile->linear_velocity.j + velocity.j) * 0.5f;
+					average_velocity.k = (projectile->linear_velocity.k + velocity.k) * 0.5f;
+
+					real new_magnitude = magnitude3d(&velocity);
+
+					average_speed = (new_magnitude + speed) * 0.5f;
+					if (definition->maximum_range == 0.0f && definition->unknownd8 == 0.0f &&
+						projectile->distance_traveled >= projectile->speed)
+					{
+						function_faa30(projectile_index, 2);
+					}
 				}
 				else
 				{
-					forward = projectile->forward;
+					velocity = projectile->linear_velocity;
+					average_velocity = projectile->linear_velocity;
+				}
+			}
+
+			real gravity = bit_vector_test((dword const *)&projectile->object_flags, 3) ?
+				definition->unknown170 * physics_gravity_get() : definition->gravity_scale * physics_gravity_get();
+			real drop = gravity * remaining;
+
+			velocity.k -= drop;
+			average_velocity.k -= drop * 0.5f;
+
+			real fraction;
+			real step_distance;
+
+			if (definition->maximum_range != 0.0f &&
+				projectile->distance_traveled + (step_distance = average_speed * remaining) > definition->maximum_range)
+			{
+				if (average_speed != 0.0f)
+					fraction = (definition->maximum_range - projectile->distance_traveled) / step_distance;
+				else
+					fraction = 0.0f;
+				function_faa30(projectile_index, 1);
+			}
+			else
+			{
+				fraction = 1.0f;
+			}
+
+			point3f end_point;
+
+			end_point.x = average_velocity.i * (fraction * remaining) + projectile->position.x;
+			end_point.y = average_velocity.j * (fraction * remaining) + projectile->position.y;
+			end_point.z = average_velocity.k * (fraction * remaining) + projectile->position.z;
+
+			bool hit = false;
+
+			if (collision_count != 10)
+			{
+				if (projectile->action != 2)
+				{
+					moved = true;
+					hit = function_fc030(projectile_index, &end_point, &collision);
+					if (hit)
+					{
+						vector3f change;
+
+						remaining = (1.0f - collision.t) * remaining;
+						vector3d_from_points3d((point3f const *)&projectile->linear_velocity, (point3f const *)&velocity,
+							&change);
+						vector3f_add_scaled(&projectile->linear_velocity, &change, collision.t, &velocity);
+						bit_vector_set((dword *)&projectile->flags, 11, true);
+						if (collision.normal.k > 0.3f)
+							bit_vector_set((dword *)&projectile->flags, 2, true);
+						function_1ca9f0(projectile_index, collision.object_index);
+						projectile->ignore_object_index = NONE;
+						collision_count += 1;
+						function_faa60(&velocity, projectile_index, &collision, &end_point, displacement, collision_count);
+						function_1ca690(projectile_index, &collision.point, 2, definition->unknownc2, 1);
+					}
+				}
+			}
+			else
+			{
+				function_faa30(projectile_index, 1);
+			}
+			if (!hit)
+				remaining = 0.0f;
+
+			if (!bit_vector_test((dword const *)&projectile->flags, 3) && moved)
+			{
+				vector3f movement;
+				vector3f forward = projectile->forward;
+				vector3f up = projectile->up;
+
+				vector3d_from_points3d(&projectile->position, &end_point, &movement);
+
+				vector3f const *moved_by = &movement;
+
+				projectile->distance_traveled += magnitude3d(moved_by);
+				if (!sound_started && definition->unknown13c != NONE)
+				{
+					for (long i = 0; i < 4; i++)
+					{
+						if (function_1897c0(i, projectile->unknownc4, definition->unknown13c, &collision.location,
+							&projectile->position, &movement))
+						{
+							sound_started = true;
+						}
+					}
 				}
 
-				real incoming_i = up.i;
-				real incoming_j = up.j;
-				real incoming_k = up.k;
+				if (bit_vector_test((dword const *)&definition->flag_bits, 0) &&
+					(velocity.i != 0.0f || velocity.j != 0.0f || velocity.k != 0.0f))
+				{
+					forward = velocity;
 
-				real along = (forward.i * incoming_i + forward.k * incoming_k + incoming_j * forward.j) * (1.0f - projectile->rotation_cosine);
+					real length = function_30bf0(&forward);
 
-				up.i = along * forward.i + incoming_i * projectile->rotation_cosine -
-					(forward.k * incoming_j - incoming_k * forward.j) * projectile->rotation_sine;
-				up.j = forward.j * along + incoming_j * projectile->rotation_cosine -
-					(incoming_k * forward.i - forward.k * incoming_i) * projectile->rotation_sine;
-				up.k = forward.k * along + incoming_k * projectile->rotation_cosine -
-					(forward.j * incoming_i - incoming_j * forward.i) * projectile->rotation_sine;
-			}
-			else if (TEST_FIELD_BIT(projectile->flags.rotating))
-			{
-				vector3f const *axis = &projectile->rotation_axis;
-				vector3f rotated;
-				real along;
+					if (length > 0.0f)
+					{
+						vector3f side;
 
-				along = (forward.k * axis->k + forward.j * axis->j + axis->i * forward.i) * (1.0f - projectile->rotation_cosine);
-				rotated.i = axis->i * along + projectile->rotation_cosine * forward.i -
-					(forward.j * axis->k - forward.k * axis->j) * projectile->rotation_sine;
-				rotated.j = forward.j * projectile->rotation_cosine + along * axis->j -
-					(forward.k * axis->i - axis->k * forward.i) * projectile->rotation_sine;
-				rotated.k = forward.k * projectile->rotation_cosine + along * axis->k -
-					(axis->j * forward.i - forward.j * axis->i) * projectile->rotation_sine;
-				forward = rotated;
+						cross3f_staged(&up, &forward, &side);
+						cross3f_staged(&forward, &side, &up);
 
-				along = (up.k * axis->k + up.j * axis->j + axis->i * up.i) * (1.0f - projectile->rotation_cosine);
-				rotated.i = axis->i * along + projectile->rotation_cosine * up.i -
-					(up.j * axis->k - up.k * axis->j) * projectile->rotation_sine;
-				rotated.j = up.j * projectile->rotation_cosine + along * axis->j -
-					(up.k * axis->i - axis->k * up.i) * projectile->rotation_sine;
-				rotated.k = up.k * projectile->rotation_cosine + along * axis->k -
-					(axis->j * up.i - up.j * axis->i) * projectile->rotation_sine;
-				up = rotated;
-			}
+						real up_length = function_30bf0(&up);
 
-			function_b75a0(projectile_index, &end_point, &forward, &up, &collision.location, false);
-			function_b7740(projectile_index, &velocity, NULL, false);
-			function_1c4b00(projectile_index, &velocity, NULL, 1);
-			if (velocity.k * velocity.k + velocity.j * velocity.j + velocity.i * velocity.i > 0.0001f)
-			{
-				function_b9b90(projectile_index, false);
-				function_b7360(projectile_index);
-				function_bba20(projectile_index);
-			}
-			if (remaining > 0.0f && collision_count != 0)
-			{
-				long contrail_index = function_fd410(projectile_index);
+						if (up_length == 0.0f)
+							function_30bf0(function_11d000(&forward, &up));
+					}
+					else
+					{
+						forward = projectile->forward;
+					}
+					rotate_vector_170d70(&up, &forward, projectile->rotation_sine, projectile->rotation_cosine);
+				}
+				else if (TEST_FIELD_BIT(projectile->flags.rotating))
+				{
+					function_x84d9e8(&forward, &projectile->rotation_axis, projectile->rotation_sine,
+						projectile->rotation_cosine);
+					rotate_vector_170d70(&up, &projectile->rotation_axis, projectile->rotation_sine,
+						projectile->rotation_cosine);
+				}
 
-				if (contrail_index != NONE)
-					contrail_update(contrail_index, false, starting_remaining - remaining);
+				function_b75a0(projectile_index, &end_point, &forward, &up, &collision.location, false);
+				function_b7740(projectile_index, &velocity, NULL, false);
+				function_1c4b00(projectile_index, &velocity, NULL, 1);
+				if (length_sq3f(&velocity) > 0.0001f)
+				{
+					function_b9b90(projectile_index, false);
+					function_b7360(projectile_index);
+					function_bba20(projectile_index);
+				}
+				if (remaining > 0.0f && collision_count != 0)
+				{
+					long contrail_index = function_fd410(projectile_index);
+
+					if (contrail_index != NONE)
+					{
+						real elapsed = step_start - remaining;
+
+						contrail_update(contrail_index, false, elapsed);
+					}
+				}
 			}
 		}
 	}
@@ -3185,22 +2812,28 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 	{
 	case 1:
 		if (!projectile_armed(projectile))
-			return;
-		if (projectile_object_predicted(projectile_index))
+			break;
+		if (function_a7670(projectile_index))
+		{
 			function_faa30(projectile_index, 2);
+		}
 		else
-			function_fc330(projectile_index, collision_count == 0, remaining);
+		{
+			bool untouched = collision_count == 0;
+
+			function_fc330(projectile_index, untouched, remaining);
+		}
 		// fall through
 	case 2:
-		if (projectile_object_predicted(projectile_index))
+		if (function_a7670(projectile_index))
 		{
-			s_projectile *object = PROJECTILE_GET(projectile_index);
+			s_projectile *current = PROJECTILE_GET(projectile_index);
 
-			if (!(*(byte *)&object->object_flags & 1))
+			if (!bit_vector_test((dword const *)&current->object_flags, 0))
 			{
 				if (function_b9d20(projectile_index))
 					function_bef30(projectile_index, 1, 0, 0, false);
-				*(dword *)&object->object_flags |= 1;
+				bit_vector_set((dword *)&current->object_flags, 0, true);
 				function_b8b70(projectile_index);
 			}
 		}
@@ -3218,675 +2851,106 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 struct s_globals_element;
 s_globals_element *function_188690(c_type_47f957 index);
 void function_184060(long unknown3c, long unknown59, s_type_1e6529 *data, long unknown50);
-void function_a85c0(long projectile_index, s_collision_result_1697c0 const *collision, vector3f const *direction,
+void function_a85c0(long projectile_index, vector3f const *direction, s_collision_result_1697c0 const *collision,
 	bool unknown, real scale_a, real scale_b);
 
-/* the effect parameters of a projectile's impact effects: its owner, and
-   the object it hit */
-PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_parameters *parameters, long projectile_index,
-	long tag_index, s_collision_result_1697c0 const *collision, bool flag2)
-{
-	s_projectile *projectile = PROJECTILE_GET(projectile_index);
+#define COLLIDED_OBJECT_TYPE(index) (((s_projectile_header *)g_4e0300->data)[(index) & 0xffff].object_type)
 
-	parameters->tag_index = tag_index;
-	parameters->owner.unknown0 = projectile->unknownc4;
-	parameters->owner.unknown4 = *(long *)((byte *)projectile + 0xc8);
-	parameters->owner.unknown8 = *(short *)((byte *)projectile + 0xc2);
-	if (flag2)
-		parameters->flags |= 4;
-	else
-		parameters->flags &= ~4;
-	if (collision->type == 4)
-	{
-		parameters->flags |= 1;
-		parameters->object_index = collision->object_index;
-		parameters->unknown18 = collision->node_index;
-	}
+/* starts a sound at a position: 0x1895f0's text. Retail calls 0x1895f0 where this file starts one sound (0xfcdd0,
+   0xfc330) and expands it where the call sits in a loop, as below */
+PRIVATE inline long projectile_sound_start(s_sound_position const *position, real scale, long tag_index)
+{
+	s_sound_request request;
+
+	request.location.unknown02 = 0;
+	request.location.flags = 0;
+	request.location.spatial = *position;
+	request.location.scale = scale;
+	request.location.audible = 1;
+	request.location.requested_audible = 1;
+	request.location.unknown08 = 0;
+	request.object_index = NONE;
+	request.platform_playback = NONE;
+	request.marker = NULL;
+	request.source = NULL;
+	request.variant = NULL;
+	return function_189fe0(&request, tag_index);
 }
 
 /* a projectile's collision: damage to what it hit, the response of the
    material hit (detonating, bouncing, reflecting, attaching), the impact
    effects and sounds, then the projectile's action */
-// MiniMax B (11-19): no new form tried this round, no lower score (1196): our frame is 0x220 against retail's 0x218,
-// so every later offset is shifted, and the velocity and request homes and the material lookup's convention still
-// differ behind that frame; this round's classification of the differing pairs shows they are structural (globals and
-// register homes) and not stack displacements alone.
-// MiniMax R (11-16): no new form, no lower score (1196): our frame is 0x220 against retail's 0x218, so every later offset is shifted, and the velocity and request homes and the material lookup's convention still differ behind that frame.
-// MiniMax A (11-14): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, this build pushes
-// ebp where retail keeps the state in esi, and the tag's home is at esp+0x228 where retail has it at esp+0x220, so
-// every later offset is shifted.
-// MiniMax H (11-14): no new form, no lower score (1196): this round re-read the diff: the frame stays 0x220 against retail's 0x218 and the tag's home stays four bytes higher, and the collision count's width change was measured before at 1190 only by regressing the caller from 946 to 1037.
-// MiniMax D (11-14): no new form, no lower score (1196): the frame is still 0x220 against retail 0x218, the velocity still arrives on the stack where retail takes it in eax, and 0xfd7d0 register arguments still differ.
-// MiniMax B (11-13): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, this build pushes ebp where retail keeps the state in esi, and the tag's home is at esp+0x228 where retail has it at esp+0x220, so the body's register plan differs from the first instruction.
-// MiniMax H (11-12): no new form, no lower score (1196): the frame is still 0x220 against retail's 0x218, the velocity argument still arrives on the stack where retail takes it in eax and keeps it in a callee-saved register, and 0xfd7d0's register arguments still differ.
-// MiniMax S (11-11): no new form, no lower score (1220); retail's frame is eight bytes smaller and it keeps the biped in ebp where ours keeps it in ebx, and no form tried this round matches both, so the body stands as found.
-// MiniMax G (11-11): the material index is a dword local here, so the call to 0xfd7d0 pushes it raw as retail
-// does instead of sign-extending a word, and the store into the projectile keeps its 16-bit width.
-// MiniMax S (11-10): no new form, no lower score (1190); the frame is 0x220 against retail's 0x218, the velocity argument arrives on the stack where retail takes it in eax and keeps it in a callee-saved register, and the collision, effect and sound homes still differ. The sound and effect records start at the same address as retail's, so the eight extra frame bytes sit in the small scalar homes; the velocity pointer is kept in esi on both sides, but only retail's callers hand it over in eax.
-// MiniMax G (11-12): no new form tried this round, no lower score (1196): the frame is still 0x220 against
-// retail's 0x218 and the velocity argument still arrives on the stack instead of in eax.
-// MiniMax C (11-14): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the
-// stack where retail takes it in eax, and the callee 0xfd7d0 still takes its projectile index in eax and three of its six
-// out-pointers in ecx, edx and edi; that split is the callee's own convention, which is not this lane's file.
-// MiniMax C (11-15): no new form, no lower score (1196): retail's 0xfd7d0 is decoded now - eax takes the projectile index, ecx,
-// edx and edi take the three effect out-pointers and the stack slots 1..7 take the point, the definition, the index, the element
-// index and the three sound out-pointers - and the callee is in this file, so the split is ours to give. Declaring 0xfd7d0 in that
-// order (point, effects, index, element_index, sound0, object_index, effect0, effect1, effect2, sound1, sound2) with the grouped
-// NONE block takes 0xfd7d0 from 69 to 66, but this function's call setup then grows (1234 at 4868 bytes against retail's 4828),
-// so it is reverted.
-// MiniMax I (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in a register, and 0xfd7d0's register arguments still differ, which is the callee's own split.
-// MiniMax S (11-15): no new form, no lower score (1196): the frame is 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in eax, and the callee 0xfd7d0 still takes its projectile index in eax and three of its six out-pointers in ecx, edx and edi; reordering that declaration trades 0xfd7d0's own score for this one's length.
-// score 1112 (was 1125): Velocity noise scaling via existing scale_vector_by_double (plain confirmed 1112 at 4812/4828 B,
-// matching retail 0xfb563..0xfb5c6 x87 random-range + fadd + triple fmul/fstp). Earlier 1125 (was 1168): Bounce block parallel vector and existing vector3f_scale for perpendicular and parallel
-// (plain confirmed 1125 at 4808/4828 B, aligned 920 -> 915, masked 497 -> 419; restores retail's xmm5 zero coloring).
-// Earlier 1115 (was 1146): Retail owner-store order and internal flag2 update in projectile_impact_effect_parameters,
-// two-statement scale_a clamp, settled testing response_type == 3, 2-arm bit_vector_set on object_flags bit 3,
-// basis_dot_xzy falloff, NUMBEROF loops, request.location.flags-first init, and tail case 1/6 before case 0 (plain
-// confirmed 1115 at 4828/4828 B, aligned 752 -> 716, masked 635 -> 591). Earlier 1146 (was 1160): Frame 0x21c versus
-// retail's 0x218. Velocity arrives in EAX.
-// The material store is now a word, but its home, the definition register and normalization still differ.
-// Earlier builds reserved 0x220, stacked velocity and assigned 0xfd7d0's output registers differently.
-// Round 1 of #1061 (logic walk against retail, all blocks): no statement-level behaviour difference found except the
-// two below. collision_count is a dword in retail (`cmp dword ptr [esp+0x23c], 1`; the caller does `movsx edx, ax;
-// push edx`): `long collision_count` 1190 -> 1180 (4848 -> 4836 bytes) and caller 0xf8eb0 then pushes it as retail
-// does, but scores 946 -> 1037 (4691 -> 4718 bytes, positional shift), so it is not kept (the type changes no behaviour).
-// Source order (round 2 of #1061): retail stores NONE to the damage record's material (+0x7c) BEFORE calling 0xd6660
-// in both damage scopes, and 0xd6660 then overwrites it with g_47d8e0; the store now comes first, as retail's. No
-// behaviour change: g_47d8e0 is a constant NONE (src/unknown_187ec0.cpp, never written), so either order leaves NONE
-// (score unchanged). A goto to share the
-// `*velocity = *g_4687a4` tail 1180 (same bytes). Retail inlines function_faa30 at three of its four sites (the
-// unknowndc^2 test and both action-switch arms) and calls it only in the 0.09 block; ours calls all four.
-// Earlier 1162 (was 1185): frame 0x220 versus 0x218, velocity on the stack versus eax, input normalization and effect scheduling remain.
-// Independent damage scopes 1162 (kept); direct sound/late effects/both/scoped both 1223/1185/1223/1199; role names/chains/external normalization 1185/1185/1323.
-// Full count/potential conjunction/input aggregate/assignment helper/uninitialized direction 1201/1216/1198/1198/1185; array aggregates/plain loop/unsigned index 1166/1348/1185.
-// Those eight forms on damage scopes 1169/1199/1199/1194/1162/1162/1348/1162; coordinated velocity positions 1185/1185/1185/1201/1201.
-// Input copy/full normalization/intermediate normalization first 1186/1186/1198; on damage scopes 1163/1159/1170 (1159 three-point tail restored).
-// DH round 218: existing sound producer 1272; with complete position aggregate, readonly aggregate,
-// sound record name, aggregate/name, both sound/effect array names, aggregate/array names and
-// caller inline declaration all 1272. Every form 4728/4828 bytes, frame unchanged; all restored.
-// DH round 232: Producer-phase effect/sound/both array defaults 1191/1191/1157;
-// primary-scale default at selection 1189, with effect/sound/both defaults 1205/1205/1211;
-// both arrays and both scale defaults at their real phases 1201. Five-point 1157 at
-// 4832/4828 bytes rejected; primary-scale lifetime recovers frame 0x21c but regresses.
-// All executable forms restored; frame 0x220/0x218 and velocity transport remain.
-// Round 248: effect-result case orders 1162/1161/1162/1161; terminal action orders 1174/1162;
-// paired dispatch/action orders 1174/1161. Native tag-array, direction-workspace, both,
-// damage-record, array/record and all paired role names 1162 each. All restored; frame,
-// velocity contract, native request homes and setter expansion still differ.
-// DH round 234: shared reflection scaler/live material flags/readonly response combinations
-// 1179/1162/1179/1162/1179/1162/1179; all with the real normal receiver 1194 at retail
-// length. All restored; frame 0x220/0x218 and velocity/request homes remain.
-// Round 402: distance fraction/path/shared difference, seven subsets,
-// 1207/1207/1162/1207/1207/1207/1207; complete graph with native product bounds 1199.
-// Damage tag at every use with live mode/response flags, four subsets, 1203/1201/1203/1201;
-// those with native dword collision count 1201/1181/1201/1181. All restored;
-// frame 0x220/0x218, velocity contract and request homes remain.
-// Round 284: Independent effect/sound long or dword counters at their producers, four
-// combinations 1162 each; those with the collision routine declared inline 1162 each.
-// Original shared counter and declaration restored; frame and velocity contract remain.
-// Round 430: marker/request producer declarations and complete effect/sound phase scope,
-// seven subsets 1162/1162/1162/1162/1162/1208/1208; complete graph with request before spatial input 1208.
-// Last three recover frame 0x218 but shrink to 4768/4828 bytes; velocity stays stacked. Original restored.
-// Round 213: existing final-velocity friction/noise/rest helper producers, seven subsets,
-// 1162 each; complete graph with reflected receiver setter 1162. Original body restored;
-// frame 0x220/0x218 and velocity/request homes remain.
-// Round 440: Native normal/point/both geometry values 1329/1262/1362, producer and entry storage alike;
-// both library-copy forms 1362. Frames 0x228/0x234 regress; original geometry reads and every body statement restored.
-// Native material-value callee and consistent call construction 1190; restored with the exact-only callee.
-// Round 22 (m3 lane 15): 1197 -> 1190 from 0xfd4c0 taking the material type (both calls wrap the index). The
-// velocity stays on the stack because the unmatched 0xfd7d0 takes an out-pointer in ESI, so ours reloads the
-// velocity after that call (BLOCKED-BY 0xfd7d0); retail also pushes the material to it raw (16-bit parameter).
-// Material local as c_type_47f957 1210; second lookup from c_type_47f957(damage.material_index) 1196; the damage
-// record view's material field typed c_type_47f957 1196 (0xfc330 527 -> 522); both 1210; one function-scope
-// damage record 1197 (frame 0x278).
-// Round 34 (m3 lane 11): still BLOCKED-BY 0xfd7d0 at entry (our build gives it register pointers in EBX/EDI/ESI/ECX and
-// a `long` element where retail passes EAX/EDI/EDX/ECX and pushes the 16-bit value raw). The three projectile flag
-// sets of the stop arm as three dword ORs 1190 (same code, VC merges them into one `or 0x814`); through the existing
-// bit_vector_set 1279 (4904 bytes): retail's exact three-store sequence, frame 0x21c, the projectile in EBX and the
-// response pointer spilled to [esp+0x14] as retail (aligned difference 850 -> 748), but longer. Reflection dot
-// through dot3f 1190; grouped `k + (j + i)` 1190 (retail's j, i, k evaluation; masked difference 620 -> 613);
-// `j + (i + k)` 1190; `k + (j + i)` with the j operands swapped 1190 (same code).
-// Round 36 (m3 lane 11): the reflect arm's object-flag toggle through bit_vector_set(&object_flags, 3, !bit)
-// 1192 (retail's two loads, plus a `not cl`); as a bitfield assignment 1277 (4900 bytes). 0xfd7d0 is the
-// blocker: with 0x1883e0's class parameters (diagnostic) 0xfd7d0 62 -> 69 and this 1220. Retail's velocity in
-// ESI also lets it tail-merge the two `*velocity = *g_4687a4` copies; ours keeps both.
-// Round 215: complete native offset/perpendicular/reflected aggregate producers,
-// seven nonempty subsets 1190 each; all three readonly completed vectors 1190.
-// Original body, vector operands, arithmetic trees, damage scopes and interfaces restored;
-// frame 0x220/0x218 and velocity/request homes remain.
-// Round 229: full-width potential/settled/created carrier subsets 1213/1197/1222/1187/1216/1206/1229;
-// all three short 1228. Created long gains only three and is rejected; all original Boolean
-// carriers and executable source restored. Frame 0x220/0x218, velocity and request homes remain.
-// MiniMax R (11-11): no new form tried this round, no lower score (1220): the body is 4856 bytes against retail's 4828, so 28 bytes are extra here, and the differences sit in many separate blocks rather than in one local's home.
-// MiniMax A (11-13): no new form, no lower score (1196): our frame is 0x220 against retail's 0x218, so every later offset is shifted.
-// MiniMax S (11-16): no new form, no lower score (1196): the frame is still 0x220 against retail's 0x218, the velocity arrives on the stack where retail takes it in eax, and the callee 0xfd7d0 still takes its projectile index in eax and three of its six out-pointers in ecx, edx and edi; reordering that declaration trades the callee's own score for this one's length. Retail's own convention stacks five arguments (`ret 0x14`) after the velocity in eax, with the projectile index the second of them and the collision result the third, so its parameter order differs from this one; changing a parameter order is a form the rules forbid, so retail's order is reported instead.
-// MiniMax C (11-16): no new form, no lower score (1196): the frame is still 0x220 against retail's 0x218, the velocity still
-// arrives on the stack where retail takes it in eax, and retail's own parameter order for the callee 0xfd7d0 differs from this one;
-// changing a parameter order is a form the rules forbid, so retail's order is reported instead.
-// MiniMax I (11-17): no new form, no lower score.
-// MiniMax D (11-17): no new form, no lower score (1196): the frame is still 0x220 against retail's 0x218, the velocity still
-// arrives on the stack where retail takes it in eax, and retail's own parameter order for the callee 0xfd7d0 differs from this
-// one; a parameter order may not change, so retail's order is reported instead.
-// MiniMax E (11-17): no new form, no lower score (1196): the frame is still 0x220 against retail's 0x218, the velocity still
-// arrives on the stack where retail takes it in eax, and retail's own parameter order for the callee 0xfd7d0 differs from this
-// one, a change the rules forbid, so retail's order is reported instead.
-// Signed-short material kept at 1146 and 4828/4828 bytes. Early primary/secondary
-// scale defaults 1159/1214, with short material 1145/1172. Both defaults 1209,
-// with short material 1166. Existing material class throughout 1213. NOT kept:
-// the extra primary-default change gains one beyond the short material, and the
-// other forms regress. Frame and definition homes still differ.
-// Component setter for input/fallback/both/marker/input and marker/fallback and marker/all 1153/1145/1131/1132/1152/1144/1160.
-// All three fixed-size copies 1146. One reinitialized damage record scoped to the damage and selector phase 1146.
-// NOT kept: the two best forms change retail's integer copy shape and keep the 0x21c frame. The scoped record leaves the comparison unchanged.
-// M3 lane 5 r255 (fast screen and plain check): the direction normalized through this file's own projectile_normalize
-// in place of the header copy of 0x30bf0, 1146 (same score; only the squared-length sum order changes, aligned rows
-// 750 -> 744). Not kept: no gain of its own; the round used it only to offset 0xf8eb0's blend, which newly expands
-// vector3f_add_scaled here (one more function expanded in this file costs the whole-image ties 0x1c4590 and 0x24cf66),
-// and a form chosen for that count is not accepted. Body unchanged.
-// M3 lane 13 r179 (h2m fast; control 1146 at 4828 B): `inline` on 0xfaa30's definition 1159 (4852 B; all four sites
-// expand, retail calls at the 0.09 site; 0xf8eb0 1107). Retail's sound loop is 0x1895f0's body expanded (its store
-// order, the tag pushed between the NULL stores and the scale): calling 0x1895f0 there 1259 (4712 B, a call); with
-// `inline` on its definition 1120 (4832 B, its callers unchanged; its volatile tag read adds a store/reload retail
-// lacks), a lead. Collision count as `long` 1148 (0xf8eb0 1050); a pointer to the collision normal for the copy, the
-// impact dot and the angle call 1217, at every use 1215; the damage scale set in both arms 1202; `damage_scale *= ...`
-// then the clamp 1155; a named falloff fraction then the clamp of damage_scale * falloff 1167 (4808 B: retail's x87
-// store to a float slot and SSE multiply), with `*=` 1158, spelled falloff * damage_scale 1167; scale_a and scale_b
-// initialised before the direction copy 1166 (retail stores both inside the normalize block); falloff with those 1208;
-// NUMBEROF loop bounds 1146 (same count, both loops retail's unsigned `jb`); projectile_object_predicted as a bool
-// started false and set when the mode is 4, 1158 (retail's setne/sete at all three sites); all of these 1199 (closest
-// code, aligned rows 607 -> 574). Only two stretches align by position, so each closer form scores worse. Body unchanged.
-// M3 lane 7 r253 (fast screens with 0xf8eb0 and 0xf8200; control 1146, 750 rows differing when the listings are
-// aligned): the direction normalized through the header's normalize3d 1165 (4808 B, aligned 730): that block becomes
-// retail's (the length stored by `fst` straight into the speed's slot, the else arm's 0.0 into the same slot, the
-// reciprocal and the three scaled stores), left in it the direction's frame offset (+0x30 for retail's +0x38) and the
-// squared sum's order (k first, retail i first); normalize3d with scale_a and scale_b initialised between the direction
-// copy and the normalize 1187 (4792 B, aligned 708: the two scale stores are scheduled into the x87 sum as retail's
-// are); that with the speed declared and then assigned 1187 (same code); the falloff offset through the existing
-// vector3d_from_points3d 1146 (same code), with the 1187 form 1187. Most of the rest is frame layout (the sound and
-// effect arrays at +0x60 for retail's +0xe8, frame 0x21c for 0x218) and the definition kept in EDX and a stack copy
-// where retail keeps it in EDI. Body unchanged.
-// M3 lane 13 r184 (H2M_FAST with 0xf8eb0 and 0xf8200; control 1146 at 4828 B, 750 rows differing when aligned).
-// Frame: retail packs the effect parameters (96 B) into the 136-byte slot of the two damage records at +0x50, so the
-// sound and effect arrays follow it at +0xd8/+0xe4, then the sound position (+0xf0), the request (+0x118) and the
-// markers (+0x170); ours packs the request with the damage records and gives the parameters a slot of their own at
-// +0x68, because an address-taken local interferes over its whole declaring block and the parameters are declared at
-// function scope. The parameters declared at their initialisation in the same block 1146 (same code); the effect
-// section (initialisation to the end of the effect calls) in a block of its own that declares them 1211 (4748 B,
-// aligned 672: retail's layout for every large object, frame 0x214, retail's count of four-byte displacements); the
-// stop arm's three flag sets through the existing bit_vector_set 1158 (4840 B, retail's three stores); both 1187
-// (4764 B, aligned 660); that block opened at the marker direction copy with the markers in it, with bit_vector_set,
-// 1186 (aligned 676). Diagnostic, not kept (0xfaa30 is contributor code): `inline` on 0xfaa30 1159 (4852 B), with
-// the block and bit_vector_set 1155 (4800 B, aligned 644). The block is a lead held as a patch (a scope change is
-// kept only with a byte match). Body unchanged.
-// M3 lane 8 r266 (fast screens with 0xf8200 and 0xf8eb0; control 1146, 750 rows differing when aligned, 353 with
-// registers and offsets masked). The frame packer gives the effect parameters (96 B, 52 references, declared at
-// function scope, so they interfere with both damage records) a slot of their own at +0x68 and packs the request with
-// the damage records; retail shares the damage records' slot with the parameters (+0x50). The drift-attach flag set as
-// `projectile->flags.unknown13 = true` 1146 (same code: retail ORs in memory because EDI is not free to keep the flags
-// word); the response and potential-response fields as `word` 1146 (same code: retail loads both with a zero-extending
-// `xor eax, eax; mov ax` into the short local's dword home, ours folds the short local back to movsx); the second
-// material-response lookup passed the damage record's own material 1172 (4808 B: ours pushes the record's dword,
-// retail zero-extends the register it stored); the response flags tested on the field at each use 1146 (same code;
-// retail holds the word in DX and spills it around the biped test); a named falloff fraction 1167 (4808 B), with the
-// parameters in the effect section's own block 1246 (4728 B, aligned 675). That block alone re-measures 1211 (4748 B):
-// its 80 missing bytes are displacement sizes only (the parameter slot moves from +0x68 to +0x50, so more of its
-// references take one-byte offsets); masked, it differs from this body in under 20 rows. Body unchanged.
-// M3 lane 14 r190 (fast screens with 0xf8200 and 0xf8eb0; control 1146 at 4828 B). Retail reads the damage
-// definition index (+0x14c) at each of its two uses, the second after reloading the definition from its slot, where
-// ours keeps it in a stack local: read at each use 1201 (4840 B, frame still 0x21c; the second read becomes retail's).
-// The falloff's distance through the existing distance3d 1440 (5016 B); with a named falloff fraction 1167 (4808 B,
-// the same as the named fraction alone); the named fraction with the read at each use 1198 (4840 B), with distance3d
-// as well 1198. Allocator view: the definition's first piece covers only the entry blocks and takes EDX (free EDX and
-// EDI), so the drift test's flags word gets EDI and is kept for its `or`; retail keeps the definition in EDI through
-// the first damage block and ORs the flags in memory. Body unchanged.
-// M3 lane 3 r351 (H2M_FAST with 0xf8eb0 and 0xf8200; control 1146 at 4828 B, frame 0x21c). The falloff block is
-// retail's instruction for instruction (apart from the squared sum's order) when the damage scale is assigned in both
-// arms of the falloff test and the fraction is stored through it first: `damage_scale = 1.0f - (...) / speed;
-// damage_scale = PIN(projectile->unknown188 * damage_scale, 0.0f, 1.0f);` with `else damage_scale =
-// projectile->unknown188;` (the read is hoisted above the test into XMM0, the x87 fraction goes into the scale's own
-// home, the multiply reads it back, and the else arm's store is merged with the clamp's last store, which the
-// skipping branch then targets). Scores: that form alone 1223 (4856 B); with the header's normalize3d and both
-// effect scales initialised ahead of it 1164 (4828 B, 1190/1199 instructions, aligned 695, 344 masked); with the
-// damage definition index read at each use as well 1147 (4808 B); with the effect section's own block and the stop
-// arm's bit_vector_set as well 1213 (4776 B, frame 0x214, aligned 725; the scale's home is then retail's +0x28);
-// that stack with a named fraction in place of the both-arms form 1212 (4792 B, aligned 742). None kept (no lower
-// score). The rest stays behind 0xfaa30: retail's copies are the plain function expanded by the compiler at three of
-// the four calls (each re-reads the projectile through the index's saved offset), which this file's /Ob1 never does
-// for a plain function, and `inline` on it expands all four (0xfaa30 is contributor code). Body unchanged.
-// The typed model index scores 1146. One object-contact guard for drift and damage scores 1188,
-// a conditional struck-object handle 1220, and mode-first object dispatch 1209. Selecting the model
-// pointer scores 1177. Selecting its tag index by branch or conditional scores 1146 in both forms.
-// Sending regular damage first with the sampled mode scores 1180. All retain the extra frame dword.
-// GB r67 (42 fast trials across 3 batches + 1 plain full-LTCG confirmation; 1146 -> 1115, kept): moving the bit-2
-// flag update into projectile_impact_effect_parameters after retail's owner.unknown0/4/8 store order (1141 alone,
-// al 752 -> 734, mk 635 -> 615) + two-statement scale_a clamp (1134 on imp) + settled testing response_type == 3
-// (1134 on imp; together 1115) + 2-arm bit_vector_set on object_flags bit 3 (1132 on imp) + existing basis_dot_xzy
-// falloff + dword i with NUMBEROF(effects/sounds) + request.location.flags before unknown02 + tail switch case 1/6
-// before case 0 drops 1146 -> 1115 plain at retail's exact 4828/4828 B (aligned 752 -> 716, masked 635 -> 591,
-// hunks 221 -> 217; all 28 matched peers and 3 layout flippers MATCH). Other trials: switch (response_type) for
-// reflect/bounce 1163 (4808 B), bounce parallel vector 1183 (4780 B, al 705) / 2-stage 1151 (4808 B, al 732), on imp
-// with parallel_scale before dot and perpendicular_scale after perpendicular 1169 / 1112 (4808 B, al 705, mk 608,
-// hunks 208; on stack 1146 / 1117, al 700, mk 598), velocity_noise * random 1146 / random_range 1165, parameters order
-// 1146, potential without ternary 1190, velocity *= friction 1146, object unknown10a bitfield 1146 / 1141 / 1115,
-// extra_effect local 1163 / 1141, stop-arm bit_vector_set on imp 1160 (4840 B), all projectile->flags bit_vector_set
-// on imp 1187 (4840 B, mk 587), projectile_normalize on imp/stack 1140 / 1115 (al 720, mk 594). Still BLOCKED-BY
-// 0xfaa30 (contributor) and frame 0x21c vs 0x218.
-// M3 lane 5 r293 (reduced-image screens with 0xf8eb0 982, 0xf8200 265 and 0xfaa30/0xfd7d0/0xfd4c0 MATCH; control 1115 at 4828 B):
-// the effect and sound arrays as `= { NONE, NONE, NONE }` initialisers 1115 (same code); the damage block's mode test
-// through the `mode` local 1119; the response flags read from the response at each test 1115 (same code); the angle
-// and speed windows as `if (potential && bound != 0) potential = ...` 1201 (4808 B); the two scales initialised after
-// the array stores 1115 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 14 r202 (fast screens with 0xfaa30, 0xfd7d0 and 0xfd4c0 MATCH, 0xf8eb0 982; control 1115 at 4828 B). Retail's
-// direction length sums i*i + k*k, then j*j, and scales i as `inv * i`, j and k as `j * inv`; ours sums k*k + i*i. The
-// direction through the header's normalize3d 1166 (4808 B); through this file's projectile_normalize 1115 (same code);
-// the two scales declared first, ahead of the projectile lookup 1161 (4808 B); between the direction copy and its
-// normalisation 1161 (4808 B); that with normalize3d 1175 (4808 B). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 14 r208 (fast screens with 0xf8eb0 982, 0xfaa30 and 0xfbfd0; control 1168 at 4796 B, aligned 711, masked
-// 323: since 0xfbfd0 became `inline` its XMM zero no longer lives across that call here). Re-measured on this base:
-// the header normalize3d 1207 (4776 B); with the two scales declared ahead of it 1210 (4764 B); the falloff assigned
-// in both arms (lane 3 r351's form) 1200 (4828 B); normalize3d, scales ahead and that falloff 1198 (4796 B); with the
-// damage definition index read at each use as well 1180 (4804 B, aligned 681, masked 298); the index read at each
-// use alone 1201 (4828 B: the drift test's false edge is then threaded past the damage block as retail's, but NONE
-// is kept in EDX for the compares); projectile_normalize 1168 (same score); `long collision_count` (retail's dword
-// compare) 1170 with 0xf8eb0 1043; the effect section in its own block 1226 (4728 B, aligned 616), with the long
-// count 1225; the vitality test's flag byte in a named local 1168 (same code). New: the definition looked up ahead
-// of the projectile pointer (0xf8200's matched order) 1218 (4840 B); with the index at each use 1210; with
-// normalize3d 1206; with normalize3d and the falloff 1217; with the scales-ahead normalize3d 1193; with the
-// scales-ahead normalize3d, the falloff and the index at each use 1160 (4788 B, aligned 713): eight points, but it
-// needs two declaration moves and the falloff fraction held in damage_scale, so not kept. Without the moves:
-// normalize3d with the index at each use 1198, plus the falloff 1206. Still BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 11 r233 (H2M_FAST with 0xf8eb0 982 and 0xfaa30, 0xfd7d0, 0xfd4c0, 0xf8200 MATCH; control 1168 at 4796 B).
-// Retail holds a constant 1 in EBX across both impact-effect sites (`or eax, ebx` for the hit-object flag) and keeps
-// the projectile's table offset in ESI through the effect loop. Forms: both noise ranges through the header's
-// function_259d0 1168; the sound request filled in 0x1895f0's own store order 1168; the vitality arm's flag test as
-// `!(object[0x10a] & 4)` 1174 (4792 B); the drift test through the flags bitfield 1168; the impact cosine through the
-// header dot3f 1185 (4828 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 8 r308 (H2M_FAST with 0xfaa30, 0xfd7d0, 0xf8200 MATCH and 0xf8eb0 982; control 1168 at 4796 B). Ours keeps
-// the normaliser's magnitude in a slot of its own (+0x1c) besides the speed (+0x10), where retail's one slot takes
-// both (a single-return normaliser), and folds the vitality arm's flag byte test where retail shifts. Forms: the
-// game mode read at both range tests (no local) 1173 (4792 B); the damage definition index declared right after the
-// definition lookup 1183 (4828 B); the sound loop reading the array element at both uses 1168 (same code); the effect
-// loop through a named element local 1168 (same code); the last settle test through the earlier `settled` flag 1181
-// (4784 B). Still BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane GC r58 (21 compiled untried fast trials across 3 batches + 1 plain full-LTCG confirmation with all 30
-// matched peers in src/projectiles.cpp and 0x1c4590/0x24cf66 MATCH, 0xf8eb0 982; control 1168 at 4796/4828 B, al 920,
-// mk 497): kept bounce block parallel vector + existing vector3f_scale for perpendicular and parallel -> 1125 (-43,
-// 4808/4828 B, frame 0x21c, al 915, mk 419; restores retail's xmm5 zero register across the middle of the function).
-// Other trials: function_11ce20(&direction, &collision->normal) 1168 (mk 496); projectile_effect_parameters_initialize
-// without redundant flags = 0 store 1155 (4844 B, breaks 0xfcbc0=38); projectile_impact_effect_parameters calling
-// function_bc190 1250 (4716 B); tag_index first with unknown4 before unknown0 1167 (4796 B, mk 476); switch
-// (response_type) for reflect/bounce/stop 1207 (4760 B); bounce via function_11d580 1206 (4808 B); parallel 2-stage
-// natural i,j,k 1142 (4792 B), 1-stage 1169 (4792 B), vector3f_scale on parallel only 1142 (4792 B), vector3f_scale
-// with perpendicular*scale 1125 (4808 B), with vector3d_from_points3d 1142 (4792 B), with inline friction expressions
-// 1121 / 1141 (4828 B, spills parallel.k), with scales read after parallel 1140 (4828 B, frame 0x228), with
-// parallel_scale before dot and perpendicular_scale after perpendicular 1117 (4808 B, mk 399; NOT kept: statement
-// order); second damage hit_material word local 1193 (4776 B); sound request unknown02 before flags 1168; potential
-// without ternary 1204 (4792 B); falloff if/else with (1 - d/s) * unknown188 1174 (4828 B). Still BLOCKED-BY 0xfaa30.
-// M3 lane 2 r228 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200, all MATCH each run; control
-// 1125 at 4808 B against retail's 4828, aligned 549, slots masked 397). Forms, none lower: the direction through the
-// header's normalize3d 1233 (4776 B); the vitality arm's +0x10a flags read as the field's `word` (retail's `mov al;
-// shr al, 2; test al, 1`, as matched 0xed710 reads it) 1194 (masked 395); `word response_type` 1126, with the
-// response and potential_response fields `word` as well 1126 (same code); the stop arm's three flag sets through
-// bit_vector_set (retail's three separate in-memory stores) 1133 at retail's 4828 B; the word read with
-// `word response_type` 1194, with the stop-arm sets 1199 (4840 B), all three 1199; the drift flag (bit 13) through
-// bit_vector_set 1220 (4792 B), that with the stop-arm sets 1183 (4828 B); the collision count as a `long` parameter
-// (retail's callee compares a dword, its caller sign-extends the push) 1146 (4792 B; 0xf8eb0 982 -> 1043). Reading:
-// retail tail-merges the two `*velocity = *g_4687a4` copies (the stop arm's and the final else's) into one block at
-// 0xfb6af; ours loads g_4687a4 ahead of the chain's first test, so the copies take other registers and stay apart.
-// Body unchanged; still BLOCKED-BY 0xfaa30.
-// M3 lane 16 r268 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982; control
-// 1125 at 4808/4828 B, aligned 705, masked 318). Retail's one remaining call to 0xfaa30 is the settled block's (after
-// the 0xb9b90 call); the speed test's and the tail switch's three are expanded. Diagnostic, restored: 0xfaa30 marked
-// `inline` 1172 at 4864 B (all four expand; aligned 686, masked 306). Forms: the effect array declared ahead of the
-// sound array 1125 (same code); the zero-speed fallback ahead of the array stores 1125 (aligned 711); the velocity
-// noise as `length += ...` 1125 (same code); the material read after the direction copy 1133; the noise scaling
-// through vector3f_scale 1125 (same code); the speed square through dot3f 1125 (same code). BLOCKED-BY 0xfaa30.
-// Body unchanged.
-// M3 lane GB r129 (54 compiled fast trials + 1 diagnostic across 8 batches + plain full-LTCG confirmation, all matched
-// peers and 0x185be0/0x1c4590/0x24cf66 MATCH, 0xf8eb0 982; control 1125 at 4808/4828 B, aligned 595, masked 498): held as a patch, not kept (the moved velocity copy and the inlined one-use friction
-// locals count only inside a byte match): decoupled response_type == 2 / bounce / else-if-not-2 sharing the single `*velocity = *g_4687a4` copy (kills hoisted
-// g_4687a4 load and matches retail's direct jumps from response_type = 3/0 to the shared copy) + existing bit_vector_set
-// for the stop arm's three flag sets (retail's exact 3-store sequence) + direct 1.0f - parallel/perpendicular_friction in
-// vector3f_scale + existing vector3f_scale(velocity, 1.0f - response->initial_friction, velocity) (retail's exact 10-insn
-// initial-friction sequence) -> 1066 (-59, retail's exact 4828/4828 B, frame 0x21c, aligned 479, masked 398). Other /Ob1
-// trials: initial friction vector3f_scale alone 1170 (4792 B); potential if/and without ternary 1182; response_flags
-// bitfield view 1125 (al 584); impact_cosine + velocity_noise order 1125 (al 584); function_11ce20(&direction,
-// &collision->normal) 1125 (fixes ecx/edx; on kept form 1066, al 478, mk 397); tag_index first with owner4 before owner0
-// 1127; projectile_object_predicted result bool 1165 (0xf8eb0 999); named falloff + else 1204; damage_definition_index
-// direct 1206, with drift bit_vector_set 1178 (4828 B, al 569, mk 471: unlocks EDI=definition through damage 1); bounce
-// friction inline alone 1121 (4828 B, al 546); decoupled alone 1143 (al 532), with stop bit_vector_set 1105 (4808 B,
-// al 522), with bounce friction inline 1135 (al 488), with both 1067 (4828 B, al 479, mk 399), plus split `if
-// (response_type == 5) projectile->unknown188 = 0.0f;` ahead of the bounce test 1130 (4860 B, al 458, mk 378: reproduces
-// retail's exact out-of-line 0xfb6a5 cmp ax,4 + `*velocity = *g_4687a4` placement); on kept form: potential if/and 1108
-// (al 465), velocity_noise vector3f_scale 1066 (same code), word vitality flags 1181 (al 463), more bit_vector_set 1064
-// (pad shift only, mk 399), vector3d_from_points3d falloff 1064 (pad shift only, mk 399), 1-call water bit_vector_set
-// 1131; switch(response_type) 2/5/4/default 1180 / 1109 (emits sub eax, 2, not retail's cmp ax, 2). Diagnostic /Ob2 lead
-// (NOT kept: flag, scope block, and parameter-init flags store, held as a patch): dropping /Ob1 to /O2 /arch:SSE /Gr
-// keeps all 30 matched functions in this file MATCH and auto-inlines 0xfaa30 at retail's exact 3 of 4 sites (0xfb61c,
-// 0xfbc36, 0xfbc6c) while calling it at retail's 1 site (0xfb6fb) (0xfaa60 1168 alone, al 551, mk 444; 0xf8eb0 1074);
-// combining /Ob2 with scoping markers/parameters to the effect section, dropping the trailing `parameters->flags = 0`
-// store (which retail omits and which only exists in projectile_effect_parameters_initialize because matched 0xfcbc0 uses
-// `|=` instead of `= 4`), damage_definition_index direct + drift bit_vector_set, both-arms falloff, split
-// response_type == 5, a single-return xzy normaliser with scales ahead, projectile_object_predicted result bool, and
-// tag_index ahead of the lookup in projectile_impact_effect_parameters recovers retail's exact 0x218 frame, +0x81 first
-// diff (first 34 insns exact), and 200 consecutive exact insns across 0xfb50b..0xfb820 -> 1040 (al 271, mk 212; 911 at
-// 4796 B with zero-spill bounce; keeping `parameters->flags = 0` regresses frame back to 0x214 and al 477). Remaining
-// blockers to a byte match: /Ob1 blocking selective 0xfaa30 inlining and projectile_effect_parameters_initialize's
-// trailing flags = 0 store kept for 0xfcbc0.
-// Machine 3 review: the real forms alone (vector3f_scale on the initial friction, bit_vector_set on the stop arm's
-// three flags, the arms and locals as they are) give 1138, above 1125, so the body stays.
-// M3 lane 6 r319 (reduced-image screen with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560 and 0xf8200 MATCH, 0xf8eb0 982 every run;
-// control 1125 at 4808/4828 B): the effect and sound arrays cleared by one chained assignment each 1125 (same code);
-// the response flags local typed `dword` 1193; the response selection as one conditional expression initialising the
-// type 1125 (same code); the game mode local typed `char` (the field's type) 1169 (4792 B); the direction declared
-// bare and assigned from the velocity 1125 (same code). BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane GC r71 (22 compiled untried fast trials across 2 batches with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560,
-// 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 all MATCH except the projectile_normalize trial, 0xf8eb0 982, 0 caveats;
-// control 1125 at 4808/4828 B, +0x2, fr=0x21c, al=619, mk=419; body unchanged): impact velocity-noise multiply order
-// (and unary minus), bounce `velocity += reflected - displacement`, `bit_vector_set` on impact parameters and on
-// settle bits 4/14, `word` response/potential-response fields with `short response_type`, inline `(real)` falloff
-// cast, typed struct fields in place of raw byte offsets, `vector3f_add_scaled` bounce parallel, `4 || 5` bounce test,
-// and loop-scoped `dword i` all tie 1125 (4808 B, same code except `4 || 5` al=620); retail sound-request store order
-// 1125 (al=672); bounce `dot3f` (either arg order) 1142 (4792 B, al=609); `mode` local at all four checks 1145
-// (fr=0x220); falloff `*=` then `PIN` 1152 (4792 B); reusing `settled` at the second check 1155 (4784 B, fr=0x220);
-// combined bounce `reflected` without separate parallel/perpendicular scales 1165 (4792 B); `projectile_random_range`
-// or `function_259d0` with `0.0f` lower bound for impact velocity noise 1193 (4808 B, `function_259d0` al=614: matches
-// retail's `fld` ahead of the random step and `fstp st(0)`; same 1193 with `function_11ce20` arg swap and named
-// fields); single-return `i*i + k*k + j*j` `projectile_normalize` 1223 (4792 B, breaks 0xfa580 and 0xfbd40). Body
-// unchanged at 1125; still BLOCKED-BY 0xfaa30.
-// M3 lane GB r142 (12 untried compiled fast trials with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560,
-// 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control 1125 at
-// 4808/4828 B, +0x2; body unchanged): outer `(real)` falloff cast (with or without inner `(real)sqrt`), `s_projectile`
-// bitfields for drift bit 13 and detonate bit 9, in-place `if/else if` scale clamps, and their combinations all tie 1125
-// (`4808 B`, identical code); 2-step `(j+i)+k` bounce dot ties 1125 (`4808 B`, 4 insns changed in bounce dot); `damage_scale
-// *= (real)(1.0f - ...)` falloff (with `PIN` or `if/else if` clamp) 1147 (`4792 B`); bounce `vector3d_from_points3d` +
-// `vector3f_add` 1170 (`4792 B`); `TEST_FIELD_BIT` response-flag shifts + `vector3f_assign` settle zeroing 1197 (`4808 B`);
-// falloff cast + bitfields + direct `definition + 0x14c` 1206 (`4836 B`). Still BLOCKED-BY 0xfaa30. Body unchanged at 1125.
-// M3 lane GC r81 (16 compiled untried fast trials on the 1125 base with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
-// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
-// 1125 at 4808/4828 B, +0x2, fr=0x21c, eq=94, al=1105; body unchanged): existing `projectile_normalize` (21 insns
-// changed), `effect_type = NONE` without `goto no_effects;` (4 insns changed in bounce dot), existing
-// `projectile_effect_parameters_reset_fd0e0` (6 init stores reordered), `definition->flag_bits.unknown4`, dropping
-// `response_flags` local, existing `point_offset_along_vector` at water contact, `extra_effect` local (`+0x144`), and
-// `!(detonated || stopped)` all tie 1125 (`4808 B`); single-call `bit_vector_set` at water contact 1137 (`4808 B`);
-// existing `vector3d_from_points3d`, `dot3f`, and `length_sq3f` in falloff each 1142 (`4792 B`); `owner_object` local
-// (`+0xb8`) in settle 1146 (`4808 B`); dropping `mode` local 1169 (`4792 B`); existing `dot3f` for `impact_cosine` 1202
-// (`4840 B`); named falloff `fraction` without `else` 1219 (`4792 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and
-// `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
-// M3 lane GC r83 (15 compiled untried fast trials across 2 batches with all 9 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
-// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40 and 0xfcbc0 MATCH every run, 0xf8eb0 1025, 0 caveats on 0xfaa60; control
-// 1125 at 4808/4828 B, +0x2, fr=0x21c; body unchanged): inner `(real)(1.0f - ...)` falloff cast inside `PIN`, double
-// `mode == 4` check in effects guard, and unary-minus `i,j,k` `impact_cosine` all tie 1125 (`4808 B`); existing
-// `bit_vector_set` on `damage.flags` bit 3 1131 (`4808 B`); `vector3f_add_scaled` bounce parallel + combined
-// `parallel * parallel_scale - perpendicular * perpendicular_scale` 1131 (`4828 B, fr=0x228`); zero-init `position` +
-// `const` response + explicit empty cases 2/4/5 in tail switch 1150 (`4868 B`); existing `bit_vector_test` on
-// definition/projectile flags 1154 (`4792 B`); combined bounce `reflected` keeping `parallel_scale`/`perpendicular_scale`
-// 1165 (`4792 B`); multi-use falloff `scale` local inside `PIN` 1170 (`4792 B`; with `else` 1210 at `4844 B`);
-// multi-use `point` / `normal` pointer locals 1172 / 1196 (`4828 B`); `c_type_47f957 material` local 1198 (`4840 B`);
-// multi-use falloff `fraction` inside `PIN` 1233 (`4776 B`); existing `function_1895f0` in sound loop 1250 (`4692 B`,
-// stays out of line under `/Ob1`). Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize`
-// `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
-// M3 lane GB r151 (24 compiled untried fast trials across 2 batches with all 10 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0,
-// 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH unless noted, 0xf8eb0 976, 0 caveats on 0xfaa60;
-// control 1125 at 4808/4828 B, +0x2, fr=0x21c, al=547, mk=187; body unchanged): byte bitfield at +0x10a on `s_projectile`,
-// direct `vector3f_scale` velocity-noise scaling without storing `length`, initial friction via `vector3f_scale` keeping
-// `friction` or `*=`, `s_effect_parameters` bitfields (`flag2`/`attached`) in `projectile_impact_effect_parameters`, `TAG_GET`
-// in vitality lookup, `short response_flags`, chained `damage.position = damage.origin = collision->point`, nested
-// `normal.k > 0.3f` settle guard, and normal-first `impact_cosine` all tie 1125 (`4808 B`, identical bytes); existing
-// `basis_dot_xzy` bounce dot 1125 (`al=546, mk=186`); `owner.unknown4` before `owner.unknown0` in
-// `projectile_impact_effect_parameters` 1125 (`al=548`); existing `function_259d0` for angular/velocity noise 1125 (`mk=190`);
-// `scale_effects_by` as `if/else if` 1125 (`al=556, mk=202`). Regressions: 2-byte enum wrapper on `response`/`potential_response`
-// 1131 (`4808 B`); water bitfield toggle 1136 (`4808 B`); `vector3f_add_scaled` bounce reflected 1141 (`4828 B, fr=0x228,
-// al=531`); `basis_dot_xzy` `speed_squared` 1169 (`4792 B`); `long response_type` 1181 (`4792 B`); 6-bit bitfields on
-// `s_type_1e6529::unknown84` and `s_projectile_definition` +0x128 1191 (`4840 B`, breaks `0xfc330`); `basis_dot_xzy`
-// `impact_cosine` 1198 (`4840 B, al=536, mk=181`); tail switch as `if/else if` 1206 (`4752 B`); direct `function_30bf0` on
-// `direction` 1293 (`4716 B`); loop-initialized `effects`/`sounds` arrays 1464 (`5048 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
-// and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
-// F622: Frame 0x21c vs 0x218. Speed spills at +0x1c then +0x10. Damage at +0xd8 and effect
-// parameters at +0x78 vs a shared +0x60. copy_vector on input and fallback 1147, both damage
-// directions 1126, marker 1125, both zero paths 1165, reflected displacement 1125, sound velocity 1269.
-// scaled_difference3f for parallel 1164, reflection 1177, falloff offset 1256. projectile_pin_real for
-// damage 1170, effect scales 1125. memset on both arrays 1177. Shared response 0 or 3 test 1164.
-// s_object_header_datum type tests 1125, second damage material as c_type_47f957 1125, effect
-// material equality 1125. Model s_tag_array 1125, three s_tag_reference fields 1125, s_projectile_target
-// contact and typed material and normal 1125, with copy_vector for that normal 1189 (4828 bytes).
-// M3 lane GA r154 (15 compiled untried /Ob1 fast trials with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200,
-// 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 all MATCH every run, 0xf8eb0 976, 0 caveats; control 1125 at 4808/4828 B, +0x2;
-// body unchanged): `vector3d_from_points3d` on bounce `reflected` alone, `(1.0f - ...) * damage_scale`, settle
-// `vector3f_assign(velocity, 0, 0, 0)` alone, 6-bit bitfield at +0x128 on `s_projectile_definition` alone, `function_259a0`
-// at velocity noise or both random calls, chained `damage.origin = damage.position = collision->point`, typed vitality/model
-// views with `TAG_GET`, and `projectile_pin_real` on `scale_effects_by` case 1 all tie 1125 (`4808 B`); water `end_point`
-// offset via `vector3f_scale` + `vector3d_from_points3d` 1124 (`4808 B`, -1 under keep bar); `vector3d_from_points3d` on both
-// bounce `parallel` and `reflected` 1142 (`4792 B`); `(1.0f - ...) * projectile->unknown188` 1142 (`4792 B`); direct
-// `request.location.spatial` writes without `position` copy 1155 (`4780 B`); `copy_vector` on both `end_point` and stored
-// normal 1187 (`4828 B`); `TEST_FIELD_BIT` on `response_flags` bits 1/0 1197 (`4808 B`). Still BLOCKED-BY `0xfaa30` (`/Ob1`)
-// and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`). Body unchanged at 1125.
-// M3 lane GC r94 (16 compiled untried /Ob1 fast trials + plain full-LTCG confirmation across all 34 functions in
-// src/projectiles.cpp and flippers 0x0c2d00, 0x1c4590, 0x214ac0 and 0x214b80, 32/32 matched file peers + all 4
-// baseline-matched flippers MATCH, 0xf8eb0 unchanged at 976, 0 caveats; control 1125 at 4808/4828 B, +0x2, fr=0x21c):
-// KEPT existing `scale_vector_by_double` (`include/vector_products.h`) for impact velocity noise scaling -> 1112 (-13,
-// plain-confirmed, `4812/4828 B, fr=0x21c`, matching retail `0xfb563..0xfb5c6` x87 random-range + `fadd` + triple
-// `fmul`/`fstp`; same 1112 with `(double)` cast, with `function_259d0` with or without `(double)` cast, or with a
-// `double` local at `fr=0x220`). Other trials on 1125: bounce `parallel` via `vector3d_from_points3d` alone, falloff
-// `vector3d_from_points3d` + `magnitude3d`, water `end_point` via `vector3f_add_scaled`, and manual `i,j,k`
-// `speed_squared` all tie 1125 (`4808 B`); `bit_vector_set` on damage site 1 only 1131 (`4808 B`); falloff `magnitude3d`
-// alone 1142 (`4792 B`); settle velocity zero via `*g_4687a4` 1150 (`4808 B`); early-false `potential` `if` chains 1167
-// (`4836 B, fr=0x220`); bounce velocity update via `vector3d_from_points3d` + `vector3f_add` 1170 (`4792 B`);
-// `response_flags` via `bit_vector_test` 1198 (`4812 B`); unary `-dot3f(velocity, &collision->normal)` 1202 (`4840 B`).
-// Still BLOCKED-BY `0xfaa30` (`/Ob1`) and `projectile_effect_parameters_initialize` `flags = 0` (`0xfcbc0`).
-// AC773. Frame 0x21c against 0x218, definition in EDX instead of EDI. Tag record at each use 1205,
-// material selection 1112, both damage predicates 1116, tag with either 1205. Shared setters for
-// offset 1160, endpoint or friction 1112, parallel, reflected, velocity or all three 1112. Scaled
-// difference and addition 1183. Staged contact sum or initial pair 1116. Staging both dots gives
-// both retail addition orders, 1116 with or without the velocity setter. Single chance read 1185,
-// both upper limits cached 1190, one contact classification 1206, candidate before chance 1204.
-// M3 lane GD r98 (14 untried compiled /Ob1 fast trials on the 1112 base with all 10 matched peers 0xfaa30, 0xfbfd0,
-// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH and 0xf8eb0 unchanged at 976 every
-// run, 0 caveats; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): uncast double sqrt inside PIN falloff,
-// response->velocity_noise on the left of impact_cosine noise (alone, with function_259d0/function_259a0, or with
-// point_offset_along_vector on water end_point), bounce dot3f + += velocity update, and speed_squared via dot3f all
-// tie 1112 (4812 B); 2-statement distance3d falloff 1115 (4792 B, with else arm 1209 at 4844 B); 2-statement double
-// sqrt falloff 1117 (4792 B, with else arm 1205 at 4840 B); re-reading vitality directly from object+0xf0 1119 (4812
-// B); bounce parallel via vector3f_add_scaled 1133 (4828 B); vector3f_scale initial friction without friction local
-// 1142 (4808 B); normalize3d on direction 1209 (4796 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
-// projectile_effect_parameters_initialize flags = 0 (0xfcbc0). Body unchanged at 1112.
-// M3 lane 8 r321 (H2M_FAST with 0xfcbc0, 0xfcea0, 0xfaa30 and 0xfd7d0 MATCH, 0xf8eb0 976 each run; control 1112 at
-// 4812/4828 B, 323 rows differing when aligned with registers and offsets masked). Forms: the struck object's index read
-// from the collision at each use in the vitality arm (no local) 1116 (4808 B); the effect-parameter defaults helper
-// without its trailing flags store, with 0xfcbc0 setting its flags as `parameters.flags = 4` as 0xfcea0 already does
-// (both still MATCH) 1116 (4860 B, frame 0x224): the expanded defaults become retail's store for store (the NONE, word
-// and zero groups, both colours, markers, scales, count and source), both effect loops get retail's constant 1 in EBX and
-// table offset in ESI, and the predicted flag takes retail's stack byte (masked rows 323 -> 291), but that byte's cell
-// grows the frame; that with the effect section, from the marker direction copy on, in a block of its own 1156 (4756 B,
-// frame 0x21c); with the stop arm's three flag sets through bit_vector_set 1197 (4892 B); with the damage definition
-// index read at each use 1212 (4848 B, frame 0x220). Lead: the defaults without the flags store are retail's own shape
-// here; the frame cells around the predicted byte are what is left. Still BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane 1 r250 (fast screens with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0
-// and 0xfc330 MATCH, 0xf8eb0 976 each run; control 1112 at 4812/4828 B, +0x2, frame 0x21c; body unchanged). Forms: the
-// direction through normalize3d with the angle call's two vectors in the other order (the direction, then the collision
-// normal) 1209 (4796 B, the same code as normalize3d alone); the vitality arm with the vitality read at each use and the
-// struck object compared through the collision's index (no locals) 1119 (4812 B); both scales set ahead of normalize3d
-// with the swapped angle vectors 1198 (4780 B); the vitality-arm form with normalize3d 1203 (4808 B); the vitality-arm
-// form with the damage definition index (+0x14c) read at each use 1195 (4828 B, retail's length; 1214 instructions
-// against retail's 1199). Allocator reading: the definition's first live piece covers only the first six blocks with two
-// references and takes EDX after the velocity (ESI), the projectile (EBX) and the collision (EBP) are coloured, where
-// retail keeps the definition in EDI through the first damage block; retail's drift test also carries its
-// `collision->type != 4` edge past the damage block because retail reads +0x14c inside that block (the last form gets
-// that at retail's length but scores worse by position). Still BLOCKED-BY 0xfaa30 (retail expands it at three of its
-// four calls; this file's /Ob1 calls all four). Body unchanged at 1112.
-// M3 lane 15 r234 (fast screens with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0
-// and 0xfc330 MATCH and 0xf8eb0 976 each run; control 1112 at 4812/4828 B, frame 0x21c). Frame reading: the effect
-// parameters, declared at function scope, interfere with every local (both damage records included), so they get a
-// slot of their own; declared at their first use instead (same scope) they give the same code, so the packer goes by
-// scope, not by the declaration point. Forms: the direction normalised in the body with one exit (the length summed i,
-// k, then j as basis_dot_xzy does, `inverse * i`, `j * inverse`, `k * inverse`, the else arm setting the speed to
-// zero) 1210 (4796 B: retail's sum order, the length stored straight into the speed and divided from memory); that
-// with the two scales declared ahead of it 1201 (4780 B: the block becomes retail's, 1.0 in XMM2 and the shared zero
-// in XMM1, but for the i scaling); that with the damage definition index read at each use 1191 (4828 B, retail's
-// length); the scales-ahead form with i scaled as `(1.0f / speed) * i` ahead of the named inverse 1200 (4780 B:
-// retail's copy-then-multiply for i, but the 1.0 and the zero swap registers); the parameters declared at their first
-// use 1112 (same code). Still BLOCKED-BY 0xfaa30. Body unchanged at 1112.
-// M3 lane 5 r335 (H2M_FAST with 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and
-// 0xfc330 MATCH and 0xf8eb0 976 each run; control 1112 at 4812/4828 B, +0x2). Forms: the response's bit-1 flag tested
-// as `(response_flags >> 1) & 1` 1112 (4812 B); the drift test's mode as `(mode == 4 || mode == 5)` 1112 (4812 B); the
-// three sound slots cleared ahead of the three effect slots 1112 (4812 B, only those six stores reorder; retail's slots
-// sit 0x88 bytes higher in the frame); the damage scale read ahead of the zero-speed direction fallback 1207 (4840 B);
-// the first two together 1112. Still BLOCKED-BY 0xfaa30. Body unchanged.
-// M3 lane GB r173 (9 valid compiled untried fast trials with all 10 matched peers 0xfaa30, 0xfbfd0, 0xfd4c0, 0xfd7d0,
-// 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH every run, 0xf8eb0 976 unless noted, 0 caveats;
-// control 1112 at 4812/4828 B, +0x2; body unchanged): `length + projectile_random_range(...)` in
-// `scale_vector_by_double`, `dot3f_kij` on bounce dot, `TEST_FIELD_BIT((collision->unknown58 >> 3) & 1)`, and
-// `real_point3d_set` with `0.001f * normal` on water `end_point` all tie 1112 (4812 B); `vector3f_negate_ab` +
-// `vector3f_add` for bounce `reflected` 1137 (4828/4828 B); `scale_vector_by_double` for initial friction 1157
-// (4808 B, 0xf8eb0 995); `dot3f_kij` on `impact_cosine` 1187 (4840 B) and on all four dots 1192 (4844 B);
-// `vector3f_negate_ab` + `dot3f` for `impact_cosine` 1224 (4860 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
-// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
-// M3 lane GB r177 (14 untried compiled /Ob1 fast trials on the 1112 base with all 10 matched peers 0xfaa30, 0xfbfd0,
-// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH and 0xf8eb0 976 every run, 0
-// caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): swapped symmetric
-// `function_11ce20(&direction, &collision->normal)` (fixes `ecx`/`edx` call setup), typed `s_projectile` and
-// `s_projectile_definition` fields replacing raw offsets, and `effect_type = NONE` without `goto no_effects` all tie
-// 1112 (4812 B, fr=0x21c); two-statement falloff `*=` with `(real)((sqrt(...) + dist) / speed)` then `PIN` 1117
-// (4792 B) and with `(real)(1.0 - ...)` 1144 (4792 B); bounce velocity via `vector3f_add_scaled` + `vector3f_add` 1133
-// (4828/4828 B); bounce inline friction keeping scale locals 1150 (4792 B), paired with stop-arm `bit_vector_set` 1133
-// (4828/4828 B), and direct `1.0f - parallel/perpendicular_friction` without scale locals 1144 (4828/4828 B, fr=0x228);
-// single-statement `PIN` in `scale_effects_by` case 1 1153 (4808 B); single-call `bit_vector_set` water toggle 1154
-// (4808 B); stop-arm `bit_vector_set` alone 1164 (4856 B); `impact_cosine` noise via `function_259d0(..., 0.0f,
-// response->velocity_noise)` 1198 (4808 B); direct `+0x14c` read + direct bounce friction + stop-arm `bit_vector_set`
-// 1260 (4884 B, fr=0x228). Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0`
-// (0xfcbc0). Body unchanged at 1112.
-// M3 lane GA r178 (14 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
-// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
-// unchanged at 976 every run, 0 caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged):
-// `(real)(1.0f - (sqrt(...) + dist) / speed)` inside `PIN` falloff (alone, with `vector3d_from_points3d` offset, or
-// bundled with swapped `function_11ce20` and `unknown02 = 0` before `flags = 0`), `unknown02 = 0` before `flags = 0`
-// alone, existing `projectile_effect_parameters_reset_fd0e0`, `vector3f_add_scaled` water offset + `vector3f_scale`
-// initial friction keeping `friction`, and `vector3d_from_points3d` on both bounce `parallel` and `reflected` all tie
-// 1112 (4812 B, fr=0x21c); `(real)(1.0 - ...)` double literal in `PIN` falloff 1116 (4808 B); existing
-// `bit_vector_set` on `damage.flags` bit 3 at both damage sites 1116 (4808 B); existing `projectile_pin_real` on all
-// four scale clamps or on `(real)(1.0f - ...)` falloff alone 1142 each (4808 B); uniform `bit_vector_set` across all
-// `projectile->flags` sets 1196 (4828/4828 B); scoping `markers` + `parameters` in a block like matched `0xfd0e0`
-// 1202 (4744 B, fr=0x214) and scoping `parameters` alone 1203 (4744 B, fr=0x214). Still BLOCKED-BY 0xfaa30 (/Ob1) and
-// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
-// M3 lane GB r184 (16 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
-// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
-// unchanged at 976 every run, 0 caveats; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): writing
-// `parameters->tag_index` ahead of `PROJECTILE_GET` with `owner.unknown4` before `owner.unknown0` in
-// `projectile_impact_effect_parameters` 1101 (4812/4828 B, snaps the third impact-effect site to retail's exact
-// sequence; NOT kept: statement and store order, match-only); bounce `reflected = parallel - perpendicular *
-// perpendicular_scale` (dropping `vector3f_scale` on `perpendicular`) and existing `projectile_normalize` tie 1112
-// (4812 B); bounce velocity via `vector3d_from_points3d` + `vector3f_add` 1129 (4828 B); existing
-// `scale_particle_vector_2b` for initial friction 1142 (4808 B); second damage `material_index` passed directly as
-// `c_type_47f957` 1144 (4792 B); bounce `reflected` via `vector3f_add_scaled` 1148 (4840 B); fifth-`if`
-// `1.0f > chance_fraction` potential update (with ternary, `if/else`, or `word` response fields) 1149 each (4828 B;
-// with initial-friction `vector3f_scale` + settle `vector3f_assign` 1152 at 4792 B); dropping `flags = 0` in
-// `projectile_effect_parameters_initialize` (`0xfcbc0` `= 4`) with bounce inline perpendicular + initial-friction
-// `vector3f_scale` 1155 (4860 B) or + fifth-`if` potential 1171 (4860 B); two-arm `basis_dot_xzy` falloff storing
-// `1.0f - (...)` in `damage_scale` 1205 (4840 B) and two-statement without `else` 1212 (4796 B); `bit_vector_set` on
-// drift bit 13 and case-0 bit 9 1215 (4792 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
-// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
-// M3 lane GB r190 (14 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
-// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
-// unchanged at 976 every run, 0 caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged):
-// declaring `s_sound_position`/`s_sound_request` ahead of the sounds loop, existing `dot3f` on bounce dot alone,
-// existing `vector3d_from_points3d` on falloff offset alone, typed `definition->flag_bits.unknown4` +
-// `projectile->flags.unknown13`/`unknown9` bitfields, existing `point_offset_along_vector` on water `end_point` alone,
-// existing `vector3f_assign` on settle zeroing alone, existing `s_object_header_datum::type` in response flag tests,
-// and `damage.material_index = c_type_47f957(collision->unknown24)` at the second damage site all tie `1112` (`4812 B,
-// fr=0x21c`); inline bounce `parallel * parallel_scale` (alone or with both `parallel`/`perpendicular` scales inline)
-// scores `1150` each (`4792 B`); dropping `parameters->flags = 0` in `projectile_effect_parameters_initialize`
-// (`0xfcbc0` `= 4`) with scoped `parameters` alone (`1154`), with scoped `markers` + `parameters` (`1156`), or with
-// `tag_index`/`owner.unknown4` order in `projectile_impact_effect_parameters` + scoped `parameters` (`1145`) all keep
-// `fr=0x21c` (`4756 B`); `0.0f - dot3f(&collision->normal, velocity)` on `impact_cosine` scores `1192` (`4844 B`).
-// Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged
-// at 1112.
-// F657. Frame 0x21c against 0x218. One definition word for falloff and drift 1112, plus direct damage tag
-// reads 1205. Vitality exclusion bitfield 1199, drift bitfield and bit_vector_set 1215. All four together 1188
-// recover EDI through the first tag read, then reload the definition after 0xd6660. On that form, scoped
-// effect records 1231 (shared +0x5c against +0x60), direct vitality or object index 1189 each. Separate
-// component loops for falloff, parallel and velocity change 1403, 1349, 1268. All keep a backward branch.
-// M3 lane 11 r273 (fast screens with 0xfaa30, 0xfd7d0, 0xfd4c0, 0xfd560, 0xf8200 and 0xfc330 MATCH each run; control
-// 1112 at 4812/4828 B, +0x2). Forms: the collision count as `long` in the declaration and definition 1118 (4812 B, 0xf8eb0
-// 976 -> 1042); the two damage blocks' origin, position and normalised direction through one shared inline helper 1388
-// (4616 B, 196 B shorter than the control); the three impact effects through one inline helper that
-// fills the parameters and starts the effect 1112 (4812 B); both helpers 1388 (4616 B); the effect scale chosen by
-// `if`/`else if` in place of the switch 1151 (4808 B); the angle's half turn taken off in its own statement 1112
-// (4812 B). NOT kept: none is below 1112. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
-	point3f *end_point, vector3f *displacement, short collision_count)
+	point3f *end_point, vector3f *displacement, long collision_count)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
-	short material_index = collision->unknown24;
+	c_type_47f957 material_index(collision->unknown24);
 	vector3f direction = *velocity;
-	real speed = normalize_inline(&direction);
-	real scale_a = 1.0f;
-	real scale_b = 0.0f;
+	real first_effect_scale = 1.0f;
+	real second_effect_scale = 0.0f;
+	real speed = normalize3d(&direction);
 	long sounds[3];
-	long effects[3];
-	s_effect_marker markers[6];
-	s_effect_parameters parameters;
-	dword i;
+	long effect_indices[3];
+	real damage_scale;
 
-	effects[0] = NONE;
-	effects[1] = NONE;
-	effects[2] = NONE;
+	effect_indices[0] = NONE;
+	effect_indices[1] = NONE;
+	effect_indices[2] = NONE;
 	sounds[0] = NONE;
 	sounds[1] = NONE;
 	sounds[2] = NONE;
 	if (speed == 0.0f)
 		direction = *g_4687b0;
 
-	real damage_scale = projectile->unknown188;
-
-	if (TEST_FIELD_BIT((definition->flags >> 4) & 1))
+	if (field_bit_test(definition->projectile.flags, 4))
 	{
 		vector3f offset;
 
-		offset.i = collision->point.x - projectile->position.x;
-		offset.j = collision->point.y - projectile->position.y;
-		offset.k = collision->point.z - projectile->position.z;
-		damage_scale = PIN(damage_scale * (1.0f - ((real)sqrt(basis_dot_xzy(&offset, &offset)) +
-			projectile->distance_traveled) / projectile->speed), 0.0f, 1.0f);
+		vector3d_from_points3d(&projectile->object.position, &collision->point, &offset);
+		damage_scale = 1.0f - ((real)sqrt(basis_dot_xzy(&offset, &offset)) + projectile->projectile.distance_traveled) / projectile->projectile.speed;
+		damage_scale = PIN(projectile->projectile.unknown188 * damage_scale, 0.0f, 1.0f);
 	}
+	else
+		damage_scale = projectile->projectile.unknown188;
 
 	long mode = g_4e6948->mode;
 
 	if (mode >= 4 && mode <= 5 && collision_count == 1 && collision->type == 4 &&
-		TEST_FIELD_BIT(definition->flag_bits.drifts) && !(TEST_FIELD_BIT((*(dword *)&projectile->flags >> 13) & 1)) &&
+		field_bit_test(definition->projectile.flags, 5) && !field_bit_test(projectile->projectile.flags, 13) &&
 		collision->object_index != NONE && PROJECTILE_GET(collision->object_index)->unknownd4 != NONE)
 	{
-		*(long *)((byte *)projectile + 0x150) = collision->object_index;
-		*(short *)((byte *)projectile + 0x154) = collision->node_index;
-		*(dword *)&projectile->flags |= 0x2000;
+		projectile->projectile.stuck_to.object_index = collision->object_index;
+		projectile->projectile.stuck_to.node_index = collision->node_index;
+		bit_vector_set(&projectile->projectile.flags, 13, true);
 	}
 
-	long damage_definition_index = *(long *)((byte *)definition + 0x14c);
-
-	if (collision->type == 4 && damage_definition_index != NONE)
+	if (collision->type == 4 && definition->projectile.damage_effect_index != NONE)
 	{
 		if (g_4e6948->mode == 4)
 		{
-			long object_index = collision->object_index;
-
-			if (object_index != NONE)
+			if (collision->object_index != NONE)
 			{
-				byte *object = (byte *)PROJECTILE_GET(object_index);
-				real vitality = *(real *)(object + 0xf0);
+				long object_index = collision->object_index;
+				s_projectile *object = PROJECTILE_GET(object_index);
 
-				if (vitality > 0.0f && !(TEST_FIELD_BIT((object[0x10a] >> 2) & 1)) && *(long *)((byte *)projectile + 0xc8) != object_index)
+				if (object->object.unknownf0 > 0.0f && !field_bit_test(object->object.unknown10a, 2) && projectile->object.owner_object_index != object_index)
 				{
-					long model_index = ((s_object_definition const *)g_4e3b44[*(long *)object & 0xffff].bytes)->model_tag_index;
+					byte *object_definition = g_4e3b44[object->tag_index & 0xffff].bytes;
+					long model_index = *(long *)(object_definition + 0x38);
 
 					if (model_index != NONE)
 					{
 						byte *model = g_4e3b44[model_index & 0xffff].bytes;
+						long material_count = *(long *)(model + 0x60);
 
-						if (*(long *)(model + 0x60) > 0)
+						if (material_count > 0)
 						{
-							material_index = *(short *)(*(byte **)(model + 0x64) + 0xcc);
-							scale_b = vitality;
+							byte *materials = *(byte **)(model + 0x64);
+
+							material_index.m_index = *(short *)(materials + 0xcc);
+							second_effect_scale = object->object.unknownf0;
 						}
 					}
 				}
@@ -3896,320 +2960,316 @@ void function_faa60(vector3f *velocity, long projectile_index, s_collision_resul
 		{
 			s_type_1e6529 damage;
 
-			function_d6660(&damage, damage_definition_index);
-			damage.flags |= 8;
-			damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
+			function_d6660(&damage, definition->projectile.damage_effect_index);
+			bit_vector_set(&damage.flags, 3, true);
+			damage.unknown84 = definition->projectile.unknown128 & 0x3f;
 			damage.scale = damage_scale;
-			damage.unknown7e = *(short *)((byte *)projectile + 0x1a8);
+			damage.unknown7e = projectile->projectile.unknown1a8;
 			function_bc190(projectile_index, &damage.owner);
 			damage.origin = collision->point;
 			damage.position = collision->point;
 			damage.direction = *velocity;
 			function_30bf0(&damage.direction);
-			function_d7b80(&damage, collision->object_index, collision->node_index, collision->unknown44,
-				collision->unknown5a, &collision->normal);
+			function_d7b80(&damage, collision->object_index, collision->node_index, collision->unknown44, collision->unknown5a,
+				&collision->plane.normal);
 			if (function_188690(damage.material_index))
-				material_index = damage.material_index.m_index;
-			scale_b = damage.unknown78;
+				material_index = damage.material_index;
+			second_effect_scale = damage.unknown78;
 		}
 	}
 
-	*(short *)((byte *)projectile + 0x132) = material_index;
-	*(vector3f *)((byte *)projectile + 0x134) = collision->normal;
+	projectile->projectile.material_index = material_index.m_index;
+	projectile->projectile.surface_normal = collision->plane.normal;
 
-	s_projectile_material_response *response = projectile_get_material_response(definition, c_type_47f957(material_index));
-	real impact_cosine = 0.0f - (collision->normal.k * velocity->k + collision->normal.j * velocity->j +
-		velocity->i * collision->normal.i);
+	s_projectile_material_response *response = projectile_get_material_response(definition, material_index);
+	real cosine = 0.0f - dot3f(velocity, &collision->plane.normal);
 
-	if (response->velocity_noise > 0.0f)
-		impact_cosine -= function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__) * response->velocity_noise;
+	if (response->effects.velocity_noise > 0.0f)
+		cosine -= function_259d0(&g_4e7408->unknown0, NULL, 0, 0.0f, response->effects.velocity_noise);
 
-	real angle = function_11ce20(&collision->normal, &direction) - 1.5707964f;
+	real angle = function_11ce20(&direction, &collision->plane.normal) - 1.5707964f;
 
-	if (response->angular_noise > 0.0f)
-		angle += projectile_random_range(-response->angular_noise, response->angular_noise);
+	if (response->effects.angular_noise > 0.0f)
+		angle += function_259d0(&g_4e7408->unknown0, NULL, 0, -response->effects.angular_noise, response->effects.angular_noise);
 
-	bool potential = response->chance_fraction > 0.0f;
+	bool potential = response->potential.chance_fraction > 0.0f;
 
-	if (response->angle_upper_bound != 0.0f)
-	{
-		potential = potential && angle >= response->angle_lower_bound && response->angle_upper_bound >= angle;
-	}
-	if (response->velocity_upper_bound != 0.0f)
-	{
-		potential = potential && speed >= response->velocity_lower_bound && response->velocity_upper_bound >= speed;
-	}
+	if (response->potential.angle.upper != 0.0f)
+		potential = potential && angle >= response->potential.angle.lower && angle <= response->potential.angle.upper;
+	if (response->potential.velocity.upper != 0.0f)
+		potential = potential && speed >= response->potential.velocity.lower && speed <= response->potential.velocity.upper;
+	if (response->potential.flags & 2)
+		potential = potential && !(collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3));
+	if (response->potential.flags & 1)
+		potential = potential && collision->type == 4 && TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & 3);
+	if (response->potential.chance_fraction < 1.0f)
+		potential = potential && function_259a0(&g_4e7408->unknown0) < response->potential.chance_fraction;
 
-	word response_flags = response->response_flags;
+	short response_type = potential ? response->potential.response : response->response;
 
-	if (response_flags & 2)
-	{
-		potential = potential && (collision->type != 4 ||
-			!((1 << ((s_projectile_header *)g_4e0300->data)[collision->object_index & 0xffff].unknown00[3]) & 3));
-	}
-	if (response_flags & 1)
-	{
-		potential = potential && collision->type == 4 &&
-			((1 << ((s_projectile_header *)g_4e0300->data)[collision->object_index & 0xffff].unknown00[3]) & 3);
-	}
-
-	short response_type;
-
-	if (1.0f > response->chance_fraction ?
-		potential && response->chance_fraction > function_x82e52f(&g_4e7408->unknown0, __FILE__, __LINE__) : potential)
-	{
-		response_type = response->potential_response;
-	}
-	else
-	{
-		response_type = response->response;
-	}
-
-	long effect_type;
+	long effect_slot;
 
 	switch (response_type)
 	{
 	case 0:
-		*(dword *)&projectile->flags |= 0x200;
-		effect_type = 0xf;
+		bit_vector_set(&projectile->projectile.flags, 9, true);
+		effect_slot = 0xf;
 		break;
 	case 1:
-		effect_type = 0x10;
+		effect_slot = 0x10;
 		break;
 	case 2:
-		effect_type = 0x11;
+		effect_slot = 0x11;
 		break;
 	case 3:
-		effect_type = 0x12;
+		effect_slot = 0x12;
 		break;
 	case 4:
-		effect_type = 0x13;
+		effect_slot = 0x13;
 		break;
 	case 5:
 	case 6:
-		effect_type = 0x14;
+		effect_slot = 0x14;
 		break;
 	default:
-		goto no_effects;
+		effect_slot = NONE;
+		break;
 	}
-	function_fd7d0(projectile_index, &effects[0], &effects[1], &effects[2], &collision->point, (byte const *)definition,
-		effect_type, c_type_47f957(material_index), &sounds[0], &sounds[1], &sounds[2]);
-no_effects:
+	if (effect_slot != NONE)
+		function_fd7d0(projectile_index, &effect_indices[0], &effect_indices[1], &effect_indices[2], &collision->point,
+			(byte const *)definition, effect_slot, material_index, &sounds[0], &sounds[1], &sounds[2]);
 
-	if (g_4e6948->mode != 4 && (collision->type == 1 || collision->type == 3) && (collision->unknown58 & 8))
+	if (g_4e6948->mode != 4 && (collision->type == 1 || collision->type == 3) && field_bit_test(collision->unknown58, 3))
 	{
 		s_type_1e6529 damage;
 
-		function_d6660(&damage, damage_definition_index);
-		damage.flags |= 8;
+		function_d6660(&damage, definition->projectile.damage_effect_index);
+		bit_vector_set(&damage.flags, 3, true);
 		damage.origin = collision->point;
 		damage.position = collision->point;
 		damage.direction = *velocity;
 		function_30bf0(&damage.direction);
-		damage.unknown84 = *((byte *)definition + 0x128) & 0x3f;
-		damage.material_index.m_index = collision->unknown24;
-		damage.unknown80 = projectile_get_material_response(definition, c_type_47f957(collision->unknown24));
+		damage.unknown84 = definition->projectile.unknown128 & 0x3f;
+		damage.material_index = *(c_type_47f957 const *)&collision->unknown24;
+		s_projectile_material_response *damage_response = projectile_get_material_response(definition, *(c_type_47f957 const *)&collision->unknown24);
+
+		damage.unknown80 = damage_response;
 		damage.location = collision->location;
-		damage.unknown7e = *(short *)((byte *)projectile + 0x1a8);
 		damage.scale = damage_scale;
+		damage.unknown7e = projectile->projectile.unknown1a8;
 		function_184060(collision->unknown3c, collision->unknown59, &damage, collision->unknown50);
 	}
 
 	*end_point = collision->point;
+
 	if (response_type == 2)
 	{
 		if (collision->type == 2)
 		{
-			if (!TEST_FIELD_BIT(projectile->object_flags.unknown3))
-				bit_vector_set((dword *)&projectile->object_flags, 3, true);
+			if (!bit_vector_test(&projectile->object.flags, 3))
+				bit_vector_set(&projectile->object.flags, 3, true);
 			else
-				bit_vector_set((dword *)&projectile->object_flags, 3, false);
+				bit_vector_set(&projectile->object.flags, 3, false);
 			function_fbfd0(projectile_index);
-			end_point->x -= collision->normal.i * 0.001f;
-			end_point->y -= collision->normal.j * 0.001f;
-			end_point->z -= collision->normal.k * 0.001f;
+			end_point->x -= collision->plane.normal.i * 0.001f;
+			end_point->y -= collision->plane.normal.j * 0.001f;
+			end_point->z -= collision->plane.normal.k * 0.001f;
 		}
 		else if (collision->type == 4)
 		{
-			real friction = 1.0f - response->initial_friction;
-
-			velocity->i = velocity->i * friction;
-			velocity->j = friction * velocity->j;
-			velocity->k = friction * velocity->k;
-			projectile->ignore_object_index = collision->object_index;
+			vector3f_scale(velocity, 1.0f - response->penetration.initial_friction, velocity);
+			projectile->projectile.ignore_object_index = collision->object_index;
 		}
 		else
 		{
-			if (definition->unknownd8 != 0.0f)
+			if (definition->projectile.unknownd8 != 0.0f)
 			{
-				projectile->flags.unknown2 = true;
-				projectile->flags.unknown11 = true;
-				projectile->flags.unknown4 = true;
+				bit_vector_set(&projectile->projectile.flags, 2, true);
+				bit_vector_set(&projectile->projectile.flags, 11, true);
+				bit_vector_set(&projectile->projectile.flags, 4, true);
 				response_type = 3;
 			}
 			else
-			{
 				response_type = 0;
-			}
-			*velocity = *g_4687a4;
 		}
 	}
-	else if (response_type == 5 || response_type == 4)
+	if (response_type == 5)
+		projectile->projectile.unknown188 = 0.0f;
+	if (response_type == 4 || response_type == 5)
 	{
-		if (response_type == 5)
-			projectile->unknown188 = 0.0f;
-
-		real dot = displacement->j * collision->normal.j + collision->normal.i * displacement->i +
-			displacement->k * collision->normal.k;
 		vector3f perpendicular;
 		vector3f parallel;
-		real parallel_scale = 1.0f - response->parallel_friction;
-		real perpendicular_scale = 1.0f - response->perpendicular_friction;
 		vector3f reflected;
 
-		vector3f_scale(&collision->normal, dot, &perpendicular);
-		parallel.i = displacement->i - perpendicular.i;
-		parallel.j = displacement->j - perpendicular.j;
-		parallel.k = displacement->k - perpendicular.k;
-		vector3f_scale(&parallel, parallel_scale, &parallel);
-		vector3f_scale(&perpendicular, perpendicular_scale, &perpendicular);
-		reflected.i = parallel.i - perpendicular.i;
-		reflected.j = parallel.j - perpendicular.j;
-		reflected.k = parallel.k - perpendicular.k;
-		velocity->i = reflected.i - displacement->i + velocity->i;
-		velocity->j = reflected.j - displacement->j + velocity->j;
-		velocity->k = reflected.k - displacement->k + velocity->k;
+		vector3f_split_by_normal(displacement, &collision->plane.normal, &parallel, &perpendicular);
+		real parallel_scale = 1.0f - response->reflection.parallel_friction;
+		real perpendicular_scale = 1.0f - response->reflection.perpendicular_friction;
+		reflected.i = parallel.i * parallel_scale - perpendicular.i * perpendicular_scale;
+		reflected.j = parallel.j * parallel_scale - perpendicular.j * perpendicular_scale;
+		reflected.k = parallel.k * parallel_scale - perpendicular.k * perpendicular_scale;
+		vector3f_assign(velocity, velocity->i + (reflected.i - displacement->i), velocity->j + (reflected.j - displacement->j), velocity->k + (reflected.k - displacement->k));
 		*displacement = reflected;
 	}
-	else
-	{
+	else if (response_type != 2)
 		*velocity = *g_4687a4;
-	}
-
-	if (response->angular_noise > 0.0f)
-		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->angular_noise, velocity);
-	if (response->velocity_noise != 0.0f)
+	if (response->effects.angular_noise > 0.0f)
+		random_vector_in_cone(&g_4e7408->unknown0, velocity, 0.0f, response->effects.angular_noise, velocity);
+	if (response->effects.velocity_noise != 0.0f)
 	{
 		real length = function_30bf0(velocity);
 
 		if (length != 0.0f)
-		{
-			scale_vector_by_double(velocity,
-				projectile_random_range(-response->velocity_noise, response->velocity_noise) + length,
-				velocity);
-		}
+			vector3f_scale(velocity, length + function_259d0(&g_4e7408->unknown0, NULL, 0, -response->effects.velocity_noise,
+				response->effects.velocity_noise), velocity);
 	}
 
 	real speed_squared = length_sq3f(velocity);
 
-	if (response_type != 3 && definition->unknowndc * definition->unknowndc > speed_squared)
+	if (response_type != 3 && speed_squared < definition->projectile.unknowndc * definition->projectile.unknowndc)
 		function_faa30(projectile_index, 1);
-	if (0.09f > speed_squared)
+	if (speed_squared < 0.09f)
 	{
-		projectile->flags.unknown4 = true;
-		if (collision->normal.k > 0.3f &&
-			(collision->object_index == NONE || collision->object_index == *(long *)((byte *)projectile + 0xb8)))
+		bit_vector_set(&projectile->projectile.flags, 4, true);
+		if (collision->plane.normal.k > 0.3f && (collision->object_index == NONE || collision->object_index == projectile->object.unknownb8))
 		{
-			velocity->i = 0.0f;
-			velocity->j = 0.0f;
-			velocity->k = 0.0f;
-			if (collision->object_index == *(long *)((byte *)projectile + 0xb8))
-				projectile->flags.unknown14 = true;
+			vector3f_assign(velocity, 0.0f, 0.0f, 0.0f);
+			if (collision->object_index == projectile->object.unknownb8)
+				bit_vector_set(&projectile->projectile.flags, 14, true);
 			else
 				function_b9b90(projectile_index, true);
-			if (definition->unknownd8 == 0.0f)
+			if (definition->projectile.unknownd8 == 0.0f)
 				function_faa30(projectile_index, 1);
 		}
 	}
 
-	switch (response->scale_effects_by)
+	short scale_effects_by = response->effects.scale_effects_by;
+
+	switch (scale_effects_by)
 	{
-	case 0:
-		scale_a = damage_scale;
-		break;
 	case 1:
-		scale_a = angle * 0.63661975f;
-		scale_a = PIN(scale_a, 0.0f, 1.0f);
+		first_effect_scale = angle * 0.63661975f;
+		first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
+		break;
+	case 0:
+		first_effect_scale = damage_scale;
 		break;
 	}
 
-	vector3f local_cfa056 = direction;
-	bool not_predicted = !projectile_object_predicted(projectile_index);
-	bool detonated = response_type == 0;
-	bool stopped = response_type == 3;
-	bool settled = !TEST_FIELD_BIT(projectile->flags.unknown5) && (TEST_FIELD_BIT(projectile->flags.unknown4) || response_type == 3);
+	s_effect_marker markers[6];
+	vector3f forward = direction;
+	bool authoritative = !projectile_object_predicted(projectile_index);
+	bool detonates = response_type == 0;
+	bool attaches = response_type == 3;
+	bool stopped = !field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3);
 
-	function_1201a0(&local_cfa056, g_4687bc);
-	function_1763a0(&collision->point, &local_cfa056, markers, &collision->normal);
-	scale_a = PIN(scale_a, 0.0f, 1.0f);
-	scale_b = PIN(scale_b, 0.0f, 1.0f);
-	projectile_effect_parameters_initialize(&parameters);
-	parameters.scale_a = scale_a;
-	parameters.scale_b = scale_b;
-	parameters.markers = markers;
-	parameters.marker_count = 6;
-	parameters.source = (s_effect_source *)collision;
+	function_1201a0(&forward, g_4687bc);
+	function_1763a0(&collision->point, &forward, markers, &collision->plane.normal);
+	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
+	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
 
-	if (g_4e6948->mode != 4 || not_predicted || !detonated && !stopped)
 	{
-		if (impact_cosine > 0.25f)
-		{
-			bool created = false;
+		s_effect_parameters parameters;
 
-			for (i = 0; i < NUMBEROF(effects); i++)
+		projectile_effect_parameters_initialize(&parameters);
+		parameters.markers = markers;
+		parameters.scale_a = first_effect_scale;
+		parameters.scale_b = second_effect_scale;
+		parameters.marker_count = 6;
+		parameters.source = (s_effect_source *)collision;
+
+		if (!(g_4e6948->mode == 4 && !authoritative && (detonates || attaches)))
+		{
+			if (cosine > 0.25f)
 			{
-				if (effects[i] != NONE)
+				bool played = false;
+
+				for (long effect = 0; effect < NUMBEROF(effect_indices); effect++)
 				{
-					projectile_impact_effect_parameters(&parameters, projectile_index, effects[i], collision, false);
+					if (effect_indices[effect] != NONE)
+					{
+						parameters.tag_index = effect_indices[effect];
+						{
+							s_projectile *current = PROJECTILE_GET(projectile_index);
+
+							parameters.owner.unknown4 = current->object.owner_object_index;
+							parameters.owner.unknown0 = current->object.owner_player_index;
+							parameters.owner.unknown8 = current->object.owner_team;
+						}
+						bit_vector_set(&parameters.flags, 2, false);
+						if (collision->type == 4)
+						{
+							bit_vector_set(&parameters.flags, 0, true);
+							parameters.object_index = collision->object_index;
+							parameters.unknown18 = collision->node_index;
+						}
+						effect_new_from_parameters(&parameters);
+						played = true;
+					}
+				}
+				long material_effect_index = definition->projectile.material_effect_index;
+
+				if (material_effect_index != NONE && !(material_index == c_type_47f957(g_47d8e0)))
+				{
+					parameters.tag_index = material_effect_index;
+					{
+						s_projectile *current = PROJECTILE_GET(projectile_index);
+
+						parameters.owner.unknown4 = current->object.owner_object_index;
+						parameters.owner.unknown0 = current->object.owner_player_index;
+						parameters.owner.unknown8 = current->object.owner_team;
+					}
+					bit_vector_set(&parameters.flags, 2, true);
+					if (collision->type == 4)
+					{
+						bit_vector_set(&parameters.flags, 0, true);
+						parameters.object_index = collision->object_index;
+						parameters.unknown18 = collision->node_index;
+					}
 					effect_new_from_parameters(&parameters);
-					created = true;
+					played = true;
 				}
-			}
-			if (*(long *)((byte *)definition + 0x144) != NONE && material_index != g_47d8e0)
-			{
-				projectile_impact_effect_parameters(&parameters, projectile_index,
-					*(long *)((byte *)definition + 0x144), collision, true);
-				effect_new_from_parameters(&parameters);
-				created = true;
-			}
-			for (i = 0; i < NUMBEROF(sounds); i++)
-			{
-				long sound_index = sounds[i];
-
-				if (sound_index != NONE)
+				for (long sound = 0; sound < NUMBEROF(sounds); sound++)
 				{
-					s_sound_position position;
-					s_sound_request request;
+					long sound_index = sounds[sound];
 
-					position.position = collision->point;
-					position.compressed_forward = vector3d_compress(&direction);
-					position.velocity = *g_4687a4;
-					position.location = collision->location;
-					request.location.flags = 0;
-					request.location.unknown02 = 0;
-					request.location.spatial = position;
-					request.location.scale = 1.0f;
-					request.location.audible = 1;
-					request.location.requested_audible = 1;
-					request.location.unknown08 = 0;
-					request.object_index = NONE;
-					request.platform_playback = NONE;
-					request.marker = NULL;
-					request.source = NULL;
-					request.variant = NULL;
-					function_189fe0(&request, sound_index);
-					created = true;
+					if (sound_index != NONE)
+					{
+						s_sound_position position;
+
+						position.position = collision->point;
+						dword compressed_forward = vector3d_compress(&direction);
+
+						position.compressed_forward = compressed_forward;
+						position.velocity = *g_4687a4;
+						position.location = collision->location;
+						projectile_sound_start(&position, 1.0f, sound_index);
+						played = true;
+					}
 				}
+				if ((stopped || played) && g_4e6948->mode != 4 && projectile->object.unknownd4 != NONE && (detonates || attaches))
+					function_a85c0(projectile_index, &forward, collision, stopped, first_effect_scale, second_effect_scale);
 			}
-			if ((settled || created) && g_4e6948->mode != 4 && projectile->unknownd4 != NONE && (detonated || stopped))
-				function_a85c0(projectile_index, collision, &local_cfa056, settled, scale_a, scale_b);
-		}
+			if (!field_bit_test(projectile->projectile.flags, 5) && (field_bit_test(projectile->projectile.flags, 4) || response_type == 3))
+			{
+				long attach_effect_index = definition->projectile.attached_effect_index;
 
-		if (!TEST_FIELD_BIT(projectile->flags.unknown5) && (TEST_FIELD_BIT(projectile->flags.unknown4) || response_type == 3))
-		{
-			projectile_impact_effect_parameters(&parameters, projectile_index, *(long *)((byte *)definition + 0xec),
-				collision, true);
-			effect_new_from_parameters(&parameters);
+				parameters.tag_index = attach_effect_index;
+				{
+					s_projectile *current = PROJECTILE_GET(projectile_index);
+
+					parameters.owner.unknown4 = current->object.owner_object_index;
+					parameters.owner.unknown0 = current->object.owner_player_index;
+					parameters.owner.unknown8 = current->object.owner_team;
+				}
+				bit_vector_set(&parameters.flags, 2, true);
+				if (collision->type == 4)
+				{
+					bit_vector_set(&parameters.flags, 0, true);
+					parameters.object_index = collision->object_index;
+					parameters.unknown18 = collision->node_index;
+				}
+				effect_new_from_parameters(&parameters);
+			}
 		}
 	}
 
@@ -4224,10 +3284,8 @@ no_effects:
 		break;
 	case 3:
 		if (!projectile_object_predicted(projectile_index))
-		{
-			function_fd560(projectile_index, collision->type == 4 ? collision->object_index : NONE,
-				collision->node_index, end_point, (vector3f const *)&collision->location);
-		}
+			function_fd560(projectile_index, collision->type == 4 ? collision->object_index : NONE, collision->node_index, end_point,
+				(vector3f const *)&collision->location);
 		break;
 	}
 }

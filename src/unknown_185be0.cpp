@@ -271,15 +271,18 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
     s_185be0 local_2;
     memset(&local_2, 0, sizeof(local_2));
     memset(arg_5, 0, sizeof(*arg_5));
-    function_185be5(&arg_5->field_28);
+    s_186ab2 *aim = &arg_5->field_28;
+    function_185be5(aim);
     if (arg_0 != NONE && g_4e61cc[(short)arg_0])
     {
-        arg_4->field_0 = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
+        s_input_state *gamepad = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
+        arg_4->field_0 = gamepad;
         byte local_3[16];
         word local_4[16];
         memset(local_3, 0, sizeof(local_3));
         memset(local_4, 0, sizeof(local_4));
-        local_2 = ((s_185be0 *)(g_51ea18 + 0x70))[arg_0];
+        s_185be0 const *state = &((s_185be0 *)(g_51ea18 + 0x70))[arg_0];
+        local_2 = *state;
         s_185be7 local_5;
         local_5.field_0[0] = *(real *)(g_51ea18 + arg_0 * 0x1c) * 0.01745329238474369f;
         local_5.field_0[1] = *(real *)(g_51ea18 + arg_0 * 0x1c + 4) * 0.01745329238474369f;
@@ -290,12 +293,10 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             long local_9 = *(long *)(local_8 + 0x14);
             if (local_9 != NONE)
             {
-                short local_10 = *(short *)(local_8 + 0x1fc);
-                if (local_10 != NONE)
+                if (*(short *)(local_8 + 0x1fc) != NONE)
                 {
                     byte *local_11 = function_185be2(local_9);
-                    s_unit_definition *local_12 = (s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data;
-                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)local_12->unit.seats.address + local_10;
+                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)((s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data)->unit.seats.address + *(short *)(local_8 + 0x1fc);
                     real local_14 = local_13->blend_speed_lower;
                     real local_15 = local_13->blend_speed_upper - local_14;
                     real local_16 = 0.0f;
@@ -348,7 +349,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                 local_13.field_0[1] *= local_15;
             }
             vector3f local_15;
-            function_1a4900(arg_1, &arg_5->field_28, &local_15);
+            function_1a4900(arg_1, aim, &local_15);
             local_1->field_68 = local_15.k > 0.0f;
             real local_16;
             real local_17;
