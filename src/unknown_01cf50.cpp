@@ -165,9 +165,6 @@ void __stdcall function_46230(short target, real const *bounds)
     function_14bc0((short)g_4858b8, 0, true);
 }
 
-// score 52 (was 127): the failure branch jumps to an exit next to it instead of the one at the
-// end of the function, and the two render state calls are inlined here while retail calls
-// 0x222d0 out of line.
 // @retail 0x32ac0
 bool function_32ac0(void)
 {
@@ -195,30 +192,18 @@ bool function_32ac0(void)
         g_484f68.PSAlphaOutputs[0] = 0xc0;
         g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
         D3DDevice_SetPixelShaderProgram(&g_484f68);
-        g_4b8448 = 0;
-        D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-        g_4b8308 = 0x1010101;
-        D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-        g_4b82e0 = D3DCMP_LESSEQUAL;
-        D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        g_4b8438 = 2;
-        D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
-        g_4b8450 = 0;
-        D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
-        g_4b82fc = 0;
-        D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-        g_4b843c = 0;
-        D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
-        g_4b82e8 = 1;
-        D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_4b82ec = 0;
-        D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-        g_4b82f4 = 0;
-        D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0);
-        dword destblend_state = D3DRS_DESTBLEND;
-        dword blendop_state = D3DRS_BLENDOP;
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&destblend_state, 0x303);
-        function_0222d0(*(D3DRENDERSTATETYPE const *)&blendop_state, 0x8006);
+        function_0222d0(D3DRS_CULLMODE, 0);
+        function_0222d0(D3DRS_COLORWRITEENABLE, 0x1010101);
+        function_0222d0(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+        function_0222d0(D3DRS_ZENABLE, 2);
+        function_0222d0(D3DRS_ZBIAS, 0);
+        function_0222d0(D3DRS_ZWRITEENABLE, 0);
+        function_0222d0(D3DRS_STENCILENABLE, 0);
+        function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+        function_0222d0(D3DRS_ALPHATESTENABLE, 0);
+        function_0222d0(D3DRS_SRCBLEND, 0);
+        function_0222d0(D3DRS_DESTBLEND, 0x303);
+        function_0222d0(D3DRS_BLENDOP, 0x8006);
         function_1cc30(23);
         result = true;
     }
@@ -6570,15 +6555,15 @@ void function_46ea0(long tag, point3f const *position)
     g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
     function_1ccf0(&g_484f68);
     function_1cf50();
-    D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-    D3DDevice_SetVertexData2s(3, 0, 0);
-    D3DDevice_SetVertexData4f(0, bounds[0], bounds[2], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 1, 0);
-    D3DDevice_SetVertexData4f(0, bounds[1], bounds[2], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 1, 1);
-    D3DDevice_SetVertexData4f(0, bounds[1], bounds[3], 16777215.0f, 16777215.0f);
-    D3DDevice_SetVertexData2s(3, 0, 1);
-    D3DDevice_SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
+    D3DDevice::Begin(D3DPT_TRIANGLEFAN);
+    D3DDevice::SetVertexData2s(3, 0, 0);
+    D3DDevice::SetVertexData4f(0, bounds[0], bounds[2], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 1, 0);
+    D3DDevice::SetVertexData4f(0, bounds[1], bounds[2], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 1, 1);
+    D3DDevice::SetVertexData4f(0, bounds[1], bounds[3], 16777215.0f, 16777215.0f);
+    D3DDevice::SetVertexData2s(3, 0, 1);
+    D3DDevice::SetVertexData4f(0, bounds[0], bounds[3], 16777215.0f, 16777215.0f);
     D3DDevice::End();
     function_46230(16, filter_bounds);
     function_46230(17, filter_bounds);
@@ -6625,16 +6610,16 @@ void function_46ea0(long tag, point3f const *position)
     {
         real offset = (i / 16.0f) * 80.0f - 4.0f;
         function_1cf50();
-        D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-        D3DDevice_SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / (i + 1));
-        D3DDevice_SetVertexData2s(3, 0, 0);
-        D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 1, 0);
-        D3DDevice_SetVertexData4f(0, bounds[1] + offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 1, 1);
-        D3DDevice_SetVertexData4f(0, bounds[1] + offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
-        D3DDevice_SetVertexData2s(3, 0, 1);
-        D3DDevice_SetVertexData4f(0, bounds[0] - offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
+        D3DDevice::Begin(D3DPT_TRIANGLEFAN);
+        D3DDevice::SetVertexData4f(9, 0.0f, 0.0f, 0.0f, strength / (i + 1));
+        D3DDevice::SetVertexData2s(3, 0, 0);
+        D3DDevice::SetVertexData4f(0, bounds[0] - offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 1, 0);
+        D3DDevice::SetVertexData4f(0, bounds[1] + offset, bounds[2] - offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 1, 1);
+        D3DDevice::SetVertexData4f(0, bounds[1] + offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
+        D3DDevice::SetVertexData2s(3, 0, 1);
+        D3DDevice::SetVertexData4f(0, bounds[0] - offset, bounds[3] + offset, 16777215.0f, 16777215.0f);
         D3DDevice::End();
     }
 }
