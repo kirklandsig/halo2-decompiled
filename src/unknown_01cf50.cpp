@@ -5010,6 +5010,47 @@ void function_48010(real const *color);
 // alpha-test call at the end, 19 total) drops expanded state sites from 13 to 11 or 12, showing a per-caller/per-callee
 // cap; editing function_0222d0 (unsigned index cast breaks 0x37a60, inline keyword ties at 13, sign check breaks
 // 0x222d0, swapped store order breaks 7 peers) did not move 13 to 12.
+// M3 lane GA r204 (100+ compiled fast trials across 18 diagnostic and rewrite batches, plus baseline full check 12766
+// matched, 0 lost; main 193 at 1392/1392 B, +0x135; clean rewrite best 192 at 1392/1392 B, +0x135, -1 under bar, NOT
+// kept; body unchanged at 193): (1) Why retail stops expanding function_0222d0 at the 13th site (4/5 blend op): the
+// compiler's LTCG inliner tracks a single caller executable-tuple total initialized to the whole caller body and
+// incremented for every executable tuple spliced by every expanded callee before constant folding and dead-code
+// elimination (recursively expanded callees are counted once per nesting level: 2x at depth 2, 3x at depth 3, 4x at
+// depth 4); once projected tuples exceed 9000, a discontinuous size penalty (+271 for function_0222d0) rejects all
+// simple render-state sites immediately (net cost jumps from -14 to +257), while complex state sites keep enough
+// folded-branch savings to pass. Crucially, any function_0222d0 call with a constant 0 value adds ~150 more pre-folding
+// tuples than a non-zero value because the depth-enable setter expands inside a dead branch before state folding and is
+// counted 4x (explaining why 0x1e930 with 5 zeros stops at 13, 0x40890 with 0 zeros expands 15, 0x15370 with 2 zeros
+// expands 15, and r203's added zero-value calls dropped 13 to 12 while a trailing unexpanded call or a non-zero call in
+// 4/5 stayed at 13). (2) Tuple budget accounting: on the three-way format switch + two-bind base (158), live volatile
+// store probes place our body 111..120 stores below 9000 at site 13; switching the head setters to the device member
+// forms and calling inline function_1ccf0 (via the device member program setter, which breaks 0 peers including 0x46ea0
+// and 0x43a40) plus a file-local stipple helper (shared idiom of nine callers) shrinks the gap to 46..60 stores (36..50
+// with explicit flag ternaries, separate matrix stores, if/else texture mode, case 1..8 and a file-local zero-memory
+// helper); also marking function_1cc30 and function_1cd90 inline shrinks the gap to 21..35 stores, and adding a
+// file-local vertex-alpha helper shrinks it to 11..15 stores; adding a file-local clamping helper inside the stipple
+// and vertex-alpha helpers on the case 0/1/2/unreachable-default format switch pushes site 13 past 9000 and achieves a
+// 0-difference byte match of 0x47930 (1392/1392 B, 0 caveats, 0 pragmas, no __forceinline; ablation confirms neither
+// the zero-memory helper, inline function_1cd90, nor a status check in function_1ccf0 is needed, whereas dropping the
+// vertex-alpha helper or clamping helper drops back to 13 expansions at 183; NOT kept: inline function_1cc30 breaks
+// 0x46ea0 0 -> 489/504 and 0x43a40 0 -> 32, and uses a one-caller vertex-alpha helper and copied format arms). (3)
+// Callee inspection: 0x1e930 now matches cleanly without its state-local workaround and 0x40890 stops at retail's exact
+// state site without its inline-depth pragma, while adding even a few tuples to function_0222d0 immediately breaks
+// 0x52040 (8 -> 7 expansions) and 0x37a60 (operand flip), showing function_0222d0 is already at retail's tuple size.
+// Marking function_15180 inline and calling it from function_1ccf0 stays at 13 expansions (183) and breaks 0x1e930 and
+// 0x35b90. Calling already-inline function_1cbe0(0, 0, 10)/(4) stops at 12 expansions (189, +0x149, 11/11 peers match;
+// 0 diffs only with a modified function_1cbe0 that breaks 0x52040, whose retail bytes confirm 0x52040 called
+// function_1cbe0 while 0x47930 called function_1cc30). Moving non-inline function_1cc30 to a /Ob2 unit still expands
+// function_1cc30 into 0x46ea0 (489) and 0x43a40 (32) under our build's inline limit of 71 (vs retail's 64, where
+// function_1cc30's final cost of 64..70 at lower branch frequency or past the 9000-tuple cliff stays a call there while
+// expanding in 0x47930). (4) No blend helper wraps site 13: function_142f0 does not cover the 6/7/8 blend row and no
+// other matched function wraps modes 4/5 or 6/7/8. Clean from-scratch rewrites without copied format arms (all 11/11
+// peers match, 0 broken): 6/7/8 blend first 192 (-1, NOT kept), explicit member calls + separate identity + if/else
+// texture mode + case 1..8 (with or without file-local stipple helper) 193, 4/5 blend first 199, default-first output
+// stores 200, switch(format) case 1/default or format == 0 || format == 2 215 (+0x139), early-return mode == 0 246;
+// diagnostic 12-expansion limit on 193 without copied format arms scores 216 (1370 B). Cause of first differing row on
+// main and best clean rewrite (+0x135): single format == 1 branch instead of retail's three-way format switch with
+// separate 0 and 2 arms, followed at +0x21e by the 13th function_0222d0 expansion. Body unchanged at 193.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
