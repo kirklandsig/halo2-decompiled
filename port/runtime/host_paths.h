@@ -38,6 +38,14 @@ extern "C" {
    error set as well. Safe to call from any thread. */
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size);
 
+/* The milliseconds since the last file or folder of a save was done; 0
+   while one is being written or made, and -1 where this program has made
+   none. A save is several files, one soon after the other, so one second
+   without any means that it is whole. The game's map copies, its lists on
+   z: and n: and the settings beside them are no saves. Any thread may call
+   it, but not a signal handler. */
+int PORT_HOST_CALL port_host_saves_rest(void);
+
 #ifdef __cplusplus
 }
 #endif

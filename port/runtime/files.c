@@ -48,6 +48,7 @@
 #include <unistd.h>
 #endif
 
+#include "host_paths.h"
 #include "runtime.h"
 
 #define PORT_PATH_SIZE 1024
@@ -79,9 +80,10 @@
 #define PORT_WRITING_MOST_MS 3000
 
 static pthread_mutex_t port_writing_lock = PTHREAD_MUTEX_INITIALIZER;
-/* under the lock: how many are under way, whether no more may begin, and
-   when the last file or folder of a save was done (0: none was) */
-static int port_writing, port_writing_over, port_writing_registered;
+/* under the lock: how many are under way, the saves among them, whether no
+   more may begin, and when the last file or folder of a save was done (0:
+   none was) */
+static int port_writing, port_writing_saves, port_writing_over, port_writing_registered;
 static int64_t port_writing_last;
 static __thread int port_writing_ender; /* set on the thread that ends the program */
 
@@ -120,7 +122,7 @@ void port_files_finish(void)
 	}
 }
 
-void port_writing_begin(void)
+void port_writing_begin(int save)
 {
 	int first;
 	pthread_mutex_lock(&port_writing_lock);
@@ -131,6 +133,7 @@ void port_writing_begin(void)
 		pthread_mutex_lock(&port_writing_lock);
 	}
 	port_writing++;
+	port_writing_saves += save;
 	first = !port_writing_registered;
 	port_writing_registered = 1;
 	pthread_mutex_unlock(&port_writing_lock);
@@ -147,9 +150,19 @@ void port_writing_end(int save)
 	int64_t now = save ? port_writing_now() : 0;
 	pthread_mutex_lock(&port_writing_lock);
 	port_writing--;
+	port_writing_saves -= save;
 	if (save)
 		port_writing_last = now;
 	pthread_mutex_unlock(&port_writing_lock);
+}
+
+int PORT_HOST_CALL port_host_saves_rest(void)
+{
+	int64_t rest;
+	pthread_mutex_lock(&port_writing_lock);
+	rest = port_writing_saves ? 0 : port_writing_last ? port_writing_now() - port_writing_last : -1;
+	pthread_mutex_unlock(&port_writing_lock);
+	return rest > 0x7fffffff ? 0x7fffffff : (int)rest;
 }
 
 /* ---- open files ---- */
@@ -637,7 +650,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	written = (open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY;
 	if (written && file->drive != 'z' && file->drive != 'n')
 	{
-		port_writing_begin();
+		port_writing_begin(1);
 		file->written = 1;
 	}
 	descriptor = -1;
@@ -726,7 +739,7 @@ BOOL WINAPI port_WriteFile(HANDLE handle, const void *buffer, DWORD size, DWORD 
 	if (!file)
 		return FALSE;
 	if (!file->written)
-		port_writing_begin();
+		port_writing_begin(0);
 	while (total < size)
 	{
 		ssize_t n = write(file->descriptor, (const char *)buffer + total, size - total);

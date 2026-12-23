@@ -1,37 +1,54 @@
-/* Two Schroeder rooms with early reflections and frequency-dependent decay,
-   each with an echo for the two speakers in front and one for the two behind. */
+/* Two rooms, each a group of early reflections and a late field that decays,
+   with an echo for the two speakers in front and one for the two behind. */
 #include "state.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
 
-enum { pre_size = 131072, comb_size = 4096, diffuser_size = 512, combs = 4, diffusers = 2 };
+enum { pre_size = 131072, line_size = 4096, diffuser_size = 512, lines = 8, diffusers = 4 };
 
 /* The echo's four ways out: an ear in front, or one behind. */
-enum { ears = 2, ahead = 0, behind = 1, sides = 2 };
+enum { ears = 2, ahead = 0, behind = 1, sides = 2, outputs = sides * ears };
 
-/* How much later the echo behind begins, in frames: its first reflection
-   and the first pass of its late field, 8 and 12 ms, as from a wall further
-   off. Both are one plain repeat of the sound, so they are apart from the
-   same repeat in front only by their time. */
-enum { behind_early = 389, behind_late = 571 };
+/* No part of a room may give the sound back as it went in: a lone copy of
+   a footstep or a shot some tens of milliseconds after it is heard as a
+   second one, and not as a room. So the input goes through four all-passes
+   first. They leave its spectrum as it is and make one click a train of
+   some dozens of returns within about 10 ms, none of them more than a
+   quarter of it. Everything the room gives back is made of that. */
+static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
-/* What each of the four outputs takes of the eight combs. An ear in front
-   takes its own four, one of them turned over: the combs all swing together
-   at the lowest tones, where four that add up would be twice as loud as four
-   that come apart, and with one turned over they are nearly as loud as at any
-   other tone. An ear behind takes some of its own side's combs and some of
-   the other side's. Its weights cancel at the lowest tones, and no two of the
-   four outputs have anything in common: the products of their weights add
-   up to nothing. Each output's squares add up to four. */
-#define THIRD 0.57735026918962576 /* the root of a third */
-static const double take_ahead[combs] = {1, 1, 1, -1};
-static const double take_behind[ears][combs] = {{1, -1, 0, 0}, {THIRD, THIRD, -2 * THIRD, 0}}; /* own side, other */
+/* The early reflections are a group: the first at the delay the game sets
+   for them, the others up to the late field's start, whose delay the game
+   counts from the first. Each output has four of its own (in parts of that
+   time), equally loud, which have the early level together; with one of the
+   four turned over they add up at the lowest tones to what they are at the
+   others. */
+enum { taps = 4 };
+static const double tap_place[outputs][taps] = {
+    {0, .23, .49, .83}, {0, .31, .59, .74}, {.07, .38, .66, .91}, {.13, .27, .53, .97}};
+static const double tap_sign[taps] = {1, 1, -1, 1};
 
-struct comb {
-    float line[comb_size];
-    unsigned length;
-    double low_gain, high_gain;
+/* The late field: eight delay lines whose ends are mixed and fed back into
+   all of them, so each return makes eight, and those sixty-four. An output
+   takes four of the lines, one turned over, each at a place of its own along
+   the line. These places cover the time the shortest line takes, so the
+   field is as dense at its start as later. The two in front take the lines
+   apart, and those behind take the other ear's, elsewhere along them. */
+static const unsigned line_length[lines] = {1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203};
+static const double line_place[sides][lines] = {
+    {0, .26, .47, .61, .03, .22, .43, .65}, {.12, .35, .57, .07, .15, .31, .53, .05}};
+static const double line_sign[lines] = {1, 1, -1, 1, 1, -1, 1, 1};
+/* The mix that feeds each line. Fed in their own order, a way through two
+   lines and the way back through them would be equally long and add up, and
+   four of the lines would hold more than the others: left would be louder
+   than right by a decibel. In this order they are within 0.15 dB. */
+static const unsigned line_mix[lines] = {2, 4, 7, 6, 1, 0, 3, 5};
+
+struct line {
+    float past[line_size];
+    unsigned length, place[sides];
+    struct sound_bands gain; /* a way through the line: by the decay time, and by the highs' own */
     struct sound_split band;
 };
 
@@ -40,25 +57,15 @@ struct sound_reverb {
     /* Frames in a row in which the room took no input and wrote nothing
        but zeros (to every line and both outputs). */
     uint32_t quiet;
-    unsigned early_delay, late_delay;
-    double level, high, rolloff, early, late, diffusion, crossover;
-    double even[sides][ears]; /* the gain that keeps a late field at its level */
+    unsigned late_delay, tap[outputs][taps];
+    double level, rolloff, early, late, diffusion;
+    double even[ears]; /* the gain that keeps the late field at its level, by the four lines an output takes */
     float pre[pre_size];
-    struct comb comb[ears][combs];
-    float scatter[sides][ears][diffusers][diffuser_size];
-    struct sound_split output_band[sides][ears];
+    float scatter[diffusers][diffuser_size];
+    struct line line[lines];
+    struct sound_bands input;
+    struct sound_split input_band;
 };
-
-/* The band split's step, as sound_low_band takes it, kept here so the
-   rooms make no call for it: on the 32-bit host a call returns its double
-   through the x87 unit's stack even when the arithmetic is SSE2's, and
-   those calls were about two fifths of the rooms' time (2026-12-16). */
-static double low_band(struct sound_split *s, double input, double coefficient)
-{
-    s->low = coefficient * (input + s->previous) + (1 - 2 * coefficient) * s->low;
-    s->previous = input;
-    return s->low;
-}
 
 static double bound(double value, double low, double high)
 {
@@ -97,49 +104,43 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     if (!r)
         return;
     r->level = sound_level(p->lRoom);
-    r->high = sound_level(p->lRoomHF);
     r->rolloff = fmin(fmax(0, p->flRoomRolloffFactor), FLT_MAX);
-    r->early = return_gain(p->lReflections, 1000);
+    r->early = return_gain(p->lReflections, 1000) / sqrt(taps);
     r->late = return_gain(p->lReverb, 2000);
-    r->early_delay = (unsigned)lrint(sound_output_rate * bound(p->flReflectionsDelay, 0, 1));
-    r->late_delay = r->early_delay + (unsigned)lrint(sound_output_rate * bound(p->flReverbDelay, 0, 1));
+    unsigned early_delay = (unsigned)lrint(sound_output_rate * bound(p->flReflectionsDelay, 0, 1));
+    double span = sound_output_rate * bound(p->flReverbDelay, 0, 1);
+    r->late_delay = early_delay + (unsigned)lrint(span);
+    for (unsigned o = 0; o < outputs; ++o)
+        for (unsigned k = 0; k < taps; ++k)
+            r->tap[o][k] = early_delay + (unsigned)lrint(span * tap_place[o][k]);
     double diffusion = .7 * bound(p->flDiffusion, 0, 100) / 100;
     if (!r->diffusion && diffusion)
         memset(r->scatter, 0, sizeof(r->scatter));
     r->diffusion = diffusion;
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
-    r->crossover = sound_crossover(reference);
+    sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
 
-    static const unsigned lengths[ears][combs] = {{1429, 1723, 1877, 2137}, {1493, 1747, 1933, 2203}};
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
-    double kept[ears][combs];
-    for (unsigned ch = 0; ch < ears; ++ch)
-        for (unsigned i = 0; i < combs; ++i) {
-            struct comb *c = &r->comb[ch][i];
-            c->length = (unsigned)lrint(lengths[ch][i] * spacing);
-            double seconds = (double)c->length / sound_output_rate;
-            c->low_gain = pow(.001, seconds / decay);
-            c->high_gain = pow(.001, seconds / hf_decay);
-            kept[ch][i] = c->low_gain * c->low_gain;
-        }
-    /* The late level names the whole loudness of the late field, whatever the
-       decay time. Each output has the input once, as the first pass, and an
-       average of what combs give back after it: G * G / (1 - G * G) of the
-       input's power from a comb with a gain of G. */
-    for (unsigned ear = 0; ear < ears; ++ear) {
-        double power_ahead = 1, power_behind = 1;
-        for (unsigned ch = 0; ch < ears; ++ch)
-            for (unsigned i = 0; i < combs; ++i) {
-                double back = kept[ch][i] / (1 - kept[ch][i]) / (combs * combs);
-                double weight = take_behind[ch != ear][i];
-                power_ahead += ch == ear ? back : 0;
-                power_behind += weight * weight * back;
-            }
-        r->even[ahead][ear] = 1 / sqrt(power_ahead);
-        r->even[behind][ear] = 1 / sqrt(power_behind);
+    double kept[lines], all = 0;
+    for (unsigned k = 0; k < lines; ++k) {
+        struct line *l = &r->line[k];
+        l->length = (unsigned)lrint(line_length[k] * spacing);
+        for (unsigned side = 0; side < sides; ++side)
+            l->place[side] = (unsigned)lrint(l->length * line_place[side][k]);
+        double seconds = (double)l->length / sound_output_rate;
+        sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
+        kept[k] = l->gain.low * l->gain.low;
+        all += kept[k];
     }
+    /* The late level names the whole loudness of the late field, whatever the
+       decay time. Every line has the input once, and an eighth of the power
+       at every line's end: 1 + E / 8 times the input's power, where the ends
+       together have E, the sum of KEPT times that. */
+    double through = 1 + all / lines / (1 - all / lines);
+    for (unsigned ear = 0; ear < ears; ++ear)
+        r->even[ear] = 1 / sqrt(lines / 2 * through);
 }
 
 double sound_room_rolloff(unsigned group)
@@ -162,25 +163,66 @@ static float line_value(double value, int *sounding)
     return stored;
 }
 
-static void add_weighted(double *sum, const double *value, double weight, unsigned frames)
+/* LINE from FROM on, times GAIN, added to SUM. The line wraps; each piece of
+   it is taken in one run. */
+static void add_line(double *restrict sum, const float *line, unsigned size, uint32_t from, double gain,
+                     unsigned frames)
 {
-    if (weight != 0)
-        for (unsigned i = 0; i < frames; ++i)
-            sum[i] += weight * value[i];
+    if (gain == 0)
+        return;
+    for (unsigned i = 0; i < frames;) {
+        unsigned at = (from + i) & (size - 1), run = size - at < frames - i ? size - at : frames - i;
+        const float *restrict past = line + at;
+        double *restrict to = sum + i;
+        for (unsigned j = 0; j < run; ++j)
+            to[j] += gain * past[j];
+        i += run;
+    }
 }
 
-/* An ear's late field X through its two all-passes and, with the early
-   reflection added, the output band. EVEN is the late field's own gain. */
-static void room_out(struct sound_reverb *r, unsigned side, unsigned ear, double *x, const double *early,
-                     double even, uint32_t start, unsigned frames, int *sounding, double *out)
+/* The lines' ends, mixed: sums and differences in three rounds, so each of
+   the eight results takes the same part of every end, some turned over, and
+   the power stays what it was (the eighth's root is in the caller's gain). */
+static void mix_ends(double end[lines][sound_block_frames], unsigned frames)
 {
-    static const unsigned delays[sides][ears][diffusers] = {{{211, 73}, {223, 83}}, {{241, 97}, {257, 107}}};
-    double cross = r->crossover;
+    for (unsigned half = lines / 2; half; half /= 2)
+        for (unsigned k = 0; k < lines; ++k) {
+            if (k & half)
+                continue;
+            double *restrict a = end[k], *restrict b = end[k + half];
+            for (unsigned i = 0; i < frames; ++i) {
+                double sum = a[i] + b[i], difference = a[i] - b[i];
+                a[i] = sum;
+                b[i] = difference;
+            }
+        }
+}
+
+/* One block of a room (at most sound_block_frames), each step taken through
+   the whole block in turn: the input's band and its all-passes, the input
+   line, then the lines' ends (the shortest, 786 frames, is longer than a
+   block, so no line reads what the same block writes), their mix, the lines
+   and the four outputs. */
+static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
+                       struct sound_pair *wet_behind, unsigned frames)
+{
+    static const double part = 0.35355339059327379; /* the root of an eighth */
+    uint32_t start = r->frame;
+    double high = r->input.high, rest = r->input.low - high, step = r->input.step;
+    int sounding[sound_block_frames];
+    double x[sound_block_frames], end[lines][sound_block_frames];
+    struct sound_split band = r->input_band;
+    for (unsigned i = 0; i < frames; ++i) {
+        double v = (in[i].left + in[i].right) / 2;
+        x[i] = high * v + rest * sound_low_band(&band, v, step);
+        sounding[i] = 0;
+    }
+    r->input_band = band;
     if (r->diffusion) {
         double diffusion = r->diffusion;
         for (unsigned k = 0; k < diffusers; ++k) {
-            float *line = r->scatter[side][ear][k];
-            unsigned delay = delays[side][ear][k];
+            float *line = r->scatter[k];
+            unsigned delay = diffuser_delay[k];
             for (unsigned i = 0; i < frames; ++i) {
                 double past = line[(start + i - delay) & (diffuser_size - 1)];
                 double y = past - diffusion * x[i];
@@ -189,92 +231,47 @@ static void room_out(struct sound_reverb *r, unsigned side, unsigned ear, double
             }
         }
     }
-    struct sound_split band = r->output_band[side][ear];
-    double late_gain = r->late * even, level = r->level, high = r->high;
-    for (unsigned i = 0; i < frames; ++i) {
-        double v = early[i] + late_gain * x[i];
-        double low = low_band(&band, v, cross);
-        out[i] = level * (high * v + (1 - high) * low);
-        if (out[i] != 0)
-            sounding[i] = 1;
-    }
-    r->output_band[side][ear] = band;
-}
-
-/* One block of a room (at most sound_block_frames), each line taken
-   through the whole block in turn: the input line first (its delays are
-   at least 0 and at most two seconds and a little, so every read finds what
-   a frame-by-frame pass would), then each comb (the shortest, 786 frames,
-   is longer than a block, so no comb reads what the same block writes),
-   each all-pass (shorter: its frames in order) and the output band. Each
-   value is worked out with the same operations in the same order as one
-   frame at a time, so the result is the same to the bit; keeping the
-   band states and gains in registers through a block takes 31% less time
-   than a frame at a time at -O1, 14% at -O3.
-
-   The echo behind is not the one in front: the game gives the speakers
-   behind the same level as those in front, and one echo from both adds up
-   to 4.6 dB more on two speakers, where two echoes of the same loudness add
-   1.8. Combs of its own would cost as much again as the ones in front, so
-   it takes the same eight another way (take_behind). The combs' first pass
-   is the input itself, at once from all of them: what the weights leave of
-   it is made up from the input line, in front to the whole of it, behind
-   (where nothing is left) with the whole of it a little later. */
-static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
-                       struct sound_pair *wet_behind, unsigned frames)
-{
-    uint32_t start = r->frame;
-    double cross = r->crossover;
-    int sounding[sound_block_frames];
-    double early[sides][sound_block_frames], late[sides][sound_block_frames], out[sound_block_frames];
-    double x[sides][ears][sound_block_frames], value[sound_block_frames];
-    for (unsigned i = 0; i < frames; ++i) {
-        sounding[i] = 0;
-        r->pre[(start + i) & (pre_size - 1)] = line_value((in[i].left + in[i].right) / 2, &sounding[i]);
-    }
-    for (unsigned side = 0; side < sides; ++side) {
-        uint32_t early_at = start - r->early_delay - (side == behind ? behind_early : 0);
-        uint32_t late_at = start - r->late_delay - (side == behind ? behind_late : 0);
+    for (unsigned i = 0; i < frames; ++i)
+        r->pre[(start + i) & (pre_size - 1)] = line_value(x[i], &sounding[i]);
+    for (unsigned k = 0; k < lines; ++k) {
+        struct line *l = &r->line[k];
+        high = part * l->gain.high, rest = part * l->gain.low - high, step = l->gain.step;
+        uint32_t from = start - l->length;
+        band = l->band;
         for (unsigned i = 0; i < frames; ++i) {
-            early[side][i] = r->early * r->pre[(early_at + i) & (pre_size - 1)];
-            late[side][i] = r->pre[(late_at + i) & (pre_size - 1)];
+            double past = l->past[(from + i) & (line_size - 1)];
+            end[k][i] = past * high + sound_low_band(&band, past, step) * rest;
+        }
+        l->band = band;
+    }
+    mix_ends(end, frames);
+    memset(x, 0, frames * sizeof(*x));
+    add_line(x, r->pre, pre_size, start - r->late_delay, 1, frames);
+    for (unsigned k = 0; k < lines; ++k) {
+        float *past = r->line[k].past;
+        const double *back = end[line_mix[k]];
+        for (unsigned i = 0; i < frames; ++i)
+            past[(start + i) & (line_size - 1)] = line_value(x[i] + back[i], &sounding[i]);
+    }
+    for (unsigned o = 0; o < outputs; ++o) {
+        unsigned side = o / ears, ear = o % ears, four = side == behind ? !ear : ear;
+        double out[sound_block_frames];
+        memset(out, 0, frames * sizeof(*out));
+        for (unsigned k = 0; k < taps; ++k)
+            add_line(out, r->pre, pre_size, start - r->tap[o][k], r->level * r->early * tap_sign[k], frames);
+        for (unsigned k = four * lines / 2; k < (four + 1) * lines / 2; ++k)
+            add_line(out, r->line[k].past, line_size, start - r->line[k].place[side],
+                     r->level * r->late * r->even[ear] * line_sign[k], frames);
+        struct sound_pair *to = side == behind ? wet_behind : wet;
+        for (unsigned i = 0; i < frames; ++i) {
+            if (out[i] != 0)
+                sounding[i] = 1;
+            if (ear)
+                to[i].right = out[i];
+            else
+                to[i].left = out[i];
         }
     }
-    for (unsigned ch = 0; ch < ears; ++ch)
-        for (unsigned i = 0; i < frames; ++i) {
-            x[ahead][ch][i] = combs / 2 * late[ahead][i];
-            x[behind][ch][i] = combs * late[behind][i];
-        }
-    for (unsigned ch = 0; ch < ears; ++ch)
-        for (unsigned k = 0; k < combs; ++k) {
-            struct comb *c = &r->comb[ch][k];
-            struct sound_split band = c->band;
-            double high_gain = c->high_gain, low_part = c->low_gain - c->high_gain;
-            uint32_t from = start - c->length;
-            for (unsigned i = 0; i < frames; ++i) {
-                double past = c->line[(from + i) & (comb_size - 1)];
-                double low = low_band(&band, past, cross);
-                value[i] = late[ahead][i] + past * high_gain + low * low_part;
-                c->line[(start + i) & (comb_size - 1)] = line_value(value[i], &sounding[i]);
-            }
-            c->band = band;
-            add_weighted(x[ahead][ch], value, take_ahead[k], frames);
-            for (unsigned ear = 0; ear < ears; ++ear)
-                add_weighted(x[behind][ear], value, take_behind[ch != ear][k], frames);
-        }
-    for (unsigned side = 0; side < sides; ++side)
-        for (unsigned ear = 0; ear < ears; ++ear) {
-            struct sound_pair *to = side == behind ? wet_behind : wet;
-            for (unsigned i = 0; i < frames; ++i)
-                x[side][ear][i] /= combs;
-            room_out(r, side, ear, x[side][ear], early[side], r->even[side][ear], start, frames,
-                     sounding, out);
-            for (unsigned i = 0; i < frames; ++i)
-                if (ear)
-                    to[i].right = out[i];
-                else
-                    to[i].left = out[i];
-        }
     for (unsigned i = 0; i < frames; ++i)
         if (sounding[i])
             r->quiet = 0;
@@ -296,13 +293,11 @@ static int room_still(const struct sound_reverb *r, const struct sound_pair *in,
 {
     if (r->quiet < pre_size)
         return 0;
-    for (unsigned ch = 0; ch < ears; ++ch) {
-        if (!split_still(&r->output_band[ahead][ch]) || !split_still(&r->output_band[behind][ch]))
+    if (!split_still(&r->input_band))
+        return 0;
+    for (unsigned k = 0; k < lines; ++k)
+        if (!split_still(&r->line[k].band))
             return 0;
-        for (unsigned i = 0; i < combs; ++i)
-            if (!split_still(&r->comb[ch][i].band))
-                return 0;
-    }
     for (unsigned i = 0; i < frames; ++i) {
         int sounding = 0;
         line_value((in[i].left + in[i].right) / 2, &sounding);

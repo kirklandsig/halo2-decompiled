@@ -345,7 +345,7 @@ with more words on each.
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: plainer copies and presents; the parts and the size of the rings |
 | **The sound (`sound/`)** | |
 | `HALO2_PORT_SOUND_OUTPUT` | `auto`, `pulse` or `alsa` (Linux), `windows`; unset: silent |
-| `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; unset: as many as the PC says it has |
+| `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; unset: as many as the PC says it has when the game starts. A change while it plays counts from the next start on |
 | `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, in milliseconds; more keeps it whole on a busy PC, and later |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | the device for `alsa` |
 | `HALO2_PORT_SOUND_DEEP` | `keep`: what lies under 10 Hz stays in the mix; unset: it is taken out, as nobody hears it and it takes the room of what is heard |
@@ -589,7 +589,7 @@ the layout, other.
 | `--tag TAG`, `--jobs N`, `--files FILE ...` | the log folder, files at once (8), only these files |
 | `--compare TAG` | which files pass or fail otherwise than in that earlier run |
 | `--list` | every failing file with its first error |
-| `--objects`, `--opt 0\|1\|2` | makes objects, and lists each outside name they need, by who has it |
+| `--objects`, `--opt 0\|1\|2` | makes objects, and lists each outside name they need, by who has it; and names a function that only a stub in `src/stubs/` has, where the program would stop |
 | `--compat DIR`, `--platform DIR`, `--platform-from REF ...` | another compiler layer; another platform layer, or as other branches have it |
 | `--runtime`, `--wine` | builds and runs the compiler layer's own test, with 40,000 random prints; as a Windows program under Wine |
 | `--host-differences` | measures what "Host differences" tells |
@@ -604,14 +604,14 @@ the layout, other.
 
 ### Current numbers
 
-Of 1,830 game files (2026-12-23):
+Of 1,833 game files (2026-12-23):
 
 | Compiler | Files that compile | What stops the others |
 | --- | --- | --- |
-| clang 18, Microsoft's layout, for Windows and for Linux | 1,830, all to objects | |
-| clang 18, the host's layout | 1,826 | four size checks: a pointer to a member function takes 8 bytes |
-| GCC 13, `__asm` blocks taken out | 1,821 | the same four; three explicit constructor calls; one declaration with `wchar_t`; one `ui64` number |
-| GCC 13 | 336 | `__asm` blocks |
+| clang 18, Microsoft's layout, for Windows and for Linux | 1,833, all to objects | |
+| clang 18, the host's layout | 1,829 | four size checks: a pointer to a member function takes 8 bytes |
+| GCC 13, `__asm` blocks taken out | 1,824 | the same four; three explicit constructor calls; one declaration with `wchar_t`; one `ui64` number |
+| GCC 13 | 337 | `__asm` blocks |
 
 ## What each compiler does with Microsoft's rules
 
@@ -785,6 +785,7 @@ last line of `pc-check.txt` names the items that have nothing to show on that PC
 - **27. A program that draws over games.** If you use one (an overlay with the frame rate, a chat window over the game, a screen recorder), start the game five times with it running. The window opens each time. If it does not, the text window names what sits in the game's memory: write that name down.
 - **28. The end in the middle of a save.** Let the game save, and close its window at that moment; then the same with the text window's own close button. At the next start the save is there each time, and the game had gone within a few seconds.
 - **29. The game's language.** If Windows speaks French, German, Spanish, Italian, Japanese, Korean, Chinese or Portuguese to you, start the game. It speaks the same one, as far as your copy has it.
+- **30. The speakers.** Stand beside something that sounds steadily, a machine or a fire, and turn round once. With six speakers the sound goes once round you with no gap and no jump, people talk from the middle, and the low-frequency speaker is silent unless the PC gives it the low tones of the others. With two, or a headset, left and right are right and what is behind you is a little quieter. In a fight the talk can be understood over the music and nothing crackles. Then change the PC's speaker setting while the game plays: the sound goes on with no jump, and the new speakers play from the next start on.
 
 ## What is not done
 

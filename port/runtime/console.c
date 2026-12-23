@@ -701,7 +701,7 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
-	port_writing_begin();
+	port_writing_begin(1);
 	port_save_begin(root);
 	errno = 0;
 	result = port_save_create(root, name, creation_disposition, path, path_size);
@@ -746,7 +746,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
-	port_writing_begin();
+	port_writing_begin(1);
 	port_save_begin(root);
 	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
 	if (found > 0)
