@@ -734,6 +734,113 @@ def test_water():
           len(words) == 7 and min(words[3], words[4]) > 300000, ended[0][1])
 
 
+def test_spread():
+    """Round 264: a texture read several times along a pixel's longer side
+    (the anisotropic filter the maps' materials ask for) and the alpha
+    state of a stage of mode 6, against the rule worked out in double and
+    in another way, over whole triangles and meshes of small ones: the C
+    test host/spread_test.c, in eight forms that must give the same bits.
+    One read a pixel (the setting for a comparison) must not pass."""
+    forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("the levels' planes both ways", {"HALO2_PORT_RASTER_SETUP": "check"}),
+             ("one read", {"HALO2_PORT_PIXEL_SPREAD": "0"})]
+    failed, ended = host_test("spread", "spread_test.c", ["graphics_raster.c"],
+                              [(["210"], environment) for _, environment in forms])
+    if failed:
+        check("several reads a pixel (round 264): the test builds", False, failed)
+        return
+    single = ended.pop()
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("spread: 210 draws, ") or " 0 wrong, " not in line]
+    check("several reads a pixel and a moved stage's alpha state (round 264): every pixel by the rule, in eight forms",
+          not bad, "; ".join(bad))
+    check("several reads a pixel: the same bits in every form", len(set(line for _, line in ended)) == 1)
+    words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
+    check("several reads a pixel: many of them, and many pixels the alpha state leaves out",
+          len(words) >= 6 and words[3] > 500000 and words[4] > 40000, ended[0][1])
+    check("several reads a pixel: one read each is told apart", single[0] != 0 and single[1].startswith("spread: "),
+          single[1])
+
+
+def test_hidden():
+    """Round 264: the hidden blocks of a triangle left out before its rows
+    are walked: scenes of draws on one memory, with every depth function,
+    depth writes on and off, the stencil, and the depth set by hand between
+    two draws, against the same scenes with the short way off, and with its
+    check: the C test host/hidden_test.c, in seven forms (one pixel at a
+    time has no short way)."""
+    forms = [("eight or four columns at a time", {}), ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
+             ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}),
+             ("every second row and column", {"HALO2_PORT_RASTER_HALF": "2"}),
+             ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
+    failed, ended = host_test("hidden", "hidden_test.c", ["graphics_pixel.c"],
+                              [(["300"], environment) for _, environment in forms])
+    if failed:
+        check("hidden blocks (round 264): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("hidden: 300 scenes, ") or not line.endswith(", 0 wrong")]
+    check("hidden blocks of a triangle left out (round 264): the same colours, depths and stencils in seven forms",
+          not bad, "; ".join(bad))
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    check("hidden blocks: thousands of triangles made smaller or left out, each of their pixels through the test itself",
+          all(len(w) == 5 and w[2] > 3000 and w[3] > 1000000 for w in words[:-1]) and words[-1][2] == 0, ended[0][1])
+
+
+def test_joined():
+    """Round 264: small draws of one state joined in the drawing queue:
+    rows of small draws with one thing changed or something come between
+    now and then (a clear, a copy, new texels, a wait), against the same
+    with every draw apart: the C test host/joined_test.c, in eight forms
+    (without the queue, and under its check, nothing is joined)."""
+    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("clears at once", {"HALO2_PORT_RASTER_CLEAR": "0"}),
+             ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"})]
+    failed, ended = host_test("joined", "joined_test.c", ["graphics_pixel.c"],
+                              [(["60"], environment) for _, environment in forms])
+    if failed:
+        check("small draws joined (round 264): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("joined: 60 scenes, 24000 draws, ") or not line.endswith(", 0 wrong")]
+    check("small draws joined in the queue (round 264): the same colours, depths and copies as apart, in eight forms",
+          not bad, "; ".join(bad))
+    joined = [int(line.split(", ")[2].split()[0]) if line.count(", ") > 2 else -1 for _, line in ended]
+    check("small draws: over half of them joined, the same ones each time; none without the queue or under its check",
+          min(joined[:6]) > 12000 and len(set(joined[:5])) == 1 and joined[6:] == [0, 0], str(joined))
+
+
+def test_still():
+    """Round 264: triangles of one colour, worked out once: panels,
+    triangles and slivers under every blend, mask, alpha test and rounding,
+    some with a part that differs, against every pixel's own colour: the C
+    test host/still_test.c, in eight forms, whose pixels are the same ones
+    (one column at a time has no short way)."""
+    forms = [("as set", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
+             ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}), ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("every second row", {"HALO2_PORT_RASTER_HALF": "1"}), ("one column", {"HALO2_PORT_PIXEL_WIDE": "0"})]
+    failed, ended = host_test("still", "still_test.c", ["graphics_pixel.c"],
+                              [(["60"], environment) for _, environment in forms])
+    if failed:
+        check("one colour a triangle (round 264): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("still: 60 scenes, 2400 draws, ") or not line.endswith(", 0 wrong")]
+    sums = set(line.split("sum ")[-1].split(",")[0] for _, line in ended)
+    check("one colour a triangle (round 264): the same colours and depths as each pixel's own, in eight forms",
+          not bad and len(sums) == 1, "; ".join(bad) or str(sums))
+    runs = [[int(x) for x in line.replace(",", "").split() if x.isdigit()][2:4] for _, line in ended]
+    check("one colour a triangle: over a hundred thousand pixels in runs and as many groups another way, but one column at a time",
+          all(len(r) == 2 and r[0] > 100000 and r[1] > 100000 for r in runs[:-1]) and runs[-1] == [0, 0], str(runs))
+
+
 def test_even():
     """Round 262: a pass whose stages step a texel a pixel reads straight
     from the textures' rows, a stage whose texture is one colour is a
@@ -1466,6 +1573,10 @@ def main():
         test_reads()
         test_stipple()
         test_water()
+        test_spread()
+        test_hidden()
+        test_joined()
+        test_still()
         test_even()
         test_half()
     test_analysis()

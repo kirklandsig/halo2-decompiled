@@ -25,6 +25,10 @@ game file or another lane's file.
 | `host/water_test.c` | `test.py`'s: the water's texture mode and its texture of pairs of bytes, each pixel against the rule worked out in double (round 261) |
 | `host/half_test.c` | `test.py`'s: the setting that works out every second row, and every second column too, each draw against the whole one (rounds 261 and 262) |
 | `host/even_test.c` | `test.py`'s: passes that step a texel a pixel, textures of one colour and coordinates millions of texels away, each pixel against the way without these (round 262) |
+| `host/spread_test.c` | `test.py`'s: a stage that takes several reads a pixel, and a moved stage's alpha state, each pixel against the rule worked out in double (round 264) |
+| `host/hidden_test.c` | `test.py`'s: the hidden blocks of a triangle, scenes with every depth function and stencils against the same scenes without them (round 264) |
+| `host/joined_test.c` | `test.py`'s: small draws joined in the queue against the same draws apart (round 264) |
+| `host/still_test.c` | `test.py`'s: triangles of one colour against each pixel's own colour (round 264) |
 | `test.py` | checks the harness with no game data |
 
 ## Running it
@@ -3098,3 +3102,160 @@ drawn both ways, 0 different; 807,369,948 row tests and 1,371,555,694
 pixels' depth and stencil tests, 0 different; 78,764,978 triangles the
 assembly leaves out, 0 of them wrong; 30,132,580 compares of kept textures,
 0 stale.
+
+## What it found (round 264 of lane 2)
+
+**A frame of the keyboard screen by what it draws.** A frame's draws were
+recorded in the running game and drawn again on their own memory, all of
+them and then all but one kind, in turn, nine rounds each; what a frame
+costs less without a kind is that kind's share (processor time, with this
+round's changes in, the middle of the rounds):
+
+| What is drawn | A frame of 814 draws, 122 ms | A frame of 1,103 draws, 222 ms |
+| --- | --- | --- |
+| the blur over the screen (four reads of one texture, 4 or 5 passes) | **23%** | 8% |
+| the warp over the screen (a read moved by another) | 13% | 12% |
+| text, a letter a draw | 6% | 8% |
+| the panels' picture | 7% | 8% |
+| passes of four reads into 160 by 120 | 5% | 8% |
+| that small picture added over the screen (the glow) | 4% | 9% |
+| marks of 35 by 30 | 7% | 1% |
+| the scene behind, draws equal to its depth | 14% | 20% |
+| the scene behind, added light and glass | 14% | 15% |
+| the scene behind, solid | 3% | 32% |
+
+(They need not add up to the whole: without the solid draws, for one, the
+others have other pixels hidden. Shares under 5% are within the noise.
+The shares go by the scene behind: in four other frames, drawn before the
+shorter ways for whole passes below, the letters took 3 to 14%, the marks 0
+to 9% and the blur 13 to 34%.)
+
+**A letter cost fifty times its pixels.** 512 of the 1,084 draws of such a
+frame are letters: two triangles, about 125 pixels, the state of the letter
+before. On one thread with no queue such a draw takes 14 microseconds of
+processor time; through the queue and its threads it took 40 to 70, for its
+place in the queue, its plan, its list of corners and a look by every band.
+So the queue now holds a small draw back (`port_raster_held`), and the next
+one, when it is small too and the same in all but its triangles, puts them
+behind those of the one held (`port_raster_join`). Of the draws counted in
+15 frames of the menus and the first level 5,390 of 6,514 could join the
+one before them. One draw of both lists gives each pixel what the two gave
+it, as a band takes a draw's triangles in their order. Everything that waits
+for the queue, or for memory the held draw touches, puts it into the queue
+first. Frames with little but text take a sixth of the time they took, whole
+frames of the keyboard screen 13 to 33% less. Larger draws were tried too
+(128 and 512 triangles): nothing more came of it.
+(`HALO2_PORT_RASTER_JOIN=0`: every draw by itself.)
+
+**Passes over the whole screen.** Two shorter ways, both for a draw without
+a depth test, both with the bytes of the longer one:
+
+- *A triangle of one colour* (`port_raster_still_of`): the panels and the
+  fades use a texture of one colour and the same colour at each corner. The
+  colour is worked out once, and only the blend is left, a row's run of
+  groups at a time. A blended pass over the whole screen, one thread: 8.3 ms
+  before, **1.0 ms** now. (`HALO2_PORT_RASTER_STILL=0`: at each pixel.)
+- *A pass that steps a texel a pixel* (round 262's reads by rows) goes a run
+  of groups at a time as well, in place of a look at the edges and three
+  vectors set out and read back at each eight pixels, and reads its four
+  parts with nothing asked at each. A pass of the blur, one thread: 4.8 to
+  about 3.9 ms with taps a whole texel away, 7.3 to about 5.7 ms with taps
+  half a texel away. The run of groups by itself gained nothing; the plain
+  reads did it.
+
+What is left of the blur is its arithmetic: 42% of it is the program's
+eight steps, 32% the reads.
+
+**Hidden blocks.** 31% of the triangles a band visits on the menus' screens
+lie wholly behind what is drawn already. The band walk now looks at the
+depth in blocks of eight by eight first (`port_raster_coarse_box`): the
+farthest word of each block, read from the depth when a draw's band first
+asks and kept until that walk ends, against the nearest point the triangle's
+plane has over the block. A triangle loses the hidden rows and columns of
+blocks at its box's sides, or goes altogether. As nothing is kept from one
+walk to the next, no clear, copy or other draw can make it wrong; within a
+walk only the walk's own triangles write there, and a test that lets nearer
+pixels through never moves a word away. It serves the less, equal and less
+or equal tests on w; other tests, and a stencil that changes a word where a
+test fails, go the longer way.
+
+The gain is far smaller than the count of visits promised. The hidden
+visits are of small triangles: 31% of the visits hold 8% of the visits'
+time and 4 to 6% of the walk's. In turns on the keyboard screen it was 2.5%
+(2.1), and single frames lay between 7% less and 6% more. A draw that finds
+fewer than one hidden triangle in 16 stops asking after 64.
+(`HALO2_PORT_RASTER_COARSE`: `0`, never; unset, wherever nobody reads the
+counts of hidden pixels; `1`, always; `check`, always, and every pixel left
+out goes through the test itself.)
+
+**Two faults of the pixel stage mended.** Both change pixels:
+
+- *A stage that asks for several reads got one.* The game's stage records
+  name the filter 3 for both sizes, with a limit of 4, in 1,591 of 12,831
+  records over 30 maps (a filter value of 4 is in none), nearly all on the
+  third stage, the detail of a surface. Such a texel is read up to four
+  times along the direction it is minified most in: as many reads as that
+  step is longer than the other, rounded up and at most the limit; none
+  where the longer step is within a texel; the level of detail is the
+  shorter step's, or the longer one's over the limit where that is more; the
+  mean of the reads. Before, one read at the longer step's level blurred
+  every surface seen at a slant. In frames of the first level 53 to 15,793
+  of 307,200 pixels change, nearly all by 1 to 3 of 255; the most in one
+  frame was 106, on 32 pixels past 8. (`HALO2_PORT_PIXEL_SPREAD=0`: one
+  read.)
+- *The alpha state of a stage was read for flat textures and cube maps
+  alone.* 204 of the records leave a pixel out where a texel's alpha is 0;
+  six of them, one each in six maps, are of the water's moved read (texture
+  mode 6), and were ignored. It is now read for every mode that reads a
+  texel. None of the six is drawn in the first level.
+
+No frame checksum of `port/graphics/test.py` changes by either: its frames
+use neither. The several reads cost nothing that shows: 0.96 to 1.03 of a
+frame's time, frame by frame.
+
+**Every screen, side by side.** The files as the round began and as they
+are now, in runs over the same seconds, twice, the forms in the other order
+the second time; work is milliseconds of processor time a frame, over all
+threads:
+
+| Screen | Start | Now | Less, first and second time (standard error) |
+| --- | --- | --- | --- |
+| title | 200.0, 201.5 | 168.4, 174.7 | 15% (2.0), 13% (3.2) |
+| "choose profile" | 308.5, 301.0 | 247.7, 256.1 | **20%** (1.0), **15%** (1.0) |
+| the keyboard | 322.9, 298.1 | 256.9, 244.1 | **20%** (1.0), **18%** (2.0) |
+| main menu | 224.9, 197.8 | 180.1, 172.1 | 18% (2.8), 12% (2.6) |
+| options | 232.5, 232.2 | 202.3, 195.6 | 12% (2.6), 16% (2.0) |
+| select level | 85.8, 87.2 | 77.0, 78.6 | 10% (1.2), 10% (1.5) |
+| difficulty | 109.2, 103.8 | 83.1, 82.7 | 24% (1.5), 20% (0.3) |
+| **the steady scene** | 223.5, 218.9 | 197.2, 194.6 | **12%** (0.4), **11%** (0.4) |
+
+Frames a second the first time: 8.7 to 15.1 on the keyboard, 8.5 to 15.0 at
+"choose profile". That is more than the work alone explains, as the newer
+runs also got more of a busy host (3.7 to 3.8 processors against 2.6 to 2.7,
+at loads of 82 to 87), so the work is what to compare. The steady scene
+draws 721 a frame since main's newer game code came in, 697 before, so its
+numbers do not compare with the earlier rounds'.
+
+**The tests.** Four new host tests. `host/spread_test.c`: the several reads
+and the alpha state against the rule worked out in double, 1.29 million
+pixels, 784,000 of them of several reads. `host/hidden_test.c`: 300 scenes
+of 12 draws with every depth function, stencils and depths set by hand
+between two draws; it found the one real fault of the first form (a pixel
+past the largest depth is held there and is equal to the sky's).
+`host/joined_test.c`: 24,000 small draws, 14,977 of them joined, with one
+thing changed or something come between now and then; seven faults put in on
+purpose are all caught. `host/still_test.c`: 2,400 draws under every blend,
+mask, alpha test and rounding. The first forms of the last two tests missed
+the ways they were for (a texture without its size, coordinates in the wrong
+order): each now counts the pixels that went the way it tests.
+
+**The checks.** `port/graphics/test.py` passes by default and under each of
+the wide, band, cull, coarse, setup and plan checks, and with the joining
+off, its 11 frame checksums as before; `test.py` here passes with 140. The
+whole game, 430 seconds each: 914,396 bands drawn both ways, 0 different;
+124,548 pixel programs written again, 0 different; 3,490,607 compares of
+kept levels, 0 stale; 10,580,963 triangles made smaller or left out by their
+hidden blocks, 321,828,294 pixels of theirs asked for, 0 not hidden;
+99,943,441 triangles the assembly leaves out, 0 of them wrong. The wide and
+the coarse check go in separate runs: the first compares the counts of
+hidden pixels, which the hidden blocks change, so they are off under it.
