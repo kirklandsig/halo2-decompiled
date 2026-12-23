@@ -7686,24 +7686,6 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // scaled up, left and forward rows 1000, three scale products then two vector sums 1064. Passing
 // the response times mass to the final scale gives 1027 and 1064. The response load moves from
 // rows 1070 and 1067 to 1090 and 1089 vs retail 1093. All fifteen peers matched.
-// M3 lane 15 r251 (fast screens with the eleven matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380,
-// 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH each run; control 948 at 5094/5094 B, +0x2,
-// frame 0xf8, 1182/1179 instructions, index EDI; body unchanged). A stack of forms retail's own rows show, added
-// one at a time, with no match-only piece: the speed product after the velocity correction and the boost flag as
-// `bool` 950 (5107 B, frame 0xfc, 1179/1179 instructions); with the fastest speed as nested `MAX` over
-// vehicle_magnitude() and the lift as `MIN(MAX(0.0f, fastest - g_4678c8), g_4678c4)` 1120 (5171 B, 1202
-// instructions; the helper takes the field by value, so no negation reads it again); that with the magnitudes
-// written out inside the nested `MAX` 1139 (5204 B, 1205 instructions: retail's four negations that read the turn
-// field again and three that read the speed, so the rest of this body is about 26 instructions over retail, the
-// unrolled reversal among them). On the helper form: the first product into its own function-scope matrix, still
-// nested in the conversion call as retail passes the returned pointer on, 1070 (5128 B, frame still 0xfc: only a
-// block-scoped matrix packs the frame); with the reversal as a loop over a `short` with a `bool` sign and a
-// both-arm select 1042 (5126 B, 1194 instructions: a rolled loop with retail's body, but a `dec` down-counter
-// beside the offset where retail compares the offset with 0xc, and this build then reloads the index after the
-// loop where retail reloads the offset); with the angular target scaled by vector3f_scale after the subtraction
-// and the turn rate written out again at the spin 1067 (5142 B). The index stays in EDI and the frame at 0xfc in
-// all six. The reversal loop's increment as `++i` and as `i += 1` 948 each (the same code, still unrolled). NOT
-// kept: no form lowers the count; each retail-shaped piece alone moves the later rows off their places.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

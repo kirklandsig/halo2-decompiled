@@ -1206,13 +1206,6 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // fr=0x1ac`), per-case `k` `1668` (`7032 B, fr=0x1b0`), staged x/y locals + `vector3f_assign` `1673` (`7020 B,
 // fr=0x1ac`); nesting `mode == 0x4000089` inside `if (mode != NONE)` `1674` (`7160 B, fr=0x1b0`). Body unchanged at
 // 1320.
-// M3 lane 15 r251 (fast screens with the ten matched peers above MATCH each run; control 1320 at 7148/7132 B,
-// +0x13; body unchanged), re-measured on today's body, the opening only: the override declared ahead of the axis
-// 1318 (retail's read order, 0x5d6 then 0x454; NOT kept, a declaration order worth 2); the movement block fetched
-// through its own actor lookup ahead of the actor pointer 1545 (+0x36, the first ten rows are retail's: base and
-// offset kept apart, `lea ebp, [edx + eax]` after the block index read), with the override first 1543; the block
-// index read into a local through its own lookup, then the actor pointer, then the call 1521 (7132/7132 B, +0x2),
-// with the override first 1519. NOT kept: each form that gives retail's opening rows raises the count.
 // M3 lane 16 r300 (body written again from the listing, block by block; fast screens with matched peers MATCH every run
 // unless said; control 1320 at 7148/7132 B, +0x13). The count here is by position, so any change of length moves it by
 // hundreds; al = rows that differ once the listings are aligned: all / stack offsets masked / registers masked too.

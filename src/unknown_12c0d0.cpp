@@ -2314,54 +2314,6 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
 // throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
 // testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
-// M3 lane 15 r251 (16 fast screens, the eleven peers above MATCH unless noted; control 153 at 661/658 B; body
-// unchanged): on the retail-shaped base (220 at 669 B) a forced-ranking search finds one forced decision, a cut of
-// the bitmap's live range ahead of the block loop, worth 65 (first difference +0xc5); costs and priorities alone
-// give nothing under 219. The reading: in the pass that hands out ESI the bitmap ranks 9 against the result's 1, so
-// the bitmap takes ESI, the result is split into memory, and the zero constant after the load call (nine uses) is
-// never given a register; an equal rank would go to the result (the later candidate). Each further candidate
-// referenced in the loop's found block adds 4 to the result, and a swing of 8 is needed. Diagnostic only, NOT kept
-// (a store that changes behaviour, a found block would cancel a failed load's flag): `failed = false` in the found
-// arm 83 (660 B, +0xc5; result in ESI, bitmap in EBP up to the loop, zero in EBX), leaving the EAX/ECX order of the
-// two throttle globals, the priority built in EBX, the time value in EBX inside the loop and one index mask for
-// retail's two. Same-behaviour forms on that base, all 220 with the same code: `waited = false` in the found arm,
-// `failed = false` ahead of the loop, `wait = false` in the loaded arm, `else wait = wait`, the loop assigning
-// `loaded` with no candidate local, `loaded != NULL` and `unscaled == false` tests, the 0x200 exit as a block
-// setting `result` first, `if (!result && wait)`, and a true single exit (the 0x200 arm sets `result`, everything
-// else in the else arm, one return). In `0x12c990`'s else arm a plain read of the resident count 220, with a block
-// pointer local as well 220 (`0x12c990` still MATCH). `0x12c960` reading its own parameter through its address 220
-// (breaks `0x12c960` to 10 and `0x12ccf0` to 13, NOT kept). Diagnostics that drop statements, NOT kept: no type
-// switch 198 (653 B, `0x12c450` 12), no touch statement 277 (584 B, `0x12c990` 48).
-// M3 lane 15 r252 (fast screens; 0x12c990, 0x12c960, 0x12c820, 0x12d400, 0x12ccf0, 0x12cc10, 0x12c450, 0x12cb10,
-// 0x12ccb0 and 0x12d5a0 MATCH every run; control 153 at 661 / 658 B; body unchanged at 153). Retail's listing
-// read first and the body written again from it: the wait clear as
-// `else if (result && !(bitmap->flags & 0x80)) wait = false;`, the three-level scan asking 0x12c990 with
-// priority 2 and false flags and assigning a found candidate to the result with `wait = false`, a still waiting
-// and still empty result taking the default texture by type and setting `failed = true`, one `if (failed)` test
-// at the end: 191 (664 B, first difference +0xe, the frame home of `wait`). Its rows are retail's apart from the
-// registers: the bitmap in ESI where retail has EBP, the result in memory where retail has ESI, no zero
-// register, one index mask. Main 153, the rewrite's best 191 (209 with a self-returning default arm). On the
-// rewrite, all NOT kept (none below 153): the default texture chosen by a small inline function of the bitmap
-// 191 (same code); the shared-texture lookup 0x12c960 setting its result ahead of the build call 220 (669 B,
-// 0x12c960 still MATCH: the lookup's rows are then retail's instruction for instruction with ESI and EBP
-// exchanged); on that, the scan counting with `level` 220, the found arm's two stores in the other order 220,
-// the scan assigning `loaded` with no candidate local 220, `waited` started false 220, `if (!result && wait)`
-// 220, the else arm testing `!(flags & 4)` again 217 (664 B), the default arm storing g_4e647a and returning
-// itself 209 (651 B), the scan asking with priority 0 220; the same register choice in all eight. Register
-// ranking read on the rewrite: the colourer handles the whole-function candidates in later passes than the short
-// ones; in the pass that hands out ESI the bitmap has priority 9 and the whole-range result 1 (a tie would go to
-// the result, the later candidate), so the bitmap is coloured first, only ESI is free over its whole range (EBP
-// is taken inside the scan loop by the hoisted cache pointer) and the result is left in memory. In retail the
-// result takes ESI first; the bitmap then finds no register over its whole range and is cut ahead of the loop
-// (EBP up to it, its parameter home after it), and the zero left after the load call gets EBX. The result's 1 is
-// +14 (start), +8 (lookup), +4, +8 (found-result return), +4 (loaded), +20 (found arm in the loop), +4, +2 +2 +2
-// (default arms), +9 (return) less 76 for the blocks it only lives through; the bitmap's 9 includes +9 for its
-// one read behind the loop. Every candidate is charged 1 on ESI while the build call's ESI argument still waits
-// for its register, which is where the short result candidates lose ESI. Cause of main's first differing row
-// (+0x16, the bitmap loaded into ESI): the order in which the colourer takes the bitmap and the result,
-// priority 9 against 1, a difference of 8 that none of the eleven forms moved. The forms that are retail's
-// statement for statement score above main because main's `wait &=` spelling and its self-returning default arm,
-// neither of them retail's, line more rows up.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
