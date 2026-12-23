@@ -321,6 +321,7 @@ import contextlib
 import fcntl
 import importlib.util
 import io
+import json
 import os
 import pathlib
 import pty
@@ -1597,6 +1598,7 @@ def demo_windows_folder(log, demo, env, fake):
     (fake / "port" / "link.py").write_text(DEMO_FOLDER_LINK)
     (fake / "port" / "runtime").mkdir(exist_ok=True)
     (fake / "port" / "runtime" / "pc_check.py").write_text(DEMO_FOLDER_CHECK)
+    shutil.copy(ROOT / "recomplauncher.json", fake / "recomplauncher.json")
     folder = OUT / "demo-windows-pc"
     shutil.rmtree(folder, ignore_errors=True)
     (folder / "drives").mkdir(parents=True)
@@ -1636,6 +1638,23 @@ def demo_windows_folder(log, demo, env, fake):
                    "guide with the controls and how an opening scene is skipped, in Windows's line ends, the drives "
                    "kept there left alone; the dry run "
                    "makes nothing (exit %d)" % p.returncode))
+    # RecompLauncher's file: beside the start file, which it starts, with the
+    # folder it puts the player's copy in and the drives' folder given in the
+    # variables the start file reads; under it nothing waits for a key
+    kept = folder / demo.WINDOWS_LAUNCHER.name
+    launcher = json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}
+    begin, game = launcher.get("start", {}), (launcher.get("inputs") or [{}])[0]
+    drives = begin.get("env", {}).get("HALO2_PORT_ROOT", "")
+    waits = [line for line in start.split(b"\r\n") if re.search(rb"\bpause\b", line) and not line.startswith(b"rem")]
+    checks.append(("PASS" if begin.get("program") == [demo.WINDOWS_START] and (folder / demo.WINDOWS_START).exists() and
+                   begin["env"].get("HALO2_PORT_DRIVE_D") == "{install}/" + game.get("into", "") and
+                   all(b"%" + name.encode() + b"%" in start or b"if not defined " + name.encode() in start
+                       for name in begin["env"]) and
+                   drives.startswith("{data}/") and launcher.get("saves", [""])[0] == drives + "/u" and
+                   all(place.startswith(drives + "/") for place in launcher["saves"]) and
+                   len(waits) == 3 and set(waits) == {b"if not defined RECOMPLAUNCHER pause"} else "FAIL", "demo",
+                   "demo.py --windows-folder: RecompLauncher's file beside the start file, which reads the folders it "
+                   "gives and waits for no key under it"))
     # the check of the PC: beside the start file in every folder,
     # the guide's first step, and a folder without it is a failed one
     unchecked = make("folder-unchecked", ["--windows-folder", str(folder / "unchecked")],

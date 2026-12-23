@@ -1,0 +1,39 @@
+name: I tried the PC port
+description: Tell us how the test build ran on your PC, good or bad.
+title: "Port test: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying it. Every report helps, also "it just works". Leave out what you don't know.
+        Please attach no game files, and no part of them.
+  - type: input
+    id: build
+    attributes:
+      label: Which build
+      description: The name of the ZIP file, or the commit you built from.
+      placeholder: halo2-port-windows-2026-12-23.zip
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: How far you came, what was wrong and when. For a fault, what you did just before it.
+    validations:
+      required: true
+  - type: textarea
+    id: worked
+    attributes:
+      label: What worked
+      description: For example menus, a level, a checkpoint, sound, a controller, full screen, split screen, System Link.
+  - type: textarea
+    id: pc
+    attributes:
+      label: Your PC
+      description: Windows version or Linux distribution, graphics card, processor and memory.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drop log.txt and pc-check.txt here, both beside play.cmd. They can hold the names of folders on your PC, so look through them first.
