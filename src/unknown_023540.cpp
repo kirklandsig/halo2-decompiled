@@ -125,6 +125,9 @@ struct s_33a0b_default
 extern s_33a0b_default *g_4686d4;
 extern long g_4ba050, g_4ba054[4], g_4ba064[4];
 
+// Matched. 0x25820 and 0x2b5d0, its two callers, keep an eight-byte aligned stack in retail, which they do
+// only when this function or one it calls (0x2ba10, 0x13680, 0x154310) names a double. No arithmetic in the
+// four is done in double precision, so it held a constant: the smallest scale below is the likeliest one.
 // @retail 0x2b790
 void function_2b790(s_render_view_2b790 *view, bool enabled)
 {
@@ -165,7 +168,8 @@ void function_2b790(s_render_view_2b790 *view, bool enabled)
 		location.object = *(long *)((byte *)g_4e8c24->data + (player & 0xffff) * 0x21c + 0x24);
 		function_154310(view->object_index, &speed);
 	}
-	if (view->scale > 0.0001f)
+	double const minimum_scale = 0.0001;
+	if (view->scale > (real)minimum_scale)
 		function_2ba10((s_2f970_view const *)&view->position, location.cluster, view->player_index,
 			view->camera, enabled, location.leaf, location.invalid, &sky.color, 0, view->object_index,
 			location.object, kind, sky_index, geometry, false, NONE, view->lighting, 0, &speed);
