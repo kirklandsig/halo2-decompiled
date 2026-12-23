@@ -8,6 +8,7 @@
 #include "object_iterator.h"
 #include "sound_sources.h"
 #include "vector_products.h"
+#include "vector_scale.h"
 #include "bit_vector.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
@@ -207,13 +208,6 @@ void function_10da60(long item_index, point3f *position)
 	}
 }
 
-static __forceinline void item_vector_scale(vector3f *v, real scale)
-{
-	v->i *= scale;
-	v->j *= scale;
-	v->k *= scale;
-}
-
 /* normalizes the vector in place and returns its old length (0 when it is
    too short) */
 static inline real item_axis_normalize(vector3f *v)
@@ -226,7 +220,7 @@ static inline real item_axis_normalize(vector3f *v)
 	}
 	else
 	{
-		item_vector_scale(v, 1.0f / length);
+		vector3f_scale_in_place(v, 1.0f / length);
 	}
 	return length;
 }
