@@ -1505,6 +1505,46 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // its last dword cleared at the top 294; returned whole from a helper in either file 315 (1119 or 1120 B: it is
 // copied by rep movs); passed by value or copied to a second one 294; its last dword cleared through a loop index 282
 // (1099 B). Body unchanged.
+// M3 lane 15 r252 (fast screens with this file's fifteen other functions and 0x163870, 0x12d2f0, 0x12c600 and
+// 0x2148b0; control 245 at 1098 / 1098 B, +0x2; body and flags unchanged at 245). Retail's listing read first; the
+// body written again from it is the earlier rounds' lead (the shared retry function_80e14, one loading result,
+// the skip flag, `(flags & 0x100) ? 0x1400000 : 0x400000`, `if (flags & 0x100)` around a per-arm open,
+// interleaved surround stores, the success path inside a positive last texture test, the texture stored between
+// unknown28 and unknown54, a returned format and copy-flags pair). It needs /arch:SSE, so it was screened as the
+// allowed move would build it (this file carrying /arch:SSE for the screens only, restored; under that 0x1565a0
+// and 0x155ed0 read 12 and 7, the other peers MATCH): 294 at 1087 B. Main 245, the rewrite 294 as it stood. Cause
+// of its first differing row (+0x15, `push ebx` and the early `xor ebx, ebx`): retail's two entry stores of zero,
+// which land at +0x18 of the 0x20-byte slot that the memory status shares. New this round: what keeps such stores.
+// A 28-byte list record (six values and a count that its constructor clears) declared twice at the top, on the
+// rewrite:
+//   unused 294 (the stores vanish); the constructor also clearing `count` values 294; with a count-clearing
+//   destructor, in a block, in a one-caller inline function or at function scope, 294 each; as unnamed
+//   temporaries read once, bound to a reference parameter or returned by a getter 294 each, passed by value 395
+//   (1177 B, copied by rep movs); the clear followed by a write barrier intrinsic 296;
+//   each in its own block, or in an inline function called twice, with `if (list.count > 0)` passing its values
+//   to function_3e2630 right behind the declaration 294 (the test folds and the stores vanish with the scope);
+//   the same as a loop `for (i = 0; i < list.count; i++)` 282 (1099 B: no stores, and 0x1358c0 is then expanded
+//   in the tail);
+//   both at function scope with that test 258 (1113 B, frame 0x78): the test folds away, both zero stores stay
+//   and `xor ebx, ebx` moves up as in retail, but each record keeps its own 28 bytes for the whole function (with
+//   only one record tested 274, frame 0x5c: only that one keeps its store);
+//   both in one block that also holds the memory-status call 91 (1104 B, frame 0x68: both stores stay; 85
+//   differing rows, all of them frame offsets except the tail named below).
+// So a store to a record whose address went to a call that folded away survives only while a real call can still
+// follow inside the record's scope, and the record then cannot share the status slot. Retail's two stores hit one
+// address inside that slot, so its two records sit in sibling scopes that end before the status call, and their
+// stores survive all the same. Diagnostic (NOT kept: a volatile member is not an allowed form): two sibling
+// blocks at the top, each declaring one such record whose count is volatile, 7 at 1098 / 1098 B, first difference
+// +0x2da: the frame, every stack home, the zero register, the entry order and the loop pad are retail's and only
+// the tail's two registers differ (10 in ESI and the height in DI where retail has EBP and SI). On that diagnostic
+// the size product reading the bitmap's own dimensions 7, the format passed to the size query from the pair 7,
+// both 7 (same code). Register ranking there: the 10 is referenced in two blocks (36 each, less 1 for the block it
+// only lives through) and ranks 71 against 36 for the height and for the width, each referenced in one block; it
+// is coloured first and takes ESI, the height then EDI. Retail's order is the reverse (the height takes ESI, the
+// 10 is left with EBP since EDI is busy with the fill), which would fit a 10 referenced in one block only: equal
+// 36s go to the later candidate. All NOT kept: nothing in this file as it is flagged beats 245, the records are
+// unused objects (redundant statements), and the move is kept only with a match. Left for a match: a plain form
+// of two sibling-scope 28-byte records whose single zero store the compiler cannot remove, and the 10's ranking.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

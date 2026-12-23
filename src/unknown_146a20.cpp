@@ -1122,6 +1122,40 @@ bool g_47f05b;
 // M3 lane GA r195 (one fast screen; 0x146980 and 0x146b80 MATCH): the memory object as a class that holds its own storage,
 // the pool placed after that class's size and the reference count raised by a member call 35 (140 B, +0x25). Body
 // unchanged at 34.
+// M3 lane 15 r252 (fast screens; 0x146b80, 0x146ac0, 0x146bf0, 0x146de0, 0x1470f0, 0x147110 and 0x22c3e0 MATCH
+// every run, 0x146e30 120; control 34 at 141 / 146 B; body unchanged at 34). Retail's listing read first: a
+// rewrite from it is main's body statement for statement, so main 34 and the rewrite's best 34; the round went
+// to the cause of the first differing row (+0x25), the abstract allocator's table store (0x453760) that our
+// build removes as dead, and behind it the second load of g_479888 on the constructed arm. Diagnostics, NOT
+// kept: a small unrelated object with a table of its own built at the block just ahead 16 (144 B): its table
+// store is removed too while its count store stays beside the fixed allocator's (two equal
+// `mov [eax + 4], edx`), so the removal pairs stores through one pointer value across separate constructions;
+// plain stores to the block's words at +0, +8 and +0x1c ahead of the construction 17 (148 B): the +0 and +0x1c
+// ones are removed (each pairs with a later plain constructor store), the +8 one stays (the abstract
+// constructor's loop still addresses its words by index when dead stores are removed). Forms: a file-local
+// start-up type that owns its 0x15010 bytes and hands the fixed allocator its storage through a placement array
+// expression, built with `new (block)`, the pool placed at that type's size 38 (144 B: retail's reload on the
+// constructed arm and the `lea` join come back, the 1s become immediates, the store is still removed, NOT
+// kept); the fixed construction under a loop bounded by the mode global just stored (`i < g_479890`) 34 (same
+// code: the stored value replaces the read before anything else, NOT kept); both constructions under a switch
+// on that mode 34 (same code, NOT kept); the flag set as `g_479880 = g_479890 != 0` 34 (same code, NOT kept);
+// the start-up type built empty and then given its memory by a member that sets the buffer and the size 26
+// (146 B, NOT kept: retail's length by chance, two zero stores retail lacks, the final table store ahead of the
+// buffer and size stores); the shared constructor called with a NULL buffer and the size, then
+// `fixed->m_buffer = fixed + 1` on the constructed arm 31 (142 B, NOT kept: the zero buffer store stays, since
+// it and the later store go through different pointer values, and the real one lands behind the final table
+// store); that with the block in a typed pointer and the result published directly 28 (144 B, NOT kept, the same
+// two faults); that under an explicit `if (block)` with NULL published in the else arm 24 (144 B, NOT kept, the
+// same two faults); (NULL, 0) with both the buffer and the size set afterwards 26 (146 B, NOT kept, two zero
+// stores retail lacks). The lower scores come only from the length nearing retail's, which lines the later rows
+// up; each adds a store retail does not have and none brings the 0x453760 store back. Cause: the final table
+// store goes through the same pointer as the abstract one with nothing between them that reads or branches;
+// retail keeps the abstract store only in this function (0x146b80, 0x146e30 and 0x22c3e0 drop it with the same
+// constructors), so retail's start-up construction has something between the two stores that leaves no
+// instruction. It cannot be a read or a loop over the mode global (its value is forwarded first), nor a plain
+// store (stores never keep an earlier one), and anything written at the call site lands ahead of or behind both
+// stores; it has to sit inside a constructor that only this construction uses. BLOCKED-BY the shared header
+// include/unknown_146a20.h (0x146b80 and 0x22c3e0 match with its constructors as they are).
 // @retail 0x146a20
 void function_146a20(void)
 {
