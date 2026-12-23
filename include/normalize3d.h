@@ -9,9 +9,15 @@
 /* v scaled by s into result (v and result may be the same vector) */
 static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *result)
 {
-	result->i = s * v->i;
-	result->j = s * v->j;
-	result->k = s * v->k;
+	real ai = v->i;
+	real i = ai * s;
+	result->i = i;
+	real aj = v->j;
+	real j = s * aj;
+	result->j = j;
+	real ak = v->k;
+	real k = s * ak;
+	result->k = k;
 	return result;
 }
 

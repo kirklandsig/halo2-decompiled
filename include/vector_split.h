@@ -9,14 +9,10 @@
 static inline void vector3f_split_by_normal(vector3f const *vector, vector3f const *normal, vector3f *rest,
 	vector3f *along)
 {
-	real distance = dot3f(vector, normal);
+	real distance = dot3f_kij(vector, normal);
 
-	along->i = distance * normal->i;
-	along->j = distance * normal->j;
-	along->k = distance * normal->k;
-	rest->i = vector->i - along->i;
-	rest->j = vector->j - along->j;
-	rest->k = vector->k - along->k;
+	vector3f_scale(normal, distance, along);
+	vector3d_from_points3d((point3f const *)along, (point3f const *)vector, rest);
 }
 
 #endif
