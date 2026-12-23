@@ -76,6 +76,9 @@ __forceinline void function_275384(s_type_c3b527 const *arg_0, point3f *arg_1)
 }
 
 
+void function_b75a0(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
+	s_location const *location, bool unknown);
+
 // matches: the point copy keeps 0x210850's two-store shape, with the point's
 // own copy in the else branch, the way retail inlines that helper here.
 // @retail 0x275380
@@ -160,15 +163,7 @@ void function_275380(long arg_0)
                             if ((1UL << local_13->type) & 3) function_cc590(local_9->field_18);
                             else function_b9a90(local_9->field_18);
                         }
-                        point3f local_14 = local_12;
-                        long local_15 = local_9->field_18;
-                        object_dispatch_moved(local_15,(long)&local_14,0,0);
-                        if (!function_b7430(local_15,&local_14,NULL,NULL,NULL,true,true,false,false))
-                        {
-                            if (!function_a7670(local_15))
-                                function_b8540(local_15);
-                        }
-                        function_b7360(local_15);
+                        function_b75a0(local_9->field_18, &local_12, NULL, NULL, NULL, false);
                         local_4[local_11 >> 5] |= 1UL << (local_11 & 31);
                         local_3++;
                         if (actor_update_bsp_locations(local_8))

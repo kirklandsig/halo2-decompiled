@@ -1398,6 +1398,21 @@ bool function_10f5c0(long unit_index, real blend, long flags, long mode, long se
 	return function_10f430(unit_index, mode, 0x7000101, 0x7000101, set, blend, false, flags);
 }
 
+/* the name of the state the unit's animation is in, NONE while it plays nothing */
+// @retail 0x10f5f0
+long function_10f5f0(long unit_index)
+{
+	s_animation_state *state = UNIT_ANIMATION_STATE(UNIT_ANIMATION_OBJECT(unit_index));
+	long result = NONE;
+
+	if (state->graph_tag_index != NONE && state->channels[0].graph_tag_index != NONE &&
+		state->channels[0].animation_id.index != NONE)
+	{
+		result = state->unknown7c;
+	}
+	return result;
+}
+
 // @retail 0x10fd40
 bool function_10fd40(long unit_index, long weapon_type, long weapon_class, bool flag)
 {
@@ -2580,7 +2595,6 @@ point3f *transform4x3f_apply_point(transform4x3f const *arg_0, point3f const *ar
 transform4x3f *function_b8bd0(long arg_0, short arg_1);
 void function_e4300(long arg_0);
 void function_e5840(long arg_0, vector3f const *arg_1, bool arg_2);
-long function_10f5f0(long arg_0);
 bool function_a7670(long arg_0);
 void __stdcall function_d6bc0(long arg_0);
 void function_1060a0(long arg_0, long arg_1);
