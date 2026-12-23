@@ -4455,48 +4455,61 @@ def processing_checks(env, log):
 # it went in; over it the guard turns all the speakers down together, so the
 # sine keeps its shape and its place between them. GUARD_MOST is the most
 # that may be left beside the sine, as a part of it: the peaks cut flat left
-# 0.23 of it, and rounding to 16 bits leaves about 0.00002.
+# 0.23 of it, and rounding to 16 bits leaves about 0.00002. The same with a
+# 60 Hz sine, whose side rises past full scale for longer than the guard's
+# line down: GUARD_ROW is the longest row of frames that may stay at full
+# scale (135 when the gain followed each sample), and GUARD_DEEP the most
+# that may be left beside that sine.
 GUARD_LEVEL, GUARD_FIRST, GUARD_VOICES = 2700, 12, 24
 GUARD_PARTS = [24000, 24000, 48000]
-GUARD_MOST = 0.001
-GUARD_SETTLED = 960     # 20 ms: the first cycles' turn down
+GUARD_MOST, GUARD_DEEP, GUARD_ROW = 0.001, 0.005, 30
+GUARD_SETTLED = 20      # ms and more, in whole cycles: the first cycles' turn down
 GUARD_BACK = 36000      # 0.75 s: the gain is at one again
 
 
-def beside_the_sine(samples):
-    """What is left of SAMPLES (whole cycles of 1 kHz) without their 1 kHz part, as a part of it."""
-    turns = [2 * math.pi * (i % 48) / 48 for i in range(len(samples))]
+def beside_the_sine(samples, cycle):
+    """What is left of SAMPLES (whole cycles of CYCLE frames) without their sine, as a part of it."""
+    turns = [2 * math.pi * (i % cycle) / cycle for i in range(len(samples))]
     a = 2 * sum(s * math.sin(t) for s, t in zip(samples, turns)) / len(samples)
     b = 2 * sum(s * math.cos(t) for s, t in zip(samples, turns)) / len(samples)
     rest = sum((s - a * math.sin(t) - b * math.cos(t)) ** 2 for s, t in zip(samples, turns)) / len(samples)
     return math.sqrt(rest / ((a * a + b * b) / 2)) if a or b else 1.0
 
 
-def guard_problems(data, channels):
-    """Problems of a captured run, and the parts beside the sine at its start over full scale and after."""
+def guard_problems(data, channels, hz):
+    """Problems of a captured run, the parts beside the sine at its start over full scale and after, and the
+    longest row of frames at full scale."""
     words = struct.unpack(f"<{len(data) // 2}h", data)
     left, right = words[0::channels], words[1::channels]
     if len(left) != sum(GUARD_PARTS):
-        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0)
-    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * 1000 * i / 48000)) * GUARD_FIRST for i in range(48)]
+        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0, 0)
+    cycle = 48000 // hz
+    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * hz * i / 48000)) * GUARD_FIRST for i in range(cycle)]
     share = 10 ** (-600 / 2000)
     problems = []
     over, after = GUARD_PARTS[0], GUARD_PARTS[0] + GUARD_PARTS[1]
     for name, first, last in (("before", 0, over), ("after", after + GUARD_BACK, len(left))):
-        wrong = [i for i in range(first, last) if left[i] != sine[i % 48] or right[i] != round(sine[i % 48] * share)]
+        wrong = [i for i in range(first, last)
+                 if left[i] != sine[i % cycle] or right[i] != round(sine[i % cycle] * share)]
         if wrong:
             problems.append(f"{len(wrong)} frames under full scale changed {name}, the first at {wrong[0]}: "
-                            f"{left[wrong[0]]} for {sine[wrong[0] % 48]}")
-    start, settled = (beside_the_sine(left[a:b]) for a, b in ((over, over + GUARD_SETTLED),
-                                                              (over + GUARD_SETTLED, after)))
-    if settled > GUARD_MOST:
+                            f"{left[wrong[0]]} for {sine[wrong[0] % cycle]}")
+    first = -(-GUARD_SETTLED * 48 // cycle) * cycle
+    start, settled = (beside_the_sine(left[a:b], cycle) for a, b in ((over, over + first), (over + first, after)))
+    if settled > (GUARD_MOST if hz == 1000 else GUARD_DEEP):
         problems.append(f"{settled:.4f} of the sine beside it over full scale")
+    row = longest = 0
+    for value in left:
+        row = row + 1 if value in (32767, -32768, -32767) else 0
+        longest = max(longest, row)
+    if longest > GUARD_ROW:
+        problems.append(f"{longest} frames in a row at full scale")
     moved = max(abs(r - l * share) for l, r in zip(left, right))
     if moved > 1:
         problems.append(f"the right speaker up to {moved:.0f} steps from its share of the left")
     if max(left[over:after]) < 32000:
         problems.append(f"turned down to {max(left[over:after])}, more than full scale asks for")
-    return problems, (start, settled)
+    return problems, (start, settled, longest)
 
 
 def guard_checks(host, nm, objects, device_objects, env, log):
@@ -4512,20 +4525,21 @@ def guard_checks(host, nm, objects, device_objects, env, log):
         run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "guard_test",
                     renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        for channels, header, label in (("2", 44, "the stereo pair"), ("6", 68, "six speakers")):
-            wave = out / f"run{channels}.wav"
-            result = capture("guard_test", [], out, dict(base, HALO2_PORT_SOUND_WAV=str(wave),
-                                                         HALO2_PORT_SOUND_CHANNELS=channels), log)
+        for channels, header, hz, label in (("2", 44, 1000, "the stereo pair"), ("6", 68, 1000, "six speakers"),
+                                            ("2", 44, 60, "a deep note")):
+            wave = out / f"run{channels}-{hz}.wav"
+            result = capture("guard_test", ["deep"] if hz == 60 else [], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
             problems = [] if "GUARD " + " ".join(map(str, GUARD_PARTS)) in result.stdout.splitlines() \
                 else ["did not finish: " + result.stdout[-500:]]
             data = wave.read_bytes() if wave.exists() else b""
-            found, (start, settled) = guard_problems(data[header:], int(channels))
+            found, (start, settled, longest) = guard_problems(data[header:], int(channels), hz)
             wave.unlink(missing_ok=True)
             problems += found
             (failed if problems else passed).append(
                 f"full scale: {label}: {GUARD_FIRST} voices just under it unchanged, {GUARD_VOICES} at twice that "
-                f"turned down together ({start:.4f} of the sine beside it in the first "
-                f"{GUARD_SETTLED // 48} ms, {settled:.5f} after)" + (": " + "; ".join(problems) if problems else ""))
+                f"turned down together ({start:.4f} of the sine beside it at its start, {settled:.5f} after, "
+                f"at most {longest} frames in a row at full scale)" + (": " + "; ".join(problems) if problems else ""))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"full scale: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]

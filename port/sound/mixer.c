@@ -253,9 +253,12 @@ static int16_t speakers[sound_output_most * sound_block_frames];
    the output's 16 bits hold, cutting each speaker's peaks flat adds a rasp
    and moves the sound towards the speakers that are not cut. The whole mix
    is therefore turned down, every speaker by the same gain, by as much as
-   its loudest sample asks for. The gain comes down in a line of guard_fall
-   frames before the peak where the peak's own block has them (the device
-   adds no delay to look further), and goes back up in a line that would
+   its loudest sample asks for. The gain comes down to what the block's
+   loudest sample asks for in one straight line over the block's first
+   guard_fall frames, or over the frames up to that sample where it comes
+   sooner (the device adds no delay to look further), and stays there until
+   that sample: a gain that only followed each sample would cut the side of
+   a deep wave flat as it rises. Then it goes back up in a line that would
    take guard_rise frames from nothing to one (0.4 s after a peak 4 dB
    over). While the mix stays under full scale and the gain is at one no
    sample is touched. */
@@ -271,19 +274,25 @@ static double lesser(double a, double b) { return a < b ? a : b; }
 static void keep_under_full_scale(struct sound_mix *mix, unsigned count)
 {
     struct sound_pair *sums[] = {mix->dry, mix->centre, mix->rear};
-    unsigned pairs = mix->centre ? 3 : 1;
-    double gain[sound_block_frames], next = 1, least = guard;
-    for (unsigned i = count; i-- > 0;) {
-        next = lesser(1, next + 1.0 / guard_fall);
-        for (unsigned p = 0; p < pairs; ++p)
-            next = lesser(next, lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
-        gain[i] = next;
-        least = lesser(least, next);
-    }
-    if (least >= 1)
-        return;
+    unsigned pairs = mix->centre ? 3 : 1, loudest = 0;
+    double most[sound_block_frames], least = 1, from = guard;
     for (unsigned i = 0; i < count; ++i) {
-        guard = lesser(gain[i], guard + 1.0 / guard_rise);
+        most[i] = 1;
+        for (unsigned p = 0; p < pairs; ++p)
+            most[i] = lesser(most[i], lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
+        if (most[i] < least) {
+            least = most[i];
+            loudest = i;
+        }
+    }
+    if (least >= 1 && guard >= 1)
+        return;
+    unsigned fall = loudest < guard_fall ? loudest + 1 : guard_fall;
+    for (unsigned i = 0; i < count; ++i) {
+        double next = guard + 1.0 / guard_rise;
+        if (least < from && i <= loudest)
+            next = i < fall ? from + (least - from) * (i + 1) / fall : least;
+        guard = lesser(1, lesser(next, most[i]));
         for (unsigned p = 0; p < pairs; ++p) {
             sums[p][i].left *= guard;
             sums[p][i].right *= guard;
