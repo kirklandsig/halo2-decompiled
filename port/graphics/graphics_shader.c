@@ -1993,9 +1993,9 @@ static void port_half_ids(struct port_fragment *f, uint32_t next[16][4], DWORD i
 		if (sum_out)
 			next[sum_out][i] = sum[i];
 	}
-	if ((outputs & 0x40000) && ab_out)
+	if ((outputs & 0x80000) && ab_out)
 		next[ab_out][3] = ab[2];
-	if ((outputs & 0x80000) && cd_out)
+	if ((outputs & 0x40000) && cd_out)
 		next[cd_out][3] = cd[2];
 }
 

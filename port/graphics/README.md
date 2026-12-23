@@ -5518,6 +5518,67 @@ draw left to the software path. In the whole game's first 330 s (the
 title and the menus) no volume and no flat texture on a cube stage is
 read.
 
+### The stipple pattern: which bit goes with which pixel (lane 2's round 259)
+
+The game fades an object in or out with a pattern of holes, not with a
+blend: it turns the stipple state on and hands the device a pattern of 32
+words. The device kept the pattern and nothing read it, so a fading
+object was drawn whole. On map C 101,177 of 351,123 draws had the state
+on, 322 of them with a pattern that has a hole (round 258's count).
+
+**The rule, for both paths.** Take the pixel's column and row on the
+target (0, 0 is the first pixel of the target's first row in memory),
+whatever triangle, draw or viewport it is in:
+
+| | |
+| --- | --- |
+| the word | `pattern[row % 32]` |
+| the bit in it | `31 - column % 32` (bit 31, the highest, is column 0) |
+| the bit is 1 | the pixel is drawn |
+| the bit is 0 | a hole: nothing is written, no colour, depth or stencil |
+
+In a shader: `(pattern[row & 31] << (column & 31)) & 0x80000000u` is not
+0 where the pixel is drawn. The software path leaves a hole out before the
+alpha, stencil and depth tests, so a hole does no stencil operation and is
+not counted by a visibility test. With the state off, with no pattern, or
+with a pattern of ones alone, every pixel is drawn; the game leaves the
+state on with the full pattern most of the time, so test for that first.
+The pattern is the one set when the draw is made, not when a queue
+reaches it.
+
+**How this is known, and what is not.**
+
+- *From the game's code: the words are rows, a 1 is a drawn pixel.*
+  `function_1c1b0` fills 17 patterns, for 0 to 16 pixels of each four by
+  four, and numbers a pixel's bit `row * 32 + x`: 32 bits, one word, a
+  row. `function_1c290` picks one by the opacity times 16, and opacity 1
+  gives the pattern of ones, so a 1 is drawn.
+- *Not from the game's code: at which end of the word column 0 is.* The
+  game counts x from bit 0, but its patterns repeat every four columns
+  and it never says which side x starts from.
+- *From public open-source drivers: the highest bit is the leftmost
+  column.* The drivers' shared convention is bit 31 for the leftmost
+  pixel, and the driver for the chips closest to this one that sets such a
+  pattern hands the 32 words on as they are. A driver for a later family
+  turns the four bytes round first, which puts column 0 at bit 7. For a
+  pattern that repeats every four columns both say the same: bit
+  `3 - column % 4` of any four.
+- *No help from a public emulator of the console:* its list of registers,
+  its handling of them and its pixel shaders do not name the pattern.
+- *What a wrong end would look like:* little. Except for the patterns of
+  11, 12 and 13 pixels in 16, each of the game's patterns mirrored is the
+  same pattern moved by some pixels, so the holes would move, and not
+  change their shape or number.
+- *Not checked on a console.* Neither is that rows count from the target's
+  first row, which is taken from the target's own order in memory, nor
+  whether the hardware applies the pattern to points and lines: here it
+  goes to every triangle the stage gets, theirs too, and no draw of points
+  or lines with a hole was looked for.
+
+`port/speed/host/stipple_test.c` holds the software path to the rule, bit
+by bit. Until the backend reads the pattern too, the two paths differ on
+the draws with a hole, and a check of one against the other shows those.
+
 ## Draws from vertex streams
 
 Since round 336. The game draws its decals, model parts and lists
