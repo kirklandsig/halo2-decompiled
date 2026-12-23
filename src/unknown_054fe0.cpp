@@ -1429,7 +1429,7 @@ void voice_update_local_properties(long controller_index)
 	}
 }
 
-#include "game_variants.h"
+#include "matchmaking_hopper.h"
 
 long game_variant_get_map_status(long index);
 bool function_73a10(long player, long group_index, long field, long *value);
@@ -1581,9 +1581,9 @@ long function_66050(c_class_58d20 *session, long variant_index)
  if (type > 3)
  {
   if (type != 4)
-   minimum = variant->height;
+   minimum = variant->teams.minimum_size;
   else
-   minimum = variant->field_5fc;
+   minimum = variant->teams.minimum_party_size;
  }
  else
   minimum = 1;
@@ -1604,11 +1604,11 @@ long function_66050(c_class_58d20 *session, long variant_index)
   long required;
   switch (variant->type)
   {
-  case 1: required = variant->height; break;
-  case 2: required = variant->height; break;
-  case 3: required = variant->width * variant->depth; break;
-  case 4: required = variant->width * variant->depth; break;
-  case 5: required = variant->width * variant->depth; break;
+  case 1: required = variant->players.maximum_count; break;
+  case 2: required = variant->players.maximum_count; break;
+  case 3: required = variant->teams.count * variant->teams.maximum_size; break;
+  case 4: required = variant->teams.count * variant->teams.maximum_size; break;
+  case 5: required = variant->teams.count * variant->teams.maximum_size; break;
   default: __assume(0);
   }
   if (current < required)

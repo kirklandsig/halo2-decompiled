@@ -111,6 +111,17 @@ extern "C" void __cdecl port_program_code_counts(unsigned long counts[6]);
    the check found one step apart in a few blended pixels, push words read
    and passed over) */
 extern "C" char const *__cdecl port_backend_name(void);
+/* round 373: 1 with the backend's check on (graphics.h) */
+extern "C" int __cdecl port_vulkan_checking(void);
+extern "C" int __cdecl port_vulkan_on(void);
+/* round 375: the presents of frames left out whose draws went to the host device there */
+extern "C" unsigned long __cdecl port_vulkan_given_left_out(void);
+/* round 376: the host's device lost: whether it is, and how many were lost,
+   opened again, and tries that failed (graphics_vulkan.c) */
+extern "C" int __cdecl port_vulkan_lost(void);
+extern "C" void __cdecl port_vulkan_loss_counts(unsigned long counts[3]);
+/* and the frames not shown because one was lost in them (graphics_target.c) */
+extern "C" unsigned long __cdecl port_frames_kept_back(void);
 /* round 344: whether the device takes a surface's header as a depth target (1) and as a colour target (2) */
 extern "C" int __cdecl port_surface_taken(void const *surface);
 extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
@@ -198,12 +209,21 @@ extern "C" void __cdecl port_busy_counts(unsigned long long counts[5]);
    thread and its frame file's writer thread (1 an alternate signal stack,
    0 none, -1 the thread not run yet; graphics.h) */
 extern "C" int __cdecl port_vblank_fault_stack(void);
+/* round 375: around a call that may wait for the host, and what was held back (graphics_device.c) */
+extern "C" void __cdecl port_stop_begin(void);
+extern "C" void __cdecl port_stop_end(void);
+struct port_stop_counts
+{
+	unsigned long stops, held, sleeps;
+};
+extern "C" void __cdecl port_stop_counts_get(struct port_stop_counts *out);
 extern "C" int __cdecl port_frame_writer_fault_stack(void);
 /* round 359: the triangles' levels of detail on the flat stages alone
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
 extern "C" void __cdecl port_vulkan_texture_four_counts(unsigned long long counts[2]);   /* round 372 */
+extern "C" void __cdecl port_vulkan_texture_room_counts(unsigned long long counts[4]);   /* round 374 */
 /* round 367: the record's planes for the stages read alone
    (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
    handed to lane 2's call, with the check compared and different */
@@ -212,6 +232,10 @@ extern "C" void __cdecl port_vulkan_record_plane_counts(unsigned long long count
    (HALO2_PORT_VULKAN_RECORD_WIDE): written so, one number at a time, with
    the check compared and different */
 extern "C" void __cdecl port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* round 373: the draws made from their triangles' places (graphics.h) */
+extern "C" void __cdecl port_target_places_counts(unsigned long counts[5]);
+/* round 373: the shapes kept from run to run (graphics_vulkan.c) */
+extern "C" void __cdecl port_vulkan_shapes_counts(unsigned long counts[5]);
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
    through it, searched, with the check compared and different */
 extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);

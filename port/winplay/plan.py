@@ -24,7 +24,8 @@ requests:
     at, "avoid" [[x, y, radius], ...], places to keep off, "via" [[x, y, z],
     ...], a way known to lead there: when none is found all the way, one to
     the furthest of its places that can be come to is ("via" in the answer:
-    its number from 0)
+    its number from 0), "near" true, for a place that may have no floor (an
+    enemy in the air or on a loose thing): the way to the place nearest to it
 
 A third question asks what can be seen from a place (round 348):
 
@@ -417,13 +418,13 @@ class Planner:
         if start is None:
             got["why"] = "no floor under the unit"
             return
-        if not goals and not req.get("box"):
+        if not goals and not req.get("box") and not req.get("near"):
             got["why"] = "no floor at the place"
             return
         way, got["whole"] = self.search(start, goals, centre, req.get("avoid") or [])
         self.told(got, way, up)
         got["left"] = round(run.flat(w.point(way[-1][0]), centre), 2)
-        got["why"] = None if got["whole"] else "no way all the way there"
+        got["why"] = None if got["whole"] else "no way all the way there" if goals else "no floor at the place"
 
 
 def main():

@@ -569,21 +569,23 @@ def game_build(args):
 
 def type_check_flags():
     """HALO2_PORT_TYPE_CHECKS in the environment (1 for the first two, or a
-    list of "bool", "call" and "stack"): clang's checks of things it does
-    otherwise than Microsoft's compiler, a bool that holds neither 0 nor 1
-    where it is read, a function called through a pointer of another type,
-    and a write past a function's variables, whose stack slots are narrower
-    here. The port's runtime (port/compat/msvc_runtime.c) reports each place
-    of the first two once and the program goes on; the third ends it. An
+    list of "bool", "call", "float" and "stack"): clang's checks of things
+    it does otherwise than Microsoft's compiler, a bool that holds neither 0
+    nor 1 where it is read, a function called through a pointer of another
+    type, a float converted to an integer that cannot hold it, and a write
+    past a function's variables, whose stack slots are narrower here. The
+    port's runtime (port/compat/msvc_runtime.c) reports each place of the
+    first three once and the program goes on; the last ends it. An
     environment variable, so port/link.py, which takes its command from here,
-    builds the whole game with them too. The first two are given to the
+    builds the whole game with them too. The first three are given to the
     compiler itself, so that no library of clang's own is asked for."""
     wanted = [w for w in re.split(r"[,\s]+", os.environ.get("HALO2_PORT_TYPE_CHECKS", "")) if w and w != "0"]
-    names = {"bool": "bool", "call": "function"}
+    names = {"bool": "bool", "call": "function", "float": "float-cast-overflow"}
     unknown = [w for w in wanted if w not in names and w not in ("1", "stack")]
     if unknown:
-        sys.exit("HALO2_PORT_TYPE_CHECKS: 1, or a list of bool, call and stack, not %s" % " ".join(unknown))
-    chosen = [names[n] for n in ("bool", "call") if n in wanted or "1" in wanted]
+        sys.exit("HALO2_PORT_TYPE_CHECKS: 1, or a list of bool, call, float and stack, not %s" % " ".join(unknown))
+    chosen = [names[n] for n in ("bool", "call") if n in wanted or "1" in wanted] + \
+        [names["float"]] * ("float" in wanted)
     flags = [f for n in chosen for f in ("-Xclang", "-fsanitize=" + n, "-Xclang", "-fsanitize-recover=" + n)]
     return flags + (["-fstack-protector-all"] if "stack" in wanted else [])
 
@@ -1212,6 +1214,8 @@ STACK_MODE = {"PORT_RUNTIME_TEST": "stack-check"}
 STACK_RE = re.compile(r"port runtime: a write past the variables of the function at 0x([0-9a-f]{8}): its stack frame "
                       r"held 0x([0-9a-f]{8}) in place of 0x([0-9a-f]{8})|\*\*\* stack smashing detected \*\*\*")
 BOOL_READ_RE = re.compile(r"port runtime: bool read at (\S+):(\d+) holds 0x([0-9a-f]{2}): true on the console(, false)?")
+FLOAT_CAST_RE = re.compile(r"port runtime: float to integer at (\S+):(\d+) of (\S+) to (\d+) bits: 0x([0-9a-f]+) in "
+                           r"the console's x87 code, 0x([0-9a-f]+) here", re.M)
 CALL_TYPE_RE = re.compile(r"port runtime: call at (\S+):(\d+) of 0x([0-9a-f]{8}) through '?([^\r\n]*?)'?\r?$", re.M)
 
 
@@ -1219,7 +1223,7 @@ def type_test_command(args, test_src, out_dir):
     """The test's compile command with every check, whatever the caller's
     environment asks for."""
     before = os.environ.get("HALO2_PORT_TYPE_CHECKS")
-    os.environ["HALO2_PORT_TYPE_CHECKS"] = "1,stack"
+    os.environ["HALO2_PORT_TYPE_CHECKS"] = "1,float,stack"
     try:
         return command(args, test_src, out_dir)
     finally:
@@ -1232,18 +1236,23 @@ def type_test_command(args, test_src, out_dir):
 def type_report_check(returncode, stdout, stderr):
     """The fourth mode: each bool place reported once with what it holds (the
     one that holds 5 and then 4 once for each), the two functions of another
-    type once each (and the one of the pointer's own type not), and the reads
+    type once each (and the one of the pointer's own type not), the two
+    conversions that meet a value past 32 bits once each, with the first such
+    value (and the byte's not, whose 0 is the same either way), and the reads
     and calls give what they give without the checks: (passed, a line to
     print)."""
     reads = [(m.group(3), bool(m.group(4))) for m in BOOL_READ_RE.finditer(stderr)]
     calls = [(m.group(1), m.group(2), m.group(3)) for m in CALL_TYPE_RE.finditer(stderr)]
-    said = "type checks: reads 0110111010, sum 21, bool reports 4, call reports 2" in stdout
+    floats = [m.group(3, 4, 5, 6) for m in FLOAT_CAST_RE.finditer(stderr)]
+    said = "type checks: reads 0110111010, sum 21, bool reports 4, call reports 2, float reports 2" in stdout
     if returncode == 0 and said and sorted(reads) == [("02", True), ("03", False), ("04", True), ("05", False)] and \
-            len(calls) == len(set(calls)) == 2 and len({c[:2] for c in calls}) == 1:
+            len(calls) == len(set(calls)) == 2 and len({c[:2] for c in calls}) == 1 and \
+            sorted(floats) == [("1e+030", "32", "0", "80000000"), ("3e+009", "32", "b2d05e00", "80000000")]:
         return True, ("type checks: bools that hold 2, 3, and 5 and then 4 reported once each, two functions "
-                      "called through another type (line %s) once each, and the program goes on" % calls[0][1])
-    return False, ("FAIL type checks: %d bool reads and %d calls reported (exit %d): %s"
-                   % (len(reads), len(calls), returncode, stdout.strip()[-200:]))
+                      "called through another type (line %s) once each, two floats that 32 bits cannot hold once "
+                      "each, and the program goes on" % calls[0][1])
+    return False, ("FAIL type checks: %d bool reads, %d calls and %d floats reported (exit %d): %s"
+                   % (len(reads), len(calls), len(floats), returncode, stdout.strip()[-200:]))
 
 
 def stack_report_check(returncode, stdout, stderr):

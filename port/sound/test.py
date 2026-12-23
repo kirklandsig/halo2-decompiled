@@ -1,6 +1,7 @@
 """Build the sound device, verify the game ABI and check its calls and rendered samples."""
 import argparse
 import array
+from concurrent.futures import ThreadPoolExecutor
 import math
 import os
 from pathlib import Path
@@ -227,7 +228,10 @@ def mix_reference():
     expected.update(ordered=[(3000, 400)] * 2, ordered_levels=[(300, 400)] * 2,
                     packet_start=stereo([0, 1000, 2000]), packet_edge=stereo([4000]),
                     pitch_and_refill=stereo([6000, 8000, -4000, -2000, 1000, 0]),
-                    sum=stereo([32767, -32768, 30000, -30000]))
+                    # two voices that add up to 60,000, then to 30,000: the guard turns the first pair
+                    # down to full scale and is one 48,000th of the way back at each frame after it
+                    sum=stereo([32767, -32768, round(30000 * (32768 / 60000 + 1 / 48000)),
+                                round(-30000 * (32768 / 60000 + 2 / 48000))]))
     return expected
 
 
@@ -557,7 +561,9 @@ WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareH
                             "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4",
                             "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4",
                             "CoInitializeEx": "_stand_in_setup@8", "CoUninitialize": "_stand_in_let_go@0",
-                            "CoCreateInstance": "_stand_in_make@20", "CoTaskMemFree": "_stand_in_free@4"}
+                            "CoCreateInstance": "_stand_in_make@20", "CoTaskMemFree": "_stand_in_free@4",
+                            # and the music decoder's one call (music_test_library.c)
+                            "DllGetClassObject": "_stand_in_class@12"}
 # A write of the mixer's only copies its block into the queue, so it takes
 # well under LONGEST_WRITE_US, however slow the host. A busy machine holds
 # the mixer's thread up now and then, most under Wine (at a load near 100,
@@ -796,6 +802,11 @@ LINGER_WAIT_MS = "300"
 # blocks it had. LOST_SLACK_MS is a busy machine's.
 LOST_FRAMES = 336000
 LOST_AFTER = 100
+# A Windows PC's timer ticks every 15.6 ms unless a program asks for finer
+# ticks, and a sleep lasts to the end of a tick. The output looks for a stuck
+# device's blocks between sleeps of 1 ms, so one run has every sleep last a
+# whole tick: a patience counted in sleeps would be 31 s there, not 2.
+COARSE_TICK_US = "15625"
 LOST_MS = 1500
 LOST_SLACK_MS = 1200
 LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
@@ -1503,10 +1514,19 @@ def failing_host_check(name, kind, run):
 # dropped; a device on the clock is given every frame as made.
 FOLLOW_SECONDS = 3600
 FOLLOW_LEAD = QUEUE_DEFAULT_MS * 48 // 2
-FOLLOW_CASES = ((DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))
+# A player who changes devices (seconds, the change "from:how many ms later
+# it plays:until"): a device on the clock gets every frame as made, and one
+# off it is followed on, neither ever dry. (Before 2026-12-22 the 180 ms of
+# a wireless pair were taken for a slow device: 9,044 frames left out, 3,905
+# repeated, dry 2,362 times in the two minutes.)
+FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
+    (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (
+    (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
+    (1000, 300, "on", "60:180:200"), (-1000, 300, "on", "60:180:200"),
+    (DRIFT_PPM, 300, "on", "60:180:200"), (-DRIFT_PPM, 300, "on", "62:180:203"))
 
 
-def follow_check(ppm, mode, text):
+def follow_check(ppm, seconds, mode, change, text):
     """One of FOLLOW_CASES from follow_test's FOLLOW line."""
     found = re.search(r"^FOLLOW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", text, re.M)
     if not found:
@@ -1520,10 +1540,14 @@ def follow_check(ppm, mode, text):
         good = not changed and not other and (dry if ppm > 0 else dropped)
     else:
         good = not other and not dropped and not dry and (drift - FOLLOW_LEAD < changed <= drift if ppm else not changed)
-    if brought != FOLLOW_SECONDS * 48000 or not 0 <= brought + repeated - left_out - dropped - taken <= 2 * FOLLOW_LEAD:
+    if brought != seconds * 48000 or not 0 <= brought + repeated - left_out - dropped - taken <= 2 * FOLLOW_LEAD:
         good = False
         counts += f", {taken} taken of {brought}"
-    return (f"an hour counted in samples, a device {way}{', not followed' if mode == 'off' else ''} "
+    span = "an hour" if seconds == FOLLOW_SECONDS else f"{seconds} s"
+    if change:
+        start, ms, end = change.split(":")
+        way += f", from {start} to {end} s one that plays {ms} ms later"
+    return (f"{span} counted in samples, a device {way}{', not followed' if mode == 'off' else ''} "
             f"(a drift of {drift} frames: {counts})", [] if good else ["not as it must be"])
 
 
@@ -1616,9 +1640,9 @@ def outputs_linux(host, env, log):
                            f"set:{variable['alsa']}={libraries['alsa']}", "write:3000", "close"], "auto",
                           SOUND_STAND_IN_APPEND="1", SOUND_STAND_IN_STALL=f"open:{HOST_PATIENCE_MS + 2000}",
                           SOUND_STAND_IN_REFUSE="pulse", **{variable["alsa"]: f"{libraries['alsa']}.not-yet"})))
-    counted = [(ppm, mode, subprocess.Popen([follow, str(ppm), str(FOLLOW_SECONDS), mode], cwd=out, env=base, text=True,
-                                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                            stderr=subprocess.STDOUT)) for ppm, mode in FOLLOW_CASES]
+    counted = [(case, subprocess.Popen([follow, str(case[0]), str(case[1]), case[2]] + ([case[3]] if case[3] else []),
+                                       cwd=out, env=base, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT)) for case in FOLLOW_CASES]
 
     # a card or a server that goes while the game runs (LOST_LINUX)
     losing = [(kind, how, begin(["passes", str(LOST_FRAMES), "20"], kind, SOUND_STAND_IN_APPEND="1",
@@ -1646,14 +1670,14 @@ def outputs_linux(host, env, log):
                 check(*failing_host_check(name, kind, background.finish(log)))
             except (OSError, RuntimeError, IndexError) as error:
                 failures.append(f"{kind} failing host ({name}): {type(error).__name__} {str(error)[-2000:]}")
-        for ppm, mode, process in counted:
+        for case, process in counted:
             try:
                 text = process.communicate(timeout=120)[0]
             except subprocess.TimeoutExpired:
                 process.kill()
                 text = process.communicate()[0] + "stopped after two minutes"
-            log.write(f"$ follow_test {ppm} {FOLLOW_SECONDS} {mode}: exit {process.returncode}\n{text}")
-            check(*follow_check(ppm, mode, text))
+            log.write(f"$ follow_test {case}: exit {process.returncode}\n{text}")
+            check(*follow_check(*case, text))
         for kind, (minute, contrast) in slow.items():
             try:
                 for label, problems in slow_pass_checks(minute.finish(log), contrast.finish(log), kind,
@@ -1881,6 +1905,8 @@ def windows_outputs(host_env, log):
         quiet(port_cc + ["-c", "port/sound/" + name, "-o", built[name]])
     built["stand-in"] = out / "stand_in_wave.obj"
     quiet(port_cc + ["-DSTAND_IN_WAVE", "-c", "port/sound/outputs_test_library.c", "-o", built["stand-in"]])
+    built["music stand-in"] = out / "stand_in_music.obj"
+    quiet(port_cc + ["-c", "port/sound/music_test_library.c", "-o", built["music stand-in"]])
     for key, src in (("host layer", "port/runtime/host_windows.c"), ("start", probe.WINDOWS_START),
                      ("start library", probe.WINDOWS_START_LIBRARY["msvcrt"])):
         built[key] = out / (Path(src).stem + ".obj")
@@ -1911,14 +1937,15 @@ def windows_outputs(host_env, log):
     libraries = [import_library("msvcrt", {})] + [import_library(name, imported)
                                                    for name in probe.WINDOWS_DECORATED_LIBRARIES]
     exe = out / "outputs_test.exe"
-    quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe)] +
+    quiet([tools["lld"]] + probe.WINDOWS_LINK_FLAGS + ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:" + str(exe),
+                                                       "/WRAP:port_host_nanosleep"] +
           [built[k] for k in ("outputs_test.c", "output.c", "host_output.c", "output_windows.c",
                               "host layer",
                               "start", "start library")] + libraries)
     quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
            "/OUT:" + str(out / WINDOWS_STAND_IN)] +
           ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_STAND_IN_EXPORTS.items())] +
-          [built["stand-in"], built["host layer"]] + libraries)
+          [built["stand-in"], built["music stand-in"], built["host layer"]] + libraries)
     if not wine:
         return None, "built (the program and its stand-in DLL), not run: " + why_not, None
 
@@ -1949,7 +1976,9 @@ def windows_outputs(host_env, log):
     drifting = [(ppm, begin(DRIFT_ARGUMENTS, "windows", SOUND_STAND_IN_PPM=str(ppm),
                             HALO2_PORT_SOUND_QUEUE_MS=DRIFT_WINDOWS_QUEUE_MS)) for ppm in (DRIFT_PPM, -DRIFT_PPM)]
     losing = [(kind, begin(["passes", str(LOST_FRAMES), "20"], "windows", SOUND_STAND_IN_APPEND="1",
-                           SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_KINDS[kind][0]}:{kind}")) for kind in LOST_KINDS]
+                           SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_KINDS[kind][0]}:{kind}",
+                           SOUND_TEST_TICK_US=tick), tick)
+              for kind, tick in [*((kind, None) for kind in LOST_KINDS), ("stuck", COARSE_TICK_US)]]
     held = [(name, begin(["steps", *steps], "windows", **extra))
             for name, steps, extra in (("held", WINDOWS_HELD_STEPS, WINDOWS_HELD_SETTINGS),
                                        ("late", WINDOWS_LATE_STEPS, WINDOWS_LATE_SETTINGS))]
@@ -2132,9 +2161,10 @@ def windows_outputs(host_env, log):
                 check(*drift_check(drifted.finish(log), "windows", ppm, "dry", True))
             except (OSError, RuntimeError) as error:
                 failures.append(f"drift {ppm}: {str(error)[-2000:]}")
-        for kind, lost in losing:
+        for kind, lost, tick in losing:
             try:
-                check(*lost_device_check(lost.finish(log), kind))
+                label, problems = lost_device_check(lost.finish(log), kind)
+                check(label + (f", every sleep a whole tick of {int(tick) / 1000:.1f} ms" if tick else ""), problems)
             except (OSError, RuntimeError) as error:
                 failures.append(f"lost device, {kind}: {str(error)[-2000:]}")
         # after the minute-long runs: the burst's runs at once would hold
@@ -2278,8 +2308,8 @@ CLOCK_WHOLE_QUEUE_MS = "8000"
 # silent and cost no more a frame than its start, with sound going in.
 ROOMS_LAST_S = 10
 # clock_test.c's jump run: the most of a jump of the clock the device renders
-# (mixer.c's most_elapsed_s); then it goes on at the clock's pace, the sound
-# still playing (status 1).
+# with no output (mixer.c's most_elapsed_s); then it goes on at the clock's
+# pace, the looped sound still playing (status 1).
 JUMP_MOST_FRAMES = 60 * 48000
 CLOCK_CALLBACKS = ["0", "4", "1", "2", "3", "4"]
 
@@ -2453,11 +2483,18 @@ def clock_checks(host, nm, objects, device_objects, env, log):
               f"of none: {loud_ns} ns a frame with sound going in, {last_ns} ns over the last {ROOMS_LAST_S} s, "
               f"the last {silent_end / 48000:.1f} s exactly zero)" if found else "clock: the rooms' tails",
               problems)
-        jumped = re.search(r"^JUMP (\d+) (\d+) (\d+)$", run([binary, "jump"], log), re.M)
-        rendered = tuple(map(int, jumped.groups())) if jumped else None
-        check(f"clock: a jump of eight hours (the program stopped, the machine asleep) renders "
-              f"{JUMP_MOST_FRAMES // 48000} s of sound and goes on from there",
-              [] if rendered == (JUMP_MOST_FRAMES, 480, 1) else [f"frames after the jump, 10 ms later, status {rendered}"])
+        # eight hours asleep: with no output a minute of it at most; with one playing (its clock thread
+        # looks every 10 ms) none, so a sound that was playing goes on from where it was
+        for label, extra, want, text in (
+                ("no output", {}, [JUMP_MOST_FRAMES, 480, 0, 1], f"renders {JUMP_MOST_FRAMES // 48000} s of sound and goes on"),
+                ("an output playing", {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_RECORD": str(out / "jump.pcm")},
+                 [0, 480, 1, 1], "renders none of it, and every sound goes on from where it was")):
+            jumped = re.search(r"^JUMP (\d+) (\d+) (\d+) (\d+) (\d+)$",
+                               run([binary, "jump"], log, env=dict(base, **extra)), re.M)
+            rendered = list(map(int, jumped.groups())) if jumped else [None] * 5
+            check(f"clock: a jump of eight hours (the program stopped, the machine asleep), {label}: {text} "
+                  f"(24 voices, {rendered[4]} us)", [] if rendered[:4] == want else
+                  [f"frames after the jump, 10 ms later, a 2 s sound's status, a looped one's {rendered[:4]}"])
         for path in out.glob("*.pcm"):
             path.unlink()
         (out / "wave.wav").unlink(missing_ok=True)
@@ -2502,9 +2539,9 @@ class TimedRun:
         return OutputRun(texts[0], texts[1], self.record, parse=False)
 
 
-def windows_device_program(out, driver, log):
-    """The device's files and a driver of its own (clock_test.c,
-    order_test.c) built with the port's Windows command (warnings as
+def windows_device_program(out, driver, log, names=None):
+    """The device's files (or those of names) and a driver of its own
+    (clock_test.c, order_test.c) built with the port's Windows command (warnings as
     errors), linked with the runtime's host layer, start-up and import
     libraries as the Windows outputs part built them this run, in a fresh
     folder out with the wave stand-in DLL beside it. Returns (program,
@@ -2533,8 +2570,8 @@ def windows_device_program(out, driver, log):
                                                                  "-Wno-unused-parameter",
                                                                  "-I" + probe.WINDOWS_HOST_HEADERS]
     objects = []
-    for source in [p for p in sorted(SOUND.glob("*.c")) if "_test" not in p.stem and p.stem not in ("pulse", "alsa")] \
-            + [driver]:
+    for source in [p for p in sorted(SOUND.glob("*.c")) if "_test" not in p.stem and p.stem not in ("pulse", "alsa")
+                   and (names is None or p.name in names)] + [driver]:
         obj = out / (source.stem + ".obj")
         p = subprocess.run(port_cc + ["-c", str(source), "-o", str(obj)], cwd=ROOT, capture_output=True, text=True,
                            errors="replace", timeout=120)
@@ -2561,7 +2598,8 @@ def windows_device_env(env):
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
-                HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN)
+                HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN,
+                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN)
     return base
 
 
@@ -3542,9 +3580,10 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
 # moved sets out from the gain it has reached, in a straight line, and takes
 # as long over it as the voice's last move is old (its first placed block
 # counts as a move): at an even pace it arrives as the next move comes, so a
-# steady move is one line. A voice at rest for more than half a second takes
-# one frame of the game instead, the frames between the game's last two
-# commits of its deferred settings. Either time is at least a block (256
+# steady move is one line. A voice at rest for more than three frames of the
+# game (round 279) or half a second takes one frame of the game instead, the
+# frames between the game's last two commits of its deferred settings. Either
+# time is at least a block (256
 # frames) and at most half a second (24,000). positions_test.c plays one voice for
 # 0.4 s: with "moving" it goes through the positions, a new one every
 # second work call (1,920 frames: each glide takes all of them); with
@@ -3563,9 +3602,9 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
 # "pacing" the voice moves at an uneven pace (PACE, positions_test.c's
 # table), each move deferred as the game's are and the device's commit made
 # before every work call, as the game makes it every frame: the glides'
-# lengths must be PACE_GLIDES (the time since the move before, 160 ms among
-# them; a block at the least where two moves are 5 ms apart; after more
-# than half a second at rest the game's frame: 20 ms, a block where it was
+# lengths must be PACE_GLIDES (the time since the move before, 60 ms with a
+# frame of 20 among them; a block at the least where two moves are 5 ms
+# apart; after 80, 160 and 600 ms at rest the game's frame: 20 ms, a block where it was
 # 5 ms, half a second where it was 600 ms, and a block again where the
 # block that follows the move is only 48 frames long: the glide goes on
 # through the next), four moves come before the last has arrived and set
@@ -3575,15 +3614,22 @@ MOVE_STEPS, MOVE_STEP_FRAMES, MOVE_BLOCK = 20, 960, 256
 MOVE_AFTER = 5      # the work calls after the last move ("restarting": the last start's sound plays on in them)
 MOVE_FACINGS = tuple(((single(x), single(y), single(z)), (0.0, 1.0, 0.0))
                      for x, y, z in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))
-GLIDE_LEAST, GLIDE_MOST = 256, 24000
+GLIDE_LEAST, GLIDE_MOST, GLIDE_STILL = 256, 24000, 3
 # (a work call's milliseconds, whether the voice moves before it)
 REST = (20, 0)
 PACE = ((REST,) * 2 + ((20, 1), REST, (20, 1), (20, 1), REST, REST, (5, 1), (5, 1), (20, 1)) + (REST,) * 7 +
         ((20, 1),) + (REST,) * 3 + ((20, 1),) + (REST,) * 29 + ((20, 1), REST, (5, 0)) + (REST,) * 25 +
         ((5, 0), (20, 1), (600, 0), (20, 1)) + (REST,) * 24 + ((5, 0), (1, 1), REST, REST))
 # each move's glide: its frames, and how many of them were rendered when the next move came (or the sound ended)
-PACE_GLIDES = ((1920, 1920), (1920, 960), (960, 960), (2880, 240), (256, 240), (256, 256), (7680, 3840),
-               (3840, 3840), (960, 960), (256, 256), (24000, 24000), (256, 256))
+PACE_GLIDES = ((1920, 1920), (1920, 960), (960, 960), (2880, 240), (256, 240), (256, 256), (960, 960),
+               (960, 960), (960, 960), (256, 256), (24000, 24000), (256, 256))
+
+
+def glide_length(since, pace):
+    """A glide's frames: the voice's last move is SINCE frames old, and the game's last frame took PACE (0: not
+    known, before its second commit)."""
+    rest = since > GLIDE_MOST or pace and since > GLIDE_STILL * pace
+    return min(max(pace if rest else since, GLIDE_LEAST), GLIDE_MOST)
 
 
 class PlacedVoice:
@@ -3621,7 +3667,7 @@ class PlacedVoice:
             self.moved_at = frame
         else:
             since = frame - self.moved_at
-            length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+            length = glide_length(since, self.pace)
             moves = False
             for b, pair in target.items():
                 route = self.routes[b]
@@ -3756,8 +3802,8 @@ def moving_checks(host, nm, objects, device_objects, env, log):
                   "from the first frame", "6", "light", "ahead", "restarting", []),
                  ("six speakers, the voice stopped, moved and played on: the new place's gains from the first "
                   "frame", "6", "light", "ahead", "stopping", []),
-                 ("six speakers, moves at an uneven pace: each glide as long as the move before is old, after half "
-                  "a second at rest one frame of the game, a block at the least, half a second at the most, a move "
+                 ("six speakers, moves at an uneven pace: each glide as long as the move before is old, after three "
+                  "frames of the game at rest one frame of it, a block at the least, half a second at the most, a move "
                   "before the last arrived sets out from where the gain is", "6", "light", "ahead", "pacing",
                   [list(g) for g in PACE_GLIDES]),
                  ("the stereo pair, moves at an uneven pace: the same through the fold", "2", "light", "ahead",
@@ -3806,7 +3852,7 @@ def moving_checks(host, nm, objects, device_objects, env, log):
 # voice's send to the rooms. Once the game has selected the positional
 # processing, every path of every route glides by round 268's rule
 # (GlidingVoice below: as long as the voice's last move is old, the game's
-# frame after half a second at rest, a block at the least, half a second at
+# frame after three of them or half a second at rest, a block at the least, half a second at
 # the most, a move before the last has arrived sets out from where the gain
 # is); a route whose level goes to nothing glides there and one that comes
 # back from nothing glides up from it; a route given another bin starts
@@ -3837,9 +3883,9 @@ ROOM_PACE = (REST, (20, 1), (5, 2), (15, 3), (20, 4)) + (REST,) * 10
 ROOM_LEVELS = (0, -600, -1500, -300, -900)
 ROOM_SOUND_FRAMES = 4800
 # each mode's glides' frames, one for each block with a move: the time since the move before (a block at the
-# least; after 600 ms at rest the game's frame, 20 ms)
-LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 1920, 1920, 960],
-                "stream": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 3840, 960],
+# least; after 80, 160 and 600 ms at rest the game's frame, 20 ms)
+LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 1920, 960],
+                "stream": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 960, 960],
                 "rooms": [960, 960, 256, 720]}
 SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("centre", 0), 3: ("centre", 1),
              4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
@@ -3997,7 +4043,7 @@ class GlidingVoice:
             return out
         known = set(self.known) if self.at == frame else set()
         since = frame - self.moved_at
-        length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+        length = glide_length(since, self.pace)
         routed, moves = set(), False
         for route, b, send, pairs in routes:
             if self.bins.get(route, 0) != b:
@@ -4191,7 +4237,7 @@ def level_checks(host, nm, objects, device_objects, env, log):
         run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
             [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        each = "each glide as long as the move before is old, the game's frame after half a second at rest, a " \
+        each = "each glide as long as the move before is old, the game's frame after three of them at rest, a " \
                "block at the least"
         cases = (("a voice that is not 3D, six speakers: its levels glide, to nothing and back, its volume, a route "
                   "given another bin starts plain; " + each, "6", "light", "voice"),
@@ -4405,6 +4451,320 @@ def processing_checks(env, log):
     return len(expected), end
 
 
+# The output's guard against full scale (guard_test.c): 24 looped voices of
+# one 1 kHz sine, 12 of them just under full scale together (12 * 2,700 =
+# 32,400), all 24 twice that. Under full scale every sample must come out as
+# it went in; over it the guard turns all the speakers down together, so the
+# sine keeps its shape and its place between them. GUARD_MOST is the most
+# that may be left beside the sine, as a part of it: the peaks cut flat left
+# 0.23 of it, and rounding to 16 bits leaves about 0.00002.
+GUARD_LEVEL, GUARD_FIRST, GUARD_VOICES = 2700, 12, 24
+GUARD_PARTS = [24000, 24000, 48000]
+GUARD_MOST = 0.001
+GUARD_SETTLED = 960     # 20 ms: the first cycles' turn down
+GUARD_BACK = 36000      # 0.75 s: the gain is at one again
+
+
+def beside_the_sine(samples):
+    """What is left of SAMPLES (whole cycles of 1 kHz) without their 1 kHz part, as a part of it."""
+    turns = [2 * math.pi * (i % 48) / 48 for i in range(len(samples))]
+    a = 2 * sum(s * math.sin(t) for s, t in zip(samples, turns)) / len(samples)
+    b = 2 * sum(s * math.cos(t) for s, t in zip(samples, turns)) / len(samples)
+    rest = sum((s - a * math.sin(t) - b * math.cos(t)) ** 2 for s, t in zip(samples, turns)) / len(samples)
+    return math.sqrt(rest / ((a * a + b * b) / 2)) if a or b else 1.0
+
+
+def guard_problems(data, channels):
+    """Problems of a captured run, and the parts beside the sine at its start over full scale and after."""
+    words = struct.unpack(f"<{len(data) // 2}h", data)
+    left, right = words[0::channels], words[1::channels]
+    if len(left) != sum(GUARD_PARTS):
+        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0)
+    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * 1000 * i / 48000)) * GUARD_FIRST for i in range(48)]
+    share = 10 ** (-600 / 2000)
+    problems = []
+    over, after = GUARD_PARTS[0], GUARD_PARTS[0] + GUARD_PARTS[1]
+    for name, first, last in (("before", 0, over), ("after", after + GUARD_BACK, len(left))):
+        wrong = [i for i in range(first, last) if left[i] != sine[i % 48] or right[i] != round(sine[i % 48] * share)]
+        if wrong:
+            problems.append(f"{len(wrong)} frames under full scale changed {name}, the first at {wrong[0]}: "
+                            f"{left[wrong[0]]} for {sine[wrong[0] % 48]}")
+    start, settled = (beside_the_sine(left[a:b]) for a, b in ((over, over + GUARD_SETTLED),
+                                                              (over + GUARD_SETTLED, after)))
+    if settled > GUARD_MOST:
+        problems.append(f"{settled:.4f} of the sine beside it over full scale")
+    moved = max(abs(r - l * share) for l, r in zip(left, right))
+    if moved > 1:
+        problems.append(f"the right speaker up to {moved:.0f} steps from its share of the left")
+    if max(left[over:after]) < 32000:
+        problems.append(f"turned down to {max(left[over:after])}, more than full scale asks for")
+    return problems, (start, settled)
+
+
+def guard_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "guard"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "guard_test.c", "guard_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "guard_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        for channels, header, label in (("2", 44, "the stereo pair"), ("6", 68, "six speakers")):
+            wave = out / f"run{channels}.wav"
+            result = capture("guard_test", [], out, dict(base, HALO2_PORT_SOUND_WAV=str(wave),
+                                                         HALO2_PORT_SOUND_CHANNELS=channels), log)
+            problems = [] if "GUARD " + " ".join(map(str, GUARD_PARTS)) in result.stdout.splitlines() \
+                else ["did not finish: " + result.stdout[-500:]]
+            data = wave.read_bytes() if wave.exists() else b""
+            found, (start, settled) = guard_problems(data[header:], int(channels))
+            wave.unlink(missing_ok=True)
+            problems += found
+            (failed if problems else passed).append(
+                f"full scale: {label}: {GUARD_FIRST} voices just under it unchanged, {GUARD_VOICES} at twice that "
+                f"turned down together ({start:.4f} of the sine beside it in the first "
+                f"{GUARD_SETTLED // 48} ms, {settled:.5f} after)" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"full scale: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL full scale: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# ---- The game's music (music.c, with music_linux.c or music_windows.c and
+# the decoder object of decoder.c): containers made here, read through the
+# object as the game's music codec asks it (music_test.c), and decoded by a
+# stand-in of the host's decoder (music_test_library.c) whose sound is known
+# pair for pair, a block late, as a real decoder's is. With no decoder on
+# the host, a refused form or no output playing, the piece must last as long
+# in silence (the length its header gives), or the game's next piece would
+# come too soon. No check needs a
+# decoder on this machine, and no file of the game is read.
+MUSIC_FILES = ("music.c", "music_linux.c", "music_windows.c", "decoder.c")
+MUSIC_BLOCK, MUSIC_RATE, MUSIC_BLOCK_PAIRS = 743, 16000, 2048
+MUSIC_SETTINGS = bytes.fromhex("00880000170000000000")
+MUSIC_SILENT_PAIRS = MUSIC_BLOCK * 44100 // MUSIC_RATE
+MUSIC_LASTS_MS, MUSIC_BEFORE_MS = 1857, 1579 # a length its header gives, and the time it counts before the start
+MUSIC_NAMES = {name: bytes.fromhex(text) for name, text in {
+    "container": "3026b2758e66cf11a6d900aa0062ce6c", "file": "a1dcab8c47a9cf118ee400c00c205365",
+    "stream": "9107dcb7b7a9cf118ee600c00c205365", "audio": "409e69f84d5bcf11a8fd00805f5c442b",
+    "spread": "50cdc3bf8f61cf118bb200aa00b4e220", "data": "3626b2758e66cf11a6d900aa0062ce6c",
+    "other": "00112233445566778899aabbccddeeff"}.items()}
+
+
+def music_block(number, refused=False):
+    return struct.pack("<IB", number, 255 if refused else 0) + bytes((number * 7 + i) & 255 for i in range(MUSIC_BLOCK - 5))
+
+
+def music_packets(blocks, layout, size):
+    """The packets of blocks: one a packet ("whole"), three a packet
+    ("several"), each block in three parts, two parts a packet ("parts"),
+    or packets of another stream between ("streams")."""
+    parts = []
+    for number, block in enumerate(blocks):
+        cuts = [0, 300, 500, len(block)] if layout == "parts" else [0, len(block)]
+        parts += [(1, number, len(block), a, block[a:b]) for a, b in zip(cuts, cuts[1:])]
+        if layout == "streams":
+            parts.append((2, number, 40, 0, bytes(40)))
+    group = {"whole": 0, "streams": 0, "several": 3, "parts": 2}[layout]
+    packets = []
+    for i in range(0, len(parts), group or 1):
+        def payload(part, counted):
+            stream, number, whole, at, data = part
+            return struct.pack("<BBIBII", stream | 0x80, number & 255, at, 8, whole, 0) + \
+                (struct.pack("<H", len(data)) if counted else b"") + data
+        body = b"".join(payload(part, bool(group)) for part in parts[i:i + (group or 1)])
+        if group:
+            body = bytes([len(parts[i:i + group]) | 0x80]) + body
+        # the padding's length in two bytes
+        head = bytes([0x82, 0, 0, 0x10 | bool(group), 0x5d])
+        padding = size - len(head) - 2 - 6 - len(body)
+        packets.append(head + struct.pack("<HIH", padding, i * 46, 46) + body + bytes(padding))
+    return b"".join(packets)
+
+
+def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0):
+    size = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}[layout]
+    packets = music_packets(blocks, layout, size)
+    wave = struct.pack("<HHIIHHH", kind, channels, rate, MUSIC_RATE, MUSIC_BLOCK, 16, 10) + MUSIC_SETTINGS
+    spread = struct.pack("<BHHHB", span, MUSIC_BLOCK, MUSIC_BLOCK, 1, 0)
+
+    def piece(name, body):
+        return MUSIC_NAMES[name] + struct.pack("<Q", 24 + len(body)) + body
+    objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
+                                                     (lasts + MUSIC_BEFORE_MS) * 10000 if lasts else 0, 0,
+                                                     MUSIC_BEFORE_MS if lasts else 0, 2, size, size, MUSIC_RATE * 8)),
+               piece("other", bytes(33)),
+               piece("stream", MUSIC_NAMES["audio"] + MUSIC_NAMES["spread"] +
+                     struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
+    body = b"".join(objects)
+    header = MUSIC_NAMES["container"] + struct.pack("<QIBB", 30 + len(body), len(objects), 1, 2) + body
+    return header + MUSIC_NAMES["data"] + struct.pack("<Q", 50 + len(packets)) + bytes(16) + \
+        struct.pack("<QH", len(packets) // size, 0x101) + packets
+
+
+def music_pairs(numbers, channels=2):
+    """The stand-in's sound of blocks; None stands for a refused one, whose
+    time passes in silence, before the sound of the block held then."""
+    out, held = array.array("h"), None
+    for number in list(numbers) + ["end"]:
+        if number is None:
+            out.extend([0, 0] * MUSIC_SILENT_PAIRS)
+            continue
+        if held is not None:
+            for k in range(MUSIC_BLOCK_PAIRS):
+                v = (held * MUSIC_BLOCK_PAIRS + k) % 30000 + 1
+                out.extend((v, -v if channels == 2 else v))
+        held = number
+    return out.tobytes()
+
+
+# What the one line says when the host cannot play the game's music: the
+# packages, by name, that a player has to install (README.md, "The game's
+# music", has where the names come from).
+MUSIC_MISSING = {"linux": "libavcodec60:i386 on Ubuntu 24.04", "windows": "add the Media Feature Pack in Settings"}
+
+
+def music_library_cases(folder, whole):
+    """The Linux decoder's file found by its own name, as on a player's
+    system: the stand-in under those names in folders of their own, which
+    the loader looks in before the system's. (Cases as music_cases's.)"""
+    _, _, _, sound, opened, _ = whole
+    silent = bytes(4 * (MUSIC_LASTS_MS * 44100 // 1000))
+
+    def files(name, *versions):
+        place = folder / name
+        place.mkdir()
+        for version in versions:
+            shutil.copy(OUT / "stand_in_music.so", place / f"libavcodec.so.{version}")
+        return {"HALO2_PORT_SOUND_MUSIC_LIBRARY": None, "LD_LIBRARY_PATH": str(place)}
+    every = ("63", "62", "61", "60", "59", "58", "58.134")
+    cases = [(f"version {version} alone has the decoder", whole[1],
+              dict(files(f"only-{version}", *every), MUSIC_STAND_IN_ONLY=f".so.{version}"), sound, opened, None)
+             for version in every]
+    cases.append(("no version has the decoder", whole[1], dict(files("none", *every), MUSIC_STAND_IN_ONLY="none"),
+                  silent, None, "libavcodec-freeworld.i686 from RPM Fusion"))
+    return cases
+
+
+def music_cases(system):
+    """(name, container, settings, expected sound, decoders opened, lines said)."""
+    blocks = [music_block(n) for n in range(40)]
+    sound = music_pairs(range(40))
+    silent = bytes(4 * (MUSIC_LASTS_MS * 44100 // 1000))
+    whole = music_file(blocks, lasts=MUSIC_LASTS_MS)
+    opened = f"open 2 44100 {MUSIC_RATE} {MUSIC_BLOCK} {MUSIC_SETTINGS.hex()}"
+    mono = opened.replace("open 2", "open 1")
+    refused = [music_block(n, n == 7) for n in range(40)]
+    left_out = "sound: music: a piece in a form the port does not read, left out"
+    cases = [("one block a packet, as the game's own", whole, {}, sound, opened, None),
+             ("three blocks a packet", music_file(blocks, "several"), {}, sound, opened, None),
+             ("blocks in three parts over packets", music_file(blocks, "parts"), {}, sound, opened, None),
+             ("another stream's packets between", music_file(blocks, "streams"), {}, sound, opened, None),
+             ("one channel", music_file(blocks, channels=1), {}, music_pairs(range(40), 1), mono, None),
+             ("cut short in its 12th packet", whole[:len(whole) - 28 * 790 - 100], {}, music_pairs(range(11)), opened,
+              None),
+             ("a block the decoder refuses", music_file(refused), {},
+              music_pairs([None if n == 7 else n for n in range(40)]), opened, None),
+             ("no output playing", whole, {"MUSIC_TEST_NO_OUTPUT": "1"}, silent, None, None),
+             ("no output playing, a header without the length", music_file(blocks), {"MUSIC_TEST_NO_OUTPUT": "1"},
+              bytes(4 * MUSIC_SILENT_PAIRS * 40), None, None),
+             ("no decoder on the host", whole, {"HALO2_PORT_SOUND_MUSIC_LIBRARY": "no_such_music_library"}, silent, None,
+              MUSIC_MISSING[system]),
+             ("a decoder that takes no piece", whole, {"MUSIC_STAND_IN_REFUSE": "1"}, silent, None,
+              "does not take the game's music, the music is silent"),
+             ("another rate", music_file(blocks, rate=32000), {}, b"", None, left_out),
+             ("another kind", music_file(blocks, kind=0x162), {}, b"", None, left_out),
+             ("blocks spread over packets", music_file(blocks, span=4), {}, b"", None, left_out),
+             ("a header cut short", whole[:200], {}, b"", None, left_out),
+             # the callback gives less than was asked for, so the first read is the last, filled up
+             ("no container: silence, as before", bytes(range(256)) * 300, {}, bytes(65536), None, None)]
+    return cases
+
+
+def music_run(command, out, name, data, env, wine, request):
+    source, sound, calls = (out / (name + end) for end in (".in", ".pcm", ".calls"))
+    source.write_bytes(data)
+    at = "Z:" if wine else ""
+    p = subprocess.run([str(c) for c in command] + [at + str(source), at + str(sound), str(request)], cwd=out,
+                       env=dict(env, MUSIC_STAND_IN_RECORD=at + str(calls)), capture_output=True, text=True,
+                       errors="replace", timeout=60)
+    got = sound.read_bytes() if sound.exists() else b""
+    lines = calls.read_text().splitlines() if calls.exists() else []
+    for path in (source, sound, calls):
+        path.unlink(missing_ok=True)
+    return p, got, lines
+
+
+def music_problems(p, got, lines, expected, opened, said):
+    problems = []
+    if p.returncode or "DONE" not in p.stdout.splitlines():
+        problems.append(f"stopped with exit {p.returncode}: {(p.stdout + p.stderr)[-300:]}")
+    if got != expected:
+        at = next((i for i, (a, b) in enumerate(zip(got, expected)) if a != b), min(len(got), len(expected)))
+        problems.append(f"{len(got) // 4} pairs of {len(expected) // 4}, the first wrong one {at // 4}")
+    if lines != ([opened, "close"] if opened else []):
+        problems.append(f"the decoder was asked {lines[:3]}")
+    messages = [l for l in p.stderr.splitlines() if l.startswith("sound:")]
+    if len(messages) != bool(said) or (said and said not in messages[0]):
+        problems.append(f"said {messages[:2]}")
+    return problems
+
+
+def music_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "music"
+    passed, failed, notes = [], [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "music_test.c", "music_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "music_test"
+        run(LINK + ["-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects if o.name in ("sound_music.o", "sound_music_linux.o", "sound_decoder.o")] +
+            ["-lpthread", "-lm", "-ldl"], log)
+        programs = [("linux", [binary], {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}, False)]
+        exe, wine, why_not = windows_device_program(OUT / "music-windows", SOUND / "music_test.c", log, MUSIC_FILES)
+        if exe:
+            programs.append(("windows", [wine, exe], windows_device_env(env), True))
+        else:
+            notes.append("windows " + why_not)
+        for system, command, base, under_wine in programs:
+            folder = out if system == "linux" else OUT / "music-windows"
+            cases = [(name, data, extra, sound, opened, said, 65536) for name, data, extra, sound, opened, said in
+                     music_cases(system)]
+            first = cases[0]
+            if system == "linux":
+                cases += [(f"samples of kind {kind}", first[1], {"MUSIC_STAND_IN_KIND": kind}, *first[3:])
+                          for kind in ("1", "3", "6")]
+                cases.append(("the older versions' channel setting", first[1], {"MUSIC_STAND_IN_OLDER": "1"}, *first[3:]))
+                cases += [(*case, 65536) for case in music_library_cases(folder, first[:6])]
+            cases.append(("asked for 1,000 bytes at a time", *first[1:6], 1000))
+
+            def one(numbered_case):
+                i, (_, data, extra, sound, opened, said, request) = numbered_case
+                settings = {k: v for k, v in dict(base, **extra).items() if v is not None}
+                p, got, lines = music_run(command, folder, f"piece{i}", data, settings, under_wine, request)
+                return p, music_problems(p, got, lines, sound, opened, said)
+            # four at a time: nothing here is timed, and each has files of its own
+            with ThreadPoolExecutor(4) as pool:
+                for (name, *_), (p, problems) in zip(cases, pool.map(one, enumerate(cases))):
+                    log.write(f"$ music_test, {system}: {name}: exit {p.returncode}\n{p.stdout}{p.stderr}")
+                    (failed if problems else passed).append(
+                        f"{system}: {name}" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"music: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed + notes)})"]
+    lines += ["FAIL music: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
 def measure(args, log):
     header = prepare_header(args.platform)
     host = RUNTIME_CC[:-2] + ["-I" + str(OUT / "include"), "-I" + str(args.platform),
@@ -4458,6 +4818,10 @@ def measure(args, log):
     env = dict(os.environ, HALO2_PORT_ROOT=str(OUT / "host"), HALO2_PORT_GAMEPADS="0")
     for key in ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "SOUND_TEST_HIDE_PULSE") + OUTPUT_VARIABLES:
         env.pop(key, None)
+    # the device looks for the host's music decoder as an output opens: every
+    # run here finds the stand-in, so none loads (or misses) the machine's own
+    env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(OUT / "stand_in_music.so")
+    run(STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_library.c"], log)
     fixture_checks = 0
     for family, test in tests.items():
         binary = OUT / (family + "_test")
@@ -4542,6 +4906,14 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and levels_ok
+        lines, count, guard_ok = guard_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and guard_ok
+        lines, count, music_ok = music_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and music_ok
         lines, count, threads_ok = threads_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

@@ -26,6 +26,7 @@
    Each check prints "PASS <call> <what>" or "FAIL <call> <what>". */
 
 #include "test.h"
+#include "test_root.h"
 #include "xtl_net.h"
 #include "host_paths.h"
 
@@ -158,6 +159,7 @@ static DWORD __stdcall worker(void *parameter)
 
 int main()
 {
+	test_own_root();
 	/* first: the tick count starts when the runtime first reads the clock
 	   (Windows's counts from the machine's start) */
 	DWORD first_tick = GetTickCount();

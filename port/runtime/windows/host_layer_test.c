@@ -105,6 +105,7 @@ __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 /* the C library's change of a file's read-only mark */
 int __cdecl _chmod(const char *path, int mode);
+int __cdecl _access(const char *path, int mode); /* test_root.h's */
 #define chmod(path, mode) _chmod(path, mode)
 int __cdecl _dup(int handle);
 #define dup(handle) _dup(handle)
@@ -112,7 +113,11 @@ int __cdecl _dup(int handle);
 #ifdef PORT_STRICT_SYSTEM
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
+extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
+extern volatile int port_strict_selecting;
 #endif
+
+#include "../test_root.h"
 
 static int test_failures;
 
@@ -1132,6 +1137,56 @@ static void test_timed_wait(void)
 #endif
 }
 
+/* 60 ms from now on the steady clock, whose time is far from the real-time
+   clock's: a wait that took one for the other ends at once, or never */
+static struct timespec steady_deadline(void)
+{
+	struct timespec deadline;
+	clock_gettime(CLOCK_MONOTONIC, &deadline);
+	deadline.tv_nsec += 60 * 1000000L;
+	if (deadline.tv_nsec >= 1000000000L)
+	{
+		deadline.tv_sec++;
+		deadline.tv_nsec -= 1000000000L;
+	}
+	return deadline;
+}
+
+static int is_past(const struct timespec *deadline)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec > deadline->tv_sec || (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
+}
+
+static void *lock_held(void *argument)
+{
+	struct timespec deadline = steady_deadline();
+	int result = pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline);
+	*(int *)argument = result == ETIMEDOUT && is_past(&deadline);
+	if (result == 0)
+		pthread_mutex_unlock(&g_guard);
+	return NULL;
+}
+
+static void test_steady_waits(void)
+{
+	struct timespec deadline = steady_deadline();
+	pthread_t thread;
+	int result, wakes = 0, late = 0;
+	pthread_mutex_lock(&g_guard);
+	while ((result = pthread_cond_clockwait(&g_ready, &g_guard, CLOCK_MONOTONIC, &deadline)) == 0 && wakes < 1000)
+		wakes++;
+	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(&deadline));
+	pthread_create(&thread, NULL, lock_held, &late);
+	pthread_join(thread, NULL);
+	pthread_mutex_unlock(&g_guard);
+	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", late);
+	deadline = steady_deadline();
+	TEST_CHECK("pthread_mutex_clocklock", "takes a free one",
+		pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline) == 0 && pthread_mutex_unlock(&g_guard) == 0);
+}
+
 #ifdef _WIN32
 /* the form a path is given to the system in: narrow text of the result, or
    "" for a refusal */
@@ -1153,7 +1208,8 @@ static void test_wide_names(void)
 	static const struct { const char *path, *form; } forms[] = {
 		/* nothing special: as it is */
 		{"C:/games/drives/d/maps", "C:/games/drives/d/maps"}, {"C:\\a b\\..\\c.txt", "C:\\a b\\..\\c.txt"},
-		{"//server/share/a", "//server/share/a"}, {"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
+		{"//server/share/a", "//server/share/a"}, {"\\\\server\\share\\a&b (1) 5%\\maps", "\\\\server\\share\\a&b (1) 5%\\maps"},
+		{"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
 		{"C:/console/com10/com/auxiliary/nul_", "C:/console/com10/com/auxiliary/nul_"}, {"C:/a/./../b", "C:/a/./../b"},
 		/* a name alone may be the device itself */
 		{"NUL", "NUL"}, {"nul", "nul"},
@@ -1174,8 +1230,8 @@ static void test_wide_names(void)
 		else
 			printf("NOTE port_host_wide_name(%s) gave %s, not %s\n", forms[i].path, wide_form(forms[i].path), forms[i].form);
 	}
-	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (20 paths)",
-		right == sizeof(forms) / sizeof(forms[0]) && right == 20);
+	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (21 paths)",
+		right == sizeof(forms) / sizeof(forms[0]) && right == 21);
 	/* the length: 239 characters go plain, 240 do not */
 	memset(path, 'p', sizeof(path));
 	memcpy(path, "C:/", 3);
@@ -1185,6 +1241,16 @@ static void test_wide_names(void)
 	path[240] = 0;
 	snprintf(want, sizeof(want), "\\\\?\\C:\\%s", path + 3);
 	TEST_CHECK("port_host_wide_name", "a path of 239 characters goes plain, one of 240 in the longer form",
+		right && strcmp(wide_form(path), want) == 0);
+	/* the same on another PC's share, as a folder dropped from it is named */
+	memset(path, 'p', sizeof(path));
+	memcpy(path, "\\\\server\\share\\a&b\\", 19);
+	path[239] = 0;
+	right = strcmp(wide_form(path), path) == 0;
+	path[239] = 'p';
+	path[240] = 0;
+	snprintf(want, sizeof(want), "\\\\?\\UNC\\%s", path + 2);
+	TEST_CHECK("port_host_wide_name", "a path of 239 characters on a share goes plain, one of 240 in the longer form",
 		right && strcmp(wide_form(path), want) == 0);
 	/* a relative path with a folder in it is made whole from the current
 	   one; one too long for the buffer is refused */
@@ -1205,6 +1271,53 @@ static void test_wide_names(void)
 #endif
 
 #ifdef PORT_STRICT_SYSTEM
+/* seconds a line for the player takes */
+static double say_seconds(void)
+{
+	struct timespec from, to;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	port_host_console_say("a line for the player\n");
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+}
+
+/* a line in the text window, with and without a selection of the player's
+   there; the languages of a user's Windows; a Windows before 8 */
+static void test_strict_player(void)
+{
+	static const struct { int number; const char *letters; } windows[] = {
+		{0x0409, "en"}, {0x0809, "en"}, {0x0411, "ja"}, {0x0407, "de"}, {0x0c07, "de"}, {0x040c, "fr"}, {0x0c0c, "fr"},
+		{0x0c0a, "es"}, {0x080a, "es"}, {0x0410, "it"}, {0x0412, "ko"}, {0x0404, "zh"}, {0x0416, "pt"}, {0x0419, NULL},
+		{0x0415, NULL}};
+	const struct timespec moment = {0, 5000000L};
+	double held;
+	int i, good = 0, before;
+	port_strict_window = 1;
+	before = port_strict_lines;
+	say_seconds();
+	TEST_CHECK("port_host_console_say", "the line is in the text window when the call returns", port_strict_lines == before + 1);
+	port_strict_selecting = 1;
+	held = say_seconds();
+	printf("NOTE port_host_console_say: %.2f s with a selection in the window\n", held);
+	TEST_CHECK("port_host_console_say", "does not wait for a player who has a selection there",
+		held >= 0.4 && held < 8 && port_strict_lines == before + 1);
+	port_strict_selecting = 0;
+	for (i = 0; i < 1000 && port_strict_lines != before + 2; i++)
+		nanosleep(&moment, NULL);
+	TEST_CHECK("port_host_console_say", "and the line comes when the selection is gone", port_strict_lines == before + 2);
+	port_strict_window = 0;
+	for (i = 0; i < (int)(sizeof(windows) / sizeof(windows[0])); i++)
+	{
+		const char *letters;
+		port_strict_language = windows[i].number;
+		letters = port_host_language();
+		good += letters && windows[i].letters ? strcmp(letters, windows[i].letters) == 0 : letters == windows[i].letters;
+	}
+	port_strict_language = 0;
+	TEST_CHECK("port_host_language", "the language of the user's Windows, whatever its country (15 of them)", good == 15);
+	TEST_CHECK("clock_gettime", "a Windows before 8 lacks the exact clock's call and gets the older one", port_strict_lacked >= 1);
+}
+
 /* a file another program holds for a moment, a file system without
    POSIX's delete, and the names' forms so far */
 static void test_strict_system(const char *root)
@@ -1391,6 +1504,7 @@ int main(void)
 	FILE *file;
 	int fd;
 
+	test_own_root();
 	atexit(at_exit);
 
 	/* ---- math ---- */
@@ -1715,6 +1829,7 @@ int main(void)
 		TEST_CHECK("rmdir", "nothing is left of all these in their folder", count_names(first) == 0 && rmdir(first) == 0);
 #ifdef PORT_STRICT_SYSTEM
 		test_strict_system(root);
+		test_strict_player();
 #endif
 	}
 #ifdef _WIN32
@@ -1724,6 +1839,7 @@ int main(void)
 	port_strict_early = 1;
 #endif
 	test_timed_wait();
+	test_steady_waits();
 	test_sleeps();
 #ifdef PORT_STRICT_SYSTEM
 	port_strict_early = 0;
