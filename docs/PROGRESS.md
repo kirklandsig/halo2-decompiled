@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11321 functions match
+
+```
+matched 11321 of 11326 game functions (2768023 of 2786206 bytes, 99.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2315: `0x1f6090` matches (#2315), a biped actor's step along its path. It had stood at 1,320 (203 in our best partial form). Reading a field through a group of the record counts as one more expression ahead of a float sum, and that decides the order the sum is added in; the record's groups and their borders are a guess, and the source says so. The function keeps one compiled-out statement and a few match-only spellings, each with a comment. `0x2702a0` now reads its position directly, and `0x1fa600` takes its flags as a `long`; both still match.
+
 ## 2026-12-23: 11320 functions match
 
 ```
