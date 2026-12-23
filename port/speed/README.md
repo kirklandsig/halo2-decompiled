@@ -16,9 +16,10 @@ game file or another lane's file.
 | File | What it is for |
 | --- | --- |
 | `run.py` | the harness: builds the sampler, runs `port/play/run.py` with it, reads the run's files and writes `build/speed/NAME/table.md` (and `speed.json`) |
+| `turns.py` | forms of the drawing compared in one running game, turn by turn, or in runs side by side: the work a frame, its standard error and the frames a second (round 263) |
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
 | `host/places_test.c` | `test.py`'s: the corners' places against the assembly (round 257) |
-| `host/levels_test.c` | `test.py`'s: the bound on a triangle's levels against each pixel's (round 257) |
+| `host/levels_test.c` | `test.py`'s: the bound on a triangle's levels against each pixel's (round 257), a cube map's too (round 263) |
 | `host/reads_test.c` | `test.py`'s: a stage's eight reads of one level at once against the reads that take any lanes (round 258), and the levels kept worked out (round 259) |
 | `host/stipple_test.c` | `test.py`'s: the stipple pattern's holes in the software path, each pixel against the same draw without the pattern (round 259) |
 | `host/water_test.c` | `test.py`'s: the water's texture mode and its texture of pairs of bytes, each pixel against the rule worked out in double (round 261) |
@@ -52,6 +53,11 @@ From the worktree root, with Python 3, clang, nm and addr2line (no Wine):
                                                      # in the run: the main thread's milliseconds a frame
     python3 port/speed/run.py --compare a b --scene 697
                                                      # the same, the runs side by side
+    python3 port/speed/turns.py --image build/speed/images/a.elf --script campaign --scene 697 --turns 14
+        --form every: --form rows:port_raster_half_value=1 --form both:port_raster_half_value=2
+                                                     # settings compared in turns inside one run (below, round 263)
+    python3 port/speed/turns.py --image NEW --script campaign --from 40 --beside --form start@OLD: --form end:
+        --window "choose profile:35-54"              # two images side by side, the same seconds of each
     python3 port/speed/test.py                       # the checks (no data needed)
 
 The data folder is `HALO2_PORT_DRIVE_D` (or `--data`), read only, as
@@ -2913,3 +2919,182 @@ passes with 118. The whole game, 620 seconds each: 1,704,505 bands drawn both
 ways, 0 different; 1,802,832,318 row tests and 1,007,925,601 pixels' depth
 and stencil tests, 0 different; 17,240,396 compares of kept textures, 0
 stale.
+
+## What it found (round 263 of lane 2)
+
+**Triangles, not pixels.** What a frame's triangles come to was counted
+first, in "choose profile", on the keyboard and in map C's steady scene
+(a frame, after the cull of those turned away, inside the window):
+
+| | choose profile | the keyboard | the steady scene |
+| --- | --- | --- | --- |
+| triangles | 24,288 | 22,875 | 16,877 |
+| no area: two corners at one place, or in a line | 1,631 | 879 | **7,757** |
+| between the pixels' centres | 1,886 | 1,913 | 1,336 |
+| rows and columns set to half: no even row | 910 | 707 | 586 |
+| ... an even row, and no even column in it | 1,287 | 968 | 522 |
+| triangles set up in a band | 44,687 | 46,617 | 18,869 |
+| ... that have pixels there, all of them hidden | **18,043** | **17,513** | **8,573** |
+
+So the most a rule can win is not in the triangles between the pixels, but
+in those stitched into the strips (the steady scene) and in the set-up of
+triangles that turn out hidden (everywhere). Four rules came of it:
+
+- *A triangle with two corners at one place is not put together*
+  (`port_cull_no_area`, at the assembly, beside the early cull and under its
+  conditions). It has no area whatever the rounding. The game's strips use
+  them to go from one piece to the next. With those outside the window, which
+  went no further than the device's own test before, the rule leaves out
+  5,298 of 44,382 triangles a frame in "choose profile", 9,652 of 41,819 on
+  the keyboard and 10,773 of 24,249 in the steady scene (the rule on and off
+  in turns in one game). (`HALO2_PORT_RASTER_CULL=0` puts
+  them together again, with the culled ones.)
+- *A triangle is set up at its first pixel past the depth and stencil
+  tests* (`port_raster_set_up`). The band walk now works out the depth's
+  plane alone, walks the rows, and makes the planes and the levels' numbers
+  when a pixel is there to need them. Weighed through 1/w, which nearly
+  every mesh is, most of the planes had one reader left, the notes' count of
+  triangles past level 0. (`HALO2_PORT_RASTER_LATE=0`: set up before the
+  rows, for a comparison.)
+- *Two counts of the notes are made only when somebody can read them*
+  (`HALO2_PORT_RASTER_COUNTS`: unset, with a frame file; 1, always; 0,
+  never): the triangles past level 0 and those with a level at each pixel. A
+  player's run has no frame file.
+- *A small triangle's bands are those with a pixel that is worked out*
+  (`port_raster_list_bands`): round 257's bits, which know each row's
+  pixels, now know the setting as well: with every second row, the even rows
+  alone, with every second column, a pixel in an even column of them. The
+  triangle's box also loses the rows above and below its pixels.
+
+Each alone, in the small loop over the stage (nanoseconds a pixel, the
+middle of nine runs in turn, one thread, every checksum the same):
+
+| Mesh of triangles of 24 pixels | Before | Late set-up and counts | And the two rules at the list |
+| --- | --- | --- | --- |
+| all drawn | 147.5 | 138.0 | 139.0 |
+| the same, stitched: as many again with no area | 173.1 | 171.2 | 164.1 |
+| all drawn, every second row and column | - | 80.3 | 77.7 |
+| all drawn, every second row | - | 96.3 | 94.9 |
+
+**The figures' meshes** (four textures, two of them cube maps) spent most
+on their levels of detail, an eighth of a pixel's time in the loop: a cube
+map's takes fifteen divisions a group of eight pixels, a flat texture's
+seven. In the game 94 of 100 groups got level 0 from the two cube maps. A
+direction's place on a cube map's face is one part over the largest, so its
+change from pixel to pixel has a bound over a triangle's box, like round
+257's for flat textures: `port_cube_near` finds it once a triangle and band,
+and where it is under a texel no pixel works a level out. And a flat stage
+with the coordinates and the size of an earlier one takes that one's levels.
+In "choose profile" the cube maps' levels worked out went from 106,093
+groups a frame to 19,707, and 19,102 of the 82,321 flat ones are copies now.
+In the loop, nanoseconds a pixel, with all of this round's changes:
+
+| Mesh | Before | After |
+| --- | --- | --- |
+| the figures' (24 pixels a triangle) | 147.5 | 123.2 |
+| the same, larger triangles (480 pixels) | 78.9 | 68.1 |
+| the share of the levels of detail in it | 12% | 3% |
+
+Nothing stands out in these meshes any more: the row walk, the two texture
+reads, the way out and the combiners take 9 to 14 ns a pixel each.
+
+**In the game,** the start's image and the end's side by side over the same
+seconds (`turns.py --beside`), once with each form first, every pixel drawn:
+
+| Screen, work a frame | Before | After | Less by, in the two pairs (standard error) |
+| --- | --- | --- | --- |
+| **the steady scene** (76 and 56 turns) | 212.4 ms, 218.1 | 205.0, 203.2 | **3.4% (0.4) and 6.7% (0.5)** |
+| "choose profile" (6 and 6) | 298.2, 316.5 | 284.3, 289.0 | 4.6% (0.8) and 8.7% (0.8) |
+| the keyboard (6 and 6) | 282.9, 294.2 | 280.6, 263.2 | 0.6% (1.2) and 10.3% (2.3) |
+| main menu (7 and 7) | 205.5, 208.9 | 197.7, 192.7 | 3.0% (1.5) and 7.5% (1.2) |
+
+The two pairs differ by more than their errors, for the reason below, so
+read 5% for the scene and 4% for "choose profile" (a third pair of it had
+the end 1.1% higher, 0.7). The other menus (title, options, select level,
+difficulty) show nothing sure. By function, "choose profile": the levels of
+detail and the set-ups went from 14.9 to 9.7 ms a frame. In turns inside one
+run, the late set-up and the counts alone are 1.4% of the steady scene (0.7).
+
+The gain is smaller than the loop's, as most pixels of a frame are not on
+such meshes: the passes over the whole screen and the large triangles never
+had these costs.
+
+**Time, not instructions.** The host does not let a program read its
+processor's counters (the call answers "permission denied" for hardware and
+software events alike, and the counters cannot be read from the program
+either), so every table here shows processor *time*. Time for the same work
+moves with the load, as the processors share caches and memory with other
+programs: the steady scene of the same files took 200 ms of work a frame in
+one round and 306 in the next. So only forms measured together are compared,
+and the difference has its standard error beside it.
+
+`turns.py` does that. It starts a kept image without a frame file, as a
+player's run has none, writes the drawing's settings into the running
+program's memory, and sums the scheduler's count of every thread's time
+from one frame's end to another's. In turns: the forms follow each other
+every few seconds in one run (or two images take turns, the other standing
+still), each round in the opposite order, and each is compared with the
+first form's turn of its own round. That suits the steady scene, whose
+frames are all alike. With `--beside`: a run a form, all at once, compared
+over the same seconds, for the menus, where the scene behind the panels
+moves all the time. A pair of runs has a bias of its own of a few percent
+that its standard error does not show: functions that no change touched
+differed by up to 7% between two runs side by side. (This host has three
+memories, each near a third of its processors, and a run's numbers lie near
+where it first ran; that is the likely reason.) So a pair is made twice,
+with each form first.
+
+**A player with four processors** (`HALO2_PORT_RASTER_HALF`, off unless
+asked). Three runs side by side, one for each value, each held to four
+processors of its own; the work a frame, and the frames a second that leaves
+room for when all four are free:
+
+| Screen | Every pixel | `1`, every second row | `2`, every second column too |
+| --- | --- | --- | --- |
+| title | 146.5 ms, 27 | 120.7, 33 | 105.1, 38 |
+| "choose profile" | 234.1, 17 | 186.8, 21 | 167.1, 24 |
+| the keyboard | 205.1, 20 | 170.2, 24 | 154.7, 26 |
+| main menu | 146.8, 27 | 124.5, 32 | 106.3, 38 |
+| options | 180.6, 22 | 148.6, 27 | 133.9, 30 |
+| select level | 70.6, 57 | 65.2, 61 | 63.3, 63 |
+| difficulty | 79.4, 50 | 73.8, 54 | 72.4, 55 |
+| **the steady scene** | 171.1, 23 | 121.4, **33** | 102.8, **39** |
+
+Measured, in the steady scene, the three values in turns on the same four
+processors, 14 turns each: **15.6, 21.8 and 25.2** frames a second. Other
+programs had a third of those processors (the run got 2.6 of the 4, at loads
+of 50 to 83), so a PC of its own does better, up to the numbers above. This
+host runs at 3.0 GHz and shares its memory with those programs.
+
+So, which value on which PC:
+
+- eight processors or more: leave it unset. The scene's work, about 170 to
+  205 ms a frame, fits by the sum (eight free ones were not to be had here
+  to measure it), and every pixel is its own;
+- four to six: `1`. The scene comes to about 30 frames a second, and the
+  display, the text and the menus' panels stay sharp;
+- four slow ones, or four with other programs at work: `2`. It is the only
+  value with room to spare over 30 in the scene, and it shows steps of two
+  pixels both ways.
+
+No value brings "choose profile" and the keyboard to 30 on four processors:
+much of their work is passes without a depth test, which the setting leaves
+whole. And no count of processors goes far past 40 in the scene, as the main
+thread alone takes 25 to 29 ms of each frame.
+
+**The tests.** `host/levels_test.c` takes a cube map's stage too: 40,000
+random directions, each scaled to the edge of what the bound still allows,
+9.1 million pixels there, none with a level. Of seven deliberate mistakes in
+the bound five are caught; one turned out to be right (one over w divides
+both sides of the quotient), and the bound is the tighter for it; the last,
+the change at a box's top row alone, is too small on such boxes to show.
+`host/half_test.c` catches five of five mistakes in the bands' rows and
+columns. `turns.py`'s own parts have eleven checks.
+
+**The checks.** `port/graphics/test.py` passes by default and under each of
+the wide, band and cull checks, its 11 frame checksums as before; `test.py`
+here passes with 130. The whole game, 620 seconds each: 1,978,196 bands
+drawn both ways, 0 different; 807,369,948 row tests and 1,371,555,694
+pixels' depth and stencil tests, 0 different; 78,764,978 triangles the
+assembly leaves out, 0 of them wrong; 30,132,580 compares of kept textures,
+0 stale.

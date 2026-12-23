@@ -18,11 +18,13 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import run  # noqa: E402
+import turns  # noqa: E402
 
 OUT = os.path.join(ROOT, "build", "speed", "test")
 
@@ -581,12 +583,19 @@ def test_levels():
     if not os.path.exists(exe):
         check("the levels' bound (round 257): the test builds", False, p.stderr[-300:])
         return
+    # round 263: a cube map's stage too, side by side
+    cubes = subprocess.Popen([exe, "40000", "cubes"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     p = subprocess.run([exe, "40000"], capture_output=True, text=True)
     line = p.stdout.strip()
     words = line.split()
     check("the levels' bound (round 257): level 0 at every pixel, each case at the bound's edge",
           p.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
           int(words[3]) > 30000 and int(words[7]) > 25000, line)
+    line = cubes.communicate()[0].strip()
+    words = line.split()
+    check("the levels' bound (round 263): a cube map's stage, each case at the bound's edge",
+          cubes.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
+          int(words[3]) > 30000 and int(words[7]) > 2500, line)
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1072,6 +1081,102 @@ def test_lines():
           run.owner_of("something new").startswith("other"))
 
 
+def test_turns():
+    """Round 263: turns.py's own parts, no game run: a form's words, the
+    order of the turns, the means and errors, each form against the first
+    one's turn of the same round, the table, an image's symbols and the
+    frame count's place in its structure."""
+    ok = (turns.parse_form("rows:port_a=1, port_b=-1") == ("rows", None, {"port_a": 1, "port_b": -1}) and
+          turns.parse_form("start@build/x.elf:") == ("start", "build/x.elf", {}))
+    bad = 0
+    for text in ("rows", ":port_a=1", "rows:port_a"):
+        try:
+            turns.parse_form(text)
+        except ValueError:
+            bad += 1
+    check("turns (round 263): a form's name, image and settings, and three that are none", ok and bad == 3)
+    check("turns: every round each form once, every other round the other way round",
+          turns.order_of(3, 3) == [0, 1, 2, 2, 1, 0, 0, 1, 2] and turns.order_of(1, 2) == [0, 0])
+    some = [{"at": a, "round": r, "draws": d} for a, r, d in ((1, 0, 697), (2, 0, 700), (3, 1, 697), (4, 1, 400), (5, 2, 690))]
+    check("turns: a window of the run by its seconds, and by a scene's draws a frame",
+          turns.parse_window("a menu:12-30.5") == ("a menu", 12.0, 30.5) and
+          turns.parse_window("the scene:697") == ("the scene", None, 697.0) and
+          [t["at"] for t in turns.in_window(some, ("", 2.0, 4.0))] == [2, 3] and
+          [t["at"] for t in turns.in_window(some, ("", None, 697.0))] == [1, 2, 5])
+    held = [turns.own_processors(range(10), 4, k) for k in range(2)]
+    near = [turns.own_processors(range(10), 4, k, [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]) for k in range(2)]
+    try:
+        turns.own_processors(range(10), 4, 2)
+        room = True
+    except ValueError:
+        room = False
+    check("turns: a run's own processors, the last ones first, beside one memory, and no more than there are",
+          held == [{6, 7, 8, 9}, {2, 3, 4, 5}] and near == [{6, 7, 8, 9}, {1, 2, 3, 4}] and not room and
+          turns.own_processors(range(10), None, 1) is None and
+          turns.own_processors(range(10), 8, 0, [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]) == set(range(2, 10)), str(held + near))
+    m, e = turns.mean_error([1.0, 2.0, 3.0, 4.0])
+    check("turns: a mean and its standard error, none for one value",
+          m == 2.5 and abs(e - 0.6454972) < 1e-6 and turns.mean_error([5.0]) == (5.0, None) and
+          turns.mean_error([]) == (None, None))
+    # the load doubles in the second round: each form against its own round's first
+    took = [(0, 0, 100.0), (1, 0, 80.0), (1, 1, 160.0), (0, 1, 200.0)]
+    rows = turns.summarise(["start", "end"], [{"form": f, "round": r, "work": w, "fps": 10.0, "got": 2.0, "draws": 697.0}
+                                              for f, r, w in took], 4)
+    check("turns: a form against the first of the same round, whatever the load between rounds",
+          [r["turns"] for r in rows] == [2, 2] and rows[0]["less"] is None and abs(rows[1]["less"] - 0.2) < 1e-12 and
+          rows[1]["less_error"] < 1e-12 and rows[1]["work"] == 120.0 and abs(rows[1]["most"] - 4000 / 120.0) < 1e-9,
+          str(rows))
+    t = turns.turn_of(1, 3, (10.0, 0xfffffffe, 1000, 5.0), (12.0, 18, 14940, 9.0))
+    check("turns: a turn between two frames' ends, its frame count come round",
+          (t["form"], t["round"], t["work"], t["fps"], t["got"], t["draws"]) == (1, 3, 200.0, 10.0, 2.0, 697.0), str(t))
+    text = turns.table(rows).splitlines()
+    check("turns: the table, a row a form", len(text) == 4 and text[2].startswith("| start | 2 | 150.0 | 50.0 | - | - | 10.0 |") and
+          text[3] == "| end | 2 | 120.0 | 40.0 | 20.0% | 0.0 | 10.0 | 2.00 | 33.3 | 697 |", text[-1])
+    if not have("clang") or not have("nm"):
+        return
+    base = os.path.join(OUT, "turns")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    with open(os.path.join(base, "a.c"), "w") as f:
+        f.write("static int port_own = 3; int port_all = 4; int main(void) { return port_own + port_all; }\n")
+    exe = os.path.join(base, "a")
+    subprocess.run(["clang", "-O0", "-o", exe, os.path.join(base, "a.c")], check=True)
+    at = turns.symbols(exe, {"port_own", "port_all"})
+    try:
+        turns.symbols(exe, {"port_none"})
+        missing = False
+    except ValueError:
+        missing = True
+    check("turns: an image's numbers by name, local ones too, and a name it has not",
+          len(at) == 2 and at["port_own"] != at["port_all"] and missing, str(at))
+    # a program that starts itself again, as the port does for its layout
+    with open(os.path.join(base, "b.c"), "w") as f:
+        f.write("#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }; "
+                "usleep(300000); if (c == 1) execv(\"/proc/self/exe\", w); port_own = 5; usleep(3000000); return 0; }\n")
+    exe = os.path.join(base, "b")
+    subprocess.run(["clang", "-O0", "-no-pie", "-o", exe, os.path.join(base, "b.c")], check=True)
+    r = turns.Run.__new__(turns.Run)
+    r.folder, r.at, r.mem = base, turns.symbols(exe, {"port_own"}), None
+    r.proc = subprocess.Popen([exe])
+    got = [r.read("port_own")]
+    time.sleep(1.5)
+    got.append(r.read("port_own"))
+    r.set({"port_own": 7})
+    got.append(r.read("port_own"))
+    r.proc.kill()
+    r.proc.wait()
+    try:
+        r.read("port_own")
+        gone = False
+    except (RuntimeError, OSError):
+        gone = True
+    check("turns: the numbers of a run that starts itself again, read and written; none of one that ended",
+          got == [3, 5, 7] and gone, str(got))
+    place = turns.swaps_offset()
+    check("turns: the frame count's place in its structure", place > 0 and place % 4 == 0, str(place))
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_threads_busy():
     """Round 249: each thread's busy share from the sampler's thread rows (a
     thread's processor ticks every two seconds), over a part of the run,
@@ -1386,6 +1491,7 @@ def main():
     test_census()
     test_lines()
     test_threads_busy()
+    test_turns()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0

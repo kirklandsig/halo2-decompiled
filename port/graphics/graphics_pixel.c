@@ -3071,6 +3071,10 @@ struct port_plan_texture
 	/* round 257: the largest squared change a pixel (rho) with which the
 	   stage is surely not minified (0: never sure) */
 	float near_most;
+	/* round 263: one more than an earlier flat stage of the same NUMBERS
+	   (0: none): where their coordinates' planes are the same too, so are
+	   their levels */
+	int like;
 	/* round 257: 1 where the levels are rows of 32-bit texels with an
 	   alpha, 2 of such without one, else 0 (port_wide8_beside) */
 	int rows_words;
@@ -8930,6 +8934,16 @@ static void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_st
 		if (!t->fetch && !t->fetch_volume)
 			plan->wide = 2;
 	}
+	for (u = 0; u < PORT_TEXTURE_STAGES; u++)
+	{
+		struct port_plan_texture *t = &plan->textures[u];
+		t->like = 0;
+		if (state->texture_modes[u] == 1 && !t->any_level)
+			for (i = 0; i < u && !t->like; i++)
+				if (state->texture_modes[i] == 1 && !plan->textures[i].any_level &&
+					memcmp(plan->textures[i].numbers, t->numbers, sizeof(t->numbers)) == 0)
+					t->like = (int)i + 1;
+	}
 	if (plan->wide == 2)
 		reads |= 0xfu * PORT_WIDE_READS_R;
 	else if (dots)
@@ -10094,7 +10108,66 @@ static inline __attribute__((always_inline)) float port_size(float a)
    its largest is at the top or the bottom row, and Q's least is at a
    corner (the change down the same way, by columns). K bounds what the
    steps' rounding, whichever way the unit rounds, can add to either; a
-   number that is not one fails the tests, and its stage stays */
+   number that is not one fails the tests, and its stage stays.
+   Round 263: the cube map stages of PLANES->needs likewise, their bits
+   PORT_LOD_NEAR_CUBES further up (in the two menus of figures 94 of 100
+   spans' cube map levels came to 0, by fifteen divisions a span) */
+#define PORT_LOD_NEAR_CUBES 8
+
+/* a cube map stage's: with d the direction, its place on a face is u / a
+   (a the largest part's size, so the place is 1 at most), and the place's
+   change (u' - place a') / a, at most (|u'| + |a'|) / a. Of the three
+   parts' changes the sum of the two squares is largest with the largest
+   change as a'. The least a is the largest of the parts' least sizes; a
+   part that changes its sign in the box has none */
+static int port_cube_near(float const p[4][3], float const q[3], float const x[2], float const y[2], float far_x,
+	float far_y, float over, float k, float half, float most)
+{
+	__m128 const sizes = _mm_castsi128_ps(_mm_setr_epi32(0x7fffffff, 0x7fffffff, 0x7fffffff, 0));
+	__m128 p0 = _mm_setr_ps(p[0][0], p[1][0], p[2][0], 0.0f), p1 = _mm_setr_ps(p[0][1], p[1][1], p[2][1], 0.0f);
+	__m128 p2 = _mm_setr_ps(p[0][2], p[1][2], p[2][2], 0.0f), overs = _mm_set1_ps(over), ks = _mm_set1_ps(k);
+	__m128 q1 = _mm_set1_ps(q[1]), q2 = _mm_set1_ps(q[2]), sq1 = _mm_and_ps(q1, sizes), sq2 = _mm_and_ps(q2, sizes);
+	__m128 x0 = _mm_mul_ps(p1, _mm_set1_ps(x[0])), x1 = _mm_mul_ps(p1, _mm_set1_ps(x[1]));
+	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))), at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
+	__m128 at_x0 = _mm_add_ps(p0, x0), at_x1 = _mm_add_ps(p0, x1);
+	__m128 a = _mm_add_ps(at_y0, x0), b = _mm_add_ps(at_y0, x1), c = _mm_add_ps(at_y1, x0), d = _mm_add_ps(at_y1, x1);
+	__m128 low = _mm_min_ps(_mm_min_ps(a, b), _mm_min_ps(c, d)), high = _mm_max_ps(_mm_max_ps(a, b), _mm_max_ps(c, d));
+	__m128 size1 = _mm_and_ps(p1, sizes), size2 = _mm_and_ps(p2, sizes), far, part, across, down;
+	float __attribute__((aligned(16))) l[4], s[2][4];
+	float least, bound;
+	int i;
+	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes), _mm_mul_ps(size1, _mm_set1_ps(far_x))), _mm_mul_ps(size2, _mm_set1_ps(far_y)));
+	/* each part's least size over w, less what rounding can take */
+	part = _mm_sub_ps(_mm_max_ps(low, _mm_sub_ps(_mm_setzero_ps(), high)), _mm_mul_ps(far, _mm_set1_ps(2e-6f)));
+	_mm_store_ps(l, part);
+	least = port_most(port_most(l[0], l[1]), l[2]);
+	if (!(least > 0.0f))
+		return 0;
+	/* the parts' changes, by the flat stages' steps above */
+	across = _mm_max_ps(
+		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[0])), _mm_mul_ps(q1, at_y0)), sizes),
+		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[1])), _mm_mul_ps(q1, at_y1)), sizes));
+	down = _mm_max_ps(
+		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p2, _mm_set1_ps(q[0] + q[1] * x[0])), _mm_mul_ps(q2, at_x0)), sizes),
+		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p2, _mm_set1_ps(q[0] + q[1] * x[1])), _mm_mul_ps(q2, at_x1)), sizes));
+	far = _mm_mul_ps(far, overs);
+	across = _mm_add_ps(_mm_mul_ps(across, overs), _mm_mul_ps(ks, _mm_add_ps(size1, _mm_mul_ps(far, sq1))));
+	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(ks, _mm_add_ps(size2, _mm_mul_ps(far, sq2))));
+	_mm_store_ps(s[0], across);
+	_mm_store_ps(s[1], down);
+	/* (one over w at the pixel divides both, and so leaves the quotient) */
+	bound = half * 1.00001f / least;
+	bound *= bound;
+	for (i = 0; i < 2; i++)
+	{
+		float largest = port_most(port_most(s[i][0], s[i][1]), s[i][2]), sum = s[i][0] + s[i][1] + s[i][2];
+		float squares = s[i][0] * s[i][0] + s[i][1] * s[i][1] + s[i][2] * s[i][2];
+		if (!((squares + largest * (2.0f * sum - largest)) * bound <= most))
+			return 0;
+	}
+	return 1;
+}
+
 DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes, long left, long right,
 	long top, long bottom)
 {
@@ -10109,8 +10182,8 @@ DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_p
 	/* a lane: u's change across, v's, u's change down, v's */
 	__m128 const sizes = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
 	__m128 along, at0, at1, d0, d1, far1, far2, overs, k;
-	DWORD stage, near = 0;
-	if (plan->wide == 2 || !(least > 0.0f))
+	DWORD stage, near = 0, cubes = plan->cube_lods & planes->needs;
+	if (plan->wide == 2 || !(planes->stages | cubes) || !(least > 0.0f))
 		return 0;
 	over = 1.0f / least;
 	overs = _mm_set1_ps(over);
@@ -10125,6 +10198,14 @@ DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_p
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		struct port_plan_texture const *t = &plan->textures[stage];
+		if (cubes & (1u << stage))
+		{
+			float const x[2] = { x0, x1 }, y[2] = { y0, y1 };
+			if (t->any_level || (t->near_most > 0.0f && port_cube_near(planes->p[stage], q, x, y, far_x, far_y, over,
+				4.0f * rounds * whole * over, 0.5f * port_most(t->numbers[0], t->numbers[1]), t->near_most)))
+				near |= 1u << (stage + PORT_LOD_NEAR_CUBES);
+			continue;
+		}
 		if (!(planes->stages & (1u << stage)))
 			continue;
 		if (!t->any_level)
@@ -11104,7 +11185,7 @@ PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float cons
 static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan, struct port_lod_planes const *planes,
 	int const *columns, int const *rows, wide_vec lods[PORT_TEXTURE_STAGES])
 {
-	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	DWORD stage, cubes = plan->cube_lods & planes->needs & ~(planes->needs >> PORT_LOD_NEAR_CUBES);
 	wide_ivec odd = { 0 };
 	wide_vec across = port_w_float(*(wide_ivec const *)columns) - port_w_splat(planes->q[3]);
 	wide_vec vd = port_w_float(*(wide_ivec const *)rows) - port_w_splat(planes->q[4]);
@@ -11125,6 +11206,13 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 		if (planes->stages & (1u << stage))
 		{
 			wide_vec change[2][2], ux, vx, uy, vy, a, b;
+			int like = plan->textures[stage].like - 1;
+			if (like >= 0 && (planes->stages & (1u << like)) &&
+				memcmp(planes->p[like], planes->p[stage], 2 * sizeof(planes->p[stage][0])) == 0)
+			{
+				lods[stage] = lods[like];
+				continue;
+			}
 			for (k = 0; k < 2; k++)
 			{
 				wide_vec p1 = port_w_splat(planes->p[stage][k][1]), p2 = port_w_splat(planes->p[stage][k][2]);
@@ -11551,7 +11639,7 @@ PORT_W_INLINE int PORT_W(levels_of)(struct port_pixel_plan const *plan, struct p
 		DWORD stage = plan->used[u], mode = state->texture_modes[stage];
 		if (mode <= 2 && !(planes && (planes->stages & (1u << stage))))
 			lods[stage] = port_w_splat(state->lods[stage]);
-		else if (mode == 3 && !(planes && planes->needs))
+		else if (mode == 3 && !(planes && (planes->needs & ~(planes->needs >> PORT_LOD_NEAR_CUBES) & (1u << stage))))
 			lods[stage] = port_w_splat(0.0f);
 	}
 	return 1;
