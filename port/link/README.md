@@ -129,6 +129,11 @@ options and the keys). The steps below are the same by hand.
            HALO2_PORT_GRAPHICS=vulkan HALO2_PORT_SOUND_OUTPUT=auto \
            build/port/play/image-run.elf
 
+   A level of the campaign begins with an opening scene. A (the space bar,
+   Enter or the gamepad's A) skips it, start (Escape) does not, and only once
+   the game has copied the next level to its cache drive. Lane 1 measured 47 s to
+   3.5 minutes for that at the first start; later starts have the copy already.
+
    Ctrl+C ends it (since round 331 through `exit`, so the sound device
    closes, the frame writer writes its last frame and the Vulkan backend
    stops first; a second Ctrl+C ends it at once). The game's writable
@@ -172,6 +177,10 @@ game's own files are there. Four things a player meets there:
   then the way back to the main menu; that menu has no line that ends the
   program, so the game's own window is closed there. The text window belongs to
   the game: closed first, it ends the game at once.
+- **The opening scene** of a campaign level is skipped with the space bar or
+  Enter (A), not with Escape (start), and only once the next level is in the
+  game's cache: 47 s to 3.5 minutes at the first start, at once later (round
+  356). The guide says so, and `port/window/demo.py` prints it under the controls.
 - **The executable.** Every game needs `default.xbe` beside `maps`, one on a
   split screen as well as the campaign.
 - **The music** needs the decoder that comes with Windows
@@ -4365,6 +4374,19 @@ inside a table inside a record, a name gone from the files, four of the
 refusals above, the known list's part, and the same places in a Windows
 image.
 
+**A name the port defines weakly (round 356).** A port file may give such a
+name a weak definition of its own, so that the programs of its tests link without
+the game's file, as the graphics device does for one of the drawing's state. An
+ELF object keeps the weak definition as an entry like any other, and the link's
+copy of the object loses it. A Windows object keeps it as an entry of another
+kind, which names what the object uses when nobody else defines the name. The
+reader did not know that kind, and a Windows link with such a file stopped with
+"does not define". Now the entry stays (lane 14's change in `inside.py`): the
+record's definition is an ordinary one and takes its place in the link. The
+`inside` check has a file of that sort. The program reads through it what the
+record's file wrote, and in the Windows image the address the file keeps is the
+record's place. With round 355's reader the check fails with the same words.
+
 ## Past a variable's end
 
 The opposite of a name inside a record: a file declares a variable shorter
@@ -4600,6 +4622,28 @@ the port:
 | the lanes' own test programs, which use the compiler's check runtime: it exports every name, so game code that nothing uses stays in and its missing names with it | a version script that exports the memory calls alone, `malloc_usable_size` among them (without it a system library stops with "buffer overflow detected") |
 | a test that forks, or that puts its own library loader in the system's place | its stop is the check runtime's: "already joined thread", or a signal before `main` |
 
+#### The tests and the caller's settings (round 356)
+
+A player's settings name the player's own folders: the copy of the data, the
+saves, a gamepad script. A test started from a terminal that has them set used
+to hand them on to every program it started. `link_test.py`, the library's two
+test scripts (`port/library/test.py` and `port/library/startup_test.py`) and
+`library_windows_test.py` now take them out first, as `port/runtime/test.py`
+does: every setting whose name begins as the port's do, the gamepad map
+settings, and the folders the port falls back on. `link_test.py` then gives its
+programs a root of its own, since a program with no setting has its drives in
+the user's home. The one kept is `HALO2_PORT_XBE` in the library's tests, whose
+last case is for it: there it reaches that case alone.
+
+`link_test.py`'s `settings` check starts the script with 38 settings naming
+another folder and looks at what a program gets by each of the ways the checks
+start one: none of them. All the scripts were also run once with every setting
+naming a stand-in for a player's folders, and the system asked to tell of every
+file opened, read or written there. There was none, and every check passed.
+Round 355's scripts, run the same way, touched none either, though the settings
+did reach their programs: what they did was fail a check of `link_test.py`, whose
+runs of the port then took the named folders for the player's and left them.
+
 #### The port's threads, checked (round 355)
 
 The compiler has a second kind of check: a call before every access to memory,
@@ -4663,6 +4707,48 @@ wrote down nothing, with a stand-in for the sound server taking the sound. Nor
 did the eight threads with which the Vulkan drawing makes a level's pipelines,
 which ran in both split-screen games.
 
+**A system-link game (round 356).** Two checked copies on one PC, a host and a
+client, each run by the network folder's own test from the lobby on, one frame a
+second drawn, the sound's arithmetic left out. The test's checks of the two games
+passed on both sides in every run. Its comparison of the sound played with the
+file spoken passed too, but for the speakers over the bad link: there the talk
+followed the 15-second file at 0.45 where 0.6 is asked (over a good link 0.90). It
+is not the check's doing: a program without it stays below as well (0.56). The
+test compares so short a file in one piece, and over that link the talk's parts
+sit up to 0.14 s out of place. A file of 24 seconds, compared in parts of ten,
+passes (0.72).
+
+| Run | In the map | Written down, host and client |
+| --- | --- | --- |
+| both talk with a scripted headset, in the lobby and in turns in the map; the game's end, its results, the main menu again | 1,858 ticks | 12 and 25 pairs of places |
+| a sound file spoken into the microphone and heard on the earpiece, each a sound device with a thread of its own | 957 ticks | 14 and 29 |
+| the same, the talk played by the game's speakers | 957 ticks | 11 and 26 |
+| the same over a bad link (40 ms and up to 30 more, one packet in ten lost) | 943 ticks | 28 and 18 |
+| talk, and both players strafe, turn, fire, get into a vehicle, drive and leave it | 1,496 ticks | 17 and 15 |
+| the client's copy stops without a word | 598 ticks | 11 and 25 |
+| the host's copy stops without a word | 596 ticks | 15 and 17 |
+
+**None is in the networking or the voice.** All are the drawing's, 24 pairs of
+functions in the runs together: 22 are in the table above under the same
+numbers, and two are settings of lane 2's newer code read by the first thread
+that needs them (`port_pixel_even_value` and `port_pixel_alike_value` in
+`graphics_pixel.c`). Each thread writes the same number there, so they do no
+harm.
+
+A check that finds nothing says little unless several threads were there to be
+found, so two more runs also noted which threads enter each function:
+
+- The networking (`online_native.cpp`, `online_host.c`) is entered by the game's
+  first thread alone, 80 functions of it in the host's copy: it shares nothing.
+- The voice has two threads of its own, one for the microphone and one for the
+  earpiece. They meet the game's thread in `voice_sound.c` and in the decoder it
+  calls (`voice_codec.c`), each time with that file's lock held. A thread waits
+  in its device without the lock and takes it for one block in memory. The
+  number that ends a thread is one whole number, and the game then waits for the
+  thread's end before it closes the device.
+- The talk on the speakers goes through `port/sound/voice_source.c`, which the
+  game's thread fills and the sound's clock empties, both under the sound's lock.
+
 With every file looked at, the mixing takes longer than the sound lasts, and the
 game stands and waits for it: about one tick a second. The four files left out
 in the longer runs (`routing.c`, `reverb.c`, `filter.c`, `effects.c`, by
@@ -4670,7 +4756,32 @@ in the longer runs (`routing.c`, `reverb.c`, `filter.c`, `effects.c`, by
 a time, under the sound's lock; with them out a split-screen game ran at about 13
 ticks a second. The first of the two level runs had them in.
 
-## Current numbers (2026-12-23, 1,829 game files)
+## Current numbers (2026-12-23, 1,830 game files)
+
+Round 356 (main e3f799f2b, no define): one game file more than in round 355, and
+it compiles everywhere: 1,830, 1,826 and 341 objects; 188, 227 and 455 names
+undefined, the same ones at the start and the end; 0 platform names; the one
+weak override; the "one name" lists, `--reach` and the names inside a record 0
+new and 0 gone; 33 names joined to 4 records, all at their place in every image.
+Both Windows images lack no name (9,424,384 and 9,424,896 bytes). The program is
+10,828,808 bytes unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: a Windows object may define a name of a record weakly ("Names inside another
+object", above). The tests of the link and of the library drop the caller's
+settings ("The tests and the caller's settings"). The thread check went over a
+system-link game and its voice ("The port's threads, checked"). A player's guide
+says how a level's opening scene is skipped.
+
+The longer runs went two at a time, under a load of 90 to 121 at the start and
+59 to 118 at the end, so their numbers are not to be compared. The data runs
+(150 s) presented 510 and 564 frames at the start, 697 and 676 at the end, every
+pixel of frame 200 lit in all four. The level runs (420 s, 8 drawing threads) had
+begun map C by 242.6 and 212.2 s, with 1,198 and 1,794 frames; the one at the end
+had begun the next level by 404.4 s. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs.
+The Windows runs: 30 s with samples, 1,536 and 1,735 frames, 16 of 16 and 15 of
+15 requests answered; 60 s with the game's data, 326 and 406 frames, 13 of 13 and
+12 of 12 answered.
 
 Round 355 (main 82787a1b6, no define; lane 5's rounds 350 and 351 are in it):
 1,829, 1,825 and 340 objects; 188, 227 and 451 names undefined, the same ones at

@@ -77,4 +77,4 @@ Run `port/library/test.py` with Python 3. It uses the port's clang game command 
 
 The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration and cleanup, the game's pool callbacks and decoder at both levels, and its real derived allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator fixture constructs the private holder in its declaring translation unit and calls the public interface from a second game object, as the game does.
 
-The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable.
+The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable. No other setting of the caller's reaches a fixture, so a test cannot write in a player's folders.

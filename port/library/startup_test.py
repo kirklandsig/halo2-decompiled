@@ -12,6 +12,8 @@ TABLE = 0x180
 TEXT = 0x47f101  # made-up address and length; the fixture copies nothing from an executable
 TEXT_LENGTH = 40
 POINTER = 0x46fbf0
+# The caller's settings by how their names begin: no case gets one it is not given.
+PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
 MESSAGE = b"Physics library start-up values were not found. Set HALO2_PORT_XBE.\n"
 # Virtual and file order deliberately differ. The text ends at the stored boundary.
 SECTIONS = (
@@ -51,6 +53,7 @@ def no_core():
 
 def measure(binary, out):
     count = 0
+    clean = {k: v for k, v in os.environ.items() if not k.startswith(PORT_SETTINGS)}
 
     def run(label, mode, env):
         nonlocal count
@@ -69,8 +72,7 @@ def measure(binary, out):
         missing = folder / "absent"
         make_fixture(default)
         make_fixture(selected)
-        env = dict(os.environ, HALO2_PORT_DRIVE_D=str(drive), PORT_SYNTHETIC_STARTUP="1")
-        env.pop("HALO2_PORT_XBE", None)
+        env = dict(clean, HALO2_PORT_DRIVE_D=str(drive), PORT_SYNTHETIC_STARTUP="1")
         run("disc root", "valid", env)
         run("explicit path", "valid", dict(env, HALO2_PORT_XBE=str(selected), HALO2_PORT_DRIVE_D=str(missing)))
         run("missing explicit path takes precedence", "failure", dict(env, HALO2_PORT_XBE=str(missing)))
@@ -114,9 +116,7 @@ def measure(binary, out):
             run(label, "failure", dict(env, HALO2_PORT_XBE=str(selected)))
 
     if "HALO2_PORT_XBE" in os.environ:
-        env = dict(os.environ)
-        env.pop("PORT_SYNTHETIC_STARTUP", None)
-        run("player executable", "retail", env)
+        run("player executable", "retail", dict(clean, HALO2_PORT_XBE=os.environ["HALO2_PORT_XBE"]))
         real = "player executable passed"
     else:
         real = "player executable skipped (HALO2_PORT_XBE unset)"

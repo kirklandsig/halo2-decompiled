@@ -562,6 +562,13 @@ exit /b %STATUS%
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
 WINDOWS_CLOSED = 0xC000013A - (1 << 32)
+# what a player must know of a level's opening scene (lane 1's measurements):
+# it is in the Windows guide, and a run prints it under the controls
+OPENING_SCENE = [
+    "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
+    "skips it, Escape (start) does not, and only once the game has copied the next level",
+    "into its cache: that takes from under a minute to three and a half minutes at the",
+    "first start. Later starts have the copy already."]
 WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
 ==============================
 
@@ -587,6 +594,8 @@ copy for a few seconds, then the game's. At the game's title press Escape
 (start); then the arrow keys move, Enter chooses and Backspace goes back. A new
 profile's name is picked on the screen's own keyboard, not typed; Escape there
 takes the name offered.
+
+@OPENING@
 
 3. To leave: in a game press Escape, go down to the last line of the menu that
 opens and press Enter. The game asks once more, with the way back chosen: up,
@@ -1294,6 +1303,7 @@ def windows_texts(settings):
         "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
         "(or make this folder with demo.py's --sound)."
     guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound)
+    guide = guide.replace("@OPENING@", "\n".join(OPENING_SCENE))
     guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
         "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
     return tuple(text.replace("@XBE@", XBE_NAME).replace("\n", "\r\n") for text in (start, guide))
@@ -2437,6 +2447,7 @@ def main():
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
+    print("\n".join(OPENING_SCENE))
     if args.dry_run:
         return 0
 

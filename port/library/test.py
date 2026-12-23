@@ -20,6 +20,12 @@ CALLERS = {"movie": ("unknown_155ea0", "unknown_01e930", "unknown_03d380"),
            "pages": ("unknown_081780", "unknown_096e90", "unknown_1a1940")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
+# The port's settings by how their names begin, and the folders its drives lie in
+# where no setting says: none reaches a fixture, so none writes in a player's
+# folder. A player's executable named for the loader's last case is read alone.
+PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
+HOME_FOLDERS = ("XDG_DATA_HOME", "LOCALAPPDATA")
+KEPT_SETTING = "HALO2_PORT_XBE"
 
 
 def run(command, log, cwd=ROOT):
@@ -154,6 +160,9 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "host").mkdir(exist_ok=True)
     (OUT / "tmp").mkdir(exist_ok=True)
+    for name in list(os.environ):
+        if name.startswith(PORT_SETTINGS) and name != KEPT_SETTING or name in HOME_FOLDERS:
+            del os.environ[name]
     os.environ["TMPDIR"] = str(OUT / "tmp")
     os.environ["HALO2_PORT_ROOT"] = str(OUT / "host")
     game = game_flags(base)

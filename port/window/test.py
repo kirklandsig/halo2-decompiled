@@ -807,6 +807,8 @@ def demo_checks(log, notes):
                    "demo.py --walk 0.3 sets HALO2_PORT_WINDOW_WALK=0.3; without it nothing is set (the window's own "
                    "half) and the environment's own value is not taken out; 0 is refused; the controls name the "
                    "walk key"))
+    checks.append(("PASS" if "\n".join(demo.OPENING_SCENE) in "\n".join(lines) else "FAIL", "demo",
+                   "demo.py prints how a level's opening scene is skipped"))
     p = run(dry + ["--driver", "dummy", "--no-title-rate"], log, env=env)
     pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="0"))
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=1" in lines and p.returncode == 0 and
@@ -1513,13 +1515,15 @@ def demo_windows_folder(log, demo, env, fake):
                    all(line in start for line in wanted) and b"@" not in start.replace(b"@echo off", b"") and
                    b"@" not in guide and all(text.count(b"\n") == text.count(b"\r\n") > 20 for text in (start, guide))
                    and all(line.encode() in guide for line, _, _ in demo.CONTROLS) and
+                   "\r\n".join(demo.OPENING_SCENE).encode() in guide and
                    words.endswith("--windows --windows-library msvcrt") and "--run" not in words and
                    (folder / "drives" / "kept.txt").read_text() == "a saved game" and
                    "%s is ready" % folder in p.stdout and dry.returncode == 0 and
                    not (folder / "dry").exists() and not (fake / "build" / "port" / "folder-dry").exists()
                    else "FAIL", "demo",
                    "demo.py --windows-folder: the Windows program with a start file holding the options given and a "
-                   "guide with the controls, in Windows's line ends, the drives kept there left alone; the dry run "
+                   "guide with the controls and how an opening scene is skipped, in Windows's line ends, the drives "
+                   "kept there left alone; the dry run "
                    "makes nothing (exit %d)" % p.returncode))
     # the check of the PC (round 352): beside the start file in every folder,
     # the guide's first step, and a folder without it is a failed one

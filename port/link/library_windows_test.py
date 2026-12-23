@@ -98,6 +98,12 @@ SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 # the loader fixture's call that ends a failed run, and the older C library DLL's call of the same kind
 FIXTURE_END = ("__Exit", "__exit")
 RUN_SECONDS = 90
+# the port's settings by how their names begin, and the folders its drives lie in where no setting says: none
+# reaches a program this script starts but the ones it gives (round 356; port/runtime/test.py does the same).
+# A player's executable, named for the loader's last case, is read there alone
+PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
+HOME_FOLDERS = ("XDG_DATA_HOME", "LOCALAPPDATA")
+KEPT_SETTING = "HALO2_PORT_XBE"
 # names a Windows object gives the compiler's own constants (a string's bytes, a number's), which an ELF
 # object keeps private: they are not names the file defines for the game
 COMPILER_CONSTANTS = ("??_C@", "__real@", "__xmm@", "__ymm@")
@@ -164,6 +170,9 @@ def main():
                          "adds -msse2 -mfpmath=sse to each C command that names no -mfpmath of its own; "
                          "'folder' keeps each owner's command as it is")
     args = ap.parse_args()
+    for name in list(os.environ):
+        if name.startswith(PORT_SETTINGS) and name != KEPT_SETTING or name in HOME_FOLDERS:
+            del os.environ[name]
     wanted_families = [f for f in families if f in (args.family or families)]
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -430,7 +439,7 @@ def main():
             else:
                 # the fixture's own lines: one for each check, DONE at the end
                 env = dict(os.environ, WINEDEBUG="-all", HALO2_PORT_ROOT=windows_path(OUT / "host"))
-                for name in ("DISPLAY", "WAYLAND_DISPLAY", "HALO2_PORT_XBE", "HALO2_PORT_DRIVE_D"):
+                for name in ("DISPLAY", "WAYLAND_DISPLAY", KEPT_SETTING):
                     env.pop(name, None)
                 try:
                     p = subprocess.run([wine, str(image)], cwd=OUT, env=env, capture_output=True, text=True,
