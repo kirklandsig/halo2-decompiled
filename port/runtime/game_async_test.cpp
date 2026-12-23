@@ -14,6 +14,7 @@
    include <string.h>, so this test needs the compiler layer's C headers. */
 
 #include "test.h"
+#include "test_root.h"
 #include "async.h"
 
 /* what the queue needs from the rest of the game: the worker's scratch
@@ -93,6 +94,7 @@ static byte g_back[0x50000];
 
 int main()
 {
+	test_own_root();
 	bool volatile done = false;
 	g_main_thread = GetCurrentThreadId();
 

@@ -198,7 +198,9 @@ void port_visibility_clear(DWORD value)
 	   test's draw is drawn at once and counted here, as before) */
 	port_visibility_collect();
 	port_raster_visibility_later(!port_vulkan_on());
-	port_visibility_now.serial++;
+	/* (0 is no test: a count that comes round, after some 276 days, passes it by) */
+	if (!++port_visibility_now.serial)
+		port_visibility_now.serial = 1;
 	port_visibility_now.pixels = port_visibility_now.software = port_visibility_now.pending = 0;
 	port_visibility_now.seen = port_visibility_now.triangles = port_visibility_now.drawn = 0;
 	port_visibility_now.ended = 0;
@@ -416,8 +418,10 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	if (test->pending)
 	{
 		/* the backend went off with queries out: the software path's count
-		   is all there is */
-		test->pixels = test->software;
+		   is all there is; round 376: without one (the test's draw was the
+		   backend's alone) the slot's last known count, as for a frame left
+		   out, and not 0, which would put a light out for a moment */
+		test->pixels = test->software ? test->software : port_visibility_known[index / 3];
 		test->pending = 0;
 	}
 	if (test->serial)

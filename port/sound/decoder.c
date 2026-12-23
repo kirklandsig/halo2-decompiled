@@ -1,19 +1,17 @@
-/* In-memory silent decoder with the game's callback and two method slots. */
-#include "state.h"
+/* The game's in-memory music decoder: its callback and two method slots over music.c. */
+#include "music.h"
 #include <stdlib.h>
 
 struct decoder_methods;
 struct XMediaObject {
     const struct decoder_methods *methods;
-    port_wma_read_callback read;
-    void *context;
-    DWORD offset;
-    int eof;
+    struct sound_music *music;
 };
 
 /* c_wma_codec::release_decoder drops the object from slot 1 and then frees its chunks. */
 static void METHOD release(struct XMediaObject *decoder)
 {
+    sound_music_end(decoder->music);
     free(decoder);
 }
 
@@ -23,19 +21,7 @@ static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input,
 {
     if (input || !out || (!out->pvBuffer && out->dwMaxSize))
         return E_FAIL;
-    DWORD size = 0;
-    if (!decoder->eof && out->dwMaxSize) {
-        void *source = NULL;
-        DWORD read = decoder->read(decoder->context, decoder->offset, out->dwMaxSize, &source);
-        if (source && read) {
-            if (read > out->dwMaxSize)
-                read = out->dwMaxSize;
-            decoder->offset += read;
-            size = out->dwMaxSize;
-            memset(out->pvBuffer, 0, size);
-        }
-        decoder->eof = !source || read < out->dwMaxSize;
-    }
+    DWORD size = sound_music_read(decoder->music, out->pvBuffer, out->dwMaxSize);
     if (out->pdwCompletedSize)
         *out->pdwCompletedSize = size;
     if (out->pdwStatus)
@@ -66,8 +52,11 @@ void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context,
     if (!decoder)
         return;
     decoder->methods = &methods;
-    decoder->read = read;
-    decoder->context = context;
+    decoder->music = sound_music_start(read, context);
+    if (!decoder->music) {
+        free(decoder);
+        return;
+    }
     *format = (WAVEFORMATEX){WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
     *out = decoder;
 }

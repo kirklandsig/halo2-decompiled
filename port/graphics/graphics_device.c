@@ -38,8 +38,12 @@ static D3DVBLANKDATA port_vblank_data;
    at, for D3DDevice_Swap's pace */
 static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
-static unsigned long port_blanks;
-static unsigned long port_shown_blank;
+/* (the tests start the count just below 2^32: PORT_BLANKS_FROM) */
+#ifndef PORT_BLANKS_FROM
+#define PORT_BLANKS_FROM 0
+#endif
+static unsigned long port_blanks = PORT_BLANKS_FROM;
+static unsigned long port_shown_blank = PORT_BLANKS_FROM;
 
 /* round 363: what port_host_fault_stack gave the vertical blank's thread
    (1 an alternate signal stack, 0 none), -1 before the thread first ran;
@@ -51,26 +55,105 @@ int port_vblank_fault_stack(void)
 	return port_vblank_stack;
 }
 
+/* round 375: the blanks of a stop. The game takes a frame's length from its
+   count of blanks (function_12b0e0, at most 10 seconds) and hands all of it
+   to what goes by seconds: the view turned by the stick, the fades. (Its
+   ticks have a limit of their own, two a frame: function_146660.) On the
+   console a frame is late by a blank or two; here the host's driver can
+   hold one draw for seconds (it makes shaders, or draws on a slow or busy
+   processor), and the frame after it turned the view by all of those
+   seconds at once. So while the game's thread is inside a call of the
+   device that draws, presents or waits for the host, the blanks reach the
+   game's callback up to a quarter of a second's worth from one present to
+   the next, and are held back past that. The game cannot be waiting for a
+   blank then. Outside such a call every blank is given, however long the
+   frame. The device's own count (port_blanks, D3DDevice_Swap's pace) goes
+   on by the clock. */
+static int port_stop_depth;                  /* calls of the device the game is in now */
+static unsigned long port_stop_given;        /* blanks given inside them since the last present */
+static struct port_stop_counts port_stop_counted;
+
+void port_stop_begin(void)
+{
+	__atomic_add_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
+}
+
+void port_stop_end(void)
+{
+	__atomic_sub_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
+}
+
+void port_stop_counts_get(struct port_stop_counts *out)
+{
+	*out = port_stop_counted;
+}
+
+/* whether this blank is the game's (the vertical blank's thread) */
+static int port_stop_blank(long period)
+{
+	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), given;
+	if (__atomic_load_n(&port_stop_depth, __ATOMIC_RELAXED) <= 0)
+		return 1;
+	given = __atomic_fetch_add(&port_stop_given, 1, __ATOMIC_RELAXED);
+	if (given < most)
+		return 1;
+	if (given == most)
+		port_stop_counted.stops++;
+	port_stop_counted.held++;
+	return 0;
+}
+
+/* the time from one blank to the next, in nanoseconds: the rate the game
+   asked for (function_12490 and function_128c0 pass g_485ac0: 60, or 50 for
+   a 50 Hz standard, function_123b0); 60 when none. Round 373: read at every
+   blank, so that a reset to another rate changes the next one; until then
+   it was read when the thread started and a reset changed nothing */
+static long port_vblank_period(void)
+{
+	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
+	if (rate < 24 || rate > 240)
+		rate = 60;
+	return 1000000000L / (long)rate;
+}
+
+/* round 376 (lane 1's review, its round 276): the blanks of a time in which
+   the program did not run. The thread waits for each blank's own time and
+   makes up for one it wakes late for, so that a busy computer loses none.
+   But after a night asleep (Windows' steady clock counts the sleep; on Linux
+   a program stopped and let go on is the same) every blank of the night was
+   given at once, 191,004 in the first second by lane 1's count, and the
+   game's clock ran through them. The console never had such a time. So a
+   thread later than the quarter of a second a stop inside the device's calls
+   may give (port_stop_blank) goes on from now: the blanks missed are neither
+   given nor counted. The device's own count leaves them out too, so
+   D3DDevice_Swap's pace goes on from where it was. */
+static void port_vblank_missed(struct timespec *next)
+{
+	struct timespec now;
+	long long late;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	late = (now.tv_sec - next->tv_sec) * 1000000000LL + (now.tv_nsec - next->tv_nsec);
+	if (late <= PORT_STOP_NANOSECONDS)
+		return;
+	*next = now;
+	port_stop_counted.sleeps++;
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
-	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
-	long period;
 	(void)unused;
 	/* round 363 (lane 12's request of its round 290): this thread's own
 	   alternate signal stack first, so a stack overflow on it is reported
 	   by the runtime rather than ending the run with no line */
 	port_vblank_stack = port_host_fault_stack();
-	/* the rate the game asked for (function_12490 and function_128c0 pass
-	   g_485ac0: 60, or 50 for a 50 Hz standard, function_123b0); 60 when
-	   none */
-	if (rate < 24 || rate > 240)
-		rate = 60;
-	period = 1000000000L / (long)rate;
 	clock_gettime(CLOCK_MONOTONIC, &next);
 	while (!port_vblank_stopping)
 	{
 		port_d3dvblankcallback callback;
+		long period = port_vblank_period();
+		int given;
+		port_vblank_missed(&next);
 		next.tv_nsec += period;
 		while (next.tv_nsec >= 1000000000L)
 		{
@@ -84,10 +167,11 @@ static void *port_vblank_main(void *unused)
 		port_blanks++;
 		pthread_cond_broadcast(&port_blank_signal);
 		pthread_mutex_unlock(&port_blank_lock);
+		given = port_stop_blank(period);
 		port_vblank_data.port_unused00++;
 		port_vblank_data.port_value04 = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
-		if (callback && !port_vblank_stopping)
+		if (callback && given && !port_vblank_stopping)
 			callback(&port_vblank_data);
 	}
 	return NULL;
@@ -130,6 +214,33 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 
 /* ---- the frame buffers ---- */
 
+/* the memory of frame buffers a reset gave another size or format, each in a
+   header of its own (round 373). The game's views may still point at it, so
+   it is not given back then; until round 373 it never was, and each reset to
+   another size took more of the video memory. Now it goes when a frame
+   buffer of its size is made again, and with the device: a reset between two
+   sizes, back and forth, takes no more after the first (the game makes its
+   views again after a reset, function_14600). Past the room it stays */
+#define PORT_KEPT_FRAMES 8
+static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
+
+static void port_kept_frame(struct port_resource const *r)
+{
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+		if (!port_kept_frames[i])
+		{
+			struct port_resource *kept = port_resource_new(PORT_COMMON_TYPE_SURFACE, 0);
+			if (kept)
+			{
+				kept->header.surface = r->header.surface;
+				kept->memory = r->memory;
+				port_kept_frames[i] = kept;
+			}
+			return;
+		}
+}
+
 /* a frame buffer: a linear surface (the game's own views of the back and
    depth buffers are linear headers over the same data, function_14600:
    format 0x12 over the back buffer, the linear twin of the presentation's
@@ -137,7 +248,16 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
 {
 	DWORD pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
-	struct port_resource *r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
+	struct port_resource *r;
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == port_linear_size_word(width, height, pitch))
+		{
+			port_resource_free(port_kept_frames[i]);
+			port_kept_frames[i] = NULL;
+			break;
+		}
+	r = port_resource_new(PORT_COMMON_TYPE_SURFACE, (size_t)pitch * height);
 	if (!r)
 		return NULL;
 	r->header.surface.Format = (format << 8) | 0x10029;
@@ -148,6 +268,12 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 
 static void port_frame_buffers_free(void)
 {
+	int i;
+	for (i = 0; i < PORT_KEPT_FRAMES; i++)
+	{
+		port_resource_free(port_kept_frames[i]);
+		port_kept_frames[i] = NULL;
+	}
 	port_resource_free(port_graphics.back_buffer);
 	port_resource_free(port_graphics.front_buffer);
 	port_resource_free(port_graphics.depth_buffer);
@@ -253,7 +379,8 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
    views it made of their data (function_14600), so the surfaces stay the
    same objects: when the size and formats are unchanged nothing moves;
    otherwise each gets new memory in place, and the old memory is kept for
-   the views that may still point at it. */
+   the views that may still point at it, until a frame buffer of its size
+   is made again (port_kept_frames). */
 PORT_GFX_EXPORT(D3DDevice_Reset, "_D3DDevice_Reset@4");
 void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 {
@@ -291,7 +418,8 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 			else
 			{
 				/* the same header, the new memory (the old memory stays
-				   allocated: a view may still read it) */
+				   allocated: a view may still read it, port_kept_frame) */
+				port_kept_frame(old[i]);
 				old[i]->header.surface.Format = fresh[i]->header.surface.Format;
 				old[i]->header.surface.Size = fresh[i]->header.surface.Size;
 				old[i]->header.surface.Data = fresh[i]->header.surface.Data;
@@ -370,11 +498,14 @@ static void port_present_wait(void)
 		blanks = 4;
 	pthread_mutex_lock(&port_blank_lock);
 	target = port_shown_blank + blanks;
-	if (port_blanks >= target)
+	/* round 377 (lane 8's round 352): by the difference of the two. The count
+	   comes round after 2^32 blanks, 828 days, and a frame late just there
+	   waited for all of them again */
+	if ((long)(port_blanks - target) >= 0)
 		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
 	{
-		while (port_blanks < target && !port_vblank_stopping)
+		while ((long)(port_blanks - target) < 0 && !port_vblank_stopping)
 			pthread_cond_wait(&port_blank_signal, &port_blank_lock);
 		port_shown_blank = port_blanks;
 	}
@@ -431,7 +562,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	(void)flags;
 	port_push_run();
 	port_record_frame();
+	port_stop_begin();
 	port_target_present();
+	port_stop_end();
 	port_flip();
 	/* round 349: the wait for the interval is a part of its own, and the
 	   frame's time ends here (graphics_time.c) */
@@ -439,6 +572,8 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_present_wait();
 	port_time_leave();
 	port_graphics.swaps++;
+	/* round 375: the next frame's own blanks inside the device's calls */
+	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
 	port_time_frame();
 	/* round 371: whether the frame that begins here is drawn
 	   (graphics_frames.c) */
@@ -597,6 +732,8 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	if (count || rectangles)
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
+	/* round 377: a level that has just come has its shapes made first */
+	port_vulkan_level();
 	/* round 349: the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
 	port_target_clear(flags, color, z, stencil);

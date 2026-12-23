@@ -1339,7 +1339,11 @@ void function_147dbe(s_controller_event *event)
 }
 
 /* main_menu.cpp */
+#if GAME_BUILD
+#define g_main_menu_campaign_chosen (*(bool *)&g_54d598.unknown1235)
+#else
 extern bool g_main_menu_campaign_chosen;
+#endif
 /* the legal screen shows once */
 bool g_55e734;
 

@@ -14,29 +14,29 @@
 # sign-in and the main menu's sign-out dialog. Needs the player's executable
 # (port/menus/README.md, "A game start").
 # menus: --seconds 1500 --tag menus-c --online-loopback 51500,51600 --game-start --cache menus-game-c
-60    press start-button 8    # title screen [0x9]: start
-105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
-150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7 41/47]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14 1/2]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
-319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
-360   press a-button 8        # system link lobby [0xe]: A on the start entry, alone: the countdown
+319   press a-button 8        # system link games [0xd 1/?]: A on its first entry (a new game); the lobby follows
+360   press a-button 8        # system link lobby [0xe 1/2]: A on the start entry, alone: the countdown
 level mark                    # [any]: the game's level begins (its tick 0)
 +60   tap start-button        # in the game [any]: start opens the pause screen
-+15   tap b-button            # pause screen [0xc3]: B closes it
++15   tap b-button            # pause screen [0xc3 1/5]: B closes it
 +240  tap start-button        # in the game [any]: start opens the pause screen (the guest has joined by now)
-+15   tap b-button            # pause screen [0xc3]: B closes it
++15   tap b-button            # pause screen [0xc3 1/5]: B closes it
 +100  tap start-button        # in the game [any]: start opens the pause screen
-+15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
-+1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
-+15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
-+1    tap a-button            # dialog, end game [0x7]: A ends the game for both copies
-+90   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
-+150  tap b-button            # system link lobby [0xe]: B leaves (after the guest has left)
-+25   tap b-button            # system link games [0xd]: B back to the sign-in
++15   tap dpad-up             # pause screen [0xc3 1/5]: up from the first entry wraps to the last (end game)
++1    tap a-button            # pause screen [0xc3 5/5]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7 1/2]: A ends the game for both copies
++90   tap b-button            # post-game statistics [0x10 1/2]: B, the host's way back to the lobby
++150  tap b-button            # system link lobby [0xe 1/2]: B leaves (after the guest has left)
++25   tap b-button            # system link games [0xd 1/?]: B back to the sign-in
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
-+25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
-+25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in
++25   tap b-button            # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7 2/2]: B keeps the profile signed in

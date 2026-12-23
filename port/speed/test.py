@@ -63,6 +63,47 @@ int main(int argc, char **argv, char **envp)
 }
 """
 
+# a program that ends as the port's run image does (round 260): a function given
+# to exit after main began ends the process at once with _exit, before any
+# destructor. Its own nanosleep stops the sampler's writer for good first, so the
+# samples of the work after that reach the file at the end of the run or never
+END_PROGRAM = r"""
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+static volatile int ending;
+volatile double sink;
+int nanosleep(struct timespec const *wait, struct timespec *left)
+{
+	while (ending)
+		pause();
+	return (int)syscall(SYS_nanosleep, wait, left);
+}
+__attribute__((noinline)) void speed_test_last(void)
+{
+	struct timespec now;
+	double x = 0;
+	long i;
+	do {
+		for (i = 0; i < 100000; i++)
+			x += i * 0.5;
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+	} while (now.tv_sec == 0 && now.tv_nsec < 60000000);
+	sink = x;
+}
+static void last(void)
+{
+	struct timespec wait = {0, 100000000};
+	ending = 1;
+	syscall(SYS_nanosleep, &wait, NULL);
+	speed_test_last();
+	_exit(7);
+}
+int main(void) { atexit(last); return 0; }
+"""
+
 results = []
 
 
@@ -549,33 +590,169 @@ def test_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def host_test(name, source, stages, runs):
+    """A host C test of the stage files: SOURCE compiled as the port is
+    (32-bit, -O1), linked with STAGES (names of graphics/ files, none for a
+    test that takes one in whole), all at once, then each of RUNS (the
+    arguments and the environment of one run) side by side; the built
+    program's error text, or None, and each run's (exit code, last line)."""
+    base = os.path.join(OUT, name)
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
+          "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
+          "-I" + os.path.join(ROOT, "port", "platform")]
+    sources = [os.path.join(HERE, "host", source)] + [os.path.join(ROOT, "port", "graphics", x) for x in stages]
+    objects = [os.path.join(base, os.path.basename(x)[:-2] + ".o") for x in sources]
+    exe = os.path.join(base, name)
+    steps = [subprocess.Popen(cc + ["-c", x, "-o", o], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+             for x, o in zip(sources, objects)]
+    log = "".join(p.communicate()[1] for p in steps)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--gc-sections"] + objects +
+                       ["-lpthread", "-lm", "-o", exe], capture_output=True, text=True)
+    if not os.path.exists(exe):
+        shutil.rmtree(base, ignore_errors=True)
+        return (log + p.stderr)[-300:] or "no program", []
+    going = [subprocess.Popen([exe] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              env=dict(os.environ, **environment)) for arguments, environment in runs]
+    ended = []
+    for p in going:
+        lines = [x for x in p.communicate()[0].splitlines() if x.startswith(name + ":")]
+        ended.append((p.returncode, lines[-1] if lines else ""))
+    shutil.rmtree(base, ignore_errors=True)
+    return None, ended
+
+
 def test_reads():
     """Round 258: a stage's eight reads of one level at once
     (graphics_pixel.c's port_wide8_flat) against the reads that take any
-    lanes, on random textures some of whose bytes change between draws:
-    the C test host/reads_test.c, which takes the pixel stage in whole."""
-    base = os.path.join(OUT, "reads")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(base)
-    exe = os.path.join(base, "reads_test")
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2",
-                        "-mfpmath=sse", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
-                        "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform"), "-no-pie",
-                        "-Wl,--gc-sections", os.path.join(HERE, "host", "reads_test.c"), "-lpthread", "-lm",
-                        "-o", exe], capture_output=True, text=True)
-    if not os.path.exists(exe):
-        check("the eight reads at once (round 258): the test builds", False, p.stderr[-300:])
+    lanes, on random textures some of whose bytes change between draws;
+    round 259: the levels kept worked out, which must have the memory's
+    bytes at every draw: the C test host/reads_test.c, which takes the
+    pixel stage in whole, in four parts of their own random draws."""
+    failed, ended = host_test("reads", "reads_test.c", [], [(["5000", str(k)], {}) for k in range(4)])
+    if failed:
+        check("the eight reads at once (round 258): the test builds", False, failed)
         return
-    p = subprocess.run([exe, "20000"], capture_output=True, text=True)
-    line = p.stdout.strip()
-    words = line.replace(",", "").split()
-    here = line != "reads: no eight lanes here"
+    lines = [line for _, line in ended]
+    here = lines[0] != "reads: no eight lanes here"
+    # draws, spans, in blocks, swizzled, in rows, of cube maps, of kept levels, worked out again, stale, wrong
+    numbers = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for line in lines] if here else []
+    total = [sum(x) for x in zip(*numbers)] if here else []
     check("the eight reads at once (round 258): the same bits and counts as the reads that take any lanes",
-          p.returncode == 0 and (not here or (line.startswith("reads: 20000 draws, ") and line.endswith(", 0 wrong"))),
-          line)
+          all(code == 0 for code, _ in ended) and (not here or (total[0] == 20000 and total[-1] == 0)), str(lines))
     check("the eight reads at once: blocks, swizzled texels, rows and cube maps each taken often",
-          not here or (len(words) > 14 and min(int(words[n]) for n in (5, 8, 10, 13)) > 5000), line)
-    shutil.rmtree(base, ignore_errors=True)
+          not here or min(total[2:6]) > 3000, str(total))
+    check("the kept levels (round 259): read often, worked out again when their bytes changed, never stale",
+          not here or (total[6] > 50000 and total[7] > 200 and total[8] == 0), str(total))
+
+
+def test_stipple():
+    """Round 259: the stipple pattern's holes in the software path: every
+    pixel of random draws against the same draw without the pattern, drawn
+    at once and queued, in each form of the band walk: the C test
+    host/stipple_test.c, linked with the two stage files alone."""
+    forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
+    failed, ended = host_test("stipple", "stipple_test.c", ["graphics_raster.c", "graphics_pixel.c"],
+                              [(["400"], environment) for _, environment in forms])
+    if failed:
+        check("the stipple pattern (round 259): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("stipple: 100 draws at once, ") or not line.endswith("; 0 wrong")]
+    check("the stipple pattern (round 259): a hole keeps the target, the depth and the stencil, every other pixel is "
+          "the draw's, in six forms", not bad, "; ".join(bad))
+    words = [int(x) for x in ended[0][1].replace(",", "").replace(";", "").split() if x.isdigit()]
+    check("the stipple pattern: pixels and holes many, at once and queued",
+          len(words) == 7 and min(words[1:3] + words[4:6]) > 50000, ended[0][1])
+
+
+def test_half():
+    """Round 261: the setting that works out every second row of a scene: a
+    draw with a depth test on a large target leaves the even rows as the
+    whole draw does and each odd one as the row above it, every other draw
+    is whole, and the forms the setting does not reach draw every row; a
+    draw made at once answers the pixels it wrote, both rows': the C test
+    host/half_test.c, which takes the raster stage in whole. Round 262: its
+    second value, every second column of those rows too, each pixel in two
+    columns of two rows."""
+    forms = [("eight or four columns at a time", [], {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", [], {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one thread", [], {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("no queue", ["count"], {"HALO2_PORT_RASTER_QUEUE": "0"}), ("one", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("the band's check", ["whole"], {"HALO2_PORT_RASTER_BAND": "check"}),
+             ("columns too", ["columns"], {}), ("columns too, four at a time", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("columns too, no queue", ["count", "columns"], {"HALO2_PORT_RASTER_QUEUE": "0"}),
+             ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"})]
+    failed, ended = host_test("half", "half_test.c", ["graphics_pixel.c"],
+                              [(["240"] + more, environment) for _, more, environment in forms])
+    if failed:
+        check("every second row (round 261): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("half: 240 draws, ") or not line.endswith(", 0 wrong")]
+    check("every second row (round 261): the even rows as they were, each odd one as the row above, other draws whole, "
+          "in seven forms; every second column too, in four", not bad, "; ".join(bad))
+    halves = [int(line.split()[3]) if line.startswith("half: ") else -1 for _, line in ended]
+    check("every second row: many draws where the setting reaches, none where it does not",
+          min(halves[:4] + halves[7:10]) > 100 and halves[4:7] + halves[10:] == [0, 0, 0, 0], str(halves))
+
+
+def test_water():
+    """Round 261: the water's texture mode and its texture of pairs of
+    bytes in the software path, against the rule worked out in double and
+    in another way, each draw keeping the numbers it was queued with: the
+    C test host/water_test.c, which takes the pixel stage in whole and
+    links with the raster stage, in six forms."""
+    forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
+    failed, ended = host_test("water", "water_test.c", ["graphics_raster.c"],
+                              [(["300"], environment) for _, environment in forms])
+    if failed:
+        check("the water (round 261): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("water: 300 draws, ") or not line.endswith(", 0 wrong")]
+    check("the water (round 261): texture mode 6 and the pairs of bytes, every pixel by the rule, in six forms",
+          not bad, "; ".join(bad))
+    words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
+    check("the water: signed pairs, and stages fed by one of the same mode, both many",
+          len(words) == 7 and min(words[3], words[4]) > 300000, ended[0][1])
+
+
+def test_even():
+    """Round 262: a pass whose stages step a texel a pixel reads straight
+    from the textures' rows, a stage whose texture is one colour is a
+    number, and places millions of texels away are read with the others of
+    their span: every pixel as the way without any of these draws it, on
+    random passes and meshes: the C test host/even_test.c, which takes the
+    pixel stage in whole and links with the raster stage, in eight forms."""
+    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}),
+             ("both turned off", {"HALO2_PORT_PIXEL_EVEN": "0", "HALO2_PORT_PIXEL_ALIKE": "0"})]
+    failed, ended = host_test("even", "even_test.c", ["graphics_raster.c"],
+                              [(["3000", str(2 * int(k == 1))], environment) for k, (_, environment) in enumerate(forms)])
+    if failed:
+        check("the simple reads (round 262): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("even: 3000 draws, ") or not line.endswith(", 0 wrong")]
+    check("the simple reads (round 262): by rows, of one colour and far away, every pixel as before, in eight forms",
+          not bad, "; ".join(bad))
+    # draws, by rows, of one colour, far away, pixels, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    if bad:
+        return
+    eight = "avx2" in open("/proc/cpuinfo").read().split()
+    check("the simple reads: each way taken often, and none where it is turned off",
+          (not eight or min(words[0][1], words[1][1]) > 150) and min(words[0][2], words[1][2], words[2][2]) > 150 and
+          min(words[0][3], words[1][3]) > 100 and words[7][1:3] == [0, 0], str(words))
 
 
 def test_queue_counts():
@@ -1138,6 +1315,37 @@ def test_scene():
     shutil.rmtree(d, ignore_errors=True)
 
 
+def test_sampler_end():
+    """the last samples of a program that ends itself with _exit from an exit-time function"""
+    src, exe = os.path.join(OUT, "speed_end.c"), os.path.join(OUT, "speed_end")
+    with open(src, "w") as f:
+        f.write(END_PROGRAM)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie", "-rdynamic", "-o",
+                        exe, src], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        check("the ending test program builds", False, p.stdout[-300:])
+        return
+    samples = os.path.join(OUT, "samples-end.bin")
+    if os.path.exists(samples):
+        os.unlink(samples)
+    lib_dir = os.path.join(OUT, "sampler-end")
+    shutil.rmtree(lib_dir, ignore_errors=True)
+    env = dict(os.environ, LD_PRELOAD=run.build_sampler(lib_dir), HALO2_SPEED_SAMPLES=samples,
+               HALO2_SPEED_EXE="speed_end", HALO2_SPEED_INTERVAL_US="1000")
+    p = subprocess.run([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                       timeout=120)
+    check("a program that ends itself with _exit under the sampler keeps its status", p.returncode == 7,
+          "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
+    try:
+        rows = run.read_samples(samples)[1]
+        names = run.Namer(run.read_maps(samples + ".maps"), exe).name_all(a for _, _, a in rows)
+    except (OSError, ValueError) as e:
+        check("its last samples reach the file (round 260)", False, str(e))
+        return
+    last = sum(1 for _, _, a in rows if names[a][1] == "speed_test_last")
+    check("its last samples reach the file (round 260)", last >= 5, "%d of %d samples" % (last, len(rows)))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -1147,9 +1355,14 @@ def main():
         print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))
     else:
         test_sampler()
+        test_sampler_end()
         test_places()
         test_levels()
         test_reads()
+        test_stipple()
+        test_water()
+        test_even()
+        test_half()
     test_analysis()
     test_by_time()
     test_command()
