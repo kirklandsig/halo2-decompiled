@@ -1,21 +1,19 @@
 # port/menus/scripts/game-link-leader-quits-guest.txt: a scripted gamepad in
 # port/runtime's format for the second copy of a three-copy system link game:
-# the guest the host hands the session's lead to in the lobby, which starts
-# the game and then quits it (round 255; run with
-# game-link-leader-quits-host.txt, which hosts, and
-# game-link-leader-quits-third.txt at the same time: python3 port/menus/run.py
-# game-link-leader-quits-host game-link-leader-quits-guest
+# the guest the host hands the session's lead to in the lobby, which starts the
+# game and then quits it (run with game-link-leader-quits-host.txt, which
+# hosts, and game-link-leader-quits-third.txt at the same time: python3
+# port/menus/run.py game-link-leader-quits-host game-link-leader-quits-guest
 # game-link-leader-quits-third --parallel; base 51600, naming 51500 and 51700).
 # As game-link-lead-guest.txt: one down and A join the host's lobby at 445 s,
 # after the third copy; the host's squad leader screen makes this copy (the
 # last to join) the leader at about 505 s, and A on the lobby's start entry
 # starts the countdown. In the game (steps counted from this copy's own level
-# start, each a tap): start and A on the pause screen's first entry (quit):
-# the leader's dialog (0xa1), up and A on its first choice: this copy leaves
-# the game with the host and the other guest still in it, and the session's
-# lead goes to another copy. Then B four times on the main menu and its
-# sign-out dialog. Needs the player's executable (port/menus/README.md,
-# "A game start").
+# start, each a tap): start and A on the pause screen's first entry (quit): the
+# leader's dialog (0xa1), up and A on its first choice: this copy leaves the
+# game with the host and the other guest still in it, and the session's lead
+# goes to another copy. Then B four times on the main menu and its sign-out
+# dialog. Needs the player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 900 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

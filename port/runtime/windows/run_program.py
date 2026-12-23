@@ -174,6 +174,11 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
         lasted = time.monotonic() - began
         if how is None:
             how = finish(desktop, env, mark, images, ended, patience, out, said)
+    # the program has ended, and a helper of Wine's that started it may take a
+    # moment longer on a busy host: that is nothing left behind
+    end = time.monotonic() + PATIENCE
+    while processes(mark) and not own(mark, images) and time.monotonic() < end:
+        time.sleep(0.1)
     left = [(p.id, p.name) for p in processes(mark)]
     text = status_file.read_text(errors="replace").strip() if status_file.exists() else ""
     status = int(text) & 0xffffffff if re.fullmatch(r"-?\d+", text) else None

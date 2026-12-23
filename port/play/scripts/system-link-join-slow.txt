@@ -1,21 +1,19 @@
 # port/play/scripts/system-link-join-slow.txt: a scripted gamepad (port/runtime's format)
 # for the joining copy of a two-copy system link run on one machine, paced for
-# main's graphics device: the same screens and presses as system-link-join.txt
-# (start-up, the sign-in offer, the main menu's system-link entry, the list of
-# games found and a join of the game the hosting copy made), with the timing of
+# slow frames: the same screens and presses as system-link-join.txt (start-up,
+# the sign-in offer, the main menu's system-link entry, the list of games found
+# and a join of the game the hosting copy made), with the timing of
 # system-link-host-slow.txt (started at the same time) to the list. The list
 # has the new-game entry first and the hosting copy's game second, and wraps
-# round, so the move to the host's game must be one move (or three). On main's
-# device the list draws a frame every 0.5 to 1.1 s, so a stick push of under
-# 250 ms can fall between two reads; the move is a d-pad press of 1 s, which
-# one or two reads see at that pace (README.md, "Two copies on main's
-# device"). The move waits until the host's lobby has been open for about a
-# minute, so its game is in the list, and A follows 0.6 s after the d-pad is
-# let go (a later read than the move's): the list shows a game only while its
-# latest reply to the search has come (function_252ed8), and when the host's
-# game drops out for an update the focus goes back to the new-game entry, as
-# it did within 35 s of the move in round 392's third pair and within 5 s in
-# its fourth.
+# round, so the move to the host's game must be one move (or three). With a
+# frame every 0.5 to 1.1 s a stick push of under 250 ms can fall between two
+# reads; the move is a d-pad press of 1 s, which one or two reads see at that
+# pace. The move waits until the host's lobby has been open for about a minute,
+# so its game is in the list, and A follows 0.6 s after the d-pad is let go (a
+# later read than the move's): the list shows a game only while its latest
+# reply to the search has come (function_252ed8), and when the host's game
+# drops out for an update the focus goes back to the new-game entry, within 5
+# to 35 s of the move (README.md, "System link with two copies").
 60    press start-button 8    # title screen: start
 105   press a-button 8        # choose profile: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard: start (ends it with the offered name)

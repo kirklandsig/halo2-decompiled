@@ -2,14 +2,14 @@
 # format for the third copy of a three-copy system link lobby, with one player
 # (run with join-host-squad.txt, which hosts, and join-guest-two.txt at the
 # same time; each copy's --online-loopback is its own base and the other two).
-# Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
-# 150 s, once the title screen is up), the online account choice, system link
-# and the sign-in (as join-guest.txt); a move down to the host's game in the
-# games list and A joins it, before the other guest, so the session has three
-# members and the host's B opens the squad leader screen. After the host has
-# handed the lead over and left, B asks whether to leave (the choice dialog
-# 0x8b: two copies in, whichever leads), up and A leave; B back out of each
-# screen to the main menu, B there (the sign-out dialog) and B again (the
+# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), the online account choice,
+# system link and the sign-in (as join-guest.txt); a move down to the host's
+# game in the games list and A joins it, before the other guest, so the session
+# has three members and the host's B opens the squad leader screen. After the
+# host has handed the lead over and left, B asks whether to leave (the choice
+# dialog 0x8b: two copies in, whichever leads), up and A leave; B back out of
+# each screen to the main menu, B there (the sign-out dialog) and B again (the
 # profile stays signed in). Times are seconds after the game's input start-up;
 # each step's comment names the screen the press is meant for and, in brackets,
 # the screen id the game source gives it (port/menus/README.md). A d-pad move

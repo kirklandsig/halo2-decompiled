@@ -319,8 +319,7 @@ WINDOWS_DESKTOP_OPTION = "--windows-desktop"
 # with its cache partitions, the player's profile and settings, and saved
 # games) kept between runs, in this folder of the tree's build folder
 # unless --root names another, or --fresh asks for a blank console (the
-# link's own fresh folder, emptied after the run: every run before round
-# 346). A blank console costs a player the game's first-start work again
+# link's own fresh folder, emptied after the run). A blank console costs a player the game's first-start work again
 # (its cache filled from the data), their profile and settings, and the
 # campaign's progress. Two runs on one folder at once would write the same
 # files, so a run holds the system's advisory lock on the folder itself
@@ -569,7 +568,7 @@ exit /b %STATUS%
 # the status of a Windows program ended by its window's close or Ctrl+C
 # (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
 WINDOWS_CLOSED = 0xC000013A - (1 << 32)
-# what a player must know of a level's opening scene (lane 1's measurements):
+# what a player must know of a level's opening scene (the times are measured):
 # it is in the Windows guide, and a run prints it under the controls
 OPENING_SCENE = [
     "A level of the campaign begins with an opening scene. The space bar or Enter (A)",
@@ -1305,7 +1304,7 @@ def build_options(args):
 
 
 def players_options(args):
-    """the link's options for a player's start (port/link.py, round 358): a
+    """the link's options for a player's start (port/link.py): a
     compile for each processor, no list of the loops after the run (10 to
     20 s at a first start), and short lines with the report's place in
     place of the report. An option given after -- counts instead, and

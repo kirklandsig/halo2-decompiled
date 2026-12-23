@@ -1,45 +1,38 @@
 # port/play/scripts/tutorial.txt: a scripted gamepad (port/runtime's format,
-# with lane 12's forms in the game's reads and ticks) that takes the game
+# with steps in the game's reads and ticks too) that takes the game
 # through the menus to the first campaign level (campaign.txt's presses at
 # its times), lets the first level's opening play to its end, and then plays
 # the second level's tutorial (the second level begins as the opening ends,
 # its game time started again) through its look, walk, place and device
 # tests, onto the lift and off it through trigger volume 3, which starts
 # the car ride that ends the level, and walks the next level's first three
-# trigger volumes (rounds 393 to 401; run.py --xbe names the player's
-# executable). See port/play/README.md, rounds 395 to 401.
-# Look tests: four, up, down, up, down (main starts the look threshold at
-# 15 degrees, so none passes by itself), each answered by a full push begun
-# at a time in seconds, from 670 s: the first test begins about 640 s into
-# the run whatever the pace (its guide's lines), and round 399's c9 began
-# it at 643 s, after a push at 640 s, and took the other branch (a push
-# before a test begins goes unanswered or inverts the look; the tests wait
-# for the player, so a late push is safe); the first three let go after
-# 4, 6 and 6 of the game's reads (the next test begins 12 to 29 ticks after
-# a pass and wants the other way, so a push held on into it resets the
-# count: round 398), the last held 3.5 s. This passed at 10 and at 25
-# ticks a second (rounds 398 and 399).
-# Walk test: a step forward at 825 s. From there on every step is timed in
-# the game's ticks (round 399): each is the number of ticks round 398's s8
-# took over it (s8 went from the walk test through the place and device
-# tests, onto the lift and into volume 3). The player moves by the game's
-# ticks, so a leg goes the same way at any pace, where a leg counted in the
-# game's reads went half as far at 25 ticks a second as at 10 (round 399's
-# a9 and b9 missed the place and device tests that way). The steps: a route
-# round a table and behind a console into the box in front of the control
-# (trigger volume 5); the view taken to its bottom stop and back up to about
-# 12 degrees below level at half deflection (these looks stay in seconds:
-# the view turns about 4.5 degrees a second at any pace); the action button
-# (X) held every 2 s or so while still, then steps along the console (to
-# the side, then forward into it), seven left, twelve right and five left,
-# with X after each; then the route through the doorway onto the lift (trigger
-# volume 0: the next script waits for the player in it), a wait for the lift
-# (it takes the player up about 4.0), a step right on its top and a step back
-# off it into trigger volume 3, where the script waits for the player and the
-# second character together; it then runs the car (device 0) to its end and
-# the level ends (game_finish, through script 76). Round 399's i9 went all
-# the way: the next level began 1,059 s after this one (its steps are at
-# the end of this file).
+# trigger volumes (run.py --xbe names the player's executable). With --drive
+# the driver takes the menus, the look tests and the handed-over parts, and all
+# that comes after the last step here (README.md, "The driver").
+# Look tests: four, up, down, up, down (the game's look threshold is 15
+# degrees, so none passes by itself), each answered by a full push begun at a
+# time in seconds, from 670 s: the first test begins about 640 s into the run
+# whatever the pace (its guide's lines). A push before a test begins goes
+# unanswered or inverts the look; the tests wait for the player, so a late push
+# is safe. The first three are let go after 8, 12 and 12 ticks (the next test
+# begins 12 to 29 ticks after a pass and wants the other way, so a push held on
+# into it resets the count), the last is held 3.5 s.
+# Walk test: a step forward at 825 s. From there on every step is timed in the
+# game's ticks: the player moves by them, so a leg goes the same way at any
+# pace, where one counted in the game's reads goes half as far when the game
+# runs one tick a read and not two. The steps: a route round a table and behind
+# a console into the box in front of the control (trigger volume 5); the view
+# taken to its bottom stop and back up to about 12 degrees below level at half
+# deflection (these looks stay in seconds: the view turns about 4.5 degrees a
+# second at any pace); the action button (X) held every 2 s or so while still,
+# then steps along the console (to the side, then forward into it), seven left,
+# twelve right and five left, with X after each; then the route through the
+# doorway onto the lift (trigger volume 0: the next script waits for the player
+# in it), a wait for the lift (it takes the player up about 4.0), a step right
+# on its top and a step back off it into trigger volume 3, where the script
+# waits for the player and the second character together; it then runs the car
+# (device 0) to its end and the level ends. The next level begins some 1,060 s
+# after this one (its steps are at the end of this file).
 # Times are seconds after the game's input start-up unless they end in r
 # (the game's reads) or t (the game's ticks).
 30    press start-button 8    # title screen: start
@@ -70,11 +63,11 @@
 +42t    stick left 0 0             # stop
 +9t     stick left 0 -1            # back, past the console's far side
 +33t    stick left 0 0             # stop
-# drive: hand over volume 5 (run.py --drive, round 402: the driver steps into volume 5 by the game's reads
+# drive: hand over volume 5 (run.py --drive: the driver steps into volume 5 by the game's reads
 # in place of the two legs to the next line, then gives the lines after it back; a run without it plays them)
 +5t     stick left 1 0             # strafe right: the control and the guide ahead
-+18t     stick left 0 0             # stop (round 400: 3 ticks short of s8's 21, so the route's ends, which
-                                   # varied 0.67 along the console's face in round 399, centre on the box)
++18t     stick left 0 0             # stop (where the route ends varies by up to 0.67 along
+                                   # the console's face: 18 ticks centre that on the box)
 +1t     stick left 0 1             # forward into volume 5, up to the console
 +12t     stick left 0 0             # stop (the console stops the player)
 # drive: given back
@@ -83,238 +76,238 @@
 +30      stick right 0 0.5          # up at half 16 s: about 12 degrees below level (the view turns by seconds)
 +16      stick right 0 0            # centred
 +1       stick right 0 0            # still, the control and the guide ahead
-+2t     press x-button 11t     # the action button, held as in s8 (in ticks)
-+23t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+23t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+20t      press x-button 12t     # the action button, held as in s8 (in ticks)
-+19t      press x-button 11t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+19t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+18t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 8t     # the action button, held as in s8 (in ticks)
++2t     press x-button 11t     # the action button, held for some ticks
++23t      press x-button 9t     # the action button, held for some ticks
++22t      press x-button 8t     # the action button, held for some ticks
++23t      press x-button 9t     # the action button, held for some ticks
++21t      press x-button 6t     # the action button, held for some ticks
++20t      press x-button 12t     # the action button, held for some ticks
++19t      press x-button 11t     # the action button, held for some ticks
++22t      press x-button 10t     # the action button, held for some ticks
++22t      press x-button 8t     # the action button, held for some ticks
++22t      press x-button 10t     # the action button, held for some ticks
++19t      press x-button 9t     # the action button, held for some ticks
++18t      press x-button 7t     # the action button, held for some ticks
++16t      press x-button 9t     # the action button, held for some ticks
++16t      press x-button 8t     # the action button, held for some ticks
 +2t     stick left -1 0            # a step left along the console
 +5t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +4t     stick left 0 0             # stop
-+3t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+15t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+17t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+14t      press x-button 9t     # the action button, held as in s8 (in ticks)
++3t     press x-button 8t     # the action button, held for some ticks
++15t      press x-button 10t     # the action button, held for some ticks
++16t      press x-button 10t     # the action button, held for some ticks
++17t      press x-button 8t     # the action button, held for some ticks
++14t      press x-button 9t     # the action button, held for some ticks
 +2t     stick left -1 0            # a step left along the console
 +5t     stick left 0 0             # stop
 +2t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+3t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+18t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+18t      press x-button 9t     # the action button, held as in s8 (in ticks)
++3t     press x-button 8t     # the action button, held for some ticks
++18t      press x-button 10t     # the action button, held for some ticks
++16t      press x-button 8t     # the action button, held for some ticks
++16t      press x-button 10t     # the action button, held for some ticks
++18t      press x-button 9t     # the action button, held for some ticks
 +3t     stick left -1 0            # a step left along the console
 +6t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +6t     stick left 0 0             # stop
-+3t     press x-button 9t     # the action button, held as in s8 (in ticks)
-+16t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+19t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+17t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+19t      press x-button 9t     # the action button, held as in s8 (in ticks)
++3t     press x-button 9t     # the action button, held for some ticks
++16t      press x-button 9t     # the action button, held for some ticks
++19t      press x-button 9t     # the action button, held for some ticks
++17t      press x-button 9t     # the action button, held for some ticks
++19t      press x-button 9t     # the action button, held for some ticks
 +2t     stick left -1 0            # a step left along the console
 +3t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +4t     stick left 0 0             # stop
-+3t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+20t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 9t     # the action button, held as in s8 (in ticks)
++3t     press x-button 8t     # the action button, held for some ticks
++21t      press x-button 7t     # the action button, held for some ticks
++20t      press x-button 8t     # the action button, held for some ticks
++21t      press x-button 8t     # the action button, held for some ticks
++22t      press x-button 9t     # the action button, held for some ticks
 +3t     stick left -1 0            # a step left along the console
 +6t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+4t     press x-button 10t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 12t     # the action button, held as in s8 (in ticks)
-+24t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+20t      press x-button 9t     # the action button, held as in s8 (in ticks)
++4t     press x-button 10t     # the action button, held for some ticks
++21t      press x-button 12t     # the action button, held for some ticks
++24t      press x-button 8t     # the action button, held for some ticks
++21t      press x-button 8t     # the action button, held for some ticks
++20t      press x-button 9t     # the action button, held for some ticks
 +3t     stick left -1 0            # a step left along the console
 +5t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+4t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+18t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+17t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+20t      press x-button 11t     # the action button, held as in s8 (in ticks)
++4t     press x-button 8t     # the action button, held for some ticks
++18t      press x-button 9t     # the action button, held for some ticks
++21t      press x-button 10t     # the action button, held for some ticks
++17t      press x-button 8t     # the action button, held for some ticks
++20t      press x-button 11t     # the action button, held for some ticks
 +4t     stick left -1 0            # a step left along the console
 +6t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +6t     stick left 0 0             # stop
-+3t     press x-button 7t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+21t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+22t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+23t      press x-button 9t     # the action button, held as in s8 (in ticks)
++3t     press x-button 7t     # the action button, held for some ticks
++21t      press x-button 8t     # the action button, held for some ticks
++21t      press x-button 9t     # the action button, held for some ticks
++22t      press x-button 9t     # the action button, held for some ticks
++23t      press x-button 9t     # the action button, held for some ticks
 +3t     stick left 1  0            # a step right along the console
 +5t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +6t     stick left 0 0             # stop
-+4t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+24t      press x-button 11t     # the action button, held as in s8 (in ticks)
-+24t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+25t      press x-button 12t     # the action button, held as in s8 (in ticks)
-+26t      press x-button 8t     # the action button, held as in s8 (in ticks)
++4t     press x-button 8t     # the action button, held for some ticks
++24t      press x-button 11t     # the action button, held for some ticks
++24t      press x-button 10t     # the action button, held for some ticks
++25t      press x-button 12t     # the action button, held for some ticks
++26t      press x-button 8t     # the action button, held for some ticks
 +4t     stick left 1  0            # a step right along the console
 +4t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +6t     stick left 0 0             # stop
-+5t     press x-button 10t     # the action button, held as in s8 (in ticks)
-+28t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+29t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+30t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+25t      press x-button 10t     # the action button, held as in s8 (in ticks)
++5t     press x-button 10t     # the action button, held for some ticks
++28t      press x-button 9t     # the action button, held for some ticks
++29t      press x-button 10t     # the action button, held for some ticks
++30t      press x-button 8t     # the action button, held for some ticks
++25t      press x-button 10t     # the action button, held for some ticks
 +4t     stick left 1  0            # a step right along the console
 +5t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +5t     stick left 0 0             # stop
-+5t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+33t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+31t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+34t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+32t      press x-button 10t     # the action button, held as in s8 (in ticks)
++5t     press x-button 8t     # the action button, held for some ticks
++33t      press x-button 6t     # the action button, held for some ticks
++31t      press x-button 9t     # the action button, held for some ticks
++34t      press x-button 8t     # the action button, held for some ticks
++32t      press x-button 10t     # the action button, held for some ticks
 +6t     stick left 1  0            # a step right along the console
 +4t     stick left 0 0             # stop
 +5t     stick left 0 1             # forward into the console: the player against it
 +1t     stick left 0 0             # stop
-+7t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+38t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 7t     # the action button, held as in s8 (in ticks)
++7t     press x-button 8t     # the action button, held for some ticks
++41t      press x-button 10t     # the action button, held for some ticks
++44t      press x-button 9t     # the action button, held for some ticks
++38t      press x-button 7t     # the action button, held for some ticks
++41t      press x-button 7t     # the action button, held for some ticks
 +7t     stick left 1  0            # a step right along the console
 +4t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +4t     stick left 0 0             # stop
-+7t     press x-button 8t     # the action button, held as in s8 (in ticks)
-+42t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+39t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+43t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+40t      press x-button 8t     # the action button, held as in s8 (in ticks)
++7t     press x-button 8t     # the action button, held for some ticks
++42t      press x-button 8t     # the action button, held for some ticks
++39t      press x-button 6t     # the action button, held for some ticks
++43t      press x-button 8t     # the action button, held for some ticks
++40t      press x-button 8t     # the action button, held for some ticks
 +7t     stick left 1  0            # a step right along the console
 +4t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +4t     stick left 0 0             # stop
-+7t     press x-button 9t     # the action button, held as in s8 (in ticks)
-+43t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 7t     # the action button, held as in s8 (in ticks)
++7t     press x-button 9t     # the action button, held for some ticks
++43t      press x-button 6t     # the action button, held for some ticks
++44t      press x-button 7t     # the action button, held for some ticks
++44t      press x-button 6t     # the action button, held for some ticks
++41t      press x-button 7t     # the action button, held for some ticks
 +6t     stick left 1  0            # a step right along the console
 +1t     stick left 0 0             # stop
 +4t     stick left 0 1             # forward into the console: the player against it
 +4t     stick left 0 0             # stop
-+7t     press x-button 9t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 11t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+42t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 6t     # the action button, held as in s8 (in ticks)
++7t     press x-button 9t     # the action button, held for some ticks
++41t      press x-button 11t     # the action button, held for some ticks
++41t      press x-button 5t     # the action button, held for some ticks
++42t      press x-button 9t     # the action button, held for some ticks
++44t      press x-button 6t     # the action button, held for some ticks
 +8t     stick left 1  0            # a step right along the console
 +5t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +2t     stick left 0 0             # stop
-+8t     press x-button 6t     # the action button, held as in s8 (in ticks)
-+45t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+42t      press x-button 7t     # the action button, held as in s8 (in ticks)
++8t     press x-button 6t     # the action button, held for some ticks
++45t      press x-button 8t     # the action button, held for some ticks
++46t      press x-button 7t     # the action button, held for some ticks
++44t      press x-button 5t     # the action button, held for some ticks
++42t      press x-button 7t     # the action button, held for some ticks
 +7t     stick left 1  0            # a step right along the console
 +4t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+7t     press x-button 7t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 10t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+42t      press x-button 7t     # the action button, held as in s8 (in ticks)
++7t     press x-button 7t     # the action button, held for some ticks
++44t      press x-button 7t     # the action button, held for some ticks
++41t      press x-button 10t     # the action button, held for some ticks
++44t      press x-button 9t     # the action button, held for some ticks
++42t      press x-button 7t     # the action button, held for some ticks
 +7t     stick left 1  0            # a step right along the console
 +1t     stick left 0 0             # stop
 +6t     stick left 0 1             # forward into the console: the player against it
 +1t     stick left 0 0             # stop
-+7t     press x-button 4t     # the action button, held as in s8 (in ticks)
-+41t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+44t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+45t      press x-button 9t     # the action button, held as in s8 (in ticks)
-+48t      press x-button 6t     # the action button, held as in s8 (in ticks)
++7t     press x-button 4t     # the action button, held for some ticks
++41t      press x-button 9t     # the action button, held for some ticks
++44t      press x-button 8t     # the action button, held for some ticks
++45t      press x-button 9t     # the action button, held for some ticks
++48t      press x-button 6t     # the action button, held for some ticks
 +8t     stick left 1  0            # a step right along the console
 +2t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +2t     stick left 0 0             # stop
-+8t     press x-button 6t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+43t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+48t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 6t     # the action button, held as in s8 (in ticks)
++8t     press x-button 6t     # the action button, held for some ticks
++46t      press x-button 5t     # the action button, held for some ticks
++43t      press x-button 6t     # the action button, held for some ticks
++48t      press x-button 6t     # the action button, held for some ticks
++46t      press x-button 6t     # the action button, held for some ticks
 +7t     stick left 1  0            # a step right along the console
 +3t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +1t     stick left 0 0             # stop
-+7t     press x-button 7t     # the action button, held as in s8 (in ticks)
-+47t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+45t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+49t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 5t     # the action button, held as in s8 (in ticks)
++7t     press x-button 7t     # the action button, held for some ticks
++47t      press x-button 8t     # the action button, held for some ticks
++45t      press x-button 7t     # the action button, held for some ticks
++49t      press x-button 5t     # the action button, held for some ticks
++46t      press x-button 5t     # the action button, held for some ticks
 +8t     stick left -1 0            # a step left along the console
 +3t     stick left 0 0             # stop
 +2t     stick left 0 1             # forward into the console: the player against it
 +2t     stick left 0 0             # stop
-+8t     press x-button 4t     # the action button, held as in s8 (in ticks)
-+43t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+47t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+45t      press x-button 9t     # the action button, held as in s8 (in ticks)
++8t     press x-button 4t     # the action button, held for some ticks
++43t      press x-button 5t     # the action button, held for some ticks
++47t      press x-button 6t     # the action button, held for some ticks
++46t      press x-button 6t     # the action button, held for some ticks
++45t      press x-button 9t     # the action button, held for some ticks
 +8t     stick left -1 0            # a step left along the console
 +2t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +2t     stick left 0 0             # stop
-+8t     press x-button 6t     # the action button, held as in s8 (in ticks)
-+48t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+45t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 6t     # the action button, held as in s8 (in ticks)
++8t     press x-button 6t     # the action button, held for some ticks
++48t      press x-button 5t     # the action button, held for some ticks
++46t      press x-button 6t     # the action button, held for some ticks
++45t      press x-button 5t     # the action button, held for some ticks
++46t      press x-button 6t     # the action button, held for some ticks
 +8t     stick left -1 0            # a step left along the console
 +3t     stick left 0 0             # stop
 +3t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+8t     press x-button 5t     # the action button, held as in s8 (in ticks)
-+48t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+48t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+46t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+49t      press x-button 6t     # the action button, held as in s8 (in ticks)
++8t     press x-button 5t     # the action button, held for some ticks
++48t      press x-button 5t     # the action button, held for some ticks
++48t      press x-button 6t     # the action button, held for some ticks
++46t      press x-button 5t     # the action button, held for some ticks
++49t      press x-button 6t     # the action button, held for some ticks
 +8t     stick left -1 0            # a step left along the console
 +3t     stick left 0 0             # stop
 +2t     stick left 0 1             # forward into the console: the player against it
 +3t     stick left 0 0             # stop
-+8t     press x-button 6t     # the action button, held as in s8 (in ticks)
-+51t      press x-button 8t     # the action button, held as in s8 (in ticks)
-+50t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+51t      press x-button 7t     # the action button, held as in s8 (in ticks)
-+53t      press x-button 7t     # the action button, held as in s8 (in ticks)
++8t     press x-button 6t     # the action button, held for some ticks
++51t      press x-button 8t     # the action button, held for some ticks
++50t      press x-button 7t     # the action button, held for some ticks
++51t      press x-button 7t     # the action button, held for some ticks
++53t      press x-button 7t     # the action button, held for some ticks
 +9t     stick left -1 0            # a step left along the console
 +4t     stick left 0 0             # stop
 +5t     stick left 0 1             # forward into the console: the player against it
 +2t     stick left 0 0             # stop
-+8t     press x-button 6t     # the action button, held as in s8 (in ticks)
-+50t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+52t      press x-button 5t     # the action button, held as in s8 (in ticks)
-+49t      press x-button 6t     # the action button, held as in s8 (in ticks)
-+49t      press x-button 5t     # the action button, held as in s8 (in ticks)
++8t     press x-button 6t     # the action button, held for some ticks
++50t      press x-button 5t     # the action button, held for some ticks
++52t      press x-button 5t     # the action button, held for some ticks
++49t      press x-button 6t     # the action button, held for some ticks
++49t      press x-button 5t     # the action button, held for some ticks
 +16t      stick right 0 0            # centred at the end
-# drive: hand over volume 0 (run.py --drive, round 402: once the lines above are made, the driver walks
+# drive: hand over volume 0 (run.py --drive: once the lines above are made, the driver walks
 # round the console's end and through the doorway into volume 0 in place of the route to the next line)
 +16t      stick left 0 -1            # volume 0 (script 72): back off the console's face
 +13t     stick left 0 0             # stop
@@ -326,53 +319,44 @@
 +5t     stick left 0 0             # stop
 +1t     stick left 0 1             # forward to the wall right of the doorway (the guide stands before the doorway)
 +38t    stick left 0 0             # stop
-+3t     stick left -1 0            # left along the wall toward the doorway (round 397's j7)
++3t     stick left -1 0            # left along the wall toward the doorway
 +13t     stick left 0 0             # stop
 +4t     stick left -0.7 0.7        # forward and left: along the wall, past the guide's front, through the doorway
 +34t    stick left 0 0             # stop: in volume 0, on the lift
 # drive: given back
-# drive: hand over volume 3 (run.py --drive, round 402: once the lift is up, the driver walks back off it into
-# volume 3 in place of the steps to the next line; round 402's h, i and j stepped back 0.2 short of it)
+# drive: hand over volume 3 (run.py --drive: once the lift is up, the driver walks back off it into
+# volume 3 in place of the steps to the next line, which can end 0.2 short of it)
 +3061t    stick left 1 0             # volume 3 (script 73): once the lift is up, a step right on its top first
-+6t     stick left 0 0             # stop (round 398's q8 and r8 stood 0.5 further left, where the way back is blocked)
++6t     stick left 0 0             # stop (0.5 further left the way back is blocked)
 +3t     stick left 0 -1            # back off the lift onto the level above, through volume 3
-+55t    stick left 0 0             # stop inside volume 3 (s8 stopped 0.95 into its 1.74; the script wants the player in it with the second character)
++55t    stick left 0 0             # stop inside volume 3 (0.95 into its 1.74; the script wants the player in it with the second character)
 # drive: given back
 
-# The next level (rounds 400 and 401). The car ride ends the level by
-# itself; the next level's opening scene plays (about 216 s of the run
-# whatever the pace, 6,400 ticks or so at 30 a second) and the level begins
-# again (its game time from 1), with the player at its start. Since lane
-# 12's round 292 the runtime counts both starts: the opening is the fourth
-# level it counts in a run of this file (the menus, the first level, the
-# tutorial, the opening) and the play the fifth, so the steps count from
-# `level5 mark` (round 400 took them 9,000 ticks after the stop above).
-# The player can move from about the play's tick 250. Directions are in
-# the player's start frame (its facing settles one sample after the start:
-# a frame from the first sample is 57.5 degrees off, round 400). Script 337
-# waits for any player in trigger volume 27 (9.05 by 4.21, its centre 9.42
-# away at 27 degrees left of forward), sets two devices, and waits for
-# volume 28 (8.47 by 5.62, its centre 14.34 away at 29 degrees left, its
-# floor about 1.5 lower); then script 334's device wait wants the player to
-# stand there (lane 6's round 339: the device moves only while the
-# player's part of the level is active). The first push stops against an
-# edge 3.6 from the start, at (3.37, 1.29) in every run of rounds 400 and
-# 401; the second, 4 degrees further left, clears it and ends between
-# (10.25, 4.45) and (10.74, 4.64), 2.00 below the start's centre, inside
-# both volumes: the device came down there in seven runs of seven, 346 to
-# 380 ticks after volume 28's wait (and did not for a player at (11.01,
-# 4.80): round 401). Then volume 12 (round 401): a wall runs across 13.3 to
-# 14.0 ahead with an opening 8.6 to 9.0 left; beyond it a balcony with a
-# rail on its far side, and a ramp down from its far left. Legs counted in
-# ticks to the opening missed it in three runs of four (where they end
-# follows the stand), so the two legs here slide along the walls instead:
-# 45 degrees left to the wall, left along it, through the opening and along
-# the balcony's left side; then 45 degrees right along the rail, into the
-# ramp's mouth (inside volume 12 from about (18.4, 9.7)) and down to the
-# low room's floor at (20.3, 7.9), still inside it. One run of one passed
-# volume 12's wait with them (round 401's run t, at the play's tick 1,473);
-# the squad that comes to the door 10 away about 480 ticks later was not
-# seen to reach the unit there in the 389 ticks that run had left.
+# The next level. The car ride ends the level by itself; the next level's
+# opening scene plays (about 6,400 ticks) and the level begins again (its game
+# time from 1), with the player at its start. The runtime counts both starts:
+# the opening is the fourth level it counts in a run of this file (the menus,
+# the first level, the tutorial, the opening) and the play the fifth, so the
+# steps count from `level5 mark`. The player can move from about the play's
+# tick 250. Directions are in the player's start frame, whose facing settles
+# some 15 ticks after the start. Script 337 waits for any player in trigger
+# volume 27 (9.05 by 4.21, its centre 9.42 away at 27 degrees left of
+# forward), sets two devices, and waits for volume 28 (8.47 by 5.62, its centre
+# 14.34 away at 29 degrees left, its floor about 1.5 lower); then script 334's
+# device wait wants the player to stand there (the device moves only while the
+# player's part of the level is active). The first push stops against an edge
+# 3.6 from the start, at (3.37, 1.29); the second, 4 degrees further left,
+# clears it and ends between (10.25, 4.45) and (10.74, 4.64), 2.00 below the
+# start's centre, inside both volumes: the device comes down there 346 to 380
+# ticks after volume 28's wait (and does not for a player at (11.01, 4.80)).
+# Then volume 12: a wall runs across 13.3 to 14.0 ahead with an opening 8.6 to
+# 9.0 left; beyond it a balcony with a rail on its far side, and a ramp down
+# from its far left. Legs counted in ticks to the opening miss it in three runs
+# of four (where they end follows the stand), so the two legs here slide along
+# the walls instead: 45 degrees left to the wall, left along it, through the
+# opening and along the balcony's left side; then 45 degrees right along the
+# rail, into the ramp's mouth (inside volume 12 from about (18.4, 9.7)) and
+# down to the low room's floor at (20.3, 7.9), still inside it.
 level5 mark                        # the next level's play begins (the fifth level the runtime counts)
 +300t   stick left -0.45 0.89      # toward volume 27, 27 degrees left of the start's forward
 +110t   stick left 0 0             # stop, 3.6 from the start

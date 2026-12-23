@@ -1,7 +1,7 @@
 # port/menus/scripts/game-link-type-guest.txt: a scripted gamepad in
 # port/runtime's format for the guest of a system link pair whose host changes
-# the game type between two games (round 257; run with game-link-type-host.txt,
-# which hosts, at the same time: python3 port/menus/run.py game-link-type-host
+# the game type between two games (run with game-link-type-host.txt, which
+# hosts, at the same time: python3 port/menus/run.py game-link-type-host
 # game-link-type-guest --parallel; base 51900, naming the host's 51800). One
 # down and A join the host's lobby at 440 s, and the host starts the game. In
 # the first game (steps counted from this copy's own level start, each a tap)

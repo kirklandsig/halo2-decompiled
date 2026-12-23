@@ -136,17 +136,39 @@ void tangent_directions(point2f const *direction, point2f *left, point2f *right,
 	negative_sine = 0.0f - sine;
 	point2f_set(left, direction->x * cosine - negative_sine * direction->y,
 		direction->x * negative_sine + cosine * direction->y);
+#if GAME_BUILD
+	/* retail works the second pair out on its float unit: neither product is rounded before the sum (the first pair's
+	   are, one step at a time) */
+	point2f_set(right, (real)((double)cosine * direction->x - (double)sine * direction->y),
+		(real)((double)direction->x * sine + (double)cosine * direction->y));
+#else
 	point2f_set(right, cosine * direction->x - sine * direction->y,
 		direction->x * sine + cosine * direction->y);
+#endif
 	*tangent_length = cosine * distance;
 }
 
+#if GAME_BUILD
+/* The lengths of this file as retail's code works them out (port/README.md, "Host differences"). The two squares are
+   added on the float unit and the root is taken of the unrounded sum; the root is tested against the limit before it
+   is rounded. Where the direction has just been taken from two points, retail still holds the second part's
+   difference there, unrounded, and squares it by that and by the rounded one: kept_y is that difference, or the
+   direction's own second part where retail stored it first. */
+static inline real normalize_local2d_2c(point2f *v, double kept_y)
+{
+	double root = sqrt(kept_y * v->y + (double)v->x * v->x);
+	real magnitude = (real)root;
+
+	if (fabs(root) < 0.0001f)
+	{
+#else
 static inline real normalize_local2d_2c(point2f *v)
 {
 	real magnitude = (real)sqrt(length_sq2f(v));
 
 	if (fabs(magnitude) < 0.0001f)
 	{
+#endif
 		magnitude = 0.0f;
 	}
 	else
@@ -170,7 +192,11 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 	real distance;
 
 	vector2d_from_points2d(point, &obstacle->center, &direction);
+#if GAME_BUILD
+	distance = normalize_local2d_2c(&direction, (double)obstacle->center.y - point->y);
+#else
 	distance = normalize_local2d_2c(&direction);
+#endif
 	if (distance > 0.0f)
 	{
 		tangent_directions(&direction, left, right, distance, obstacle->radius + radius + 0.00390625f, tangent_length);
@@ -775,11 +801,21 @@ PRIVATE __forceinline void scale_offset_direction_2c(real scale, point2f const *
     out->y = v->y * scale;
 }
 
+#if GAME_BUILD
+/* as normalize_local2d_2c above: the unrounded sum, the unrounded root against the limit, kept_y */
+PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v, double kept_y)
+{
+    double root = sqrt(kept_y * v->y + (double)v->x * v->x);
+    real magnitude = (real)root;
+    if (fabs(root) < 0.0001f)
+        magnitude = 0.0f;
+#else
 PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v)
 {
     real magnitude = (real)sqrt(length_sq2f(v));
     if (fabs(magnitude) < 0.0001f)
         magnitude = 0.0f;
+#endif
     else
         scale_offset_direction_2c(1.0f / magnitude, v, v);
     return magnitude;
@@ -815,9 +851,17 @@ void function_2c2910(point2f const *points, point2f const *center, point2f const
     point2f direction;
     point2f normal;
     vector2d_from_points2d(previous, points, &direction);
+#if GAME_BUILD
+    /* as normalize_local2d_2c above; the second part's difference is still on retail's float unit here */
+    double root = sqrt(((double)points->y - previous->y) * direction.y + (double)direction.x * direction.x);
+    real magnitude = (real)root;
+    if (fabs(root) < 0.0001f)
+        magnitude = 0.0f;
+#else
     real magnitude = (real)sqrt(length_sq2f(&direction));
     if (fabs(magnitude) < 0.0001f)
         magnitude = 0.0f;
+#endif
     else
         scale_offset_direction_2c(1.0f / magnitude, &direction, &normal);
     if (magnitude == 0.0f)
@@ -852,9 +896,17 @@ void function_2c2740(point2f const *point, point2f const *center, real radius, b
     {
         point2f offset;
         vector2d_from_points2d(center, point, &offset);
+#if GAME_BUILD
+        /* as normalize_local2d_2c above; both parts are stored before retail squares them here */
+        double root = sqrt((double)offset.y * offset.y + (double)offset.x * offset.x);
+        real magnitude = (real)root;
+        if (fabs(root) < 0.0001f)
+            magnitude = 0.0f;
+#else
         real magnitude = (real)sqrt(length_sq2f(&offset));
         if (fabs(magnitude) < 0.0001f)
             magnitude = 0.0f;
+#endif
         else
             scale_offset_direction_2c(1.0f / magnitude, &offset, &candidates[0]);
         if (magnitude == 0.0f)
@@ -931,7 +983,11 @@ bool function_2c3030(s_pathfinding_data const *data, byte const *unread_source_f
         point2f direction;
         vector2d_from_points2d(start, end, &direction);
         point2f normal = { direction.y, 0.0f - direction.x };
+#if GAME_BUILD
+        normalize_offset_direction_2c(&normal, normal.y);
+#else
         normalize_offset_direction_2c(&normal);
+#endif
         point2f offset, other_offset;
         offset.x = origin->x + normal.x * radius;
         offset.y = origin->y + normal.y * radius;
@@ -1029,16 +1085,26 @@ bool function_2c2a70(point2f const *origin, point2f const *endpoint,
     point2f direction;
     vector2d_from_points2d(origin, endpoint, &direction);
     bool result;
+#if GAME_BUILD
+    if (normalize_offset_direction_2c(&direction, direction.y) <= 0.0f)
+#else
     if (normalize_offset_direction_2c(&direction) <= 0.0f)
+#endif
         result = true;
     else
     {
         point2f normal = { 0.0f - direction.y, direction.x };
         point2f first_direction, second_direction;
         vector2d_from_points2d(first, origin, &first_direction);
+#if GAME_BUILD
+        normalize_offset_direction_2c(&first_direction, (double)origin->y - first->y);
+        vector2d_from_points2d(second, origin, &second_direction);
+        normalize_offset_direction_2c(&second_direction, (double)origin->y - second->y);
+#else
         normalize_offset_direction_2c(&first_direction);
         vector2d_from_points2d(second, origin, &second_direction);
         normalize_offset_direction_2c(&second_direction);
+#endif
         real second_side = dot_product2d(&second_direction, &normal);
         real first_side = dot_product2d(&first_direction, &normal);
         if (fabs(second_side) < 0.001)
@@ -1073,9 +1139,23 @@ bool function_2c2a70(point2f const *origin, point2f const *endpoint,
             vector2d_from_points2d(endpoint, first, &endpoint_first);
             vector2d_from_points2d(target, second, &target_second);
             vector2d_from_points2d(endpoint, second, &endpoint_second);
+#if GAME_BUILD
+            /* Retail never stores the first corner's two offsets: all four factors of their squares are the unrounded
+               differences. The second corner's are stored. No root and neither sum of two roots is rounded before
+               the comparison. */
+            double target_first_x = (double)first->x - target->x, target_first_y = (double)first->y - target->y;
+            double endpoint_first_x = (double)first->x - endpoint->x, endpoint_first_y = (double)first->y - endpoint->y;
+            double first_distance = sqrt(target_first_y * target_first_y + target_first_x * target_first_x) +
+                sqrt(endpoint_first_y * endpoint_first_y + endpoint_first_x * endpoint_first_x);
+            double second_distance =
+                sqrt((double)target_second.y * target_second.y + (double)target_second.x * target_second.x) +
+                sqrt((double)endpoint_second.y * endpoint_second.y + (double)endpoint_second.x * endpoint_second.x);
+            result = first_distance < second_distance;
+#else
             real first_distance = (real)sqrt(length_sq2f(&target_first)) + (real)sqrt(length_sq2f(&endpoint_first));
             real second_distance = (real)sqrt(length_sq2f(&target_second)) + (real)sqrt(length_sq2f(&endpoint_second));
             result = first_distance < second_distance;
+#endif
         }
     }
     return result;
@@ -1168,7 +1248,12 @@ void __stdcall function_2c2060(s_type_f17a25 *query, short count, s_path_step_vi
                     {
                         point2f direction;
                         vector2d_from_points2d(&origin, (point2f *)&points[candidate].point.point, &direction);
+#if GAME_BUILD
+                        real distance = normalize_local2d_2c(&direction,
+                            (double)((point2f *)&points[candidate].point.point)->y - origin.y);
+#else
                         real distance = normalize_local2d_2c(&direction);
+#endif
                         if (!(distance > 0.0f))
                             break;
                         s_avoidance_trace trace;

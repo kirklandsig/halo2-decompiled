@@ -40,5 +40,11 @@ void quaternion_319300::function_319300(quaternion_319300 const &a, quaternion_3
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(products, products, 0x55), products)));
+#if GAME_BUILD
+	/* retail multiplies the two scalar parts on its float unit and takes the dot product from the unrounded product:
+	   one rounding, at the store (port/README.md, "Host differences") */
+	vector.m128_f32[3] = (float)((double)a.vector.m128_f32[3] * b.vector.m128_f32[3] - dot);
+#else
 	vector.m128_f32[3] = a.vector.m128_f32[3] * b.vector.m128_f32[3] - dot;
+#endif
 }

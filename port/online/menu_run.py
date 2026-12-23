@@ -214,11 +214,22 @@ With --windows-copy NAME (repeatable) only the named copies are Windows
 programs and the rest POSIX programs, each kind with its own image and
 names: a mixed run, in which the two kinds find and join each other on
 the loopback network (Wine's sockets are the host's).
+
+With --windows-desktop [WxH] each Windows copy starts on a desktop of Wine's
+own that has no display driver, as port/link.py's option of that name does it
+(its own functions are called for it). Wine's ordinary desktop opens no window
+when the host has no display; on its own one the program can open its window,
+which nobody sees, so a test of the window can come through the menus. The
+copy's process is then a grandchild of the one the runner starts: it is found by
+its image and its drives' folder, its output comes back through files in the
+copy's folder windows-desktop, and it ends itself as every Windows copy does.
+Wine's desktop and its command go with it.
 """
 import argparse
 import glob
 import importlib.util
 import os
+import pathlib
 import re
 import shutil
 import signal
@@ -3039,6 +3050,65 @@ class CacheSlots:
 
 # ---------------------------------------------------------------- copies
 
+LINK = os.path.join(ROOT, "port", "link.py")
+# how often the program of a copy on a desktop of its own is looked for, and how
+# long its status is waited for once the command that started it has ended
+DESKTOP_FIND_EVERY, DESKTOP_STATUS_WAIT = 0.5, 15.0
+
+
+class DesktopCopy:
+    """The process of a Windows copy on a desktop of Wine's own
+    (--windows-desktop), with what the runner asks of a process: pid and
+    poll(). LINK is port/link.py's module, whose functions name the command and
+    find the program; ENV holds the copy's own HALO2_PORT_ROOT, which tells its
+    program from the other copies'. FOLDER takes the batch file, the program's
+    output and its status."""
+
+    def __init__(self, link, wine, image, folder, size, name, env, preexec_fn=None):
+        self.link, self.image, self.folder = link, image, folder
+        self.marker = "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"]
+        self.found, self.searched, self.ended, self.status = None, 0.0, None, None
+        os.makedirs(folder)
+        self.stdout, self.stderr = [os.path.join(folder, n) for n in ("stdout.txt", "stderr.txt")]
+        for path in (self.stdout, self.stderr):
+            open(path, "w").close()         # (followed from the start; the batch file writes into them)
+        cmd, batch, text = link.windows_desktop_start(wine, image, pathlib.Path(folder), size, name)
+        with open(batch, "w", newline="") as f:
+            f.write(text)
+        env = dict((k, v) for k, v in env.items() if k not in link.WINDOWS_DESKTOP_UNSET)
+        with open(os.path.join(folder, "wine.txt"), "wb") as out:
+            self.starter = subprocess.Popen(cmd, cwd=folder, stdout=out, stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL, env=env, preexec_fn=preexec_fn)
+
+    @property
+    def pid(self):
+        """The program's process, or the command's while there is none."""
+        if self.found is None and self.status is None and time.time() - self.searched >= DESKTOP_FIND_EVERY:
+            self.searched = time.time()
+            got = self.link.windows_image_process(self.image, self.marker)
+            self.found = got and got[0]
+        return self.found or self.starter.pid
+
+    def poll(self):
+        """The program's exit status as a parent would get it, once the batch
+        file has written it; the command's own when it ended and there is none
+        (Wine did not start the program), and None before."""
+        if self.status is None:
+            try:
+                with open(os.path.join(self.folder, "status.txt"), errors="replace") as f:
+                    whole = self.link.windows_desktop_status(f.read())
+            except OSError:
+                whole = None
+            if whole is not None:
+                self.status = whole & 0xff
+                self.starter.poll()
+            elif self.starter.poll() is not None:
+                self.ended = self.ended or time.time()
+                if time.time() - self.ended >= DESKTOP_STATUS_WAIT:
+                    self.status = self.starter.returncode or 1
+        return self.status
+
+
 class Copy:
     def __init__(self, name, script, folder):
         self.name = name
@@ -3554,6 +3624,10 @@ def main():
     ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
                     help="with --windows: the C library DLL the image is linked against, msvcrt or ucrtbase "
                          "(default: msvcrt)")
+    ap.add_argument("--windows-desktop", nargs="?", const="", default=None, metavar="WxH",
+                    help="with --windows or --windows-copy: start each Windows copy on a desktop of Wine's own with "
+                         "no display driver (port/link.py's --windows-desktop, whose size is the default), where the "
+                         "program's window can open though nobody sees it")
     args = ap.parse_args()
     PRESS_TAPS = args.taps
     PROFILE_WANT = args.profile
@@ -3569,6 +3643,15 @@ def main():
     if args.join_failures < 1:
         sys.exit("--join-failures: 1 or more")
     JOIN_FAILURES = args.join_failures
+
+    link = None
+    if args.windows_desktop is not None:
+        link = load("port_link", LINK)
+        args.windows_desktop = args.windows_desktop or link.WINDOWS_DESKTOP_SIZE
+        if not (args.windows or args.windows_copy):
+            sys.exit("--windows-desktop: only a Windows copy has one (--windows or --windows-copy NAME)")
+        if not link.WINDOWS_DESKTOP_SIZE_RE.match(args.windows_desktop):
+            sys.exit("--windows-desktop %s: a size as WxH, %s for one" % (args.windows_desktop, link.WINDOWS_DESKTOP_SIZE))
 
     tagdir = os.path.join(ROOT, "build", "port", args.tag)
     run_image = os.path.join(tagdir, "image-run.elf")
@@ -3805,6 +3888,10 @@ def main():
     for _ in copies:
         bases.append(sl.free_base(bases))
 
+    if link is not None:
+        # the program is an orphan a few processes down: the runner its parent,
+        # since a host may let a process read only its descendants' memory
+        link.child_subreaper(True)
     start = time.time()
     limit = args.seconds          # each copy's time limit as asked (args.seconds falls when the run ends early)
     threads = []
@@ -3846,7 +3933,11 @@ def main():
             f.write("".join("%s=%s\n" % (k, env[k]) for k in sorted(env)
                             if k.startswith(("HALO2_PORT_", "PORT_ONLINE_"))))
         stdout = open(os.path.join(c.folder, "stdout.txt"), "wb")
-        if c.windows is not None:
+        if c.windows is not None and link is not None:
+            c.proc = DesktopCopy(link, wine, windows_image, os.path.join(c.folder, "windows-desktop"), args.windows_desktop,
+                                 "halo2-port-menu-%d-%d" % (os.getpid(), i), env, no_randomisation)
+            th = threading.Thread(target=c.follower, args=(c.proc.stderr, start), daemon=True)
+        elif c.windows is not None:
             # the standard error in a file, not a pipe (a service of Wine's
             # may outlive the copy and hold a pipe open)
             raw = os.path.join(c.folder, "stderr-wine.txt")
@@ -3862,7 +3953,8 @@ def main():
         th.start()
         threads.append(th)
         print("copy %s: pid %d%s, port base %s, others %s" % (
-            c.name, c.proc.pid, " (a Windows program, under Wine)" if c.windows is not None else "",
+            c.name, c.proc.pid, "" if c.windows is None else " (a Windows program, under Wine)" if link is None else
+            " (Wine, for a Windows program on a desktop of its own, %s)" % args.windows_desktop,
             env["PORT_ONLINE_PORT_BASE"], env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
     history = {}                  # copy -> {screen: since when it has been shown}
@@ -3982,12 +4074,14 @@ def main():
         th.join(5)
 
     names = dict((k, Names(i)) for k, i in images.items())
-    lines = ["menu run %s: tag %s, %d copies%s, %s graphics, %s, limit %d s, %.1f s in all" % (
+    lines = ["menu run %s: tag %s, %d copies%s, %s, %s, limit %d s, %.1f s in all" % (
         os.path.basename(run_dir), args.tag, len(copies),
         "" if not on_windows else " (Windows programs under Wine, %s.dll)" % args.windows_library
         if len(images) == 1 else " (%s: Windows program%s under Wine, %s.dll; the rest POSIX programs)" % (
             ", ".join(n for n in copy_names if n in on_windows), "" if len(on_windows) == 1 else "s",
-            args.windows_library), args.graphics,
+            args.windows_library), args.graphics + (
+            " graphics" if link is None else " graphics, each Windows copy on a desktop of its own with no display (%s)" %
+            args.windows_desktop),
         "link down" if args.offline else "loopback network", args.seconds, time.time() - start)]
     if args.root_from:
         lines.append("drives from run %s%s" % (args.root_from, " (files %s)" % ", ".join(args.root_files)

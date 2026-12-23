@@ -107,6 +107,16 @@ class Memory:
         self.pid, self.addresses, self.slide, self.sound = pid, addresses, slide, sound
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
 
+    def again(self):
+        """The file opened once more: a program that starts itself anew, as the port does where a place it needs is taken, leaves the
+        file of its first memory behind, in which nothing can be read."""
+        try:
+            file = open("/proc/%d/mem" % self.pid, "rb", buffering=0)
+        except OSError:
+            return                      # (it has ended)
+        self.file.close()
+        self.file = file
+
     def bytes(self, address, size):
         try:
             self.file.seek(address)
@@ -152,6 +162,8 @@ class Game:
                 self.dialogs[window] = m.word(screen + DIALOG_ID)
             self.rows[window] = self.row_of(m.word(manager + offset + FOCUS))
         self.state = m.pointed(OPTIONS, OPTIONS_STATE)
+        if self.state is None:
+            m.again()
         self.tick = m.pointed(TIME, TIME_TICK, "<i")
         self.paused = m.pointed(TIME, TIME_PAUSED, "<B")
         self.scene = m.pointed(SCENE, SCENE_PLAYS, "<B")
@@ -491,7 +503,7 @@ class Player:
         if not (yield from self.until(lambda: self.shows(TITLE), 120)):
             raise GaveUp("no title screen")
         yield from self.wait(8)
-        # the title comes in slowly and takes no start until then: one at tick 158 went unread, those from 215 on were read
+        # the title comes in slowly and takes no start until then (at tick 158 one goes unread, from 215 on they are read)
         yield from self.until(lambda: self.game.tick >= 215, 60)
         self.stop("title")
         yield from self.press("start-button", (PROFILES, MAIN))
@@ -560,7 +572,11 @@ class Player:
         yield from self.press("a-button", PROFILES, pad)
         if pad not in self.known and back == SIGN_IN:
             yield from self.row(0, pad)
-        yield from self.press("a-button", (KEYBOARD, back), pad)
+        for _ in range(3):          # (BACK stands behind the list of players all the while: the list must go, or the keyboard come)
+            self.tap("a-button", pad)
+            if (yield from self.until(lambda: self.shows(KEYBOARD) or not self.shows(PROFILES), 12)):
+                break
+        yield from self.wait(1.5)
         if self.shows(KEYBOARD):
             yield from self.press("start-button", (EDIT, back), pad, seconds=25, gone=KEYBOARD)
             if self.shows(EDIT):

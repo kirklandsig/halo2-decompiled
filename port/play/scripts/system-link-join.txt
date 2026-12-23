@@ -10,7 +10,7 @@
 # and d-pad presses as system-link-host.txt to the list; the join waits until
 # the hosting copy's lobby has had time to answer the list's search. The list
 # draws several frames a second and wraps round, so a d-pad press there spans
-# several reads and can move twice, back to the first entry (round 390); its
+# several reads and can move twice, back to the first entry; its
 # move is a push of the left stick for under 250 ms instead: the menus move on
 # the read where the stick crosses its threshold and again only once 250 ms
 # of the menus' clock have passed (function_190a3d).

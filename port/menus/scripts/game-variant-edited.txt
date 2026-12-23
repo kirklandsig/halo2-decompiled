@@ -1,6 +1,6 @@
-# port/menus/scripts/game-variant-edited.txt: a scripted gamepad (port/runtime's
-# format) that edits a game variant in the settings and starts a split screen
-# game on it (round 253): lane 3's slow presses to the main menu, the settings,
+# port/menus/scripts/game-variant-edited.txt: a scripted gamepad
+# (port/runtime's format) that edits a game variant in the settings and starts
+# a split screen game on it: the slow presses to the main menu, the settings,
 # their game variants, three ups to the fifth game type (engine 1: teams always
 # on), a new variant (the type's defaults in the data allow team changes: bit 6
 # read set), the editing screen's third entry (category 0x1f), whose first row
@@ -18,7 +18,7 @@
 # B meets none. Then end game again (one up from the first entry), its dialog,
 # the post-game statistics' B back to the lobby and B out to the main menu.
 # Setting 0xd (change teams' "no team" entry) is in no category of any game
-# type (round 253): no script can set it. Needs the player's executable.
+# type: no script can set it. Needs the player's executable.
 # menus: --seconds 1400 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

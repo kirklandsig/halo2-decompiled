@@ -1,18 +1,19 @@
-# port/menus/scripts/game-link-team-host.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a system link team game that a guest joins while
-# it goes (round 252; run with game-link-team-guest.txt at the same time, never
-# with the other pairs on these bases: python3 port/menus/run.py
+# port/menus/scripts/game-link-team-host.txt: a scripted gamepad in
+# port/runtime's format for the hosting copy of a system link team game that a
+# guest joins while it goes (run with game-link-team-guest.txt at the same
+# time, never with the other pairs on these bases: python3 port/menus/run.py
 # game-link-team-host game-link-team-guest --parallel; base 51500, naming the
-# guest's 51600). As join-host.txt to a new game's lobby, then the squad settings,
-# the game types, three ups to the fifth type (engine 1: teams always on, team
-# changes allowed in its built-in variants), A, A on its first variant (back to
-# the lobby, the second entry focused), one left to the start entry and A, alone:
-# the countdown. In the game (steps counted from the level's start, each a tap):
-# start, three downs and A on change teams (0xc6), B back and B; while the guest
-# joins, changes its team and quits, this copy plays on, and its game ends by
-# itself after the guest's leave (one player left: the finish countdown); B on
-# the post-game statistics back to the lobby and B out to the main menu. Needs
-# the player's executable (port/menus/README.md, "A game start").
+# guest's 51600). As join-host.txt to a new game's lobby, then the squad
+# settings, the game types, three ups to the fifth type (engine 1: teams always
+# on, team changes allowed in its built-in variants), A, A on its first variant
+# (back to the lobby, the second entry focused), one left to the start entry
+# and A, alone: the countdown. In the game (steps counted from the level's
+# start, each a tap): start, three downs and A on change teams (0xc6), B back
+# and B; while the guest joins, changes its team and quits, this copy plays on,
+# and its game ends by itself after the guest's leave (one player left: the
+# finish countdown); B on the post-game statistics back to the lobby and B out
+# to the main menu. Needs the player's executable (port/menus/README.md, "A
+# game start").
 # menus: --seconds 1300 --tag menus-c --online-loopback 51500,51600 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

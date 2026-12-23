@@ -1,19 +1,19 @@
 # port/menus/scripts/game-link-guest-takes-over.txt: a scripted gamepad in
 # port/runtime's format for the guest of a two-copy system link game whose host
-# quits (round 254; run with game-link-host-quits.txt at the same time:
-# python3 port/menus/run.py game-link-host-quits game-link-guest-takes-over
-# --parallel; base 51900, naming the host's 51800). As game-link-guest.txt to
-# the host's lobby, and the host starts the game. In the game (steps counted
-# from this copy's own level start, each a tap): start and B; the host quits
-# while this copy plays on, and this copy takes the session over (round 254's
-# first run: the session's state 8 and then 5, its own member the host's, a
-# joining screen, 0xe7, for about 2 s, and back in the game); its one player is
-# the game's last, so the finish countdown comes on at once and the game ends
-# by itself (the rule of round 252). B on the post-game statistics takes it,
-# the session's host now, back to its lobby (a copy that is not the host gets
-# the leave choice 0x98 there); B leaves the lobby, B back out of the games
-# list and the sign-in, and B and B on the main menu's sign-out dialog.
-# Needs the player's executable (port/menus/README.md, "A game start").
+# quits (run with game-link-host-quits.txt at the same time: python3
+# port/menus/run.py game-link-host-quits game-link-guest-takes-over --parallel;
+# base 51900, naming the host's 51800). As game-link-guest.txt to the host's
+# lobby, and the host starts the game. In the game (steps counted from this
+# copy's own level start, each a tap): start and B; the host quits while this
+# copy plays on, and this copy takes the session over (the session's state 8
+# and then 5, its own member the host's, a joining screen, 0xe7, for about 2 s,
+# and back in the game); its one player is the game's last, so the finish
+# countdown comes on at once and the game ends by itself (function_158d20:
+# fewer than two players are left). B on the post-game statistics takes it, the
+# session's host now, back to its lobby (a copy that is not the host gets the
+# leave choice 0x98 there); B leaves the lobby, B back out of the games list
+# and the sign-in, and B and B on the main menu's sign-out dialog. Needs the
+# player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 950 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

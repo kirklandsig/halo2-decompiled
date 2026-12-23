@@ -7,6 +7,14 @@
 // itself; the motions' other methods (0x31a0d0, 0x31a500, 0x31a8c0) inline it.
 #include "derived_311920.h"
 
+// the factor that starts the angle's product: retail multiplies on the float
+// unit and rounds once, at the store
+#if GAME_BUILD
+#define MOTION_UNROUNDED (double)
+#else
+#define MOTION_UNROUNDED
+#endif
+
 // the game's quaternion normalization (src/unknown_1d8d60.cpp)
 struct s_1d8d60
 {
@@ -96,7 +104,7 @@ inline vector4_319f70 &as_vector_319f70(__m128 &v)
 		saved_50 = field_50; \
 		field_60 = field_70; \
 		as_vector_319f70(field_70).add_mul(broadcast_319f70(*step), field_40); \
-		as_vector_319f70(field_60)(3) = field_c * *step * as_vector_319f70(field_50).xyz_length(); \
+		as_vector_319f70(field_60)(3) = MOTION_UNROUNDED field_c * *step * as_vector_319f70(field_50).xyz_length(); \
 		quaternion_319300 spin; \
 		as_vector_319f70(spin.vector).set_mul(broadcast_319f70(0.5f), field_50); \
 		spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_415120); \

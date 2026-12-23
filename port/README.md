@@ -182,7 +182,7 @@ The console's own drives are folders on the PC. All of them lie in one place:
 
 | Folder | What it holds |
 | --- | --- |
-| `u` | your profiles and saved games: the folder to keep a copy of |
+| `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z` | the game's copies of its maps, up to 1.5 GB. They can be deleted: the game makes them again |
 | `n`, `t` and other letters | settings, and what the game works with |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
@@ -291,6 +291,7 @@ with more words on each.
 | **The log and the program (`runtime/`)** | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (unset 8; `0`: no limit); past it the middle is left out |
+| `HALO2_PORT_RECIPROCAL` | `table`: `1 / sqrt(x)` from the port's table and not from the processor's instruction, the same on every PC ("Host differences") |
 | `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves ("Linking"); `0`: no stack of its own for a stack overflow's report (Linux) |
 | `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so long, with status 5 |
 | `HALO2_PORT_WINDOWS_STACK_WORDS`, `HALO2_PORT_WINDOWS_PLACES_FILE`, `HALO2_PORT_WINDOWS_NEW_THREADS` | Windows, for finding faults: how much of each thread's stack a report shows; a file that, when it appears, has every thread's place written; `1`: a line for each thread as it starts and ends |
@@ -404,6 +405,7 @@ are read, never changed.
 | `menus/` | a program that goes every way through the menus | [menus/README.md](menus/README.md) |
 | `speed/` | where the time of a frame goes | [speed/README.md](speed/README.md) |
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
+| `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker | [checks/README.md](checks/README.md) |
 
 `link.py` takes every C and C++ file that lies directly in one of these folders
 into the program, but for the tests (`*_test.*` and their helpers). What must
@@ -496,7 +498,9 @@ were. It is safe with the game's compare functions that contradict themselves.
 
 ### Host differences
 
-Two differences are left. `probe.py --host-differences` measures both.
+Three differences are left; `probe.py --host-differences` measures the first two. A
+fourth is larger and is answered place by place: what the console keeps on its
+float unit.
 
 - **The last bits of the mathematical functions.** For some arguments a library's
   `sin`, `exp` or `pow` gives the neighbouring double. Rounded to the floats the
@@ -505,9 +509,40 @@ Two differences are left. `probe.py --host-differences` measures both.
   that Linux and Windows agree.
 - **The precision of the floating-point unit.** The game sets it to 53 bits, and
   Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
+- **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and
+  `1 / x` from two instructions that give 12 bits, and not the same 12 on every
+  maker's processor. With `HALO2_PORT_RECIPROCAL=table` the root comes from a table
+  instead (`compat/reciprocal.h`): one Intel processor's results, equal to that
+  processor's for each of the 2^32 arguments. The setting reaches the 25 lines that
+  use the intrinsic. Twelve places in assembly blocks still ask the processor, and
+  what a console gives is not known.
 
-It could matter in a network game between a Linux and a Windows PC. Games between
-a Linux and a Windows copy on one PC, the second under Wine, showed no sign of it.
+They could matter in a network game between two PCs: the first two between a Linux
+and a Windows PC, the third between processors of two makers. Games between a Linux
+and a Windows copy on one PC, the second under Wine, showed no sign of the first two;
+one PC cannot show the third.
+
+**What the console keeps on its float unit.** The console's compiler does plain float
+arithmetic with SSE, one rounding a step, as the port's does. Around a root, a sine or a
+cosine it uses the x87 unit instead, which rounds a value only when it is stored: in
+`(float)(cos(yaw) * cos(pitch))` only the product is rounded, where a float form that
+returns a float rounds three times. The last bit of a result can then differ, and such a
+difference grows where the result feeds the next tick's or is compared with a limit.
+`compat/math.h` therefore returns doubles from the float forms, and with clang its `sqrt`
+takes its argument in double, the sums of `length_sq3f` and `dot3f` inside it too.
+
+A header cannot reach five cases. The game source answers them under `GAME_BUILD` where
+they were found:
+
+- a result kept in a named `real` that the console never stores;
+- a product or a sum the console computes on the x87 unit with no math function near it;
+- the result of a function that returns a `real`, which comes back unrounded there;
+- a sum of three products that the console adds in another order than the source line;
+- two divisions by one number, which the console does as one division and two products.
+
+One case is of another kind: a script's truth value, of which the source sets one byte
+of four. The console leaves the other three as its stack had them; the game build
+clears them, so that two builds of the port give one word.
 
 ## Linking
 
@@ -516,6 +551,11 @@ The order matters. A Linux linker takes a library's member only for a name still
 missing, and never for a weak one. On Windows the C library has names the port
 defines too (the prints, `new`), and a linker that has met the port's first keeps
 those. So the port's code goes in as objects, never as a library.
+
+One function has a body on both sides: the writer of a packed block, which the
+library folder has whole and whose body in the game's source calls two functions of
+the console's compression library that the port lacks. `compat/msvc.h` declares it
+weak ahead of the game's definition, so a Linux link keeps the library folder's.
 
 Three things are arranged at run time:
 
@@ -674,11 +714,11 @@ that reports, once for each place, what the two compilers do differently:
 
 With the checks on, the optimised game (`--game-opt 2`) went through every level of
 the campaign, each ended after a minute or two, and every multiplayer map, with no
-stop. It had the game source's open answers in a scratch copy. Without them three
+stop. It had the game source's open answers in a scratch copy. Without them two
 places go wrong where a count or a byte of flags is kept in a bool: `src/damage.cpp`
-(a report loses its kind of damage), `src/unit_object_type.cpp` (a melee hit's kind)
-and `src/unknown_124f90.cpp` (a sound with an even number of pitch ranges is passed
-over).
+(a report loses its kind of damage) and `src/unit_object_type.cpp` (a melee hit's
+kind). A third, a sound's count of pitch ranges in `src/unknown_124f90.cpp`, is a
+byte in the game build.
 
 ## Waits on plain memory
 
@@ -702,7 +742,8 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
 | `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | four places in the source that could give another result here than on the console |
+| `python3 port/compat/console_results_test.py` | 33 places in the source that could give another result here than on the console |
+| `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the table of approximate roots, against the processor's own; that the port's function is kept where the game has a body of the same name |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
 | `python3 port/sound/test.py` | the sound device and the outputs |
@@ -712,6 +753,7 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/link/link_test.py` | the link |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
+| `python3 port/checks/test.py` | the checkers' marks on the game's pools, their reports and the list of known ones, and each fault mended |
 
 `port/menus/run.py` is no test of this kind: it plays the menus on your own copy of
 the game. Its status 1 means that a way did not go as its script is written.

@@ -71,8 +71,7 @@
    goes to the window's thread as a message, which the system's own loops
    hand on as well (port_system_call). The keys and the mouse reach
    window.c as they come, under its lock. With 0 the presenting thread
-   opens the window and takes its messages at the frames and the reads, as
-   before that round.
+   opens the window and takes its messages at the frames and the reads.
    While such a loop runs, with either way, the game's keys and buttons are
    let go and the mouse is the player's (port_system_loop), so that nothing
    stays held whose release the loop took.

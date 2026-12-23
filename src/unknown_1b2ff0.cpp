@@ -96,7 +96,13 @@ s_slot_handler_2 g_47e1c0 =
    only the retail compiler takes the call first. */
 static __forceinline real squad_score(real distance, vector3f const *direction, vector3f const *facing)
 {
+#if GAME_BUILD
+	/* the console rounds neither the products nor their sum before the subtraction */
+	return (real)((double)direction->k * facing->k + (double)direction->j * facing->j +
+		(double)direction->i * facing->i - distance * 0.1);
+#else
 	return (real)(dot3f(direction, facing) - distance * 0.1);
+#endif
 }
 
 // @retail 0x1b3070

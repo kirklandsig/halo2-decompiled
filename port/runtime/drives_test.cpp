@@ -118,6 +118,10 @@ static void the_saves()
 {
 	TEST_CHECK("XMountSecondaryUtilityDrive", "takes away a save with a name and no file, and one with neither",
 		!is_there("u:\\00000001") && !is_there("u:\\00000002"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "takes away an old save with a file of zeros, and a new name's copy of a campaign",
+		!is_there("u:\\0000000A") && !is_there("u:\\0000000B"));
+	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a campaign that no other save has",
+		is_there("u:\\0000000C\\savename.port") && is_there("u:\\0000000C\\auxilary.bin"));
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save with a file as it was",
 		is_there("u:\\00000003\\savename.port") && is_there("u:\\00000003\\profile"));
 	TEST_CHECK("XMountSecondaryUtilityDrive", "leaves a save that another program may be making just now",

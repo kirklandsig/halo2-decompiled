@@ -2167,7 +2167,11 @@ void function_150400(long player_index, vector3f const *forward, vector3f const 
         real square = xy.j * xy.j + xy.i * xy.i;
         if (square > 1.0f)
         {
+#if GAME_BUILD
+            double inverse = 1.0 / sqrt(square); /* retail keeps the root and its inverse on the float unit */
+#else
             real inverse = 1.0f / (real)sqrt(square);
+#endif
             xy.i *= inverse;
             xy.j *= inverse;
         }
@@ -2224,7 +2228,11 @@ void function_1505f0(long player_index, long unit_index, byte const *input)
     s_tail_player *player = tail_player_get(player_index);
     long unit = player->unit_index;
     long current_unit = player->unit_index;
+#if GAME_BUILD
+    double cos_second_angle = cos(*(real const *)(input + 8)); /* retail keeps it on the float unit */
+#else
     real cos_second_angle = (real)cos(*(real const *)(input + 8));
+#endif
     vector3f facing;
     facing.i = (real)(cos(*(real const *)(input + 4)) * cos_second_angle);
     facing.j = (real)(sin(*(real const *)(input + 4)) * cos_second_angle);

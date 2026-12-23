@@ -1,15 +1,15 @@
 # port/menus/scripts/split-screen-unplug-two.txt: a scripted gamepad
 # (port/runtime's format) for a second gamepad pulled out while its player is
-# signed in on the split screen sign-in, and put back: lane 3's slow presses to
-# the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title
-# screen is up), a second gamepad plugged into port 2, the split screen entry,
-# the second gamepad's A, a new profile, its name keyboard and B on its edit
-# menu (as split-screen-two.txt): the sign-in with two signed in. Then the
-# second gamepad is unplugged (the game sees a removal at its next device
-# check; round 244 found the first controller's removal opens OK dialog 0x1c
-# over any screen) and plugged in again 50 s later; its A is meant for a
-# reconnect dialog of its own, and on the sign-in (no dialog) it would go on to
-# the lobby, where no later press can start a game: the second player's B there
+# signed in on the split screen sign-in, and put back: the slow presses to the
+# main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once
+# the title screen is up), a second gamepad plugged into port 2, the split
+# screen entry, the second gamepad's A, a new profile, its name keyboard and B
+# on its edit menu (as split-screen-two.txt): the sign-in with two signed in.
+# Then the second gamepad is unplugged (the game sees a removal at its next
+# device check; the first controller's removal opens OK dialog 0x1c over any
+# screen) and plugged in again 50 s later; its A is meant for a reconnect
+# dialog of its own, and on the sign-in (no dialog) it would go on to the
+# lobby, where no later press can start a game: the second player's B there
 # signs it out, and only B, d-pad and the second player's own A follow. Then
 # the second player's B asks whether to sign it out, up and A sign it out, and
 # the first player's B (one signed in) goes back to the main menu. A step for
@@ -17,7 +17,8 @@
 # Times are seconds after the game's input start-up; each step's comment names
 # the screen the press is meant for and, in brackets, the screen id the game
 # source gives it (port/menus/README.md). A d-pad move is a tap: down for
-# exactly one of the game's reads, so it moves the focus once at any frame rate.
+# exactly one of the game's reads, so it moves the focus once at any frame
+# rate.
 # menus: --seconds 600
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)
