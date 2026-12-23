@@ -4,6 +4,9 @@
 #include "unknown_1cec30.h"
 #include "impacts.h"
 #include "unknown_181a10.h"
+#include "vehicle_ray.h"
+#include "normalize3d.h"
+#include "vector_products.h"
 #include <math.h>
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
@@ -13,7 +16,6 @@ static __forceinline long real_to_long(real value);
 #define PIN(arg_0, arg_1, arg_2) ((arg_0) < (arg_1) ? (arg_1) : ((arg_0) > (arg_2) ? (arg_2) : (arg_0)))
 
 struct s_vehicle_physics_state;
-struct s_vehicle_ray;
 struct s_vehicle_contact_result;
 struct s_impact;
 struct s_unknown_1eb550;
@@ -37,82 +39,147 @@ void function_2079f0(long const *arg_0, long arg_1, bool arg_2);
 void impact_release(long arg_0, s_impact *arg_1);
 void impact_set_contact_from_component(s_impact *arg_0);
 
+struct s_206090_point_def
+{
+    byte padding_0[8];
+    real strength;
+    byte padding_c[4];
+    real length_b;
+    real damping;
+    real tilt_k1;
+    real tilt_k0;
+    real length_a;
+    byte padding_24[0x4c - 0x24];
+};
+typedef char assert_206090_point_def_size[(sizeof(s_206090_point_def) == 0x4c) ? 1 : -1];
+
+struct s_206090_contact_def
+{
+    byte padding_0[4];
+    dword flags;
+    real friction_scale;
+    real distance;
+    byte padding_10[8];
+    real speed_threshold;
+    real locked_kinetic;
+    real locked_static;
+    real locked_threshold;
+    byte padding_28[0x40 - 0x28];
+    c_type_47f957 material_a;
+    byte padding_42[0x4c - 0x42];
+};
+typedef char assert_206090_contact_def_size[(sizeof(s_206090_contact_def) == 0x4c) ? 1 : -1];
+
+struct s_206090_definition
+{
+    byte padding_0[4];
+    real static_friction;
+    real spring_length;
+    real spring_damping;
+    real kinetic_friction;
+    real traction_max;
+    real traction_min;
+    byte padding_1c[0x2c - 0x1c];
+    real bank_scale;
+    real steer_scale;
+    byte padding_34[8];
+    long point_count;
+    s_206090_point_def *points;
+    long contact_count;
+    s_206090_contact_def *contacts;
+};
+
+struct s_206090_point
+{
+    byte padding_0[0x24];
+    real up_k;
+    byte padding_28[0x34 - 0x28];
+    point3f position;
+    vector3f lever_arm;
+    vector3f velocity;
+    vector3f force;
+    vector3f torque;
+    byte padding_70[0x10];
+    bool hit;
+    bool active;
+    byte padding_82[6];
+    real steer_y;
+    byte padding_8c[4];
+    vector3f ray_force;
+    real mass_factor;
+    real wobble_amplitude;
+    real compression;
+};
+typedef char assert_206090_point_size[(sizeof(s_206090_point) == 0xa8) ? 1 : -1];
+
 struct s_206090_contact
 {
     byte padding_0[4];
-    vector3f field_4;
+    vector3f forward;
     byte padding_10[0x24];
-    point3f field_34;
-    vector3f field_40, field_4c, field_58, field_64;
-    byte field_70;
+    point3f position;
+    vector3f lever_arm;
+    vector3f velocity;
+    vector3f force;
+    vector3f torque;
+    bool moving_surface;
     byte padding_71[3];
-    vector3f field_74;
-    byte field_80, field_81, field_82, field_83;
-    real field_84, field_88, field_8c, field_90;
-    vector3f field_94, field_a0;
+    vector3f surface_velocity;
+    bool active_compression;
+    bool sliding;
+    bool locked;
+    bool braking;
+    real compression;
+    real normal_force;
+    real drive_speed;
+    real slip_speed;
+    vector3f normal_force_vec;
+    vector3f normal;
     byte padding_ac[4];
-    c_type_47f957 field_b0;
-    byte field_b2, field_b3;
+    c_type_47f957 material;
+    byte field_b2;
+    bool disabled;
     byte padding_b4[0x24];
 };
 typedef char assert_206090_contact_size[(sizeof(s_206090_contact) == 0xd8) ? 1 : -1];
 
 struct s_206090
 {
-    long field_0;
-    byte *field_4;
-    transform4x3f field_8;
-    matrix3x3 field_3c;
-    point3f field_60;
-    real field_6c;
-    real field_70;
-    vector3f field_74;
-    vector3f field_80;
-    real field_8c;
-    byte field_90[16 * 0xa8];
-    s_206090_contact field_b10[16];
+    long object_index;
+    s_206090_definition *definition;
+    transform4x3f matrix;
+    matrix3x3 rotation;
+    point3f center_of_mass;
+    real mass;
+    real load_torque;
+    vector3f control;
+    vector3f angular_control;
+    real steering;
+    s_206090_point points[16];
+    s_206090_contact contacts[16];
 };
 
-struct s_206091
+struct s_206090_impact_list
 {
-    point3f field_0;
-    vector3f field_c;
-    real field_18;
-    vector3f field_1c;
+    short salt;
+    short count;
+    long indices[15];
 };
+typedef char assert_206090_impact_list_size[(sizeof(s_206090_impact_list) == 0x40) ? 1 : -1];
 
-PRIVATE __forceinline real function_206093(vector3f const *arg_0)
+struct s_206090_impact
 {
-    vector3f magnitude_input = *arg_0;
-    return (real)sqrt(magnitude_input.k * magnitude_input.k + magnitude_input.j * magnitude_input.j + magnitude_input.i * magnitude_input.i);
-}
-
-PRIVATE __forceinline real function_206094(vector3f *arg_0)
-{
-    real local_0 = function_206093(arg_0);
-    if (fabs(local_0) < 0.0001f)
-        return 0.0f;
-    real local_1 = 1.0f / local_0;
-    arg_0->i *= local_1;
-    arg_0->j *= local_1;
-    arg_0->k *= local_1;
-    return local_0;
-}
-
-PRIVATE __forceinline void function_206095(vector3f *arg_0, vector3f const *arg_1)
-{
-    arg_0->i += arg_1->i;
-    arg_0->j += arg_1->j;
-    arg_0->k += arg_1->k;
-}
-
-PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, vector3f *arg_2)
-{
-    for (long component = 0; component < 3; ++component)
-        arg_2->n[component] = arg_0->n[component] * arg_1;
-}
-
-#include "vector_products.h"
+    byte padding_0[8];
+    short reference_count;
+    byte padding_a[3];
+    signed char contact_type;
+    bool is_secondary;
+    byte padding_f[0x2c - 0xf];
+    c_type_47f957 material_a;
+    c_type_47f957 material_b;
+    byte padding_30[0xa0 - 0x30];
+};
+typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -1];
 // Earlier header (merged into the note above the function in m3 lane 7 r187): 1375 (was 1375): Frame 0x5d0 versus retail 0x58c,
 // component and velocity homes, and contact indexing still differ.
 // Earlier: earlier 1391, 1367, 1379, 1355; frame 0x5d0 versus 0x58c, component/velocity homes and indexed contact induction remain.
@@ -512,7 +579,16 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1291 (was 1311): Frame 0x5cc versus retail 0x58c (exact 6238/6238 B). Component and velocity stack homes still differ (earlier 1311, was 1327; an earlier
+// score 1275 (was 1344): From-scratch rewrite using existing shared helpers (normalize3d, vector3f_scale,
+// vector3f_add, vector3f_add_scaled, cross3f_staged, length_sq3f, dot3f, vector3d_from_points3d,
+// point_offset_along_vector, havok_component_rigid_body_get, s_vehicle_ray), typed point/contact/impact structs,
+// nested if (point->active) component lookup, if/else-if tilt ramp, in-place contact velocity and scaled normal
+// copy, natural-order locked ternaries ahead of locked_or_braking, late kinetic sqrt, field-by-field impact
+// record, direct impact-list lookup and direct return (exact 6238/6238 B, exact 0x58c frame, imul 3/3, aligned
+// 836 -> 627, masked 737 -> 477, first +0x11: component_index inside if (point->active) drops object priority so
+// state takes EBP for EDI; on the hoisted-component_index form at 1396, first +0x62: EBP saved before ESI vs
+// retail ESI then EBP; Loop 3 remains search-before-release and 8 int3 padding bytes sit at the tail).
+// Earlier 1291 (was 1311): Frame 0x5cc versus retail 0x58c (exact 6238/6238 B). Component and velocity stack homes still differ (earlier 1311, was 1327; an earlier
 // Earlier header line, a second stacked score line merged here in m3 lane 13 r149: 1346 (was 1346; m3 lane 2 r139, m3 lane 8 r221 and m3 lane 1 r154 unchanged, their lines just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // Earlier header line, a stack merged here in m3 lane 2 r139: 1346 (was 1346; m3 lane 8 r221 and m3 lane 5 r234 unchanged, its line just above the marker): Frame 0x5d0 versus retail 0x58c. Component and velocity stack homes still differ (an earlier
 // header line, 1375 (was 1375), sits further up this file).
@@ -2096,296 +2172,328 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // index inside if drops object priority so state takes EBP for EDI; on R9d at 1265, first +0x62: EBP saved at
 // +0x24 before ESI at +0x40 vs retail ESI at +0x54 then EBP at +0x24, plus Loop 3 search before release). Body
 // unchanged at 1291.
+// M3 lane GB r203 (46 compiled fast trials across 4 batches with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and
+// 0x2277b0 MATCH every run, 0 caveats; baseline control 1344 at 6238/6238 B, +0x2, fr=0x5cc, 1453/1455 insns,
+// imul=0, al=836, mk=737): region-by-region pure real-form refinement of the r202 rewrite (deleting private
+// function_206093..206096 for existing shared headers; zero match-only forms: natural-order locked ternaries
+// ahead of locked_or_braking and late kinetic sqrt). Batch 1: r202 R8e repro 1383 (fr=0x590, imul=3, al=598,
+// mk=486); dropping early kinetic sqrt 1358 (fr=0x590, imul=3); pure if/else locked coeffs 1480 (fr=0x598,
+// imul=0); natural-order locked ternaries with hoisted component_index 1439 (fr=0x590, imul=3, al=587, mk=474);
+// single if/else locked_or_braking + if/else coeffs 1494/1492; keeping contact_velocity 1512; impact_data_set
+// 1504; if/else-if steering/mass clamps 1534. Batch 2 (pure natural-order ternaries): single if/else
+// locked_or_braking 1451 (fr=0x590); inlined scalar temps 1454; normalize3d at impact 1475 (mk=468); direct
+// impact-list lookup without outer list ptr 1406 (al=592, mk=456); havok_component_rigid_body_get directly
+// without body_index 1465 (recovers exact fr=0x58c and +0x62); contact normal ptr 1474; tangent -= in place
+// 1453; direct list + direct push + tangent -= 1433 (fr=0x58c, +0x62, al=585, mk=471); real vector3f_scale
+// static friction 1452 (al=579, mk=445); Loop 1 cross3f 1466 (mk=449); direct query_results[i] without row ptr
+// 1422 (fr=0x58c, +0x62); HEAD without function_206095 + vector3d_from_points3d slip + dot3f closing 1351.
+// Batch 3 (adding if/else-if tilt ramp matching retail 0x206477-0x2064c7 + nested if (point->active)
+// component_index + 2-use steer_y local on the fr=0x58c direct-list/direct-push base): base 1323 (exact
+// 6238/6238 B, fr=0x58c, +0x11, imul=3, al=666, mk=524); + direct query_results[i] 1335; + if/else-if mass
+// clamp 1410; + shared rolling_velocity 1412; + nested is_secondary with keep first 1335; + real vector3f_scale
+// static friction and normalize3d at impact 1319 (exact 6238/6238 B, fr=0x58c, +0x11, al=657, mk=502); direct
+// component->unknown20 in Loop 3 1344; body_index + havok_component_rigid_body_get 1390 (fr=0x590); combo
+// noqres/mass/pos_keep 1385; if/else locked coeffs 1555 (imul=0); object before definition diagnostic 1328;
+// Loop 1 cross3f + vector3f_scale/vector3f_add ray force 1426. Batch 4 (ablations on 1319): hoisted
+// component_index 1396 (fr=0x58c, +0x62, al=587, mk=460; with scale_vector_by_double 1394; inlined roots 1400;
+// + direct query_results[i] 1416); dropping steer_y local 1300; dropping if/else-if tilt ramp 1427; inlining
+// kinetic and static roots (removing both one-use locals) 1297 (al=643, mk=502); real static only 1354;
+// normalize3d impact only 1410; short-circuit active && component != NONE with inlined roots 1330 (mk=475);
+// dropping steer_y + inlining both roots + short-circuit active 1281 (exact 6238/6238 B, fr=0x58c); dropping
+// steer_y + inlining both roots + scale_vector_by_double 1382; dropping steer_y + inlining both roots + nested
+// if (point->active) component_index + all normalize3d/vector3f_scale 1275 (kept; -69 pts, exact 6238/6238 B,
+// exact 0x58c frame, imul=3/3, al=627, mk=477; plain confirmed 1275 with 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0, 0x2277b0, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 all MATCH). Baseline score 1344,
+// rewrite's best 1275 (kept), first differing row +0x11 (component_index inside if (point->active) lowers
+// object priority so state takes EBP for EDI).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
-    s_206090 *local_0 = (s_206090 *)arg_0;
-    byte *local_1 = local_0->field_4;
-    byte *local_2 = *(byte **)(g_4e0300->data + (local_0->field_0 & 0xffff) * 12 + 8);
-    s_havok_component *local_3 = havok_component_get(*(long *)(local_2 + 0xb4));
-    vector3f local_4, local_5;
-    function_ba1d0(local_0->field_0, &local_4, &local_5);
+    s_206090 *state = (s_206090 *)arg_0;
+    s_206090_definition *definition = state->definition;
+    byte *object = *(byte **)(g_4e0300->data + (state->object_index & 0xffff) * 12 + 8);
+    s_havok_component *component = havok_component_get(*(long *)(object + 0xb4));
+    vector3f linear_velocity, angular_velocity;
+    function_ba1d0(state->object_index, &linear_velocity, &angular_velocity);
     *arg_1 = *g_4687a4;
     *arg_2 = *g_4687a4;
-    for (long local_6 = 0; local_6 < *(long *)(local_1 + 0x3c); local_6++)
+    for (long i = 0; i < definition->point_count; i++)
     {
-        byte *local_7 = local_0->field_90 + local_6 * 0xa8;
-        byte *local_8 = *(byte **)(local_1 + 0x40) + local_6 * 0x4c;
-        vector3f *local_9 = (vector3f *)(local_7 + 0x40);
-        vector3f *local_10 = (vector3f *)(local_7 + 0x4c);
-        vector3d_from_points3d(&local_0->field_60, (point3f *)(local_7 + 0x34), local_9);
-        cross3f(&local_5, local_9, local_10);
-        function_206095(local_10, &local_4);
-        real local_11 = PIN(*(real *)(local_1 + 0x30) * local_0->field_8c * 0.31830987f, -1.0f, 1.0f);
-        local_11 = (local_0->field_74.i >= 0.0f ? -1.0f : 1.0f) * local_11;
-        real local_12 = -(local_0->field_74.j * *(real *)(local_7 + 0x88));
-        real local_13 = local_11 * local_11 * (local_11 != 0.0f ? (local_11 < 0.0f ? -1 : 1) : 0) * *(real *)(local_7 + 0x88);
-        real local_95 = local_12 >= 0.0f ? local_12 : -local_12;
-        real local_96 = local_13 >= 0.0f ? local_13 : -local_13;
-        real local_14 = local_95 > local_96 ? local_12 : local_13;
-        real local_15 = local_14 > 0.0f ? PIN(local_14 - 0.1f, 0.0f, 1.0f) : PIN(local_14 + 0.1f, -1.0f, 0.0f);
-        real local_16 = *(real *)(local_1 + 0x2c) * local_15 + 1.0f;
-        real local_17 = local_16 * *(real *)(local_8 + 0x20);
-        real local_18 = local_16 * *(real *)(local_8 + 0x10);
-        s_206091 local_19;
-        local_19.field_0 = *(point3f *)(local_7 + 0x34);
-        function_206096(g_4687bc, local_17 + local_18, &local_19.field_c);
-        long local_20 = *(long *)(local_2 + 0xb4);
-        if (local_7[0x81] && local_20 != NONE)
+        s_206090_point *point = &state->points[i];
+        s_206090_point_def *pdef = &definition->points[i];
+        vector3d_from_points3d(&state->center_of_mass, &point->position, &point->lever_arm);
+        cross3f_staged(&angular_velocity, &point->lever_arm, &point->velocity);
+        vector3f_add(&point->velocity, &linear_velocity, &point->velocity);
+        real bank_x = PIN(definition->steer_scale * state->steering * 0.31830987f, -1.0f, 1.0f);
+        bank_x = (state->control.i >= 0.0f ? -1.0f : 1.0f) * bank_x;
+        real bank_a = -(state->control.j * point->steer_y);
+        real bank_b = bank_x * bank_x * (bank_x != 0.0f ? (bank_x < 0.0f ? -1 : 1) : 0) * point->steer_y;
+        real abs_a = bank_a >= 0.0f ? bank_a : -bank_a;
+        real abs_b = bank_b >= 0.0f ? bank_b : -bank_b;
+        real bank_c = abs_a > abs_b ? bank_a : bank_b;
+        real bank_t = bank_c > 0.0f ? PIN(bank_c - 0.1f, 0.0f, 1.0f) : PIN(bank_c + 0.1f, -1.0f, 0.0f);
+        real bank_factor = definition->bank_scale * bank_t + 1.0f;
+        real ray_a = bank_factor * pdef->length_a;
+        real ray_b = bank_factor * pdef->length_b;
+        s_vehicle_ray ray;
+        ray.point = point->position;
+        vector3f_scale(g_4687bc, ray_a + ray_b, &ray.vector);
+        if (point->active)
         {
-            s_havok_component *local_21 = havok_component_get(local_20);
-            if (TEST_FIELD_BIT(local_21->flag5) && local_21->unknown9c &&
-                ((c_bounded_query_world *)local_21->unknown9c)->function_182800((s_vehicle_ray *)&local_19, NONE))
+            long component_index = *(long *)(object + 0xb4);
+            if (component_index != NONE)
             {
-                real local_22 = (local_17 + local_18) * local_19.field_18 - local_17;
-                real local_23 = *(real *)(local_8 + 0x18);
-                real local_24 = *(real *)(local_8 + 0x1c);
-                real local_25;
-                real local_26 = *(real *)(local_7 + 0x24);
-                real local_97 = local_23 - local_24;
-                real local_98 = local_24 - local_23;
-                if ((local_97 >= 0.0f ? local_97 : -local_97) < 0.001f ||
-                    (local_98 >= 0.0f ? local_98 : -local_98) < 0.001f)
-                    local_25 = local_24 < local_26 ? 1.0f : 0.0f;
-                else if (local_23 > local_24)
-                    local_25 = local_24 < local_26 ? (local_26 < local_23 ? (local_26 - local_24) / local_97 : 1.0f) : 0.0f;
-                else
-                    local_25 = local_23 < local_26 ? (local_26 < local_24 ? (local_24 - local_26) / local_98 : 0.0f) : 1.0f;
-                real local_27 = local_22 > 0.0f ? 1.0f - local_22 / local_18 : 1.0f;
-                real local_28 = (*(real *)g_51e9c4 * local_27 * local_27 - *(real *)(local_8 + 0x14) * dot3f(local_10, &local_19.field_1c)) *
-                    *(real *)(local_7 + 0x9c) * *(real *)(local_8 + 8) * local_0->field_6c * local_25;
-                if (*(real *)(local_7 + 0xa0) > 0.0f)
+                s_havok_component *ray_component = havok_component_get(component_index);
+                if (TEST_FIELD_BIT(ray_component->flag5) && ray_component->unknown9c &&
+                    ((c_bounded_query_world *)ray_component->unknown9c)->function_182800(&ray, NONE))
                 {
-                    real local_29 = (((local_6 + 1) / *(long *)(local_1 + 0x3c)) * 0.10000002384185791f + 0.9f) *
-                        g_510c54->game_time * g_510c54->rate * 0.3f + local_6 * 42.0f;
-                    local_28 *= 1.0f - *(real *)(local_7 + 0xa0) * (function_17c900(8, local_29) * 0.55f + 0.45f);
+                    real hit_depth = (ray_a + ray_b) * ray.t - ray_a;
+                    real k1 = pdef->tilt_k1;
+                    real k0 = pdef->tilt_k0;
+                    real ramp;
+                    real u = point->up_k;
+                    real diff_10 = k1 - k0;
+                    real diff_01 = k0 - k1;
+                    if ((diff_10 >= 0.0f ? diff_10 : -diff_10) < 0.001f ||
+                        (diff_01 >= 0.0f ? diff_01 : -diff_01) < 0.001f)
+                        ramp = k0 < u ? 1.0f : 0.0f;
+                    else if (k1 > k0)
+                    {
+                        if (u <= k0)
+                            ramp = 0.0f;
+                        else if (u >= k1)
+                            ramp = 1.0f;
+                        else
+                            ramp = (u - k0) / diff_10;
+                    }
+                    else
+                    {
+                        if (u <= k1)
+                            ramp = 1.0f;
+                        else if (u >= k0)
+                            ramp = 0.0f;
+                        else
+                            ramp = (k0 - u) / diff_01;
+                    }
+                    real compression = hit_depth > 0.0f ? 1.0f - hit_depth / ray_b : 1.0f;
+                    real force = (*(real *)g_51e9c4 * compression * compression - pdef->damping * dot3f(&point->velocity, &ray.normal)) *
+                        point->mass_factor * pdef->strength * state->mass * ramp;
+                    if (point->wobble_amplitude > 0.0f)
+                    {
+                        real phase = (((i + 1) / definition->point_count) * 0.10000002384185791f + 0.9f) *
+                            g_510c54->game_time * g_510c54->rate * 0.3f + i * 42.0f;
+                        force *= 1.0f - point->wobble_amplitude * (function_17c900(8, phase) * 0.55f + 0.45f);
+                    }
+                    vector3f_add_scaled(&point->ray_force, &ray.normal, force, &point->ray_force);
+                    point->hit = true;
+                    point->compression = compression;
                 }
-                vector3f local_30;
-                function_206096(&local_19.field_1c, local_28, &local_30);
-                function_206095((vector3f *)(local_7 + 0x90), &local_30);
-                local_7[0x80] = true;
-                *(real *)(local_7 + 0xa4) = local_27;
             }
         }
-        function_206095((vector3f *)(local_7 + 0x58), (vector3f *)(local_7 + 0x90));
-        cross3f_staged(local_9, (vector3f *)(local_7 + 0x58), (vector3f *)(local_7 + 0x64));
-        function_206095(arg_1, (vector3f *)(local_7 + 0x58));
-        function_206095(arg_2, (vector3f *)(local_7 + 0x64));
+        vector3f_add(&point->force, &point->ray_force, &point->force);
+        cross3f_staged(&point->lever_arm, &point->force, &point->torque);
+        vector3f_add(arg_1, &point->force, arg_1);
+        vector3f_add(arg_2, &point->torque, arg_2);
     }
-    long local_31 = 0, local_32 = 0, local_33 = 0;
-    bool local_34 = false;
-    long local_35[32];
-    s_query_batch_result local_36[16];
-    if (*(long *)(local_1 + 0x44) > 0)
-        function_1821d0(*(long *)(local_2 + 0xb4), *(real *)(local_1 + 0x18), local_36, *(long *)(local_1 + 0x44));
-    for (long local_38 = 0; local_38 < *(long *)(local_1 + 0x44); local_38++)
+    long static_count = 0, contact_count = 0, collected_count = 0;
+    bool moving_surface = false;
+    long collected_impacts[32];
+    s_query_batch_result query_results[16];
+    if (definition->contact_count > 0)
+        function_1821d0(*(long *)(object + 0xb4), definition->traction_min, query_results, definition->contact_count);
+    for (long i = 0; i < definition->contact_count; i++)
     {
-        if (!local_0->field_b10[local_38].field_b3)
+        s_206090_contact *contact = &state->contacts[i];
+        if (!contact->disabled)
         {
-            byte *local_40 = *(byte **)(local_1 + 0x48) + local_38 * 0x4c;
-            bool local_41 = (bool)((*(dword *)(local_40 + 4) >> 1) & 1);
-            vector3f local_42 = *g_4687a4;
-            vector3d_from_points3d(&local_0->field_60, &local_0->field_b10[local_38].field_34, &local_0->field_b10[local_38].field_40);
-            vector3f contact_velocity;
-            cross3f_staged(&local_5, &local_0->field_b10[local_38].field_40, &contact_velocity);
-            function_206095(&contact_velocity, &local_4);
-            local_0->field_b10[local_38].field_4c = contact_velocity;
-            local_32++;
-            s_query_batch_result *local_45 = &local_36[local_38];
-            function_207ab0(local_38, arg_0, (s_vehicle_contact_result *)local_45);
-            if (local_0->field_b10[local_38].field_70)
+            s_206090_contact_def *cdef = &definition->contacts[i];
+            bool powered = (bool)((cdef->flags >> 1) & 1);
+            vector3f friction_force = *g_4687a4;
+            vector3d_from_points3d(&state->center_of_mass, &contact->position, &contact->lever_arm);
+            cross3f_staged(&angular_velocity, &contact->lever_arm, &contact->velocity);
+            vector3f_add(&contact->velocity, &linear_velocity, &contact->velocity);
+            contact_count++;
+            s_query_batch_result *query_result = &query_results[i];
+            function_207ab0(i, arg_0, (s_vehicle_contact_result *)query_result);
+            if (contact->moving_surface)
             {
-                local_0->field_b10[local_38].field_4c.i -= local_0->field_b10[local_38].field_74.i;
-                local_0->field_b10[local_38].field_4c.j -= local_0->field_b10[local_38].field_74.j;
-                local_0->field_b10[local_38].field_4c.k -= local_0->field_b10[local_38].field_74.k;
-                local_34 = true;
+                contact->velocity.i -= contact->surface_velocity.i;
+                contact->velocity.j -= contact->surface_velocity.j;
+                contact->velocity.k -= contact->surface_velocity.k;
+                moving_surface = true;
             }
-            if (local_0->field_b10[local_38].field_84 > 0.0001f)
+            if (contact->compression > 0.0001f)
             {
-                vector3f *local_46 = &local_0->field_b10[local_38].field_a0;
-                real local_47 = dot3f(&local_0->field_b10[local_38].field_4c, local_46);
-                local_0->field_b10[local_38].field_88 = local_0->field_6c * (*(real *)g_51e9c4 / *(real *)(local_1 + 8) * local_0->field_b10[local_38].field_84 - *(real *)(local_1 + 0xc) * local_47);
-                function_206096(local_46, local_0->field_b10[local_38].field_88, &local_0->field_b10[local_38].field_94);
-                vector3f local_48 = *g_4687b0;
-                if (local_45->index != NONE && local_0->field_b10[local_38].field_88 > 0.0f)
+                real normal_dot = dot3f(&contact->velocity, &contact->normal);
+                contact->normal_force = state->mass * (*(real *)g_51e9c4 / definition->spring_length * contact->compression - definition->spring_damping * normal_dot);
+                vector3f_scale(&contact->normal, contact->normal_force, &contact->normal_force_vec);
+                vector3f impact_direction = *g_4687b0;
+                if (query_result->index != NONE && contact->normal_force > 0.0f)
                 {
-                    s_havok_component *local_49 = havok_component_get(local_45->index);
-                    long local_50 = local_45->other_index;
-                    hkRigidBody *local_51 = local_49->rigid_bodies.data[local_50].rigid_body;
-                    if (!local_51->m_fixed && local_51->m_motion->kind_code() != 6)
+                    s_havok_component *hit_component = havok_component_get(query_result->index);
+                    hkRigidBody *rigid_body = havok_component_rigid_body_get(query_result->other_index, hit_component);
+                    if (!rigid_body->m_fixed && rigid_body->m_motion->kind_code() != 6)
                     {
-                        real local_52 = MAX(1.0f, havok_component_rigid_body_get(local_50, local_49)->m_motion->getMass());
-                        real local_53 = PIN(local_52, local_0->field_6c * 0.0625f, local_0->field_6c * 16.0f);
-                        real local_54 = (local_46->k + 1.0f) * 0.5f / local_53 * local_0->field_b10[local_38].field_88;
-                        local_54 *= local_54;
-                        local_54 = MIN(local_54, MAX(8.0f, g_510c54->field_2_3 * local_47));
-                        vector3f local_55;
-                        function_206096(local_46, g_510c54->rate * local_54 * -1.0f, &local_55);
-                        local_49->rigid_body_linear_velocity_change(local_50, &local_55);
+                        real body_mass = MAX(1.0f, havok_component_rigid_body_get(query_result->other_index, hit_component)->m_motion->getMass());
+                        real clamped_mass = PIN(body_mass, state->mass * 0.0625f, state->mass * 16.0f);
+                        real push_speed = (contact->normal.k + 1.0f) * 0.5f / clamped_mass * contact->normal_force;
+                        push_speed *= push_speed;
+                        push_speed = MIN(push_speed, MAX(8.0f, g_510c54->field_2_3 * normal_dot));
+                        vector3f velocity_change;
+                        vector3f_scale(&contact->normal, g_510c54->rate * push_speed * -1.0f, &velocity_change);
+                        hit_component->rigid_body_linear_velocity_change(query_result->other_index, &velocity_change);
                     }
                 }
-                vector3f local_56 = local_0->field_b10[local_38].field_4;
-                real local_57 = dot3f(&local_56, local_46);
-                local_56.i -= local_46->i * local_57;
-                local_56.j -= local_46->j * local_57;
-                local_56.k -= local_46->k * local_57;
-                if (function_206094(&local_56) != 0.0f)
+                vector3f forward_proj;
+                real forward_dot = dot3f(&contact->forward, &contact->normal);
+                forward_proj.i = contact->forward.i - contact->normal.i * forward_dot;
+                forward_proj.j = contact->forward.j - contact->normal.j * forward_dot;
+                forward_proj.k = contact->forward.k - contact->normal.k * forward_dot;
+                if (normalize3d(&forward_proj) != g_45dbd8)
                 {
-                    vector3f local_58 = local_0->field_b10[local_38].field_4c;
-                    real local_59 = dot3f(&local_0->field_b10[local_38].field_4c, local_46);
-                    local_58.i -= local_46->i * local_59;
-                    local_58.j -= local_46->j * local_59;
-                    local_58.k -= local_46->k * local_59;
-                    vector3f local_60;
-                    if (local_41)
+                    vector3f tangent_velocity = contact->velocity;
+                    vector3f normal_velocity = contact->normal;
+                    real vel_normal_dot = dot3f(&contact->velocity, &contact->normal);
+                    vector3f_scale(&normal_velocity, vel_normal_dot, &normal_velocity);
+                    tangent_velocity.i -= normal_velocity.i;
+                    tangent_velocity.j -= normal_velocity.j;
+                    tangent_velocity.k -= normal_velocity.k;
+                    vector3f slip_velocity;
+                    if (powered)
                     {
-                        function_206096(&local_56, -local_0->field_b10[local_38].field_8c, &local_60);
-                        function_206095(&local_60, &local_58);
+                        vector3f_add_scaled(&tangent_velocity, &forward_proj, -contact->drive_speed, &slip_velocity);
                     }
                     else
                     {
-                        vector3f local_61;
-                        function_206096(&local_56, dot3f(&local_58, &local_56), &local_61);
-                        local_60.i = local_58.i - local_61.i;
-                        local_60.j = local_58.j - local_61.j;
-                        local_60.k = local_58.k - local_61.k;
-                        local_0->field_b10[local_38].field_8c = function_206093(&local_61) * (dot3f(&local_61, &local_56) > 0.0f ? 1.0f : -1.0f);
+                        vector3f rolling_velocity;
+                        vector3f_scale(&forward_proj, dot3f(&tangent_velocity, &forward_proj), &rolling_velocity);
+                        vector3d_from_points3d((point3f const *)&rolling_velocity, (point3f const *)&tangent_velocity, &slip_velocity);
+                        contact->drive_speed = (real)sqrt(length_sq3f(&rolling_velocity)) * (dot3f(&rolling_velocity, &forward_proj) > 0.0f ? 1.0f : -1.0f);
                     }
-                    real local_66 = function_206093(&local_60);
-                    local_0->field_b10[local_38].field_90 = local_66;
-                    real local_62, local_63, local_64;
-                    if (local_0->field_b10[local_38].field_82)
+                    real slip_speed = (real)sqrt(length_sq3f(&slip_velocity));
+                    contact->slip_speed = slip_speed;
+                    real kinetic_coeff = contact->locked ? cdef->locked_kinetic : definition->kinetic_friction;
+                    real static_coeff = contact->locked ? cdef->locked_static : definition->static_friction;
+                    real speed_threshold = contact->locked ? cdef->locked_threshold : cdef->speed_threshold;
+                    bool locked_or_braking = contact->locked || contact->braking;
+                    vector3f *selected_velocity;
+                    real friction_speed;
+                    if (locked_or_braking)
                     {
-                        local_62 = *(real *)(local_40 + 0x1c);
-                        local_63 = *(real *)(local_40 + 0x20);
-                        local_64 = *(real *)(local_40 + 0x24);
+                        selected_velocity = &tangent_velocity;
+                        friction_speed = (real)sqrt(length_sq3f(&tangent_velocity));
                     }
                     else
                     {
-                        local_62 = *(real *)(local_1 + 0x10);
-                        local_63 = *(real *)(local_1 + 4);
-                        local_64 = *(real *)(local_40 + 0x18);
+                        selected_velocity = &slip_velocity;
+                        friction_speed = slip_speed;
                     }
-                    bool use_planar_velocity = local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83;
-                    vector3f *local_65 = use_planar_velocity ? &local_58 : &local_60;
-                    if (use_planar_velocity)
-                        local_66 = function_206093(local_65);
-                    real local_67 = 1.0f - PIN((*(real *)(local_1 + 0x14) - local_46->k) / (*(real *)(local_1 + 0x14) - *(real *)(local_1 + 0x18)), 0.0f, 1.0f);
-                    if (local_66 > local_64)
+                    real traction = 1.0f - PIN((definition->traction_max - contact->normal.k) / (definition->traction_max - definition->traction_min), 0.0f, 1.0f);
+                    if (friction_speed > speed_threshold)
                     {
-                        vector3f local_99 = *local_65;
-                        function_206094(&local_99);
-                        real local_68 = (real)sqrt(local_62 * 0.9f);
-                        function_206096(&local_99, -(*(real *)(local_40 + 8) * local_68 * local_67 * local_0->field_b10[local_38].field_88), &local_42);
-                        local_0->field_b10[local_38].field_81 = true;
+                        vector3f friction_dir = *selected_velocity;
+                        normalize3d(&friction_dir);
+                        vector3f_scale(&friction_dir, -(cdef->friction_scale * (real)sqrt(kinetic_coeff * 0.9f) * traction * contact->normal_force), &friction_force);
+                        contact->sliding = true;
                     }
                     else
                     {
-                        real local_69 = (real)sqrt(local_63 * 0.9f);
-                        function_206096(local_65, -(local_69 * *(real *)(local_40 + 8) * g_510c54->rate * local_67 * local_0->field_b10[local_38].field_88), &local_42);
-                        local_31++;
+                        vector3f_scale(selected_velocity, -((real)sqrt(static_coeff * 0.9f) * cdef->friction_scale * g_510c54->rate * traction * contact->normal_force), &friction_force);
+                        static_count++;
                     }
-                    local_48 = local_60;
+                    impact_direction = slip_velocity;
                 }
-                local_0->field_b10[local_38].field_80 = true;
-                if (*(real *)(local_40 + 0xc) > 0.0001f && local_46->k > *(real *)(local_1 + 0x18))
+                contact->active_compression = true;
+                if (cdef->distance > 0.0001f && contact->normal.k > definition->traction_min)
                 {
-                    real local_70 = MAX(0.0f, local_0->field_b10[local_38].field_90 - *(real *)(local_40 + 0x18));
-                    if (normalize_inline(&local_48) == 0.0f)
-                        local_48 = *g_4687b0;
-                    real local_71 = -(*(real *)(local_40 + 0xc) - local_0->field_b10[local_38].field_84 - 0.0001f);
-                    point3f local_100;
-                    point_offset_along_vector(&local_0->field_b10[local_38].field_34, local_46, local_71, &local_100);
-                    s_impact_data local_72;
-                    local_72.unknown00 = false;
-                    local_72.component_a = *(long *)(local_2 + 0xb4);
-                    local_72.unknown08 = 0;
-                    local_72.material_a.m_index = *(short *)(local_40 + 0x40);
-                    local_72.component_b = NONE;
-                    local_72.unknown14 = NONE;
-                    local_72.material_b = local_0->field_b10[local_38].field_b0;
-                    local_72.position = local_100;
-                    local_72.normal = *local_46;
-                    local_72.type = local_38;
-                    local_72.unknown38 = false;
-                    local_72.shape.type = NONE;
-                    local_72.shape.index = NONE;
-                    function_2078f0(&local_0->field_0, &local_72, &local_48, local_70, local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83);
-                    local_72.unknown38 = true;
-                    long local_74 = function_2078f0(&local_0->field_0, &local_72, &local_48, local_70, local_0->field_b10[local_38].field_82 || local_0->field_b10[local_38].field_83);
-                    if (local_74 != NONE)
+                    real impact_scale = MAX(0.0f, contact->slip_speed - cdef->speed_threshold);
+                    if (normalize3d(&impact_direction) == 0.0f)
+                        impact_direction = *g_4687b0;
+                    point3f impact_position;
+                    point_offset_along_vector(&contact->position, &contact->normal, -(cdef->distance - contact->compression - 0.0001f), &impact_position);
+                    s_impact_data impact_data;
+                    impact_data.unknown00 = false;
+                    impact_data.component_a = *(long *)(object + 0xb4);
+                    impact_data.unknown08 = 0;
+                    impact_data.material_a = cdef->material_a;
+                    impact_data.component_b = NONE;
+                    impact_data.unknown14 = NONE;
+                    impact_data.material_b = contact->material;
+                    impact_data.position = impact_position;
+                    impact_data.normal = contact->normal;
+                    impact_data.type = i;
+                    impact_data.unknown38 = false;
+                    impact_data.shape.type = NONE;
+                    impact_data.shape.index = NONE;
+                    function_2078f0(&state->object_index, &impact_data, &impact_direction, impact_scale, contact->locked || contact->braking);
+                    impact_data.unknown38 = true;
+                    long impact_index = function_2078f0(&state->object_index, &impact_data, &impact_direction, impact_scale, contact->locked || contact->braking);
+                    if (impact_index != NONE)
                     {
-                        long local_75;
-                        for (local_75 = 0; local_75 < local_33; local_75++)
-                            if (local_35[local_75] == local_74)
+                        long k;
+                        for (k = 0; k < collected_count; k++)
+                            if (collected_impacts[k] == impact_index)
                                 break;
-                        if (local_75 >= local_33 && (dword)local_33 < 32)
-                            local_35[local_33++] = local_74;
+                        if (k >= collected_count && (dword)collected_count < 32)
+                            collected_impacts[collected_count++] = impact_index;
                     }
                 }
             }
             else
-                function_2079f0(&local_0->field_0, local_38, false);
-            function_206095(&local_0->field_b10[local_38].field_58, &local_0->field_b10[local_38].field_94);
-            function_206095(&local_0->field_b10[local_38].field_58, &local_42);
-            cross3f_staged(&local_0->field_b10[local_38].field_40, &local_0->field_b10[local_38].field_58, &local_0->field_b10[local_38].field_64);
-            function_206095(arg_1, &local_0->field_b10[local_38].field_58);
-            function_206095(arg_2, &local_0->field_b10[local_38].field_64);
-            if (local_41 && local_0->field_b10[local_38].field_80)
+                function_2079f0(&state->object_index, i, false);
+            vector3f_add(&contact->force, &contact->normal_force_vec, &contact->force);
+            vector3f_add(&contact->force, &friction_force, &contact->force);
+            cross3f_staged(&contact->lever_arm, &contact->force, &contact->torque);
+            vector3f_add(arg_1, &contact->force, arg_1);
+            vector3f_add(arg_2, &contact->torque, arg_2);
+            if (powered && contact->active_compression)
             {
-                vector3f *local_76 = &local_0->field_b10[local_38].field_4;
-                real local_77 = local_42.i * local_76->i + local_76->k * local_42.k + local_76->j * local_42.j;
-                vector3f local_78;
-                function_206096(local_76, local_77, &local_78);
-                real local_95 = (real)sqrt((double)local_78.i * local_78.i + (double)local_78.k * local_78.k + (double)local_78.j * local_78.j);
-                if (dot3f(local_76, &local_42) > 0.0f)
-                    local_0->field_70 -= local_95;
+                vector3f projected_friction;
+                vector3f_scale(&contact->forward, dot3f(&friction_force, &contact->forward), &projected_friction);
+                real magnitude = (real)sqrt(length_sq3f(&projected_friction));
+                if (dot3f(&contact->forward, &friction_force) > 0.0f)
+                    state->load_torque -= magnitude;
                 else
-                    local_0->field_70 += local_95;
+                    state->load_torque += magnitude;
             }
         }
         else
-            function_2079f0(&local_0->field_0, local_38, false);
+            function_2079f0(&state->object_index, i, false);
     }
-    for (long local_79 = 0; ; local_79++)
+    for (long i = 0; i < (component->unknown20 == NONE ? 0 : ((s_206090_impact_list *)g_51ec00->data)[component->unknown20 & 0xffff].count); i++)
     {
-        long local_80 = local_3->unknown20;
-        byte *local_81 = g_51ec00->data + (local_80 & 0xffff) * 0x40;
-        long local_82 = local_80 == NONE ? 0 : *(short *)(g_51ec00->data + (local_80 & 0xffff) * 0x40 + 2);
-        if (local_79 >= local_82)
-            break;
-        long local_83 = *(long *)(local_81 + 4 + local_79 * 4);
-        byte *local_84 = g_51ebfc->data + (local_83 & 0xffff) * 0xa0;
-        if (!local_84[0xe])
+        long list_index = component->unknown20;
+        long impact_index = ((s_206090_impact_list *)g_51ec00->data)[list_index & 0xffff].indices[i];
+        s_206090_impact *impact = &((s_206090_impact *)g_51ebfc->data)[impact_index & 0xffff];
+        if (!impact->is_secondary)
             continue;
-        bool local_85 = false;
-        for (long local_86 = 0; local_86 < local_33; local_86++)
+        bool keep = false;
+        for (long k = 0; k < collected_count; k++)
         {
-            if (local_35[local_86] == local_83)
+            if (collected_impacts[k] == impact_index)
             {
-                for (long local_87 = 0; local_87 < (local_80 == NONE ? 0 : *(short *)(local_81 + 2)); local_87++)
+                s_206090_impact_list *list = &((s_206090_impact_list *)g_51ec00->data)[list_index & 0xffff];
+                for (long j = 0; j < (list_index == NONE ? 0 : list->count); j++)
                 {
-                    long local_88 = *(long *)(local_81 + 4 + local_87 * 4);
-                    byte *local_89 = g_51ebfc->data + (local_88 & 0xffff) * 0xa0;
-                    if ((char)local_89[0xd] != NONE && !local_89[0xe] && *(short *)(local_89 + 0x2c) == *(short *)(local_84 + 0x2c) &&
-                        *(short *)(local_89 + 0x2e) == *(short *)(local_84 + 0x2e))
+                    long other_index = list->indices[j];
+                    s_206090_impact *other = &((s_206090_impact *)g_51ebfc->data)[other_index & 0xffff];
+                    if (other->contact_type != NONE && !other->is_secondary &&
+                        other->material_a == impact->material_a &&
+                        other->material_b == impact->material_b)
                     {
-                        local_85 = true;
+                        keep = true;
                         break;
                     }
                 }
             }
         }
-        if (!local_85)
+        if (!keep)
         {
-            while (*(short *)(local_84 + 8) > 0)
-                impact_release(local_83, (s_impact *)local_84);
+            while (impact->reference_count > 0)
+                impact_release(impact_index, (s_impact *)impact);
         }
         else
-            impact_set_contact_from_component((s_impact *)local_84);
+            impact_set_contact_from_component((s_impact *)impact);
     }
-    bool result = false;
-    if (!local_34 && *(long *)(local_1 + 0x44) && local_31 > (local_32 >> 1) && local_0->field_8.up.k > *(real *)(local_1 + 0x18))
-        result = true;
-    return result;
+    return !moving_surface && definition->contact_count && static_count > (contact_count >> 1) && state->matrix.up.k > definition->traction_min;
 }
