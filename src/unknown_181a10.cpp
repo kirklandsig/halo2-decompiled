@@ -2191,6 +2191,85 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `+0x24` (renaming or reordering locals keeps `225`); remaining diffs are the memory root-type compare, the dead
 // walk's alignment pad, the 1..16 classifier's three data loads, and `hit` via `real_point3d_set` + aggregate publish
 // (`304..347`, moving `contact` into `esi`). Body unchanged at 238.
+// M3 lane 13 r265 (one pinned function for the whole round, 117 compiled trials; main 238 at 1247/1243 B, +0x2,
+// frame 0x40; rewrite best 320 at 1248 B with the property scan expanded and 362 at 1208 B with it called, both with
+// retail's frame 0x44; nothing is below 238, body unchanged). The function was written once more from retail's
+// listing, control flow first, with the body below unread until the rewrite compiled.
+// (1) The rewrite and its first differing row. First form 378 (1202 B, +0x2, frame 0x48): early returns, a
+// two-return exclusion helper, the origin and the hit point each through real_point3d_set, matrix_transform_plane
+// and plane_distance_to_point in both arms, switch (data >> 29) with case 5, case 1 and an unreachable default, the
+// component index through its out-of-line getter. Its first row differs because the frame is one cell too big: the
+// kind-24 arm's material output (the short handed to 0x1ee410), declared in the arm, has its address taken and so
+// is live for the whole arm and shares a cell with nothing. With that output living only around its call (a
+// file-local inline getter holding the short, or a braced block around the call: same code) the frame is retail's
+// 0x44 and every cell holds what retail's holds (valid 0x13; first and the output 0x14; friction 0x18; index 0x1c;
+// other index 0x20; second, the kind-24 shape and restitution 0x24; distance 0x28; hit 0x2c; origin 0x38 with only
+// x written; plane 0x44) except that origin.z lands at 0x14 and origin.y at 0x18, the other way round from retail:
+// 362 at 1208 B, first +0xc. That row is the walk pointer taking ESI where retail has EDI: with the scan called
+// nothing else wants ESI, while retail pushes ESI only after the early returns, for the expanded scan. With the
+// scan expanded (havok_entity_property_get) and parent / parent shape locals 376 at 1274 B, first +0x3: `contact`
+// takes ESI for the whole function, where retail reads it from its parameter cell at every use. With the hit as an
+// aggregate copy published by components on top of that 320 at 1248 B, first +0x8: contact is out of registers but
+// `second` sits in ESI and the walk in EBX (retail EBX and EDI). NOT kept: 320 and 362 are both above 238, and the
+// output's own getter or braced block is a one-caller helper / a scope written to end a lifetime (match only).
+// The same two output forms on the distance form without the type getter 369 each (1206 B, frame 0x44, +0xc).
+// (2) How the frame is packed (read off the compiler's packing order for the body below and for the 362 form):
+// locals are placed smallest first, then by reference count, ties to the one that reached the count first (a local
+// enters the order at its first reference and only moves up on a later one); each joins the newest cell whose
+// members' lifetimes it does not overlap, otherwise it opens a new cell; cells keep creation order, first cell
+// lowest. An address-taken local is live for its whole enclosing scope, a helper-held or braced one only around
+// its call. That is why the arm-wide material output costs a cell (frame 0x48) and the call-wide one does not.
+// (3) The y/z pair: which of the two four-byte cells comes first follows which of origin.y / origin.z the surface
+// arm's plane sum references first. Retail's surface arm sums (j*y + k*z) + i*x - d and its instance arm (k*z +
+// j*y) + i*x - d. A written-out sum comes out in reverse source term order, so `i*x + k*z + j*y - d` in the surface
+// arm gives retail's cells and retail's term order but turns each product's factors round: 351 (1220 B). The other
+// forms on the 362 base: dot3f less d 363; `k*z + j*y + i*x - d` 352 and `j*y + k*z + i*x - d` 352 (1219 B);
+// `i*x + (j*y + k*z) - d` 351; term orders x,z,y / z,x,y / y,x,z with the normal as first factor 351 each and with
+// the origin as first factor 355 each. NOT kept (each is above 238).
+// (4) The 1..16 clamp, two sites. No other function in the image has retail's bound-first rows (0x182b90,
+// 0x1c32d0, 0x1d4880 and 0x1c5400 all have the value-first form with one load). A forced compile that leaves the
+// tested data value out of a register turns the plain clamp into retail's exact rows (mov r,1; cmp r,x; jg; mov
+// r,16; cmp r,x; jl; mov r,x; cmp r,x; je, with the value loaded again before the zero test's successor and before
+// the 0x1e byte test), only with a stack cell as the value's home where retail reads the shape's field each time.
+// So the bound-first rows and the three loads are one cause (the value is not in a register across the test and
+// its home is the field itself), and the clamp's spelling is not the cause. No source form found for it; tried, all
+// one load: the clamp as a template returning a const reference 400 (1296 B, also with __forceinline: the template
+// instance is called, never expanded, in this build); const-reference parameters and a value return 366 / 363; a
+// plain inline const-reference clamp as a conditional, as an if chain, and with __forceinline 339 each; the
+// bound-first order written out in the helper 385 and in its own inline 385; MIN / MAX macros on a value local 378,
+// in two statements 378, on the field at each use 359 (1220 B); inline max / min 372, the same on the field 372, as
+// templates 363 (called); the data through an inline getter with a value clamp 378 (two spellings), with every
+// helper plain inline 428 (1159 B, helpers called); an indexed test and a material pointer getter 395 (two
+// spellings); those with __assume(lower <= upper) and __assume(lower <= value || value <= upper) 395 each (same
+// code); on the 376 form, the value by const reference bound to the field with the bounds by reference or by value
+// 376 / 376 / 375 / 375 / 376 and returning a reference 425 (1312 B); a by-value clamp with no data local 376; and,
+// as diagnostics, a second root pointer or the root kept live across the test 394 / 421 / 392. NOT kept (each is
+// above 238; the __assume and extra-live-value forms were diagnostics only).
+// (5) `contact` in a register. Its weighted cost falls by 6 with each failed colouring pass (376 form: 18, 12, then
+// 6, when it gets ESI; the body below: 14, 8, then split, with its six-reference piece at -2 and left on the
+// stack). A forced-ranking search over costs on the 376 form: with contact's last-pass cost at 0 (one forced
+// decision) the instruction distance falls 225 -> 86 and the score to 314, first +0x34, and all that is left is the
+// two clamp sites, the y/z pair, the parent shape and key offset register pairs, where the scan-found block sits,
+// two scheduling rows and one alignment pad. The search's best among the other single decisions tried was 347 (contact
+// reloaded at its last use). So retail wants one more failed pass, or two fewer counted references, for contact.
+// (6) Other forms. Root type: a by-value inline getter gives retail's unfolded `mov ecx,[eax+0x18]; cmp ecx,1` 365
+// (1208 B; __forceinline or static inline the same), a const-reference getter 372, a switch 368, an entity getter
+// with a switch 368, with an if 372, as a conditional 372, a const-reference equality helper 372, two locals 367.
+// Distance: radius and contact distance named after both point conversions, radius first, summed distance + radius,
+// gives retail's block 0x18243c-0x1824ab row for row but for stack offsets 372 (1206 B); the eight other placements
+// 372; radius named early 372 / 372; read in place 378 (three spellings). On the scan-expanded first form 367: hit
+// as an aggregate copy 362, the kind-24 shape read at each use 320 (1243 B), no sphere local 372, the root entity as
+// a conditional 367. Scan expanded on the distance form 369, with the type getter 379, with parent locals too 378.
+// Origin on the 362 base: a point copy helper by pointer, by real pointer or by reference 362 (same code), with
+// member assignments 365 (frame 0x40, no split); z, y, x named first 362, x, y, z named first 364 (frame 0x3c);
+// three member assignments 365 (frame 0x40); a real pointer indexed 362; three direct reads 364; the vector's
+// component operator 362 (origin, both points) and an inline row reader 362. Scan expanded on the 362 base 377;
+// parent locals alone 364; on the 376 form: hit as an aggregate copy 374, origin as one 380, both 371; component
+// publish alone 393 (frame 0x4c), with the origin copy 393, with both copies 323 (1244 B, frame 0x40).
+// Pieces of the rewrite moved onto the body below: origin through real_point3d_set 251 (1260 B); hit through it with
+// an aggregate publish 309; both 334; both with the sphere / radius / separation locals 334; the exclusion through
+// the two-return helper 311; hit through real_point3d_set alone 322; the aggregate publish alone 340. NOT kept
+// (each is above 238). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
