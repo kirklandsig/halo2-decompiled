@@ -1,19 +1,19 @@
 # port/menus/scripts/split-screen-four.txt: a scripted gamepad (port/runtime's
-# format) for the split screen path with four players: lane 3's slow presses to
-# the main menu (campaign-slow.txt's, at 60, 105 and 150 s, once the title
-# screen is up), gamepads plugged into ports 2, 3 and 4, the split screen entry,
-# then on the sign-in screen each other gamepad in turn signs in with a new
-# profile: its A opens its own profile choice, A on the new profile its name
-# keyboard, start makes the profile and the game opens its edit menu (0x26,
-# finish_profile_create), whose B (that player's) closes it, back to the
+# format) for the split screen path with four players: the slow presses to the
+# main menu (those of port/play's campaign-slow.txt, at 60, 105 and 150 s, once
+# the title screen is up), gamepads plugged into ports 2, 3 and 4, the split
+# screen entry, then on the sign-in screen each other gamepad in turn signs in
+# with a new profile: its A opens its own profile choice, A on the new profile
+# its name keyboard, start makes the profile and the game opens its edit menu
+# (0x26, finish_profile_create), whose B (that player's) closes it, back to the
 # sign-in. The first gamepad's A goes on to the split screen lobby with four
 # players; there the fourth, third and second players' B each sign that player
-# out (more than one signed in: function_2511b6, function_251242), and the first
-# player's B leaves; B back to the main menu, B there (the sign-out dialog) and B
-# again (the profile stays signed in). A step for another gamepad has "pad N"
-# (port/menus/README.md, "A second player"). Times are seconds after the game's
-# input start-up; each step's comment names the screen the press is meant for
-# and, in brackets, the screen id the game source gives it
+# out (more than one signed in: function_2511b6, function_251242), and the
+# first player's B leaves; B back to the main menu, B there (the sign-out
+# dialog) and B again (the profile stays signed in). A step for another gamepad
+# has "pad N" (port/menus/README.md, "A second player"). Times are seconds
+# after the game's input start-up; each step's comment names the screen the
+# press is meant for and, in brackets, the screen id the game source gives it
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate.
 # menus: --seconds 800

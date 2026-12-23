@@ -1,6 +1,6 @@
-# port/menus/scripts/game-team-same-side.txt: a scripted gamepad (port/runtime's
-# format) that starts a split screen team game with two players who stay on
-# one team, and has the second leave (round 253): the steps to the lobby's
+# port/menus/scripts/game-team-same-side.txt: a scripted gamepad
+# (port/runtime's format) that starts a split screen team game with two players
+# who stay on one team, and has the second leave: the steps to the lobby's
 # start are game-team-two.txt's (the second gamepad in, split screen, the
 # second player's sign-in with a new profile, the squad settings, the game
 # types, three ups to the fifth type, engine 1 with teams always on, its first
@@ -8,11 +8,11 @@
 # the level's start, each a tap) no one changes team: the second player quits
 # through its pause screen's first entry and dialog. The game's rule for too
 # few players counts teams, and only one team has ever had a player, so the
-# leave ends nothing (function_158d20 through function_158ab0, round 253):
-# ninety seconds later the first player's start still opens its pause screen
-# in the game, and end game (one up from the first entry) and its dialog end
-# it; the post-game statistics' B back to the lobby and B out to the main
-# menu. Needs the player's executable (port/menus/README.md, "A game start").
+# leave ends nothing (function_158d20 through function_158ab0): ninety seconds
+# later the first player's start still opens its pause screen in the game, and
+# end game (one up from the first entry) and its dialog end it; the post-game
+# statistics' B back to the lobby and B out to the main menu. Needs the
+# player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1100 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

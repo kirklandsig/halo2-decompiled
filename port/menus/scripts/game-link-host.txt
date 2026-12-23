@@ -1,21 +1,21 @@
 # port/menus/scripts/game-link-host.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a two-copy system link game that starts (round
-# 251; run with game-link-guest.txt at the same time, never with the join
-# scripts, which take the same bases: python3 port/menus/run.py game-link-host
-# game-link-guest --parallel; this copy is on base 51500 and names the guest's,
-# 51600). As join-host.txt to a new game's lobby: lane 3's slow presses to the
-# main menu, the online account choice, system link and a new game. Once the
-# guest has joined, A on the lobby's start entry starts the game for both
-# copies. In the game (steps counted from the level's start): start opens the
-# pause screen and B closes it; its second entry (the player settings, 0xc4)
-# and B back, B closes it; while the guest leaves the game from its own pause
-# screen this copy waits, and the game ends by itself (round 251: 21 s after
-# the guest left); B on the post-game statistics takes the host back to its
-# lobby, and B out of the lobby, the games list, the sign-in and the main
-# menu's sign-out dialog. Each step in the game is a tap. Needs the player's
-# executable (port/menus/README.md, "A game start"). Round 251 ran it with
-# the host's own end game (start, up, A, up, A) after the guest's leave, which
-# met the post-game statistics; those steps are gone and B keeps its second.
+# format for the hosting copy of a two-copy system link game that starts (run
+# with game-link-guest.txt at the same time, never with the join scripts, which
+# take the same bases: python3 port/menus/run.py game-link-host game-link-guest
+# --parallel; this copy is on base 51500 and names the guest's, 51600). As
+# join-host.txt to a new game's lobby: the slow presses to the main menu, the
+# online account choice, system link and a new game. Once the guest has joined,
+# A on the lobby's start entry starts the game for both copies. In the game
+# (steps counted from the level's start): start opens the pause screen and B
+# closes it; its second entry (the player settings, 0xc4) and B back, B closes
+# it; while the guest leaves the game from its own pause screen this copy
+# waits, and the game ends by itself (21 s after the guest left); B on the
+# post-game statistics takes the host back to its lobby, and B out of the
+# lobby, the games list, the sign-in and the main menu's sign-out dialog. Each
+# step in the game is a tap. Needs the player's executable
+# (port/menus/README.md, "A game start"). The host does not end the game
+# itself: after the guest's leave it has ended, and the presses would meet the
+# post-game statistics.
 # menus: --seconds 1700 --tag menus-c --online-loopback 51500,51600 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

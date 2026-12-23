@@ -3,19 +3,19 @@
 # join-guest.txt at the same time: python3 port/menus/run.py join-host
 # join-guest --parallel; each copy has a link tag and a port base of its own,
 # and each names the other's base, port/play's --online-loopback BASE,OTHER).
-# Lane 3's slow presses to the main menu (campaign-slow.txt's, at 60, 105 and
-# 150 s, once the title screen is up), the online account choice, system link
-# and a new game's lobby (as system-link-native.txt), where it waits, never
-# starting the game, while the other copy finds its game in the games list,
-# joins it and leaves again. Then B leaves the lobby, B back out of the games
-# list and the sign-in to the main menu, B there (the sign-out dialog) and B
-# again (the profile stays signed in). The runner's guard stops the run if the
-# lobby is ever asked to start a game (the session's countdown). Times are
-# seconds after the game's input start-up; each step's comment names the screen
-# the press is meant for and, in brackets, the screen id the game source gives
-# it (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
-# game's reads, so it moves the focus once at any frame rate (the runner
-# appends the taps to the followed script once the game runs;
+# The slow presses to the main menu (those of port/play's campaign-slow.txt, at
+# 60, 105 and 150 s, once the title screen is up), the online account choice,
+# system link and a new game's lobby (as system-link-native.txt), where it
+# waits, never starting the game, while the other copy finds its game in the
+# games list, joins it and leaves again. Then B leaves the lobby, B back out of
+# the games list and the sign-in to the main menu, B there (the sign-out
+# dialog) and B again (the profile stays signed in). The runner's guard stops
+# the run if the lobby is ever asked to start a game (the session's countdown).
+# Times are seconds after the game's input start-up; each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame rate
+# (the runner appends the taps to the followed script once the game runs;
 # port/menus/README.md).
 # menus: --seconds 760 --tag menus-c --online-loopback 51500,51600
 60    press start-button 8    # title screen [0x9 1/1]: start

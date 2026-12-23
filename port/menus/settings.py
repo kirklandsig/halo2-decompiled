@@ -31,6 +31,11 @@ running variant's setting for that kind of place asks (function_15a4d0 and
 the choosers it calls), and an empty one's wait for the next must be as long
 as its setting makes it (function_15ae70).
 
+The game knows values that no menu offers. {variant puts SETTING-VALUE} (the
+setting's number in hexadecimal) is the one step here that writes: it puts the
+value into the variant under edit, right before the press that has the game
+save it, and reads it back.
+
 Only numbers are read and kept. Python 3, standard library only.
 """
 
@@ -40,7 +45,7 @@ import os
 import re
 import struct
 
-PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places) [a-z0-9-]+))\}")
+PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+))\}")
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
 VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
@@ -85,7 +90,11 @@ PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE = 0x120, 0x90, 0x7dc, 8
 PLACE_SECONDS, PLACE_KIND, PLACE_GROUP, PLACE_TAG = 0xe, 0x14, 0x58, 0x5c
 RULES_TAG, RULES_DATA, RULES_OBJECTS = 0x16c, 0xc, 0x74
 RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: setting 0x4b, and 0x4c and on by kind of place
-PLACES_MOST, PLACES_WATCH = 100, 150.0                  # the engine's places, and the longest watch in seconds
+PLACES_MOST = 100                                       # the engine's places
+# the longest watch of them in seconds; and as long as a watch for waits no longer than that may take, on a machine
+# where the game runs slower than the clock (a measurement has PROBE_MOST)
+PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
+CAME_SLACK = 3.0                                        # how far from its time a wait may run out: the count is in whole seconds
 # what each value of a kind's setting puts there, by its place in that list:
 # a number, NOTHING, or ANY of those before it; a value not named leaves the map's own
 NOTHING, ANY = "nothing", "any"
@@ -252,10 +261,10 @@ class Probe:
     that carries it could be made; from then on look() is called at every look
     of the runner until the measurement is over. ADD appends one line to the
     script the game follows, ADDRESS gives a global's place and SESSION the
-    session's in the memory given."""
+    session's in the memory given; PUT writes bytes at an address."""
 
-    def __init__(self, add, address, session, pad=0):
-        self.add, self.address, self.session, self.pad = add, address, session, pad
+    def __init__(self, add, address, session, pad=0, put=None):
+        self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None
@@ -548,9 +557,13 @@ class Probe:
 
     def watch_places(self):
         """The places as they are, and for each empty one the longest wait
-        seen: as long a watch as the longest wait can be. The game begins each
-        place's wait at 1 (function_15ad30) and counts it down only for the
-        places its game type uses, so one that stays at 1 is not the game's."""
+        seen and the level's tick at which it ran out: something stands there
+        then, or, where neither the map nor the variant names a thing for the
+        place, the game places nothing and begins the wait again
+        (function_15aad0). The watch lasts as long as the longest wait can be,
+        or until every wait has run out. The game begins each place's wait at 1
+        (function_15ad30) and counts it down only for the places its game type
+        uses, so one that stays at 1 is not the game's."""
         options = word(self.mem, self.at(OPTIONS))
         raw = block(self.mem, options and options + VARIANT_AT, VARIANT_SIZE)
         rules = word(self.mem, self.at(MAP_GLOBALS))
@@ -562,15 +575,26 @@ class Probe:
                "bytes": raw[ENGINE_AT:].hex() if raw else "", "respawn": raw[RESPAWN_AT] if raw else 0,
                "choices": list(raw[CHOICES_AT:CHOICES_AT + 7]) if raw else [],
                "objects": [struct.unpack_from("<i", listed, i * 8 + 4)[0] & 0xffff for i in range(12)] if listed else []}
-        waits = dict((p[0], {p[4]}) for p in first if p[3] is None)
+        waits, came, again = dict((p[0], {p[4]}) for p in first if p[3] is None), {}, {}
+        last = dict((p[0], p[4]) for p in first)
 
         def see():
             for place, _, _, stands, wait in self.places():
                 if place in waits:
                     waits[place].add(wait if stands is None else 0)
+                    if stands is not None:
+                        came.setdefault(place, self.tick)
+                    elif wait > last[place] >= 0 and max(waits[place] - {wait}) > 1 and place not in came:
+                        again.setdefault(place, self.tick)
+                    last[place] = wait
         if waits:
-            longest = max(waited(p[2], got["respawn"]) for p in first if p[0] in waits)
-            yield self.seconds(min(max(longest * 1.2, 20.0), PLACES_WATCH), see)
+            longest = max(max(waited(p[2], got["respawn"]) for p in first if p[0] in waits) * 1.1 + 5, 20.0)
+            # the waits go by the game's ticks; one too long to be seen whole is judged by what is left of it
+            whole = self.ticks(longest * TICKS) if longest <= PLACES_WATCH else lambda: False
+            over = self.seconds(PLACES_SLOW if longest <= PLACES_WATCH else PLACES_WATCH, see)
+            yield lambda: over() or whole() or len(came) + len(again) == len(waits)
+        got["came"] = sorted([k, v] for k, v in came.items() if v is not None)
+        got["again"] = sorted([k, v] for k, v in again.items() if v is not None)
         got["waits"] = sorted([k, max(v)] for k, v in waits.items() if v != {1})
         got["others"] = sorted(k for k, v in waits.items() if v == {1})
         self.results.append(got)
@@ -588,11 +612,21 @@ class Probe:
         else:
             at = self.at(MANAGER)
             at = at and at + EDITED_AT
+        put = None
+        if what == "puts":
+            setting, value = (int(x, 16) for x in name.split("-"))
+            size, field = FIELDS[setting][:2]
+            field, size = at and at + field, {"byte": 1, "word": 2, "long": 4}[size]
+            put = [setting, value, int.from_bytes(block(self.mem, field, size) or b"", "little")]
+            self.put(field, value.to_bytes(size, "little"))
+            put.append(int.from_bytes(block(self.mem, field, size) or b"", "little"))
         raw = block(self.mem, at, VARIANT_SIZE)
         census = self.census() if what == "plays" else None
         if raw:
             self.results.append({"level": census, "name": self.name, "tick": self.tick, "what": what, "variant": name,
                                  "bytes": raw[ENGINE_AT:].hex()})
+            if put:
+                self.results[-1]["put"] = put
 
     def read_rest(self, got, profile):
         """What needs no hand on the gamepad."""
@@ -644,6 +678,12 @@ def wait_right(asks, seen, tick):
     return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= 2
 
 
+def came_right(asks, tick):
+    """Whether a wait that ran out at the level's TICK was one of ASKS seconds,
+    which the level began with."""
+    return asks >= 0 and abs(tick / TICKS - asks) <= CAME_SLACK
+
+
 def judge_places(got):
     """What stands at each of the map's places against the settings."""
     out, objects = [], got["objects"]
@@ -666,13 +706,21 @@ def judge_places(got):
             not other))
     seconds = dict((p[0], p[2]) for p in got["places"])
     waits = [(waited(seconds[place], got["respawn"]), wait) for place, wait in got["waits"]]
+    ended = {what: [(waited(seconds[place], got["respawn"]), tick) for place, tick in got.get(what, [])]
+             for what in ("came", "again")}
+
+    def after(what, words):
+        ticks = sorted(tick for _, tick in ended[what])
+        return "; %d %s, after %s s" % (len(ticks), words, ", ".join("%.1f" % (t / TICKS) for t in ticks)) if ticks else ""
     if waits:
         out.append(("respawn", "setting 0x4b at %d: %s" % (got["respawn"], ", ".join(
             "%s at %d" % ("never" if s < 0 else "%d s" % s, sum(w == s for w, _ in waits))
             for s in sorted(set(w for w, _ in waits)))), "the longest waits seen: %s" % ", ".join(
-                map(str, sorted(set(w for _, w in waits)))) + (
+                map(str, sorted(set(w for _, w in waits)))) + after("came", "came") + after(
+                    "again", "ran out with nothing to place and began again") + (
                     "; %d places of other game types" % len(others) if others else ""),
-                    all(wait_right(a, b, got["tick"]) for a, b in waits)))
+                    all(wait_right(a, b, got["tick"]) for a, b in waits) and all(
+                        came_right(a, t) for those in ended.values() for a, t in those)))
     return out
 
 
@@ -680,6 +728,10 @@ def judge_variant(got, results):
     """The verdicts of a variant's reading among a run's RESULTS."""
     if got["what"] == "places":
         return judge_places(got)
+    if got["what"] == "puts":
+        setting, value, before, after = got["put"]
+        return [("game variant", "setting 0x%x at %d, put there by the runner" % (setting, value),
+                 "%d, where the menus had %d" % (after, before), after == value)]
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []

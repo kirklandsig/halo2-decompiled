@@ -1,22 +1,22 @@
 # port/menus/scripts/system-link-lobby.txt: a scripted gamepad in
 # port/runtime's format for a system link lobby's own settings, never its
 # start, with port/online's native families on the loopback address
-# (port/play's --online-loopback, on a port base no other lane uses). Lane 3's
-# slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s,
-# once the title screen is up), then the online account choice and system link
-# to a new game's lobby (as system-link-native.txt). The lobby opens with its
-# start entry focused; one d-pad right reaches its second entry, which opens
-# the squad settings (the map, the game type, the game options, then the switch
-# to a campaign, which this script never takes). There: the map (one down from
-# the current map; A picks it and closes the squad settings back to the lobby,
-# whose second entry keeps the focus), then the game type (one down from the
-# current type, A on its first variant, which closes the screens back to the
-# lobby too). Then B leaves the lobby, B back out of the games list and the
-# sign-in to the main menu, B there (the sign-out dialog) and B again (the
-# profile stays signed in). The runner's guard stops the run if the lobby is
-# ever asked to start a game (the session's countdown). Times are seconds after
-# the game's input start-up; each step's comment names the screen the press is
-# meant for and, in brackets, the screen id the game source gives it
+# (port/play's --online-loopback, on a port base nothing else here uses). The
+# slow presses to the main menu (those of port/play's campaign-slow.txt, at 60,
+# 105 and 150 s, once the title screen is up), then the online account choice
+# and system link to a new game's lobby (as system-link-native.txt). The lobby
+# opens with its start entry focused; one d-pad right reaches its second entry,
+# which opens the squad settings (the map, the game type, the game options,
+# then the switch to a campaign, which this script never takes). There: the map
+# (one down from the current map; A picks it and closes the squad settings back
+# to the lobby, whose second entry keeps the focus), then the game type (one
+# down from the current type, A on its first variant, which closes the screens
+# back to the lobby too). Then B leaves the lobby, B back out of the games list
+# and the sign-in to the main menu, B there (the sign-out dialog) and B again
+# (the profile stays signed in). The runner's guard stops the run if the lobby
+# is ever asked to start a game (the session's countdown). Times are seconds
+# after the game's input start-up; each step's comment names the screen the
+# press is meant for and, in brackets, the screen id the game source gives it
 # (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
 # game's reads, so it moves the focus once at any frame rate (the runner
 # appends the taps to the followed script once the game runs;

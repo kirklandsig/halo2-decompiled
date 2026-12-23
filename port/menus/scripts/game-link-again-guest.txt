@@ -1,20 +1,18 @@
 # port/menus/scripts/game-link-again-guest.txt: a scripted gamepad in
-# port/runtime's format for the guest of a two-copy system link pair that
-# plays two games from one lobby (round 256; run with
-# game-link-again-host.txt, which hosts, at the same time: python3
-# port/menus/run.py game-link-again-host game-link-again-guest --parallel;
-# base 51900, naming the host's 51800). One down and A join the host's lobby
-# at 440 s, and the host starts the game. In the first game (steps counted
-# from this copy's own level start, each a tap): start and A on the pause
-# screen's first entry (quit): the dialog of a copy that does not lead
-# (0x37), B closes it. The host ends the game and its B on the post-game
-# statistics brings this copy back to the lobby with it; nothing is pressed
-# here, and the host starts a second game from that lobby. In it start and
-# the quit entry again (0x37), B. The host ends the second game: B on the
-# post-game statistics gives this copy the leave choice (0x98), up and A
+# port/runtime's format for the guest of a two-copy system link pair that plays
+# two games from one lobby (run with game-link-again-host.txt, which hosts, at
+# the same time: python3 port/menus/run.py game-link-again-host
+# game-link-again-guest --parallel; base 51900, naming the host's 51800). One
+# down and A join the host's lobby at 440 s, and the host starts the game. In
+# the first game (steps counted from this copy's own level start, each a tap):
+# start and A on the pause screen's first entry (quit): the dialog of a copy
+# that does not lead (0x37), B closes it. The host ends the game and its B on
+# the post-game statistics brings this copy back to the lobby with it; nothing
+# is pressed here, and the host starts a second game from that lobby. In it
+# start and the quit entry again (0x37), B. The host ends the second game: B on
+# the post-game statistics gives this copy the leave choice (0x98), up and A
 # leave the session; B out of the games list, the sign-in and the sign-out
-# dialog. Needs the player's executable (port/menus/README.md, "A game
-# start").
+# dialog. Needs the player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1140 --tag menus-g --online-loopback 51900,51800 --game-start --cache menus-game-g
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

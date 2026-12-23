@@ -1,20 +1,20 @@
-# port/menus/scripts/game-link-three-host.txt: a scripted gamepad in port/runtime's
-# format for the hosting copy of a three-copy system link team game (round 254;
-# run with game-link-three-guest.txt and game-link-three-third.txt at the same
-# time: python3 port/menus/run.py game-link-three-host game-link-three-guest
-# game-link-three-third --parallel; base 51500, naming 51600 and 51700). As
-# game-link-team-host.txt to its lobby and the fifth game type's first variant
-# (engine 1: teams on, team changes allowed), the focus back on the start
-# entry; the two other copies join the lobby (the third at 520 s, the second
-# at 545 s), and A on the start entry with both in. Each copy's player asks
-# for its own slot's team: in a custom game no copy balances the teams, so the
-# three start on team 0. In the game (steps counted from the level's start,
-# each a tap): start and B. Both guests pick the next team (team 1: two players
-# on two other machines), then the second copy quits (team 1 keeps the third
-# copy's player: the game goes on) and the third copy quits (team 1 has no
-# player left: the game ends by itself, the finish countdown). B on the
-# post-game statistics back to the lobby, alone, and B out to the main menu.
-# Needs the player's executable (port/menus/README.md, "A game start").
+# port/menus/scripts/game-link-three-host.txt: a scripted gamepad in
+# port/runtime's format for the hosting copy of a three-copy system link team
+# game (run with game-link-three-guest.txt and game-link-three-third.txt at the
+# same time: python3 port/menus/run.py game-link-three-host
+# game-link-three-guest game-link-three-third --parallel; base 51500, naming
+# 51600 and 51700). As game-link-team-host.txt to its lobby and the fifth game
+# type's first variant (engine 1: teams on, team changes allowed), the focus
+# back on the start entry; the two other copies join the lobby (the third at
+# 520 s, the second at 545 s), and A on the start entry with both in. Each
+# copy's player asks for its own slot's team: in a custom game no copy balances
+# the teams, so the three start on team 0. In the game (steps counted from the
+# level's start, each a tap): start and B. Both guests pick the next team (team
+# 1: two players on two other machines), then the second copy quits (team 1
+# keeps the third copy's player: the game goes on) and the third copy quits
+# (team 1 has no player left: the game ends by itself, the finish countdown). B
+# on the post-game statistics back to the lobby, alone, and B out to the main
+# menu. Needs the player's executable (port/menus/README.md, "A game start").
 # menus: --seconds 1500 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

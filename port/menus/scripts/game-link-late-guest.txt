@@ -1,19 +1,20 @@
-# port/menus/scripts/game-link-late-guest.txt: a scripted gamepad in port/runtime's
-# format for a copy that joins a system link game already going (round 252; run
-# with game-link-late-host.txt at the same time: python3 port/menus/run.py
-# game-link-late-host game-link-late-guest --parallel; this copy is on base 51600
-# and names the host's, 51500). As join-guest.txt to the games list: lane 3's
+# port/menus/scripts/game-link-late-guest.txt: a scripted gamepad in
+# port/runtime's format for a copy that joins a system link game already going
+# (run with game-link-late-host.txt at the same time: python3 port/menus/run.py
+# game-link-late-host game-link-late-guest --parallel; this copy is on base
+# 51600 and names the host's, 51500). As join-guest.txt to the games list: the
 # slow presses to the main menu, the online account choice, system link and the
-# sign-in; then it waits in the games list while the host starts its game alone,
-# and once that game has gone on for a few minutes, one down to the host's game
-# and A on it. In the game (steps counted from this copy's own level start, each
-# a tap): start opens the pause screen, its second entry (the player settings,
-# 0xc4) and B back, B closes it; the host ends the game and its B on the post-game
-# statistics takes both copies back to its lobby (round 252), where B gives the
-# leave choice (dialog 0x8b), whose first choice takes this copy to the games
-# list; then B out to the main menu and its sign-out dialog. A join that never
-# reaches a level leaves the steps in the game unplayed (the runner appends them
-# at the level start). Needs the player's executable (port/menus/README.md).
+# sign-in; then it waits in the games list while the host starts its game
+# alone, and once that game has gone on for a few minutes, one down to the
+# host's game and A on it. In the game (steps counted from this copy's own
+# level start, each a tap): start opens the pause screen, its second entry (the
+# player settings, 0xc4) and B back, B closes it; the host ends the game and
+# its B on the post-game statistics takes both copies back to its lobby, where
+# B gives the leave choice (dialog 0x8b), whose first choice takes this copy to
+# the games list; then B out to the main menu and its sign-out dialog. A join
+# that never reaches a level leaves the steps in the game unplayed (the runner
+# appends them at the level start). Needs the player's executable
+# (port/menus/README.md).
 # menus: --seconds 1500 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

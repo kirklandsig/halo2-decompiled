@@ -1,8 +1,8 @@
 # port/menus/scripts/game-link-rehost-guest.txt: a scripted gamepad in
 # port/runtime's format for the second copy, with two players, of a three-copy
 # system link game whose host quits and whose new host starts a second game
-# (round 257; run with game-link-rehost-host.txt and game-link-rehost-third.txt
-# at the same time: python3 port/menus/run.py game-link-rehost-host game-link-
+# (run with game-link-rehost-host.txt and game-link-rehost-third.txt at the
+# same time: python3 port/menus/run.py game-link-rehost-host game-link-
 # rehost-guest game-link-rehost-third --parallel; base 51600, naming the
 # others', 51500 and 51700). As game-link-lead-two-guest.txt to the host's
 # lobby (its second gamepad signs in before the join, at 445 s, after the third
