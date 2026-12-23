@@ -29,7 +29,7 @@ follows it.
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
-| The films between some levels, and the title's | not shown; the game goes on as if they had ended |
+| The game's films | play with their sound where the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which the folder for the PC has when it is made with them ("On Windows"). Without it a film is passed over and the game goes on |
 
 **How well it is tried.** Every run on record was made on one Linux PC where the
 processor drew the picture, by programs that press the buttons and read the
@@ -72,7 +72,8 @@ The port only reads these files. It never writes to them.
    The port is a 32-bit program, as the game was, so it needs the 32-bit form of
    each library, which most PCs lack. An NVIDIA card needs its own driver's
    32-bit package in place of `mesa-vulkan-drivers`. The last line is for the
-   music; the number in the name differs with each release of the system.
+   music and the films; the number in the name differs with each release of the
+   system.
    Clang 18, LLVM 18, GCC 13 and Python 3.12 are what it was built with.
 
 2. Get the source, build the game and play:
@@ -118,6 +119,10 @@ The port only reads these files. It never writes to them.
        python3 port/window/demo.py --windows-folder DIR --sound
 
    This builds a second program, so it takes as long again as the first build.
+   For the game's films add `--film-decoder OUT`, where OUT is the folder that
+   `port/library/film_decoder_build.sh windows ...` made from FFmpeg's source
+   ([library/README.md](library/README.md), "Movies"); without it the Windows
+   PC passes the films over.
 
 2. Copy `DIR` to the Windows PC, or a ZIP file of it, and unpack that whole.
 3. Double-click `check-pc.exe`. In half a minute it says what the PC lacks and
@@ -831,7 +836,10 @@ last line of `pc-check.txt` names the items that have nothing to show on that PC
 ## What is not done
 
 - **The online service** answers as if there were no way to it. Nothing replaces it.
-- **Films** are not shown.
+- **Films**: nobody has watched one. Programs compared the pictures and the
+  sound, on Linux and under Wine. The folder for a Windows PC has the films'
+  decoder only when it is made with `--film-decoder`, and the check of the PC
+  there does not look for it.
 - **System link with a real console** is not possible, and between two PCs it is
   untried.
 - **A real PC**: no run on a graphics card, with a gamepad of any make, by ear, on

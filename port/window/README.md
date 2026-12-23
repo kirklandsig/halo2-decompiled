@@ -43,7 +43,7 @@ short) is said at once and again after the run.
 | `--seconds N` | ends the run after so long (unset: a day, so when you end it; an hour with a driver that shows nothing) |
 | `--no-title-rate` | the frame rate left out of the title |
 | `--controls`, `--dry-run`, `--frames LOG` | print the controls; what would run; the table of an earlier run's frames; and stop |
-| `--windows-folder DIR` | the game for a Windows PC in a folder ("On a Windows PC") |
+| `--windows-folder DIR`, `--film-decoder DIR` | the game for a Windows PC in a folder ("On a Windows PC"); with the films' decoder beside the program, from the folder `port/library/film_decoder_build.sh` made |
 | `--driver dummy` | a check that shows nothing anywhere |
 | `--unoptimised`, `--tag TAG`, `--no-stand-ins`, and more for `port/link.py` after `--` | for work on the port |
 
@@ -127,6 +127,7 @@ builds the Windows program on Linux and puts five files in DIR, to copy to the P
 | `check-pc.exe` | started first: what this PC lacks for the game |
 | `by-hand.txt` | what to look at by eye |
 | `recomplauncher.json` | how RecompLauncher installs and starts the folder |
+| `avcodec-N.dll`, `avutil-M.dll`, `film-decoder-licence.txt`, `film-decoder.txt` | only with `--film-decoder DIR`: the decoder of the game's films, its licence and the note of how it was built, copied from DIR. Without them the PC passes the films over (`port/library/README.md`, "Movies") |
 
 There, drag the folder that holds `maps` onto `play.cmd`, or put the files beside
 `maps` and start `play.cmd` with a double click. Every level also needs your copy of

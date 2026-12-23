@@ -1695,6 +1695,36 @@ def demo_windows_folder(log, demo, env, fake):
                    "demo.py --windows-folder puts nothing there when the link fails (its status) or makes no Windows "
                    "program (1), and refuses what means nothing there before the build (%s)" % [
                        p.returncode for p in refused]))
+    # the films' decoder: its four files, as the build script leaves them,
+    # go beside the program when their folder is named; a folder that lacks
+    # one, or has two of a library, is refused before the build
+    decoder = OUT / "demo-film-decoder"
+    shutil.rmtree(decoder, ignore_errors=True)
+    decoder.mkdir(parents=True)
+    names = ("avcodec-62.dll", "avutil-60.dll") + demo.FILM_DECODER_TEXTS
+    for name in names:
+        (decoder / name).write_bytes(b"made up: " + name.encode())
+    films = make("folder-films", ["--windows-folder", str(folder / "films"), "--film-decoder", str(decoder)])
+    carried = all((folder / "films" / name).exists() and
+                  (folder / "films" / name).read_bytes() == b"made up: " + name.encode() for name in names)
+    (decoder / "avcodec-61.dll").write_bytes(b"another")
+    twice = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
+    (decoder / "avcodec-61.dll").unlink()
+    (decoder / demo.FILM_DECODER_TEXTS[0]).unlink()
+    lacking = make("folder-refused", ["--windows-folder", str(folder / "no"), "--film-decoder", str(decoder)])
+    alone = make("folder-refused", ["--film-decoder", str(decoder), "--dry-run"])
+    checks.append(("PASS" if films.returncode == 0 and carried and "their decoder goes beside the program" in films.stdout
+                   and "passed over on the Windows PC" in p.stdout and "passed over on the Windows PC" in dry.stdout and
+                   not any((folder / name).exists() for name in names) and
+                   [q.returncode for q in (twice, lacking, alone)] == [2] * 3 and "more than one file" in twice.stderr and
+                   demo.FILM_DECODER_TEXTS[0] in lacking.stderr and "--windows-folder" in alone.stderr and
+                   not (folder / "no").exists() and not (fake / "build" / "port" / "folder-refused").exists()
+                   else "FAIL", "demo",
+                   "demo.py --windows-folder --film-decoder DIR: the films' decoder (two libraries, their licence text "
+                   "and their note) beside the program; without it the folder has none and the output says the films "
+                   "are passed over; a folder with two of a library or without a text, and the option without "
+                   "--windows-folder, refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)]))
+    shutil.rmtree(decoder, ignore_errors=True)
     shutil.rmtree(folder, ignore_errors=True)
     return checks
 
