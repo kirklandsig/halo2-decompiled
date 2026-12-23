@@ -4,15 +4,14 @@
 
 static const double pi = 3.14159265358979323846;
 
-static double frequency(DWORD word, double octaves)
+static double frequency(DWORD word)
 {
     int log_word = word & 0xffff;
     if (log_word >= 32768)
         log_word -= 65536;
     double sine = 0.5 * exp(fmin(0, log_word) / 5909.2788);
     double hz = sound_output_rate * asin(sine) / pi;
-    hz = fmax(30, fmin(8000, hz));
-    return fmax(30, fmin(8000, hz * exp2(octaves)));
+    return fmax(30, fmin(8000, hz));
 }
 
 static double peak_gain(DWORD word)
@@ -23,28 +22,54 @@ static double peak_gain(DWORD word)
     return 1 + fmax(-8191, fmin(32767, value)) / 8192;
 }
 
-/* The gain helpers encode a peak amplitude or the inverse of a resonance.
-   The cookbook low-pass and peaking sections both use a normalized a0. */
-static void design(struct sound_biquad *s, const DWORD *pair, DWORD quality, int peak, double shift)
+/* The low-pass is the loop of two integrators (the state variable filter of
+   the open literature), whose two tuning numbers are what the game's
+   helpers make: twice the sine of half the corner's angle, which the first
+   word holds as a logarithm of 4,096 steps an octave, and the inverse of the
+   resonance. For each frame the loop takes
+
+     band += step * (x - low - damping * band);  low += step * band
+
+   and gives LOW; written with the last two of those, that is the section
+   below. The corner's end, 8,000 Hz, is a step of one: with no resonance the
+   loop then gives back what it is given, frame for frame, so the word 0,
+   which the helper returns for every corner from 8,000 Hz up, is no filter
+   at all. A damping over the critical one, 2 - step, is held to it. */
+static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
-    double angle = 2 * pi * frequency(pair[0], shift) / sound_output_rate;
+    int log_word = pair[0] & 0xffff;
+    if (log_word >= 32768)
+        log_word -= 65536;
+    double step = exp2(fmax(-8, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
+    double damping = fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
+    /* the loop holds BAND, not the difference it made of LOW: a new step makes another of it */
+    if (s->b0 > 0)
+        s->y2 = s->y1 - (s->y1 - s->y2) * step / sqrt(s->b0);
+    s->b0 = step * step;
+    s->b1 = s->b2 = 0;
+    s->a1 = step * damping + step * step - 2;
+    s->a2 = 1 - step * damping;
+}
+
+/* The gain helper encodes a peak amplitude; the section is the cookbook's
+   peaking one, with a normalized a0. */
+static void design_peak(struct sound_biquad *s, const DWORD *pair, DWORD quality)
+{
+    double angle = 2 * pi * frequency(pair[0]) / sound_output_rate;
     double cosine = cos(angle);
-    double inverse_q = peak ? 1.0 / (1 + (quality < 7 ? quality : 7)) :
-                              fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0);
-    double alpha = 0.5 * sin(angle) * inverse_q;
-    double a = peak ? sqrt(peak_gain(pair[1])) : 1;
+    double alpha = 0.5 * sin(angle) / (1 + (quality < 7 ? quality : 7));
+    double a = sqrt(peak_gain(pair[1]));
     double a0 = 1 + alpha / a;
     s->a1 = -2 * cosine / a0;
     s->a2 = (1 - alpha / a) / a0;
-    if (peak) {
-        s->b0 = (1 + alpha * a) / a0;
-        s->b1 = s->a1;
-        s->b2 = (1 - alpha * a) / a0;
-    } else {
-        s->b0 = (1 - cosine) / (2 * a0);
-        s->b1 = 2 * s->b0;
-        s->b2 = s->b0;
-    }
+    s->b0 = (1 + alpha * a) / a0;
+    s->b1 = s->a1;
+    s->b2 = (1 - alpha * a) / a0;
+}
+
+static int open_low_pass(const struct sound_biquad *s)
+{
+    return s->b0 == 1 && s->b1 == 0 && s->b2 == 0 && s->a1 == 0 && s->a2 == 0;
 }
 
 static double evaluate(struct sound_biquad *s, double x)
@@ -57,32 +82,52 @@ static double evaluate(struct sound_biquad *s, double x)
     return y;
 }
 
-/* Set F up for D: returns 0 when D leaves the samples as they are. */
+/* Set F up for D: returns 0 when D leaves the samples as they are, which
+   also a low-pass at its end does (no stage; it still has its channels). */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;
     if (!combined && d->dwMode != DSFILTER_MODE_DLS2 && d->dwMode != DSFILTER_MODE_PARAMEQ) {
-        if (f->stages)
+        if (f->channels)
             memset(f, 0, sizeof(*f));
         return 0;
     }
     if (d->dwMode == DSFILTER_MODE_PARAMEQ)
         shift = 0;
-    if (channels != f->channels || d->dwMode != f->applied.dwMode)
+    int fresh = channels != f->channels || d->dwMode != f->applied.dwMode;
+    if (fresh)
         memset(f, 0, sizeof(*f));
-    if (!f->stages || shift != f->shift || memcmp(d, &f->applied, sizeof(*d))) {
+    if (fresh || shift != f->shift || memcmp(d, &f->applied, sizeof(*d))) {
         f->applied = *d;
         f->channels = channels;
         f->shift = shift;
-        f->stages = combined ? 2 : 1;
         for (unsigned ch = 0; ch < 2; ++ch) {
             const DWORD *pair = d->adwCoefficients + (channels == 2 ? ch * 2 : 0);
-            design(&f->section[ch][0], pair, d->dwQCoefficient, d->dwMode == DSFILTER_MODE_PARAMEQ, shift);
+            if (d->dwMode == DSFILTER_MODE_PARAMEQ)
+                design_peak(&f->section[ch][0], pair, d->dwQCoefficient);
+            else
+                design_low_pass(&f->section[ch][0], pair, shift);
             if (combined)
-                design(&f->section[ch][1], pair + 2, d->dwQCoefficient, 1, 0);
+                design_peak(&f->section[ch][1], pair + 2, d->dwQCoefficient);
         }
+        f->stages = combined ? 2 : !open_low_pass(&f->section[0][0]) || !open_low_pass(&f->section[1][0]);
     }
-    return 1;
+    return f->stages != 0;
+}
+
+/* What an open low-pass keeps of the samples it leaves alone: the last two,
+   from which it goes on when its corner comes down. */
+static void pass(struct sound_filter *f, const struct sound_pair *samples, unsigned frames)
+{
+    if (!f->channels)
+        return;
+    struct sound_biquad *left = &f->section[0][0], *right = &f->section[1][0];
+    for (unsigned i = frames < 2 ? 0 : frames - 2; i < frames; ++i) {
+        left->y2 = left->y1;
+        left->y1 = samples[i].left;
+        right->y2 = right->y1;
+        right->y1 = samples[i].right;
+    }
 }
 
 static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
@@ -100,6 +145,8 @@ void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned 
 {
     if (prepare(f, d, channels, shift))
         run(f, samples, frames);
+    else
+        pass(f, samples, frames);
 }
 
 /* A bus's two paths: the same as sound_filter_apply on FIRST and A, then
@@ -115,8 +162,12 @@ void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *sec
     if (!run_first || !run_second || first->stages != second->stages) {
         if (run_first)
             run(first, a, frames);
+        else
+            pass(first, a, frames);
         if (run_second)
             run(second, b, frames);
+        else
+            pass(second, b, frames);
         return;
     }
     for (unsigned stage = 0; stage < first->stages; ++stage) {

@@ -121,7 +121,7 @@ RANKED = [
 # the name of the block an address is in, and the program's fixed places,
 # the starts it took to have them and what sits in one, and from
 # host_player.h the lines for the player, with and without a message
-HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
+HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
@@ -298,6 +298,30 @@ def load_probe():
         _PROBE = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_PROBE)
     return _PROBE
+
+
+def probe_survey_check():
+    """port/probe.py's only_stubs over a small tree of its own: a function
+    with a stub alone is told, also where a comment or a test names it; one
+    that a port file has, by either of its names, and one without a stub
+    are not. Returns the faults."""
+    tree = OUT / "survey"
+    shutil.rmtree(tree, ignore_errors=True)
+    files = {
+        "src/stubs/a.cpp": "long __stdcall function_10(long a)\n{\n}\nvoid function_20(void) {}\n"
+                           "void function_30(void) {}\nlong function_40(void) {}\n",
+        "port/part/a.c": "/* function_10 is\n   missing */\n// and function_10 again\n"
+                         "int part(void) __asm__(\"?function_20@@YGXXZ\");\n",
+        "port/part/a_test.cpp": "long function_10(long a);\n",
+        "port/part/b.cpp": "void function_30(void)\n{\n}\n"}
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text)
+    names = ["?function_10@@YGJJ@Z", "?function_20@@YGXXZ", "?function_30@@YGXXZ", "?function_40@@YGJXZ",
+             "?function_50@@YGXXZ", "??2@YAPAXI@Z"]
+    told = load_probe().only_stubs(names, tree)
+    shutil.rmtree(tree, ignore_errors=True)
+    return [] if told == ["function_10", "function_40"] else ["port/probe.py, only_stubs: told %s" % told]
 
 
 def game_command(target):
@@ -3648,6 +3672,10 @@ def run_linux(args, ap):
         settings_faults, settings_line = settings_test.check()
         report += ["  FAIL " + fault for fault in settings_faults] + [settings_line]
         status = 1 if settings_faults else status
+        survey_faults = probe_survey_check()
+        report += ["  FAIL " + fault for fault in survey_faults]
+        report.append("the probe's list of functions with a stub alone: %s" % ("wrong" if survey_faults else "right"))
+        status = 1 if survey_faults else status
     (OUT / "summary.txt").write_text("\n".join(report) + "\n")
     (OUT / "test.log").write_text("\n".join(log))
     print("\n".join(report))

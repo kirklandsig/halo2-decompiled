@@ -288,7 +288,7 @@ static void reverb()
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
     b->Play(0, 0, 0);
-    render("comb_tail", 24576);
+    render("late_tail", 24576);
 
     load_image();
     room.diffusion = .8f;

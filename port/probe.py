@@ -679,6 +679,27 @@ def host_library_names():
 CXX_GROUP = "C++ names (not compiled, platform, library, inline)"
 
 
+def only_stubs(names, root=ROOT):
+    """Of these outside names, the functions that have a body in src/stubs/
+    and none in a C or C++ file of the port. The link leaves the stubs out
+    and puts a stand-in in such a function's place, which stops the program
+    at the first call. A comment or a test of the port's that names the
+    function doesn't count as having one."""
+    def text(folder, kinds):
+        whole = "\n".join(p.read_text(errors="replace") for kind in kinds
+                          for p in sorted((root / folder).rglob(kind))
+                          if not p.stem.endswith("_test"))
+        return re.sub(r"/\*.*?\*/|//[^\n]*", " ", whole, flags=re.S)
+    stubs = set(re.findall(r"\b(\w+)\s*\(", text("src/stubs", ("*.cpp",))))
+    port = set(re.findall(r"\w+", text("port", ("*.c", "*.cpp", "*.h"))))
+    found = []
+    for name in names:
+        m = re.match(r"\?(\w+)@", name)
+        if m and m.group(1) in stubs and m.group(1) not in port:
+            found.append(m.group(1))
+    return found
+
+
 def symbol_survey(args, out_dir):
     """--objects: the external symbols the compiled game files need that no
     compiled game file defines, grouped: the port's runtime (port/compat),
@@ -774,6 +795,9 @@ def symbol_survey(args, out_dir):
         text.extend("%s  (%d files)" % (n, len(undefined[n])) if n in undefined else n
                     for n in names)
     (out_dir / "undefined.txt").write_text("\n".join(text) + "\n")
+    alone = only_stubs(groups[CXX_GROUP])
+    if alone:
+        lines.append("  a body in src/stubs/ alone, so the program stops at a call: %s" % ", ".join(alone))
     lines.append("  (every name, with the number of files using it: %s)"
                  % os.path.relpath(out_dir / "undefined.txt", ROOT))
     return lines
