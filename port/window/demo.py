@@ -409,6 +409,15 @@ rem the log of a game that still runs from this folder cannot be opened again;
 rem that game's own window.txt stays
 2>nul (>>"%HERE%\\log.txt" echo off) || goto busy
 if exist "%HERE%\\window.txt" del "%HERE%\\window.txt"
+rem the last game's log is kept beside the new one: a player whose game crashed
+rem starts it again first and looks for the reason afterwards. A log of a start
+rem that ended before the game (nothing in it, or the look at the folder alone)
+rem does not take its place
+set "KEEP="
+for %%I in ("%HERE%\\log.txt") do if not "%%~zI"=="0" set "KEEP=1"
+if exist "%HERE%\\log-look.txt" set "KEEP="
+if defined KEEP move /y "%HERE%\\log.txt" "%HERE%\\log-before.txt" > nul
+if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
 set "SYSTEM32=%SystemRoot%\\SysWOW64"
 if not exist "%SYSTEM32%" set "SYSTEM32=%SystemRoot%\\System32"
 if /i not "%HALO2_PORT_GRAPHICS%"=="vulkan" goto start
@@ -425,6 +434,7 @@ rem them so; the page it had is put back after them
 echo Looking at your copy of the game's files; this takes a few seconds.
 for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
 set "HALO2_PORT_DATA_CHECK=1"
+echo log.txt holds the look at the folder, not a game> "%HERE%\\log-look.txt"
 "%HERE%\\@IMAGE@" > nul 2> "%HERE%\\log.txt" < nul
 set "HALO2_PORT_DATA_CHECK="
 "%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
@@ -450,7 +460,10 @@ echo window.
 pause
 echo.
 :play
-echo The game starts; its window opens in a moment. Close the window to end it.
+if exist "%HERE%\\log-look.txt" del "%HERE%\\log-look.txt"
+echo The game starts; its window opens in a moment. Close the game's window to end
+echo it, not this text window, which belongs to the game and would end it at once.
+echo In a game, press Escape first and leave by the last line of the menu that opens.
 echo If no window has opened after a minute, press Ctrl+C here; if Windows then asks
 echo whether to end the batch job, answer N, to read here what the game said.
 echo At the game's title press Escape (start). Then the arrow keys move, Enter chooses,
@@ -473,17 +486,38 @@ echo What drew the game:
 if errorlevel 1 echo the port's own drawing, on the processor.
 "%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend off" < "%HERE%\\log.txt" > nul
 if not errorlevel 1 echo So no graphics card drew it: the processor did, many times slower. The graphics card's current driver, from the card's maker, brings its 32-bit Vulkan driver.
+"%SystemRoot%\\System32\\find.exe" "@MUSIC_LINE@" < "%HERE%\\log.txt" > nul
+if not errorlevel 1 echo The game's music was silent: this Windows has no decoder for it. An edition sold without the media player, with an N in its name, gets it with the Media Feature Pack, one of the optional features in Windows's settings.
 if "%STATUS%"=="0" echo The game ended by itself.
 if "%STATUS%"=="@CLOSED@" echo The game was ended by its window's close or by Ctrl+C.
-if "%STATUS%"=="2" echo The game did not start: another copy of it runs with the same folder.
-if "%STATUS%"=="2" goto done
+set "WHY="
+if "%STATUS%"=="2" "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt" > nul
+if "%STATUS%"=="2" if not errorlevel 1 set "WHY=1"
+if defined WHY echo The game cannot run on this PC as it is now:
+if defined WHY "%SystemRoot%\\System32\\find.exe" "@CANNOT_RUN@" < "%HERE%\\log.txt"
+if "%STATUS%"=="2" if not defined WHY echo The game did not start: another copy of it runs with the same folder.
+if "%STATUS%"=="2" if not defined WHY goto done
 if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
-if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
-if not "%STATUS%"=="3" goto done
+if "%STATUS%"=="3" "%SystemRoot%\\System32\\find.exe" "@CRASH_LINE@" < "%HERE%\\log.txt"
+set "WORDS="
+if "%STATUS%"=="-1073741515" set "WORDS=a library of Windows that it needs is missing"
+if "%STATUS%"=="-1073741511" set "WORDS=this Windows is older than the game's program needs"
+if "%STATUS%"=="-1073741502" set "WORDS=a library it needs could not start"
+if "%STATUS%"=="-1073741790" set "WORDS=Windows or a virus scanner did not let it run"
+if "%STATUS%"=="-1073741819" set "WORDS=it stopped at a fault that its own report did not catch"
+if "%STATUS%"=="-1073740940" set "WORDS=its memory was damaged, by itself or by a program that puts parts of its own into others"
+if "%STATUS%"=="-1073740791" set "WORDS=a library it uses, often the graphics card's driver, found a fault and stopped it"
+if "%STATUS%"=="5" if not exist "%HERE%\\window.txt" set "WORDS=Windows or a virus scanner did not let it run"
+if defined WORDS echo Windows ended the game with status %STATUS%: %WORDS%.
+if not defined WORDS if not defined WHY if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
+if not "%STATUS%"=="3" goto help
 "%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
-if errorlevel 1 goto done
-echo The physics library's start-up values were not found, which the first level needs:
+if errorlevel 1 goto help
+echo The physics library's start-up values were not found, which every game needs:
 echo put your copy of the game's executable, named @XBE@, beside the maps folder.
+:help
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo To ask for help, send log.txt from this folder. The next start keeps it as
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" echo log-before.txt; the one after that writes over it.
 goto done
 :nodata
 echo Drag the folder that holds the game's own maps folder (your copy of the game's
@@ -535,11 +569,11 @@ This folder was made by the port's port/window/demo.py. It holds none of the
 game's data: you need your own copy of the game's files, a folder that holds
 the game's own "maps" folder.
 
-1. Start check-pc.exe first, with a double click. It says in half a minute what
-this PC lacks for the game and what to do about it, and leaves the same in
-pc-check.txt beside it, the one file it leaves. It does not start the game. Drag
-the folder of your copy (the one the maps folder is in) onto it, and it looks at
-that too.
+1. Start check-pc.exe first, with a double click. It says in about half a minute
+what this PC lacks for the game and what to do about it, and leaves the same in
+pc-check.txt beside it, the one file it leaves. It begins no game: it starts the
+game's program only to see that this PC lets it start. Drag the folder of your
+copy (the one the maps folder is in) onto it, and it looks at that too.
 
 If this folder came as a ZIP file, unpack the whole file into a folder of your
 own before that; nothing here runs from inside it. A folder that is not synced to
@@ -549,14 +583,22 @@ before a first start, "More info" and "Run anyway" start the program.
 2. To play: drag the folder of your copy onto play.cmd. (Or put these files
 beside the maps folder and start play.cmd with a double click; or, in a command
 prompt, play.cmd C:\\path\\to\\copy.) A text window opens first and looks at your
-copy for a few seconds, then the game's. Close the game's window to end it. At
-the game's title press Escape (start); then the arrow keys move, Enter chooses
-and Backspace goes back. A new profile's name is picked on the screen's own
-keyboard, not typed; Escape there takes the name offered.
+copy for a few seconds, then the game's. At the game's title press Escape
+(start); then the arrow keys move, Enter chooses and Backspace goes back. A new
+profile's name is picked on the screen's own keyboard, not typed; Escape there
+takes the name offered.
 
-The first campaign level also needs your copy of the game's executable, named
-@XBE@, beside the maps folder. It is only read. Without it the menus work,
-and the game stops as the first level begins.
+3. To leave: in a game press Escape, go down to the last line of the menu that
+opens and press Enter. The game asks once more, with the way back chosen: up,
+then Enter. After a game on a split screen its results come first, then its
+lobby: Backspace goes back from each until the main menu is there. That menu has
+no line that ends the program: close the game's own window there. Do not close
+the text window while the game runs: it belongs to the game, which would end at
+once, wherever it is.
+
+Every game, a campaign level or one on a split screen, also needs your copy of
+the game's executable, named @XBE@, beside the maps folder. It is only read.
+Without it the menus work, and the game stops as the level begins.
 
 The game's profile, settings, saved games and its cache of the maps are kept
 in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
@@ -569,6 +611,11 @@ card drew. Without one the processor draws, many times slower.
 
 @SOUND@
 
+The game's music needs a decoder that comes with Windows. The editions sold
+without the media player (an N in their name) lack it, and the music is silent
+there, the other sounds are not: add the Media Feature Pack, one of the optional
+features in Windows's settings. play.cmd says so after the game.
+
 The controls (the keyboard and mouse stand for the game's gamepad; a gamepad
 plugged into the PC works beside them):
 
@@ -577,7 +624,8 @@ plugged into the PC works beside them):
 play.cmd looks at your copy of the game's files first and says in the text
 window what is wrong with it, when something is (a file missing, one a copy
 left half done, the files of another build of the game). It says so again
-when the game has ended.
+when the game has ended. It also says when the game cannot write beside
+play.cmd, or when the disk has too little room.
 
 Settings: any of the port's settings can be given before play.cmd starts, in a
 command prompt:
@@ -585,8 +633,15 @@ command prompt:
     set HALO2_PORT_WINDOW_FULLSCREEN=1
     play.cmd C:\\path\\to\\copy
 
-port/window/README.md lists the window's. If something goes wrong, log.txt
-beside play.cmd holds what the game said.
+The port's source lists them, in port/README.md. The game speaks the language
+Windows does, where it has it; HALO2_PORT_LANGUAGE=1 makes it speak English.
+
+If something goes wrong, log.txt beside play.cmd holds what the game said, and
+log-before.txt what the game before it said. They can hold the names of folders
+on this PC: look before you send one. One line there looks like a fault and is
+none: "a fixed place of the program was taken as it started". Something else had
+put itself where the game needs its memory, so the game started again by itself
+and got it.
 '''
 # round 347 (README.md, "Which graphics card draws"): the program that
 # lists the graphics devices a 32-bit program gets, how it is built (the
@@ -639,6 +694,15 @@ CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 # log (port/link/data_folder.c); the start file of a Windows PC looks for
 # the same words
 DATA_LINE = "port link: game data: "
+# the last line of a crash's report, its reason in words
+# (port/runtime/windows/start.c), and the words of each line that says the
+# game's fixed places in memory cannot be had on this PC
+# (port/runtime/memory.c; exit status 2)
+CRASH_LINE = "port windows: the program crashed"
+CANNOT_RUN = "the game cannot run"
+# the end of the game's own lines on its music when this PC has no decoder
+# for it, or one that does not take it (port/sound/music.c)
+MUSIC_LINE = "the music is silent"
 # the game's own lines on what is wrong with the folders it writes in, or
 # with a disk that fails while it runs (port/runtime/drives.c)
 DRIVES_LINE = "port runtime: drives: "
@@ -1222,7 +1286,8 @@ def windows_texts(settings):
     start = start.replace("@GUIDE@", WINDOWS_GUIDE)
     start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
     start = start.replace("@DATA_LINE@", DATA_LINE.strip())
-    start = start.replace("@DRIVES_LINE@", DRIVES_LINE.strip())
+    start = start.replace("@CRASH_LINE@", CRASH_LINE).replace("@CANNOT_RUN@", CANNOT_RUN)
+    start = start.replace("@DRIVES_LINE@", DRIVES_LINE.strip()).replace("@MUSIC_LINE@", MUSIC_LINE)
     sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
         if "HALO2_PORT_SOUND_OUTPUT" in settings else \
         "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \

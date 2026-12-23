@@ -3980,8 +3980,9 @@ int __cdecl system(const char *command);
    state file as the game's window would, and the lines of the log the start
    file looks for ("data": two on the folder of the game's data, as
    port/link/data_folder.c writes them; "drives": one on a folder the game
-   writes in, as port/runtime/drives.c does; "second": the status of a second
-   copy on the same folder). With "again" it starts the start file a second time while
+   writes in, as port/runtime/drives.c does; "music": the line on a PC without
+   the music's decoder, as port/sound/music.c writes it; "second": the status of
+   a second copy on the same folder). With "again" it starts the start file a second time while
    it runs itself, as a player's second click would */
 static int play_stand_in(const char *how, const char *self)
 {
@@ -4010,6 +4011,8 @@ static int play_stand_in(const char *how, const char *self)
 			"port link: game data: a stand-in's folder is missing\n", stderr);
 	if (strstr(how, "drives"))
 		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
+	if (strstr(how, "music"))
+		fputs("sound: music: no decoder for the game's music here (a stand-in), the music is silent\n", stderr);
 	if (strstr(how, "page"))
 		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);

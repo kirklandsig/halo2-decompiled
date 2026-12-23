@@ -25,8 +25,9 @@ on a 32-thread machine other runs kept busy.
 What it gives today (checked again in round 346, "A player's steps, from
 a fresh copy", below): the game in a window with its menus, its campaign
 from the first level and its sound, played with a gamepad or with the
-keyboard and mouse. The first level needs the user's own copy of the
-disc's executable beside the data (step 5 below).
+keyboard and mouse. Every game, a level of the campaign or one on a split
+screen, needs the user's own copy of the disc's executable beside the data
+(step 5 below).
 
 **The short way**, once the tools of step 1 and the source of step 2 are
 there, is one command, from a terminal of a desktop session:
@@ -61,7 +62,8 @@ options and the keys). The steps below are the same by hand.
    32-bit package in place of `mesa-vulkan-drivers`) and the sound:
 
        sudo dpkg --add-architecture i386 && sudo apt update
-       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
+       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386 \
+           libavcodec60:i386   # the game's music; libavcodec61:i386 on newer systems
 
 2. **The source:**
 
@@ -100,14 +102,15 @@ options and the keys). The steps below are the same by hand.
    is never part of this repository, and the port only reads it. The
    program looks at the folder when it starts and says in a line each
    what is wrong with it ("What the program says of the game's data",
-   below): a file that is missing, or one a copy left half done. The
-   first level also needs the physics library's start-up values, which
+   below): a file that is missing, or one a copy left half done. Every
+   game also needs the physics library's start-up values, which
    the port reads from the user's own copy of the disc's executable
    (`port/library/README.md`, "Physics start-up"): `default.xbe` in the
    same folder, beside `maps`, or the file `HALO2_PORT_XBE` names.
    Without it the program prints one line, "Physics library start-up
    values were not found. Set HALO2_PORT_XBE.", the menus play as they
-   do with it, and the first level's load ends the game.
+   do with it, and the game stops as a level begins, the campaign's or
+   one on a split screen.
 
 6. **Run** it, from any folder, in a terminal of a desktop session:
 
@@ -152,7 +155,24 @@ folder that holds the game's `maps` folder onto `play.cmd`
 (`port/window/README.md`, "On a Windows PC"). `by-hand.txt` lists what to
 look at by eye. The check and that list are in every DIR (since round 352);
 when they cannot be made, `demo.py` says so and ends with status 1, and the
-game's own files are there. The steps by hand:
+game's own files are there. Four things a player meets there:
+
+- **The way out.** In a game, Escape and the last line of the menu that opens,
+  then the way back to the main menu; that menu has no line that ends the
+  program, so the game's own window is closed there. The text window belongs to
+  the game: closed first, it ends the game at once.
+- **The executable.** Every game needs `default.xbe` beside `maps`, one on a
+  split screen as well as the campaign.
+- **The music** needs the decoder that comes with Windows
+  (`port/sound/README.md`). The editions sold without the media player, with an N
+  in their name, lack it, and `play.cmd` says after the game what to add.
+- **After a fault**, `log.txt` holds what the game said and `log-before.txt` what
+  the game before it said, since a player starts the game again first and looks
+  for the reason afterwards. `play.cmd` gives the reason when the log or the
+  status has one. A line that says a fixed place "was taken as it started" is
+  none: the game started again by itself and got it.
+
+The steps by hand:
 
 1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
    `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
@@ -4057,7 +4077,8 @@ below):
   purpose, and the image keeps the game's own neighbours there (the
   column "after it in the image" says so). Lane 5's round 350 makes each one
   record with those neighbours in the game's source; `--reach` over that
-  source lists neither, and both rows go once main has it.
+  source lists neither, and both rows go once main has it (read again in round
+  354, with every lane's port files: 9 variables, 0 new, 0 gone).
 - Four short or bool parameters are read as whole words; their readers
   keep the low part only. Two more (`function_1a79e0`, `function_1b5e00`)
   passed the word on to the action handlers; the game source declares that
@@ -4273,10 +4294,16 @@ at 90 s, as the profile was chosen, and at 235 s, in the lobby.
 
 Two of the objects left apart are questions for the game source, since in the
 port a clearing does not reach what it reached in the console's memory. Lane
-5's round 350 answers both (each is one record, at its true length); main does
-not have it yet. With that source 21 rows of the known list are answered, these
-two objects' among them, and 7 of the rows that round 350 of this file wrote
-are left:
+5's rounds 350 and 351 answer both, with the other records split in two; main
+does not have them yet. Round 354 linked that source ahead of time, together
+with the port files of every lane: **29 of the known list's 36 rows are answered
+and 7 are left** (the shader program table's, the unit requests' table's, the
+cache record's second flag's, the drawing's state's, and three left apart). No
+link then ends with a new row: the
+port's compiler plain and optimised, clang's Linux-named one, GCC's partial one
+and the two Windows images. 33 names are joined to 4 records, 30 of them the
+drawing's state. The 29 rows go when main has that source, and not before. The
+two questions:
 
 - `g_4c5018` is cleared as one, and the node matrix cache `g_4c5038` lies
   inside it. The cache is declared with 255 matrices where 32 fit, so it ends
@@ -4395,7 +4422,8 @@ the map's file already in the system's memory (the load of the machine about
 So it costs little from memory; from a slow disc each wait is a stop of the
 picture. The Windows images have such memory low already. The remedy is the
 runtime's: place the memory the game asks for without an address below
-0x80000000 on Linux too.
+0x80000000 on Linux too. Lane 12's round 310 does that (none refused in its
+runs); main does not have it yet.
 
 **`g_5476cc`** (`src/unknown_170d70.cpp`) is declared as 16 bytes and read as
 24, a box with a lower and an upper z, by `function_163db0`,
@@ -4432,7 +4460,7 @@ port in each:
 | `function_2fc670`, `src/unknown_2fc670.cpp` 58 and 69 | one sphere, up to 3 read | the open end of a record; the loop stops at the record's own count |
 | `function_271e50` and `function_271ef0`, `src/unknown_271e50.cpp` 80, 118 and 124 | 1,023 nodes, the 1,024th's last field read | the file's view of the path's nodes begins at their last field, and that field of the last node lies in the 4 bytes the view leaves for it |
 
-#### The port's own files, checked (round 353)
+#### The port's own files, checked (rounds 353 and 354)
 
 The other way round: the game's files plain, the port's C and C++ files with
 the compiler's address checks (room round each variable, each local and each
@@ -4461,7 +4489,7 @@ at the very end of the console's memory, where the sum wraps. With the address
 bounded before it is turned and the sum made in whole numbers, the suite has no
 place left, and every picture and every check is as before.
 
-The three of the level, in the software drawing alone:
+Round 353's three of the level, in the software drawing alone:
 
 - `graphics_pixel.c` 4170 and 4180 (`port_plan_bilinear_of`): a texture
   coordinate that is no number, turned into a whole number. The processor gives
@@ -4481,6 +4509,40 @@ The three of the level, in the software drawing alone:
 With both changes in a scratch copy, the same 660 s of the level (3,825 frames)
 wrote down nothing.
 
+**At a player's level (round 354).** A player's program is built with
+`--game-opt 2 --port-opt 3`. The games in the table above were as well
+(`port/play/run.py` asks for 3 by itself); the lanes' suites ran at each test's
+own level. Round 354 went over the port's files of every lane, put together
+ahead of time in a scratch merge, with each port file at `-O3` in the games and
+in the suites, and played the first level once more at `-O1` beside it:
+
+| Run | What it did | Written down |
+| --- | --- | --- |
+| the first level, software drawing, `-O3` | the menus and the opening scene; 660 s, 1,799 frames | **3 places** |
+| the same at `-O1` | the same script; 660 s, 1,852 frames | the same 3, and `port_plan_bilinear_of` as in round 353 |
+| a split-screen game, Vulkan, `-O3` | the menus, a whole game of two players to the 25th point (tick 13,919), its results and the start of the next; 1,286 s, 14,942 frames | nothing |
+| the first level again with the three places mended, `-O3` | the same script; 660 s, 2,010 frames | nothing |
+| the suites of the runtime, library, sound, window and online parts, `-O3` | the same checks pass as at the tests' own level. Not passed: the window's made-up library and sound's limit on memory, as before, and the runtime's 1.5 GB below 0x80000000, where the checks keep their own table | nothing |
+| `port/graphics/test.py`, `-O3` | every part passes but the one that forks | the five above and the first of the three |
+| the same with the three places and the five mended | the same | nothing |
+
+**No place shows at `-O3` alone**, in the games or in the suites. Before the
+runs, six faults planted in the runtime were all written down at both levels.
+The three of the level, all in lane 2's software drawing:
+
+- `port_pixel_kept_written` (`graphics_pixel.c`): an end worked out as an address
+  before the empty target is asked about. The function then returns, as it
+  should.
+- `port_wide_word`, called for a kept texture level: the copy of the level's 256
+  colours begins right after its bytes, and a small level can have an odd number
+  of them. This processor reads a number at any address; the C language does not
+  promise it.
+- `port_sample`: a coordinate too large for a whole number (-2.2e9), and in the
+  `-O1` run `port_plan_bilinear_of` again (1.3e10 and 1.8e10). They were no
+  numbers in round 353; with lane 5's starting values for the light they are
+  numbers, but some lie far outside the texture. Which of the two meets one
+  depends on the frame, not on the level.
+
 Five things such a program needs, each found by a stop that was no fault of
 the port:
 
@@ -4492,7 +4554,35 @@ the port:
 | the lanes' own test programs, which use the compiler's check runtime: it exports every name, so game code that nothing uses stays in and its missing names with it | a version script that exports the memory calls alone, `malloc_usable_size` among them (without it a system library stops with "buffer overflow detected") |
 | a test that forks, or that puts its own library loader in the system's place | its stop is the check runtime's: "already joined thread", or a signal before `main` |
 
-## Current numbers (2026-12-22, 1,828 game files)
+## Current numbers (2026-12-23, 1,829 game files)
+
+Round 354 (main 925b5e3e2, no define): one game file more than in round 353, and
+it compiles everywhere. Every list the same at its start and end in each link:
+1,829, 1,825 and 340 objects; 188, 227 and 453 names undefined; 0 platform
+names; the one weak override; the "one name" lists and `--reach` 0 new and 0
+gone; the same 58 names joined to 18 records, all at their place; both Windows
+images with no name missing (9,423,360 and 9,424,384 bytes). The program is
+10,827,792 bytes unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: no file of the link changed but this one. The player's Windows folder was
+built from this branch and the newest rounds of lanes 1, 4 and 12 together, and
+played once from its start file under Wine: the menus, a split-screen game, the
+way out by the game's own menus, the window's close. The guide in it was read
+line by line against that run ("On Windows", above, and `port/window/README.md`).
+The two known lists of the link were rehearsed with the port files and the game
+source of every lane ("Names inside another object", above). The port's own
+files were checked at the level a player's program is built with ("The port's own
+files, checked", above).
+
+The longer runs went at most two at a time, under a load of 57 to 110 at the
+start and 39 to 73 at the end. The data runs (150 s) presented 595 and 623
+frames at the start, 809 and 981 at the end, frame 200 with 99.9 % of its pixels
+lit in one and all of them in the other three. The level runs (420 s, 8 drawing
+threads) had begun map C by 287.9 and 232.1 s, with 2,135 and 2,131 frames; the
+next level began in neither. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs. The Windows runs: 30 s with samples,
+1,498 and 1,696 frames, 15 of 15 requests answered in both; 60 s with the game's
+data, 450 and 418 frames, 12 of 12 answered in both.
 
 Round 353 (main 81598a86a, no define): every list the same at its start
 and end in each link, but for the names joined: 1,828, 1,824 and 339 objects;
