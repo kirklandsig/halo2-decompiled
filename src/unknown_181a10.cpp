@@ -2158,6 +2158,39 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // `+0x24` (renaming or reordering locals keeps `225`); remaining diffs are the memory root-type compare, the dead
 // walk's alignment pad, the 1..16 classifier's three data loads, and `hit` via `real_point3d_set` + aggregate publish
 // (`304..347`, moving `contact` into `esi`). Body unchanged at 238.
+// M3 lane 13 r261 (fast screens with 0x1829b0, 0x1821d0, 0x182800, 0x183670, 0x182020 and 0x182b90, all MATCH each
+// run; control 238 at 1247/1243 B). Origin and hit through a file-local writer taking a pointer to the first
+// component, the hit published by assignment 334 (1260 B); the same with the point's array member passed 334; that
+// writer calling real_point3d_set 334; that writer with three named components 334; the pointer writer on both with
+// the hit still published through real_point3d_set 347 (1273 B); the pointer writer on origin alone 251 (1260 B). A
+// converter defined in 0x182020's file (it calls real_point3d_set) on origin alone 251, on origin and hit with the
+// hit published by assignment 334; that converter storing the members itself 251 / 334; a by-value setter defined
+// there 251 / 334. Origin through a helper that loads and stores each component with the scalar SSE intrinsics
+// through a float result 382 (1271 B, aligned frame), storing straight into the members 383 (1272 B); origin from a
+// four-float record passed by value to the converter 312 (1254 B, frame 0x44); origin returned by value from a
+// converter 355 (1284 B); the converter's stores under a null test of its output 251, with three named components
+// read ahead of that test 251; the converter's setter call under a null test of its input 313 (1261 B). Diagnostics,
+// reverted at once: y and z read into scalars ahead of origin.x and stored into origin, the later reads through
+// origin 312 (1248 B: the scalars fold away and one 12-byte home is left); the same with the plane tests reading the
+// two scalars 310 (1247 B, frame 0x48: z and y in four-byte cells and x alone in the 12-byte home, as retail has
+// them); that with the hit through real_point3d_set and published by assignment 346 (1247 B); one arm reading the
+// scalars and the other origin 310 either way (both arms then read the cells); that with the other arm through
+// plane_distance_to_point 310. Reading: retail's layout (origin.y and origin.z in four-byte cells, origin.x alone in
+// a 12-byte home whose other eight bytes are never written) is what the compiler gives when the y and z values are
+// temporaries that outlive their stores: it forwards them to the later origin.y / origin.z reads and drops both
+// stores, while x, copied straight from memory, stays in the home. Every converter or setter form above folds its
+// temporaries first (each is used once), so the home stays whole; no form with a real second use was found. NOT kept
+// (every form is above 238). Body unchanged at 238.
+// F671. Main 238, rewrite best 224. First +0x2, frame 0x40 against 0x44. Origin stays
+// together, retail shares y and z with first/material and friction. Common plane test
+// and normal vector 386, scalar normal 409, branching on kind 397. Per-arm plane tests
+// 328, one packed word 319, normal setter 346, whole inputs and both setters 238.
+// Direct bounds and a 16/13/3 key copied, read in place or decoded before kind 311/313/224,
+// signed metadata 313/224. NOT kept at 224, repeated views of one word for a register
+// change need a match. One key including presence or one word in the condition 233 each,
+// also on the original plane math, key alone 238. Keeping the shape for material 327,
+// with scalar origin 330, also whole hit publish 366. Separate transformed normal with
+// those inputs 337, keeping just the packed word 384. Second node still misses +0x20.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

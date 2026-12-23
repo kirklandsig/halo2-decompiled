@@ -1,31 +1,32 @@
 // @flags /O2 /Ob1 /Gr
 /* the texture cache's per-frame update (unknown_12c0d0.cpp's state).
-   Retail calls it out of line from its callers (bink playback, havok memory,
-   the simulation world's buffers), so it lives in a file of its own built
-   /Ob1, where LTCG doesn't inline it. */
+   Retail calls both functions out of line, so they live in a file of their own
+   built /Ob1, where LTCG doesn't inline them: 0x12c600 from its callers (bink
+   playback, havok memory, the simulation world's buffers), and 0x12c5b0 from
+   the update's text, also where that stands in 0x146e30's loop. */
 
 #include "unknown_11c920.h"
-#include <xtl.h>
+#include "physical_memory.h"
+#include "texture_cache_update.h"
 
-extern dword g_4e6480;
-extern long g_4e6484;
+extern s_physical_object *g_4e6464;
+extern long g_4e6488;
 
-void texture_cache_update_locks(void);
-void function_12c450(void);
-void function_12c5b0(void);
-void texture_cache_update_scale(void);
+void function_12c530(void);
+
+// @retail 0x12c5b0
+void function_12c5b0(void)
+{
+	if (++g_4e6488 == 0)
+	{
+		function_12c530();
+	}
+	physical_memory_new_frame(g_4e6464);
+}
 
 /* updates the locks and the loads, and every 200 milliseconds the scale */
 // @retail 0x12c600
 void function_12c600(void)
 {
-	texture_cache_update_locks();
-	function_12c450();
-	function_12c5b0();
-	if (GetTickCount() > g_4e6480)
-	{
-		g_4e6480 = GetTickCount() + 200;
-		texture_cache_update_scale();
-	}
-	g_4e6484 = 0;
+	texture_cache_update_inlined();
 }

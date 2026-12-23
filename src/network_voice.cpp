@@ -3192,6 +3192,14 @@ finish:
 // the identity size as a named constant leave the code unchanged; the lookups with a membership local and no result
 // local 89; both loop counters `dword` 186 (614 B); the scan recording the first differing player's index in place of
 // the flag 125 (595 B). Body unchanged.
+// M3 lane 16 r299 (fast screens: the image alone, and with 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 listed,
+// which all MATCH each run; control 2 alone, MATCH with the five; the whole image reads 2). The reason string is
+// built and never read, so a logging call that compiles to nothing may have taken it: tried as a discarded use ahead
+// of the reset, to see whether it renumbers the two lookup results. `__noop(reason);` 2 alone, MATCH with the five;
+// an empty file-local inline taking the string 2, MATCH, and 2 in a whole-image check; `(void)reason;` 2, MATCH; an
+// empty file-local inline taking a format string and the string 2 alone, 2 with the five (the only form that changes
+// the listed image) and 2 in a whole-image check; the one-argument empty inline placed after the reset 2, MATCH. A
+// register trace of the image alone numbers the mask result 13 and the players result 15. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

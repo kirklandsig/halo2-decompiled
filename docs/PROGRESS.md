@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11289 functions match
+
+```
+matched 11289 of 11326 game functions (2693871 of 2786206 bytes, 96.69%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+4 new matches, none lost:
+- @andrewnakas's #2276, #2277, #2278, #2280: four functions by andrewnakas: `0x1e1a00` (59 to 0, 980 bytes, the standard convention), `0x1fc7e0` (1338 to 0, 5,128 bytes, the actor's decision to fire, written again from the listing), `0x146e30` (120 to 0, 411 bytes, the texture cache's update in its own loop) and `0x4ac30` (245 to 0, 1,324 bytes, the cached inputs' passes). With them the first commit of #2275, which keeps `0x24cf66` matched in every layout of the image.
+
+## 2026-12-22: 11285 functions match
+
+```
+matched 11285 of 11326 game functions (2686028 of 2786206 bytes, 96.40%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 701 (#2279): `0x8c5f0` and `0xc2d00` match.
+
 ## 2026-12-22: 11285 functions match
 
 ```

@@ -12,6 +12,9 @@
 #include "game_havok_memory.h"
 #include "physical_memory.h"
 #include "unknown_223b60.h"
+/* retail has the texture cache's update in place in 0x146e30's retry loop */
+#include "texture_cache_update.h"
+#define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "unknown_080e10.h"
 #include <xtl.h>
 #include <new.h>
@@ -41,6 +44,13 @@ extern bool g_510c48;
 extern c_havok_fixed_memory *g_4798a0;
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
+
+/* destroys an allocator built in place and clears its pointer */
+static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
+{
+	(*allocator)->~c_havok_abstract_allocator();
+	*allocator = NULL;
+}
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -1122,6 +1132,23 @@ bool g_47f05b;
 // M3 lane GA r195 (one fast screen; 0x146980 and 0x146b80 MATCH): the memory object as a class that holds its own storage,
 // the pool placed after that class's size and the reference count raised by a member call 35 (140 B, +0x25). Body
 // unchanged at 34.
+// M3 lane 11 r274 (fast screens with 0x146ac0, 0x146b80, 0x22c3e0, 0x1470f0 and 0x147110 MATCH each run; control 34 at
+// 141/146 B, +0x25). Forms: a byte pointer carving the block, its buffer and then the pool 0x10 past the buffer's end,
+// no second read of the global 43 (139 B); the same with the pool's address from the global and the rounded-up sizes
+// 36 (146 B by chance); the pool placed 0x15010 bytes past the typed end of the fixed allocator, `(byte
+// *)((c_havok_fixed_memory *)g_479888 + 1) + 0x15010` 34 (same code); g_479894 and g_479898 declared with their own
+// allocator classes in all three files that declare them 34 (same code); the block typed as a record of three byte
+// arrays (allocator, 0x15010-byte buffer, pool), each placement and the size taken from its members 34 (same code);
+// both allocators as members of one arena type with the buffer between them, built by one placement 47 (143 B, +0x0:
+// one null test where retail has two). Three compiler-setting diagnostics (aliasing, processor and float consistency
+// options) 34 each. The 0x453760 store stays dropped in all. Body unchanged at 34.
+// AC803. With embedded storage, placing the saved page, its range or its link
+// scores 44 each (both table stores but an extra null test), both parts 54
+// (extra call). Assign link / both pairs / value-initialize range then assign
+// link / clear the three-word prefix 37/52/44/47. All eight lose 0x146b80 and
+// 0x22c3e0. Size and count as a second base 35, count alone initialized there
+// 34, pair assignment or memcpy 28 each. NOT kept: one-use pair, 0x146b80
+// 14/15. Loading 0x15000 into ECX aligns the tail but still drops 0x453760.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1135,8 +1162,6 @@ void function_146a20(void)
 	g_4798b4++;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 
 // @retail 0x146ac0
 void function_146ac0(void)
@@ -1147,23 +1172,16 @@ void function_146ac0(void)
 	}
 	if (g_4798a0)
 	{
-		((c_havok_abstract_allocator *)g_4798a0)->~c_havok_abstract_allocator();
-		g_4798a0 = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
 		function_12d520(g_47988c);
 		g_47988c = 0;
 	}
-	g_479894->~c_havok_abstract_allocator();
-	c_havok_abstract_allocator *last = g_479898;
-	_ReadWriteBarrier();
-	g_479894 = NULL;
-	_ReadWriteBarrier();
-	last->~c_havok_abstract_allocator();
-	g_479898 = NULL;
+	havok_allocator_dispose(&g_479894);
+	havok_allocator_dispose(&g_479898);
 	g_479890 = 0;
 	g_479880 = false;
 }
 
-#pragma function(_ReadWriteBarrier)
 
 /* a page aligned block of virtual memory: its size and the offset back to
    the allocation sit before it */
@@ -1300,14 +1318,12 @@ void function_146de0(void)
 {
 	if (g_47989c)
 	{
-		((c_havok_abstract_allocator *)g_47989c)->~c_havok_abstract_allocator();
-		g_47989c = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_47989c);
 		g_510c48 = false;
 	}
 	if (g_4798a0)
 	{
-		((c_havok_abstract_allocator *)g_4798a0)->~c_havok_abstract_allocator();
-		g_4798a0 = NULL;
+		havok_allocator_dispose((c_havok_abstract_allocator **)&g_4798a0);
 		function_12d520(g_47988c);
 		g_47988c = 0;
 	}
@@ -1461,6 +1477,14 @@ void function_146de0(void)
 // A single success exit with the original pointer keeps 109. Not kept: every one of
 // these emits a signed divide by 16 with a remainder fix-up that retail does not have
 // (retail rounds the block up after the loop: lea +0xf, and ~0xf, subtract the block).
+// AC803. Retail's 54-byte update at +0x73 has all six calls of 0x12c600 and clears
+// the last word from ESI. Ours calls it at +0x6d. A final cost of 64 to 70 would
+// expand here and call in retail, the opposite split. Separate half-minimum result
+// with short gap, rounded grant or final rounding 125/134/133. Halving ahead of
+// the request 136/148/146, pump count at +0x10. Long/short KiB search with final
+// rounding 159/148, short gap on success 130/129, rounded grant 141/143. Both
+// rounded grants recover EBP for size and EDI for the block, but the high start
+// stays at +0x1c in a 0x18 frame and the update stays a call.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {
@@ -1468,23 +1492,16 @@ c_havok_abstract_allocator *function_146e30(void)
 	{
 		long size = 0x800000;
 		byte *block;
-		short adjustment;
 
 		do
 		{
 			block = (byte *)function_80e14(size, 0, 0, 0, 90, 1.0f);
 			g_47988c = (long)block;
-			if (block)
-			{
-				adjustment = (dword)block & 0xf;
-				if (adjustment)
-					adjustment = 0x10 - adjustment;
-				size -= adjustment;
-			}
 		}
 		while (!block && ((size >>= 1) >= 0x100000));
 
-		g_4798a0 = new ((byte *)g_479888 + 0x105440) c_havok_fixed_memory(block, size);
+		long padding = (((long)block + 0xf) & ~0xf) - (long)block;
+		g_4798a0 = new ((byte *)g_479888 + 0x105440) c_havok_fixed_memory(block, size - padding);
 		function_1c4590(1);
 	}
 	return g_4798a0;

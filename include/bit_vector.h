@@ -13,6 +13,13 @@ static inline bool bit_vector_test(dword const *vector, long bit)
 	return (vector[bit >> 5] & (1 << (bit & 31))) != 0;
 }
 
+/* whether a bit of a flags field is set */
+static inline bool field_bit_test(dword flags, long bit)
+{
+	bool result = TEST_FIELD_BIT((flags >> bit) & 1);
+	return result;
+}
+
 /* sets or clears the bit */
 static inline void bit_vector_set(dword *vector, long bit, bool value)
 {

@@ -2044,6 +2044,13 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // (`3449 B, +0x26`, same with pre-radius `g_4e0348` load), explicit real `(hi - lo) * rand + lo` spawn lifetime/size
 // 827 (`3435 B`), + named `0.0001f` threshold and `limit` ahead of `start` 834 (`3435 B`). Still BLOCKED-BY 0x38390
 // (the link's inline limit). Body unchanged at 822.
+// AC802. The definition still loads at +0xd8 for +0xd4. Taking the next volume at volumes[i++]
+// restores the call but loses four-way unrolling, 1469. Consuming nearby[k++] in the test 844,
+// both 1490. With the source step and a break on hit 1461 (EBX, ret 4, 2855 bytes). Source step
+// through a typed block or live array 1472 each, with vector3d_from_points3d 1487.
+// function_184445 on the return transform 827, input 860, both 946, both with input fields
+// or returning through the vertex 900/909. All draws via function_259a0 or function_180d82
+// restore the nine doublings at 875 each, with random_real_range_28580 on ten draws 874 each.
 // M3 lane GA r198 (15 untried compiled clean fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all
 // MATCH, 0x36b50 242 and 0 caveats every run; control 822 at 3483/3483 B, +0x17, fr=0xd0, al=877, mk=619; body
 // unchanged): on HEAD 822: fade ratio local with ternary, `real *jitter = &particle->jitter_x`, named `long ix/iy/iz`
