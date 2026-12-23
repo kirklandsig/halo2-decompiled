@@ -622,6 +622,7 @@ int PORT_HOST_CALL port_host_places_again(const char **holder)
 void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text) __attribute__((weak));
 #ifndef _WIN32
 void port_player_start(void) __attribute__((weak));
+void port_start_beside(int argc, char **argv, char **envp) __attribute__((weak));
 #endif
 
 static void port_place_say(const char *line)
@@ -817,8 +818,8 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 /* the Linux C library passes a start-up function the program's arguments */
 __attribute__((constructor(101))) static void port_physical_reserve(int argc, char **argv, char **envp)
 {
-	(void)argc;
-	(void)envp;
+	if (port_start_beside)
+		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
 	if (port_player_start)
 		port_player_start(); /* before any line, and any file, of the program */
 	port_places_before();

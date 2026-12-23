@@ -251,9 +251,45 @@ int port_host_snprintf(char *buffer, size_t size, const char *format, ...)
 	return needed;
 }
 
+static int port_errors_busy;
+
+int port_host_errors_hold(void)
+{
+	/* by the clock: a moment is 1 ms or, by the system's usual timer, 16 */
+	int64_t until = -1;
+	while (__atomic_exchange_n(&port_errors_busy, 1, __ATOMIC_ACQUIRE))
+	{
+		const struct timespec moment = {0, 1000000};
+		struct timespec now;
+		int64_t at;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		at = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+		if (until < 0)
+			until = at + 2000;
+		if (at >= until)
+			return 0;
+		nanosleep(&moment, NULL);
+	}
+	return 1;
+}
+
+void port_host_errors_free(void)
+{
+	__atomic_store_n(&port_errors_busy, 0, __ATOMIC_RELEASE);
+}
+
+static int port_error_write(const char *text, size_t length)
+{
+	const int held = port_host_errors_hold();
+	const int written = _write(2, text, (unsigned int)length);
+	if (held)
+		port_host_errors_free();
+	return written;
+}
+
 void port_host_error_text(const char *text)
 {
-	_write(2, text, (unsigned int)strlen(text));
+	port_error_write(text, strlen(text));
 }
 
 /* fprintf: the text made whole, then written: to handle 2 for stderr (cut
@@ -293,10 +329,10 @@ int port_host_fputs(const char *text, FILE *stream)
    as C's fputc */
 int port_host_fputc(int character, FILE *stream)
 {
-	unsigned char byte = (unsigned char)character;
+	const char byte = (char)character;
 	if (stream != stderr)
 		return port_c_fputc(character, stream);
-	return _write(2, &byte, 1) == 1 ? byte : EOF;
+	return port_error_write(&byte, 1) == 1 ? (unsigned char)byte : EOF;
 }
 
 char *port_host_strtok_r(char *text, const char *separators, char **next)
@@ -951,6 +987,69 @@ void port_host_console_say(const char *line)
 		SleepEx(1, 0);
 	if (__atomic_exchange_n(&copy->done, 1, __ATOMIC_ACQ_REL))
 		free(copy);
+}
+
+/* ---- a message window ---- */
+
+/* the game's window has the same (port/window/window_backend.h) */
+#define PORT_MESSAGE_TITLE "Halo 2 (native port)"
+/* a program that ends this soon after its line shows no window */
+#define PORT_MESSAGE_MOMENT 500
+
+struct port_message
+{
+	volatile int done; /* closed; whoever comes second frees the text */
+	int moment;
+	unsigned short text[2 * PORT_HOST_WIDE_SIZE];
+};
+
+static void __cdecl port_message_show(void *data)
+{
+	static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
+	struct port_message *message = (struct port_message *)data;
+	unsigned short title[sizeof(PORT_MESSAGE_TITLE)];
+	int (__stdcall *show)(void *owner, const unsigned short *text, const unsigned short *title, unsigned int kind);
+	void *library;
+	SleepEx((unsigned long)message->moment, 0);
+	pthread_mutex_lock(&one);
+	/* looked up as the window's calls are (port/window/window_system.c): a
+	   program with no window needs none of that library */
+	library = LoadLibraryA("user32.dll");
+	*(void **)&show = library ? GetProcAddress(library, "MessageBoxW") : NULL;
+	MultiByteToWideChar(0, 0, PORT_MESSAGE_TITLE, -1, title, (int)sizeof(PORT_MESSAGE_TITLE));
+	/* one button, the sign for a warning (0x30), and before every other
+	   window (0x50000), as a full-screen game would hide it */
+	if (show)
+		show(NULL, message->text, title, 0x50030);
+	pthread_mutex_unlock(&one);
+	if (__atomic_exchange_n(&message->done, 1, __ATOMIC_ACQ_REL))
+		free(message);
+}
+
+void port_host_message(const char *text, int seconds)
+{
+	struct port_message *message = (struct port_message *)calloc(1, sizeof(*message));
+	struct timespec began, now;
+	if (!message)
+		return;
+	message->moment = seconds ? 0 : PORT_MESSAGE_MOMENT;
+	if (MultiByteToWideChar(0 /* the process's code page */, 0, text, -1, message->text, 2 * PORT_HOST_WIDE_SIZE) <= 1 ||
+		_beginthread(port_message_show, 0, message) == (uintptr_t)-1)
+	{
+		free(message);
+		return;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	do
+	{
+		if (seconds)
+			SleepEx(10, 0);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	}
+	while ((now.tv_sec - began.tv_sec) * 1000LL + (now.tv_nsec - began.tv_nsec) / 1000000 < seconds * 1000LL &&
+		!__atomic_load_n(&message->done, __ATOMIC_ACQUIRE));
+	if (__atomic_exchange_n(&message->done, 1, __ATOMIC_ACQ_REL))
+		free(message);
 }
 
 int port_host_own_log(const char *name, int *writes, int *reads)

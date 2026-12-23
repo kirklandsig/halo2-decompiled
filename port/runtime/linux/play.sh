@@ -133,7 +133,12 @@ else
 	fi
 	if ! folder_of "$asked"
 	then
-		say "${asked:+There is no maps folder in $asked. }The game needs the files of your own copy. Start it once in a terminal with the folder that holds the copy's maps folder: sh play.sh /path/to/copy. It is remembered."
+		if [ "$asked" ]
+		then
+			say "There is no maps folder in $asked. Start the game again and choose the folder that has the maps folder of your own copy in it."
+			exit 1
+		fi
+		say "The game needs the files of your own copy. Start it once in a terminal with the folder that holds the copy's maps folder: sh play.sh /path/to/copy. It is remembered."
 		exit 1
 	fi
 fi
@@ -141,10 +146,12 @@ mkdir -p "$saves" 2> /dev/null && printf '%s\n' "$data" 2> /dev/null > "$saves/d
 
 HALO2_PORT_DRIVE_D=$data
 HALO2_PORT_WINDOW=${HALO2_PORT_WINDOW:-1}
+# with no window to open the program says why and ends (status 4, below)
+HALO2_PORT_WINDOW_NEEDED=${HALO2_PORT_WINDOW_NEEDED:-1}
 HALO2_PORT_WINDOW_TITLE_RATE=${HALO2_PORT_WINDOW_TITLE_RATE:-1}
 HALO2_PORT_GRAPHICS=${HALO2_PORT_GRAPHICS:-vulkan}
 HALO2_PORT_SOUND_OUTPUT=${HALO2_PORT_SOUND_OUTPUT:-auto}
-export HALO2_PORT_DRIVE_D HALO2_PORT_WINDOW HALO2_PORT_WINDOW_TITLE_RATE HALO2_PORT_GRAPHICS HALO2_PORT_SOUND_OUTPUT
+export HALO2_PORT_DRIVE_D HALO2_PORT_WINDOW HALO2_PORT_WINDOW_NEEDED HALO2_PORT_WINDOW_TITLE_RATE HALO2_PORT_GRAPHICS HALO2_PORT_SOUND_OUTPUT
 # the player's own copy of the game's executable, for the first level
 if [ -z "${HALO2_PORT_XBE:-}" ] && [ -r "$data/default.xbe" ]
 then

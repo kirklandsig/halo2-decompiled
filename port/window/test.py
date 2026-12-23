@@ -4325,6 +4325,8 @@ def main():
             extra["HALO2_PORT_GAMEPADS"] = None  # the event-device backend on (an empty folder to search)
             c, out, err = run_mode(exe, "beside", ["beside"], extra, log)
             checks += c
+            c, out, err = run_mode(exe, "beside-first", ["beside-first"], dict(extra, HALO2_PORT_WINDOW_PLAYER="first"), log)
+            checks += c
             for name, scale, how in (("dummy", "1", "surface"), ("dummy", "2", "surface"),
                                      ("offscreen", "2", "surface"), ("offscreen", "2", None)):
                 label = "cost-%s-%s%s" % (name, scale, "" if how else "-auto")

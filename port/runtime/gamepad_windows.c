@@ -47,20 +47,25 @@
    asked. The backend asks at two moments. Just before the game's
    XInputGetState copies a port's state (input.c calls the backend then),
    so the game reads the gamepad as it is at that moment, with nothing
-   added to the time between a button and the game. And from a thread of
-   its own, every 8 ms for the gamepads plugged in (so one that is
-   unplugged is taken out of its port even when the game is not reading
-   it) and once a second for the numbers with no gamepad (the library is
-   slow to answer for those, so the game's thread never asks).
+   added to the time between a button and the game. And from threads of
+   its own: every 8 ms for the gamepads plugged in, so a press that begins
+   and ends between two of the game's reads is seen and kept for the next
+   (port_gamepad_set_state), and one that is unplugged is taken out of its
+   port even when the game is not reading it; and once a second for the
+   numbers with no gamepad (the library is slow to answer for those, so the
+   game's thread never asks). The two have a thread each: with one thread
+   for both, the plugged-in gamepads were not read while the library took
+   its time over an empty number or over motor speeds, and of 20 presses of
+   50 ms 6 or 7 went unseen with a library that took 100 ms.
 
    Ports. A gamepad found gets the port its number had when it was last
    plugged in, when that is free, and otherwise the lowest free one, so two
    that went together do not change places when they come back.
 
-   Rumble. The thread sends a gamepad's two motor speeds when the game has
-   changed them (the game's speeds and the library's are both 0 to 65535),
-   never from the game's thread, since the library may wait for the device.
-   A gamepad's motors are stopped when it is plugged in, and
+   Rumble. The searching thread sends a gamepad's two motor speeds when the
+   game has changed them (the game's speeds and the library's are both 0 to
+   65535), never from the game's thread, since the library may wait for the
+   device. A gamepad's motors are stopped when it is plugged in, and
    port_gamepad_stop_rumble (host_input.h) stops them all before it
    returns: Windows may leave a gamepad's motors running after the program
    that started them has ended.
@@ -148,7 +153,7 @@ static const struct
 };
 
 #define PORT_WINPAD_COUNT 4          /* the library's gamepads, 0 to 3 */
-#define PORT_WINPAD_TICK_MS 8        /* the thread's step */
+#define PORT_WINPAD_TICK_MS 8        /* the threads' step */
 #define PORT_WINPAD_SEARCH_MS 1000   /* between two searches for new gamepads */
 
 struct port_winpad
@@ -163,14 +168,18 @@ struct port_winpad
 };
 
 static struct port_winpad port_winpads[PORT_WINPAD_COUNT];
-/* the table's lock: held while a gamepad is read, by the thread and by the
-   game's thread (never while the library is asked about an empty number or
-   sent motor speeds, which may both take a while) */
+/* the table's lock: held while a gamepad is read, by the reading thread and
+   by the game's thread (never while the library is asked about an empty
+   number or sent motor speeds, which may both take a while) */
 static pthread_mutex_t port_winpad_lock = PTHREAD_MUTEX_INITIALIZER;
 /* one sender of motor speeds at a time, so the last speeds asked for are
    the last sent */
 static pthread_mutex_t port_winpad_send_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t port_winpad_once = PTHREAD_ONCE_INIT;
+
+/* whether the plugged-in gamepads have a thread of their own; without one
+   the searching thread reads them too */
+static int port_winpad_reads_apart;
 
 static void *port_winpad_library;
 static char port_winpad_library_name[260];
@@ -308,7 +317,7 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 /* ---- the search ---- */
 
 /* asks the library about each number with no gamepad in a port, and plugs
-   in the ones it finds; only the backend's thread searches */
+   in the ones it finds; only one of the backend's threads searches */
 static void port_winpad_search(void)
 {
 	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
@@ -363,27 +372,52 @@ static long long port_winpad_milliseconds(void)
 	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
+static void port_winpad_step(void)
+{
+	struct timespec step = {0, PORT_WINPAD_TICK_MS * 1000000L};
+	nanosleep(&step, NULL);
+}
+
+static void port_winpad_read_all(void)
+{
+	int number;
+	pthread_mutex_lock(&port_winpad_lock);
+	for (number = 0; number < PORT_WINPAD_COUNT; number++)
+		if (port_winpads[number].port >= 0)
+			port_winpad_read(number);
+	pthread_mutex_unlock(&port_winpad_lock);
+}
+
+/* the thread that reads the plugged-in gamepads, and does nothing the
+   library may take its time over */
+static void *port_winpad_read_thread(void *unused)
+{
+	(void)unused;
+	for (;;)
+	{
+		port_winpad_read_all();
+		port_winpad_step();
+	}
+	return NULL;
+}
+
+/* the thread for the rest: the search and the motors */
 static void *port_winpad_thread(void *unused)
 {
 	long long searched = -PORT_WINPAD_SEARCH_MS;
 	(void)unused;
 	for (;;)
 	{
-		struct timespec step = {0, PORT_WINPAD_TICK_MS * 1000000L};
 		long long now = port_winpad_milliseconds();
-		int number;
 		if (now - searched >= PORT_WINPAD_SEARCH_MS)
 		{
 			port_winpad_search();
 			searched = now;
 		}
-		pthread_mutex_lock(&port_winpad_lock);
-		for (number = 0; number < PORT_WINPAD_COUNT; number++)
-			if (port_winpads[number].port >= 0)
-				port_winpad_read(number);
-		pthread_mutex_unlock(&port_winpad_lock);
+		if (!port_winpad_reads_apart)
+			port_winpad_read_all();
 		port_winpad_send_rumble();
-		nanosleep(&step, NULL);
+		port_winpad_step();
 	}
 	return NULL;
 }
@@ -446,6 +480,7 @@ static void port_winpad_start_once(void)
 	port_gamepad_backend_calls(port_winpad_before_read, port_winpad_send_rumble);
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+	port_winpad_reads_apart = pthread_create(&thread, &attributes, port_winpad_read_thread, NULL) == 0;
 	if (pthread_create(&thread, &attributes, port_winpad_thread, NULL) != 0)
 	{
 		fprintf(stderr, "port runtime: gamepads: no thread for %s; no gamepads\n", port_winpad_library_name);

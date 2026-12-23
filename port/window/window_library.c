@@ -509,7 +509,7 @@ static uint32_t (__attribute__((stdcall)) *port_library_last_error)(void);
 /* round 278: on a Wayland desktop the library from 2.30 on opens the
    window by Wayland itself, where its own choice is the X server inside
    the desktop. Through that one the pointer was left outside the window
-   after full screen in 7 returns of 12, and the game then got no motion
+   after full screen in 14 returns of 16, and the game then got no motion
    and no click; by Wayland in none. SDL_VIDEODRIVER or
    HALO2_PORT_WINDOW_DRIVER still picks another */
 static int port_library_wants_wayland(void)
@@ -1174,6 +1174,15 @@ static void port_library_describe(char *text, size_t room)
 	snprintf(text, room, "window library %s %u.%u.%u, video driver %s%s%s", name, version.major,
 		version.minor, version.patch, driver ? driver : "(none)", port_library_renderer ? ", renderer " : "",
 		port_library_renderer ? port_library_renderer_name : "");
+}
+
+const char *port_window_library_unseen(void)
+{
+	const char *driver = port_library_window ? port_library_driver() : NULL;
+	if (!driver || (strcmp(driver, "offscreen") != 0 && strcmp(driver, "dummy") != 0 && strcmp(driver, "evdev") != 0))
+		return NULL;
+	return port_window_setting("HALO2_PORT_WINDOW_DRIVER") || port_window_setting("SDL_VIDEODRIVER") ||
+		port_window_setting("SDL_VIDEO_DRIVER") ? NULL : driver;
 }
 
 static unsigned port_library_window_id(void)

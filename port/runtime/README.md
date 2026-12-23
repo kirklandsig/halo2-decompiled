@@ -197,9 +197,10 @@ and counts its tests ("C calls for the port's host code").
 | `host_memory.h` | `port_host_places(count)` | (round 309) the list of the program's fixed places, each with whether the program has it ("The fixed places", below) |
 | `host_memory.h` | `port_host_places_again(holder)` | (round 309) how many times the program started itself again to get them, 0 as a rule, and what sat in the way the first time, in words |
 | `host_memory.h` | `port_host_place_holder(start, length, words, size)` | (round 309) what sits in a range now: "the library NAME sits there", "the file NAME sits there", "other memory of the program sits there" |
-| `host_player.h` | `port_host_player_say(prefix, text)` | (round 311) a line the player must see: on the standard error, on Windows in the text window too, and on Linux in a message window where nobody reads the standard error ("On a Linux desktop", below). It waits for nobody, and any thread may call it |
+| `host_player.h` | `port_host_player_say(prefix, text)` | (round 311) a line the player must see: on the standard error, on Windows in the text window too and, in a game with a window, in a message window (round 314), and on Linux in a message window where nobody reads the standard error ("On a Linux desktop", below). It waits for nobody, and any thread may call it |
 | `host_player.h` | `port_host_player_note(prefix, text)` | (round 311) the same line with no message window |
 | `host_player.h` | `port_host_player_unread()` | (round 311) 1 where nobody reads the standard error (Linux; 0 on Windows), for code that would else go on with nothing to see |
+| `host_player.h` | `port_host_player_no_window(why)` | (round 314) the window could not be opened: the player is told, and where nobody could see the game the program ends with status 4 ("No window to open", below); else it returns |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
 | `host_faults.h` | `port_host_fault_stack()` | (2026-12-16, round 290) on Linux, an alternate signal stack of the runtime's for the calling thread (64 KB at least, a page below it that faults, taken back when the thread ends), and the thread's stack's ends kept, so a stack overflow on it runs the fault handler and is reported in one line before it goes on as before ("A stack overflow on Linux", below); a thread with an alternate stack keeps it; 1 when the thread has one, 0 with `HALO2_PORT_FAULT_STACK=0`. The runtime calls it for the main thread, each thread the game starts (`CreateThread`) and the gamepad backends' threads; **host code calls it first in each thread it starts with `pthread_create`**. On Windows it does nothing (the start-up keeps its own room on every thread the host layer starts) and returns 1 when the program has the start-up |
@@ -924,9 +925,10 @@ part, as every Windows program of the port does (round 276).
 - builds the Windows gamepad backend's test and a stand-in for the
   system's gamepad library (the same source with
   `PORT_FAKE_GAMEPAD_LIBRARY`, linked as a DLL that exports the two
-  calls and its four pads' state), and runs the test eleven times: with
+  calls and its four pads' state), and runs the test twelve times: with
   the stand-in, switched off, with a library name that does not exist,
-  under a script, with the system's own library, and six times with a
+  under a script, with the system's own library, with short presses between
+  two reads and a slow library, and six times with a
   stand-in gamepad's motors running and the program ended by a way out
   that runs no exit-time function, or not before the motors' stop (a
   crash, the time limit, a stack overflow of the main thread and of a
@@ -980,7 +982,8 @@ offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
 With the ten other families, the gamepad backend's runs (seven then;
 nine since 2026-12-16, "The motors on the ways out"; eleven since
-round 287's two stack overflow runs, "A stack overflow") and the
+round 287's two stack overflow runs, "A stack overflow"; twelve with the
+short presses between two reads) and the
 host layer's test, 13 Windows programs make 582 checks in 20 runs (580
 before the game's shape was read through both types, 2026-12-15; 522
 in 18 before the fix-up of aligned SSE moves and its test's two runs,
@@ -2439,18 +2442,27 @@ them is one line:
 
 It is done in the file itself, so it needs no room on a full disk and no second
 name, and it works while a start file holds the log open. Whole lines stay
-whole. On Linux a crash waits for a cut that is under way, so its line is the
-last one.
+whole, and a line another thread writes meanwhile waits for the cut. On Linux
+a crash waits for it too, so its line is the last one.
 Only the port's own log is ever cut: on Linux the one above, in memory too, on
 Windows a `log.txt` beside the program (`play.cmd`'s). A terminal, a pipe or
 another file somebody sent the lines to is left alone. Between two looks the
-log can be longer than the limit by what is written in a second, and on
-Windows a line another thread writes in the instant of a cut, a crash's too,
-can be lost or stand before the last part.
+log can be longer than the limit by what is written in a second. On Windows the
+lines of a crash wait for the cut as well since round 314, and so do those of
+Ctrl+C, the window's close and the start-up's time limit: the start-up
+(`windows/start.c`) writes them past the C library's streams, so it asks for the
+cut's end first (`port_log_settle`). It waits two seconds at most, by the clock:
+if the crash was in the cut itself, that never ends, and the report must come
+all the same. What a library writes there by itself does not wait: in the
+instant of a cut such a line can be lost or stand before the last part. (Until
+round 313 no line waited there, and one written in that instant could leave a
+hole of zero bytes in the log: 2 of 24 runs of the test on a busy host, none
+of 24 since.)
 
 `log_test.cpp` is its test, on both systems: past the limit twice, two threads
-that write at once, no limit, a limit that is no number, and on Linux a crash
-in the middle of a cut and the lines in memory. In the whole game, with a
+that write at once (on Windows with a cut made slow, so that they meet), no
+limit, a limit that is no number, a crash in the middle of a cut, on Windows a
+crash while a cut never ends, and on Linux the lines in memory. In the whole game, with a
 limit of 1 MB and a window that says three lines at every frame, the log was cut
 once in 150 seconds and the game went on.
 
@@ -2461,6 +2473,31 @@ its own: it is a program of the system's own kind, so it works where every
 the game has ended. Where there is no desktop (`DISPLAY` and
 `WAYLAND_DISPLAY` unset) nothing is started. The port's other folders have
 the same two calls, `port_host_player_say` and `port_host_player_note`.
+
+On Windows such a line was in the text window alone until round 314, and the
+game's own window hides that one. Now a game with a window
+(`HALO2_PORT_WINDOW=1`) shows it in a message window too, the system's own, in
+front of the game's (`port_host_message` in `host_windows.c`). The game does not
+wait for it. Several come one after another. It comes half a second after the
+line, so a program that ends at once, whose words the start file shows, does not
+let one flash up. The look at the player's data shows none, and
+`HALO2_PORT_LOG=0` turns them off.
+
+**No window to open** (round 314). When neither window library could open one,
+the game went on where nobody could see it, until the player found the program
+and ended it. The window's code now calls `port_host_player_no_window` with the
+reason; it does so too when the library "opened" one with a driver that shows
+nothing, which it takes by itself where there is no display. Where nobody reads
+the lines, or with `HALO2_PORT_WINDOW_NEEDED=1`, which `play.sh` sets, the player
+gets
+
+    the game's window could not be opened, so the game has ended. The reason: no display: the window library could not start its video (...).
+
+in a message window and in the log, and the program ends with status 4; `play.sh`
+then starts `check-pc.sh`, which says what the PC lacks. On Windows the program
+waits until the message is closed, ten minutes at most. A run whose lines are
+read (a test, a terminal) goes on without a window as before; on Windows a
+message says so. `HALO2_PORT_WINDOW_NEEDED=0`: it goes on in any case.
 
 **The crash's line** (`sse_fixup.c`), for a bad address, a bus error, an
 instruction the processor does not have, an arithmetic fault and the
@@ -2482,10 +2519,12 @@ at whether 32-bit programs start, at each library the game is linked with or
 opens as it runs (its 32-bit form, and what that needs in turn), the graphics
 card's driver by the lists the drivers leave, the gamepads the account may
 read, the folder of the saves and its room, the crash of the last game, and
-with the program named, whether it starts and what it says of the player's
-copy of the game. It ends with one command that installs what is missing, for
-the families of Debian, Fedora, Arch and openSUSE, and leaves the same words
-in `pc-check.txt`, with no name of a user, a folder or the PC. Only Ubuntu's
+with the program named, whether it starts (and whether the disk it lies on
+lets programs start at all) and what it says of the player's copy of the
+game. It ends with one command that installs what is missing, for the
+families of Debian, Fedora (its editions that are one image have a command of
+their own, not tried on one), Arch and openSUSE, and leaves the same words in
+`pc-check.txt`, with no name of a user, a folder or the PC. Only Ubuntu's
 package names were looked up in its lists; the others are from their
 distributions' usual names, not tried.
 
@@ -2518,29 +2557,65 @@ asks), sets the window, the graphics card and the sound where the player has
 not, and starts the program; `play.sh --menu` puts the game into the
 desktop's menu. When the program cannot start or had no window to open, it
 starts `check-pc.sh`. `python3 port/runtime/linux/folder.py FOLDER PROGRAM`
-puts the program and both scripts in a folder.
+puts the program, both scripts and `READ ME FIRST.txt` in a folder. The text
+is for somebody who has never opened a terminal: what to double-click, what
+to do with the command `check-pc.sh` ends with (how to paste it, that the
+password does not show), and where the saves and the log are.
+
+**A double click on the program** (`start_beside.c`, lane 1's round 279).
+GNOME's file manager opens `play.sh` in the text editor at a double click
+(tried on a desktop of its own with no display; "Run as a Program" is in the
+menu of the right button), and it starts `halo2-port`, which has a program's
+picture. That start had no settings: no folder of files, no window, no sound.
+So where no setting of the port's is in the environment and `play.sh` lies
+beside the program, the program becomes `play.sh`, which starts it again with
+the settings. The first double click then asks for the player's copy, and the
+next ones start the game with it. A start with any `HALO2_PORT_` name set,
+and one with no `play.sh` beside the program, is as before.
 
 **How it is tested.** `player_test.cpp` is started in each of these ways by
 `test.py`, with stand-ins for the message programs in a search path that has
 nothing else, so no test shows a window. `linux/test.py` runs `check-pc.sh`
-on 55 made-up PCs and `play.sh` with a stand-in for the game, from a folder
+on 57 made-up PCs and `play.sh` with a stand-in for the game, from a folder
 whose name has quotation marks, `$`, backquotes, `%` and Cyrillic letters,
 its entry in the menu started by the desktop's own launcher, in each shell
 the host has. Each part was taken out in a scratch copy, and a test failed
 each time.
 
-**What is left.** A program made here needs a C library as new as this
-host's: one for older systems has to be linked on, or for, an older one. The
-C++ library could be in the program itself. Neither the window's reason for
-not opening nor the words on a wrong folder of files come in a message window
-yet (their files are the window's and the link's). No real PC but this one was tried.
+**Older Linux systems** (`older_linux.c`, round 313). A program asks the C
+library for each name with the version the name is from, and does not start
+where the library is older than the newest of them. The game's program asked
+for 2.38, which left out Ubuntu 22.04 (2.35) and Debian 12 (2.36). Three names
+did that, `__isoc23_strtol`, `__isoc23_strtoul` and `__isoc23_sscanf`: new
+headers put them in the place of the three plain calls that read a number or a
+text, in eleven of the port's files. All they add is the binary numbers of the
+newest C standard (`0b101`), which nothing in the port reads. So the runtime
+defines the three over the names every version has, and the whole program gets
+those at the link, whatever file calls them.
+
+| Version | What still asks for it | Taken older? |
+| --- | --- | --- |
+| 2.38 | the three above | yes, round 313 |
+| 2.34 | the program's start (`__libc_start_main`), the thread calls and the library loader's, which moved into the C library then, and the calls with a clock that passes the year 2038 | no: the first is the compiler's own start-up file, and the clock would have to go back to 32 bits |
+| 2.33 to 2.27 | the file's data, a thread's place, the newer `exp`, `log`, `pow` and their like | no need |
+
+The game starts with version 2.34 or newer: Ubuntu 22.04, Debian 12, Mint 21,
+Fedora 35 and all that came later, not Ubuntu 20.04 and Debian 11 (2.31).
+It asks the C++ library for no name with a version. `linux/folder.py` says the
+version a program needs, `check-pc.sh` compares it with the PC's, and
+`linux/test.py` builds a program with the whole runtime, wants 2.34 at most
+and checks that the three calls read what they did. This was worked out from
+the names in the program; it was not started on an older system.
+
+**What is left.** No real PC but this one was tried.
 
 ## Settings
 
 | Variable | Call | Default |
 | --- | --- | --- |
 | `HALO2_PORT_LANGUAGE` | XGetLanguage, 1-9 (function_11ca80's numbers) | the host's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`: en, ja, de, fr, es, it, ko, zh, pt), else 1 (English). On Windows, which sets none of the three, the language Windows shows its own windows in (round 310; until then every PC's game was English). On Linux `LANGUAGE`, a list with the most wanted first (`de:en`), goes before the three unless the locale is the C one (round 311) |
-| `HALO2_PORT_LOG` | none: `0` turns off the log and the message windows of a Linux start with no terminal ("On a Linux desktop") | on |
+| `HALO2_PORT_LOG` | none: `0` turns off the log of a Linux start with no terminal and the message windows, on Windows too ("On a Linux desktop") | on |
+| `HALO2_PORT_WINDOW_NEEDED` | none: `1` ends the program with status 4, and says why, when no window can be opened; `0` lets it go on ("No window to open") | `1` where nobody reads the program's lines, else `0`; `play.sh` sets `1` |
 | `HALO2_PORT_LOG_MB` | none: how long the log may get before its middle is taken out, 1 to 2000 MB; `0`: no limit. Anything else is said in one line and 8 is taken ("The log's length") | 8 |
 | `HALO2_PORT_VIDEO_STANDARD` | XGetVideoStandard | 1 (any value but 3, the 50 Hz standard) |
 | `HALO2_PORT_VIDEO_FLAGS` | XGetVideoFlags (function_123b0 reads 1, 8, 0x10, 0x40) | 0 |
@@ -2565,6 +2640,8 @@ yet (their files are the window's and the link's). No real PC but this one was t
 | scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port, and into the others a file names (`HALO2_PORT_GAMEPAD_SCRIPT`; one game name, the time globals' pointer `g_510c54`, defined weakly for steps timed on the game's ticks) |
 | aligned SSE moves | sse_fixup.c, host_faults.h | the fix-up of the aligned moves that fault on an address that is not aligned, on both hosts (no game name of its own) |
 | the player's lines | player.c, host_player.h | on Linux the standard streams of a start with no terminal, its log and its message windows; on both hosts the lines for the player (no game name of its own) |
+| a start by itself | start_beside.c | on Linux the program with no settings becomes `play.sh` (no game name of its own) |
+| older Linux systems | older_linux.c | three calls of the C library by their older names (no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
 ## Gamepads
@@ -2665,6 +2742,74 @@ left speed strong and the right weak, nothing more while the game asks
 the same speeds every frame, and the stop when the game sends zeros.
 Eleven faults put into scratch copies of the backend and the memory call
 were each caught (lane 12's round 269 report).
+
+### A quick tap between two reads
+
+The game reads a gamepad once a frame. A quick tap of a button lasts 50 to
+80 ms, so at a low frame rate, or in one long frame (a new pipeline, a part
+of a level being read), a tap could come and go between two reads and never
+reach the game: in a whole-game run slowed to frames of up to 600 ms, 8 of
+15 taps of 300 ms arrived. The runtime now keeps what went down since the
+last read (`port_gamepad_set_state` in `input.c`), and the next read has it
+once: a button as down, and an analog button at the highest value it had if
+it is all the way up again. All 10 of 10 such taps then arrived. A button
+that is held, a trigger that is half way up and the sticks are read where
+they are, as before. A press made while the game reads nothing for some
+seconds (a level's loading) counts at the first read after it.
+
+**Two taps between two reads** (round 314) are two presses. A state has no
+room for the second: the read that has the button down says nothing of how
+often it was pressed. So the presses are counted (`port_input_pressed`), and
+the reads get them one after the other (`port_input_taken`): down, up, down,
+up. The second shot or menu step so comes two reads after the first.
+
+| What the player did between two reads | What the next reads give |
+| --- | --- |
+| held the button | down at every one, as before |
+| tapped it once | down, up |
+| tapped it twice | down, up, down, up |
+| tapped it five times | the same as twice: the game is owed the press it has not seen and one more, not a row that goes on after the player's hand has stopped |
+| tapped it, then held it | down, up, down, down |
+| let a held button go and pressed it again | up, down, down |
+| let a held button go for less than 33 ms | down at every one: a worn contact does that, and no hand |
+| pressed it again and again while the game read nothing for over a second | one press |
+| let a trigger half way up and pulled it again | two pulls, when the game's own rule for its analog buttons has it up in between (`function_124c00`, `unknown_1248b0.cpp`) |
+
+How the console would have answered follows from the game's own code. It asks
+for a gamepad's state once a frame, and what it gets is one state, not a list
+of presses: two taps that both began and ended between two reads would both
+have been lost there, as one would. It did not come up, since the game reads 30
+times a second on the console, and a tap of 50 to 80 ms always meets a read.
+The port's frames can be longer than a tap, so it keeps what the console
+never had to.
+
+A tap that comes while the game has the button down waits one read longer
+than before: until round 313 the game saw one long press there. `input_test.cpp`
+has a check for each line of the table; seven faults put into the code on
+purpose, one at a time, each failed at least one of them.
+
+The keyboard and the mouse have the same (one tap since round 313, two since
+round 314). The window keeps a tap until it has given it to the runtime, and in a frame of more than half a
+second, in which it takes its events many times, until the game has read it
+too (`port_gamepad_state_read`; `window/README.md`, "The map"). So a key of a
+stick, whose push is no button, is not lost there either. A keyboard that
+plays beside the gamepad in one port (`port_gamepad_beside`, lane 8's round
+353) has presses of its own, so a tap of either reaches the next read whatever
+the other holds.
+
+This helps where a backend hears of each press by itself, which both do.
+The Linux backend's thread waits for the devices' events. The Windows
+backend asks the plugged-in pads every 8 ms from a thread of its own
+besides each time the game reads, and has since it was written: a tap of
+50 ms between two reads was kept there from the start of this rule (20 of
+20 in the test). What still lost taps there was that the same thread also
+searched for new pads and sent the motor speeds, and a library may take its
+time over either: with one that takes 100 ms for a number with no pad, 14
+of 20 taps were kept, and with one that takes 100 ms for motor speeds 13.
+Since round 280 of lane 1 the plugged-in pads have a thread to themselves,
+and all 20 are kept in both cases ("Gamepads on Windows" below). How long
+the library of a real Windows takes has not been measured: Wine's was not
+slow here, and the test's is slow on purpose.
 
 ### Maps for pads with another layout
 
@@ -2798,8 +2943,12 @@ A gamepad number that answers is plugged into the lowest free port (the
 game sees an insertion) with its motors stopped; one that stops answering
 is a removal. Empty numbers are asked once a second, outside the
 backend's lock, so that asking for gamepads that are not there never
-holds up a read, and plugged-in ones every 8 ms on a thread of the
-backend's. The game's own read (`XInputGetState`) reads
+holds up a read, and plugged-in ones every 8 ms. Each of the two has a
+thread of the backend's: the one that reads the plugged-in pads does
+nothing else, and the one that searches also sends the motor speeds, as
+the library may take its time over both. (If the system has no thread to
+spare for the reads, the searching one does them too, as it did before.)
+The game's own read of a port reads
 the gamepad again first, through `port_gamepad_backend_calls`, so the
 game never sees a state older than its own call; the state is compared
 by content, so a library that does not count its changes works too. The
@@ -2824,6 +2973,13 @@ and its stop, a second pad, the read at the game's call), and that it
 stays quiet when switched off, when no library is found and under a
 script (whose press must reach the game's read instead); a run loads
 the system's own library (Wine's, which finds no gamepad on this host);
+one run presses two buttons for 50 ms between two reads some 300 ms
+apart, 20 times with a library that answers at once, 20 with one slow
+about empty numbers and 20 with one slow about motors, and wants at least
+19 of each 20 in the next read and in no later one, every read of quick
+frames equal to the pad as it is, an empty number asked about once a
+second at most, and a plain end with a motor running while the library is
+slow;
 and two runs (2026-12-14) set a stand-in gamepad's motors going and end
 the program with no exit-time function, by a crash (status 3) and by the
 start-up's time limit (status 5): the start-up's stop reaches the

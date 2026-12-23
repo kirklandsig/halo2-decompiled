@@ -115,6 +115,10 @@ extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_lin
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 extern volatile int port_strict_selecting;
+/* the message window the player has open now, those opened so far, the most
+   at once, and the last one's text */
+extern volatile int port_strict_box_open, port_strict_boxes, port_strict_boxes_most;
+extern unsigned short port_strict_box_text[];
 #endif
 
 #include "../test_root.h"
@@ -1281,6 +1285,66 @@ static double say_seconds(void)
 	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
 }
 
+/* seconds a message window's call takes */
+static double message_seconds(const char *text, int seconds)
+{
+	struct timespec from, to;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	port_host_message(text, seconds);
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+}
+
+/* waits until COUNT message windows have been opened, five seconds at most */
+static int messages_are(int count)
+{
+	const struct timespec moment = {0, 5000000L};
+	int i;
+	for (i = 0; i < 1000 && port_strict_boxes < count; i++)
+		nanosleep(&moment, NULL);
+	return port_strict_boxes == count;
+}
+
+static void *close_message(void *seconds)
+{
+	const struct timespec moment = {0, 300000000L};
+	messages_are(*(int *)seconds);
+	nanosleep(&moment, NULL);
+	port_strict_box_open = 0;
+	return NULL;
+}
+
+/* message windows: one at a time, none for a program that ends at once,
+   and the two ways to wait */
+static void test_strict_message(void)
+{
+	static const unsigned short want[] = {'T', 'h', 'e', ' ', 'd', 'i', 's', 'k', ' ', 0xe9, ' ', 0x65e5, 0};
+	const struct timespec moment = {0, 100000000L};
+	pthread_t player;
+	int third = 3;
+	double took = message_seconds("The disk \xc3\xa9 \xe6\x97\xa5", 0);
+	TEST_CHECK("port_host_message", "a game that goes on does not wait for the window", took < 0.3);
+	nanosleep(&moment, NULL);
+	TEST_CHECK("port_host_message", "and none is there yet, for a program that ends now", port_strict_boxes == 0);
+	message_seconds("the second", 0);
+	TEST_CHECK("port_host_message", "it comes a moment later, every letter of it", messages_are(1) &&
+		memcmp(port_strict_box_text, want, sizeof(want)) == 0);
+	nanosleep(&moment, NULL);
+	TEST_CHECK("port_host_message", "a second one waits until the first is closed", port_strict_boxes == 1);
+	port_strict_box_open = 0;
+	TEST_CHECK("port_host_message", "and comes then", messages_are(2) && port_strict_box_text[4] == 's');
+	port_strict_box_open = 0;
+	pthread_create(&player, NULL, close_message, &third);
+	took = message_seconds("the last word", 20);
+	pthread_join(player, NULL);
+	TEST_CHECK("port_host_message", "a program that ends waits until its window is closed", port_strict_boxes == 3 &&
+		took >= 0.25 && took < 15);
+	took = message_seconds("nobody is there", 1);
+	TEST_CHECK("port_host_message", "but no longer than it was told to", port_strict_boxes == 4 && took >= 0.9 && took < 10);
+	port_strict_box_open = 0;
+	TEST_CHECK("port_host_message", "never two at once", port_strict_boxes_most == 1);
+}
+
 /* a line in the text window, with and without a selection of the player's
    there; the languages of a user's Windows; a Windows before 8 */
 static void test_strict_player(void)
@@ -1497,6 +1561,88 @@ static void test_strict_system(const char *root)
 }
 #endif
 
+#if defined(_WIN32) && !defined(PORT_STRICT_SYSTEM)
+/* ---- the system's own message window, in a run of its own (test.py runs it
+   on a desktop with no display) ---- */
+
+#define MESSAGE_TEXT "The game's window could not be opened. (\xc3\xa9, \xe6\x97\xa5)"
+
+static struct
+{
+	void *user;
+	int found, title, button, text;
+} g_message;
+
+static int __stdcall message_part(void *part, intptr_t unused)
+{
+	static const unsigned short last[] = {' ', '(', 0xe9, ',', ' ', 0x65e5, ')', 0};
+	int (__stdcall *text_of)(void *window, unsigned short *text, int size);
+	int (__stdcall *class_of)(void *window, char *name, int size);
+	unsigned short text[200];
+	char name[40] = "";
+	int length;
+	(void)unused;
+	*(void **)&text_of = GetProcAddress(g_message.user, "GetWindowTextW");
+	*(void **)&class_of = GetProcAddress(g_message.user, "GetClassNameA");
+	class_of(part, name, (int)sizeof(name));
+	length = text_of(part, text, 200);
+	g_message.button += strcmp(name, "Button") == 0;
+	if (length > 7 && memcmp(text + length - 7, last, sizeof(last)) == 0)
+		g_message.text++;
+	return 1;
+}
+
+/* the player: finds the window by its title, reads it and closes it */
+static void *message_player(void *unused)
+{
+	const struct timespec moment = {0, 20000000L};
+	void *(__stdcall *find)(const char *kind, const char *title);
+	int (__stdcall *parts)(void *window, int (__stdcall *each)(void *, intptr_t), intptr_t value);
+	int (__stdcall *post)(void *window, unsigned int message, uintptr_t first, intptr_t second);
+	void *window = NULL;
+	int i;
+	(void)unused;
+	*(void **)&find = GetProcAddress(g_message.user, "FindWindowA");
+	*(void **)&parts = GetProcAddress(g_message.user, "EnumChildWindows");
+	*(void **)&post = GetProcAddress(g_message.user, "PostMessageA");
+	for (i = 0; i < 1000 && !window; i++)
+	{
+		window = find(NULL, "Halo 2 (native port)");
+		nanosleep(&moment, NULL);
+	}
+	if (!window)
+		return NULL;
+	g_message.found = 1;
+	/* the parts are made with the window; a moment for the last of them */
+	for (i = 0; i < 100 && !(g_message.text && g_message.button); i++)
+	{
+		g_message.text = g_message.button = 0;
+		parts(window, message_part, 0);
+		nanosleep(&moment, NULL);
+	}
+	post(window, 0x10 /* closed by its sign */, 0, 0);
+	return NULL;
+}
+
+static int test_message(void)
+{
+	pthread_t player;
+	struct timespec from, to;
+	g_message.user = LoadLibraryA("user32.dll");
+	pthread_create(&player, NULL, message_player, NULL);
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	port_host_message(MESSAGE_TEXT, 60);
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	pthread_join(player, NULL);
+	TEST_CHECK("port_host_message", "the system's own window has the game's name as its title", g_message.found);
+	TEST_CHECK("port_host_message", "one button, and every letter of the text", g_message.button == 1 && g_message.text == 1);
+	TEST_CHECK("port_host_message", "the call returns when the player closes it", to.tv_sec - from.tv_sec < 50);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+	return test_failures ? 1 : 0;
+}
+#endif
+
 int main(void)
 {
 	const char *root = getenv("HALO2_PORT_ROOT");
@@ -1504,6 +1650,10 @@ int main(void)
 	FILE *file;
 	int fd;
 
+#if defined(_WIN32) && !defined(PORT_STRICT_SYSTEM)
+	if (getenv("HALO2_PORT_TEST_MODE") && strcmp(getenv("HALO2_PORT_TEST_MODE"), "message") == 0)
+		return test_message();
+#endif
 	test_own_root();
 	atexit(at_exit);
 
@@ -1830,6 +1980,7 @@ int main(void)
 #ifdef PORT_STRICT_SYSTEM
 		test_strict_system(root);
 		test_strict_player();
+		test_strict_message();
 #endif
 	}
 #ifdef _WIN32

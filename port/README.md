@@ -13,7 +13,7 @@ voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads all 1,829 files, see "Current
+merged; the port's compiler reads all 1,830 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -47,6 +47,7 @@ programs under Wine (see "Linking").
 | `play/` | The run harness and gamepad scripts that play the port from start-up through the menus toward the first campaign level, from outside the image (`play/README.md`). |
 | `window/` | The port's window: each presented frame shown on the host's display, and the keyboard and mouse as a gamepad (`window/README.md`). |
 | `speed/` | The frame-time harness: a whole-game run through `play/` with a sampling profiler loaded into the run's image from outside, and a table of the frames a second at each screen and where the processor time goes, by thread, stage and function (`speed/README.md`). Nothing in it is linked into the port: its sampler sits one folder down (`speed/host/`), where `link.py`, which takes every C file one level under `port/`, does not look. Lane 2's; its switches are in "Switches" below. |
+| `longrun/` | What a session of hours or days wears out: the list of the port's counters that come round, a test that starts the graphics device's just below their edge, and a program that plays the whole game for an evening (`longrun/README.md`). Lane 8's; nothing in it is linked into the port. |
 | `probe.py` | The probe. |
 
 ## The compiler
@@ -1036,18 +1037,18 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-22, 1,829 files)
+## Current numbers (2026-12-23, 1,830 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 340 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,820 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,829: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,829: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,825 |
+| GCC 13, the probe's command | 341 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,821 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,830: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,830: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,826 |
 
 **`min` and `max` (round 277).** Since a change on main of 2026-12-15 (a
 matching round's), `src/unknown_01cf50.cpp` calls `min(a, b)` in the glyph
@@ -1063,8 +1064,9 @@ then lacked the 134 names that file defines.
 compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
 2026-12-15, is the 1,828th; it compiles in every mode but GCC's own,
 where an `__asm` block stops it. Main's `src/unknown_05b080.cpp`, new on
-2026-12-22, is the 1,829th; it compiles in every mode. The failing files
-are the same as before them.)
+2026-12-22, is the 1,829th, and `src/unknown_192e60.cpp`, of the same day,
+the 1,830th; both compile in every mode. The failing files are the same as
+before them.)
 
 The platform layer declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
@@ -1389,6 +1391,27 @@ has lane 1's six mends of round 278 (`window/README.md`, "A player's first
 hour"). The
 Windows programs, 23 now, make 1,609 checks in 289 runs, every one
 passing with each C library.
+Round 313 (2026-12-22): a quick tap is not lost in a slow frame any more,
+whether on a gamepad, the keyboard or the mouse: it is kept until the game has
+read it once ("A quick tap between two reads" in `runtime/README.md`, with
+lane 1's three patches of rounds 279 and 280). The keyboard can play beside the
+first gamepad (`HALO2_PORT_WINDOW_PLAYER=first`, lane 8's round 353). On Linux
+a double click on the program itself starts `play.sh`, and the program starts
+where the C library is 2.34 or newer, so on Ubuntu 22.04 and Debian 12 too
+("Older Linux systems"); it asked for 2.38. The Windows programs, still 23,
+make 1,639 checks in 290 runs, every one passing with each C library.
+Round 314 (2026-12-23): two taps of one button between two reads of the game's
+are two presses now, on gamepad, keyboard and mouse, with a read between them
+that has the button up; a held button is down at every read as before ("A quick
+tap between two reads" in the runtime's README has the rule and how the console
+would have answered). On Windows a crash's line waits for a cut of the log that
+is under way, two seconds at most. And a first start on Windows was gone through
+from the unpacked folder to the first level's opening scene, under Wine: a game
+whose window cannot open says why and ends (it ran on unseen), a line the player
+must see comes in a message window there too, and `check-pc.exe` counts a missing
+executable of the game among what did not pass, since every level stops
+without it. The Windows programs, still 23, make 1,676 checks in 293 runs, every one
+passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1555,7 +1578,8 @@ reads it.
 | `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
 | `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
 | `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
-| `HALO2_PORT_LOG` | `runtime/` (Linux; round 311) | `0`: no `log.txt` and no message windows for a game started where nobody reads its lines (default on) |
+| `HALO2_PORT_LOG` | `runtime/` (round 311; Windows since round 314) | `0`: no `log.txt` for a game started on Linux where nobody reads its lines, and no message windows on either system (default on) |
+| `HALO2_PORT_WINDOW_NEEDED` | `runtime/` (round 314) | `1`: a game whose window cannot be opened says why and ends with status 4; `0`: it goes on without one (default `1` where nobody reads its lines, else `0`; `play.sh` sets `1`) |
 | `HALO2_PORT_LOG_MB` | `runtime/` (round 312) | how long the game's log may get, 1 to 2000 MB (default 8; `0`: no limit). Past it the lines in the middle are left out and one line says how many KB (`runtime/README.md`, "The log's length") |
 | `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
 | `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
@@ -1572,11 +1596,14 @@ reads it.
 | `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; round 284) | the stack words each thread's line gives at that time limit and, since round 293, at a crash, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
 | `HALO2_PORT_WINDOWS_PLACES_FILE` | `runtime/` (Windows start-up; round 293) | a file's path: whenever that file is there, the start-up writes every thread's place on the standard error (the time limit's lines, under `the threads at request N`) and removes the file, so a run's samples can ask where its threads are (`runtime/README.md`, "The threads on request") |
 | `HALO2_PORT_WINDOWS_NEW_THREADS` | `runtime/` (Windows start-up; round 295) | `1`: a line on the standard error for each thread of the program as it begins (its id, the main thread marked, and its stack's range) and as it ends, so a host's record of a fault tells the program's threads from a host library's (`runtime/README.md`, "The threads as they start") |
+| `HALO2_PORT_START_AGAIN` | `runtime/` (round 312) | not for a player to set: a start of the program that finds one of its fixed places of memory taken leaves it for the next start it makes by itself (how many starts there were, and what sat in the way), which takes it out of its environment (`runtime/README.md`) |
 | `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none); for the queued draws up to 32, all at work (lane 2, round 251) |
-| `HALO2_PORT_RASTER_HALF` | `graphics/` (lane 2, round 261) | `1`: the software path works out every second row of the scene and gives each pixel to the row below too, for 26% less work a frame (menus, text and the display over the scene keep every row); unset: every row |
+| `HALO2_PORT_RASTER_HALF` | `graphics/` (lane 2, rounds 261 and 262) | unset: every pixel is worked out; `1`: a draw with a depth test on a large target (400 rows or more) works out every second row and writes it to two; `2`: every second column of those rows too, for a host with few processors (menus, text and the display over the scene keep every pixel) |
+| `HALO2_PORT_PIXEL_EVEN` | `graphics/` (lane 2, round 262) | `0`: the passes that step a texel a pixel are read the general way, for a comparison (no pixel changes) |
+| `HALO2_PORT_PIXEL_ALIKE` | `graphics/` (lane 2, round 262) | `0`: a texture of one colour is read like any other, for a comparison (no pixel changes) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
@@ -1645,6 +1672,10 @@ reads it.
 | `HALO2_PORT_VULKAN_FIXED_STATE` | `graphics/` (lane 4, round 372) | unset or `1`: what a draw settles of its texture reads (the filters, the address modes, the kind of image) is written into its shader as constants; `0`: read from the uniform buffer at every pixel, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_TEXTURE_FOURS` | `graphics/` (lane 4, round 372) | unset or `1`: a texture whose channels are whole numbers over their divisors is kept as an image of fours (each texel with its three neighbours), so a filtered read takes one fetch; `0`: four floats a texel and four fetches, as before (no pixel changes). It counts only while `HALO2_PORT_VULKAN_FIXED_STATE` is on |
 | `HALO2_PORT_VULKAN_AGAIN` | `graphics/` (lane 4, round 376) | unset or `1`: a graphics card that is lost while the game runs is opened again; `0`: the processor draws from the first loss to the end |
+| `HALO2_PORT_LEVEL_SHAPES` | `graphics/` (lane 4, round 377) | the seconds a new level's shapes may take behind the loading screen; unset: 4; `0`: none (no pixel changes) |
+| `HALO2_PORT_LEVEL_SHAPES_MOST` | `graphics/` (lane 4, round 377) | how many of them; unset: all, up to 1,024, on a graphics card, and 120 where the processor draws (128 before round 378) |
+| `HALO2_PORT_OWN_SHAPES` | `graphics/` (lane 4, round 378) | which shapes of the game's own passes (menus, films, the glow, the fog, the sun, the scopes) are made ahead: `0`: none; `1`: those met on most maps; `2`: all; unset: `2` on a graphics card, `1` where the processor draws (no pixel changes) |
+| `HALO2_PORT_VULKAN_PIPELINES` | `graphics/` (lane 4, round 377) | how many pipelines are kept before those unused for 20 s are given back; unset: 1,024 on a graphics card and 160 where the processor draws; after a comma another number of seconds; `0`: none is given back |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
@@ -2484,6 +2515,7 @@ under Wine with a window or with the game's network ports (the window's with
 | `python3 port/window/test.py` | the window; with `--wine` the Windows window too |
 | `python3 port/link/link_test.py` | the link |
 | `python3 port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the run harnesses' own scripts |
+| `python3 port/longrun/test.py`, `port/longrun/evening_test.py` | the graphics device's counters across the end of their 32 bits, one to three minutes; the program that plays an evening, some seconds |
 
 `python3 port/menus/run.py` is not among them: it plays the menus on your own
 copy of the game's files. Since lane 14's round 271 its status 1 means that a
