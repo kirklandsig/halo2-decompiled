@@ -1420,7 +1420,7 @@ PRIVATE __forceinline void reset_vehicle_contact(s_vehicle_contact *contact)
 // Matched in a full build with stand-in SDK headers (was 3): reset_vehicle_contact stores the zero compression
 // through a pointer local, which moves the inlined reset's `xorps xmm0` to where retail has it.
 // @retail 0x207ab0
-void function_207ab0(long index, s_vehicle_physics_state *state, s_vehicle_contact_result const *result)
+void function_207ab0(s_vehicle_physics_state *state, long index, s_vehicle_contact_result const *result)
 {
 	s_vehicle_contact *contact = &state->contacts[index];
 	s_vehicle_contact_definition *definition = &state->definition->contacts[index];
