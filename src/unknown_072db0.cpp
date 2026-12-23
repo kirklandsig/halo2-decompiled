@@ -277,50 +277,7 @@ long function_746b0(long current, long previous, long first, long second)
 	return result;
 }
 
-struct s_surface_description
-{
-	long type;
-	long field_4;
-	dword field_8;
-	char names[9][0x10];
-	char descriptions[9][0x80];
-	char field_51c[128];
-	byte unknown59c[0x5a4 - 0x59c];
-	long points[16];
-	long field_5e4;
-	bool flag_5e8;
-	byte unknown5e9[3];
-	long width;
-	long height;
-	long depth;
-	long field_5f8;
-	long field_5fc;
-	long field_600;
-	bool flag_604;
-	byte unknown605[3];
-	long field_608;
-	long field_60c;
-	byte unknown610[4];
-};
-struct s_game_variant_globals
-{
-	dword unknown0;
-	dword flags;
-	word count;
-	word state;
-	/* the rest of the pending message request (include/pending_messages.h,
-	   0x2c-byte prefix) that the online file calls read and write */
-	long unknown0c;
-	long unknown10;
-	long values[3];
-	long pending_index;
-	void *data;
-	long size;
-	long capacity;
-};
-extern s_surface_description g_551ae8[16];
-extern s_game_variant_globals g_47d8f4;
-bool function_1934f0(s_surface_description *variant);
+#include "game_variants.h"
 
 // @retail 0x75790
 bool __stdcall function_75790(dword identifier, long *index)
@@ -328,10 +285,7 @@ bool __stdcall function_75790(dword identifier, long *index)
 	bool result = false;
 	for (long i = 0; i < 16 && !result; i++)
 	{
-		s_surface_description *variant = NULL;
-		if (i >= 0 && i < 16 && g_47d8f4.count && (g_47d8f4.flags & 2) &&
-			function_1934f0(&g_551ae8[i]))
-			variant = &g_551ae8[i];
+		s_surface_description *variant = matchmaking_hopper_at(i);
 		if (variant && variant->field_8 == identifier)
 		{
 			*index = i;
@@ -852,8 +806,7 @@ bool function_73a10(long player, long group_index, long field, long *value)
 {
 	bool result = false;
 	s_search_value_group *group = &g_509454[group_index];
-	if (player >= 0 && player < 16 && g_47d8f4.count && (g_47d8f4.flags & 2) &&
-		function_1934f0(&g_551ae8[player]))
+	if (game_variant_valid(player))
 	{
 		s_search_player_values *values = &group->players[player];
 		if (values->state == 3)
@@ -1596,7 +1549,7 @@ void function_074aa0(void)
 					}
 					for (dword player = 0; player < 16; player++)
 					{
-						s_surface_description *variant = function_192e60(player);
+						s_surface_description *variant = matchmaking_hopper_at(player);
 						if (variant)
 						{
 							if (variant->type != 5 || has_team)
@@ -1640,7 +1593,7 @@ void function_074aa0(void)
 						due = true;
 					if (due)
 					{
-						s_surface_description *variant = function_192e60(player);
+						s_surface_description *variant = matchmaking_hopper_at(player);
 						if (variant)
 						{
 							XUID identity;
@@ -1732,7 +1685,7 @@ void function_074aa0(void)
 							{
 								if (group->players[player].state == 2 || group->players[player].state == 5)
 								{
-									s_surface_description *variant = function_192e60(player);
+									s_surface_description *variant = matchmaking_hopper_at(player);
 									if (variant)
 									{
 										long received = 0;
