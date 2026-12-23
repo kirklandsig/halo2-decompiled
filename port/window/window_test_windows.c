@@ -85,6 +85,13 @@ static void test_check(const char *part, const char *what, int passed)
 	test_line(passed ? "PASS" : "FAIL", part, what);
 }
 
+static double test_now(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+
 static void test_sleep(unsigned milliseconds)
 {
 	struct timespec wait;
@@ -113,7 +120,8 @@ static struct
 	unsigned char analog[8];
 	short left_x, left_y, right_x, right_y;
 	void (PORT_HOST_CALL *before_read)(int port);
-} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL};
+	int unread; /* a state was given since the last read */
+} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL, 0};
 
 void PORT_HOST_CALL port_gamepad_connect(int port)
 {
@@ -162,9 +170,24 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 	test_pad.left_y = left_y;
 	test_pad.right_x = right_x;
 	test_pad.right_y = right_y;
+	test_pad.unread = 1;
+}
+
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	return port == test_pad.port && !test_pad.unread;
 }
 
 /* the call before a read, kept for one port: the window's own */
+void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+}
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	return 1;
+}
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
 {
 	if (port == test_pad.port)
@@ -178,6 +201,7 @@ static void read_pad(void)
 {
 	if (test_pad.before_read && test_pad.port >= 0)
 		test_pad.before_read(test_pad.port);
+	test_pad.unread = 0;
 }
 
 static int analog_is(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7)
@@ -482,7 +506,7 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
    the system then says of the window (its inside, its outer rectangle,
    whether it is minimised) and of the desktop, as a note under the mode's
    area, so that a miss under a busy Wine says what the window was given
-   (README.md, "Measured with the whole game", eleventh round) */
+   (README.md, "Full screen and the display's size") */
 static void note_window_shape(const char *area, const char *when)
 {
 	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};
@@ -680,6 +704,62 @@ static void mode_input(void)
 		"read", analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	read_pad();
 	test_check("keyboard", "and let go at the read after that", nothing_held());
+	/* two presses between two reads. A window with a
+	   thread of its own knows how long a key was let go */
+	{
+		char found[5];
+		int i;
+		for (i = 0; i < 2; i++)
+		{
+			post_key(SCAN_W, 1, 0);
+			post_key(SCAN_W, 0, 0);
+			post_key(SCAN_Q, 1, 0);
+			post_key(SCAN_Q, 0, 0);
+			system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+			system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+			test_sleep(80);
+		}
+		for (i = 0; i < 5; i++)
+		{
+			read_pad();
+			found[i] = nothing_held() ? '.' : test_pad.left_y == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+		}
+		test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
+			"presses, with a read between them that has all three let go",
+			found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
+		/* a held key let go and pressed again: by a hand, and by a worn
+		   contact, which takes no time (tried again when this program was
+		   held up between the two messages) */
+		post_key(SCAN_Q, 1, 0);
+		read_pad();
+		for (i = 0; i < 20; i++)
+		{
+			double began = test_now(), took;
+			post_key(SCAN_Q, 0, 0);
+			post_key(SCAN_Q, 1, 0);
+			took = test_now() - began;
+			read_pad();
+			found[0] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+			read_pad();
+			found[1] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : '.';
+			if (took < 0.010)
+				break;
+		}
+		test_check("keyboard", "a held key let go for no time (a worn contact) is held at every read",
+			found[0] == 'D' && found[1] == 'D');
+		post_key(SCAN_Q, 0, 0);
+		test_sleep(80);
+		post_key(SCAN_Q, 1, 0);
+		for (i = 0; i < 3; i++)
+		{
+			read_pad();
+			found[i] = analog_is(0, 255, 0, 0, 0, 0, 0, 0) ? 'D' : nothing_held() ? '.' : '?';
+		}
+		test_check("keyboard", "let go for 80 ms and pressed again between two reads it is let go for one read",
+			found[0] == '.' && found[1] == 'D' && found[2] == 'D');
+		post_key(SCAN_Q, 0, 0);
+		read_pad();
+	}
 
 	/* the mouse's buttons and wheel */
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
@@ -1622,7 +1702,7 @@ static void mode_display_none(void)
 /* the system's cut while the display reads no size (under Wine, for a
    moment while another program of the prefix starts, a window being
    placed is cut to the smallest a window can be: no inside, so nothing is
-   shown; README.md, "Measured with the whole game", eleventh round). Here
+   shown; README.md, "Full screen and the display's size"). Here
    the display's readings fail through the stand-ins and the test makes
    the cut itself with the system's own size call: the window must leave
    it while the display reads nothing, ask for its size again once the
@@ -1721,7 +1801,7 @@ static void mode_answer(void)
 {
 	struct port_window_status status;
 	unsigned long events, reads, answers, updates;
-	int first, quick = 0, i, zero, after_frame, after_read;
+	int first, quick = 0, i, zero, after_frame, after_read, wheel[6];
 	pthread_t thread;
 	struct timespec began, now;
 	char text[160], title[96];
@@ -1800,7 +1880,38 @@ static void mode_answer(void)
 		"the title)", status.title_updates > updates && status.title_frames == 0 && zero);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
-	/* round 343: how long the window went unanswered, as the window counts
+	/* what is pressed and let go early in a frame of
+	   1.2 s, whose answers take the messages some twenty times and hand the
+	   state over at each once the reads have been quiet for half a second */
+	post_key(SCAN_W, 1, 0);
+	post_key(SCAN_W, 0, 0);
+	post_key(SCAN_Q, 1, 0);
+	post_key(SCAN_Q, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)240 << 16, 0);
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	do
+	{
+		port_window_answer();
+		test_sleep(20);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < 1.2);
+	for (i = 0; i < 6; i++)
+	{
+		read_pad();
+		wheel[i] = test_pad.analog[3] == 255;
+		if (i == 0)
+			test_check("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: "
+				"all three at the game's next read", test_pad.left_y == 32767 && test_pad.analog[1] == 255 &&
+				test_pad.analog[7] == 255);
+		else if (i == 1)
+			test_check("answer", "the read after that has the three let go", test_pad.left_y == 0 &&
+				test_pad.analog[1] == 0 && test_pad.analog[7] == 0);
+	}
+	test_check("answer", "two notches of the wheel in the frame are two presses of two reads each",
+		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
+	/* how long the window went unanswered, as the window counts
 	   it: 0.7 s with no frame, read or answer is one stretch of half a
 	   second or more, counted at the next taking */
 	port_window_read_status(&status);
@@ -1816,7 +1927,7 @@ static void mode_answer(void)
 		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 10000000);
 }
 
-/* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT; round 343,
+/* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT,
    README.md "A scripted keyboard and mouse") through the system's own
    calls: test.py gives the script it gives the Linux test, by its Windows
    path. A frame and then a read, as the game makes them, until the script
@@ -1861,7 +1972,7 @@ static void mode_keys(void)
 	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
-/* The walk key (round 344, README.md "The map") through the system's own
+/* The walk key (README.md "The map") through the system's own
    calls: the default map's left shift, by its scan code in the key
    messages (the right shift has another and is no walk key). While it is
    down the left stick's keys push the stick part of the way: the value
@@ -1981,7 +2092,7 @@ static void mode_walk(const char *value_text)
 	test_check("walk", "all up again", nothing_held());
 }
 
-/* ---- what a real PC does (round 301 of the runtime's lane) ----
+/* ---- what a real PC does ----
 
    Two displays of different densities, one of them unplugged later; keys
    whose state the test tells; a mouse that reports places; a pointer's
@@ -2294,7 +2405,7 @@ static void pc_keys(int old)
 	test_check("keys", "the key between the left shift and Z of European keyboards", test_pad.buttons == 0x10);
 	pc_post(0xe2, 0x56, 0);
 	read_pad();
-	/* round 278: the keys past the main ones, each bound by its number */
+	/* the keys past the main ones, each bound by its number */
 	pc_post(0xc1, 0x73, 1);
 	pc_post(0x7c, 0x64, 1);
 	read_pad();
@@ -2618,7 +2729,7 @@ static void pc_displays(void)
 
 static int pc_densities_turn(int right[3])
 {
-	struct test_rect to, now, over;
+	struct test_rect to, now, over, inside, back;
 	pc.window_density = 96;
 	pc_put(100, 100);
 	system_window_rect(test_window, &to);
@@ -2629,6 +2740,7 @@ static int pc_densities_turn(int right[3])
 	present_test_frame();
 	system_window_rect(test_window, &now);
 	right[0] = same_rect(&now, &to);
+	inside = pc_inside();
 	pc_press_full();
 	system_window_rect(test_window, &over);
 	pc.window_density = 96;
@@ -2637,7 +2749,13 @@ static int pc_densities_turn(int right[3])
 	right[1] = same_rect(&now, &over) && !same_rect(&now, &to);
 	pc_press_full();
 	system_window_rect(test_window, &now);
-	right[2] = same_rect(&now, &to);
+	back = pc_inside();
+	/* the display has the usual density now: two thirds of the pixels are
+	   the same size to the eye (with the pixels kept, the window would be
+	   half as large again) */
+	right[2] = now.left == to.left && now.top == to.top &&
+		back.right - back.left == (inside.right - inside.left) * 2 / 3 &&
+		back.bottom - back.top == (inside.bottom - inside.top) * 2 / 3;
 	return right[0] && right[1] && right[2];
 }
 
@@ -2648,7 +2766,8 @@ static void pc_densities(void)
 		test_sleep(200);
 	test_check("densities", "the window on a display of half more density takes the place the system suggests", right[0]);
 	test_check("densities", "in full screen its own", right[1]);
-	test_check("densities", "and back", right[2]);
+	test_check("densities", "and back, the display's density another one meanwhile: at the place it had, the same size to "
+		"the eye", right[2]);
 }
 
 static void mode_pc(void)
@@ -2742,7 +2861,7 @@ static void mode_pc_refused(void)
 	test_check("densities", "full screen and back: the place it had", same_rect(&before, &after));
 }
 
-/* ---- the end of the session (round 301 of the runtime's lane) ----
+/* ---- the end of the session ----
 
    The system may end the program once its window has answered the message
    that says the session ends. So the answer waits for the program's own
@@ -3698,7 +3817,7 @@ static void mode_title(void)
 		FRAMES - MINIMISE_AT < 100));
 }
 
-/* round 342: where the events' time goes (README.md "Where the events'
+/* where the events' time goes (README.md "Where the events'
    time goes"), as window_test.cpp's events mode: the game's rhythm (a
    frame, then a read) with nothing waiting and the title's rate on; then
    messages of each kind in the window's queue (keys and a mouse button
@@ -3706,7 +3825,7 @@ static void mode_title(void)
    program's own), taken at a read and at a frame. The window's account by
    where they were taken and by part lies inside its own times, counts
    every taking and each message by kind, and the reads' answers are the
-   input mode's. Round 346: the parts are read in nanoseconds (window.h,
+   input mode's. The parts are read in nanoseconds (window.h,
    event_part_nanoseconds), as window_test.cpp reads them: the whole
    microseconds are cut from running sums, so one read's handling, under a
    microsecond, could leave them unchanged */
@@ -3780,7 +3899,7 @@ static void events_title(void)
 		test_check("events", "the title's call handed to the test's counting stand-in", 0);
 		return;
 	}
-	/* round 346: the pause's first rate may still count the frames before
+	/* the pause's first rate may still count the frames before
 	   it and read as the title already does; the loop waits for the
 	   pause's first rate of 0.0 and then for one more (window_test.cpp's
 	   events mode has the same) */
@@ -3869,7 +3988,7 @@ static void mode_events(void)
 			FRAMES && b.reads - a.reads == FRAMES &&
 		b.takings[PORT_WINDOW_AT_READ] - a.takings[PORT_WINDOW_AT_READ] == FRAMES &&
 		b.takings[PORT_WINDOW_AT_ANSWER] == a.takings[PORT_WINDOW_AT_ANSWER]);
-	/* round 342's cut: with the game reading every frame and nothing in
+	/* with the game reading every frame and nothing in
 	   the queue, the frames leave their taking to the read */
 	test_check("events", "in the game's rhythm with nothing waiting, the frames left their taking to the next read "
 		"(at least 3 in 4 of them; the queue held nothing for the others' asks to take)",
@@ -4029,7 +4148,9 @@ static int play_stand_in(const char *how, const char *self)
 	if (strstr(how, "drives"))
 		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
 	if (strstr(how, "music"))
-		fputs("sound: music: no decoder for the game's music here (a stand-in), the music is silent\n", stderr);
+		fputs("sound: music: the game's music is silent: this Windows has no decoder for it (a stand-in)\n", stderr);
+	if (strstr(how, "piece"))
+		fputs("sound: music: a stand-in does not take the game's music, the music is silent\n", stderr);
 	if (strstr(how, "page"))
 		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);

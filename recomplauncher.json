@@ -1,0 +1,80 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Halo 2 Decomp",
+  "repo": "kirklandsig/halo2-decompiled",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your Halo 2 for the original Xbox: a disc image (.iso), or the folder with its files",
+      "help": "Made from your own disc. An image is unpacked into the port's folder; of a folder, pick the one that holds the game's maps folder and default.xbe.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "xdvdfs": "default.xbe",
+        "file": "maps/shared.map"
+      },
+      "extract": "xdvdfs",
+      "into": "game",
+      "contains": [
+        "maps",
+        "default.xbe"
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "play.cmd"
+    ],
+    "env": {
+      "HALO2_PORT_DRIVE_D": "{install}/game",
+      "HALO2_PORT_ROOT": "{data}/drives"
+    }
+  },
+  "saves": [
+    "{data}/drives/u",
+    "{data}/drives/z/preferences.dat"
+  ],
+  "folders": {
+    "data": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{install}"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "data",
+      "label": "Open the Folder with Saves and Settings",
+      "open": "data"
+    },
+    {
+      "id": "log",
+      "label": "Open the Folder with log.txt",
+      "open": "logs"
+    }
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.0"
+      }
+    }
+  }
+}

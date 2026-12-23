@@ -111,6 +111,7 @@ void sound_mix_start(void)
         last_ns = sound_now();
         clock_fraction = sound_device.frame = 0;
         guard = 1;
+        sound_deep_start();
         ++session;
         running = 1;
         if (sound_output_live())
@@ -125,11 +126,19 @@ void sound_mix_stop(void)
     sound_output_close();
 }
 
-uint64_t sound_rate(const struct sound_format *format, double pitch)
+/* Pitch counts from the mix's 48,000 frames a second, 4096 to an octave, whatever the sound's own
+   rate is: function_21fa80 starts from -4597, -501 and -2396 for sounds of 22,050, 44,100 and
+   32,000 samples a second, and function_21f650 takes the same numbers off again. */
+double sound_format_pitch(const struct sound_format *format)
+{
+    return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
+}
+
+uint64_t sound_rate(double pitch)
 {
     if (pitch < -32767) pitch = -32767;
     if (pitch > 8191) pitch = 8191;
-    double hz = format->wave.nSamplesPerSec * exp2((double)pitch / 4096);
+    double hz = sound_output_rate * exp2(pitch / 4096);
     uint64_t step = (uint64_t)(hz * rate_scale + 0.5);
     return step ? step : 1;
 }
@@ -253,9 +262,12 @@ static int16_t speakers[sound_output_most * sound_block_frames];
    the output's 16 bits hold, cutting each speaker's peaks flat adds a rasp
    and moves the sound towards the speakers that are not cut. The whole mix
    is therefore turned down, every speaker by the same gain, by as much as
-   its loudest sample asks for. The gain comes down in a line of guard_fall
-   frames before the peak where the peak's own block has them (the device
-   adds no delay to look further), and goes back up in a line that would
+   its loudest sample asks for. The gain comes down to what the block's
+   loudest sample asks for in one straight line over the block's first
+   guard_fall frames, or over the frames up to that sample where it comes
+   sooner (the device adds no delay to look further), and stays there until
+   that sample: a gain that only followed each sample would cut the side of
+   a deep wave flat as it rises. Then it goes back up in a line that would
    take guard_rise frames from nothing to one (0.4 s after a peak 4 dB
    over). While the mix stays under full scale and the gain is at one no
    sample is touched. */
@@ -271,19 +283,25 @@ static double lesser(double a, double b) { return a < b ? a : b; }
 static void keep_under_full_scale(struct sound_mix *mix, unsigned count)
 {
     struct sound_pair *sums[] = {mix->dry, mix->centre, mix->rear};
-    unsigned pairs = mix->centre ? 3 : 1;
-    double gain[sound_block_frames], next = 1, least = guard;
-    for (unsigned i = count; i-- > 0;) {
-        next = lesser(1, next + 1.0 / guard_fall);
-        for (unsigned p = 0; p < pairs; ++p)
-            next = lesser(next, lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
-        gain[i] = next;
-        least = lesser(least, next);
-    }
-    if (least >= 1)
-        return;
+    unsigned pairs = mix->centre ? 3 : 1, loudest = 0;
+    double most[sound_block_frames], least = 1, from = guard;
     for (unsigned i = 0; i < count; ++i) {
-        guard = lesser(gain[i], guard + 1.0 / guard_rise);
+        most[i] = 1;
+        for (unsigned p = 0; p < pairs; ++p)
+            most[i] = lesser(most[i], lesser(most_gain(sums[p][i].left), most_gain(sums[p][i].right)));
+        if (most[i] < least) {
+            least = most[i];
+            loudest = i;
+        }
+    }
+    if (least >= 1 && guard >= 1)
+        return;
+    unsigned fall = loudest < guard_fall ? loudest + 1 : guard_fall;
+    for (unsigned i = 0; i < count; ++i) {
+        double next = guard + 1.0 / guard_rise;
+        if (least < from && i <= loudest)
+            next = i < fall ? from + (least - from) * (i + 1) / fall : least;
+        guard = lesser(1, lesser(next, most[i]));
         for (unsigned p = 0; p < pairs; ++p) {
             sums[p][i].left *= guard;
             sums[p][i].right *= guard;
@@ -314,6 +332,7 @@ static void render(unsigned count)
     sound_voice_mix(mix, count);
     if (mix) {
         sound_bus_mix(mix, count);
+        sound_deep_take(mix, count);
         keep_under_full_scale(mix, count);
         if (mix->centre) {
             for (unsigned i = 0; i < count; ++i) {

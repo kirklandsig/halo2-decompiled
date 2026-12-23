@@ -114,6 +114,8 @@ int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 volatile int port_strict_selecting;
+volatile int port_strict_box_open, port_strict_boxes, port_strict_boxes_most;
+unsigned short port_strict_box_text[400];
 
 /* held alone by a rename by POSIX's rule, shared by the calls on names, so
    that the rename is one step to them */
@@ -423,10 +425,38 @@ unsigned short __stdcall port_strict_GetUserDefaultUILanguage(void)
 	return port_strict_language ? (unsigned short)port_strict_language : GetUserDefaultUILanguage();
 }
 
+/* a message window: its text is kept, and it stays until the test, the
+   player here, closes it (port_strict_box_open made 0) */
+static int __stdcall strict_box(void *owner, const unsigned short *text, const unsigned short *title, unsigned int kind)
+{
+	static volatile int there;
+	const int now = __atomic_add_fetch(&there, 1, __ATOMIC_SEQ_CST);
+	int i;
+	(void)owner;
+	(void)title;
+	(void)kind;
+	if (now > port_strict_boxes_most)
+		port_strict_boxes_most = now;
+	for (i = 0; i < 399 && text[i]; i++)
+		port_strict_box_text[i] = text[i];
+	port_strict_box_text[i] = 0;
+	port_strict_box_open = 1;
+	__atomic_add_fetch(&port_strict_boxes, 1, __ATOMIC_SEQ_CST);
+	while (port_strict_box_open)
+		SleepEx(1, 0);
+	__atomic_sub_fetch(&there, 1, __ATOMIC_SEQ_CST);
+	return 1;
+}
+
 void *__stdcall port_strict_GetProcAddress(void *library, const char *name)
 {
-	static const char later[] = "GetSystemTimePreciseAsFileTime";
+	static const char later[] = "GetSystemTimePreciseAsFileTime", box[] = "MessageBoxW";
 	int i = 0;
+	while (box[i] && box[i] == name[i])
+		i++;
+	if (!box[i] && !name[i])
+		return (void *)strict_box;
+	i = 0;
 	while (later[i] && later[i] == name[i])
 		i++;
 	if (later[i] || name[i])

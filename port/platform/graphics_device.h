@@ -318,7 +318,6 @@ void WINAPI D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD addres
 void WINAPI D3DDevice_PersistDisplay(void);
 void WINAPI D3DDevice_Swap(DWORD flags);
 void WINAPI D3DDevice_SetRenderState_ZEnable(DWORD value);
-void WINAPI D3DDevice_SetRenderState_ZBias(DWORD value);
 void WINAPI D3DResource_Release(struct D3DResource *resource);
 BOOL WINAPI D3DResource_IsBusy(struct D3DResource *resource);
 HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index);

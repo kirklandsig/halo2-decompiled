@@ -166,7 +166,7 @@ struct IDirectSoundStream {
     struct IDirectSoundStream *next;
     struct sound_format format;
     struct voice_settings voice;
-    LONG pitch;
+    double pitch; /* from sound_format_pitch until the game sets one */
     struct sound_player player;
     struct sound_filter filter;
     DSLFODESC lfo[2];
@@ -221,10 +221,13 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins);
 void sound_set_volume(struct voice_settings *voice, LONG volume);
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties);
 
+void sound_deep_start(void);
+void sound_deep_take(struct sound_mix *mix, unsigned frames);
 void sound_mix_start(void);
 void sound_mix_stop(void);
 void sound_mix_update(int callbacks);
-uint64_t sound_rate(const struct sound_format *format, double pitch);
+double sound_format_pitch(const struct sound_format *format);
+uint64_t sound_rate(double pitch);
 uint64_t sound_seek(const struct sound_format *format, DWORD offset);
 DWORD sound_cursor(const struct sound_format *format, uint64_t phase, const struct sound_span *span);
 unsigned sound_mix_span(const struct sound_format *format, struct sound_player *player,
@@ -244,7 +247,8 @@ void sound_room_set(struct sound_image *image, DWORD effect);
 void sound_room_reset(struct sound_image *image);
 double sound_room_rolloff(unsigned group);
 void sound_room_mix(struct sound_mix *mix, unsigned frames);
-void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet, unsigned frames);
+void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet,
+                       const struct sound_pair *wet_behind, unsigned frames);
 void sound_bus_mix(struct sound_mix *mix, unsigned frames);
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER buffer, struct sound_mix *mix, unsigned frames);
 void sound_stream_mix(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, unsigned frames);

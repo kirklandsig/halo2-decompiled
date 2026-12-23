@@ -51,8 +51,10 @@
    that comes back gets the port it had when that is free, whatever the
    order several come back in (a host that slept, wireless pads out of
    reach), so two players do not change places; it is known by its own
-   number (EVIOCGUNIQ) or, without one, by where it is plugged in
-   (EVIOCGPHYS).
+   number (EVIOCGUNIQ) and by where it is plugged in (EVIOCGPHYS): the port
+   whose last pad had both, else the one whose last pad had the number. Some
+   makers give every pad the same number, and some pads have none; two such
+   pads that also report one place cannot be told apart.
    HALO2_PORT_GAMEPADS=0 turns the search off. The event devices usually
    belong to the group input, or to the seat's user through the desktop's
    access lists; a user who can open none gets no gamepads.
@@ -320,11 +322,12 @@ static struct port_evdev_reject *port_evdev_rejected;
 static int port_evdev_rejected_count;
 static int port_evdev_rejected_capacity;
 
-/* who a gamepad is (above): its bus, vendor, product and version, and its
-   own number or its place */
+/* who a gamepad is (above): its bus, vendor, product and version, its own
+   number (empty: it has none) and where it is plugged in */
 struct port_evdev_identity
 {
 	struct input_id id;
+	char number[128];
 	char where[128];
 };
 
@@ -724,13 +727,10 @@ static int port_evdev_describe(int fd, struct port_evdev_description *descriptio
 		memset(description->axes, 0, sizeof(description->axes));
 	description->ids = (unsigned int)id.vendor << 16 | id.product;
 	description->who.id = id;
-	if (ioctl(fd, EVIOCGUNIQ(sizeof(description->who.where) - 1), description->who.where) < 0 || !description->who.where[0])
-	{
+	if (ioctl(fd, EVIOCGUNIQ(sizeof(description->who.number) - 1), description->who.number) < 0)
+		memset(description->who.number, 0, sizeof(description->who.number));
+	if (ioctl(fd, EVIOCGPHYS(sizeof(description->who.where) - 1), description->who.where) < 0)
 		memset(description->who.where, 0, sizeof(description->who.where));
-		if (ioctl(fd, EVIOCGPHYS(sizeof(description->who.where) - 1), description->who.where) < 0)
-			memset(description->who.where, 0, sizeof(description->who.where));
-	}
-	description->who.where[sizeof(description->who.where) - 1] = 0;
 	crc = port_crc16(description->name);
 	description->guid[0] = (unsigned char)id.bustype;
 	description->guid[1] = (unsigned char)(id.bustype >> 8);
@@ -1274,13 +1274,17 @@ void port_evdev_start(void)
 }
 
 /* a port for a gamepad: the one it last had when that is free, else the
-   lowest free one (-1 when none is); called with the lock */
+   lowest free one (-1 when none is); called with the lock. A pad with a
+   number that is in another socket now is looked for by the number alone,
+   after the ports whose last pad was in this one */
 static int port_evdev_claim(const struct port_evdev_identity *who)
 {
-	int port, claimed = -1;
-	for (port = 0; who && port < PORT_EVDEV_PORTS && claimed < 0; port++)
-		if (port_evdev_last[port].known && memcmp(&port_evdev_last[port].who, who, sizeof(*who)) == 0)
-			claimed = port_gamepad_claim_port(port);
+	int port, moved, claimed = -1;
+	for (moved = 0; who && moved < (who->number[0] ? 2 : 1) && claimed < 0; moved++)
+		for (port = 0; port < PORT_EVDEV_PORTS && claimed < 0; port++)
+			if (port_evdev_last[port].known && memcmp(&port_evdev_last[port].who, who,
+				moved ? offsetof(struct port_evdev_identity, where) : sizeof(*who)) == 0)
+				claimed = port_gamepad_claim_port(port);
 	if (claimed < 0)
 		claimed = port_gamepad_claim();
 	if (claimed >= 0 && claimed < PORT_EVDEV_PORTS)

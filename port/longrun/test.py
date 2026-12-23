@@ -31,6 +31,8 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 TREE = ROOT / "build" / "port" / "longrun"
 LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
@@ -145,10 +147,11 @@ def build(module):
 
 def run(program, vulkan, settings, words=()):
     """one run: (exit status, None when it never ended; its lines)"""
-    env = dict((n, v) for n, v in os.environ.items() if not n.startswith(("HALO2_PORT_", "LONGRUN_")))
+    env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("LONGRUN_"))
     env.update(settings, HALO2_PORT_RASTER_THREADS="4", LP_NUM_THREADS="2")
     if vulkan:
-        env.update(HALO2_PORT_GRAPHICS="vulkan",
+        # (room for 256 textures, as the device's own test has it: with the 1,024 of a game none is ever let go here)
+        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_TEXTURE_ROOM="256",
                    HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", "llvmpipe"))
     try:
         p = subprocess.run([str(program)] + list(words), cwd=TREE, env=env, stdout=subprocess.PIPE,
@@ -164,9 +167,14 @@ def results(lines):
     return [re.sub(r" \(line \d+\)$", "", line) for line in lines if line.startswith(("PASS ", "FAIL ", "merge "))]
 
 
+def whole(status, lines):
+    """whether a merge_test run came to its end by itself"""
+    return status in (0, 1) and any(line.startswith("done ") for line in lines) and bool(results(lines))
+
+
 def stopped(program):
     """the blanks that come at once after a stop of 12 seconds, or None"""
-    env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+    env = test_settings.fresh()
     p = subprocess.Popen([str(program), "stop"], cwd=TREE, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True)
     try:
@@ -195,6 +203,7 @@ def main():
     parser.add_argument("--list", action="store_true", help="say what is counted and when 2^32 comes, run nothing")
     parser.add_argument("--jobs", type=int, default=6, help="runs at a time (default 6)")
     args = parser.parse_args()
+    test_settings.own(ROOT / "build" / "port" / "longrun-root", keep=("HALO2_PORT_VULKAN_DEVICE",))
     if args.list:
         for name, (file, _, what, when) in COUNTERS.items():
             print("%-7s %s (%s): %s" % (name, what, file, when))
@@ -212,6 +221,15 @@ def main():
         stop = pool.submit(stopped, programs[PACE])
         there = any(line.startswith("backend vulkan") for line in plain[True].result()[1])
         first = dict((v, results(p.result()[1])) for v, p in plain.items())
+        # what the runs near an edge are held to must be a whole run itself: two that end at once agree in nothing too.
+        # (three of its checks are the backend's alone, so the one with no picture ends with failures: the same ones)
+        plain = dict((v, p.result()) for v, p in plain.items())
+        unfit = ["%s: %s" % ("Vulkan" if v else "no picture", "it never ended" if status is None else
+                             "exit status %d after %d lines" % (status, len(lines)))
+                 for v, (status, lines) in plain.items() if (there or not v) and (not whole(status, lines) or v and status)]
+        if unfit:
+            print("the run from zero did not reach its end, so no edge is told (%s)" % "; ".join(unfit))
+            return 1
         bad = {}
         for edge, program, vulkan, left, job in jobs:
             status, lines = job.result()
@@ -223,6 +241,8 @@ def main():
                 faults.append("from %d below, the run never ended" % left)
             elif program == PACE and status != 0:
                 faults.append("from %d below, %s" % (left, lines[-1] if lines else "exit %s" % status))
+            elif program == MERGE and (status != plain[vulkan][0] or not whole(status, lines)):
+                faults.append("from %d below, exit status %d after %d lines" % (left, status, len(lines)))
             elif program == MERGE and results(lines) != first[vulkan]:
                 faults.append("from %d below, %d results differ" % (left, sum(
                     1 for a in results(lines) if a not in first[vulkan])))

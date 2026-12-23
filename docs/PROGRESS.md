@@ -2,6 +2,156 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11324 functions match
+
+```
+matched 11324 of 11326 game functions (2778181 of 2786206 bytes, 99.71%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2319: `0xf3010` matches (#2319), the function that works out the force and the torque that drive a hovering vehicle. It had stood at 942. Several facts from retail's code carried it: the contacts are divided by the loop's own index, the share of an angle comes back unrounded, and the force and the torque change only through the shared vector helpers. No other function's body changed. Before the landing one field got a plainer name. That leaves two functions of the game: `0x206090`, which andrewnakas has, and `0x17e670`, which already matches and waits for 2026-12-25 07:00 UTC.
+
+## 2026-12-23: 11323 functions match
+
+```
+matched 11323 of 11326 game functions (2773515 of 2786206 bytes, 99.54%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2318: `0x21a250` matches (#2318), the function that starts, updates and stops a looping sound with all its tracks. It had stood at 495. Two facts from retail's code carried it: at the end of a track the game asks once which sound comes next and then makes each choice on its own, and the locals keep retail's order. Two small functions it calls, `0x21a050` and `0x21b910`, are now written as inline functions with their text unchanged; both still match, and so does `0x21c400`. Before the landing three locals got plainer names.
+
+## 2026-12-23: 11322 functions match
+
+```
+matched 11322 of 11326 game functions (2770997 of 2786206 bytes, 99.45%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2317: `0xf6d10` matches (#2317), the function that answers for a vehicle's named values (speed, slide, bank, height and the like). It had stood at 534. The three helpers it calls, `0xf78b0`, `0xf78e0` and `0xf8070`, are written as inline functions, so the compiler knows which registers they leave alone, and two later spellings settle which value gets the spare register. Six locals that are used once, a flag kept by reference and a second lookup of the vehicle are there only for the match, and the source says so. The three helpers still match.
+
+## 2026-12-23: 11321 functions match
+
+```
+matched 11321 of 11326 game functions (2768023 of 2786206 bytes, 99.35%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2315: `0x1f6090` matches (#2315), a biped actor's step along its path. It had stood at 1,320 (203 in our best partial form). Reading a field through a group of the record counts as one more expression ahead of a float sum, and that decides the order the sum is added in; the record's groups and their borders are a guess, and the source says so. The function keeps one compiled-out statement and a few match-only spellings, each with a comment. `0x2702a0` now reads its position directly, and `0x1fa600` takes its flags as a `long`; both still match.
+
+## 2026-12-23: 11320 functions match
+
+```
+matched 11320 of 11326 game functions (2760891 of 2786206 bytes, 99.09%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2314: `0x1822f0` matches (#2314). It had stood at 238. A word that a getter hands out as a record is read again at each use, a plain local is not, and that also gives `0x182b90`, `0x1c32d0`, `0x1c5400` and a helper of `0x1d4880` one shared getter. The two-word record for a pair of shapes is accepted as match-only: the source says that nothing else shows it. About 1,700 lines of trial notes are gone. Two helpers of the new header have plainer names.
+
+## 2026-12-23: 11319 functions match
+
+```
+matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2312: `0xc2d00` holds its match in every layout (#2312): it was the last of the functions whose match came and went with unrelated changes elsewhere in the image. The light's record has named fields now in place of 52 raw offsets; the few spellings that are there only for the match are named in the source.
+
+## 2026-12-23: 11319 functions match
+
+```
+matched 11319 of 11326 game functions (2759648 of 2786206 bytes, 99.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2310, #2311: `0x1995a0` matches (#2310): the open-source compression library's function that it calls is in the tree as source now, with the library's authors and license named in the file, so the compiler sees that its arguments travel in registers. One more function of that library matches with it, `0x2cbbf0`. The way was found by slickwarren (#1842), who stays the commit's author. `0x12ce00` matches (#2311): the texture of a bitmap, or a stand-in; the search over its three levels stands in the function itself, and two tested getters read the cache as the console's code does. Its neighbour `0x12c990` no longer needs a compiler barrier and three volatile reads.
+
+## 2026-12-23: 11317 functions match
+
+```
+matched 11317 of 11326 game functions (2758583 of 2786206 bytes, 99.01%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+10 new matches, none lost:
+- @andrewnakas's #2274, #2275, #2286, #2287, #2288, #2289, #2290, #2292, #2294: ten of the hardest functions match, each written anew from retail's listing: the damage to a unit's parts `0xd7b80` (#2290), the biped's movement `0xdc5c0` (#2289) and dead body `0xe0ef0` (#2294), the vehicles `0xe24f0`, `0xefde0` and `0x1e55d0` (#2287) and the flying ones `0xf4800` (#2286), the projectile's step `0xf8eb0` (#2274) and collision `0xfaa60` (#2292), and the player's melee and action update `0x14f820` (#2288). `0x24cf66` and `0x185be0` hold their matches in every layout of the image (#2275). `0xb7430`'s file no longer needs its own inlining level, and `0xccd20` has a file of its own with one.
+
+## 2026-12-23: 11307 functions match
+
+```
+matched 11307 of 11326 game functions (2729005 of 2786206 bytes, 97.95%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2308, #2309: `0x54590` matches in all 64 states of the symbol table, where it held in 37 before (#2308): the players of a session's membership are read as one record through a shared accessor, in place of raw offsets in eight functions. Two tests for NULL that leave no code are there for the match, and the source says so. Four matched functions, `0x1d4880`, `0x18a600`, `0x18a6c0` and `0x18a750`, no longer need a compiler barrier (#2309): the first uses its file's own material test, the others the shared flag setter.
+
+## 2026-12-23: 11306 functions match
+
+```
+matched 11306 of 11326 game functions (2728423 of 2786206 bytes, 97.93%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2306: `0x156090` matches (#2306): the function that opens a movie, with its block of memory, its sound and its texture. Retail clears a dword in two records on the frame that nobody reads afterwards; here these are the constructors of two small records, which are a guess, and the source says so. The file builds with `/arch:SSE`, as retail's own instructions in this function show.
+
+## 2026-12-23: 11305 functions match
+
+```
+matched 11305 of 11326 game functions (2727325 of 2786206 bytes, 97.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 705 (#2307): `0x47930` and `0x185be0` match.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2304: `0x41640` matched or not with the layout of the whole image; by its author's count it now matches in all 64 symbol table states instead of 37 (#2304: six functions read the structure bsp's table of placed objects through one shared tested getter, `include/placement_table.h`). The getter's test is there for the match; retail shows none.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 704 (#2302): `0x36b50` and `0x37260` match.
+
+## 2026-12-23: 11301 functions match
+
+```
+matched 11301 of 11326 game functions (2719107 of 2786206 bytes, 97.59%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, none lost:
+- @andrewnakas's #2298, #2300, #2301: `0x1fb510` (#2298: a second release call in the other case's arm, as retail's register order shows), `0x146a20` (#2300: the start-up allocator's memory is built in place right behind its header) and `0x1ba8c0` (#2301: one shared tested getter takes the place of a barrier and three `volatile` forms, also in three matched functions beside it) match.
+
+## 2026-12-23: 11298 functions match
+
+```
+matched 11298 of 11326 game functions (2718283 of 2786206 bytes, 97.56%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 703 (#2299): `0x195a40` match.
+
 ## 2026-12-23: 11297 functions match
 
 ```

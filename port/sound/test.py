@@ -16,6 +16,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
+sys.path.append(str(ROOT / "port"))
+import test_settings  # noqa: E402  (port/test_settings.py)
 CALLERS = ("unknown_21e4b0", "unknown_21e330", "unknown_221490", "unknown_191270",
            "unknown_21fa80", "unknown_124f90", "unknown_2ae170", "sound_stream_flush")
 GAME_SUPPORT = ("unknown_21e230", "unknown_21e270", "unknown_12c040", "unknown_0e4050",
@@ -354,18 +356,32 @@ def environment_cases():
     return signals
 
 
+COMBS = ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203))
+
+
+def late_level(lengths, decay):
+    """What an ear's late field is turned down by: the late level names the whole echo's loudness, which is the first
+    pass and what its four combs give back after it, whatever the DECAY time (in seconds) is."""
+    kept = [.001 ** (2 * delay / (48000 * decay)) for delay in lengths]
+    return (1 + sum(k / (1 - k) for k in kept) / 16) ** -.5
+
+
 def room_cases():
     impulse = [0] * 96
     impulse[48] = 12000
     signals = {"early_wet": stereo(impulse)}
     # With equal decay in both bands and zero diffusion each comb has a
-    # geometric impulse train. Sum those trains without running delay lines.
+    # geometric impulse train. Sum those trains without running delay lines:
+    # the click once, whole, then a quarter of each comb's, the last turned
+    # over (reverb.c, take_ahead).
     sides = []
-    for lengths in ((1429, 1723, 1877, 2137), (1493, 1747, 1933, 2203)):
+    for lengths in COMBS:
         channel = [0.] * 24576
-        for delay in lengths:
-            for i in range(96, len(channel), delay):
-                channel[i] += 3000 * .001 ** ((i - 96) / (48000 * .2))
+        first = 12000 * late_level(lengths, .2)
+        channel[96] = first
+        for delay, turned in zip(lengths, (1, 1, 1, -1)):
+            for i in range(96 + delay, len(channel), delay):
+                channel[i] += turned * first / 4 * .001 ** ((i - 96) / (48000 * .2))
         sides.append(map(round, channel))
     signals["comb_tail"] = list(zip(*sides))
     signals["diffuse_tail"] = None
@@ -1948,7 +1964,7 @@ def windows_outputs(host_env, log):
         return None, "built (the program and its stand-in DLL), not run: " + why_not, None
 
     # every run with Wine's sound drivers off, so nothing can play here
-    base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+    base = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in OUTPUT_VARIABLES
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN,
@@ -2591,13 +2607,14 @@ def windows_device_program(out, driver, log, names=None):
 
 def windows_device_env(env):
     """A Windows device program's environment under Wine: Wine's sound
-    drivers off, the wave output through its stand-in DLL."""
-    base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
+    drivers off, the wave output through its stand-in DLL, what lies under
+    10 Hz left in the mix as in the other exact checks."""
+    base = {k: v for k, v in test_settings.fresh(windows=True).items() if k not in OUTPUT_VARIABLES
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
                 HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
                 HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN,
-                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN)
+                HALO2_PORT_SOUND_MUSIC_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_DEEP="keep")
     return base
 
 
@@ -4397,8 +4414,9 @@ def check_diffusion(name, samples):
     count = 24000 if name == "diffuse_tail" else 192
     if len(samples) != count or any(frame != (0, 0) for frame in samples[:96]):
         raise RuntimeError(f"{name}: late onset differs")
-    first = round(12000 * (.8 * .7) ** 2)
-    if samples[96] != (first, first):
+    # (at density .4 the combs are shorter by .45 * .4 of their length)
+    first = [round(12000 * (.8 * .7) ** 2 * late_level([round(.82 * delay) for delay in lengths], .6)) for lengths in COMBS]
+    if any(abs(got - due) > 1 for got, due in zip(samples[96], first)):
         raise RuntimeError(f"{name}: expected the two series all-passes at the first arrival")
     if count == 24000:
         energy = [sum(l*l + r*r for l, r in samples[i:i+4000]) for i in (2000, 10000, 18000)]
@@ -4455,48 +4473,61 @@ def processing_checks(env, log):
 # it went in; over it the guard turns all the speakers down together, so the
 # sine keeps its shape and its place between them. GUARD_MOST is the most
 # that may be left beside the sine, as a part of it: the peaks cut flat left
-# 0.23 of it, and rounding to 16 bits leaves about 0.00002.
+# 0.23 of it, and rounding to 16 bits leaves about 0.00002. The same with a
+# 60 Hz sine, whose side rises past full scale for longer than the guard's
+# line down: GUARD_ROW is the longest row of frames that may stay at full
+# scale (135 when the gain followed each sample), and GUARD_DEEP the most
+# that may be left beside that sine.
 GUARD_LEVEL, GUARD_FIRST, GUARD_VOICES = 2700, 12, 24
 GUARD_PARTS = [24000, 24000, 48000]
-GUARD_MOST = 0.001
-GUARD_SETTLED = 960     # 20 ms: the first cycles' turn down
+GUARD_MOST, GUARD_DEEP, GUARD_ROW = 0.001, 0.005, 30
+GUARD_SETTLED = 20      # ms and more, in whole cycles: the first cycles' turn down
 GUARD_BACK = 36000      # 0.75 s: the gain is at one again
 
 
-def beside_the_sine(samples):
-    """What is left of SAMPLES (whole cycles of 1 kHz) without their 1 kHz part, as a part of it."""
-    turns = [2 * math.pi * (i % 48) / 48 for i in range(len(samples))]
+def beside_the_sine(samples, cycle):
+    """What is left of SAMPLES (whole cycles of CYCLE frames) without their sine, as a part of it."""
+    turns = [2 * math.pi * (i % cycle) / cycle for i in range(len(samples))]
     a = 2 * sum(s * math.sin(t) for s, t in zip(samples, turns)) / len(samples)
     b = 2 * sum(s * math.cos(t) for s, t in zip(samples, turns)) / len(samples)
     rest = sum((s - a * math.sin(t) - b * math.cos(t)) ** 2 for s, t in zip(samples, turns)) / len(samples)
     return math.sqrt(rest / ((a * a + b * b) / 2)) if a or b else 1.0
 
 
-def guard_problems(data, channels):
-    """Problems of a captured run, and the parts beside the sine at its start over full scale and after."""
+def guard_problems(data, channels, hz):
+    """Problems of a captured run, the parts beside the sine at its start over full scale and after, and the
+    longest row of frames at full scale."""
     words = struct.unpack(f"<{len(data) // 2}h", data)
     left, right = words[0::channels], words[1::channels]
     if len(left) != sum(GUARD_PARTS):
-        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0)
-    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * 1000 * i / 48000)) * GUARD_FIRST for i in range(48)]
+        return [f"{len(left)} frames, not {sum(GUARD_PARTS)}"], (1.0, 1.0, 0)
+    cycle = 48000 // hz
+    sine = [round(GUARD_LEVEL * math.sin(2 * math.pi * hz * i / 48000)) * GUARD_FIRST for i in range(cycle)]
     share = 10 ** (-600 / 2000)
     problems = []
     over, after = GUARD_PARTS[0], GUARD_PARTS[0] + GUARD_PARTS[1]
     for name, first, last in (("before", 0, over), ("after", after + GUARD_BACK, len(left))):
-        wrong = [i for i in range(first, last) if left[i] != sine[i % 48] or right[i] != round(sine[i % 48] * share)]
+        wrong = [i for i in range(first, last)
+                 if left[i] != sine[i % cycle] or right[i] != round(sine[i % cycle] * share)]
         if wrong:
             problems.append(f"{len(wrong)} frames under full scale changed {name}, the first at {wrong[0]}: "
-                            f"{left[wrong[0]]} for {sine[wrong[0] % 48]}")
-    start, settled = (beside_the_sine(left[a:b]) for a, b in ((over, over + GUARD_SETTLED),
-                                                              (over + GUARD_SETTLED, after)))
-    if settled > GUARD_MOST:
+                            f"{left[wrong[0]]} for {sine[wrong[0] % cycle]}")
+    first = -(-GUARD_SETTLED * 48 // cycle) * cycle
+    start, settled = (beside_the_sine(left[a:b], cycle) for a, b in ((over, over + first), (over + first, after)))
+    if settled > (GUARD_MOST if hz == 1000 else GUARD_DEEP):
         problems.append(f"{settled:.4f} of the sine beside it over full scale")
+    row = longest = 0
+    for value in left:
+        row = row + 1 if value in (32767, -32768, -32767) else 0
+        longest = max(longest, row)
+    if longest > GUARD_ROW:
+        problems.append(f"{longest} frames in a row at full scale")
     moved = max(abs(r - l * share) for l, r in zip(left, right))
     if moved > 1:
         problems.append(f"the right speaker up to {moved:.0f} steps from its share of the left")
     if max(left[over:after]) < 32000:
         problems.append(f"turned down to {max(left[over:after])}, more than full scale asks for")
-    return problems, (start, settled)
+    return problems, (start, settled, longest)
 
 
 def guard_checks(host, nm, objects, device_objects, env, log):
@@ -4512,24 +4543,250 @@ def guard_checks(host, nm, objects, device_objects, env, log):
         run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "guard_test",
                     renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        for channels, header, label in (("2", 44, "the stereo pair"), ("6", 68, "six speakers")):
-            wave = out / f"run{channels}.wav"
-            result = capture("guard_test", [], out, dict(base, HALO2_PORT_SOUND_WAV=str(wave),
-                                                         HALO2_PORT_SOUND_CHANNELS=channels), log)
+        for channels, header, hz, label in (("2", 44, 1000, "the stereo pair"), ("6", 68, 1000, "six speakers"),
+                                            ("2", 44, 60, "a deep note")):
+            wave = out / f"run{channels}-{hz}.wav"
+            result = capture("guard_test", ["deep"] if hz == 60 else [], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
             problems = [] if "GUARD " + " ".join(map(str, GUARD_PARTS)) in result.stdout.splitlines() \
                 else ["did not finish: " + result.stdout[-500:]]
             data = wave.read_bytes() if wave.exists() else b""
-            found, (start, settled) = guard_problems(data[header:], int(channels))
+            found, (start, settled, longest) = guard_problems(data[header:], int(channels), hz)
             wave.unlink(missing_ok=True)
             problems += found
             (failed if problems else passed).append(
                 f"full scale: {label}: {GUARD_FIRST} voices just under it unchanged, {GUARD_VOICES} at twice that "
-                f"turned down together ({start:.4f} of the sine beside it in the first "
-                f"{GUARD_SETTLED // 48} ms, {settled:.5f} after)" + (": " + "; ".join(problems) if problems else ""))
+                f"turned down together ({start:.4f} of the sine beside it at its start, {settled:.5f} after, "
+                f"at most {longest} frames in a row at full scale)" + (": " + "; ".join(problems) if problems else ""))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"full scale: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
     lines += ["FAIL full scale: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# What lies under 10 Hz, taken out of the mix in front of the guard (deep.c,
+# deep_test.c). The device plays the same sounds twice: with
+# HALO2_PORT_SOUND_DEEP=keep, where every sample must be the sum worked out
+# here, and without it, where every sample must be that sum through the same
+# filter, written here as one difference equation for each speaker. On what
+# comes out the terms are measured: the most each tone may lose, a speaker
+# with nothing, the heard tone beside a swing that alone goes over full
+# scale (the guard must not turn it down), silence to the bit after the last
+# sound, and how fast what is taken away moves: it may add no step where a
+# swing begins and ends at its top.
+DEEP_HZ = 10
+DEEP_TONES, DEEP_TONE_LEVEL = [5, 10, 20, 40, 1000, 0], 8000
+DEEP_LOSS = {5: (12.0, 12.6), 10: (2.9, 3.1), 20: (0, 0.5), 40: (0, 0.1), 1000: (0, 0.01)}  # dB, the least and the most
+DEEP_SWING_HZ, DEEP_SWING_LEVEL, DEEP_HEARD_HZ, DEEP_HEARD_LEVEL = 4, 20000, 1000, 3000
+DEEP_PARTS = [76800, 96000, 48000, 24000, 96000]   # a lot of tones, the swing, the cut, the silence before each, the last silence
+DEEP_SILENT = 48000                         # a second after the last sound every sample is nothing
+DEEP_MOVES = 0.005                          # the most the part taken away moves from a frame to the next, of the swing
+
+
+def deep_sounds(channels):
+    """What each speaker is given, frame for frame, each tone's speaker and first frame, and the swing's and the
+    cut's first frames."""
+    lot, swing, cut, before, after = DEEP_PARTS
+    given, at = [[] for _ in range(channels)], {}
+    cycle = {(hz, level, wave): [round(level * wave(2 * math.pi * i / (48000 // hz))) for i in range(48000 // hz)]
+             for hz, level, wave in [(hz, DEEP_TONE_LEVEL, math.sin) for hz in DEEP_TONES if hz] +
+             [(DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), (DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos),
+              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin),
+              (DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin)]}
+
+    def lasting(key, frames):
+        return (cycle[key] * (frames // len(cycle[key]) + 1))[:frames]
+    for speaker in given:
+        speaker.extend([0] * before)
+    for first in range(0, len(DEEP_TONES), channels):
+        for number, hz in enumerate(DEEP_TONES[first:first + channels]):
+            at[hz] = (number, len(given[number]))
+            given[number].extend((lasting((hz, DEEP_TONE_LEVEL, math.sin), lot) if hz else [0] * lot) + [0] * before)
+    slow = lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.sin), swing)
+    heard = lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL, math.sin), swing)
+    parts = [[2 * a + b for a, b in zip(slow, heard)],
+             lasting((DEEP_HEARD_HZ, DEEP_HEARD_LEVEL // 3, math.sin), swing)] + [[0] * swing] * (channels - 2)
+    start = len(given[0])
+    cuts = [lasting((DEEP_SWING_HZ, DEEP_SWING_LEVEL, math.cos), cut)] + [[0] * cut] * (channels - 1)
+    for speaker, part, last in zip(given, parts, cuts):
+        speaker.extend(part + [0] * before + last + [0] * after)
+    return given, at, start, start + swing + before
+
+
+def without_the_deep(samples):
+    """The second order high pass at DEEP_HZ as one difference equation (its two poles as Butterworth has them)."""
+    w = math.tan(math.pi * DEEP_HZ / 48000)
+    whole = 1 / (1 + math.sqrt(2) * w + w * w)
+    a1, a2 = 2 * (w * w - 1) * whole, (1 - math.sqrt(2) * w + w * w) * whole
+    out, x1, x2, y1, y2 = [], 0.0, 0.0, 0.0, 0.0
+    for x in samples:
+        y = whole * (x - 2 * x1 + x2) - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, x, y1, y
+        out.append(y)
+    return out
+
+
+def strength(samples, hz):
+    """The level of HZ in SAMPLES, whole cycles of it."""
+    turns = [2 * math.pi * hz * i / 48000 for i in range(len(samples))]
+    return math.hypot(sum(s * math.sin(t) for s, t in zip(samples, turns)),
+                      sum(s * math.cos(t) for s, t in zip(samples, turns))) * 2 / len(samples)
+
+
+def deep_problems(speakers, channels, keep):
+    """Problems of a captured run, and what the report says of it."""
+    given, at, start, cut_start = deep_sounds(channels)
+    lot, swing, cut, before, after = DEEP_PARTS
+    if [len(s) for s in speakers] != [len(s) for s in given]:
+        return [f"{len(speakers[0])} frames, not {len(given[0])}"], ""
+    problems = []
+    if keep:
+        # (the swing goes over full scale, where the guard is at work)
+        wrong = sum(a != b for s, g in zip(speakers, given) for a, b in zip(s[:start], g))
+        turned = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
+        if wrong:
+            problems.append(f"{wrong} samples changed")
+        return problems, f"every sample of the tones as it went in; the guard leaves {turned:.2f} of the tone beside the swing"
+    apart = max(abs(a - b) for s, g in zip(speakers, given) for a, b in zip(s, without_the_deep(g)))
+    if apart > 1:
+        problems.append(f"up to {apart:.1f} steps from the filter worked out here")
+    lost = {}
+    for hz, (least, most) in DEEP_LOSS.items():
+        speaker, first = at[hz]
+        # the last 0.8 s of it: whole cycles, and the start is over
+        lost[hz] = -20 * math.log10(strength(speakers[speaker][first + lot - 38400:first + lot], hz) / DEEP_TONE_LEVEL)
+        if not least - 0.005 <= lost[hz] <= most:
+            problems.append(f"{hz} Hz lost {lost[hz]:.2f} dB, not {least} to {most}")
+    if channels == 6 and any(speakers[DEEP_TONES.index(0)]):
+        problems.append("the speaker with nothing has sound")
+    heard = strength(speakers[0][start + 4800:start + swing], DEEP_HEARD_HZ) / DEEP_HEARD_LEVEL
+    if abs(heard - 1) > 0.001:
+        problems.append(f"{heard:.3f} of the tone beside the swing is left")
+    if any(any(s[cut_start + cut + DEEP_SILENT:]) for s in speakers):
+        problems.append("sound left a second after the last one")
+    taken = [a - b for a, b in zip(given[0][cut_start - 10:], speakers[0][cut_start - 10:])]
+    moves = max(abs(b - a) for a, b in zip(taken, taken[1:])) - 1    # both are whole numbers
+    if moves > DEEP_MOVES * DEEP_SWING_LEVEL:
+        problems.append(f"what is taken away moves by {moves} steps from a frame to the next")
+    return problems, ("lost " + ", ".join(f"{lost[hz]:.2f} dB at {hz:,} Hz" for hz in lost) +
+                      f"; {heard:.3f} of the tone beside the swing left; from a swing that begins and ends at its top, "
+                      f"a jump of {DEEP_SWING_LEVEL:,} steps, what is taken away moves by at most {moves} steps a frame")
+
+
+def deep_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "deep"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "deep_test.c", "deep_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "deep_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES + ("HALO2_PORT_SOUND_DEEP",)}
+        for channels, header, keep, label in ((2, 44, True, "kept, the stereo pair"), (2, 44, False, "the stereo pair"),
+                                              (6, 68, True, "kept, six speakers"), (6, 68, False, "six speakers")):
+            wave = out / f"run{channels}{'-keep' if keep else ''}.wav"
+            settings = dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels))
+            if keep:
+                settings["HALO2_PORT_SOUND_DEEP"] = "keep"
+            result = capture("deep_test", [], out, settings, log)
+            problems = [] if "DEEP " + " ".join(map(str, DEEP_PARTS)) in result.stdout.splitlines() \
+                else ["did not finish: " + result.stdout[-500:]]
+            words = array.array("h", wave.read_bytes()[header:] if wave.exists() else b"")
+            wave.unlink(missing_ok=True)
+            found, said = deep_problems([words[i::channels] for i in range(channels)], channels, keep)
+            problems += found
+            (failed if problems else passed).append(f"{label}: {said}" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"under {DEEP_HZ} Hz: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += [f"FAIL under {DEEP_HZ} Hz: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# The rooms' echo beside the level set for it (reverb.c, echo_test.c). The
+# late level names the whole loudness of the late field: noise must come back
+# at that level from the speakers in front and from those behind, however long
+# the decay time is. The echo behind is another than the one in front, so on
+# two speakers, where it is folded in at 0.7071, both together are 1.8 dB
+# louder than the front alone (one echo from both would be 4.6 dB louder), and
+# a click comes back from behind a little later. Six speakers give the front
+# and the rear pair apart, and the sound itself on the centre speaker.
+ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
+ECHO_LEVEL_DB = 0.3         # the most the echo may be off its level (it is within 0.05 dB)
+ECHO_FOLDED_DB = (1.4, 2.2) # both together over the front alone, on two speakers
+ECHO_RUMBLE_DB = 4.0        # the most a rumble under 35 Hz may come back over its level, after three seconds' decay
+ECHO_LATER = {"early": 389, "late": 571}    # the frames by which the rear begins after the front
+
+
+def echo_power(words, channels, speakers):
+    """The mean power of SPEAKERS from the second second on, when the room is full."""
+    first = 96000 * channels
+    return sum(sum(v * v for v in words[first + c::channels]) for c in speakers) / len(speakers) / (len(words) / channels - 96000)
+
+
+def echo_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "echo"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "echo_test.c", "echo_", log)
+        renamed = link_objects([test], nm, log)
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", OUT / "echo_test",
+                    renamed[test]] + [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+
+        def echo(channels, kind, decay_ms):
+            wave = out / f"{kind}{decay_ms}-{channels}.wav"
+            result = capture("echo_test", [kind, str(decay_ms)], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels)), log)
+            words = array.array("h", wave.read_bytes()[68 if channels == 6 else 44:] if wave.exists() else b"")
+            wave.unlink(missing_ok=True)
+            found = re.search(r"^ECHO (\d+) (\d+) (\d+)$", result.stdout, re.M)
+            if not found or len(words) != int(found[1]) * channels:
+                raise RuntimeError(f"echo_test {kind} {decay_ms}: {len(words)} words; {result.stdout[-500:]}")
+            return words, {"early": int(found[2]), "late": int(found[3])}
+
+        def check(label, problems):
+            (failed if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
+
+        def decibels(power, beside):
+            return 10 * math.log10(power / beside)
+
+        for decay_ms in ECHO_DECAYS_MS:
+            six, _ = echo(6, "noise", decay_ms)
+            two, _ = echo(2, "noise", decay_ms)
+            given, front, rear = (echo_power(six, 6, speakers) for speakers in ((2,), (0, 1), (4, 5)))
+            levels = {"in front": decibels(front, given), "behind": decibels(rear, given)}
+            folded = decibels(echo_power(two, 2, (0, 1)), front)
+            problems = [f"{where} it is {level:+.2f} dB off its level" for where, level in levels.items()
+                        if abs(level) > ECHO_LEVEL_DB]
+            if not ECHO_FOLDED_DB[0] <= folded <= ECHO_FOLDED_DB[1]:
+                problems.append(f"not {ECHO_FOLDED_DB[0]} to {ECHO_FOLDED_DB[1]} dB")
+            check(f"a decay of {decay_ms / 1000:g} s: noise comes back at {levels['in front']:+.2f} dB of the level set "
+                  f"in front and {levels['behind']:+.2f} behind, both on two speakers {folded:+.2f} dB over the front "
+                  f"alone", problems)
+        six, _ = echo(6, "rumble", 3000)
+        level = decibels(echo_power(six, 6, (0, 1)), echo_power(six, 6, (2,)))
+        check(f"a decay of 3 s: a rumble under 35 Hz comes back at {level:+.2f} dB",
+              [f"over {ECHO_RUMBLE_DB} dB"] if level > ECHO_RUMBLE_DB else [])
+        for kind, later in ECHO_LATER.items():
+            words, delays = echo(6, kind, 1500)
+            starts = [next((i for i, v in enumerate(words[c::6]) if v), None) for c in range(6)]
+            due = [delays[kind], delays[kind], 0, None, delays[kind] + later, delays[kind] + later]
+            check(f"a click's {'first reflection' if kind == 'early' else 'late field'} comes {later / 48:.1f} ms later "
+                  f"behind than in front", [f"the speakers begin at {starts}, not {due}"] if starts != due else [])
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"the rooms' echo: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL the rooms' echo: " + f for f in failed]
     return lines, len(passed), not failed
 
 
@@ -4807,6 +5064,7 @@ def measure(args, log):
         processing += [compile_one(game, SOUND / "parameters_test.cpp", "test_", log),
                        compile_one(game, SOUND / "velocity_test.cpp", "test_", log),
                        game_support(game, "unknown_219880", log), game_support(game, "unknown_2197f0", log),
+                       game_support(game, "sound_level_constants", log),
                        startup_constants(game, log)]
     objects = link_objects(list(dict.fromkeys([*native, *runtime, observe, *tests.values(), *support,
                                                *processing])), nm, log)
@@ -4819,6 +5077,9 @@ def measure(args, log):
     # the device looks for the host's music decoder as an output opens: every
     # run here finds the stand-in, so none loads (or misses) the machine's own
     env["HALO2_PORT_SOUND_MUSIC_LIBRARY"] = str(OUT / "stand_in_music.so")
+    # what the device takes out under 10 Hz stays in: the exact checks read the
+    # mix as it was before that, and deep_checks alone looks at the taking
+    env["HALO2_PORT_SOUND_DEEP"] = "keep"
     run(STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_library.c"], log)
     fixture_checks = 0
     for family, test in tests.items():
@@ -4908,6 +5169,14 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and guard_ok
+        lines, count, deep_ok = deep_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and deep_ok
+        lines, count, echo_ok = echo_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and echo_ok
         lines, count, music_ok = music_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count
@@ -4936,6 +5205,7 @@ def main():
     parser.add_argument("--baseline", action="store_true", help="count calls using only the game objects")
     parser.add_argument("--prepare", action="store_true", help="prepare the current platform header for a C build")
     args = parser.parse_args()
+    test_settings.own(OUT / "host")
     for folder in ("platform", "compat", "runtime"):
         setattr(args, folder, getattr(args, folder).resolve())
     if args.prepare:

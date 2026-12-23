@@ -1,6 +1,5 @@
 """port/online/menu_fight.py: a player that walks to the others and fights
-them, for menu_run.py's system link games that end by their score (round
-268).
+them, for menu_run.py's system link games that end by their score.
 
 A copy's player is steered from outside, as a hand on the gamepad would:
 everything known comes from the copy's own memory (the players' units,

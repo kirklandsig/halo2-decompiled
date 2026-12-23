@@ -145,7 +145,7 @@
    the threads as they start (below); a port file that adds one, as C++
    variables with constructors would, has it called by the system too.
 
-   The threads as they start (lane 6's round 341 request): the system
+   The threads as they start: the system
    calls the image's thread-local callbacks on each thread as it begins
    (the main thread before the entry point) and as it ends, before any of
    the thread's own code, however the thread was made. The start-up's
@@ -187,7 +187,7 @@
    runs use it: the probe never stops a Wine process, the program ends
    itself.
 
-   The threads at a crash (lane 7's round 334 request). After the crash
+   The threads at a crash. After the crash
    line the report gives every thread's place, in the lines of the time
    limit's list, under a line of its own: "port windows: the threads at
    the crash: N ...". The thread that crashed comes first, with the
@@ -210,7 +210,7 @@
    itself, on the thread that crashed first, ends the process at once.
    HALO2_PORT_WINDOWS_STACK_WORDS sets the words a thread here too.
 
-   The threads on request (lane 7's round 335 request, for the samples
+   The threads on request (for the samples
    of a run nobody stops from outside): with
    HALO2_PORT_WINDOWS_PLACES_FILE set to a file's path, a thread of the
    start-up's own (started before the static constructors, as the time
@@ -380,6 +380,19 @@ static void port_motors_off(void)
 {
 	if (port_windows_gamepads_motors_off)
 		port_windows_gamepads_motors_off();
+}
+
+/* ---- the log's cut (port/runtime/player.c, runtime.h): a weak name too.
+   Before the lines the program ends with: the log's middle may be on its way
+   out just then, and a line written meanwhile would be cut off with it. Two
+   seconds at most, then the lines are written all the same ---- */
+
+void __cdecl port_log_settle(void) __attribute__((weak));
+
+static void port_log_ready(void)
+{
+	if (port_log_settle)
+		port_log_settle();
 }
 
 /* ---- the runtime's list of the memory written code runs in
@@ -839,6 +852,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 	struct port_crash_report *report = (struct port_crash_report *)argument;
 	if (report->overflow)
 	{
+		port_log_ready();
 		port_crash_line(report->information, report->stack_limit, report->stack_upper);
 		__atomic_store_n(&report->said, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
@@ -889,12 +903,16 @@ static long __stdcall port_crashed(void *information)
 		   written: its line (a stack overflow's has no room here), and
 		   the first report ends the program */
 		if (!overflow)
+		{
+			port_log_ready();
 			port_crash_line(information, stack_limit, stack_upper);
+		}
 		for (;;)
 			SleepEx(0xfffffffful, 0);
 	}
 	if (!overflow)
 	{
+		port_log_ready();
 		port_crash_line(information, stack_limit, stack_upper);
 		port_motors_off();
 	}
@@ -1022,7 +1040,7 @@ static volatile unsigned long port_exit_thread;
    the next start would say that another copy of the game runs. */
 #define PORT_EXIT_SECONDS 15
 
-static volatile int port_exit_limit_running;
+static volatile int port_exit_limit_begun, port_exit_limit_running;
 
 static void __cdecl port_exit_limit(void *unused)
 {
@@ -1030,6 +1048,7 @@ static void __cdecl port_exit_limit(void *unused)
 	(void)unused;
 	__atomic_store_n(&port_exit_limit_running, 1, __ATOMIC_SEQ_CST);
 	SleepEx(PORT_EXIT_SECONDS * 1000u, 0);
+	port_log_ready();
 	at = port_text(at, "port windows: the exit-time functions did not finish in ");
 	at = port_decimal(at, PORT_EXIT_SECONDS);
 	at = port_text(at, " s; the process ends at once\n");
@@ -1053,8 +1072,14 @@ void __cdecl exit(int status)
 			SleepEx(0xfffffffful, 0);
 	port_exit_status = status;
 	/* the limit's thread first, and nothing more before it runs (two
-	   seconds at most): see port_watchdog */
-	if (_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
+	   seconds at most): see port_watchdog. One thread serves the whole end:
+	   an exit within an exit once began a second one and, as the first had
+	   set the word it waits for, did not wait for it, so the process could
+	   end while that thread was still starting (under Wine signal 11 in
+	   place of the status, in 2 of 300 runs of the start-up test's
+	   "exit-in-exit" mode) */
+	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST) &&
+		_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
 	{
 		int waited;
 		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_exit_limit_running, __ATOMIC_SEQ_CST); waited++)
@@ -1143,6 +1168,7 @@ void __cdecl port_host_interrupt(void)
 	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
 		/* the program is already ending through an event or an interrupt */
 		return;
+	port_log_ready();
 	port_say("port windows: an interrupt from the program (port_host_interrupt); the program ends through exit, "
 		"as at Ctrl+C\n");
 	if (_beginthread(port_console_end, 0, 0) == (unsigned long)-1)
@@ -1169,6 +1195,7 @@ static int __stdcall port_console_event(unsigned long event)
 		"the session ends");
 	at = port_text(at, "; the program ends through exit\n");
 	*at = 0;
+	port_log_ready();
 	port_say(text);
 	if (event <= 1)
 	{
@@ -1260,7 +1287,7 @@ static void port_main_thread_place(void)
 	port_say(text);
 }
 
-/* one thread's place (lane 7's round 327 request): a line in the crash
+/* one thread's place: a line in the crash
    report's form, "port windows: thread ID at EIP (image base ...); stack
    pointer ESP, top TOP; stack words: W ...", the words from the stack
    pointer up, as many as asked or to the stack's top. The thread is held
@@ -1580,6 +1607,7 @@ static void __cdecl port_watchdog(void *seconds)
 	at = port_decimal(at, (unsigned long)(size_t)seconds);
 	at = port_text(at, " s; the program ends itself through exit\n");
 	*at = 0;
+	port_log_ready();
 	port_say(text);
 	/* the fallback's thread first, then the places, then the motors at
 	   once (no lock: a thread of the game's may hold one) and exit. Should

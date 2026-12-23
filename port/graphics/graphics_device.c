@@ -619,7 +619,10 @@ void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 {
 	(void)flags;
 	if (ramp)
+	{
 		port_graphics.gamma = *ramp;
+		port_graphics.gamma_set = 1;
+	}
 }
 
 /* ---- surfaces and targets ---- */

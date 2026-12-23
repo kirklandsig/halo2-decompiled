@@ -4,6 +4,7 @@
 #include "unknown_0259a0.h"
 #include "unknown_20fe20.h"
 #include "normalize3d.h"
+#include "dot_product_jki.h"
 #include <float.h>
 
 real function_30bf0(vector3f *v);
@@ -181,16 +182,6 @@ short function_26fe20(long object_index, s_object_marker *markers, short capacit
 }
 
 /* the point at distance t along a vector from a point */
-/* Dot product of two vectors, with the components summed in the order j, k, i
-   (the same helper as src/path.cpp's; 0x26f3f0's projections sum in this order). */
-static inline real dot3f_jki(vector3f const *a, vector3f const *b)
-{
-	real sum = a->j * b->j;
-	sum += a->k * b->k;
-	sum += a->i * b->i;
-	return sum;
-}
-
 static inline void point_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
     result->x = vector->i * t + point->x;
@@ -410,12 +401,10 @@ bool function_2702a0(long actor_index, long mode, long set, long target_mode, lo
     point3f const *position, vector3f const *forward, point3f *out_position,
     long *location, vector3f *out_forward, long *node_index)
 {
-    /* retail keeps out_position and position on the stack */
     bool result = false;
-    point3f const *const *position_reference = &position;
     s_actor_view *actor = actor_get(actor_index);
     struct { transform4x3f local, inverse, source; } matrices;
-    if (function_270240(actor->unknown018, mode, set, *position_reference, forward, &matrices.source) &&
+    if (function_270240(actor->unknown018, mode, set, position, forward, &matrices.source) &&
         function_10f9b0(actor->unknown018, target_mode, target_set, 3, &matrices.local, false))
     {
         function_141590(&matrices.local, &matrices.inverse);

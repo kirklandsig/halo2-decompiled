@@ -20,11 +20,21 @@ Microsoft, Bungie or 343 Industries. **Read [LEGAL.md](LEGAL.md)** for the
 project's scope, what it does not contain, and its rules for contributions,
 and [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
-**The recreated code already runs.** The project's native port builds the
-game from this repository's source for a PC and runs it on the game data from
-the player's own copy. These are its first frames: the game's own menus,
-drawn by the port on Linux through Vulkan (on a software device, off-screen).
-[Recompiling](#recompiling) has the progress.
+**The decompilation is nearly finished.** All but a handful of the game's own
+functions match, and all of Havok's do; [Status](#status) has the numbers.
+
+**The recreated code runs, and you can try it.** The project's native port
+builds the game from this repository's source for a PC and runs it on the game
+data from the player's own copy. There is an early
+[test build for Windows](https://github.com/kirklandsig/halo2-decompiled/issues/2316):
+bring your own Halo 2 for the original Xbox, play, and tell us there how it went.
+The first tester with a graphics card of their own played the campaign at a
+steady 30 pictures a second, as many as the console draws. It is a test build:
+expect faults. [Recompiling](#recompiling) has the progress, and
+[port/README.md](port/README.md) says how to build and start it yourself.
+
+These are the port's first frames: the game's own menus, drawn on Linux through
+Vulkan (on a software device, off-screen).
 
 <p>
 <a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png" width="400" alt="The game's main menu, drawn by the native port"></a>
@@ -79,13 +89,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11297 retail functions now match byte for
+Decompilation is under way, and 11324 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11297 of 11326 game functions (2717183 of 2786206 bytes, 97.52%)
+matched 11324 of 11326 game functions (2778181 of 2786206 bytes, 99.71%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12767 of 17654 functions in scope (3012024 of 3904218 bytes, 77.15%)
+matched 12795 of 17654 functions in scope (3073177 of 3904218 bytes, 78.71%)
 ```
 
 Matched code so far includes:
@@ -105,17 +115,13 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-21, after batches 686 and 687,
-DigitalEpidemic's #2199 and Scarlet-Noble's #2220 and #2221, every object
-compiles and
-the game links with the stub files; 8 functions with source are not reachable
-yet, and 15 of 2739 named globals are not at retail's starting value yet.
-Seven of them are the physics library's
-license data, left out on purpose. The other eight are start-up values:
-retail's image leaves them at zero and its startup code sets them, while the
-game build's image already holds the same values. Three are angle limits, and
-five more of this kind came with batch 670 (#2167), which gives nine globals
-the values retail's startup code stores in them. The table is under
+The whole-game build is tracked too. On 2026-12-23, at batch r1625, every
+object compiles and the game links with the stub files; 5 functions with
+source are not reachable yet, and 8 of 2723 named globals are not at retail's
+starting value yet. Seven of them are the physics library's license data, left
+out on purpose. The eighth is a constant of 2 pi: retail's image leaves it at
+zero and its startup code sets it, while the game build's image already holds
+the value. The table is under
 [Recompiling](#recompiling).
 
 ## Recompiling
@@ -168,6 +174,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
+| 2026-12-23, after batches 688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the port merges up to #2295 (r1625) | all 1892 | yes | 17 | 5 | 8 of 2723 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -334,7 +341,16 @@ So the work runs in stages:
 
 ## How to help
 
-Halo 2 has about 11,300 game functions, so there is room for many people.
+**Play the test build.** With nearly every function matched, what helps most now
+is people who try the port on their own PC. Take the newest build from
+[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
+and say there how it ran, or
+[open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml).
+
+**Work on the port.** [port/README.md](port/README.md) and the README of each
+folder under `port/` say what works and what is missing.
+
+**Decompile.** Few functions are still open.
 [docs/START_HERE.md](docs/START_HERE.md) walks through these steps and has a
 ready-made prompt for AI coding agents.
 1. Get set up as in [Build and check](#build-and-check), with your own
@@ -369,13 +385,13 @@ Questions are welcome as issues.
 ## The community
 
 Thank you to everyone who has taken part in this project so far. The table
-counts merged pull requests on 2026-12-22; the list below it says what each
+counts merged pull requests on 2026-12-23; the list below it says what each
 person did. Issues, analysis, reports and unmerged work count too, and are
 listed after it.
 
 | Contributor | Merged pull requests | Work |
 | --- | ---: | --- |
-| [@andrewnakas](https://github.com/andrewnakas) | 336 | the hardest functions of the game and Havok, the compiler's rules, tools |
+| [@andrewnakas](https://github.com/andrewnakas) | 359 | the hardest functions of the game and Havok, the compiler's rules, tools |
 | [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
 | [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
 | [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
@@ -400,7 +416,7 @@ matched since then, [@andrewnakas](https://github.com/andrewnakas) matched 38,
 more than everyone else and all the project's automated lanes together. Their
 entry is the first one below.
 
-- [@andrewnakas](https://github.com/andrewnakas): about 270 matches, more than
+- [@andrewnakas](https://github.com/andrewnakas): about 290 matches, more than
   90 of them in Havok, among them many of the hardest functions in the game.
   - **The last hard functions.** Most were written again from the retail
     listing instead of patching the old near miss: 0x22cf0 (417 differences
@@ -408,9 +424,13 @@ entry is the first one below.
     0x17dd80 (296), 0x2922b0 (219), 0x294380 (164) and 0x19c7e0 (65); then
     nineteen in one landing on 2026-12-22, among them 0x74aa0 (633), 0x1eb8a0
     (567), 0xcd7b0 (476), 0x298370 (442), 0xda110 (420), 0xe01d0 (408),
-    0x71730 (317) and 0x18ae80 (302). Earlier ones include 0x10cf80, 0x2234e0,
+    0x71730 (317) and 0x18ae80 (302); and fourteen more by 2026-12-23, among
+    them 0x1fc7e0 (1338), 0x7e210 (791), 0x10b850 (748), 0x184440 (471),
+    0xc1d90 (290) and 0x4ac30 (245). Earlier ones include 0x10cf80, 0x2234e0,
     0x10c880, 0x508d0, 0x195ed0, 0x1ea5b0, 0x4c690, 0xca0b0, 0x21a100 and
-    0x1e34e0.
+    0x1e34e0. The maintainers' lanes have taken up the approach: 0x38450 (822),
+    0x37260 (486), 0x195a40 (265) and 0x36b50 (249) are their first matches
+    with it.
   - **Matches that stay.** 0x22850 and 0x2d140 used to come and go with
     unrelated changes elsewhere in the program; both now match wherever they
     are placed.
@@ -541,6 +561,9 @@ People who took part without a merged pull request of their own:
   functions (#1115).
 - [applesauceman](https://github.com/applesauceman): offered an early pull
   request (#49).
+- [ConeLordDaytona](https://github.com/ConeLordDaytona): the first to play the
+  Windows test build on a PC with a graphics card of its own, and heard that every
+  sound played too slow and too low (#2316), fixed in #2320.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

@@ -1,0 +1,60 @@
+# port/menus/scripts/game-four-kept.txt: a scripted gamepad (port/runtime's
+# format) that starts the program again on the saves game-four-settings.txt
+# left: the first player picks the profile it made, and on the split screen
+# sign-in the other three each pick theirs. Each player's list leaves out the
+# profiles the others play with, so two players cannot take the same one, and
+# has the profiles in the order they were made, so each player's own is the
+# second entry. A list opens on the profile that gamepad used last, which the
+# game keeps among its preferences; the path begins without any (--preferences
+# reset), so every list opens on its first entry. In the game the four are
+# measured again: each has the settings it had. Each step's comment names the
+# screen the press is meant for and, in brackets, the screen id the game
+# source gives it, with the row in focus; {probe NAME} is a measurement the
+# runner makes before the step, on that step's gamepad, while the others'
+# views, walks and buttons must stay still (settings.py;
+# port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 1900 --game-start --cache menus-game --saves four --preferences reset
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   tap dpad-down           # choose profile [0xa 1/6]: focus to the second entry, the profile the first player made
+117   press a-button 8        # choose profile [0xa 2/6]: A on it
+197   pad 2 plug              # [any]: the second gamepad goes into port 2
+202   pad 3 plug              # [any]: the third gamepad goes into port 3
+207   pad 4 plug              # [any]: the fourth gamepad goes into port 4
+227   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry
+252   tap dpad-down           # main menu [0x6 2/5]: focus to the third entry (split screen)
+264   press a-button 8        # main menu [0x6 3/5]: A on split screen
+289   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+314   pad 2 tap dpad-down     # choose profile [0xa 1/5]: focus to the second entry, the profile the second player made
+326   pad 2 press a-button 8  # choose profile [0xa 2/5]: the second player's A on it (the list is a row shorter for each player signed in)
+351   pad 3 press a-button 8  # sign-in [0x1e]: the third gamepad's A: its own profile choice
+376   pad 3 tap dpad-down     # choose profile [0xa 1/4]: focus to the second entry, the profile the third player made
+388   pad 3 press a-button 8  # choose profile [0xa 2/4]: the third player's A on it (the list is a row shorter for each player signed in)
+413   pad 4 press a-button 8  # sign-in [0x1e]: the fourth gamepad's A: its own profile choice
+438   pad 4 tap dpad-down     # choose profile [0xa 1/3]: focus to the second entry, the profile the fourth player made
+450   pad 4 press a-button 8  # choose profile [0xa 2/3]: the fourth player's A on it (the list is a row shorter for each player signed in)
+475   press a-button 8        # sign-in [0x1e]: A goes on (four controllers signed in)
+500   press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap b-button      # pause screen [0xc3 1/4]: B closes it
++15   tap start-button        # in the game [any]: the first player's start opens its pause screen {probe kept-1}
++15   tap b-button            # pause screen [0xc3 1/4]: B closes it
++15   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen {probe kept-2}
++15   pad 2 tap b-button      # pause screen [0xc3 1/4]: B closes it
++15   pad 3 tap start-button  # in the game [any]: the third player's start opens its pause screen {probe kept-3}
++15   pad 3 tap b-button      # pause screen [0xc3 1/4]: B closes it
++15   pad 4 tap start-button  # in the game [any]: the fourth player's start opens its pause screen {probe kept-4}
++15   pad 4 tap b-button      # pause screen [0xc3 1/4]: B closes it
++15   tap start-button        # in the game [any]: the first player's start opens its pause screen
++5    tap dpad-up             # pause screen [0xc3 1/4]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 4/4]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/?]: B, the host's way back to the lobby
++40   pad 4 tap b-button      # split screen lobby [0xe 1/2]: the fourth player's B signs it out
++25   pad 3 tap b-button      # split screen lobby [0xe 1/2]: the third player's B signs it out
++25   pad 2 tap b-button      # split screen lobby [0xe 1/2]: the second player's B signs it out
++25   tap b-button            # split screen lobby [0xe 1/2]: B leaves (one player signed in)
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

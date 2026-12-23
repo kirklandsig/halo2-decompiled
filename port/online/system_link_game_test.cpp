@@ -20,19 +20,16 @@
    0x12b2e0, on the count the port's graphics device advances 60 times a
    second), after sleeping until it is nearly due: the game asks for a
    frame every second blank, and function_12b0e0 0x12b0e0 gives each frame
-   that long, so the game runs at its own speed (30 ticks a second; before
-   round 231 the test slept 16 ms a frame and the game ran twice as fast).
+   that long, so the game runs at its own speed (30 ticks a second; a
+   test that slept 16 ms a frame would run the game twice as fast).
 
    "menu" is the game's own way in: the first pass asks for the main menu
-   (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it. Since
-   the game source made 0x4670f8 the vertex format field of g_4670ec[0]
-   (2026-12-12), the load goes through: its loading screen draws text and
-   the main menu's map loads whole.
+   (function_18f1c0 0x18f1c0) and function_18e810 0x18e810 loads it, with
+   its loading screen.
 
    "host" and "client" load the main menu the same way first, with the user
    interface's update (function_1479c3 0x1479c3); "direct" leaves out the
-   main menu's request and that update (round 228's way, while the main
-   menu's load stopped), and the test then makes the memory stage and the
+   main menu's request and that update, and the test then makes the memory stage and the
    interface heap itself. Then both take the steps the game's own screens
    would take, by the game's own functions:
    1. with "direct", the join's stand-ins, as system_link_test.cpp has
@@ -40,13 +37,10 @@
       (function_81780 0x81780; with a map, the stage table runs it) and
       the user interface heap (function_1a474c 0x1a474c). Each stream
       the game hands out names the message types g_528000.collection by
-      its address (network_stream_allocate 0x82150, the game source since
-      2026-12-16; the stand-in that put that address in place of retail's
-      0x528588 is gone): every frame looks at them once the stage has run,
+      its address (network_stream_allocate 0x82150): every frame looks at them once the stage has run,
       and each game's frames in the map end with one check. The connections
-      keep the game's own clients: since 2026-12-12 the game source gives
-      their class (c_base_450d40) the eight slots of retail's table at
-      0x450d40, so the eight-slot stand-in of rounds 228 to 230 is gone;
+      keep the game's own clients (c_base_450d40, with the eight slots of
+      retail's table at 0x450d40);
    2. controller 0 signs in with a new profile, as the profile screens do
       (player_profile_initialize 0x1a07b0, player_slot_set_profile
       0x18fb34), so the session interface has a local user (function_64610
@@ -83,7 +77,7 @@
       host's player walk on the ground as far as the host has it walk,
       that its own player walks on its ground, and that the host has that
       walk too. With PORT_TEST_CLIENT_STICK 0 the clients plug no gamepad
-      in, and the players no stick moves must stand (as before round 233).
+      in, and the players no stick moves must stand.
       With PORT_TEST_ACTIONS 1 every gamepad also presses its buttons and
       triggers in a cycle after ten seconds (jump, fire, grenade, melee,
       reload, weapon switch, crouch), and the game must make objects
@@ -102,19 +96,19 @@
    map status and the map copy's state (function_2141f0 0x2141f0) as it
    goes, and a "stop:" line where it stops.
 
-   With PORT_TEST_VOICE 1 (round 240) every copy has the scripted headset
+   With PORT_TEST_VOICE 1 every copy has the scripted headset
    on its first port and the copies talk through the game's own voice
    code: all at once in the lobby, before the host sets the map, and in
    turns in the map, where the host puts the others inside and outside
    the distance a talker's voice goes (the comment at the voice code
    below says how, and what each copy must hear).
 
-   With PORT_TEST_SPEAK (round 242; how long, in milliseconds) the copies
+   With PORT_TEST_SPEAK (how long, in milliseconds) the copies
    have the sound headset instead, and the host speaks a sound file in the
    lobby, which the script compares with what the clients wrote; with no
    gamepad actions and map frames long enough the host speaks it again in
-   the map, with the others put inside its reach (round 251). A copy
-   given PORT_TEST_SPEAKERS 1 as well (round 251) has no headset: its game
+   the map, with the others put inside its reach. A copy
+   given PORT_TEST_SPEAKERS 1 as well has no headset: its game
    must play the host on the speakers (the engine's port 4), and its sound
    device's voice source must take the talk and play it, both times. With
    PORT_TEST_LATE 1 the last client joins when the others are in the game
@@ -122,16 +116,19 @@
    the last client's program just ends after its frames in the map, and
    with 2 the host's: the others' game must go on without it, and one of
    the clients become the host, before the game is ended (vanish below).
-   With PORT_TEST_KILL_EDGE 1 and the fire (round 258) the host moves the
+   With PORT_TEST_KILL_EDGE 1 and the fire the host moves the
    fire's first vehicle to a kill volume's edge before the first cycle,
    and must refuse places in the volume (kill_edge_move below).
 
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
-   0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
+   0 to 6), PORT_TEST_TIME_LIMIT (network_away_test.py's, for a long run),
+   PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
    PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
-   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_KILL_EDGE, PORT_TEST_MEMBERS (how many machines the session has,
-   2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
+   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH,
+   PORT_TEST_KILL_EDGE, PORT_TEST_KEEP_SAMPLES (poor_network_test.py's: a
+   client leaves its samples in DIR too, as "NAME-samples"),
+   PORT_TEST_MEMBERS (how many machines the session has, 2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
    is "client", "client2" or "client3").
 
    Usage (system_link_game_test.py runs it): system_link_game_test menu DIR,
@@ -291,8 +288,7 @@ static void start_up(void)
 }
 
 /* host and client load the main menu first, as the game does, unless
-   asked to leave it out ("direct", round 228's way while the main menu's
-   load stopped): then the frames leave out its request and the interface's
+   asked to leave it out ("direct"): then the frames leave out its request and the interface's
    update, whose screens need the main menu's interface data */
 static bool leave_out_main_menu;
 static bool direct_way_in;
@@ -704,6 +700,7 @@ enum
 struct s_player_sample
 {
 	long game_time;
+	unsigned int clock;	/* the wall clock, in milliseconds, which every copy on a machine shares */
 	long unit_mask;		/* bit i: player i has a unit */
 	long seat_mask;		/* bit i: player i's unit rides in something (a vehicle's seat) */
 	real position[SAMPLED_PLAYERS][3];
@@ -841,9 +838,10 @@ static void sample_players(void)
 	s_player_sample *sample = &own_samples.samples[own_samples.count++];
 	memset(sample, 0, sizeof(*sample));
 	sample->game_time = g_510c54 ? g_510c54->game_time : NONE;
+	sample->clock = port_link_test_shared_milliseconds();
 	if (samples_by_clock)
 	{
-		unsigned int now = port_link_test_shared_milliseconds();
+		unsigned int now = sample->clock;
 		sample->game_time = (long)(now / 100 * 3 + now % 100 * 3 / 100);
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
@@ -859,7 +857,7 @@ static void sample_players(void)
 			if (unit_index != sampled_units[i])
 				ground_under(i, unit_index, sample->position[i]);
 		}
-		/* a unit lost (round 256): the player died; it has none until it
+		/* a unit lost: the player died; it has none until it
 		   comes back */
 		if (unit_index == NONE && sampled_units[i] != NONE && own_samples.count >= 2 &&
 			(own_samples.samples[own_samples.count - 2].unit_mask & (1 << i)))
@@ -905,9 +903,9 @@ static bool height_above_ground(long unit_index, const real *position, real *hei
 /* no player hangs in the air: a unit that has not moved for the last
    second of this copy's frames in the map must have the ground within half
    a unit under it. Called right after those frames, while the world is as
-   the last sample has it. (Round 233 found players that stop just past
-   the top of a jump and stay there, README.md's stop 9; the walking
-   checks do not see that. Round 234 found why: the physics library puts
+   the last sample has it. (A player can stop just past the top of a jump
+   and stay there, README.md's stop 9; the walking checks do not see
+   that. The reason: the physics library puts
    the player's island to sleep at the top of a standing jump when its
    gamepad does nothing at all, as retail's code does, and only the stick
    wakes it; the actions now step after each jump, so a player still
@@ -1156,7 +1154,7 @@ static void host_stick(unsigned int milliseconds, s_pad_state *pad)
 	}
 }
 
-/* the client's stick (round 233): still for the first second, then right,
+/* the client's stick: still for the first second, then right,
    forward, left and back, each pushed for one second and let go for one.
    It pushes half the time the host's does, so the host's player stays the
    one that goes farthest, and in another order, so the two paths differ */
@@ -1171,7 +1169,7 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 	}
 }
 
-/* the actions (round 233; PORT_TEST_ACTIONS, 0 by default): after the
+/* the actions (PORT_TEST_ACTIONS, 0 by default): after the
    first ten seconds, which are the walk, each stick is let go and its
    gamepad goes through a cycle of sixteen seconds, over and over: the A
    button, the right trigger held for two seconds (with the left stick
@@ -1182,7 +1180,7 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
    that is a jump, a burst of fire (and a step there and back), a grenade
    at the player's own feet, a melee, a reload, the other weapon and a
    burst from it, a crouch, and the two last buttons. The step is there
-   for round 234's stop 9: a standing jump with a gamepad that does
+   for README.md's stop 9: a standing jump with a gamepad that does
    nothing else can stop at its top, because the physics library puts the
    player's island to sleep there (retail's own code: the island's
    listener swaps the game's deactivator, which keeps a biped in the air
@@ -1222,7 +1220,7 @@ static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 		pad->analog[4] = 255;
 }
 
-/* ---- the varied actions (round 235; PORT_TEST_ACTIONS 3): the gamepads
+/* ---- the varied actions (PORT_TEST_ACTIONS 3): the gamepads
    strafe, crouch, turn and fire on foot, then each player is put beside a
    vehicle, if the map has one, and its gamepad asks for a seat, drives and
    leaves again. The cycle is forty seconds and follows the game time, which
@@ -1303,7 +1301,7 @@ static long gunner_seat_occupant(long vehicle)
    barrel's state in its second byte; the barrel update, 0xfdfb0, fires
    the barrel through 0x102fb0 while its state is 1). The object count
    does not show such a fire: a gunner's-seat-only vehicle's projectiles
-   end in the tick that makes them (round 238) */
+   end in the tick that makes them */
 static bool vehicle_barrel_firing(long vehicle)
 {
 	const byte *object = object_data(vehicle);
@@ -1475,7 +1473,7 @@ static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 bool function_11c470(long trigger_volume_index, point3f const *point);
 
 /* the kill volume a unit put on the ground at a place would stand in, or
-   NONE (round 256: on map B a place the rays took as level ground killed
+   NONE (on map B a place the rays took as level ground killed
    the player put there on the next tick, so its turn's talker had no
    unit). The game tests a unit's centre against the scenario's list of
    kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
@@ -1511,11 +1509,10 @@ static long kill_volume_at(const real *ground)
 }
 
 /* ---- the places the host gives in the seat tries and the vehicle fire
-   keep the voice turns' rules (round 257): no place in a kill volume, and
+   keep the voice turns' rules: no place in a kill volume, and
    none within PLACE_APART of a player that stays where it is or of a
-   place given before it in the same go (place_refused). Round 256 found
-   both faults in the voice turns' places on map B, where a player put in
-   a kill volume lost its unit on the next tick ---- */
+   place given before it in the same go (place_refused). A player put
+   in a kill volume loses its unit on the next tick ---- */
 static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
 enum
 {
@@ -1523,7 +1520,7 @@ enum
 	PLACE_KILL_VOLUME,
 	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
 	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
-	PLACE_SEAT_TEST,	/* the seat tries only (round 261): the game's own seat-entry test offers no seat of the vehicle there */
+	PLACE_SEAT_TEST,	/* the seat tries only: the game's own seat-entry test offers no seat of the vehicle there */
 	PLACE_REASONS
 };
 static bool ground_at(real x, real y, real z, real *ground_z);
@@ -1590,8 +1587,8 @@ static void place_rules_report(void)
    round the map's vehicles, player i starting at vehicle i, and each time
    round takes the next place of the table: a side (eighths of a turn from
    the vehicle's left) and a distance from its origin, the places that got
-   a seat in round 235's runs first. A try at another vehicle is a long
-   way off, which matters for a client's player: in one of those runs the
+   a seat most often first. A try at another vehicle is a long
+   way off, which matters for a client's player: in one run the
    host's short moves of one (0.7 round the same vehicle) did not hold,
    the unit was back at its place in the next frame (why is not known).
    A place of the table that breaks the rules (place_refused) is passed
@@ -1604,7 +1601,7 @@ static long vehicles_seen;
 
 /* the table of places beside a vehicle: a side (eighths of a turn from
    the vehicle's left) and a distance from its origin, the places that got
-   a seat in round 235's runs first */
+   a seat most often first */
 static const struct { byte side; real distance; } BESIDE_PLACES[] =
 {
 	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
@@ -1615,8 +1612,7 @@ enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 
 /* place n of the table beside a vehicle whose origin is centre: on the
    ground under it, or (none within 4 under the vehicle's origin and 1
-   above it) at the height of the origin; the angle of its side (round
-   258: put_beside_vehicle and the place survey share it) */
+   above it) at the height of the origin; the angle of its side (put_beside_vehicle and the place survey share it) */
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
@@ -1628,7 +1624,7 @@ static double beside_place(const point3f *centre, const real *vehicle_forward, l
 	return angle;
 }
 
-/* the game's own seat-entry test at a place (round 261; defined with the
+/* the game's own seat-entry test at a place (defined with the
    seat tries below): whether a player standing there, facing as its copy
    will face, would be offered a seat of the vehicle; *why gets the line
    on the nearest miss */
@@ -1761,23 +1757,21 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
 	}
 }
 
-/* ---- the varied cycle's seat tries (round 248, after lane 12's round
-   277): a check of the game's seats, not of the schedule. Lane 12 found
-   two things in four-player games on map L. A player killed by a
+/* ---- the varied cycle's seat tries: a check of the game's
+   seats, not of the schedule. Two things can spoil it. A player killed by a
    teammate who presses X while dead asks the game to boot the killer's
    machine (retail's own betrayal boot, game_engine_boot_player), and
-   when the killer was the host's player the host booted itself; the test
-   held X on every seatless copy, dead or not. And the seat check failed
-   on where the schedule put the players: two of the five vehicles stand
-   raised and are seldom entered from the places used, and in the second
-   window the low ones were ridden or driven off. So now:
+   when the killer is the host's player the host boots itself. And a
+   player can be put where no seat is to be had: some of a map's vehicles
+   stand raised and are seldom entered from the places used, and in the
+   second window the low ones may be ridden or driven off. So:
    - every copy presses X only while its own player is alive (pad_frame,
      in every action cycle);
    - the host puts each seatless living player beside a vehicle of its
      own (one player to a vehicle) that nobody rides, that stands within
      SEAT_HOME of its first place, and that is low (its first place no
      more than SEAT_RAISED above the lowest vehicle's); a player left
-     over waits for the next try. Since round 261 the place is one the
+     over waits for the next try. The place is one the
      game's own seat-entry test accepts for that vehicle
      (seat_test_at_place);
    - a copy holds X in a try only while its player is alive, seatless and
@@ -1793,7 +1787,7 @@ enum
 #define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
 #define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
 #define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
-#define SEAT_UPRIGHT 0.5f	/* the least upward part of a vehicle's up (at 0x7c) for a seat try: round 260, map E, vehicles left on their backs (-0.9) */
+#define SEAT_UPRIGHT 0.5f	/* the least upward part of a vehicle's up (at 0x7c) for a seat try: one left on its back has -0.9 */
 static long first_vehicles[SEAT_FIRST_PLACES];
 static real first_places[SEAT_FIRST_PLACES][3];
 static long first_count;
@@ -1832,7 +1826,7 @@ static void note_vehicle_places(void)
 
 /* the vehicles a seat try may use, in the order the copy finds them:
    ridden by no player, within SEAT_HOME of their first place, low, and
-   upright (round 260: not on its side or back) */
+   upright (not on its side or back) */
 static long seat_vehicles(long *out)
 {
 	long vehicles[MAXIMUM_VEHICLES];
@@ -1893,20 +1887,19 @@ static long vehicle_rider(long vehicle)
 
 /* the vehicles given to a player in the seat try under way: one player
    to a vehicle for the whole try. The host calls place_by_free_vehicles
-   in every frame of a try, and until round 257 a player left over in its
-   first frame was put beside a vehicle given in it in the next frame, one
-   a frame (round 257, map L: four players beside one vehicle in four
-   frames) */
+   in every frame of a try, and without this a player left over in its
+   first frame would be put beside a vehicle already given in the next one:
+   four players beside one vehicle in four frames */
 static long seat_given_try = NONE;
 static long seat_given[MAXIMUM_VEHICLES];
 static long seat_given_count;
 
 /* each vehicle (by its first place) in the seat tries: the host's puts
    beside it, and on every copy the frames of the tries in which a player
-   rode it (round 258: on map E one of three vehicles parked about 2 apart
+   rode it (on map E one of three vehicles parked about 2 apart
    got puts in try after try and no rider), in the game and in the seat
    window under way (one a VARIED_CYCLE), and this copy's tries in that
-   window that met every condition at it. Round 260: when a window ends,
+   window that met every condition at it. When a window ends,
    this copy's tries in it at a vehicle that no player got into in that
    window are set apart, as the lost tries are, if some other vehicle was
    ridden in the window (on map E nobody got into the middle one of the
@@ -2132,7 +2125,7 @@ static long own_player(long *local_index = NULL)
 	return NONE;
 }
 
-/* ---- weapons fired from a vehicle (round 237; PORT_TEST_ACTIONS 4): the
+/* ---- weapons fired from a vehicle (PORT_TEST_ACTIONS 4): the
    players take turns, one a cycle of thirty seconds of game time from tick
    300 on (the walk's ten seconds), in the order of their player slots
    (cycle k's shooter is player k modulo the session's players, the same on
@@ -2171,13 +2164,12 @@ enum
 };
 
 /* how far from the vehicle the others stand: 8, or when no way out is
-   clear at 8, the first of 12 and 16 that has one (round 238 on map E:
-   at 8 a turret on a platform and a vehicle its driver fires had none;
-   round 239: both hurt from 12) */
+   clear at 8, the first of 12 and 16 that has one (on map E,
+   at 8 a turret on a platform and a vehicle its driver fires had none: both hurt from 12) */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
 enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };
 static const real FIRE_APART = 2.0f;	/* and how far apart */
-/* how far above a vehicle's origin its shots begin: round 238 saw them
+/* how far above a vehicle's origin its shots begin: they
    start 0.26 to 0.43 above a gunner's-seat-only vehicle's origin, and 0.03
    to 0.6 above that of a vehicle its driver fires */
 static const real FIRE_MUZZLE = 0.4f;
@@ -2242,7 +2234,7 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
    given: whether it hits, and where. FOOTSTEP_RAY is ground_under's flags
    for the biped's footstep probe; SHOT_RAY is the projectile's path test's
    (`function_fc030`, 0xfc030), which also stops at things the footstep
-   flags pass through (round 238: a turret's platform edge, hit type 3) */
+   flags pass through (a turret's platform edge, hit type 3) */
 static const long FOOTSTEP_RAY = 0x84000d;
 static const long SHOT_RAY = 0x2480000f;
 /* what a ray hit: the kind of hit (1 the level, 4 an object, as the
@@ -2292,11 +2284,11 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 	return collision_ray(FOOTSTEP_RAY, &from, &down, NONE, NONE, ground_z);
 }
 
-/* ---- the game's own seat-entry test (round 261) ----
-   Round 260 left misses on map E that no rule of places explained (a
-   player put in the 2.5 gap between two of its three side-by-side
-   vehicles held X, turned to the nearer one and got no seat), so the
-   seat tries now judge a place by the game's own test. A player's X
+/* ---- the game's own seat-entry test ----
+   A rule of distances alone leaves misses (a player put in the 2.5 gap
+   between two of map E's three side-by-side vehicles holds X, turns to
+   the nearer one and gets no seat), so the seat tries judge a place by
+   the game's own test. A player's X
    takes the target the game's own search offers it (function_151110
    0x151110, which the player's control calls each tick; the press goes
    to function_151c90 0x151c90). For a vehicle that is the best seat
@@ -2328,8 +2320,8 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    the eye and the line's point at the place and the facing its copy will
    give it there (both at rest), for the vehicle as a seat try finds it,
    with no rider (seat_vehicles); the copies check what the game's own
-   calls say once their players stand there (seat_check_frame). Round
-   261's first runs judged by the markers alone and refused nothing: on
+   calls say once their players stand there (seat_check_frame). A
+   test by the markers alone refuses nothing: on
    the low vehicles of maps E and B only one seat (the driver's, seat 0)
    is open while nobody rides them, its marker is near the middle with a
    reach of 1.25, and the boarding seats' markers (reach 1.5 to 3) passed
@@ -2803,17 +2795,17 @@ static void seat_entries_report(void)
    between FIRE_MUZZLE above the vehicle's origin and FIRE_AIM above the
    ground there (the point the shooter aims at) for the game's ray with
    the projectile's flags. A wall or a building on the way stops the
-   shots (round 237 on map E); so does the edge of the platform a turret
-   stands on (round 238 on map E: a line from 1.2 up passed over it, and
+   shots; so does the edge of the platform a turret
+   stands on (on map E, a line from 1.2 up passed over it, and
    so did one to the middle between the two places, while the shots at
    the farther of them hit the edge 3 from the turret). Each way is tried
    with the others side by side across it, then moved FIRE_APART to its
-   left and then to its right (round 239 on map E: the level 6.5 ahead of
+   left and then to its right (on map E, the level 6.5 ahead of
    a vehicle stopped the line to the right-hand place, and the left-hand
    one was clear). When no way out is clear at that distance, the same ways are
    tried at each farther one of FIRE_AHEAD; when none is clear at any, the
-   others stand at the first distance in the vehicle's forward. Since
-   round 257 every place also keeps the place rules (place_refused): a
+   others stand at the first distance in the vehicle's forward.
+   Every place also keeps the place rules (place_refused): a
    way with a place in a kill volume or within PLACE_APART of a player
    that stays is passed over like one that is not clear; when no way is
    clear, the forward is taken only if its places keep the rules, or else
@@ -2987,7 +2979,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
 			first_killing[1], first_killing[2], first_volume);
 	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
-	   driver fires points where the vehicle points (round 238) */
+	   driver fires points where the vehicle points */
 	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
 	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
 		!put ? "none is clear and none keeps the place rules: nobody is put" :
@@ -3051,13 +3043,12 @@ static long place_before_vehicle(long shooter, long vehicle)
 	return count;
 }
 
-/* ---- the place survey (round 258): which of the places the host may
+/* ---- the place survey: which of the places the host may
    give stand in a kill volume, for every vehicle as it stands when the
    seat tries begin (all the vehicles) or when the fire lists them (the
-   ones its shooters take a seat in). Round 257's runs refused no place
-   for a kill volume on maps B, E, K and M, so the rule's kill volume
-   path had not run; the survey says on which map and beside which
-   vehicle it can. The host, once a game; it puts nobody. Beside a
+   ones its shooters take a seat in). Most maps have no such place, so
+   the survey says on which map and beside which vehicle the rule for
+   kill volumes can be tested. The host, once a game; it puts nobody. Beside a
    vehicle: the BESIDE_PLACE_COUNT places of the table, on the ground as
    put_beside_vehicle finds it. In front of one: every way out the fire
    tries (FIRE_DISTANCES distances, eight headings, three shifts) that
@@ -3230,7 +3221,7 @@ static void survey_places(bool armed, long others)
 	survey_kill_volumes(vehicles, count);
 }
 
-/* ---- the kill volume edge (round 258; PORT_TEST_KILL_EDGE 1, with the
+/* ---- the kill volume edge (PORT_TEST_KILL_EDGE 1, with the
    fire, PORT_TEST_ACTIONS 4). The place survey found no place beside or
    in front of a vehicle in a kill volume where the vehicles stand, so in
    a plain run the place rules' kill volume path does not run. With this
@@ -3248,7 +3239,7 @@ static void survey_places(bool armed, long others)
    above the street, where the fire still passes, though a player put in
    front of the vehicle there drops off and dies before it) that is
    KILL_EDGE_OUT[] outside the side, has ground under it no more than
-   KILL_EDGE_DROP below the ground under the vehicle (round 260: on map
+   KILL_EDGE_DROP below the ground under the vehicle (on map
    A the only spot left was at the foot of the cliffs, 26 below, beside
    the box under the whole map, and the shooter put there died before
    the fire), stands in no kill volume
@@ -3409,7 +3400,7 @@ static void kill_edge_move(void)
    on: the others stand 2 apart at about the same distance, and an aim
    that went to whichever was nearer in each frame swung between them,
    so a turret's gun, which turns only so far a tick, ended between the
-   two and hit neither (round 238) */
+   two and hit neither */
 static void aim_at_target(long own, long local_index, long *target)
 {
 	real from[3], to[3], best = -1.0f;
@@ -3625,7 +3616,7 @@ static void fire_report(long k, const s_fire_cycle *cycle)
 	printf("\n");
 }
 
-/* ---- voice (round 240; PORT_TEST_VOICE 1): every copy has the scripted
+/* ---- voice (PORT_TEST_VOICE 1): every copy has the scripted
    headset on its first port (PORT_ONLINE_HEADSET 0, online_host.h), and
    the copies talk through the game's own voice code: the engine hands
    the game a talker's frames (LocalChatDataReady 0x555f0), the game
@@ -3678,7 +3669,7 @@ enum
 static const real VOICE_EDGE = 1.0f;
 static const real VOICE_MARGIN = 0.25f;
 /* how far a place must be from every other player and from every place
-   given before it in the same turn (round 256: two listeners were often
+   given before it in the same turn (two listeners were often
    put on nearly the same spot, 0.31 to 1.84 apart) */
 static const real VOICE_APART = 2.0f;
 
@@ -3805,7 +3796,7 @@ static void voice_wait_in_the_lobby(const char *directory)
    other copy must hear it through its own game. What its earpiece wrote
    is compared with the file by system_link_game_test.py.
 
-   A client with PORT_TEST_SPEAKERS (round 251) has no headset. In the
+   A client with PORT_TEST_SPEAKERS has no headset. In the
    lobby its game routes a remote talker by function_57960 (0x57960):
    the local player's route is 1, a headset, only when the player has one
    (voice_get_unknownEE, function_57d60 0x57d60), so with none it is 2,
@@ -4425,7 +4416,7 @@ static void voice_report(long own, bool placed)
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
-/* ---- the talk in the map (round 251, with PORT_TEST_SPEAK and no
+/* ---- the talk in the map (with PORT_TEST_SPEAK and no
    gamepad actions): once the map's frames have run SPEAK_MAP_PLACE ms the
    gamepads rest, the host puts every other player on foot VOICE_EDGE
    inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
@@ -4613,8 +4604,7 @@ static void speak_map_report(long own, bool hosting)
 		"speakers: and the voice source has played it all by the end (sound_voice_mix, at the game's bins)");
 }
 
-/* ---- the betrayal boot's requests (round 250, for lane 12's map L
-   games): when a dead player's action has X (action flag 2) inside the
+/* ---- the betrayal boot's requests: when a dead player's action has X (action flag 2) inside the
    boot window (function_162c50 0x162c50), function_14d3a0 0x14d3a0 sets
    flag 0x200 in that player's flags word (+2) and asks to boot the
    betrayer (game_engine_boot_player 0x162d00, or function_2259a0's
@@ -4660,10 +4650,10 @@ static void look_for_boot_requests(void)
    walk, and after ten seconds the actions when they are asked for (the
    client's half a second behind the host's; the varied ones by the game
    time on every copy) */
-/* the host's walk when the talk in the map is wanted (round 255): the
+/* the host's walk when the talk in the map is wanted: the
    talker must still have its unit when the talk begins. From some of its
    first places on map A the walk took the host's player off a ledge to
-   its death (2 runs of 4 in round 255); it came back only after the talk
+   its death (2 runs of 4); it came back only after the talk
    had begun, so the host moved nobody and the talk in the map was not
    tested. So in such a run the host's player faces the world's x axis
    from the walk's first push on (the game's call for a local player's
@@ -4673,15 +4663,14 @@ static void look_for_boot_requests(void)
    go in every frame whose step would end more than WALK_DROP below the
    ground under the player, or over no ground; the player stands there
    until the stick's next direction leads somewhere safe.
-   The voice turns (--voice, with no gamepad actions; round 256) need it
+   The voice turns (--voice, with no gamepad actions) need it
    on every copy: each player talks in its turn and is placed round the
    other talkers, and a player that died in the walk has no unit for a
    turn or more (a turn with a unit missing is counted neither inside the
    talker's reach nor outside it), so there every copy's walk, the
    host's and the clients', keeps off drops this way.
-   Two more rules since round 256, when a host that began in a nook of
-   map A had its stick let go in 260 of its walk's frames and went 0.17,
-   so the walk's own checks failed: the ray from 1 above the player that
+   Two more rules are for a host that begins in a nook, whose stick would
+   be let go in most of its walk's frames: the ray from 1 above the player that
    looks for the ground ahead finds nothing when it starts inside a wall
    or a step up, which stops the player and does it no harm, so then a
    ray from WALK_HIGH above decides, and ground that it finds at 1 or
@@ -4857,8 +4846,7 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 		if (voice_asked && !acting)
 			safe_walk(own, local_index, milliseconds, &pad);
 	}
-	/* X only while this copy's own player is alive (round 248, lane 12's
-	   round 277: a dead player's X asks for the betrayal boot) */
+	/* X only while this copy's own player is alive (a dead player's X asks for the betrayal boot) */
 	if (!alive)
 		pad.analog[2] = 0;
 	port_gamepad_set_state(0, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
@@ -4894,7 +4882,7 @@ static long second_walker(const s_host_samples *samples, long walker)
    advance; the host walks its player on the ground, and the client must
    see it walk there where the host has it; the client walks its own player
    with its own stick (PORT_TEST_CLIENT_STICK, 1 by default; 0 leaves it
-   out, as before round 233), and the host must see that one walk too; the
+   out), and the host must see that one walk too; the
    players no stick moves must stand */
 static void in_the_map(const char *directory)
 {
@@ -5221,6 +5209,15 @@ static void in_the_map(const char *directory)
 		check(port_link_test_write(file, &own_samples, size) == 0, "the host's samples are written for the client");
 		return;
 	}
+	/* this copy's own, for a script that measures how far apart the two
+	   copies have the players (PORT_TEST_KEEP_SAMPLES, poor_network_test.py) */
+	if (port_link_test_setting_number("PORT_TEST_KEEP_SAMPLES", 0) != 0)
+	{
+		char own_file[1024];
+		path(own_file, directory, numbered(client_file("samples")));
+		check(port_link_test_write(own_file, &own_samples, (int)(sizeof(own_samples) - sizeof(own_samples.samples) +
+			own_samples.count * sizeof(own_samples.samples[0]))) == 0, "this copy's samples are written");
+	}
 	/* the client: the host's samples, written once its frames in the map
 	   are done (30 s at most) */
 	unsigned int wait = port_link_test_milliseconds();
@@ -5368,7 +5365,7 @@ bool function_19a1bd(void);
 void function_19a942(void);
 static bool back_in_the_menu;
 
-/* both copies, after a game's end (round 233; PORT_TEST_SECOND_GAME, 1 by
+/* both copies, after a game's end (PORT_TEST_SECOND_GAME, 1 by
    default): the host leaves the post-game state as its screen does; both
    wait for the pre-game state, 30 s at most */
 static bool to_the_lobby(void)
@@ -5394,8 +5391,7 @@ static bool to_the_lobby(void)
 	return g_527330.state == 1;
 }
 
-/* both copies, after the frames in the map (round 233;
-   PORT_TEST_END_GAME, 1 by default): the host ends the game as its pause
+/* both copies, after the frames in the map (PORT_TEST_END_GAME, 1 by default): the host ends the game as its pause
    menu does; both then run frames until the session's states have left
    the game and the main menu's map is loaded again, 90 s at most */
 static void end_of_game(const char *directory)
@@ -5466,8 +5462,7 @@ static void end_of_game(const char *directory)
 	fflush(NULL);
 }
 
-/* a machine that goes without a word in the middle of the game (round
-   242; PORT_TEST_VANISH: 1 the last client, 2 the host): after the frames
+/* a machine that goes without a word in the middle of the game (PORT_TEST_VANISH: 1 the last client, 2 the host): after the frames
    in the map its program just ends, as when a console is switched off.
    The others run frames until their game has noticed, then a while more.
    Their session has timeouts of its own for that, and when the host is
@@ -5589,7 +5584,7 @@ static bool without_the_vanished(const char *directory)
 	return after_a_vanish(directory);
 }
 
-/* a machine that comes when the game is on (round 242; PORT_TEST_LATE):
+/* a machine that comes when the game is on (PORT_TEST_LATE):
    the last client waits at its main menu until the others have had their
    frames in the map. It then searches and joins as before, loads the map
    and gets the world as it is from the host, which the game sends it whole
@@ -5946,6 +5941,9 @@ static int host(const char *directory, long map_id)
 	long variant_type = port_link_test_setting_number("PORT_TEST_VARIANT", 0);
 	printf("%sthe variant: a default one of type %ld\n", who, variant_type);
 	function_19d220(&variant, variant_type);
+	/* a run longer than the default game's 8 minutes: its time limit in
+	   seconds, 0 for none (PORT_TEST_TIME_LIMIT) */
+	variant.unknown54 = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", variant.unknown54);
 	check(function_64060(&variant), "the session takes the variant");
 	frames(1000, NULL);
 	session_status("map and variant set");
@@ -6050,6 +6048,8 @@ static int client(const char *directory)
 	return 0;
 }
 
+/* full_house_test.cpp is this file with another main */
+#ifndef PORT_FULL_HOUSE_TEST
 extern "C" int __cdecl system_link_game_test_main(int argc, char **argv) __asm__("main");
 
 extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
@@ -6107,5 +6107,6 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	port_link_test_exit(failures != 0);
 	return failures != 0;
 }
+#endif
 
 #endif

@@ -1,0 +1,73 @@
+# port/menus/scripts/settings-kept.txt: a scripted gamepad (port/runtime's
+# format) that starts the program again on the saves settings-changed.txt left:
+# the profile is picked, every settings page opens on the value set in the run
+# before (the row its comment names), and a split screen game is measured
+# again. Each step's comment names the screen the press is meant for and, in
+# brackets, the screen id the game source gives it, with the row in focus;
+# {probe NAME} is a measurement the runner makes before the step (settings.py;
+# port/menus/README.md). Needs the player's executable for the physics
+# library's start-up values.
+# menus: --seconds 1700 --game-start --cache menus-game --saves settings
+60    press start-button 8    # title screen [0x9 1/1]: start
+105   press a-button 8        # choose profile [0xa ?/?]: A on the focused profile (the one the run before made)
+165   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+177   press a-button 8        # main menu [0x6 5/5]: A on settings
+202   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
+227   press a-button 8        # settings, profiles [0xc1 2/2]: A on the focused profile (the signed-in one)
+252   press a-button 8        # profile actions [0xc2 1/3]: A on the first action (edit)
+277   press a-button 8        # profile edit menu [0x26 1/6]: A on its first entry (the controller settings)
+302   press a-button 8        # controller settings [0x27 1/6]: A on row 1 (the stick layout)
+327   press b-button 8        # the stick layout [0x29 4/4]: open on the value kept; B back
+352   tap dpad-down           # controller settings [0x27 1/6]: focus to row 2
+364   press a-button 8        # controller settings [0x27 2/6]: A on row 2 (the button layout)
+389   press b-button 8        # the button layout [0x28 4/4]: open on the value kept; B back
+414   tap dpad-down           # controller settings [0x27 2/6]: focus to row 3
+426   press a-button 8        # controller settings [0x27 3/6]: A on row 3 (the look speed)
+451   press b-button 8        # the look speed [0x2a 10/10]: open on the value kept; B back
+476   tap dpad-down           # controller settings [0x27 3/6]: focus to row 4
+488   press a-button 8        # controller settings [0x27 4/6]: A on row 4 (the look inversion)
+513   press b-button 8        # the look inversion [0x2b 1/2]: open on the value kept; B back
+538   tap dpad-down           # controller settings [0x27 4/6]: focus to row 5
+550   press a-button 8        # controller settings [0x27 5/6]: A on row 5 (the auto level)
+575   press b-button 8        # the auto level [0x2c 1/2]: open on the value kept; B back
+600   tap dpad-down           # controller settings [0x27 5/6]: focus to row 6
+612   press a-button 8        # controller settings [0x27 6/6]: A on row 6 (the vibration)
+637   press b-button 8        # the vibration [0xb7 2/2]: open on the value kept; B back
+662   press b-button 8        # controller settings [0x27 6/6]: B back to the edit menu
+687   tap dpad-down           # profile edit menu [0x26 1/6]: focus to row 2
+699   press a-button 8        # profile edit menu [0x26 2/6]: A on its second entry (the multiplayer settings)
+724   press a-button 8        # multiplayer settings [0x2f 1/7]: A on row 1 (the model)
+749   press b-button 8        # the model [0x34 2/2]: open on the value kept; B back
+774   press b-button 8        # multiplayer settings [0x2f 1/7]: B back to the edit menu
+799   tap dpad-down           # profile edit menu [0x26 2/6]: focus to row 3
+811   press a-button 8        # profile edit menu [0x26 3/6]: A on row 3 (the voice output)
+836   press b-button 8        # the voice output [0x37 2/4]: open on the value kept; B back
+861   tap dpad-down           # profile edit menu [0x26 3/6]: focus to row 4
+873   press a-button 8        # profile edit menu [0x26 4/6]: A on row 4 (the voice mask)
+898   press b-button 8        # the voice mask [0x36 2/2]: open on the value kept; B back
+923   tap dpad-down           # profile edit menu [0x26 4/6]: focus to row 5
+935   press a-button 8        # profile edit menu [0x26 5/6]: A on row 5 (appear offline)
+960   press b-button 8        # appear offline [0x3a 1/2]: open on the value kept; B back
+985   tap dpad-down           # profile edit menu [0x26 5/6]: focus to row 6
+997   press a-button 8        # profile edit menu [0x26 6/6]: A on row 6 (the subtitles)
+1022  press b-button 8        # the subtitles [0xf2 2/3]: open on the value kept; B back
+1047  press b-button 8        # profile edit menu [0x26 6/6]: B keeps the edit
+1072  press b-button 8        # settings, profiles [0xc1 2/2]: B back to the settings
+1097  press b-button 8        # settings [0x13 1/2]: B back to the main menu
+1122  tap dpad-up             # main menu [0x6 5/5]: focus to row 4
+1134  tap dpad-up             # main menu [0x6 4/5]: focus to row 3 (split screen)
+1146  press a-button 8        # main menu [0x6 3/5]: A on split screen
+1171  press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+1196  press a-button 8        # split screen lobby [0xe 1/2]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: start opens the pause screen {probe kept}
++15   tap b-button            # pause screen [0xc3 1/4]: B closes it
++15   tap start-button        # in the game [any]: start opens the pause screen
++5    tap dpad-up             # pause screen [0xc3 1/4]: up from the first entry wraps to the last (end game)
++15   tap a-button            # pause screen [0xc3 4/4]: A on end game: its dialog
++5    tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++15   tap a-button            # dialog, end game [0x7 1/2]: A ends the game
++60   tap b-button            # post-game statistics [0x10 1/1]: B, the host's way back to the lobby
++40   tap b-button            # split screen lobby [0xe 1/2]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

@@ -209,7 +209,7 @@ struct XHVEngine
      SetMaxPlaybackStreamsCount and SetCallbackInterface succeed and keep
      what they are given. Only the callbacks are used: the headset plays
      every talker at once, each as it was spoken.
-   - Port 4 is the speakers (round 250). The game turns a talker on them
+   - Port 4 is the speakers. The game turns a talker on them
      with SetPlaybackPriority 0 and off with -1 (the only two values it
      gives), and gives the talker's mix bins for them with
      SetMixBinMapping: a count and a pointer to pairs of a bin and a
@@ -218,7 +218,7 @@ struct XHVEngine
      voice source, and every frame of the talker's that carries speech
      goes there too, decoded; the voice source plays it only while the
      talker is on. Voice mail the game forces onto the speakers goes the
-     same way. When the game turns a talker on there (round 251, measured
+     same way. When the game turns a talker on there (measured
      in the game test): in the lobby, for a listener with no headset
      (function_57960 0x57960, route 2, bins 0 to 2); in a game, for any
      listener the talker is in reach of (function_56df0 0x56df0, route
