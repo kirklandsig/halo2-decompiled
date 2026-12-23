@@ -113,7 +113,9 @@ struct s_estimate_configuration
 	long step;
 };
 
+#if !GAME_BUILD
 extern bool g_510819;
+#endif
 void function_7f410(void);
 
 struct s_bandwidth_sample

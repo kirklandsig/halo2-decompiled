@@ -168,15 +168,6 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
-/* the menu event the controllers send (147dbe) */
-struct s_controller_event
-{
-	long type;
-	long controller;
-	long value;
-	short amount;
-};
-
 struct s_controller_input_globals
 {
 	short last_direction[MAXIMUM_CONTROLLERS][2];
@@ -185,7 +176,6 @@ struct s_controller_input_globals
 };
 
 s_controller_input_globals g_55e758;
-bool g_551ae0[MAXIMUM_CONTROLLERS];
 
 long player_slot_iterate_next(long value);
 void function_6b640(long task_index);

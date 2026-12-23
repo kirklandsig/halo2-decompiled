@@ -29,7 +29,7 @@ long g_450768[2][24] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
 dword g_43e8a8[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
-long g_43e8d8[6] = { 3, 2, 1, 0, 32, 64 };
+long g_43e8d8[4] = { 3, 2, 1, 0 };  // verified at 0x43e8d8; g_43e8e8 follows it
 
 s_surface_resource_pairs g_surface_resource_pairs;
 D3DResource *g_485ae4;

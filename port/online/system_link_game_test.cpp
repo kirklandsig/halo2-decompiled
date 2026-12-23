@@ -232,7 +232,7 @@ void rumble_clear_all(void);
 extern long g_4ed294;
 extern bool g_4ed39d;
 extern void *g_51ea14;
-extern bool g_510819;
+#include "unknown_120d80.h"   /* g_510819 */
 extern bool g_509340;
 extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;

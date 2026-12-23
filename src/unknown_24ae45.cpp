@@ -135,7 +135,7 @@ void unicode_string_snprintf(word *buffer, long maximum_count, const word *forma
 void function_23620d(long string_handle, word *buffer);
 bool function_19028d(void);
 word function_24b416(XONLINE_USER const *user, XONLINE_USER const *users);
-extern long g_4e6364;
+#include "unknown_1248b0.h"
 
 /* a Live user's flags: the guest number in the low bits */
 struct s_xuid_flags_view
@@ -308,9 +308,6 @@ void c_gamertag_select_list::focus_signed_in_gamertag()
 		}
 	}
 }
-
-/* the screen's id of the signed in users (not decompiled yet) */
-long g_4e6364;
 
 c_class_1473c9 *__stdcall function_24b4a9(s_screen_parameters *parameters);
 

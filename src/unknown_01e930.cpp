@@ -1545,6 +1545,40 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // 36s go to the later candidate. All NOT kept: nothing in this file as it is flagged beats 245, the records are
 // unused objects (redundant statements), and the move is kept only with a match. Left for a match: a plain form
 // of two sibling-scope 28-byte records whose single zero store the compiler cannot remove, and the 10's ranking.
+// M3 lane GB r199 (12 untried compiled fast trials: 10 in place on the 245 base, 2 screened with /arch:SSE on this
+// file and restored; all 17 matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690,
+// 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600, 0x2148b0 and 0x1358c0 MATCH every
+// run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2; body and flags unchanged): in place on 245 (10):
+// the push-buffer member calls, chained NONE stores on g_55ece8, chained zero stores on permanent_memory, a 4-use
+// 1.0f const local, an 8-use byte pointer to g_4e9188.material, pre-increment attempts, and 0x400000 + (large ?
+// 0x1000000 : 0) all tie 245 (1098 B, same code); (large ? 0x140 : 0x40) << 16 262 (1098 B); ((flags & 0x100) |
+// 0x40) << 16 keeping bool large 277 (1098 B); if-raised open_flags with the push-buffer member calls, chained NONE
+// stores and material pointer 240 (1098 B, -5 under bar, NOT kept). Screened with /arch:SSE on this file (2,
+// restored) on the function_80e14 + function_163870() + interleaved surround + per-arm open + positive final texture
+// base: with chained NONE stores and material pointer 296 (1085 B, +0x15, al=25), plus height-before-width and
+// chained zero stores 296 (1085 B, +0x15, al=28). Body and flags unchanged at 245.
+// M3 lane GB r201 (37 untried compiled fast trials across 3 batches: 15 in place on the 245 base, 22 screened with
+// /arch:SSE on this file and restored; all 17 matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0,
+// 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600, 0x2148b0 and
+// 0x1358c0 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags
+// unchanged): in place on 245 (15): if-raised open_flags combined with ternary unknown03, s_bink_globals pointer,
+// byte *block, pre-surround texture outputs, function_80e13 at elapsed only, page_count tested before size, while
+// retry if/else without continue, element-wise surround and stereo arrays, 0x400000 + (large ? 0x1000000 : 0), or
+// long tail width/height locals all score 240 (1098/1098 B, -5 under keep bar, NOT kept); open_flags with
+// s_bink_sound_settings pointer 248, block after admission 251, function_80e13 at start only 251 (1106 B), hoisted
+// s_bink_movie pointer 252 (1078 B), and reading back permanent_memory_size at guard and alloc 276 (1108 B, fr=0x34).
+// Screened with /arch:SSE on this file (22, restored) on the function_80e14 + function_2148b0 loading/skippable +
+// interleaved surround + per-arm open + positive final texture + file-local format/copy-flags pair base (294 at
+// 1087 B, +0x15, fr=0x40, al=15, mk=8): all non-volatile 28-byte entry +0x18 zeroing forms were dead-store-eliminated
+// (4-byte memset twice, 4-byte memcpy from static zero twice, inline ctor+dtor, 16-bit bitfields twice, union zero,
+// and pointer-cast zero twice all tie 294; 1-trip and 2-trip indexed loops 282 at 1099 B only by inlining 0x1358c0;
+// diagnostic barrier between the two stores 296 at +0x3, DSE'd). On the tail 0xa/height register pair (ESI/DI vs
+// retail EBP/SI): short height/width locals after clear 295 (1086 B), height before clear 294, swapped pair fields
+// 294, g_55ece8 dims in size 294, function_163870 directly 294, uninitialized pair at top 294, inline helper writing
+// copy_flags via out-pointer 294 (folds 0xa, height -> SI), short format with/without pad 273/285 (1098 B, 0xa stays
+// ESI or stack), and calling the pair helper before surround / movie open / sound check 266 (1088 B) / 238 (1098 B) /
+// 236 (1098 B, still keeping 0xa in ESI). Still blocked by /arch:SSE, the two entry ebx stores at +0x18 of the
+// memory-status slot, and 0xa/height coloring (EBP/SI). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

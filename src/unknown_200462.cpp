@@ -9,7 +9,6 @@
 struct s_510c4c;
 extern s_510c4c *g_510c4c;
 extern point3f *g_468720;
-extern real g_4e69c0[4];
 extern real const g_45dc0c;
 
 struct s_4e6950
@@ -24,6 +23,7 @@ struct s_4e6950
     real user_values[4];
 };
 extern s_4e6950 g_4e6950;
+#define g_4e69c0 (g_4e6950.user_values)
 
 struct s_interface_pulse
 {

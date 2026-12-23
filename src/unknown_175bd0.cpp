@@ -3536,8 +3536,6 @@ bool function_17b160(long effect_index, long tag_index)
 // @retail 0x17b5d0
 void function_17b5d0(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)
 {
-	s_effect_parameters *const *parameters_reference = &parameters;
-	parameters = *parameters_reference;
 	bool found = false;
 
 	if (parameters && TEST_FIELD_BIT(parameters->colors_set))
