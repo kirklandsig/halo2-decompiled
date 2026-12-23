@@ -68,7 +68,9 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    (the window's close): one line on the standard error, then
    - on Linux (sse_fixup.c), the interrupt signal sent to the program's own
      process: with the system's default action (the port sets no handler)
-     the process ends at once, with no exit-time function, as at Ctrl+C;
+     the process ends at once, with no exit-time function, as at Ctrl+C,
+     but only once a save that is being written is whole (files.c,
+     port_files_finish; three seconds at most);
      an "ignore" action is set back to the default first. With a handler
      the program has set, that handler runs and the call returns;
    - on Windows (the start-up, windows/start.c), the start-up's own way for

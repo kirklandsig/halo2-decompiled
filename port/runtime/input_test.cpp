@@ -14,6 +14,7 @@
    functions, which writes the last line). */
 
 #include "test.h"
+#include "test_root.h"
 /* the runtime's gamepad hooks, which a host input backend calls */
 #include "host_input.h"
 
@@ -91,6 +92,7 @@ static void __cdecl check_at_exit(void)
 
 int main()
 {
+	test_own_root();
 	XDEVICE_PREALLOC_TYPE device_types[] =
 	{
 		{ XDEVICE_TYPE_GAMEPAD, 4 },

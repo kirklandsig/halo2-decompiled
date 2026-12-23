@@ -89,6 +89,23 @@
 
 #include "graphics.h"
 
+/* round 375 (lane 2's question of its round 260): a fog output that is no
+   finite number. Weighed across a triangle it is no number at any pixel, and
+   the two paths then differed: the software path drew the pixel black, the
+   backend in the fog's colour. A corner's factor is within 0 to 1 when it is
+   used (the pixel stage cuts it there), so an infinite one is 1 or 0 at its
+   corner already, and one that is no number 0. A finite one stays as it is */
+static float port_fog_end(float fog)
+{
+	return fog - fog == 0.0f ? fog : fog > 0.0f ? 1.0f : 0.0f;
+}
+
+static __m128 port_fog_ends(__m128 fog)
+{
+	__m128 zero = _mm_setzero_ps(), finite = _mm_cmpeq_ps(_mm_sub_ps(fog, fog), zero);
+	return _mm_or_ps(_mm_and_ps(finite, fog), _mm_andnot_ps(finite, _mm_and_ps(_mm_cmpgt_ps(fog, zero), _mm_set1_ps(1.0f))));
+}
+
 /* the program memory: 136 instructions (the public descriptions' size;
    the game's programs are loaded at address 0, function_1c590) */
 #define PORT_PROGRAM_SLOTS 136
@@ -475,8 +492,9 @@ static void port_program_outputs(float const outputs[16][4], int fog_written, in
 	   game's programs and the public descriptions of the vertex programs
 	   give: the position 0, the two colours 3 and 4, the fog 5, the
 	   texture coordinates 9 to 12). A program that wrote none leaves the
-	   pixel as it is: a factor of 1 (the port's choice), counted */
-	out->fog = fog_written ? outputs[5][0] : 1.0f;
+	   pixel as it is: a factor of 1 (the port's choice), counted; one that
+	   is no finite number is brought to an end (port_fog_end) */
+	out->fog = fog_written ? port_fog_end(outputs[5][0]) : 1.0f;
 	/* a point's size: output 6's first part (the point size output, in
 	   the public descriptions' order; the weather's points pass their
 	   size to the program in the position's fourth part,
@@ -1214,7 +1232,7 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 			_mm_storeu_ps((float *)((char *)lanes[2] + place[i]), z);
 			_mm_storeu_ps((float *)((char *)lanes[3] + place[i]), w);
 		}
-		_mm_storeu_ps(fog, fog_written ? outputs[g][5][0] : one);
+		_mm_storeu_ps(fog, fog_written ? port_fog_ends(outputs[g][5][0]) : one);
 		_mm_storeu_ps(size, size_written ? outputs[g][6][0] : one);
 		for (l = 0; l < 4; l++)
 		{
@@ -2794,7 +2812,7 @@ static void port_program_run_rows(float const (*const inputs[])[4], port_program
 			_mm_storeu_ps((float *)((char *)lanes[2] + place[i]), z);
 			_mm_storeu_ps((float *)((char *)lanes[3] + place[i]), w);
 		}
-		_mm_storeu_ps(fog, port_row_shape.fog ? rows[PORT_ROW_OUTPUT + 20][g] : one);
+		_mm_storeu_ps(fog, port_row_shape.fog ? port_fog_ends(rows[PORT_ROW_OUTPUT + 20][g]) : one);
 		_mm_storeu_ps(size, port_row_shape.size ? rows[PORT_ROW_OUTPUT + 24][g] : one);
 		for (l = 0; l < 4; l++)
 		{

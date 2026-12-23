@@ -35,8 +35,12 @@
    first touch). The port's choices: the left bumper is the white button and
    the right bumper the black one (today's pads have bumpers where the
    console's pad had those two); BTN_X and BTN_Y are the game's X and Y,
-   as the Xbox pads' driver reports them, and HALO2_PORT_GAMEPAD_SWAP_XY=1
-   swaps them for drivers that name the two by position.
+   as the Xbox pads' driver reports them. The drivers of the PlayStation and
+   Nintendo pads name the two by position (BTN_X is also the kernel's upper
+   button and BTN_Y its left one), so for a pad of those two vendors they
+   are swapped: its left button is X and its upper one Y, as on the
+   console's pad. HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps them for every pad and
+   0 for none.
 
    Devices: every event* entry of $HALO2_PORT_INPUT_DIR (default
    /dev/input) that opens for reading and reports BTN_A (BTN_GAMEPAD) is a
@@ -247,7 +251,7 @@ struct port_evdev_pad
 	int described; /* it answers an event device's calls (a pipe in a test does not) */
 	unsigned char axes[ABS_MAX / 8 + 1]; /* the axes it reports, then */
 	int z_is_stick; /* ABS_Z and ABS_RZ are the right stick (above) */
-	int swap_xy; /* HALO2_PORT_GAMEPAD_SWAP_XY when the pad was attached */
+	int swap_xy; /* the two are named by position, or HALO2_PORT_GAMEPAD_SWAP_XY when the pad was attached */
 	int minimum[PORT_AXIS_COUNT];
 	int maximum[PORT_AXIS_COUNT];
 	/* the state being built from the events since the last report */
@@ -1339,7 +1343,9 @@ static int port_evdev_add(int fd, dev_t device)
 		pad->z_is_stick = port_bit(axes, ABS_Z) && port_bit(axes, ABS_RZ) && !port_bit(axes, ABS_RX) && !port_bit(axes, ABS_RY) &&
 			((port_bit(axes, ABS_BRAKE) && port_bit(axes, ABS_GAS)) || (port_bit(keys, BTN_TL2) && port_bit(keys, BTN_TR2)));
 	}
-	pad->swap_xy = swap && swap[0] == '1';
+	pad->swap_xy = described && (description.who.id.vendor == 0x054c || description.who.id.vendor == 0x057e);
+	if (swap && (swap[0] == '0' || swap[0] == '1'))
+		pad->swap_xy = swap[0] == '1';
 	for (i = 0; i < PORT_AXIS_COUNT; i++)
 	{
 		struct input_absinfo info;

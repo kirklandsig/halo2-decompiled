@@ -44,7 +44,13 @@ off, showed no frame and loaded nothing; two more runs of each (headless
 and Vulkan) turn the window on, on the window library's dummy video
 driver with no display in the environment, so nothing reaches a screen,
 and check it showed every presented frame and that the frame file is
-still the same bytes. And it runs two screens: every name the device defines for the game is
+still the same bytes. water_test.cpp draws the game's water (round 376)
+on both paths and with the check. levels_test.cpp draws levels one after
+another, their shapes made from their materials before the first frame
+(round 377). watch_test.cpp runs the backend through
+a stand-in for the host's Vulkan loader that watches it and can lose the
+graphics card under it, and one of its runs is stopped for some seconds
+from here, as a PC that sleeps stops it. And it runs two screens: every name the device defines for the game is
 one the game's source uses, and each one's symbol is the one a game object
 compiled with the platform headers references (name, calling convention,
 argument bytes). Output goes to build/port/graphics/ (objects, the
@@ -58,8 +64,10 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GRAPHICS = ROOT / "port" / "graphics"
@@ -124,13 +132,94 @@ BEHIND_WINDOW_FRAME = 5
 OUTSIDE_TEST = "outside_test.cpp"
 OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 
+# round 373: the stipple pattern's holes (stipple_test.cpp), on the
+# headless device, on the backend and there with its check. While
+# graphics_raster.c draws the holes too (lane 2's part), the headless run
+# says so and the run with the check waits for it
+STIPPLE_TEST = "stipple_test.cpp"
+STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
+STIPPLE_CHECKS = {"headless": 5, "vulkan": 6, "vulkan-check": 5}   # a draw with no pixel stage: the backend's run alone
+STIPPLE_FRAMES = 60     # presented in the run with the check, at least
+
+# round 376: the game's water (water_test.cpp): texture mode 6 and the
+# textures of pairs of bytes, on the headless device, on the backend and
+# there with its check; every path makes the same pictures. A software path
+# that does not read the mode (lane 2's part) is reported and no failure
+WATER_TEST = "water_test.cpp"
+WATER_MODES = ("headless", "vulkan", "vulkan-check")
+WATER_CHECKS = 3
+WATER_FRAMES = 7        # the rule's and the six random ones
+
+# round 373: the list of shapes kept from run to run (graphics_shapes.c),
+# one more host C test: its file whole, cut off, damaged and of another
+# kind, and random runs against a model
+HOST_TESTS.append("host/shapes_test.c")
+HOST_TEST_LINES["host/shapes_test.c"] = ("shapes", "random runs ", "the shapes kept from run to run")
+
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
 MERGE_TEST = "merge_test.cpp"
-MERGE_CHECKS = 11   # two a scene, four on the textures let go, one on the texel reads (round 372)
+MERGE_MODES = ("vulkan", "vulkan-check")
+
+# two a scene, four on the textures let go, one on the texel reads (round
+# 372), one on small triangles (round 373)
+MERGE_CHECKS = 12
 # and with the check once more with the textures as images of four floats
 # (round 372's other runs have images of fours)
-MERGE_MODES = ("vulkan", "vulkan-check", "vulkan-check-floats")
+MERGE_MODES += ("vulkan-check-floats",)
+
+# round 374: the faults lane 1's review found in the backend (watch_test.cpp),
+# a run of the program for each, on Vulkan through a stand-in for the host's
+# loader (host/vulkan_watch.c) that follows the order of the commands and can
+# stand for other host devices
+WATCH_TEST = "watch_test.cpp"
+WATCH_FILE = "host/vulkan_watch.c"
+WATCH_CC = ["clang", "--target=i686-linux-gnu", "-std=gnu99", "-O1", "-g", "-mstackrealign", "-msse2", "-mfpmath=sse",
+            "-Wall", "-Wextra", "-Wno-unused-parameter", "-shared", "-fPIC"]
+WATCH_DRAWS_FROM = 0xffffff00    # the hours part's count of draws starts here
+WATCH_BLANKS = 360               # the days part: the blanks before their count comes round (six seconds)
+WATCH_LATE = ["-DPORT_VK_DRAWS_FROM=%du" % WATCH_DRAWS_FROM, "-DPORT_VK_GIVEN_FROM=0xffffffa0u",
+              "-DPORT_BLANKS_FROM=%du" % (2 ** 32 - WATCH_BLANKS)]     # (round 377: the submissions' number, the blanks' count)
+WATCH_IMAGES = 400               # the most allocations the hours part makes: its 296 textures and the backend's own
+WATCH_WORK = ((1, 120), (2, 120), (7, 120))    # the work part's seeds and operations
+WATCH_ORDER = ((3, 400), (11, 400))            # two longer ones, for the order alone
+# the work part again with less device memory than the backend took: parts
+# of the most it had at once, in MB less or as a fraction
+WATCH_ROOMS = (("less", 1.0), ("less", 3.0), ("part", 0.75), ("part", 0.4), ("part", 0.05))
+WATCH_CARDS = (("software,integrated,discrete", "watch discrete"), ("software,integrated", "watch integrated"),
+               ("software,other", "watch other"), ("integrated,discrete,discrete", "watch discrete"),
+               ("software", "watch software"))
+WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in MB less than its textures and targets take
+# round 375: the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
+WATCH_STOPS = (("lock", "vkQueueWaitIdle:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
+WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
+# round 376: devices lost and opened again (the again part): its words (how many are lost, opened again, whether the
+# backend is on at the end, a rest a frame while there is none) and the watch's settings; the lines the log must have
+WATCH_AGAIN = (
+    ("none", "0 0 1", {}, ()),
+    ("early", "1 1 1", {"WATCH_LOST": "3"}, ("the graphics card was lost", "the graphics card is open again")),
+    ("read", "1 1 1", {"WATCH_LOST": "9", "WATCH_LAZY": "1"}, ("the graphics card is open again",)),
+    ("late", "1 1 1", {"WATCH_LOST": "24", "WATCH_KINDS": "1"}, ("the graphics card is open again",)),
+    ("twice", "2 2 1", {"WATCH_LOST": "7,12", "WATCH_LAZY": "1"}, ("the graphics card is open again",)),
+    ("gone", "1 1 1 200", {"WATCH_LOST": "9", "WATCH_GONE": "2"}, ("cannot be opened yet", "at try 3")),
+    ("other", "1 1 1 700", {"WATCH_LOST": "9", "WATCH_CARDS": "software,discrete", "WATCH_CARDS_LOST": "software,integrated"},
+     ("cannot be opened yet (only another graphics device is there)", "open again (watch integrated)")),
+    ("five", "5 4 0", {"WATCH_LOST": "6,6,6,6,6"}, ("that was the 5th time",)),
+    # first said by a call that makes something, not by a submission
+    ("image", "1 1 1", {"WATCH_FAIL": "vkCreateImage:1:1:-4"}, ("the graphics card is open again",)),
+    ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("the graphics card is open again",)),
+    ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("the graphics card is open again",)),
+    ("ended", "1 1 1", {"WATCH_FAIL": "vkEndCommandBuffer:5:1:-4"}, ("the graphics card is open again",)),
+    ("off", "1 0 0", {"WATCH_LOST": "9", "HALO2_PORT_VULKAN_AGAIN": "0"}, ("HALO2_PORT_VULKAN_AGAIN is 0",)))
+WATCH_STOPPED = 3.0              # the seconds the slept part's program is stopped for
+WATCH_AT_ONCE = 4
+# other tests' programs, run under the watch too (their own checks pass and it reports nothing)
+WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_test.cpp", "stipple_test.cpp", "frames_test.cpp",
+                  "outside_test.cpp", "water_test.cpp")
+# the backend with room for 256 textures (1,024 without it), for the checks of
+# what happens once the room is full
+ROOM_256 = {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}
+
 # lane 2's round 260: the eleven faults lane 1's review found in the software
 # drawing (faults_test.cpp), a run of the program for each part, a few side
 # by side: on the headless device with eight drawing threads, and on the
@@ -153,7 +242,7 @@ FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
 FRAMES_NUMBER = 9
 FRAMES_WINDOW = 11
-FRAMES_CHECKS = 21
+FRAMES_CHECKS = 25
 FRAMES_HEAVY = 7        # one in so many drawn, each far more than the host does in the presents between (frames_test.cpp)
 FRAMES_AT_ONCE = 3      # runs side by side
 
@@ -451,6 +540,14 @@ RECORD_PLANES_CHECK_MODE = "vulkan-record-planes-check"
 # written wide, one number at a time, compared and different: the plain
 # run must write some wide, the check compare as many
 RECORD_WIDE_CHECK_MODE = "vulkan-record-wide-check"
+# round 373: a draw no cut touches goes to the backend as its vertices and
+# its triangles' places among them (graphics_target.c's
+# port_target_draw_places), and is never written out as triangles. This
+# run of the frame tests on Vulkan has its check (HALO2_PORT_PLACES at
+# check): every such draw's places held against its triangles written out,
+# byte for byte, none different. The "places" line gives both runs'
+# counts: the plain run must draw some so
+PLACES_CHECK_MODE = "vulkan-places-check"
 # round 356 (lane 8's request of its round 331): the frame file without a
 # number holds whatever frame the once-a-second write last landed on, so
 # under load it can be any frame. It is now checked as the frame its notes
@@ -789,8 +886,10 @@ def build_test(test, objs, log):
     return exe
 
 
-def run_built(exe, log, env=None, tag=None):
-    """runs a test program build_test made"""
+def run_built(exe, log, env=None, tag=None, shapes="0"):
+    """runs a test program build_test made. shapes: the file of the shapes kept from run to run (round 373), by
+    default none, so that a test reads and writes no list of the user's"""
+    env = dict(os.environ if env is None else env, HALO2_PORT_SHAPES=str(shapes))
     try:
         p = run([str(exe)], log, timeout=300, env=env)
         output, status = p.stdout, p.returncode
@@ -830,8 +929,10 @@ def run_host_test(test, objs, log):
                  "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_FIXED_STATE", "HALO2_PORT_VULKAN_TEXTURE_FOURS", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
-                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE"):
+                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE", "HALO2_PORT_VULKAN_TEXTURE_ROOM"):
         env.pop(name, None)
+    env["HALO2_PORT_SHAPES"] = "0"
+    env["SHAPES_TEST_FILE"] = str(OUT / "shapes-host.bin")
     try:
         p = run([str(exe)], log, timeout=300, env=env)
         output, status = p.stdout, p.returncode
@@ -954,6 +1055,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
         states = {}
         record_planes = {}
         record_wides = {}
+        places = {}
         # round 369
         queued_copies = {}
         # round 370
@@ -976,7 +1078,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                      NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
                      WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, STATE_READ_MODE, FOURS_OFF_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
                      PRESENT_MOVE_MODE, HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
-                     RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE, WAITS_MODE,
+                     RECORD_WIDE_CHECK_MODE, PLACES_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE, WAITS_MODE,
                      SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE, DELAY_MODE)
 
         def prepared(mode):
@@ -989,7 +1091,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                         BYTES_MODE, LANES_MODE, STATE_READ_MODE, FOURS_OFF_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
                         HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
-                        RECORD_WIDE_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE,
+                        RECORD_WIDE_CHECK_MODE, PLACES_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE,
                         DELAY_MODE) and stem != "pixel_test":
                 return None
             if mode in VERTEX_MODES and stem == "frame_test":
@@ -1026,7 +1128,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_FIXED_STATE", "HALO2_PORT_VULKAN_TEXTURE_FOURS", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
-                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE"):
+                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE", "HALO2_PORT_VULKAN_TEXTURE_ROOM"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -1117,6 +1219,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_RECORD_PLANES"] = "check"
             if mode == RECORD_WIDE_CHECK_MODE:
                 env["HALO2_PORT_VULKAN_RECORD_WIDE"] = "check"
+            if mode == PLACES_CHECK_MODE:
+                env["HALO2_PORT_PLACES"] = "check"
             if mode == SETS_PER_DRAW_MODE:
                 env["HALO2_PORT_VULKAN_SETS_KEPT"] = "0"
                 env["HALO2_PORT_VULKAN_STATE_KEPT"] = "0"
@@ -1539,6 +1643,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                  else "") +
                 (", the record's planes made both ways and compared" if mode == RECORD_PLANES_CHECK_MODE else "") +
                 (", each triangle's record written both ways and compared" if mode == RECORD_WIDE_CHECK_MODE else "") +
+                (", each draw's places compared with its triangles written out" if mode == PLACES_CHECK_MODE else "") +
                 (", the streams read into the rows and at the vertex and compared" if mode == STREAM_ROWS_CHECK_MODE
                  else "") +
                 (", the vertex programs' code and the loops compared" if mode == CODE_CHECK_MODE else "") +
@@ -1646,6 +1751,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 counted = [line.split()[2:] for line in result["output"].splitlines()
                            if line.startswith("record wide ")]
                 record_wides[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", PLACES_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 373: the draws made from their triangles' places,
+                # their triangles, handed back; with the check the draws
+                # compared and different
+                counted = [line.split()[1:] for line in result["output"].splitlines() if line.startswith("places ")]
+                places[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 5 and \
                     all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", SETS_PER_DRAW_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 365: the descriptor sets made, kept sets taken
@@ -1860,6 +1972,19 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     plain[0], plain[1], checked[2])) if fine else "FAILS (%r)" % record_wides))
             if not fine:
                 status = 1
+        if places:
+            # round 373: the plain run makes draws from their triangles'
+            # places; the check makes none so, and compares each such
+            # draw's places with its triangles, none different
+            plain, checked = places.get("vulkan"), places.get(PLACES_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and plain[1] >= plain[0] and \
+                plain[3] == 0 and checked[0] == 0 and checked[3] >= plain[0] and checked[4] == 0
+            report.append("draws by places (%s): %s" % (test, (
+                "on Vulkan %d draws of %d triangles made from their vertices' numbers, %d handed back; with the check "
+                "%d draws compared with their triangles written out, none different" % (
+                    plain[0], plain[1], plain[2], checked[3])) if fine else "FAILS (%r)" % places))
+            if not fine:
+                status = 1
         if sets:
             # round 365: the plain run takes kept sets again and resets no
             # pool; with the switch at 0 a set is made at every draw (none
@@ -2026,7 +2151,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                                                           BYTES_MODE, LANES_MODE, STATE_READ_MODE, FOURS_OFF_MODE, BUSY_WHOLE_MODE,
                                                           BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE,
                                                           SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
-                                                          RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE,
+                                                          RECORD_WIDE_CHECK_MODE, PLACES_CHECK_MODE, STREAM_ROWS_CHECK_MODE,
                                                           CODE_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE,
                                                           SWIZZLED_OPEN_MODE, DELAY_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
@@ -2133,6 +2258,456 @@ def run_outside_test(objs, log, report):
     return status
 
 
+# round 373: the shapes kept from run to run: the test that draws with the
+# most of them, and the fewest pipelines its draws need
+SHAPES_TEST = "pixel_test.cpp"
+SHAPES_AT_LEAST = 60
+
+# round 377: levels one after another (levels_test.cpp): the shapes of each
+# made from its materials before its first frame, and the pipelines not
+# used for long given back
+LEVELS_TEST = "levels_test.cpp"
+LEVELS = 7
+LEVELS_SHAPES = 34      # the ways of a level's 24 materials, and those of them it draws
+LEVELS_DRAWN = 28
+LEVELS_OWN = 49         # the shapes its draws come to: with a small bitmap, one level alone, and with the whole one
+LEVELS_ROOM = 96        # pipelines kept, less than two levels have
+LEVELS_SETTLED = 3      # from this many levels on the memory stays
+LEVELS_GROWN = 100      # MB: less than one level's pipelines take
+LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVELS], None),
+               ("ahead", ["levels", LEVELS], {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
+               ("short", ["levels", 4], {"HALO2_PORT_LEVEL_SHAPES": "0.02", "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % LEVELS_ROOM}),
+               ("off", ["levels", LEVELS], {"HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "0"}),
+               ("young", ["levels", 2], {"HALO2_PORT_VULKAN_PIPELINES": "%d,600" % LEVELS_ROOM}))
+
+
+def run_stipple_test(objs, log, report):
+    """stipple_test.cpp in each of STIPPLE_MODES; returns 0 when its checks pass (and with the backend's check
+    every presented frame was compared and none differed). A headless device that draws the holes too is reported
+    and no failure, and the run with the check is then left out"""
+    status, solid = 0, False
+    for mode in STIPPLE_MODES:
+        if mode == "vulkan-check" and solid:
+            report.append("the stipple's holes (%s, %s): NOT RUN: the software path draws none yet, so the two would "
+                          "differ" % (STIPPLE_TEST, mode))
+            continue
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if mode != "headless":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        if mode == "vulkan-check":
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        result = run_test(STIPPLE_TEST, objs, log, env=env, tag=mode)
+        if result is None:
+            report.append("%s: did not build" % STIPPLE_TEST)
+            return 1
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if mode != "headless" and not backend.startswith("vulkan"):
+            report.append("the stipple's holes (%s, %s): NOT RUN: no Vulkan here" % (STIPPLE_TEST, mode))
+            continue
+        if any(line.startswith("stipple: this path draws every pixel") for line in lines):
+            if mode == "headless" and result["status"] == 0 and result["done"]:
+                solid = True
+                report.append("the stipple's holes (%s, %s): NOT YET: the software path draws every pixel "
+                              "(graphics_raster.c)" % (STIPPLE_TEST, mode))
+            else:
+                report.append("the stipple's holes (%s, %s): drawn too" % (STIPPLE_TEST, mode))
+                status = 1
+            continue
+        checks = result["calls"].get("stipple", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
+                         if line.startswith("frames checked ")), [0, 0])
+        held = compared[1] == 0 and (compared[0] >= STIPPLE_FRAMES if mode == "vulkan-check" else True)
+        report.append("the stipple's holes (%s, %s): %d checks pass, %d fail; %s%s" % (
+            STIPPLE_TEST, mode, good, len(checks) - good,
+            next((line[len("stipple "):] for line in lines if line.startswith("stipple ")), "no scene"),
+            "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL stipple: %s" % what)
+        if not (good == len(checks) == STIPPLE_CHECKS[mode] and held and result["status"] == 0 and result["done"]):
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (STIPPLE_TEST, result["status"]))
+            elif len(checks) != STIPPLE_CHECKS[mode]:
+                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS[mode]))
+    return status
+
+
+def run_water_test(objs, log, report):
+    """water_test.cpp in each of WATER_MODES, at the same time; returns 0 when its checks pass, the three make the same
+    pictures and no frame of the run with the check differed"""
+    status, pictures = 0, {}
+    exe = build_test(WATER_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % WATER_TEST)
+        return 1
+
+    def one(mode):
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if mode != "headless":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        if mode == "vulkan-check":
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        return run_built(exe, log, env=env, tag=mode)
+    with concurrent.futures.ThreadPoolExecutor(len(WATER_MODES)) as pool:
+        results = list(pool.map(one, WATER_MODES))
+    for mode, result in zip(WATER_MODES, results):
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if mode != "headless" and not backend.startswith("vulkan"):
+            report.append("the water (%s, %s): NOT RUN: no Vulkan here" % (WATER_TEST, mode))
+            continue
+        if any(line.startswith("water: this path does not read") for line in lines):
+            # (the software path says which modes are known, to the backend too)
+            fine = result["status"] == 0 and result["done"] and (mode == "headless" or "unknown" in pictures)
+            pictures["unknown"] = None
+            report.append("the water (%s, %s): %s" % (WATER_TEST, mode, "NOT YET: the software path does not read texture "
+                                                      "mode 6 (graphics_pixel.c)" if fine else "not drawn"))
+            status |= not fine
+            continue
+        checks = result["calls"].get("water", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        pictures[mode] = [line.split()[2] for line in lines if re.match(r"water \d+ [0-9a-f]{8}$", line)]
+        compared = next(([int(n) for n in re.findall(r"\d+", line)][:2] for line in lines
+                         if line.startswith("frames checked ")), [0, 0])
+        held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
+        same = len(set(pictures[mode])) == WATER_FRAMES - 1 and pictures[mode] == pictures.get("headless")
+        report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s%s" % (
+            WATER_TEST, mode, good, len(checks) - good, len(pictures[mode]), "" if mode == "headless" else
+            ", the headless device's" if same else ", NOT the headless device's",
+            "; frames compared %d, different %d" % tuple(compared) if mode == "vulkan-check" else ""))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL water: %s" % what)
+        if not (good == len(checks) == WATER_CHECKS and held and same and result["status"] == 0 and result["done"]):
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (WATER_TEST, result["status"]))
+    return status
+
+
+def run_watch_test(objs, log, report):
+    """round 374: watch_test.cpp, a run for each fault lane 1's review found in the backend, through the stand-in for
+    the host's Vulkan loader; returns 0 when every one of them stays mended"""
+    folder = OUT / "watch"
+    folder.mkdir(parents=True, exist_ok=True)
+    p = run(WATCH_CC + ["-o", str(folder / "libvulkan.so.1"), str((GRAPHICS / WATCH_FILE).relative_to(ROOT)), "-ldl",
+                        "-lpthread"], log)
+    if p.returncode != 0 or p.stderr.strip():
+        report.append("%s: did not build: %s" % (WATCH_FILE, p.stderr.strip()[-1500:]))
+        return 1
+    exe = build_test(WATCH_TEST, objs, log)
+    # the hours and days parts' program: the backend and the device with their counts near the end of 32 bits
+    late, late_exe = {}, OUT / "watch_test_late"
+    for name in ("graphics_vulkan", "graphics_device"):
+        late[name + ".o"] = str(OUT / ("watch_test_late_%s.o" % name))
+    with concurrent.futures.ThreadPoolExecutor(len(late)) as pool:
+        made = list(pool.map(lambda name: run(RUNTIME_CC + WATCH_LATE + [
+            "-c", str((GRAPHICS / name.replace(".o", ".c")).relative_to(ROOT)), "-o", late[name]], log), late))
+    p = next((p for p in made if p.returncode != 0), made[0])
+    if exe is not None and p.returncode == 0:
+        p = run(LINK + [str(OUT / "watch_test.o")] + [late.get(pathlib.Path(o).name, o) for o in objs] + LINK_LIBS +
+                ["-o", str(late_exe)], log)
+    if exe is None or p.returncode != 0:
+        report.append("%s: did not build" % WATCH_TEST)
+        return 1
+    with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
+        names = WATCH_PROGRAMS + (LEVELS_TEST,)
+        programs = dict(zip(names, pool.map(lambda test: build_test(test, objs, log), names)))
+    if None in programs.values():
+        return 1
+
+    def one(job):
+        """(name, words, None for the headless device or the watch's settings) -> status, output lines, the watch's
+        faults, its totals"""
+        name, words, watch = job
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith(("HALO2_PORT_", "WATCH_")))
+        env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
+        kept = folder / ("%s.log" % name)
+        if kept.exists():
+            kept.unlink()
+        if watch is not None:
+            env.update(HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept), **watch)
+            env.setdefault("LP_NUM_THREADS", "2")
+            env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+            if "WATCH_CARDS" not in watch:
+                env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        try:
+            if words[0] in programs:
+                command = [programs[words[0]]] + words[1:]
+            else:
+                command = [late_exe if words[0] in ("hours", "days") else exe] + words
+            if words[0] == "slept":
+                # round 376: stopped once it says it is ready, for some seconds
+                with subprocess.Popen([str(w) for w in command], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=env) as p:
+                    first = []
+                    for line in p.stdout:
+                        first.append(line)
+                        if line.startswith("ready"):
+                            time.sleep(0.3)
+                            p.send_signal(signal.SIGSTOP)
+                            time.sleep(WATCH_STOPPED)
+                            p.send_signal(signal.SIGCONT)
+                p = subprocess.CompletedProcess(command, p.returncode, "".join(first), "")
+            else:
+                p = subprocess.run([str(w) for w in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                                   timeout=300, env=env)
+            output, status = p.stdout + "".join("stderr: " + line + "\n" for line in p.stderr.splitlines()), p.returncode
+        except subprocess.TimeoutExpired as e:
+            output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+            status = "timeout"
+        (folder / ("%s.out" % name)).write_text(output)
+        lines = kept.read_text(errors="replace").splitlines() if kept.exists() else []
+        total = next((line for line in lines if line.startswith("TOTAL ")), "")
+        numbers = [float(n) for n in re.findall(r"[0-9.]+", total)]
+        return {"status": status, "lines": output.splitlines(), "faults": [l for l in lines if l.startswith("REPORT ")],
+                "most": numbers[3] if len(numbers) > 5 else 0.0, "made": int(numbers[4]) if len(numbers) > 5 else 0,
+                "failed": int(numbers[5]) if len(numbers) > 5 else 0}
+
+    def runs(jobs):
+        with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
+            return dict(zip([job[0] for job in jobs], pool.map(one, jobs)))
+
+    def hashes(result):
+        return [line for line in result["lines"] if line.startswith("hash ")]
+
+    jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
+            ("days", ["days", WATCH_BLANKS], {}), ("days-headless", ["days", WATCH_BLANKS], None),
+            ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
+            ("room-256", ["room"], dict(ROOM_256))]
+    jobs += [("stop-headless", ["stop", "marks"], None)]
+    jobs += [("stop-%s" % what, ["stop", what], {"WATCH_SLOW": slow}) for what, slow in WATCH_STOPS]
+    jobs += [("card-%d" % i, ["card"], {"WATCH_CARDS": cards}) for i, (cards, _) in enumerate(WATCH_CARDS)]
+    jobs += [("lost-%d" % n, ["lost"], {"WATCH_LAZY": "1", "WATCH_FAIL": "vkQueueSubmit:%d:100000:-4" % n})
+             for n in WATCH_LOST]
+    jobs += [("again-headless", ["again"], None), ("slept", ["slept"], None)]
+    jobs += [("again-%s" % name, ["again"] + words.split(), dict(watch)) for name, words, watch, _ in WATCH_AGAIN]
+    for seed, count in WATCH_WORK:
+        jobs += [("work-%d-headless" % seed, ["work", seed, count], None), ("work-%d" % seed, ["work", seed, count], {}),
+                 ("work-%d-kinds" % seed, ["work", seed, count], {"WATCH_KINDS": "1", "WATCH_LAZY": "1"})]
+    jobs += [("work-%d" % seed, ["work", seed, count], {}) for seed, count in WATCH_ORDER]
+    jobs += [(test, [test], dict(ROOM_256)) for test in WATCH_PROGRAMS]
+    # round 377: pipelines given back as soon as they may be, on a host device whose finished work shows late
+    jobs += [("levels", [LEVELS_TEST, "levels", 2], {"WATCH_LAZY": "1", "HALO2_PORT_VULKAN_PIPELINES": "40,0"})]
+    got = runs(jobs)
+    if not any(line.startswith("backend vulkan") for line in got["inside"]["lines"]):
+        report.append("the backend's faults of lane 1's review (%s): NOT RUN: no Vulkan here" % WATCH_TEST)
+        return 0
+    small = []
+    for seed, count in WATCH_WORK:
+        most = got["work-%d" % seed]["most"]
+        for i, (kind, by) in enumerate(WATCH_ROOMS):
+            small.append(("work-%d-room-%d" % (seed, i), ["work", seed, count],
+                          {"WATCH_MB": "%.1f" % (most - by if kind == "less" else most * by)}))
+    # the full part with room for less than it takes at most: the backend goes on, its textures let go
+    small += [("full-%d" % i, ["full"], {"WATCH_MB": "%.1f" % (got["full"]["most"] - by)}) for i, by in enumerate(WATCH_FULL)]
+    got.update(runs(small))
+    wrong = []
+
+    def check(good, what):
+        if not good:
+            wrong.append(what)
+        return good
+
+    # the runs that went wrong by themselves; the parts' own checks
+    not_yet = all(any(line.startswith("kill: this path draws") for line in got[n]["lines"]) for n in ("kill", "kill-headless"))
+    checks = 0
+    for name, result in got.items():
+        for line in result["lines"]:
+            if line.startswith("PASS "):
+                checks += 1
+            if line.startswith("FAIL ") and not (not_yet and name.startswith("kill")):
+                wrong.append("%s: %s" % (name, line))
+        if not (not_yet and name.startswith("kill")):
+            check(result["status"] == 0, "%s: ended with %s" % (name, result["status"]))
+        # what the watch found
+        for line in result["faults"]:
+            wrong.append("%s: %s" % (name, line))
+    check(got["hours"]["made"] <= WATCH_IMAGES, "hours: %d allocations, over %d: textures made again" % (
+        got["hours"]["made"], WATCH_IMAGES))
+    for name, rooms in (("room", 1024), ("room-256", 256)):
+        check(any(line.startswith("note room for %d textures" % rooms) for line in got[name]["lines"]),
+              "%s: not room for %d textures" % (name, rooms))
+    for i, (cards, want) in enumerate(WATCH_CARDS):
+        name = next((line for line in got["card-%d" % i]["lines"] if line.startswith("backend ")), "none")
+        check(want in name, "of the devices %s: %s" % (cards, name))
+    for i in range(len(WATCH_FULL)):
+        result = got["full-%d" % i]
+        check(result["failed"] > 0, "full-%d: nothing was refused" % i)
+        check(not any("Vulkan backend off" in line for line in result["lines"]), "full-%d: the backend went off" % i)
+    refused = 0
+    for n in WATCH_LOST:
+        check(got["lost-%d" % n]["failed"] > 0, "lost-%d: no call failed" % n)
+    for name, _, _, said in WATCH_AGAIN:
+        for line in said:
+            check(any(line in l for l in got["again-%s" % name]["lines"]), "again-%s: the log does not say: %s" % (name, line))
+    for name, result in got.items():
+        if not name.startswith("work-") or name.endswith("headless"):
+            continue
+        seed = name.split("-")[1]
+        if "work-%s-headless" % seed not in got:
+            continue
+        want, have = hashes(got["work-%s-headless" % seed]), hashes(result)
+        at = next((i for i, (a, b) in enumerate(zip(want, have)) if a != b), min(len(want), len(have)))
+        check(want and want == have, "%s: %d lines read, %d in the headless run, the first other: %s" % (
+            name, len(have), len(want), have[at] if at < len(have) else "none"))
+        refused += "-room-" in name and result["failed"] > 0
+    check(refused >= len(WATCH_WORK) * (len(WATCH_ROOMS) - 1), "only %d of the runs with little memory were refused any" % refused)
+    report.append("the backend's faults of lane 1's review (%s, %s): %d runs, %d checks pass, %d wrong; the most memory "
+                  "at once %.0f MB, %d runs with less of it refused some and gave the same picture%s" % (
+                      WATCH_TEST, WATCH_FILE, len(got), checks, len(wrong), max(r["most"] for r in got.values()), refused,
+                      "; the alpha kill NOT YET: the software path draws every pixel (lane 2's part)" if not_yet else ""))
+    for line in wrong[:40]:
+        report.append("  FAIL watch: %s" % line)
+    return 1 if wrong else 0
+
+
+def run_shapes_test(objs, log, report):
+    """round 373: SHAPES_TEST on Vulkan with the shapes kept from run to run (graphics_shapes.c): once with no list
+    yet, then twice at once on the list that run left, one waiting for the whole list before its first draw and one
+    drawing while it is made. Every run's checks pass and its drawn frames are the first's; the first run's draws
+    make every pipeline, one more than the others' draws need, which comes first, so that no shape has the same
+    number in the others; the waiting run's draws make none and take all but that one; the other's take, or make,
+    each"""
+    exe = build_test(SHAPES_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % SHAPES_TEST)
+        return 1
+    lists = dict((tag, OUT / ("shapes-%s.bin" % tag)) for tag in ("first", "waits", "draws"))
+    for path in lists.values():
+        if path.exists():
+            path.unlink()
+    clean = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+    clean.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="4",
+                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
+                 # (round 377: the whole list made, none of it given back: more shapes than the software device keeps)
+                 HALO2_PORT_VULKAN_PIPELINES="0")
+
+    def kept(tag):
+        env = dict(clean, **{"first": {"PIXEL_TEST_SHAPE_FIRST": "1"}, "waits": {"HALO2_PORT_SHAPES_WAIT": "1"},
+                             "draws": {}}[tag])
+        result = run_built(exe, log, env, "vulkan-shapes-" + tag, lists[tag])
+        lines = result["output"].splitlines()
+        counts = next(([int(n) for n in line.split()[1:]] for line in lines if line.startswith("shapes ")), [0] * 5)
+        checks = [state for checks in result["calls"].values() for state, _ in checks]
+        fine = result["status"] == 0 and result["done"] and checks and all(state == "PASS" for state in checks)
+        return {"counts": counts, "fine": fine, "drawn": [line for line in lines if line.startswith("drawn ")],
+                "vulkan": any(line.startswith("backend vulkan") for line in lines), "checks": len(checks)}
+
+    runs = {"first": kept("first")}
+    if not runs["first"]["vulkan"]:
+        report.append("the shapes kept from run to run (%s): NOT RUN: no Vulkan here" % SHAPES_TEST)
+        return 0
+    if not lists["first"].exists():
+        report.append("the shapes kept from run to run (%s): the first run left no list" % SHAPES_TEST)
+        return 1
+    for tag in ("waits", "draws"):
+        shutil.copy(lists["first"], lists[tag])
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        runs.update(zip(("waits", "draws"), pool.map(kept, ("waits", "draws"))))
+    first, waits, draws = (runs[tag]["counts"] for tag in ("first", "waits", "draws"))
+    good = all(r["fine"] and r["drawn"] and r["drawn"] == runs["first"]["drawn"] for r in runs.values()) and \
+        first[:4] == [0, 0, 0, 0] and first[4] >= SHAPES_AT_LEAST and waits == [first[4]] * 2 + [first[4] - 1, 0, 0] and \
+        draws[0] == first[4] and draws[2] + draws[4] == first[4] - 1
+    report.append("the shapes kept from run to run (%s, vulkan): %s: the first run made %d at its draws; on its list, "
+                  "waited for: %d made ahead, %d taken, %d made at a draw; drawing at once: %d taken (%d waited for), %d "
+                  "made at a draw; every run's %d checks and %d drawn frames %s" % (
+                      SHAPES_TEST, "passes" if good else "FAILS", first[4], waits[1], waits[2], waits[4], draws[2],
+                      draws[3], draws[4], runs["first"]["checks"], len(runs["first"]["drawn"]),
+                      "the same" if all(r["fine"] and r["drawn"] == runs["first"]["drawn"] for r in runs.values())
+                      else "NOT the same or not all passing"))
+    for path in lists.values():
+        if path.exists():
+            path.unlink()
+    return 0 if good else 1
+
+
+def run_levels_test(objs, log, report):
+    """round 377: levels_test.cpp in each of LEVELS_RUNS, at the same time: levels one after another with materials of
+    their own. Returns 0 when every run draws the same pictures; when the shapes made ahead are all a level's draws
+    want; when the pipelines not used for long go, and the program's memory then stays level from the third level on;
+    and when a level's tables can be damaged anywhere without harm"""
+    exe = build_test(LEVELS_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % LEVELS_TEST)
+        return 1
+
+    def one(job):
+        tag, words, settings = job
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
+        env.setdefault("LP_NUM_THREADS", "2")
+        if settings is not None:
+            env.update(settings, HALO2_PORT_GRAPHICS="vulkan",
+                       HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+        try:
+            p = subprocess.run([str(exe)] + [str(w) for w in words], cwd=ROOT, capture_output=True, text=True,
+                               errors="replace", timeout=300, env=env)
+            output, status = p.stdout, p.returncode
+        except subprocess.TimeoutExpired:
+            output, status = "", "timeout"
+        (OUT / ("levels-%s.out" % tag)).write_text(output)
+        lines = output.splitlines()
+
+        def numbers(word):
+            return [[int(n) for n in line.split()[2:]] for line in lines if line.startswith(word + " ")]
+        return {"status": status, "lines": lines, "level": numbers("level"), "kept": numbers("kept"),
+                "memory": [n[0] for n in numbers("memory")], "hash": [line for line in lines if line.startswith("hash ")]}
+    with concurrent.futures.ThreadPoolExecutor(len(LEVELS_RUNS)) as pool:
+        got = dict(zip([job[0] for job in LEVELS_RUNS], pool.map(one, LEVELS_RUNS)))
+    wrong = []
+
+    def check(good, what):
+        if not good:
+            wrong.append(what)
+    for name, result in got.items():
+        check(result["status"] == 0, "%s: ended with %s" % (name, result["status"]))
+        wrong.extend("%s: %s" % (name, line) for line in result["lines"] if line.startswith("FAIL "))
+    want = got["headless"]["hash"]
+    check(len(want) == LEVELS + 1 and len(set(line.split()[2] for line in want)) == LEVELS, "the levels' pictures differ")
+    if not any(line.startswith("backend vulkan") for line in got["ahead"]["lines"]):
+        report.append("levels one after another (%s): the walk through a level's materials %s; the rest NOT RUN: no Vulkan "
+                      "here" % (LEVELS_TEST, "FAILS" if wrong else "passes"))
+        return 1 if wrong else 0
+    for name in ("ahead", "short", "off", "young"):
+        have = got[name]["hash"]
+        check(have and have[:-1] == want[:len(have) - 1], "%s: not the headless device's pictures" % name)
+    # columns of "level": levels, passes told of, there already, put on the list, made, made in time, taken, made at a
+    # draw, milliseconds waited, drawn with an open one at first, of them at the end, and after the first frames; of
+    # "kept": given back drawn, given back undrawn, made again, there drawn, there ahead
+    ahead, short, off, young = (got[name] for name in ("ahead", "short", "off", "young"))
+    check(len(ahead["level"]) == LEVELS + 1 and all(
+        l[1] == l[3] == l[4] == l[5] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == 0 and l[9] >= LEVELS_OWN and
+        l[10] == 0 for l in ahead["level"]),
+          "ahead: a level's shapes not all made before its first frame, or not all its draws found one: %s" % ahead["level"])
+    check(ahead["kept"] and all(k[3] + k[4] <= LEVELS_ROOM + LEVELS_OWN for k in ahead["kept"]) and
+          sum(ahead["kept"][-1][:2]) >= (LEVELS - 2) * (LEVELS_SHAPES + LEVELS_OWN) and ahead["kept"][-1][2] > 0,
+          "ahead: the pipelines past the room of %d not given back, or none made again: %s" % (LEVELS_ROOM, ahead["kept"][-1:]))
+    grown = max(ahead["memory"][LEVELS_SETTLED:], default=9999) - (ahead["memory"] + [0] * 3)[LEVELS_SETTLED - 1]
+    grown_off = off["memory"][LEVELS - 1] - off["memory"][LEVELS_SETTLED - 1] if len(off["memory"]) > LEVELS else 0
+    check(grown <= LEVELS_GROWN, "ahead: %d MB more after the last levels than after level %d" % (grown, LEVELS_SETTLED))
+    check(grown_off > 2 * LEVELS_GROWN, "off: only %d MB more, so the memory says nothing" % grown_off)
+    check(short["level"] and any(l[5] < l[1] for l in short["level"]), "short: the time given was enough for every level")
+    check(short["level"] and all(l[10] == 0 for l in short["level"]), "short: a draw's own pipeline never came")
+    check(off["level"] and all(l[0] == l[4] == l[9] == 0 for l in off["level"]) and off["kept"][-1][:2] == [0, 0],
+          "off: something made ahead or given back")
+    check(young["kept"] and young["kept"][-1][:2] == [0, 0], "young: a pipeline given back before its time: %s" % young["kept"][-1:])
+    report.append("levels one after another (%s): %d runs, %d wrong; %d levels, each with %d shapes made before its first "
+                  "frame; %d of them drawn, for %d shapes of the draws, none made at a draw; %d MB more from level %d to the "
+                  "last with %d pipelines kept, %d MB with every one kept" % (
+                      LEVELS_TEST, len(got), len(wrong), LEVELS, LEVELS_SHAPES, LEVELS_DRAWN, LEVELS_OWN, grown,
+                      LEVELS_SETTLED, LEVELS_ROOM, grown_off))
+    for line in wrong[:20]:
+        report.append("  FAIL levels: %s" % line)
+    return 1 if wrong else 0
+
+
 def run_merge_test(objs, log, report):
     """merge_test.cpp in each of MERGE_MODES; returns 0 when its checks pass (and with the backend's check every
     presented frame was compared and none differed)"""
@@ -2143,7 +2718,7 @@ def run_merge_test(objs, log, report):
         return 1
     clean = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
     clean.update(HALO2_PORT_RASTER_THREADS="4", HALO2_PORT_GRAPHICS="vulkan",
-                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
+                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE), **ROOM_256)
     checked = dict(clean, HALO2_PORT_GRAPHICS_CHECK="1")
     envs = {"vulkan": clean, "vulkan-check": checked,
             "vulkan-check-floats": dict(checked, HALO2_PORT_VULKAN_TEXTURE_FOURS="0")}
@@ -2478,6 +3053,7 @@ def run_names(modes):
               else "with a descriptor set made and every state command recorded at every draw (as before round 365)" if mode == SETS_PER_DRAW_MODE
               else "with the record's planes made both ways and compared" if mode == RECORD_PLANES_CHECK_MODE
               else "with each triangle's record written both ways and compared" if mode == RECORD_WIDE_CHECK_MODE
+              else "with each draw's places compared with its triangles written out" if mode == PLACES_CHECK_MODE
               else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
@@ -2615,6 +3191,16 @@ def main():
     if run_frame_tests(objs, log, report, args.require_vulkan):
         status = 1
     if run_behind_test(objs, log, report):
+        status = 1
+    if run_stipple_test(objs, log, report):
+        status = 1
+    if run_water_test(objs, log, report):
+        status = 1
+    if run_shapes_test(objs, log, report):
+        status = 1
+    if run_levels_test(objs, log, report):
+        status = 1
+    if run_watch_test(objs, log, report):
         status = 1
     if run_outside_test(objs, log, report):
         status = 1
