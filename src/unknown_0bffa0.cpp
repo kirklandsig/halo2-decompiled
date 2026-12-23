@@ -170,9 +170,9 @@ struct s_light_ab
 	long parent_index;
 	short parent_node_index;
 	byte unknown5e[2];
-	point3f local_position;
-	vector3f local_forward;
-	vector3f local_up;
+	point3f attach_position;
+	vector3f attach_forward;
+	vector3f attach_up;
 	s_light_frame_ab frame;
 	byte unknownc8[0xd4 - 0xc8];
 	vector3f colour_a;
@@ -1230,9 +1230,9 @@ void __stdcall function_c2d00(long light_index)
         {
             s_slot_object_view *object = object_get(parent_index);
             transform4x3f *matrix = object_node_matrix(object, light->parent_node_index);
-            transform4x3f_apply_point(matrix, &light->local_position, &light->frame.position);
-            matrix_transform_vector(matrix, &light->local_forward, &light->frame.forward);
-            matrix_transform_vector(matrix, &light->local_up, &light->frame.up);
+            transform4x3f_apply_point(matrix, &light->attach_position, &light->frame.position);
+            matrix_transform_vector(matrix, &light->attach_forward, &light->frame.forward);
+            matrix_transform_vector(matrix, &light->attach_up, &light->frame.up);
             point_add_scaled_c35a0(&light->frame.position, &light->frame.forward, 1.0f, &light->frame.endpoint);
         }
     }
