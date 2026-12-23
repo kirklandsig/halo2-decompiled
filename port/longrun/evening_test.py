@@ -12,7 +12,11 @@
 - the measure of the addresses against a made-up program's pieces;
 - campaign.py's rules against made-up games: a right one with every step in it has no fault, and one in which a step goes
   wrong (another place after a death, a save of another time, another place after going on) has just that one; and
-  the leaving at the end.
+  the leaving at the end;
+- trouble.py: its player's ways to the first screens and what it finds missing there, against a made-up game; each of its
+  rules against a run that keeps it and runs that do not; the two libraries it puts before the game (a steady clock that
+  goes on by a night, a sound card that is taken away) against small programs; and the folder it closes and the small
+  disk it fills, against real folders.
 """
 
 import os
@@ -31,6 +35,7 @@ sys.dont_write_bytecode = True
 import campaign  # noqa: E402
 import evening   # noqa: E402
 import pads      # noqa: E402
+import trouble   # noqa: E402
 
 GAME = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++11",
         "-fms-extensions", "-fms-compatibility", "-fasm-blocks", "-Xclang", "-fno-wchar",
@@ -330,11 +335,239 @@ def saved_progress():
                        ended == [(12, campaign.signal.SIGTERM)], "the leaving, and the end from the menu",
                        "%s, %s, %s" % (held, sent, ended))
 
+class Opening(Screens):
+    """A made-up game from its title screen to the main menu and the settings; a new player if NEW."""
+
+    def __init__(self, new=True, settings=(3, 0, 0)):
+        super().__init__()
+        self.screens["5.4"], self.new, self.tick, self.slots = evening.TITLE, new, 400, [None] * 4
+        self.settings, self.memory, self.map_key = settings, None, "m"
+
+    def press(self, line):
+        button, now = line.split()[-1], self.screens["5.4"]
+        if "tap" not in line:
+            return
+        go = {(evening.TITLE, "start-button"): evening.PROFILES,
+              (evening.PROFILES, "a-button"): evening.KEYBOARD if self.new else evening.MAIN,
+              (evening.KEYBOARD, "start-button"): evening.MAIN}.get((now, button))
+        if go:
+            self.screens["5.4"] = go
+            self.slots[0] = self.settings if go == evening.MAIN else None
+        elif now == evening.MAIN:
+            super().press(line)
+
+
+class Asked:
+    """What trouble.py's player asks of its run."""
+
+    def __init__(self, folder):
+        self.folder, self.seconds, self.faults, self.told, self.closed, self.after = folder / "out", 1, [], [], 0, 0
+        self.folder.mkdir(exist_ok=True)
+
+    def close(self):
+        self.closed += 1
+
+
+def troubled(folder, game, steps, looks=120):
+    run = Asked(folder)
+    player = trouble.Careful(game, run)
+    say = player.say
+    player.say = lambda *lines: (say(*lines), [game.press(line) for line in lines])
+    running = steps(player)
+    for second in range(looks):
+        player.look(float(second))
+        try:
+            next(running)
+        except StopIteration:
+            break
+        if run.closed:
+            break
+    player.events.close()
+    return run
+
+
+def closes(folder):
+    bad = 0
+    for place, screen in (("title", evening.TITLE), ("players", evening.PROFILES), ("name", evening.KEYBOARD), ("main", evening.MAIN),
+                          ("settings", evening.SETTINGS)):
+        game, kept = Opening(), {}
+        run = troubled(folder, game, lambda p: p.close_at(place, kept))
+        bad += check(run.closed == 1 and game.screens["5.4"] == screen and not run.faults, "the window closed at %s" % place,
+                     "%s, %s, %s" % (run.closed, game.seen(), run.faults))
+    # (what the start before left: the last KEPT is that of "settings")
+    run = troubled(folder, Opening(new=False), lambda p: p.close_at("main", dict(kept)))
+    bad += check(run.closed == 1 and not run.faults, "the next start finds the player and the settings", str(run.faults))
+    run = troubled(folder, Opening(new=False, settings=(5, 0, 0)), lambda p: p.close_at("main", dict(kept)))
+    bad += check(len(run.faults) == 1 and "settings" in run.faults[0], "other settings are a fault", str(run.faults))
+    run = troubled(folder, Opening(), lambda p: p.close_at("main", dict(kept)))
+    return bad + check(len(run.faults) >= 1 and "profile is gone" in run.faults[0], "a player who is gone is a fault", str(run.faults))
+
+
+def rules():
+    said, level = "port window: the window was closed; the game ends", "port window: the window was closed in a campaign level: leaving"
+    drives, lost = "port runtime: drives: x", "sound: pulse output: no sound device now, silence until one opens"
+    back = "sound: pulse output: a sound device opened, playing on it"
+    bad = 0
+    for what, got, faults in (
+            ("a close in a menu", trouble.judge_close("main", 1, -2, [said]), 0),
+            ("a close in a level", trouble.judge_close("level", 9, -2, [level, said]), 0),
+            ("a close in a level that is not left first", trouble.judge_close("level", 1, -2, [said]), 1),
+            ("a close that crashes", trouble.judge_close("maps", 1, -11, [said, "port runtime: crash: signal 11"]), 2),
+            ("a close that never ends", trouble.judge_close("maps", 80, None, [said]), 1),
+            ("a close that takes long", trouble.judge_close("maps", 30, -2, [said]), 1),
+            ("a sleep", trouble.judge_sleep("x", 100, 340, 8.0, "m", "m"), 0),
+            ("a sleep on a slow machine", trouble.judge_sleep("x", 100, 160, 8.0, "m", "m"), 0),
+            ("a sleep that is made up for", trouble.judge_sleep("x", 100, 1000, 8.0, "m", "m"), 1),
+            ("a sleep it does not wake from", trouble.judge_sleep("x", 100, 100, 8.0, "m", "m"), 1),
+            ("a sleep that ends the level", trouble.judge_sleep("x", 100, 340, 8.0, "m", "n"), 1),
+            ("a card that comes back", trouble.judge_card(29, 5, 6, [lost, back]), 0),
+            ("a card that stays away", trouble.judge_card(29, 5, 0, [lost]), 2),
+            ("a card the game waits for", trouble.judge_card(0, 5, 5, [lost, back]), 1),
+            ("three cards", trouble.judge_cards(3, [lost, back, "sound: pulse output: the host stopped 3 times"]), 0),
+            ("three cards, one not seen", trouble.judge_cards(3, [lost, back, "sound: pulse output: the host stopped 2 times"]), 1),
+            ("a full disk", trouble.judge_folder("folder-full", ("k", 90), ("k", 91), [drives]), 0),
+            ("a full disk that brings an older save back", trouble.judge_folder("folder-full", ("k", 90), ("k", 80), [drives]), 1),
+            ("a full disk that costs the save", trouble.judge_folder("folder-full", ("k", 90), None, [drives]), 1),
+            ("a full disk nobody speaks of", trouble.judge_folder("folder-full", ("k", 90), ("j", 1), []), 2)):
+        bad += check(len(got) == faults, "%s: %d faults" % (what, faults), "; ".join(got) or "none found")
+    return bad
+
+
+CLOCK = r"""
+/* waits a tenth of a second in each of the ways the port has, then says how far the steady clock went meanwhile */
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdio.h>
+#include <time.h>
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+int main(void)
+{
+	pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER; pthread_cond_t c; pthread_condattr_t a;
+	struct timespec t; double from; char line[8]; int i;
+	pthread_condattr_init(&a); pthread_condattr_setclock(&a, CLOCK_MONOTONIC); pthread_cond_init(&c, &a);
+	setvbuf(stdout, 0, _IONBF, 0);
+	for (i = 0; i < 2; i++)
+	{
+		from = now(); t.tv_sec = 0; t.tv_nsec = 100000000; nanosleep(&t, 0); printf("%.3f ", now() - from);
+		from = now(); clock_gettime(CLOCK_MONOTONIC, &t); t.tv_nsec += 100000000;
+		if (t.tv_nsec >= 1000000000) { t.tv_sec++; t.tv_nsec -= 1000000000; }
+		pthread_mutex_lock(&m); while (!pthread_cond_timedwait(&c, &m, &t)) ; pthread_mutex_unlock(&m); printf("%.3f ", now() - from);
+		from = now(); if (!i) { printf("go\n"); if (!fgets(line, sizeof line, stdin)) return 1;
+			t.tv_sec = 0; t.tv_nsec = 200000000; nanosleep(&t, 0); printf("%.0f ", now() - from); }
+	}
+	return 0;
+}
+"""
+CARD = r"""
+/* plays to the stand-in card in blocks; says when a write is refused and when the card opens again, in milliseconds */
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+struct spec { int format; unsigned rate; unsigned char channels; };
+static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
+int main(int argc, char **argv)
+{
+	void *l = dlopen(argv[1], RTLD_NOW), *c; static char block[3840]; struct spec s = { 3, 48000, 2 }; int e = 0, i; double lost = 0;
+	void *(*open_)() = (void *(*)())dlsym(l, "pa_simple_new"); int (*write_)() = (int (*)())dlsym(l, "pa_simple_write");
+	void (*free_)() = (void (*)())dlsym(l, "pa_simple_free"); FILE *f;
+	c = open_(0, "x", 1, 0, "x", &s, 0, 0, &e);
+	if (!c) return 2;
+	for (i = 0; i < 400; i++)
+	{
+		if (i == 5) { f = fopen(getenv("STAND_IN_CARD_ASK"), "w"); fprintf(f, "300 1,2"); fclose(f); }
+		if (c && write_(c, block, sizeof block, &e) < 0) { free_(c); c = 0; lost = now(); printf("lost at %d\n", i); }
+		if (!c)
+		{
+			struct timespec t = { 0, 20000000 }; nanosleep(&t, 0);
+			c = open_(0, "x", 1, 0, "x", &s, 0, 0, &e);
+			if (c) { printf("back after %.0f\n", now() - lost); return 0; }
+		}
+	}
+	return 3;
+}
+"""
+
+
+def stand_ins(folder):
+    if not shutil.which("clang"):
+        return check(False, "clang builds the two stand-ins")
+    trouble.build(folder)
+    cc = ["clang", "--target=i686-linux-gnu", "-std=gnu99", "-O1", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
+    for name, text in (("clock", CLOCK), ("card", CARD)):
+        (folder / (name + "_user.c")).write_text(text)
+        subprocess.run(cc + [str(folder / (name + "_user.c")), "-o", str(folder / (name + "_user")), "-lpthread", "-ldl"], check=True)
+    ask = folder / "clock.txt"
+    ask.write_text("0\n")
+    p = subprocess.Popen([str(folder / "clock_user")], env=dict(os.environ, LD_PRELOAD=str(folder / "clock.so"), STAND_IN_CLOCK=str(ask)),
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    first = p.stdout.readline().split()
+    (folder / "clock.new").write_text("%d\n" % trouble.CLOCK_NIGHT)
+    os.replace(folder / "clock.new", ask)
+    rest = p.communicate("\n", timeout=30)[0].split()
+    waits = [float(w) for w in first[:2] + rest[1:]]
+    bad = check(len(waits) == 4 and all(0.1 <= w < 2 for w in waits) and abs(float(rest[0]) - trouble.CLOCK_NIGHT) < 20,
+                "a night on the steady clock, and waits as long as before", "%s %s" % (first, rest))
+    ask = folder / "card.txt"
+    p = subprocess.run([str(folder / "card_user"), str(folder / "card.so")], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2"))
+    got = re.findall(r"\d+", p.stdout)
+    return bad + check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
+                       "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
+
+
+def folders(folder):
+    class Args:
+        image, disk, out, pictures = pathlib.Path("/bin/sleep"), "1m", folder, False
+
+    def run(case):
+        r = trouble.Run(Args, case, case, folder / case, folder / (case + "-drives"), None, {}, 1)
+        shutil.rmtree(r.drives, ignore_errors=True)
+        for part in ("u/a", "z"):
+            (r.drives / part).mkdir(parents=True)
+        (r.drives / "u" / "a" / "save").write_text("whole")
+        return r
+
+    def writes(path):
+        try:
+            path.write_bytes(b"x" * 200000)
+            return path.stat().st_size == 200000
+        except OSError:
+            return False
+    r = run("folder-closed")
+    if os.geteuid() == 0:
+        print("not tried: a folder closed to writing (the administrator writes everywhere)")
+        bad = 0
+    else:
+        r.block(True)
+        shut = [writes(r.drives / p) for p in ("u/a/save", "u/new", "u/a/new", "z/new")]
+        r.block(False)
+        bad = check(shut == [False, False, False, True] and writes(r.drives / "u" / "a" / "save") and writes(r.drives / "u" / "new"),
+                    "the saves' folder closed to writing and open again, the cache's never closed", str(shut))
+    r = run("folder-full")
+    p = subprocess.Popen(["unshare", "-rm", "sh", "-c", 'mount -t tmpfs -o size=1m none "$1" && echo there && read x', "sh", str(r.drives)],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    if p.stdout.readline() != "there\n":
+        print("not tried: a small disk that is full (this machine lets no user mount one)")
+    else:
+        r.process = p
+        disk = pathlib.Path(r.inside(r.drives))
+        before = writes(disk / "one")
+        r.block(True)
+        full = writes(disk / "two")
+        r.block(False)
+        bad += check((before, full, writes(disk / "three")) == (True, False, True) and not (r.drives / "one").exists(),
+                     "a small disk of the run's own, full and with room again", "%s %s" % (before, full))
+    p.communicate("\n")
+    return bad
+
 
 def main():
     folder = pathlib.Path(tempfile.mkdtemp(prefix="evening-test-", dir=str((ROOT / "build")) if (ROOT / "build").is_dir() else None))
     try:
         bad = game_places(folder) + sound_places(folder) + gamepads(folder) + person(folder) + addresses() + saved_progress()
+        bad += closes(folder) + rules() + stand_ins(folder) + folders(folder)
     finally:
         shutil.rmtree(folder)
     print("%d failed" % bad)

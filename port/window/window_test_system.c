@@ -578,6 +578,7 @@ void port_window_on_button(unsigned button, int down) {}
 void port_window_on_motion(int dx, int dy) {}
 void port_window_on_wheel(int steps) {}
 void port_window_on_close(void) {}
+void port_window_end(void) {}
 void port_window_on_resize(void) {}
 void port_window_on_refit(void) {}
 void port_window_on_event_part(int part, double seconds) {}

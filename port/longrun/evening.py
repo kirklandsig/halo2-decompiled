@@ -18,7 +18,8 @@ gamepad put in at the main menu) or "again" (the game started once more on the d
 OUT_FOLDER is given in place of SECONDS: are the player, the settings and the campaign as they were left?) or "maps"
 (the campaign begun and left, then one short split screen game after another, each on the next map) or "four" and
 "two" (split screen games of some minutes with four players, or with two, on one map after another until SECONDS are
-over; in the middle of a game half way a gamepad is pulled out for a while and put back).
+over; in the middle of a game half way a gamepad is pulled out for a while and put back) or "row4" and "row2" (ten
+games of a minute one after another on one map, measured in the lobby after each: what a game keeps when it is over).
 
 OUT_FOLDER gets events.tsv (what it did and saw), stops.tsv (the same places measured each time round: sounds playing,
 memory, files, threads, game ticks a second, the settings in use) and, when a frame file is asked for
@@ -879,8 +880,9 @@ class Player:
             yield from self.pick(0, MAPS, 1)
         self.note("END %d games" % self.lap)
 
-    def party(self, players, minutes=6):
-        """Split screen with PLAYERS gamepads, game after game, each on the next map; one gamepad out for a while half way."""
+    def party(self, players, minutes=6, games=None):
+        """Split screen with PLAYERS gamepads, game after game, each on the next map; one gamepad out for a while half way.
+        With GAMES that many, all on one map and no gamepad out."""
         yield from self.part("start", self.start())
         yield from self.main_row(2, SIGN_IN)
         yield from self.wait(2)
@@ -889,8 +891,8 @@ class Player:
             yield from self.join(pad, SIGN_IN)
         yield from self.press("a-button", LOBBY, seconds=25)
         yield from self.wait(4)
-        pulled = False
-        while self.now < self.length:
+        pulled = games is not None
+        while self.now < self.length and self.lap != games:
             self.lap += 1
             place = "%d players" % players
             self.stop("lobby")
@@ -916,7 +918,9 @@ class Player:
             for pad in pads:
                 if self.game.slots[pad - 1] is None:
                     self.note("FAULT player %d is gone from the lobby after the game" % pad)
-            yield from self.pick(0, MAPS, 1)
+            if games is None:
+                yield from self.pick(0, MAPS, 1)
+        self.stop("lobby")
         self.note("END %d games, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 
     # ---- the gamepads taken out and put back
@@ -1118,7 +1122,8 @@ def play(second, memory, words):
         PLAYER["player"] = player = Player(Game(memory), pad_file, folder, length)
         PLAYER["steps"] = player.again(words[3]) if plan == "again" else {
             "evening": player.evening, "plugs": player.plugs, "late": player.late, "maps": player.maps,
-            "four": lambda: player.party(4), "two": lambda: player.party(2)}[plan]()
+            "four": lambda: player.party(4), "two": lambda: player.party(2),
+            "row4": lambda: player.party(4, 1, 10), "row2": lambda: player.party(2, 1, 10)}[plan]()
         player.look(second)
         return
     PLAYER["player"].look(second)

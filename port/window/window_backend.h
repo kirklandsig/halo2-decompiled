@@ -80,7 +80,7 @@ struct port_window_backend
 	   backend set it, 0 when it cannot (it says why in a note) */
 	int (*title)(const char *text);
 	/* the window taken off the display at once, at the player's close
-	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   (window.c, port_window_end): nothing is drawn in it or asked of
 	   it after that, while the program may still be ending; 1 when the
 	   backend did it */
 	int (*hide)(void);
@@ -133,9 +133,16 @@ void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 ri
 void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y down */
 void port_window_on_wheel(int steps);                 /* positive away from the player */
 void port_window_on_focus(int gained);
-void port_window_on_close(void);
-/* the look at the addresses left (window_room.c): once a presented frame */
+void port_window_on_close(void);                      /* the player's close */
+void port_window_end(void);                           /* the end at once: the system's own (a session that ends) */
+/* the look at the addresses left, and a close that waits for the campaign's
+   save (window_room.c): once a presented frame */
 void port_window_room_step(double now);
+/* the player's close, on any thread: 1 when it waits for a campaign level to
+   be left, which port_window_room_step then does; 0 to end at once */
+int port_window_close_waits(double now);
+/* 0 no such close; 1 asked for; 2 the game has been asked to leave */
+int port_window_closing(void);
 void port_window_on_resize(void);                     /* the inside changed size, or a part of it was uncovered */
 void port_window_on_refit(void);                      /* full screen put over its display again (counted) */
 void port_window_on_event(void);                      /* counts every event handled */

@@ -19,7 +19,13 @@
      there is nothing to wait for.
 
    HALO2_PORT_WINDOW_ROOM=FITS[,HELD]: the piece asked for and the piece
-   held, in MB (default 48,48); 0 turns all of this off. */
+   held, in MB (default 48,48); 0 turns all of this off.
+
+   The player's close goes the same way (README.md, "Closed in a campaign
+   level"): the game keeps a level's checkpoints in memory and writes them
+   to the profile only as the level is left, so a window closed in the
+   middle of one threw them away. HALO2_PORT_WINDOW_CLOSE=now ends the game
+   at once, as before. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -72,6 +78,8 @@ int PORT_WINDOW_CALL port_host_player_unread(void)
 #define PORT_ROOM_MB (1u << 20)
 #define PORT_ROOM_LEAVE 60.0 /* seconds the game has to leave a level at the most */
 #define PORT_ROOM_SAVED 6.0  /* and the menus stand before the end: the save is written behind them */
+#define PORT_CLOSE_LEAVE 30.0 /* the same for a player who closed the window and waits */
+#define PORT_CLOSE_AGAIN 0.5 /* a close this soon after the first is the same one: one library tells it twice */
 
 static struct
 {
@@ -85,6 +93,31 @@ static struct
 	port_window_room_call driver;  /* the graphics driver's own answer */
 	int refused;                   /* a part's allocation was: set on any thread */
 } port_room;
+
+/* The seconds the game was there: the clock's, but no more than one from
+   frame to frame. A PC that sleeps stands still while the clock of Windows
+   goes on, and a program that is stopped does so everywhere: hours past
+   between two frames are not a minute in which a level did not end, nor the
+   seconds the menus stand while the save is written. */
+static struct
+{
+	double last, sum;
+} port_room_clock;
+
+static double port_room_time(double now)
+{
+	double step = now - port_room_clock.last;
+	port_room_clock.last = now;
+	return port_room_clock.sum += step < 0 ? 0 : step > 1.0 ? 1.0 : step;
+}
+
+/* the player's close in a campaign level */
+static struct
+{
+	int asked;         /* set on any thread; 2 once the game was asked to leave */
+	double at;         /* the first close, by the caller's clock */
+	double since, menu_since;
+} port_close;
 
 static void *port_room_take(unsigned megabytes)
 {
@@ -176,16 +209,62 @@ static void port_room_end(void)
 		"its last checkpoint and closed. Start it again and choose the saved game to go on." :
 		"The game was running out of memory addresses, of which a 32-bit program has 4 GB, and has closed before it could "
 		"crash. Your settings are saved. Start it again to go on.");
-	port_window_on_close();
+	port_window_end();
+}
+
+int port_window_closing(void)
+{
+	return __atomic_load_n(&port_close.asked, __ATOMIC_ACQUIRE);
+}
+
+int port_window_close_waits(double now)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOW_CLOSE");
+	if (port_window_closing())
+		return now - port_close.at < PORT_CLOSE_AGAIN;
+	if (port_room_state() != PORT_ROOM_CAMPAIGN || (setting && strcmp(setting, "now") == 0))
+		return 0;
+	port_close.at = now;
+	__atomic_store_n(&port_close.asked, 1, __ATOMIC_RELEASE);
+	fputs("port window: the window was closed in a campaign level: the level is left first, which saves it at its last "
+		"checkpoint; closed once more, it ends at once\n", stderr);
+	fflush(stderr);
+	return 1;
+}
+
+/* the close on its way, a frame at a time: 1 while there is one */
+static int port_close_step(double now)
+{
+	const int asked = port_window_closing(), level = port_room_state() == PORT_ROOM_CAMPAIGN;
+	if (!asked)
+		return 0;
+	if (asked == 1)
+	{
+		__atomic_store_n(&port_close.asked, 2, __ATOMIC_RELEASE);
+		port_close.since = now;
+		if (level)
+			port_room_requests[PORT_ROOM_QUIT] = 1;
+	}
+	if (level ? now - port_close.since > PORT_CLOSE_LEAVE : port_close.menu_since > 0 &&
+		now - port_close.menu_since >= PORT_ROOM_SAVED)
+	{
+		if (level)
+			fputs("port window: the level did not end: it closes without a save\n", stderr);
+		port_window_end();
+	}
+	else if (!level && port_close.menu_since == 0)
+		port_close.menu_since = now;
+	return 1;
 }
 
 /* once a presented frame, on the presenting thread, no lock held */
 void port_window_room_step(double now)
 {
 	int state, refused;
+	now = port_room_time(now);
 	if (!port_room.ready)
 		port_room_start();
-	if (port_room.off || port_room.step == PORT_WINDOW_ROOM_ENDED)
+	if (port_room.step == PORT_WINDOW_ROOM_ENDED || port_close_step(now) || port_room.off)
 		return;
 	refused = __atomic_load_n(&port_room.refused, __ATOMIC_ACQUIRE);
 	state = port_room_state();

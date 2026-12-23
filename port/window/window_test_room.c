@@ -34,7 +34,7 @@ static void check(int good, const char *what)
 	failed += !good;
 }
 
-void port_window_on_close(void) { closes++; }
+void port_window_end(void) { closes++; }
 void port_window_note(const char *text) { (void)text; notes++; }
 void PORT_WINDOW_CALL port_host_player_say(const char *prefix, const char *text)
 {
@@ -164,6 +164,77 @@ int main(int count, char **words)
 		driver_fits = 0;
 		frames(2);
 		check(QUIT == 1 && asked[PORT_WINDOW_ROOM_LET_GO] == 1, "its no is enough, and its piece is let go");
+	}
+	else if (!strcmp(mode, "sleep"))
+	{
+		/* the PC asleep for a night, twice: while the level is left, and while the save is written */
+		eat(48);
+		frames(2);
+		now += 8 * 3600;
+		frames(20);
+		check(QUIT && !closes, "a night's sleep while the level is left is no minute without an end");
+		play(3);
+		frames(1);
+		now += 8 * 3600;
+		frames(3);
+		check(!closes, "nor the seconds in which the save is written");
+		frames(4);
+		check(closes == 1 && strstr(said, "saved your campaign"), "those are waited for after it");
+	}
+	else if (!strcmp(mode, "close"))
+	{
+		check(port_window_close_waits(now) == 1 && port_window_closing() == 1, "closed in a campaign level: the close waits");
+		check(port_window_close_waits(now) == 1, "the same close told twice is one");
+		frames(0.1);
+		check(QUIT == 1 && port_window_closing() == 2 && !closes, "the game is asked to leave the level as its quit does");
+		QUIT = 0;
+		frames(10);
+		check(!QUIT && !closes, "once");
+		play(3);
+		frames(5);
+		check(!closes, "the menus stand a while: the save is written behind them");
+		frames(3);
+		check(closes >= 1 && !says, "then the game ends, with nothing more to say");
+	}
+	else if (!strcmp(mode, "close-again"))
+	{
+		check(port_window_close_waits(now) == 1, "the first close waits");
+		frames(2);
+		check(port_window_close_waits(now) == 0, "the second ends the game at once");
+	}
+	else if (!strcmp(mode, "close-menu"))
+	{
+		play(3);
+		check(port_window_close_waits(now) == 0, "in the menus a close ends the game at once");
+		play(2);
+		check(port_window_close_waits(now) == 0, "in a split screen game too: there is nothing to save");
+		play(0);
+		check(port_window_close_waits(now) == 0, "and before the game has begun");
+		frames(2);
+		check(!QUIT && !closes && port_window_closing() == 0, "nothing is asked of the game for it");
+	}
+	else if (!strcmp(mode, "close-stuck"))
+	{
+		port_window_close_waits(now);
+		frames(25);
+		check(QUIT && !closes, "a level that does not end is waited for");
+		now += 8 * 3600;
+		frames(2);
+		check(!closes, "a night's sleep is not counted");
+		frames(10);
+		check(closes >= 1, "after half a minute it ends all the same");
+	}
+	else if (!strcmp(mode, "close-now"))
+	{
+		check(port_window_close_waits(now) == 0, "HALO2_PORT_WINDOW_CLOSE=now ends a campaign level at once");
+		frames(2);
+		check(!QUIT && !closes, "and asks nothing of the game");
+	}
+	else if (!strcmp(mode, "close-off"))
+	{
+		port_window_close_waits(now);
+		frames(1);
+		check(QUIT == 1, "with the look at the addresses off the close waits all the same");
 	}
 	else
 		check(0, "no such case");

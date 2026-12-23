@@ -805,7 +805,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		{
 			uint32_t from = port_system_ticks();
 			port_window_on_event();
-			port_window_on_close();
+			port_window_end();
 			while (port_system_ticks() - from < PORT_SYSTEM_END_MS)
 			{
 				const struct timespec pause = {0, 50000000};

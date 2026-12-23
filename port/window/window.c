@@ -1091,7 +1091,7 @@ void port_window_on_focus(int gained)
    held (every key, button, the wheel and the mouse's motion let go, the
    state handed to the runtime now), which it reads until the end, since
    no event is taken and no frame shown after the close */
-void port_window_on_close(void)
+void port_window_end(void)
 {
 	int hidden;
 	pthread_mutex_lock(&port_window_lock);
@@ -1121,6 +1121,16 @@ void port_window_on_close(void)
 	port_host_interrupt();
 }
 
+/* the player's close (the title bar's cross, Alt and F4, the desktop's
+   menu): in a campaign level the level is left first, which saves it
+   (window_room.c, README.md "Closed in a campaign level"); a second close,
+   and one anywhere else, ends the run at once */
+void port_window_on_close(void)
+{
+	if (!port_window_close_waits(port_window_now()))
+		port_window_end();
+}
+
 /* ---- the scripted keyboard and mouse ----
 
    HALO2_PORT_WINDOW_KEY_SCRIPT names a plain-text file of timed key and
@@ -1142,6 +1152,7 @@ void port_window_on_close(void)
                                 (right and down positive) until told again
        TIME wheel up|down       a notch of the wheel
        TIME release             every key and button up, the mouse still
+       TIME close               the window closed, as by its title bar
 
    TIME is seconds after the window opened (`30`, `12.5`), or after the
    step before when it starts with `+`; with an `r` after a whole number
@@ -1159,7 +1170,7 @@ void port_window_on_close(void)
 enum
 {
 	PORT_WINDOW_STEP_PRESS, PORT_WINDOW_STEP_DOWN, PORT_WINDOW_STEP_UP, PORT_WINDOW_STEP_TAP,
-	PORT_WINDOW_STEP_MOUSE, PORT_WINDOW_STEP_WHEEL, PORT_WINDOW_STEP_RELEASE
+	PORT_WINDOW_STEP_MOUSE, PORT_WINDOW_STEP_WHEEL, PORT_WINDOW_STEP_RELEASE, PORT_WINDOW_STEP_CLOSE
 };
 
 struct port_window_step
@@ -1182,6 +1193,12 @@ static struct
 {
 	struct port_window_step *steps;
 	int count, next, state; /* state: 0 not asked, 1 read, -1 the file not read */
+	/* followed (HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW=1): the file kept open,
+	   the lines read, when it was last looked at, and the steps made and
+	   forgotten to give new ones their place */
+	FILE *file;
+	int lines, before;
+	double looked_at;
 	unsigned long made, refused;
 	/* when the last step was made: seconds after the window opened, and
 	   the game's reads of the window's port by then */
@@ -1276,7 +1293,7 @@ static int port_window_script_line(char *line, int number, struct port_window_st
 	}
 	if (!port_window_script_time(words[0], &step->at, &step->in_reads))
 		return -1;
-	*why = "the action is not press, down, up, tap, mouse, wheel or release";
+	*why = "the action is not press, down, up, tap, mouse, wheel, release or close";
 	if (strcmp(words[1], "press") == 0)
 		step->action = PORT_WINDOW_STEP_PRESS;
 	else if (strcmp(words[1], "down") == 0)
@@ -1291,12 +1308,15 @@ static int port_window_script_line(char *line, int number, struct port_window_st
 		step->action = PORT_WINDOW_STEP_WHEEL;
 	else if (strcmp(words[1], "release") == 0)
 		step->action = PORT_WINDOW_STEP_RELEASE;
+	else if (strcmp(words[1], "close") == 0)
+		step->action = PORT_WINDOW_STEP_CLOSE;
 	else
 		return -1;
 	switch (step->action)
 	{
 	case PORT_WINDOW_STEP_RELEASE:
-		*why = "release takes no more words";
+	case PORT_WINDOW_STEP_CLOSE:
+		*why = "release and close take no more words";
 		return count == 2 ? 1 : -1;
 	case PORT_WINDOW_STEP_WHEEL:
 		*why = "wheel takes up or down";
@@ -1340,17 +1360,70 @@ static int port_window_script_line(char *line, int number, struct port_window_st
 	return count == 3 ? 1 : -1;
 }
 
+/* the file's whole lines from where it was left. A line without its end is
+   taken at the end of a file read once; in a followed one somebody is still
+   writing it, and it is read when it is whole */
+static void port_window_key_script_lines(int follow)
+{
+	static char line[512];
+	for (;;)
+	{
+		struct port_window_step step;
+		const char *why = "";
+		const long at = follow ? ftell(port_window_key_script.file) : 0;
+		int kind;
+		if (!fgets(line, sizeof(line), port_window_key_script.file))
+			break;
+		if (follow && !strchr(line, '\n') && strlen(line) + 1 < sizeof(line))
+		{
+			fseek(port_window_key_script.file, at, SEEK_SET);
+			break;
+		}
+		kind = port_window_script_line(line, ++port_window_key_script.lines, &step, &why);
+		if (kind > 0 && port_window_key_script.count == PORT_WINDOW_SCRIPT_STEPS)
+		{
+			kind = -1;
+			why = "the script holds no more steps";
+		}
+		if (kind > 0)
+			port_window_key_script.steps[port_window_key_script.count++] = step;
+		else if (kind < 0)
+		{
+			port_window_key_script.refused++;
+			fprintf(stderr, "port window: key script: line %d left out: %s\n", port_window_key_script.lines, why);
+		}
+	}
+	/* (a move forgets that the end was met: what is written after it is seen
+	   at the next look) */
+	fseek(port_window_key_script.file, ftell(port_window_key_script.file), SEEK_SET);
+}
+
+/* a followed file's new lines, looked for twenty times a second. The steps
+   are read into the places of those made, once all of them are */
+static void port_window_key_script_more(double now)
+{
+	if (!port_window_key_script.file || now - port_window_key_script.looked_at < 0.05)
+		return;
+	port_window_key_script.looked_at = now;
+	if (port_window_key_script.next == port_window_key_script.count)
+	{
+		port_window_key_script.before += port_window_key_script.count;
+		port_window_key_script.count = port_window_key_script.next = 0;
+	}
+	port_window_key_script_lines(1);
+	fflush(stderr);
+}
+
 /* the script's file read, once, as the window opens */
 static void port_window_key_script_read(void)
 {
-	static char line[512];
 	const char *path = port_window_setting("HALO2_PORT_WINDOW_KEY_SCRIPT");
+	const char *follow = port_window_setting("HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW");
 	char note[240];
 	FILE *file;
-	int number = 0;
 	if (!path || port_window_key_script.state)
 		return;
-	file = fopen(path, "r");
+	file = fopen(path, "rb"); /* (the bytes as they are: a place in the file is asked for again) */
 	port_window_key_script.steps = file ? (struct port_window_step *)calloc(PORT_WINDOW_SCRIPT_STEPS,
 		sizeof(struct port_window_step)) : NULL;
 	if (!port_window_key_script.steps)
@@ -1363,27 +1436,15 @@ static void port_window_key_script_read(void)
 		return;
 	}
 	port_window_key_script.state = 1;
-	while (fgets(line, sizeof(line), file))
+	port_window_key_script.file = file;
+	port_window_key_script_lines(follow && strcmp(follow, "1") == 0);
+	if (!follow || strcmp(follow, "1") != 0)
 	{
-		struct port_window_step step;
-		const char *why = "";
-		int kind = port_window_script_line(line, ++number, &step, &why);
-		if (kind > 0 && port_window_key_script.count == PORT_WINDOW_SCRIPT_STEPS)
-		{
-			kind = -1;
-			why = "the script holds no more steps";
-		}
-		if (kind > 0)
-			port_window_key_script.steps[port_window_key_script.count++] = step;
-		else if (kind < 0)
-		{
-			port_window_key_script.refused++;
-			fprintf(stderr, "port window: key script: line %d left out: %s\n", number, why);
-		}
+		fclose(file);
+		port_window_key_script.file = NULL;
 	}
-	fclose(file);
-	fprintf(stderr, "port window: key script: %d steps read, %lu lines left out\n", port_window_key_script.count,
-		port_window_key_script.refused);
+	fprintf(stderr, "port window: key script: %d steps read, %lu lines left out%s\n", port_window_key_script.count,
+		port_window_key_script.refused, port_window_key_script.file ? "; the file is followed" : "");
 	fflush(stderr);
 }
 
@@ -1412,9 +1473,12 @@ static int port_window_key_script_run(double at)
 	double now;
 	unsigned long reads;
 	int i;
-	if (port_window_key_script.state != 1 || !port_window_key_script.count)
+	if (port_window_key_script.state != 1)
 		return 0;
 	now = at - port_window.opened_at;
+	port_window_key_script_more(now);
+	if (!port_window_key_script.count && !port_window_key_script.before)
+		return 0;
 	pthread_mutex_lock(&port_window_lock);
 	reads = port_window.reads;
 	i = port_window.state == PORT_WINDOW_CLOSED;
@@ -1514,6 +1578,10 @@ static int port_window_key_script_run(double at)
 					port_window_script_said(step, step->line, "", step->code == 1 ? "the wheel up a notch" :
 						"the wheel down a notch", now, reads);
 					break;
+				case PORT_WINDOW_STEP_CLOSE:
+					port_window_script_said(step, step->line, "", "the window closed", now, reads);
+					port_window_on_close();
+					break;
 				default:
 					pthread_mutex_lock(&port_window_lock);
 					port_window_let_go();
@@ -1531,7 +1599,7 @@ static int port_window_key_script_run(double at)
 				port_window_key_script.made++;
 				pthread_mutex_unlock(&port_window_lock);
 				made = 1;
-				if (port_window_key_script.next == port_window_key_script.count)
+				if (port_window_key_script.next == port_window_key_script.count && !port_window_key_script.file)
 				{
 					fprintf(stderr, "port window: key script: %.2f s: the last step is made (%d steps)\n", now,
 						port_window_key_script.count);
@@ -2632,7 +2700,7 @@ static void port_window_title_rate(int source)
 	double now = port_window_now(), since = now - port_window.title_at;
 	char text[sizeof(port_window.title)];
 	int given, same;
-	if (since < 1.0)
+	if (since < 1.0 || port_window_closing())
 		return;
 	snprintf(text, sizeof(text), "%s, %.1f frames a second", PORT_WINDOW_TITLE,
 		(handed - port_window.title_frames_at) / since);
@@ -2774,7 +2842,12 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		port_window_counts(&summary);
 	pthread_mutex_unlock(&port_window_lock);
 	if (!closed)
+	{
+		const int closing = port_window_closing();
 		port_window_room_step(after_events);
+		if (closing == 1 && port_window_closing() == 2)
+			port_window.backend->title(PORT_WINDOW_TITLE ": saving your campaign, then closing");
+	}
 	return shown;
 }
 
@@ -2899,7 +2972,8 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->loop_frames = port_window.loop_frames;
 	status->unanswered_longest_microseconds = port_window_whole(port_window.unanswered_longest, 1e6);
 	status->unanswered_half_seconds = port_window.unanswered_halves;
-	status->key_script_steps = port_window_key_script.state < 0 ? -1 : port_window_key_script.count;
+	status->key_script_steps = port_window_key_script.state < 0 ? -1 :
+		port_window_key_script.before + port_window_key_script.count;
 	status->key_script_made = port_window_key_script.made;
 	status->key_script_refused = port_window_key_script.refused;
 	status->title_rate = port_window.title_wanted;

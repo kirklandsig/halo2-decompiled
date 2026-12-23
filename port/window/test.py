@@ -10,6 +10,7 @@ Python 3 and clang:
     python3 port/window/test.py                      # build, screen, every mode
     python3 port/window/test.py --frame-file FILE    # also show a frame file of the graphics device
     python3 port/window/test.py --wine               # also the Windows backend under Wine, with no display
+    python3 port/window/test.py --only keys,screen   # only what these names (and the parts of PARTS) need
 
 No window ever reaches a display: every run has the window library's
 off-screen or dummy video driver (both open nothing), DISPLAY and
@@ -391,7 +392,10 @@ TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror"
 # with a made-up game: a program a case, each with its setting
 TEST_ROOM = "window_test_room.c"
 ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
-              ("menu", ""), ("refused", ""), ("driver", ""))
+              ("menu", ""), ("refused", ""), ("driver", ""), ("sleep", ""),
+              # the player's close (round 355): in a campaign level it waits for the save
+              ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
+              ("close-off", "0"))
 WINE_C_LIBRARY = "msvcrt"
 # round 347: how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
@@ -568,17 +572,93 @@ def key_states(text):
 
 def key_states_differ(ours, theirs):
     """the first read at which two runs of the same key script differ, or
-    None: the buttons and each stick axis the same, the mouse's measured
-    speed too (the scripted mouse is given up to the instant its speed is
-    sampled at, so a busy host changes no read)"""
+    None: the buttons and the left stick the same at each read. The right
+    stick is the mouse's measured speed, the same too, but it may begin or
+    end one read earlier or later: a program with a thread of its own for
+    the window, on a busy host, has the motion ready before the read it was
+    scripted for (round 313 of lane 12: 6 of 45 such runs, load 90)"""
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):
         if a[:2] != b[:2]:
             return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
-        if a[2:] != b[2:]:
+        # (a stick all the way over is a key's, which comes at its read)
+        near = ours[max(number - 2, 0):number + 1] if max(map(abs, a[4:] + b[4:])) < 32767 else [a]
+        if a[2:4] != b[2:4] or b[4:] not in [state[4:] for state in near]:
             return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
     return None
+
+
+def key_state_checks():
+    """the comparison itself, on made-up runs: what it must let pass and
+    what it must not"""
+    rest, right, up = ((("0000", "0" * 16, 0, 0) + axes) for axes in ((0, 0), (20883, 0), (0, 14941)))
+    key, end = ("0000", "ff" + "0" * 14, 0, 0, 0, 0), ("0000", "0" * 16, 0, 0, 32767, 0)
+    ours = [rest] * 3 + [key] * 2 + [rest] * 3 + [end] * 2 + [rest] * 3 + [right] * 5 + [rest] * 3 + [up] * 5 + [rest] * 2
+    speed, turn = ours.index(right), ours.index(up)
+
+    def changed(**reads):
+        made = list(ours)
+        for name, state in reads.items():
+            made[int(name[1:])] = state
+        return made
+    cases = [("the same reads", ours, True),
+             ("a speed that begins one read late", changed(**{"r%d" % speed: rest}), True),
+             ("one that ends one read late", changed(**{"r%d" % (speed + 5): right}), True),
+             ("both speeds one read early", changed(**{"r%d" % (speed - 1): right, "r%d" % (speed + 4): rest,
+                                                       "r%d" % (turn - 1): up, "r%d" % (turn + 4): rest}), True),
+             ("a speed two reads late", changed(**{"r%d" % speed: rest, "r%d" % (speed + 1): rest}), False),
+             ("another speed", changed(**{"r%d" % (speed + 2): ("0000", "0" * 16, 0, 0, 20000, 0)}), False),
+             ("a gap in a speed", changed(**{"r%d" % (speed + 2): rest}), False),
+             ("a key one read late", changed(r3=rest), False),
+             ("a stick's end from a key one read late", changed(r8=rest), False),
+             ("one read fewer", ours[:-1], False)]
+    wrong = [what for what, theirs, passes in cases if (key_states_differ(ours, theirs) is None) != passes]
+    return [("PASS" if not wrong else "FAIL", "keys", "the comparison of two runs' reads lets a mouse's speed begin or end "
+             "one read early or late and nothing else (%d made-up pairs; wrong: %s)" % (
+                 len(cases), ", ".join(wrong) or "none"))]
+
+
+# --only NAME: the runs asked for alone. A name takes the run of that name
+# and those whose names go on after it with "-" or "+" (keys: keys-dummy,
+# keys-offscreen, keys, keys+own); the parts with no run of a name of their
+# own go by the names below
+ONLY = []
+ONLY_USED = set()
+PARTS = ("demo", "made-up", "play", "windows-room", "screen")
+# a run another run is held against
+ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy", "keys-library": "keys-dummy"}
+
+
+def asked_for(name, whole=False):
+    """whether the run NAME was asked for; whole: a part of several runs,
+    wanted too when one of its runs was named"""
+    if not ONLY:
+        return True
+    used = [only for only in ONLY if name == only or name.startswith((only + "-", only + "+")) or
+            whole and only.startswith(name + "-")]
+    ONLY_USED.update(used)
+    return bool(used) or any(need == name for only, need in ONLY_NEEDS.items() if only in ONLY)
+
+
+class Checks(list):
+    """the checks of the runs asked for: run_mode turns `dropping` on at a
+    run that was not, and what is read out of it then counts for nothing"""
+    dropping = False
+
+    def append(self, check):
+        if not Checks.dropping:
+            list.append(self, check)
+
+    def __iadd__(self, checks):
+        if not Checks.dropping:
+            list.extend(self, checks)
+        return self
+
+    def take(self, checks):
+        """the checks of a function that left out its own runs' already"""
+        Checks.dropping = False
+        list.extend(self, checks)
 
 
 def run(cmd, log, **kw):
@@ -3151,11 +3231,11 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                HALO2_PORT_GAMEPADS="0")
     assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
     notes = []
-    if room_exe.exists():
+    if room_exe.exists() and asked_for("windows-room"):
         batch = out / "room.bat"
         batch.write_text("@echo off\r\n" + "".join(
-            'set "HALO2_PORT_WINDOW_ROOM=%s"\r\n"%s" %s > "%s" 2> "%s"\r\n' % (
-                setting, windows_path(room_exe), case, windows_path(out / ("room-%s.out" % case)),
+            'set "HALO2_PORT_WINDOW_ROOM=%s"\r\nset "HALO2_PORT_WINDOW_CLOSE=%s"\r\n"%s" %s > "%s" 2> "%s"\r\n' % (
+                setting, "now" if case == "close-now" else "", windows_path(room_exe), case, windows_path(out / ("room-%s.out" % case)),
                 windows_path(out / ("room-%s.err" % case))) for case, setting in ROOM_CASES))
         run([wine, "cmd", "/c", windows_path(batch)], log, env=env)
         for case, _ in ROOM_CASES:
@@ -3488,7 +3568,8 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
                                                    "left to the script"))
         return text
 
-    checks += play_checks(wine, exe, out, windows_path, env, log, notes)
+    if asked_for("play"):
+        checks += play_checks(wine, exe, out, windows_path, env, log, notes)
 
     modes = WINE_MODES
     if library_dll and os.path.isfile(library_dll):
@@ -3535,7 +3616,7 @@ def wine_checks(probe, win_objs, log, library_dll, linux_done):
     # A mode with a check that failed and such a moment in its run is run
     # again, at most WINE_TRIES times in all, and a note says what failed;
     # one that failed with no such moment stands
-    for mode in modes:
+    for mode in [mode for mode in modes if asked_for(mode)]:
         for tried in range(1, WINE_TRIES + 1):
             checks_before, notes_before = len(checks), len(notes)
             moments = len(MOMENT_RE.findall(run_mode_once(mode)))
@@ -3591,7 +3672,7 @@ def title_runs(exe, driver, log):
     drivers, unset, 0, and a word that is neither, with the window's lines
     of each: (checks, notes). driver(name) gives a run's environment for a
     driver"""
-    checks, notes = [], []
+    checks, notes = Checks(), []
     for label, name, value in (("title-dummy", "dummy", "1"), ("title-offscreen", "offscreen", "1"),
                                ("title-off", "dummy", None), ("title-0", "dummy", "0"), ("title-word", "dummy", "yes")):
         extra = dict(driver(name))
@@ -3621,7 +3702,7 @@ def title_runs(exe, driver, log):
 def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
     """the vsync mode's six runs and the checks of their lines: (checks,
     notes). driver(name) gives a run's environment for a driver"""
-    checks, notes = [], []
+    checks, notes = Checks(), []
     # the wait for the display's refresh (README.md, "Waiting for
     # the display's refresh"): the library's software renderer
     # waits by its own clock at the display's rate (timed), the
@@ -3679,6 +3760,11 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
 
 
 def run_mode(exe, label, args, extra, log, expect_signal=None):
+    # (the made-up programs run beside each other: made_up_runs left out its own)
+    if not label.startswith("made-up-"):
+        Checks.dropping = not asked_for(label)
+        if Checks.dropping:
+            return [], "", ""
     env = environment(label, extra)
     try:
         p = subprocess.run([str(exe)] + args, cwd=ROOT, env=env, capture_output=True, text=True, errors="replace",
@@ -3894,6 +3980,8 @@ def rate_checks(out, err):
 def lost_run(exe, driver, log):
     """the renderer's device lost for a while (window_test.cpp's lost mode),
     through the window library behind window_test_lost.c"""
+    if not asked_for("lost"):
+        return []
     stand_in = OUT / "libwindow_test_lost.so"
     p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
              "port/window/" + TEST_LOST, "-o", str(stand_in), "-Wl,--no-as-needed", "-l:" + LIBRARY, "-ldl"], log)
@@ -3933,6 +4021,8 @@ def made_up_runs(window_objs, log):
              ("made-up-system-threads", "system_threads", ["busy", "1"]),
              ("made-up-system-threads-wait", "system_threads", ["busy", "wait"])]
     runs += [("made-up-room-" + case, "room", [case, setting]) for case, setting in ROOM_CASES]
+    runs = [r for r in runs if asked_for(r[0])]
+    builds = {name: command for name, command in builds.items() if any(r[1] == name for r in runs)}
     checks, notes = [], []
 
     def build(name):
@@ -3943,7 +4033,9 @@ def made_up_runs(window_objs, log):
     def one(label, name, args):
         said, extra = [], {}
         if name == "room":
-            args, extra = args[:1], {"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}
+            extra = dict({"HALO2_PORT_WINDOW_CLOSE": "now"} if args[0] == "close-now" else {},
+                         **({"HALO2_PORT_WINDOW_ROOM": args[1]} if args[1] else {}))
+            args = args[:1]
         c, out, err = run_mode(exes[name], label, args, extra, said)
         c = [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
              for state, part, what in c]
@@ -3999,11 +4091,15 @@ def main():
     ap.add_argument("--windows-library", metavar="FILE", help="with --wine: the window library's own DLL for 32-bit "
                     "Windows (your copy; none is in the tree or on this host). The keys mode then runs once more "
                     "with the window opened through it in place of the system's calls")
+    ap.add_argument("--only", metavar="NAME", action="append", default=[], help="run only the runs of this name and "
+                    "those whose names go on after it with - or + (keys: keys-dummy, keys-offscreen and, with --wine, "
+                    "keys and keys+own), or one of the parts %s; more than once for more" % ", ".join(PARTS))
     args = ap.parse_args()
+    ONLY.extend(name for given in args.only for name in given.split(",") if name)
     default_signals()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []
-    checks = []
+    checks = Checks()
     exe, window_objs, problems, probe = build(log)
     win_objs, win_problems = windows_build(probe, log)
     for problem in problems + win_problems:
@@ -4021,7 +4117,10 @@ def main():
     checks.append(("PASS" if not foreign else "FAIL", "screen",
                    "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
     notes = []
-    checks += demo_checks(log, notes)
+    if ONLY and not asked_for("screen"):
+        checks[:] = [check for check in checks if check[1] != "screen"]
+    if asked_for("demo"):
+        checks.take(demo_checks(log, notes))
     skipped = []
     # round 306 of the runtime's lane: the programs under Wine run beside
     # the Linux ones (which share neither their folder nor their display),
@@ -4032,8 +4131,8 @@ def main():
             wine_checks, probe, win_objs, wine_log,
             os.path.abspath(args.windows_library) if args.windows_library else None, linux_done)
     if not problems:
-        c, n = made_up_runs(window_objs, log)
-        checks += c
+        c, n = made_up_runs(window_objs, log) if asked_for("made-up", whole=True) else ([], [])
+        checks.take(c)
         notes += n
         p = run([str(exe), "library"], log, env=environment("library", {}))
         has_library = "LIBRARY yes" in p.stdout
@@ -4119,6 +4218,8 @@ def main():
             pad_script.write_text(keys_scripts()[0])
             key_script = OUT / "keys-key-script.txt"
             key_script.write_text(keys_scripts()[1])
+            Checks.dropping = not asked_for("keys-compare")
+            checks += key_state_checks()
             for name in ("dummy", "offscreen"):
                 label = "keys-%s" % name
                 c, out, err = run_mode(exe, label, ["keys", str(len(KEYS_TWINS))],
@@ -4356,7 +4457,7 @@ def main():
                 else:
                     checks.append(("PASS" if not [line for line in own if "render" in line] else "FAIL", "renderer",
                                    "%s: no line of the renderer's" % label))
-            checks += lost_run(exe, driver, log)
+            checks.take(lost_run(exe, driver, log))
             # the picture's filter (README.md, "Sharp or smooth pixels"):
             # linear and sharp by each way to draw, sharp with another
             # shape, nearest by the renderer, an unknown word; the
@@ -4394,10 +4495,10 @@ def main():
                                "%s: %s" % (label, "one line says the word is not a filter's, and the nearest pixel "
                                            "draws" if word == "smooth" else "no line of the filter's")))
             c, n = vsync_runs(exe, driver, offscreen_auto, accelerates, log)
-            checks += c
+            checks.take(c)
             notes += n
             c, n = title_runs(exe, driver, log)
-            checks += c
+            checks.take(c)
             notes += n
             for label, name, size in (("scale-auto-tiny", "dummy", ["160", "120"]),
                                       ("scale-auto-small", "dummy", ["320", "240"]),
@@ -4461,10 +4562,15 @@ def main():
     if wine:
         c, wine_notes, why_not = wine.result()
         log += wine_log
-        checks += c
+        checks.take(c)
         notes += wine_notes
         if why_not:
             skipped.append("the Windows backend under Wine (%s)" % why_not)
+    Checks.dropping = False
+    for only in ONLY:
+        if only not in ONLY_USED:
+            checks.append(("FAIL", "only", "no run or part has the name %s%s" % (
+                only, "" if args.wine else " (the Windows ones need --wine)")))
     (OUT / "build.log").write_text("\n".join(log))
     parts = {}
     for state, part, what in checks:
@@ -4474,8 +4580,9 @@ def main():
     lines = ["%-24s %3d passing, %d failing" % (part, n[0], n[1]) for part, n in parts.items()]
     passing = sum(n[0] for n in parts.values())
     failing = sum(n[1] for n in parts.values())
-    lines.append("all: %d checks passing, %d failing%s" % (
-        passing, failing, ("; skipped: " + ", ".join(skipped)) if skipped else ""))
+    lines.append("%s: %d checks passing, %d failing%s" % (
+        "only " + ", ".join(ONLY) if ONLY else "all", passing, failing,
+        ("; skipped: " + ", ".join(skipped)) if skipped else ""))
     lines += notes
     (OUT / "summary.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
