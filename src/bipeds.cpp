@@ -14,6 +14,7 @@ files; 0xdc370, at the start of the range, is c_a's destructor
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "vector_products.h"
+#include "vector_scale.h"
 #include "vector2f_products.h"
 #include "normalize3d.h"
 #include "unknown_1cec30.h"
@@ -137,7 +138,12 @@ struct s_biped
 		s_biped_flags_348 flags_348_bits;
 	};
 	byte unknown34a;
-	byte unknown34b;
+	/* the ragdoll: 0 standing, 1 fallen over, 2 asleep */
+	union
+	{
+		byte unknown34b;
+		char ragdoll_state;
+	};
 	short unknown34c;
 	byte unknown34e;
 	byte unknown34f;
@@ -3294,7 +3300,7 @@ static inline void biped_orientation_flag_set(long arg_159e6d, bool value)
 // Shared vector sum 126; native variant record 125, with sum 126; read-only component 125, with
 // record/sum/both 125/126/126; reversed sum inputs 125. All restored.
 // @retail 0xe16b0
-bool __stdcall function_e16b0(long arg_159e6d)
+bool __stdcall function_e16b0(long arg_159e6d, bool fallen)
 {
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	byte *definition = BIPED_DEFINITION_GET(biped);
@@ -3445,629 +3451,18 @@ PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, 
 /* the dead biped's ragdoll: when it falls over (+0x34b 0 to 1) its bodies
    get a push along the killing blow, spread from the hit body; a fallen
    one settles and goes to sleep (2); one that gets up again stands */
-// MiniMax B (11-20): no new form, no lower score (324): retail's prologue still reads the +0x34b state byte with movsx
-// where this build reads it with movzx (the signed local measures 323 again, under the keep bar), and the frame is still
-// 0x48 against retail's 0x4c: BLOCKED-BY 0xe16b0.
-// MiniMax I (11-20): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c, the +0x34b state byte is still zero-extended where retail sign extends it (323, under the keep bar) and the 0xe16b0 call still passes the biped index on the stack where retail passes it in a register: BLOCKED-BY 0xe16b0.
-// MiniMax B (11-19): no new form tried this round, no lower score (324): the frame is still 0x48 against retail's 0x4c
-// (retail's dead flag byte before the 0xe16b0 call needs a local whose address is taken, a form this lane may not
-// use), the +0x34b state byte is still zero-extended where retail sign extends it (the signed view measures 323,
-// under the keep bar) and the 0xe16b0 call still passes the biped index on the stack where retail passes it in a
-// register, which that callee's declaration decides: BLOCKED-BY 0xe16b0.
-// MiniMax A (11-18): no new form, no lower score (324): the frame is 0x48 against retail's 0x4c and the +0x34b byte is read with movzx where retail sign-extends it (the signed field measures 323, under the keep bar): BLOCKED-BY 0xe16b0.
-// MiniMax B (11-18): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c (retail's
-// dead flag byte before the 0xe16b0 call needs a local whose address is taken, a form this lane may not use),
-// the +0x34b state byte is still zero-extended where retail sign extends it (the signed view measures 361, under
-// the keep bar) and the 0xe16b0 call still passes the biped index on the stack where retail passes it in a
-// register, which that callee's declaration decides.
-// MiniMax I (11-16): no new form, no lower score (324): this build's frame is four bytes smaller than retail's (0x48 against
-// 0x4c), the switch's byte at +0x34b is read unsigned where retail sign extends it (a `(char)` cast on the
-// switch measures 323, under the bar), and the call to 0xe16b0 passes the biped index on the stack where
-// retail passes it in a register - that callee's declaration cannot change from this file.
-// MiniMax E (11-15): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c, retail still
-// sign-extends the state byte at +0x34b where this build zero-extends it (the signed view measures 361, under the
-// keep bar), and retail still keeps the flags bit 9 in a stack slot before the 0xe16b0 call where this build
-// computes the bit as part of the earlier held test; that slot needs a local whose address is taken, a form this
-// lane may not use, so the body stands.
-// MiniMax E (11-14): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c, retail still
-// sign-extends the state byte at +0x34b where this build zero-extends it (the signed view measures 361, a gain of one
-// on a function still above 30, so it is not kept), and retail still keeps the flags bit 9 in a stack slot before the
-// 0xe16b0 call where this build computes the bit as part of the earlier held test; that slot needs a local whose
-// address is taken, a form this lane may not use, so the body stands.
-// MiniMax S (11-15): no new form, no lower score (324): the frame is 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call needs a local whose address is taken, a form this lane may not use), and the +0x34b state byte is zero-extended where retail sign-extends it.
-// MiniMax E (11-16): no new form, no lower score (324): the frame is 0x48 against retail's 0x4c, which needs a dead flag byte kept before the 0xe16b0 call.
-// MiniMax C (11-17): no new form, no lower score (324, was 324): the frame is 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, the HELD contributor form below), the +0x34b state byte is zero-extended where retail keeps it scalar, and the centre and result homes still differ.
-// MiniMax A (11-18): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c, which needs
-// retail's dead flag byte kept before the 0xe16b0 call - a local whose address is taken, a form this lane may not use -
-// and the +0x34b state byte is still zero-extended where retail sign-extends it (the signed field measures 323, one
-// point, under the keep bar).
-// MiniMax E (11-20): no new form, no lower score (324): the frame is still 0x48 against retail's 0x4c (retail's dead
-// flag byte before the 0xe16b0 call) and the +0x34b state byte is zero-extended where retail sign-extends it.
-// score 305 (was 323): frame 0x44 against retail's 0x4c. Both pass the biped index on the stack to
-// 0xe16b0. The +0x34b state byte is zero-extended here, sign-extended in retail, and the flag byte
-// stored before that call in retail is absent here. An earlier build had a 0x48 frame and register input.
-// Earlier at 324 (was 362): frame 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, a HELD
-// contributor form below), the +0x34b state byte zero-extended, scalar, centre and result homes. Round 85 (m3 lane 13) at
-// the end of this note; the earlier first lines are kept below as "Earlier first line".
-// MiniMax R (11-14): the mass loop takes the body position into a local, scales it by the mass in place and then adds it
-// to the centre (324, 1908 bytes, retail's length; the other functions of this file unchanged). Still open: the frame is
-// 0x48 against retail's 0x4c (retail's dead flag byte before the 0xe16b0 call, the HELD contributor form below), the
-// +0x34b state byte is zero-extended where retail sign-extends it, and the total, the hit and the centre keep different
-// homes.
-// MiniMax G (11-13): no new form, no lower score (362): the diff re-read this round puts the first difference at the state byte at +0x34b, read zero-extended here and sign-extended in retail, and the second at the flags word at +0x348 that retail reads and shifts into a byte local before the 0xe16b0 call, which has no counterpart here, so the body stands.
-// MiniMax B (11-13): no new form, no lower score (362): our frame is 0x48 against retail's 0x4c, and this build reads the +0x34b byte unsigned where retail reads it signed; the signed form measures 361, under the eight-point bar for a function still above 30, so the body stands.
-// MiniMax H (11-12): no new form, no lower score (362): the only form this round - the state byte at +0x34b read with a signed cast - measures 361, under the keep gate, so the body stands.
-// MiniMax G (11-12): no new form, no lower score (362): nothing new this round; the frame 0x48 against retail's 0x4c (retail's
-// dead flag byte before the 0xe16b0 call) and the held homes remain.
-// MiniMax G (11-12): no new form, no lower score (362): frame 0x48 against retail's 0x4c (retail's dead flag byte
-// before the 0xe16b0 call) and the held homes remain.
-// MiniMax B (11-12): no new form, no lower score (362): the switch reads the +0x34b byte zero-extended where retail
-// sign-extends it; typing the field char (or casting it in the switch) measures 361, one point and under the gate, and
-// the field type also changes contributor code such as 0xe18d0, so the byte field stays.
-// MiniMax E (11-11, run 80): no new form, no lower score (362): retail's frame is 0x4c and ours 0x48, retail sign-extends the ragdoll state byte at +0x34b where we zero-extend it, and retail keeps the flags bit 9 in a stack slot before the 0xe16b0 call, which we do not; a signed cast on that byte measures 361 (under the keep bar) and the held form that feeds the flags bit 9 to the matched 0xe16b0 as an unread parameter changes a matched function's signature and needs the owner's ruling.
-// MiniMax H (11-11): no new form, no lower score (362); the headshot scale clamp written as an if-statement (362), with its test reversed (368), and the farthest-distance compare spelled the other way (362) all leave the code as it was, so the frame stays short of retail's 0x4c.
-// MiniMax R (11-09): no new form, no lower score (539); the state byte read as a signed byte gives 538, under the keep bar, and the frame stays 0x44 here against 0x4c in retail.
-// MiniMax R (11-06): no new form, no lower score (520); the frame is 0x44 here and 0x4c in retail, so the local area is two words short.
-// MiniMax B (11-11): at 362 (from 490): the definition pointer read once at the top of the hit block (retail computes
-// it at 0xe11cc and keeps it in a stack slot) and the push scale through vector3f_scale. Still differs: retail's frame is
-// 0x4c and ours 0x48, retail sign-extends the ragdoll state byte at +0x34b where ours zero-extends it, and retail keeps
-// the flags bit 9 in a stack slot before the 0xe16b0 call, which we do not.
-// MiniMax B (11-11): no lower score (362 kept); a signed cast on the ragdoll state byte in the switch reproduces retail's
-// sign-extending load but measures 361, under the keep bar, so it was reverted. The held form that adds an unread bool
-// parameter to the matched 0xe16b0, fed from a named local holding the flags bit 9, reaches 342 at a 0x4c frame and keeps
-// 0xe16b0 matched, but it changes a matched function's signature and needs the owner's ruling.
-// Earlier first line: at 362 (from 490): round 101 (m3 lane 12), round 104 (m3 lane 16) and round 112 (m3 lane 12) notes are at the end of this note. Earlier at 490 (was 517). Earlier at 517 (was 539). Earlier at 539 (was 520): two value fixes this round raise it: case 1 passes g_4687a4 as 0xb77d0's angular velocity too
-// MiniMax S (11-11): the definition pointer (BIPED_DEFINITION_GET(biped)) is now a local of the hit block, as retail computes it at 0xe11cc, and the direction scale goes through vector3f_scale; our entry spill of the biped is gone and the score falls to 361. Still differs: the frame is 0x48 here against 0x4c in retail, so every stack reference sits four bytes low, and retail keeps the centre sums in xmm4-xmm6 across the mass call with the total and the hit in memory.
-// Earlier first line: at 362 (from 490; 361 with the biped's unknown34b typed char, not kept by the coordinator 11-11: 0xe18d0 is contributor code): round 101 (m3 lane 12), round 104 (m3 lane 16) and round 112 (m3 lane 12) notes are at the end of this note. Earlier at 490 (was 517). Earlier at 517 (was 539). Earlier at 539 (was 520): two value fixes this round raise it: case 1 passes g_4687a4 as 0xb77d0's angular velocity too
-// (retail 0xe0f75: `mov eax, [0x4687a4]; push eax` with EAX still holding it, which matched 0xb77d0 takes as its third
-// argument; ours passed NULL), and the single-body fallback push runs when the component's flag 11 is clear (retail
-// 0xe118f jumps to the fallback at 0xe15b7; ours skipped it). Frame 0x44 versus 0x4c; result byte, scalar homes and
-// native point loading remain.
-// Earlier: 540 (was 568; the old 774 was stale): the logic was walked against retail block by block and agrees
-// (conditions, field offsets and widths, constants 1.0/0.001/0.7/0.65/2.0/0.3, call order and arguments, three
-// loops). The flag tests are TEST_FIELD_BIT (retail `shr; test r8, 1` at 0xe1079, 0xe109d, 0xe10a8, 0xe118c).
-// Still differs: retail returns through one exit with result on the stack (init 0 at 0xe0f1c, stored 1 at
-// 0xe108c/0xe0fa5/0xe0ff6, `mov al, [esp+0x5c]` at every tail, in the argument's home slot), keeps the argument on
-// the stack (ebp = [esp+0x58], biped in ebx, frame 0x4c, `ret 4`) and loads +0x34b with movsx (0xe0f11). Retail also
-// stores (flags_348 >> 9) & 1 to a byte local [esp+0x13] at 0xe1142 that nothing reads (a dead local or a dead second
-// parameter of function_e16b0 is eliminated in ours). Retail walks a pointer in the mass and farthest loops and
-// re-reads rigid_bodies.size after the velocity call.
-// Tried: one `return result;` exit with `break`s and a `(char)` switch 552 (ours then takes the argument in eax,
-// frame 0x50, and 0xdd360 goes 280 -> 281); flags_348 copied to a word local 552; hit position as three reals 568;
-// result declared first (same). Earlier lane forms (names, order, exits): single result exit 861, complete
-// reciprocal, workspace role names, body count at every use, separate scan ordinals, complete offset vectors.
-// M288: Uniform per-use tag fields 530 (plain, kept); complete center/hit setters
-// alone 571/569, tag+center/tag+hit/both setters/all three 562/562/556/546; all plus
-// mass/push role names 546. Every caller and all other file measurements stay unchanged.
-// P258: Advancing body receivers in mass/farthest/both scans 530/530/530;
-// push/mass+push/farthest+push/all scans 534/534/534/534; all receivers
-// with uniform per-use counts 544. Original indexed scans and body restored.
-// Round 324: complete centroid scalar storage in both input-read orders, each with/without
-// reciprocal and all weighted products beside their consumers: 562 each. Frontloaded
-// weighted products also 562, reverted. Original aggregate centroid and body restored.
-// M309: Existing position helper before/after mass query 530/548; native signed view
-// 529/547. Common exit 527/509, with signed view 527/508 (redundant result stores,
-// restored). Deduplicated exits 531; per-path result 591; false-default/result-first
-// 542/542. Original complete body, owning field and helper declarations restored.
-// Round 326: Existing complete centroid/direction/fallback scale producers,
-// seven subsets, then all with the per-body impulse scale before lift: 530 each.
-// Original component producers and body restored; frame 0x44 versus 0x4c,
-// result byte, state width and centroid/impulse homes remain.
-// Round 532: separate output-query/body admission, case-one-first dispatch and case-owned query
-// workspaces, seven subsets 530/541/541/530/530/541/541; all with complete query-role names 541.
-// All remain 1834/1908 bytes, frame 0x44 versus 0x4c. Original compound query, case order and body restored.
-// F329: Shared push/fallback velocity workspace, hit snapshot at its direction consumer,
-// and the existing complete along-difference producer, seven subsets:
-// 530/548/530/548/530/563/563; all with velocity role name 563. All restored;
-// frame 0x44 versus 0x4c, result byte and native scalar/vector homes remain.
-// Round 371: Native per-body position values in mass/farthest/push scans,
-// subsets 1/2/4/3/5/6/7: 546/513/506/515/524/494/499; all with immutable
-// hit producer 499. Both distance-scan values (494 plain, 1874/1908, frame 0x50
-// versus retail 0x4c) NOT kept: struct copies in two of the three scans, the subset
-// picked by score (mass scan keeps its pointer). Body restored at 530.
-// F341: Last-use scopes for admission inputs, the hit position and the
-// projection scalar, seven subsets then all with complete role names: 530 each.
-// All restored; frame 0x44 versus 0x4c, signed state/result byte and point homes remain.
-// Y539: Test-produced ragdoll/model admission and the existing bit-test producer,
-// subsets 1/2/4/3/5/6/7: 530/537/530/537/530/537/537; complete graph with
-// natural shared completion 539 (1859 bytes, incoming index differs). Original
-// guards, bit tests, exits and complete body restored; frame/result homes remain.
-// M322: Plain three-axis centroid/projection/impulse-scale loops, subsets
-// 1/2/4/3/5/6/7, then all with centroid-normalization loop:
-// 567/562/556/588/598/598/615/631; 1732-1816 versus retail 1908 bytes.
-// All regress; original complete body and arithmetic restored.
-// P292: Actual computed-vector aggregate initializers for hit difference/body impulse/
-// fallback impulse, subsets 1/2/4/3/5/6/7, then all with immutable hit at its producer:
-// 530 each. Original declarations, component producers and entire body restored;
-// frame 0x44 versus 0x4c and native result/state-byte, point and scalar homes remain.
-// AC500: Real array-range mass/farthest/push masks 1-7: 541/530/519/516/532/514/529; native final size 539.
-// NOT kept: 519 combines tying/regressing parts; 516/514 hold a cursor unlike native base/size reloads; 529 below gain gate.
-// Original complete body restored; frame 0x44 versus 0x4c, result/state bytes and point/scalar homes remain.
-// DH314: Weighted centroid via shared scaled-add/point setter/vector setter/weighted vector
-// plus add: 530/530/530/546; each with a named three-use reciprocal: 530/530/530/546.
-// The weighted vector shortens to 1818/1908 and regresses; frame/result homes persist.
-// Original aggregate, complete body and every helper restored.
-// N344: Entry-only uninitialized total/mass/farthest/push/scale/strength+lift/dot/query-value
-// declarations, original producers fixed: 530/530/530/530/530/530/530/528.
-// NOT kept: query-output entry scope gains only two; no exact scalar/frame repair. Original body restored.
-// P292: Actual computed-vector aggregate initializers for hit difference/body impulse/
-// fallback impulse, subsets 1/2/4/3/5/6/7, then all with immutable hit at its producer:
-// 530 each. Original declarations, component producers and entire body restored;
-// frame 0x44 versus 0x4c and native result/state-byte, point and scalar homes remain.
-// B395: One actual result exit, byte/signed-byte/short/word accumulator, case-one true
-// at completion/admission: 539/539/539/539/523/522/523/522. NOT kept: 522 reaches the
-// gain bar but uses EAX input/ret instead of native stack input/ret 4 and a word result
-// conversion. Original result graph, all input observations and complete body restored.
-// AC504: Push-setting receiver at random/centroid/average/push boundaries,
-// mutable then readonly: 561/562/530/530/561/562/530/530. Early receivers
-// give frame 0x48 and 1821 bytes; later forms tie original 0x44/1834.
-// Original whole body restored; result/state bytes and point/scalar homes remain.
-// P301: Existing typed rigid-body getter/declared motion field at hit/mass/farthest/
-// push sites, then hit+mass/both distance scans/all sites: 530 each; all with the
-// position acquired after the pure mass query 548 (1816 bytes). Original raw access
-// chain and complete body restored; native 0x4c frame and result/position homes remain.
-// M346: Returned-result ownership across every existing exit, with actual case-one success
-// at admission, bool/byte/char/signed-char/short/word/int/long: 530 each. No common-exit
-// rewrite; all retain frame 0x44 and 1834/1908 bytes. Original body restored.
-// M369: Existing centroid/hit transfers, native/memcpy/memmove pairs except native/native:
-// 530/528/530/530/528/514/514/512. NOT kept: two-point leads fail the gate; seed memmove
-// adds a CRT call absent from the native three-word inline copy; original transfers/body restored.
-// DL259: Progressive actual impulse completion at both normalizers,
-// bool/byte/char/signed-char/short/word/int/long: 530/530/530/530/530/530/530/530.
-// NOT kept: no native result/frame repair; original result, scans and body restored.
-// Native final-loop size observation remains a possible unretained correction.
-// AC546: Existing owning-word writer for deferred/failure/notification publications,
-// seven subsets then existing state bitfields: 520/545/535/530/520/545/535/534.
-// Set-only 530; clear-only 520 plain, 1844/1908 bytes. Kept the clear-only writer:
-// native direct byte AND in both completion paths; frame/result/state homes remain.
-// B437: Actual body byte offsets stepped inside mass/farthest/push loop subsets
-// 1/2/4/3/5/6/7 and complete unsigned offsets: 530 each. Original signed ordinals,
-// base observations and body restored; frame/result/state/point homes remain.
-// P337: Complementary returned outcome at original exits, bool/byte/char/signed-char/
-// short/word/int/long: 530 each. NOT kept: no native frame/result repair; original
-// positive result, all exits, observations and complete body restored.
-// M386: Genuine hit-to-difference in-place vector, component/difference-helper/vector-setter/
-// point-setter producers with native/library input transfers: 529/530/529/529/529/530/529/529.
-// NOT kept: no native frame/result-home byte equality; original separate point and direction restored.
-// M388: Actual bound-selected push, maximum-distance result and side-factor producers,
-// masks 1/2/4/3/5/6/7, then named reciprocal: eight fast 530s, 1834/1908 bytes.
-// NOT kept: no frame/result-home repair; original complete body restored.
-// AC549: Independent lexical identities for direction/center/hit/along/change/query value/
-// hit ordinal/completion result: eight 520s, 1844/1908 bytes. NOT kept: no native
-// frame or stack-home repair; original names and complete body restored.
-// AC546: Existing owning-word writer for deferred/failure/notification publications,
-// seven subsets then existing state bitfields: 520/545/535/530/520/545/535/534.
-// Set-only 530; clear-only 520 plain, 1844/1908 bytes. Kept the clear-only writer:
-// native direct byte AND in both completion paths; frame/result/state homes remain.
-// Y610: Actual state-byte/flag-word/body-array lvalue identities, subsets 1/2/4/3/5/6/7,
-// then all with component-record identity: 520/520/520/520/520/520/520/520 (fast control 520).
-// NOT kept: no byte equality;
-// original memory observations, complete body and names restored; frame/result homes remain.
-// Lane 15 round 58 (fast): case 0 as positive nested ifs with else arms for the three flag exits (retail's tail
-// order: 0xe16b0 failure, 0x138fa0 failure, g_5107ed arm, all after the main body) and one result: 502; with case 1
-// and default returning directly 445 (aligned 168 against 198), but the argument then moves to EAX and 0xdd360 goes
-// 222 -> 224 (retail pushes it); with one read of the argument through its address (diagnostic) 461, 0xdd360 222, the
-// result byte in the argument's home slot as retail. Bisect: only the false exits merging with the true paths (result
-// a real variable) move the argument to EAX: 525/224; `break`/`return result` elsewhere 520/222. Every return as
-// `break` with one `return result;` 523.
-// Lane 1 round 79 (fast, on the fixed body unless noted): the value fixes 520 -> 539 (kept); the hand-written body
-// position chains through the existing biped_rigid_body_position 539 (kept, same code); `(char)` switch 538 (520 before the
-// fixes: also 538); `held` written into the call 537; the three loops on `component->rigid_bodies.size` (retail re-reads
-// it after the velocity call in the third) 546 (1819 bytes). Lead: one `return result;` exit with breaks (retail's
-// every exit reloads the result byte) 524 at retail's frame 0x4c, `(char)` switch the same, result declared first 524,
-// `held` inline 531, with the size field 530; it moves the argument into EAX (`mov ebx, eax`, retail keeps it on the
-// stack in EBP with the biped in EBX) and its only caller 0xdd360 goes 222 -> 224, so it is not kept. Also on the fixed
-// body: along through vector3d_from_points3d 537; the fallback through vector3f_scale 539; hit initialised at its
-// declaration 539.
-// P363: Both projection scans through computed relative vectors, shared difference/aggregate/setter/dot
-// producers: 535/535/535/535; each with mass query before the position lookup 576/576/576/576.
-// NOT kept: four-point leads miss the margin; reordered forms regress. Original complete body,
-// numeric trees, bounds, state/fallback values and call tuples restored; frame/result homes remain.
-// P374: Plain pretested mass/farthest/push scans, seven subsets then independent ordinals:
-// 539/539/539/539/539/539/539/539. NOT kept: no gain; original complete for-loop body restored.
-// Native frame/result-byte and point/scalar homes remain; all bounds and input values preserved.
-// P376: Direction projection via products/accumulator/two-term prefix/const products, each plain/uniform row parts:
-// 539/539/539/539/539/539/539/539. NOT kept: no native frame/result equality.
-// Original complete body, projection association, observations and scan bounds restored.
-// P378: Full flag/query/body-selection-to-normalization impulse-success ownership in
-// bool/byte/char/signed-char/short/word/int/long: 539/539/539/539/539/539/539/539. NOT kept:
-// no native result/frame repair. Original complete body and all original outcomes restored.
-// T71: Sole-return completion label, admission-owned
-// bool/byte/char/signed-char/short/word/int/long results: 510/535/535/535/504/504/520/520. NOT
-// kept: frame 0x4c recovers, but all take EAX input/plain ret and ordinary result homes instead
-// of native stack input/ret 4 and argument-home byte. Original complete body restored.
-// P389: Actual two-bit held predicate in byte/char/signed-char/short/word/int/long/dword
-// storage at its existing producer, with original inverted query and all exits:
-// 539/539/539/524/524/524/524/524. NOT kept: no exact native frame/home recovery;
-// one-use width changes require equality (native AL, wider AX/EAX); original body restored.
-// Round 101 (m3 lane 12; fast with the caller 0xdd360, plain where marked; "al" = aligned instruction differences, 338 for the
-// old body, because retail's frame is 8 bytes larger and shifts every stack offset). Kept, 539 -> 517 (al 311, the index on the
-// stack in EBP and the biped in EBX as retail, 0xdd360 222): case 0 as nested if/else arms (retail lays the 0xe16b0-failure,
-// 0x138fa0-failure and g_5107ed arms out of line at the tail, 0xe1621/0xe163c/0xe1650) with one `return result;`, and the mass
-// query ahead of the position read in the mass loop (retail calls 0x1d0bb0, then reads the body). The nested arms alone 487, but
-// the index then moves to EAX and 0xdd360 goes 222 -> 224; the mass-first order is what keeps the biped in EBX unspilled.
-// NEEDS A RULING, not kept (diff in build/r101/e0ef0-404.patch): on top of that, a definition pointer read before the two random
-// scales (retail stores it at 0xe11eb and reads +0x258 from it after the normalizes) and the hit position through
-// real_point3d_set (retail's movss loads) 404 plain (al 279, frame 0x48 against 0x4c, 0xdd360 222). The pointer is a local copy
-// beside the macro reads earlier in case 0 (a mix); the uniform forms: per-use reads 538, one pointer for every use in case 0
-// (declared at the case top) 547 (al 227, first difference +0x22). On the 404 form: the hit as an aggregate copy 457 (index to
-// EAX, 0xdd360 224); mass query after the position 556 (0xdd360 224); the body count read from the field at each use 412 (al
-// 255: retail does re-read it after the velocity call at 0xe158f); with that, a `(char)` switch 411 plain (retail's movsx).
-// Other forms with the nested arms and mass first: field count 523 (al 294); field count + hit setter 538 (al 267); count local +
-// hit setter 535 (al 287); nested + field count, mass after the position 520 (0xdd360 224).
-// Singly on the old body: one result exit with breaks 524 (al 365, index to EAX, 0xdd360 224); mass query first 580 (al 324);
-// with the field count 589 (al 316); plus the definition pointer 598 (al 344, index to EAX); plus the hit setter 614; plus the
-// single exit 509 (al 299, index in EAX); that without the ragdoll pointer local 531; single exit + mass + field count + hit
-// setter, no definition pointer 552 (al 283, index on the stack).
-// On the 412 form: the hit stored straight into the direction vector with `-=` after the loop 412 (same code); `total = mass +
-// total` same code; the total added first in the loop al 256; the centre through real_point3d_set 388 (al 258); the total declared
-// ahead of the random scales 382 (al 200, frame 0x4c, but its zero store then precedes the calls where retail's follows them: a
-// declaration order picked by score); five declaration/assignment orders of centre, direction and total 411 each (same code);
-// the six term orders of the two projection sums 404 each on the 404 form (same code; retail sums x, z, y, ours z, y, x).
-// Still differs: retail's frame holds a dead flag byte, `(flags_348 >> 9) & 1` stored at 0xe1142 just before the 0xe16b0 call and
-// never read (an unread local of that value is removed: 509, same code). HELD (needs the owner's OK; 0xe16b0 is a contributor's
-// matched function; measured and put back, diff in build/r101/held-e0ef0.patch): that value in a named local passed to an unread
-// second bool parameter of 0xe16b0 reproduces the store with 0xe16b0 still matching (493 on the single-exit form, al 262; 415 on
-// the 404 form, al 244, but there the index goes back to EAX and 0xdd360 to 224; on the kept 517 form 490 fast, al 216, 1893 bytes, frame 0x4c with the first difference at +0x22, the index still on
-// the stack and 0xdd360 222). Retail also keeps the centre sums
-// in xmm4-xmm6 across the mass call with the total and the hit in memory (ours keeps the hit and the total in registers and the
-// centre in memory), loads the component pool before masking the index, and takes the hit body in EBP once the index is dead.
-// Round 164 (m3 lane 6, fast with 0xdd360, which stays 222 unless noted): the mass as a `long` local 526; the hit-body lookup
-// in its own nested if 517 (same code); a for-scoped index per scan 517 (same code); the difference vector loaded from the hit
-// point and reduced by the centre in place 535 (the same code as the hit setter, re-measured 535: the hit then holds xmm5-xmm7
-// across the mass loop and the centre goes to memory, retail the reverse); the total summed before the centre rows 514 (three
-// points, an order picked by score); that with the three loops on the size field 523 (the push loop is then retail's, offset in
-// EBP and index in memory, but our mass-loop cursor takes EBX and the biped spills).
-// HELD (needs the owner's OK; 0xe16b0 is a contributor's matched function; measured and put back, diff in
-// build/r164/held-e0ef0.patch): 0xe16b0 given an unread `bool` second parameter, passed a named local holding
-// `(flags_348 >> 9) & 1`, with the three loops on the size field: 360 plain (aligned 259, masked 120, 0xe16b0 MATCH, 0xdd360
-// 222); retail's dead byte store appears (retail stores that byte at 0xe1142, between the index push and the call). The
-// measurement reproduces the store; it does not show that 0xe16b0's source had that parameter. It needs the owner's OK and a
-// byte match: the named local is a one-use copy, and the value passed straight into the call gives 523 (no store). On the
-// held form: the total
-// summed first 352 fast (masked 125); a definition pointer at the hit block's top 350 (frame 0x4c as retail, but the index goes
-// to EAX and 0xdd360 to 224), that with the hit setter 416, with the nested hit-body if 350, with a case-0 definition local as
-// well 352; the hit setter alone 519.
-// Round 104 (m3 lane 16, fast with 0xdd360 (222 throughout) and 0xe16b0; kept change confirmed plain): kept 517 -> 490 (1892 B),
-// the push block through existing helpers: the projection dot through dot3f, the projection through vector3f_add_scaled (scale
-// `0.0f - dot`; retail subtracts with subss, so that site is not retail's yet, and no subtract-scaled helper exists), both scans'
-// distances through a per-body offset vector (vector3d_from_points3d, then dot3f). Singly: dot3f 517, scans 515, add_scaled 514;
-// scans + add_scaled 498; with the along vector through vector3d_from_points3d 498. On 490: the push change through vector3f_scale
-// 490; `direction *= push` through vector3f_scale 497; the fallback change through vector3f_scale 490; along through
-// vector3d_from_points3d 490; the push limit as a two-use local 490; the hit setter re-measured 515; the size field at each loop test
-// re-measured 518. The biped's +0x34b declared `char` (retail's movsx; needs 0xe18d0's pointer local retyped, contributor code)
-// 517 -> 516 on the old body, 497 on scans + add_scaled; 0xe18d0 and the other users stay matched, 0xdd360 222.
-// NEEDS A RULING (mix; diff against main in build/r104/held-e0ef0.patch): a definition pointer local at the top of the hit block
-// (before the two random scales, where retail computes it at 0xe11eb) used for both +0x258 reads, beside the macro reads at the
-// model lookup and the 0x1f0 test: 490 -> 368 fast; with `direction *= push` through vector3f_scale 362. It removes our entry spill
-// of the biped (`mov [esp+0x10], ebx`): ours gives the third scan's counter EBX and reloads the biped after the loop, retail keeps
-// that counter in memory and the biped in EBX, so the whole body realigns. On 362 with the held 0xe16b0 form (unread bool second
-// parameter fed from a named local, see round 164) 342 at 1924 B, frame 0x4c, and with the `char` field too 341 (first difference
-// +0x43: the hit point's movss copy and the mass loop's load order remain). Uniform forms of the pointer: declared at the top of
-// case 0 for all four uses 496; declared at the model lookup 493 (frame 0x4c, masked aligned 90 against 155, but the entry spill
-// stays); declared at the function top 490; on the model-lookup form `direction *= push` through vector3f_scale 486, the hit setter
-// 528, the limit local 493, the change and fallback scales 493, the size field at each loop test 519 (521 with the push scale).
-// Without the scans' offset vectors (dot3f + vector3f_add_scaled only) 501, so the offset vectors add 11. The 0x1f0 test and
-// flags_348 bit 10 through field_bit_test: 490 on the kept body, 486 on the model-lookup pointer form (same code).
-// Round 112 (m3 lane 12, fast with 0xdd360 (222 throughout), 0xe16b0 and 0xe18d0; masked = aligned count with registers and
-// offsets masked, 89 on this body, aligned 226): every flags_348 bit write through word_flags_set (the 0x138fa0-failure arm's
-// bit 9 and the g_5107ed arm's bit 8 for the byte-pointer `|=`s) 505 at 1885 bytes (masked 85: retail's fused `or byte ptr
-// [ebx + 0x349], 2`); with the 0xe16b0-failure arm's `|= 0x100` through it too 505 (masked 83, aligned 215: that arm's
-// stores then run in retail's order, `mov byte ptr [ebx + 0x34b], 0` before `or word ptr [ebx + 0x348], si`). Not kept (the
-// count rises as the body shortens), but it is retail's shape at all three sites: a lead once the frame grows. On that form:
-// the hit through real_point3d_set from a position pointer 522 (1869 B: the hit takes xmm5-xmm7 across the mass loop and the
-// centre goes to memory); the three scans on the size field 526 (1864 B, frame 0x44, masked 77; the mass-loop cursor takes
-// EBX and the biped still spills); both re-measure listed forms on the new form. On this body, re-measured: `along` loaded
-// from the hit position and reduced by the centre in place, no hit local (round 164's form) 515 (1876 B; along takes
-// xmm5-xmm7, the centre goes to memory). No other untried natural form was found. Retail keeps the
-// centre in xmm4-xmm6 across 0x1d0bb0 (which writes only xmm0-xmm3) with the total and the hit (stored into along's slot by
-// movss) in memory; each form here that copies the hit as floats gives it those registers instead.
-// M3 lane 13 r85 (fast with 0xdd360 (222), 0xe16b0 and 0xe18d0, both still matched): retail adds the Havok pool base into
-// the component first and tests `[edi + 4]`, ours folds `[edi + esi + 4]` (as in 0xe0c70); the component's flag 11 through
-// the header's `flag11` bit 362 (same code); the component index in a named local for its NONE test and the lookup 362 (same
-// code); `value` declared before `direction` 362 (same code); `held` through the file's field_bit_test 362 (same code); the
-// fallback test as `size >= 1` 367 (1891 bytes).
-// P438: Original biped/component/definition bindings, cached count and strength/lift/
-// mass/projection bindings fixed independently: eight 362 at 1892/1908 bytes.
-// NOT kept: no frame or native component-address repair; original entire body restored.
-// MiniMax A (11-13): no new form, no lower score (362): our frame is 0x48 against retail's 0x4c, and this build reads the +0x34b
-// byte unsigned where retail reads it signed (the signed form was measured at 361 and is not keepable on its own).
-// M3 lane 5 r179 (fast with 0xdd360/0xe16b0/0xe18d0): case 0's flags_348 reads and writes through one `word *flags` 362
-// (other code: the 0xe16b0-failure arm stores +0x34b before its `or` as retail; the `or byte [+0x349], 2` stays split).
-// HELD (needs the owner's OK; 0xe16b0 is contributor code; measured and put back, diff in build/r179/held-e0ef0.patch):
-// the unread `bool` second parameter of 0xe16b0 fed from a named local of `(flags_348 >> 9) & 1`, alone on this body,
-// 342 (1924 bytes, frame 0x4c as retail; 0xe16b0 and 0xe18d0 still match, 0xdd360 222). No other untried natural form
-// (lane 12 r112). Body unchanged.
-// P471: Standard array normalization/difference, maximum/minimum reductions, impulse/
-// fallback range products and hit/seed range copies: 527/396/381/518/519/503/346/349.
-// NOT kept: range copies add a call absent from the native inline transfers; hit
-// copy grows frame to 0x58 versus native 0x4c. Original body and includes restored.
-// P473: Standard first-product-seeded direction/farthest/push reductions, masks 1/2/4/3/5/6/7,
-// then all with explicit plus/multiply: 381/427/355/409/369/430/405/596. NOT kept: no native frame/result
-// equality; original complete body, existing dots and include set restored.
-// The 355 reduction gains seven above 30; all other reduction forms regress.
-// P476: Current hit-tag/shared-direction graph: existing weighted-add/centroid-scale/impulse-scale producers, masks 1/2/4/3/5/6/7, then fallback scale. Scores 362/362/362/362/362/362/362/362.
-// NOT kept: unmatched diagnostic source forms; original executable body restored.
-// M3 lane 3 r245 (fast with 0xdd360 222, 0xe16b0/0xe18d0 matched; base 324, both sides `ret 4`, frame 0x48 against 0x4c): the
-// random scales through a named seed pointer 324 (same code); the switch on `(char)biped->unknown34b` 323 (movsx as retail);
-// `total` declared ahead of the random scales 354 (1924 B); re-measured diagnostic, not kept: the held 0xe16b0 unread bool
-// parameter fed from `(flags_348 >> 9) & 1` 407 on this body (1914 B, frame 0x4c, but the index moves to EAX, plain `ret`;
-// 0xdd360 224), with the `(char)` switch 407. Still BLOCKED-BY 0xe16b0 (contributor) for the frame.
-// MiniMax C (11-15): no new form, no lower score (324): the frame is 0x48 against retail's 0x4c, and the byte at
-// +0x34b is read with movzx where retail reads it with movsx - a signedness difference worth one point on its own.
-// MiniMax R (11-17): no new form, no lower score (324): retail sign-extends the +0x34b state byte (movsx) where this build zero-extends it - the signed field measures 323, under the keep bar - and the frame is 0x48 against retail's 0x4c.
-// Zero-first/one-first if dispatch 511/500; guarded nonzero/early settle dispatch
-// 522/502, with the same scores for signed and unsigned state. NOT kept: the
-// one-first dispatch reaches 0x4c but takes the index in EAX and changes the caller.
-// The state compares stay byte-wide and the pre-call flag slot is still missing.
-// MiniMax R (11-20): re-checked, no new form and no lower score (324): the frame is 0x48 against retail's 0x4c, so every home is four bytes out, the biped index is read from [esp + 0x54] where retail reads it from [esp + 0x58], and the state byte at +0x34b is zero extended where retail sign extends it.
-// The frame remains 0x48 and the pre-call flag slot is absent. Delayed mass conversion with an aggregate
-// point 332, point setter 313, scalar point 494, and scalar point split around the integer conversion 494.
-// With total updated first 332, direct weighted scalars 494, weighted point initializer 509, and staged
-// weighted products 398. NOT kept: the setter recovers the 0x4c frame but grows to 1924 bytes and loads the
-// point before the mass call. Four other forms break the caller.
-// M3 lane 16 r186 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all matched there; the kept change confirmed plain):
-// kept 324 -> 323: 0x1ed430 (ours) stores its out value plainly instead of reading the parameter through its own address;
-// it still matches, and this function's query value no longer counts as escaped, so its home is free after the 0x183c60
-// call (retail packs the mass loop's pointer home into it, [esp + 0x18]). The body here is unchanged.
-// Why the positional count cannot fall without 0xe16b0: retail's five instructions for the flag byte at 0xe1133-0xe1142
-// are missing here, so every later row is one of ours against another of retail's (the count is the row count from there).
-// HELD (needs the owner's OK; 0xe16b0 is a contributor's matched function; measured fast and plain and put back, diff
-// against this file in build/r186/held-e0ef0.patch): 21 at 1908 bytes, retail's length and frame 0x4c, first difference
-// +0x396, 10 aligned rows (0xe16b0, 0xe18d0, 0x1ed430 and 0xdd360 match). Its parts: 0xe16b0's unread `bool` second
-// parameter fed from a named local of `(flags_348 >> 9) & 1`; a `(char)` switch; the mass as a `long` (retail converts it
-// once, `cvtsi2ss xmm3, ecx`, a value apart from the call's result, so the three products rank above it and take
-// xmm0-xmm2); the weighted position through vector3f_scale and vector3f_add(&weighted, &center, &center) (retail's
-// `addss xmm0, xmm6` then `movaps xmm6, xmm0`); `total += mass`; a named reciprocal for the centre scale (the centre then
-// stays in xmm4-xmm6 through the scale and the subtraction, which ranks it above the total, 88 against 92 before; the
-// total is then split around the call and lives in memory in the loop, retail's `addss xmm3, [esp + 0x14]`); the hit
-// through real_point3d_set and the difference through vector3d_from_points3d (the hit shares the difference's home);
-// the three scans on the size field (retail re-reads it after the velocity call only); the projection dot and both
-// scans' dots through basis_dot_xzy (retail sums x, z, y at all three); the projection through vector3f_scale and
-// vector3d_from_points3d (retail's three mulss then three subss); the reciprocal of the farthest distance named inside
-// the third scan; `farthest` declared after the push scale; the change through vector3f_scale with `change.k += lift`;
-// the query value in an inner block with hit_body preset to NONE; the three flags_348 bit sets through word_flags_set
-// (retail's `or byte ptr [ebx + 0x349], 2`). Steps on the held form: with a subtract written out on direction's fields
-// 201 (1894 B, aligned 46); the helper projection 49 (1908 B); the named reciprocal 28; farthest after the scale 24; the
-// change through the scale helper 21. Not better there: dot3f at the projection dot 39 (either argument order);
-// basis_dot_xzy's arguments swapped, same code; the push scale written `direction.i *= push` 122 or `= push *
-// direction.i` 122 (1910 B); the push value unnamed 21 (same code); a named side factor, same code.
-// Left on the held form, all operand roles: the mass loop's x product (`movaps xmm0, xmm3; mulss xmm0, [eax]` against
-// retail's load then `mulss xmm0, xmm3`; it follows the symbol count, two to seven unused locals give retail's), the
-// projection dot's i product (ours copies direction.i, retail along.i) and the push scale's i row (retail copies the push
-// and multiplies by direction.i from memory). Retail ranks direction.i below along.i and the push value and
-// direction's j and k above them; here all three of direction's fields rank above (a field ranks by when it is first
-// named or first read through a helper). With 0x1ed430's old form the held body kept a cell of its own for the query
-// value: frame 0x50, 250.
-// Diagnostic on the held form, not source to keep (diff in build/r186/e0ef0-held-diag-match.patch; fast and plain):
-// with the third scan's scale stored in the centre scale's variable, an unused `real probe = direction.i;` right after
-// that variable's declaration and two unused long locals, this function MATCHES byte for byte (0xe16b0, 0xe18d0,
-// 0x1ed430 and 0xdd360 still match). The probe alone on the shared variable 15 (only the x product and one loop pad
-// left); the probe at the hit block's top 97 (1911 B: direction.i then ranks below the scale as well); the scale
-// shared without the probe 21; `&direction.i` in the projection call's cast 21 (it does not name the field). So two
-// things are left for a natural spelling: a statement between the centre scale's declaration and the push value that
-// names direction.i directly (and not its j or k), and two more symbols.
-// Lead without the 0xe16b0 change, not kept (the count rises; diff in build/r186/e0ef0-lead.patch): 361 at 1892 bytes,
-// frame 0x48 (retail's less the flag byte's cell). Earlier steps of the lead on main's 0xe16b0: the hit loaded into the
-// difference vector in place with float-wise centre sums 394; the scale and add helpers 354; the long mass 354; the hit
-// setter and points helper 358; the named centre reciprocal 346 (frame 0x4c, first difference +0x22, aligned 126); the
-// dots, a written-out subtract and the flag setter 366 (aligned 97); with the inner-block query value 380.
-// With the 0x44 frame and stack argument, early disable exits 407, held-item rejection 323,
-// typed movement flags 400 (frame 0x48, matched caller 0xdd360 becomes 24), member mass getter
-// 323, select weight before scaling 323, positive admission 379, publish the deferred bit once
-// 329 (frame 0x48, 1899 bytes). Physics tag reference, named update period and phase, conditional
-// movement fallback, normalization result driving both impulse paths, and sampled acceleration
-// capped before the strength multiply each score 323. The final scan still caches its body count.
-// M3 lane 14 r179 (fast and plain; 323 at the start, frame 0x48): kept, 323 -> 305: the fallback change through
-// vector3f_scale (same code); the hit-minus-centre vector through vector3d_from_points3d, as in the scans below it, 318;
-// the third scan's change through vector3f_scale with `change.k += lift` 317; the mass held as `long` (round 186's
-// byte-matching held form uses it) 305. Not kept: the three flags_348 bit sets through word_flags_set 340 (retail's
-// shape at all three, aligned 283 -> 255); the weighted position through vector3f_scale + vector3f_add 362; the centre's
-// reciprocal named, same code; basis_dot_xzy at the three dots 318; the projection as vector3f_scale then
-// vector3d_from_points3d 369; the scans on the size field 435; the query value in an inner block with hit_body preset to
-// NONE 305 (no gain); the hit copy as its declaration's initialiser 330. Lead: `1.0f / farthest` named inside the third
-// scan 296 (a one-use named part). Still BLOCKED-BY 0xe16b0 for the frame and the flag byte.
-// M3 lane 14 r182 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): parts of round 186's held
-// form measured alone on this body: the centre's reciprocal scale through vector3f_scale 305, the weighted position's
-// products through vector3f_scale 305, the centre sums through vector3f_add(&weighted, &center, &center) 305 (each the
-// same code); the hit through real_point3d_set 348 (1925 B); the first three together 362 (1897 B). Still BLOCKED-BY
-// 0xe16b0. Body unchanged.
-// M3 lane 16 r217 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): retail sets the
-// flags_348 bits 9 and 8 with `or byte ptr [ebx + 0x349], 2` on memory; the bit 9 set as `flags_348 |= 0x200` 319 (1901
-// B), with bit 8 as `|= 0x100` too 413 (1895 B); through the flags_348_bits members the same, 319 and 413, with the
-// failed-push bit 8 through the member as well 413. The first difference stays the frame (retail's dead flag byte
-// before the 0xe16b0 call): still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 12 r219 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305): retail's only
-// access to its flag cell is that one store before the 0xe16b0 call (no read anywhere), so the cell still needs the
-// held unread parameter. On main's 0xe16b0: the switch on a `(char)` state 304 (under the bar); the 0xe16b0 result
-// named before its test 305 (same code); the held test written into the 0x138fa0 argument 398, or as its negated
-// `||` form in a named bool 395 (1894 B each); the centre scaled by `/= total` 305 (same code). Still BLOCKED-BY
-// 0xe16b0. Body unchanged.
-// M3 lane 13 r189 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH): 0xe16b0 is still contributor code, and
-// it is this function's only caller-side partner (no wrapper with an unread flag exists to expand instead). Round 186's
-// held form rebuilt on this body (its scan block spliced onto the r179 changes) is 21 at 1908 B, +0x396, 7 aligned rows:
-// the mass loop's x product, the projection dot's i product and the push scale's i row. Forms on it, looking for a
-// natural spelling of the diagnostic's two missing pieces: the projection dot written out in x, z, y order with
-// direction first 205 (1894 B; the projection folds), with along first 202; the third scan's scale stored in the
-// centre's `scale` 21 (same code), with the written-out dot 209; on the shared scale, the clamp input named (`real
-// headshot`) 28, and with a named body count for the mass loop as well 28. Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 3 r351 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, frame 0x44,
-// aligned 278, 124 with registers masked). Pairs and triples of the held form's parts on this body, none measured
-// together before: the hit through real_point3d_set with the three scans on the size field 356 (1915 B, aligned 248);
-// those with basis_dot_xzy at the three dots 357 (aligned 242); the mass loop through vector3f_scale and
-// vector3f_add with the centre's reciprocal named, plus the hit setter 344 (1908 B, aligned 224, 85 masked); those
-// with the scans on the size field 360 (1899 B, aligned 205, 76 masked); the mass loop and hit setter with the hit
-// body preset to NONE and the query value in an inner block 344 (same code as without it). Each is closer when
-// aligned and higher by position, because retail's five flag-byte instructions ahead of the 0xe16b0 call and its
-// frame are still missing. None kept. Still BLOCKED-BY 0xe16b0 (contributor code: its unread second parameter).
-// Body unchanged.
-// First and last events as pending predicates 390, one accumulated predicate 371, maximum event
-// state 356, an endpoint loop 521, a two-bit pending mask 370. Carrying the override across both
-// queries with the two predicates gives 505. Three admission states with the event codes give 390,
-// with accumulated pending 405. The loop and carried override recover the 0x4c frame at 1938 bytes.
-// The predicate byte is saved before the second query. Retail saves flag bit nine before activation.
-// M3 lane GC r6 (12 fast trials with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH unless noted; control 305 at
-// 1908/1908 B, fr=0x44, al=220, mk=75): direct projection subtract (`direction -= along * dot`) 364 (1894 B, al=214,
-// mk=74), + basis_dot_xzy at all 3 dots 367 (al=213, mk=70), + (char) switch 366 (al=212, mk=69), + inline push / late
-// farthest + mul/div scale 367 (al=213, mk=69); basis_dot_xzy in scans 2 and 3 only 301 (al=218, mk=71; asymmetric,
-// under bar); third-scan scale as `factor * distance / farthest` 305, as `(distance / farthest) * factor` 304; third
-// scan on rigid_bodies.size alone 429 (1873 B, fr=0x48; caller 0xdd360 drops to 24), + direct sub and xzy3 455 (0xdd360
-// 24); inline push + late farthest 306 (mk=73), + mass scale/add helpers 368 (1924 B, al=216, mk=73), + `if (count > 0)`
-// with `inv_farthest` 302 (al=214, mk=72). Still BLOCKED-BY 0xe16b0 (contributor code: unread second parameter). Body unchanged.
-// M3 lane 1 r210 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, aligned 286,
-// masked 124): the hit copied member by member from a named position pointer 348 (1925 B, masked 123); the hit copy
-// moved after the mass loop 314 (masked 148); the hit declared ahead of the centre 305 (same code); the mass as a
-// `real` converted from the long 317 (masked 123); the body count read right after the hit block's definition pointer,
-// ahead of the two random scales, 324 (1909 B). Still BLOCKED-BY 0xe16b0 (contributor code: its unread second
-// parameter). Body unchanged.
-// M3 lane 5 r294 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B, masked
-// aligned 124): the mass loop reading the body position through a pointer with the products in the centre sums (no
-// weighted copy) 369 (1892 B); the hit as a `point3f const *` from the lookup, no copy, 366 (1892 B); both 384 (1876 B);
-// the push clamp as an `if (push > 0.7f)` after the read 312; the loop index declared in each `for` 305 (same code).
-// Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 13 r203 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 146): the mass
-// loop's weighted point formed as products of a named body position pointer (`weighted.x = position->x * mass`) 384
-// (1876 B); the failed-activation arm's flag set ahead of the state store 305 (same code); `total += mass` ahead of the
-// weighted products 305 (same code); the body count read after the hit copy 330 (1909 B); the projection dot as
-// dot3f(&direction, &along) 305 (same code). Still BLOCKED-BY 0xe16b0.
-// Body unchanged.
-// M3 lane 4 r314 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305 at 1908 B,
-// frame 0x44 against 0x4c, 125 aligned rows with registers and stack offsets masked). Retail's whole stack use is 0x60
-// and ours 0x58, both a multiple of 8, so the 8 bytes are the dead flag cell plus its padding, not a callee's alignment
-// need. Forms: the failed-activation bit 9 through word_flags_set 319 (1901 B); the failed-push arm's bit 8 through
-// word_flags_set 307; the component's ragdoll bit named in a bool ahead of its test 305; the bit 8 set of the
-// inactive arm through word_flags_set 305; the component index named ahead of its NONE test 305 (the same code
-// each). Still BLOCKED-BY 0xe16b0. Body unchanged.
-// w6d r1330 (fast with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305 at 1908 B). The "probe" of round
-// 186's note is `real probe = direction.i;`, an unused local kept only to shift the allocator's ranking (the note calls
-// it a diagnostic, not source to keep), and the "shared variable" is the third scan's scale stored in the centre
-// scale's variable; the 15, 97 and 21 there are measured on the HELD form (0xe16b0's unread bool parameter, the
-// `(char)` switch, the helper rewrites), so neither is plain on this body and neither can be adopted. On this body: the
-// centre's reciprocal named once (`real scale = 1.0f / total`, three uses) 305, with the third scan's scale then
-// assigned to that same variable 305 (the same code each). The first row that differs is the frame (0x44 against 0x4c):
-// retail stores `(flags_348 >> 9) & 1` into a dead byte at [esp + 0x13] before the 0xe16b0 call (0xe1133-0xe1142),
-// which needs 0xe16b0 to take that value (another function, outside this body). Body unchanged.
-// M3 lane 14 r206 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, 124 aligned rows
-// masked; ours 496 rows against 493). Every stack-relative row counts while the frame differs, and the five missing
-// flag-store rows misalign nearly every row after +0x165. Forms: the mass loop's body position copied member by member
-// through a named position pointer 346 (masked 114); that with the hit copied the same way 355 (1910 B, masked 105);
-// the component index named ahead of its NONE test 305 (same code, as lane 4 r314); the projection scale as `-dot`
-// 305 (same code); the first and fourth together 346. The +0x34b byte typed `char` where it is declared needs an edit
-// in contributor 0xe18d0 (it takes the field's address as a byte pointer). Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 2 r206 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 271, masked
-// 124). Mass-loop reading: retail reads the hit and each body position as floats, keeps the centre in XMM6/5/4, the
-// hit in XMM1/2/7 (stored around the loop), the three products in XMM0-2 and the total in a stack slot, and adds
-// product + centre; ours copies hit and position as dwords into stack homes. Forms: the hit read member by member
-// through a position pointer 348 (1925 B, masked 123); no weighted copy, the centre accumulating `position->x * mass`
-// per axis 369 (1892 B, masked 119: retail's add order, products serialised); both 398 (1863 B, masked 114: the hit
-// takes XMM5-7 unspilled and the centre drops to memory); `weighted` set from `position->x * mass` per axis 384
-// (masked 113); that with the member-wise hit 368 (masked 109). Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 3 r363 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 286, masked
-// 221). Retail's byte store at [esp + 0x13] before the 0xe16b0 call is the slot's only write and nothing reads it; the
-// value is still in AL at the call, as an argument the callee ignores would be. Forms: the switch on the state byte
-// through a `(char)` cast 304 (retail's movsx, a steering cast, one point); the held flag written inside the 0x138fa0
-// argument with no named bool 398 (1894 B); the push clamp as `0.7f < scale ? 0.7f : scale` 305, the third scan's
-// scale with the distance first 305, the default case without its `break` 305 (the same code each). Still
-// BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane 15 r206 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH; control 305, aligned 286). The
-// bit 8 clear after the push as `flags_348 &= ~0x100` 305; `result = true` moved to the end of the activation path
-// 497 (1867 B); the case's two early breaks as nested ifs 305; case 1's if/else swapped 305; the default case first
-// 305 (the same code each but the second). Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane GC r31 (23 fast trials with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; 2 plain checks;
-// control 305 at 1908/1908 B, fr=0x44, al=219, mk=100). HELD 305 -> 295 plain-confirmed (1908/1908 B, fr=0x44, al=200,
-// mk=92; 0xdd360/0xe16b0/0xe18d0/0x1ed430 and layout flippers 0x0c2d00/0x54590/0x185be0/0x1c4590/0x1b2c0/0x41640/
-// 0x214ac0/0x214b80 all MATCH): named `real inverse_farthest = 1.0f / farthest;` inside scan 3 (alone 296, al=202,
-// mk=95; matches retail's hoisted `divss` after the count guard and all 24 scan-3 scale/change register assignments
-// modulo the 8-byte frame shift) plus `real farthest = 0.0f;` moved right after `vector3f_scale(&direction, push,
-// &direction)` (alone 304, al=217, mk=97; matches retail's `movaps xmm3, xmm4` after the three direction stores).
-// Held lead (not kept): adding `basis_dot_xzy` at all three dot products (alone 300, al=217, mk=98; with `inverse_farthest`
-// 291, al=200, mk=91; with both 290 fast and plain, 1908/1908 B, al=198, mk=88, matching retail's x+z+y dot order in
-// scans 2 and 3 op-for-op) flips whole-image layout flipper 0x0c2d00 to DIFF score 2 at +0x12e because `basis_dot_xzy`
-// is not yet called elsewhere in src/bipeds.cpp. Other trials on 305: existing `point_offset_along_vector` in the mass
-// loop 369 (1892 B, al=204, mk=98), + `inv_total` and `vector3f_scale` on center 382 (1877 B, al=194, mk=94), +
-// `real_point3d_set` hit 338 (1908 B, al=179, mk=96), + projection via `vector3f_scale` + component subtract +
-// `basis_dot_xzy` at all 3 dots 376 (1879 B, al=177, mk=79); existing `byte_flags_set` on high byte of `flags_348`
-// bit 9 305, bits 8 and 9 305, all three including clear 327 (1922 B); split `hit_body` nested if 305; projection via
-// `vector3f_scale` + component subtract alone 366 (1894 B); scan 3 `scale` via `if (distance < 0.0f) scale *= 0.65f`
-// 328 (1909 B), split factor mul 305, `(0.0f > distance ? 0.65f : 1.0f) * (distance * (1.0f / farthest))` 304,
-// `normalized_distance = distance * (1.0f / farthest)` 306, named `side_scale` 305, `inverse_farthest` before scan 3
-// 301 (al=210; hoists `divss` ahead of count check), `inverse_farthest` inside scan 3 with sequential `*= distance`
-// 296 (same code), `inverse_farthest` + `word_flags_set` at all three `flags_348` sets 313 (1901 B, al=193, mk=88).
-// Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag byte store before the call.
-// HELD by machine 3: both kept forms (the one-use `inverse_farthest` local and the moved `farthest` declaration)
-// are match-only, kept only inside a byte match; body unchanged.
-// M3 lane GC r32 (4 fast trials + 1 plain check with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430 all MATCH; control 305 at
-// 1908/1908 B): existing `basis_dot_xzy` at all three dot products alone measures 305 -> 300 in both fast and plain
-// checks (1908/1908 B, al 219 -> 217, mk 100 -> 98; swapped argument orders all 300 with the same code). Held lead
-// (body restored): on current main, adding the first `basis_dot_xzy` call in src/bipeds.cpp flips matched layout
-// flippers 0x185be0 (DIFF score 2 at +0x21c) and 0x24cf66 (DIFF score 2 at +0x3bd), costing 2 matches (0x0c2d00 is
-// already unmatched on main at score 2). Still BLOCKED-BY contributor 0xe16b0 for the 0x4c frame and 5-insn dead flag
-// byte store before the call.
-// M3 lane GA r106 (13 semantic fast trials with 16 matched peers MATCH; control 305 at 1908/1908 B, +0x2, fr=0x44,
-// al=381, mk=110): free `havok_component_rigid_body_linear_velocity_change` at both calls 334 (1904 B, 1 caveat);
-// uniform `s_biped_definition *` at `model` or case-0 top 460/462 (fr=0x48); word `(flags_c0 & 0x100) != 0` at all
-// three sites 393 (1911 B); existing `field_bit_test` at all 5 case-0 bit tests 305 (same code); two-use `flag27`
-// local 378 (1897 B, fr=0x48); `flags_348_bits` reads alone 418 (1893 B), reads+writes 420 (1891 B); `model` declared
-// at use 305 (same code); existing `MIN` macro for push 305 (same code); `hkVector4` at +0x70 via `real_point3d_set`
-// at all 4 rigid-body position sites 355 (1910 B, al=357, mk=92: emits retail `movss` + `add eax, 0x70`), hit+mass
-// only 355 (mk=91); named `period` in case 1 305 (same code). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame
-// and pre-call flag byte. Body unchanged.
-// M3 lane 8 r296 (reduced-image screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, MATCH each run; control 305): the
-// 0xe16b0 call through a new `__forceinline` helper that also writes bit 9 of +0x348 through a `bool *` to a caller
-// local nothing reads 305 (same code: the expanded store into the address-taken local is dropped, so retail's dead byte
-// is not an expanded out-parameter); the first scan's update as `if (distance >= farthest)` 307; the direction length
-// test as `> 0.0f` 361 (1896 B); the push clamp and the strength product in one expression 305; `real distance`
-// initialised at its dot in both scans 305 (the same code each). Still BLOCKED-BY 0xe16b0. Body unchanged.
-// M3 lane GD r60 (14 untried clean HEAD fast trials + 6 diagnostic trials on the held 0xe16b0 form, all restored;
-// 0xdd360, 0xe16b0, 0xe18d0, 0x1ed430, 0xe0d70, 0xe0e00 and 0xe1a80 all MATCH every run, 0 caveats on 0xe0ef0;
-// control 305 at 1908/1908 B, +0x2, al=220, mk=60; body unchanged):
-// Clean HEAD (14): byte-offset Havok component lookup `(s_havok_component *)(g_51e9b8->data + ...)`, Havok pool local,
-// word_flags_set on flags_c0, center assigned *g_468788 right before the mass loop (alone and with vector3f_scale),
-// scan-3 scale as `factor / farthest * distance`, pushed set at top of normalize block, nested 3-if hit guard, and
-// inner-scoped direction/value/hit_body all tie 305 (1908 B, al=220, mk=60); word_flags_set on both bit-8 sets only
-// (keeping byte `|= 2` on 0x138fa0-fail) 307 (1908 B, al=215, mk=58); inline case-1 orientation flag set 306; scan-2
-// `distance > farthest` 307; unnamed push with byte-offset Havok lookup 313; manual scan-2/3 offset subtracts 385
-// (1942 B). Diagnostic (held 0xe16b0 form with vector3f_scale on center, restored): repro 319 (1876 B, fr=0x48,
-// mk=18: casting center to vector3f* keeps total in xmm7); inline xzy dot (along-first / direction-first) 320/320
-// (mk=17); shared scale + hit_position/headshot locals 304 (1892 B, mk=15); top-scoped projected or shared push
-// scale 323/323 (mk=17). Still BLOCKED-BY 0xe16b0 (contributor) for the 0x4c frame and pre-call flag byte. Body unchanged.
-// M3 lane 11 r225 (fast screen with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305; body
-// unchanged): the pushed flag declared at the top of case 0 305; case 1's timer sum with the index term first 305; the
-// body count declared ahead of the centre 305 (the same code each); the total
-// declared ahead of the two random draws 371 (1924 B); the definition pointer declared at the push 483. Still
-// BLOCKED-BY 0xe16b0 (retail's dead byte at +0x13 is `(flags_348 >> 9) & 1`, in AL at the call).
-// M3 lane 2 r217 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0, 0x1ed430, 0xe0d70, 0xe0e00 and 0xe1a80, all MATCH each
-// run; control 305 at 1908/1908 B, frame 0x44 against 0x4c, first difference +0x2). Rows that differ beyond their
-// stack offsets were listed: 260 of 496, all after the 0xe16b0 call but the frame and the state byte's extension.
-// Question this round: the Havok component lookup, where retail loads the pool's data first, copies the masked index
-// into EDI and builds the pointer there in place (`mov edi, eax; lea edi, [edi + edi*4]; shl edi, 5; add edi, edx`,
-// then tests `[edi + 4]`) and ours forms `lea edi, [eax + eax*4]` and tests the folded `[edi + esi + 4]`. Forms, 305
-// each (the same code): the masked index in a named local ahead of the element address; the pointer set to the
-// pool's data and stepped by the masked index with `+=`; the pool's data in a named pointer indexed by the masked
-// index; the pointer variable holding the masked index first and then assigned index * size + data. So no spelling
-// of the lookup keeps the index's copy: the pointer's value is rebuilt from its operands whatever the statements.
-// The stepped pointer with the switch on a `(char)` state 304 (the known one point of the sign-extending read, under
-// the bar). Still BLOCKED-BY 0xe16b0 (contributor code: retail's dead byte before the call needs its unread second
-// parameter, the HELD form above). Body unchanged (305).
-// M3 lane 11 r231 (H2M_FAST with 0xdd360, 0xe16b0, 0xe18d0 and 0x1ed430, all MATCH each run; control 305). On the
-// HELD form (0xe16b0 with an unread bool, contributor code; measured, then put back): the flag passed inline 305 (the
-// argument is dropped, same code); the flag in a named bool ahead of the call 358 (1925 B: retail's dead byte store
-// appears, frame 0x48); round 189's held body on this tree 21. Each part of that body put back to main's spelling, on
-// the 21 form: the plain switch 22; the query value and hit body back in one condition 21 (that nesting is not
-// needed); the cached count 269 (1917 B); the hit as a plain copy 285 (1878 B); the mass loop written out 383 (1898 B,
-// 0xdd360 differs too); the centre's reciprocal unnamed 273; dot3f at the three dots 53; the projection through
-// vector3f_add_scaled 200; farthest declared at the push's top 25; the third scan's reciprocal unnamed 23; the three
-// flag sets on the bytes 59 (1915 B). On the simplified 21 form: the projection as a written-out subtract
-// (`direction.i -= along.i * dot` per row) 203 (1894 B, first difference +0x43); the third scan's reciprocal named
-// above its loop 30, with the subtract 202; the push product in the scale call's argument 21 (same code). On this
-// body: the push product in the scale call's argument 307. Still BLOCKED-BY 0xe16b0. Body unchanged.
+// Matches with an unread second parameter of 0xe16b0. Just before that call retail works out bit 9 of flags_348 in AL
+// and stores it to a frame byte (+0x252) that nothing reads; 0xe16b0 does not read AL. That is what our compiler gives
+// for an argument the callee ignores; it is not proof that the source had the parameter.
+// The push is scaled in place: through vector3f_scale(&direction, .., &direction) the push value ranks below
+// direction.i and the first product takes the other operand order.
 // @retail 0xe0ef0
 bool __stdcall function_e0ef0(long arg_159e6d)
 {
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	bool result = false;
 
-	switch (biped->unknown34b)
+	switch (biped->ragdoll_state)
 	{
 	case 0:
 	{
@@ -4080,23 +3475,23 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 			break;
 		}
 		model = g_4e3b44[BIPED_DEFINITION(biped)->object.model.tag_index & 0xffff].bytes;
-		if (*(long *)(model + 0x24) == NONE || TEST_FIELD_BIT((biped->flags_348 >> 10) & 1))
+		if (*(long *)(model + 0x24) == NONE || field_bit_test(biped->flags_348, 10))
 		{
 			break;
 		}
 		result = true;
 		if (!g_5107ed)
 		{
-			if (!TEST_FIELD_BIT((BIPED_DEFINITION(biped)->biped.flags >> 11) & 1))
+			if (!field_bit_test(BIPED_DEFINITION(biped)->biped.flags, 11))
 			{
-				bool held = TEST_FIELD_BIT((biped->flags_134 >> 27) & 1) && !TEST_FIELD_BIT((biped->flags_348 >> 9) & 1);
+				bool held = field_bit_test(biped->flags_134, 27) && !field_bit_test(biped->flags_348, 9);
 
 				if (function_138fa0(!held))
 				{
 					long primary = function_10f720(arg_159e6d, true);
 					long secondary = function_10f720(arg_159e6d, false);
 
-					if (TEST_FIELD_BIT((biped->flags_134 >> 27) & 1) || (primary != 2 && secondary != 2))
+					if (field_bit_test(biped->flags_134, 27) || (primary != 2 && secondary != 2))
 					{
 						biped->unknown34b = 1;
 						function_b9b90(arg_159e6d, false);
@@ -4104,7 +3499,7 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 						{
 							biped->flags_c0 |= 0x100;
 						}
-						if (function_e16b0(arg_159e6d))
+						if (function_e16b0(arg_159e6d, field_bit_test(biped->flags_348, 9)))
 						{
 							(*(long *)((byte *)g_4e6948 + 0x1130))++;
 							if (biped->havok_component_index != NONE)
@@ -4115,80 +3510,80 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 								long hit_body;
 								bool pushed = false;
 
-								if (TEST_FIELD_BIT((component->unknown04 >> 11) & 1) && function_1ed430(ragdoll, &direction, &value) &&
+								if (field_bit_test(component->unknown04, 11) && function_1ed430(ragdoll, &direction, &value) &&
 									(hit_body = function_183c60(arg_159e6d, value)) != NONE)
 								{
 									s_biped_definition *definition = BIPED_DEFINITION(biped);
-
 									real strength = function_259d0(&g_4e7408->unknown0, NULL, 0, 1.5f, 3.25f);
 									real lift = function_259d0(&g_4e7408->unknown0, NULL, 0, 0.75f, 1.5f);
 									point3f center = *g_468788;
+									point3f const *hit_position = biped_rigid_body_position(component, hit_body);
 									point3f hit;
 									vector3f along;
 									real total = 0.0f;
-									long count = component->rigid_bodies.size;
 									long i;
 
-									hit = *biped_rigid_body_position(component, hit_body);
-									for (i = 0; i < count; i++)
+									real_point3d_set(&hit, hit_position->x, hit_position->y, hit_position->z);
+									for (i = 0; i < component->rigid_bodies.size; i++)
 									{
 										long mass = (long)havok_component_rigid_body_mass_get(i, component);
-										point3f weighted = *biped_rigid_body_position(component, i);
+										point3f const *position = biped_rigid_body_position(component, i);
+										vector3f weighted;
 
-										weighted.x *= mass;
-										weighted.y *= mass;
-										weighted.z *= mass;
-										center.x += weighted.x;
-										center.y += weighted.y;
-										center.z += weighted.z;
+										vector3f_scale((vector3f const *)position, mass, &weighted);
+										vector3f_add(&weighted, (vector3f const *)&center, (vector3f *)&center);
 										total += mass;
 									}
-									center.x *= 1.0f / total;
-									center.y *= 1.0f / total;
-									center.z *= 1.0f / total;
+
+									real scale = 1.0f / total;
+
+									center.x *= scale;
+									center.y *= scale;
+									center.z *= scale;
 									vector3d_from_points3d(&center, &hit, &along);
 									if (function_30bf0(&along) > 0.001f)
 									{
-										real dot = dot3f(&along, &direction);
+										vector3f projected;
 
-										vector3f_add_scaled(&direction, &along, 0.0f - dot, &direction);
+										vector3f_scale(&along, dot3f(&direction, &along), &projected);
+										vector3d_from_points3d((point3f const *)&projected, (point3f const *)&direction, &direction);
 										if (function_30bf0(&direction) != 0.0f)
 										{
-											real push = definition->biped.headshot_acceleration_scale > 0.7f ? 0.7f : definition->biped.headshot_acceleration_scale;
+											vector3f_scale_in_place(&direction, MIN(definition->biped.headshot_acceleration_scale, 0.7f) * strength);
+
 											real farthest = 0.0f;
 
-											push *= strength;
-											vector3f_scale(&direction, push, &direction);
-											for (i = 0; i < count; i++)
+											for (i = 0; i < component->rigid_bodies.size; i++)
 											{
 												point3f const *position = biped_rigid_body_position(component, i);
 												vector3f offset;
-												real distance;
 
 												vector3d_from_points3d(&center, position, &offset);
-												distance = dot3f(&offset, &along);
+
+												real distance = dot3f(&offset, &along);
 
 												if (!(farthest > distance))
 												{
 													farthest = distance;
 												}
 											}
-											for (i = 0; i < count; i++)
+											for (i = 0; i < component->rigid_bodies.size; i++)
 											{
 												point3f const *position = biped_rigid_body_position(component, i);
 												vector3f offset;
-												real distance;
+												vector3f change;
 
 												vector3d_from_points3d(&center, position, &offset);
-												distance = dot3f(&offset, &along);
-												real scale = (0.0f > distance ? 0.65f : 1.0f) * (1.0f / farthest) * distance;
-												vector3f change;
+
+												real distance = dot3f(&offset, &along);
+												real inverse_farthest = 1.0f / farthest;
+												real side_scale = (0.0f > distance ? 0.65f : 1.0f) * inverse_farthest * distance;
 
 												if (i == hit_body)
 												{
-													scale *= 2.0f;
+													side_scale *= 2.0f;
 												}
-												vector3f_scale(&direction, scale, &change);
+												vector3f_scale(&direction, side_scale, &change);
 												change.k += lift;
 												component->rigid_body_linear_velocity_change(i, &change);
 											}
@@ -4210,19 +3605,19 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 						else
 						{
 							biped->unknown34b = 0;
-							biped->flags_348 |= 0x100;
+							word_flags_set(&biped->flags_348, 8, true);
 						}
 					}
 				}
 				else
 				{
-					*((byte *)&biped->flags_348 + 1) |= 2;
+					word_flags_set(&biped->flags_348, 9, true);
 				}
 			}
 		}
 		else
 		{
-			*((byte *)&biped->flags_348 + 1) |= 1;
+			word_flags_set(&biped->flags_348, 8, true);
 		}
 		break;
 	}
