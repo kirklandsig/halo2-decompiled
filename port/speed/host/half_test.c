@@ -17,6 +17,10 @@
    "count": the form run draws at once, so each draw's answer is its count
    of pixels, which must be twice that of the draw with the setting off
    through a stipple pattern that lets the even rows alone through.
+   "columns", alone or after one of these (round 262): the setting's second
+   value: the even columns of the even rows as the first draw leaves them,
+   each pixel the same in two columns of two rows, and a count four times
+   that of the pixels of even columns and rows.
 
    Prints "half: <draws> draws, <of them> with every second row, <pixels>
    pixels written, <wrong> wrong". */
@@ -106,6 +110,7 @@ static int test_plain;   /* no pixel stage: the corners' colours alone */
 static unsigned long long test_wrong, test_written, test_halves, test_counted;
 static int test_count_too;   /* the draws' counts are compared as well */
 static int test_whole;   /* a form the setting does not reach */
+static int test_value = 1;   /* the setting's value: 2, every second column too */
 
 static void test_corner(struct port_triangle *t, int i, float x, float y, float w)
 {
@@ -229,6 +234,8 @@ static void test_compare(struct test_memory const *m)
 		for (part = 0; part < 2; part++)
 		{
 			unsigned from = half && k / TEST_WIDTH % 2 ? k - TEST_WIDTH : k;
+			if (half && test_value == 2)
+				from -= from & 1;
 			test_written += m->half[part][k] != m->before[part][k];
 			bad += m->half[part][k] != m->whole[part][from];
 		}
@@ -253,8 +260,11 @@ int main(int argc, char **argv)
 	unsigned draws = argc > 1 ? (unsigned)atoi(argv[1]) : 480, d, k, part;
 	test_whole = argc > 2 && strcmp(argv[2], "whole") == 0;
 	test_count_too = argc > 2 && strcmp(argv[2], "count") == 0;
+	for (k = 2; k < (unsigned)argc; k++)
+		if (strcmp(argv[k], "columns") == 0)
+			test_value = 2;
 	for (k = 0; k < 32; k++)
-		test_rows[k] = k & 1 ? 0 : ~(DWORD)0;
+		test_rows[k] = k & 1 ? 0 : test_value == 2 ? 0xaaaaaaaau : ~(DWORD)0;
 	port_graphics.stipple = test_rows;
 	for (d = 0; d < draws; d += TEST_WAITING)
 	{
@@ -272,6 +282,8 @@ int main(int argc, char **argv)
 			for (w = 0; w < TEST_WORDS; w++)
 			{
 				unsigned above = w / TEST_WIDTH % 2 ? w - TEST_WIDTH : w;
+				if (test_value == 2)
+					above -= above & 1;
 				if (above != w)
 				{
 					m->before[0][w] = m->before[0][above];
@@ -290,7 +302,7 @@ int main(int argc, char **argv)
 			test_make(m->whole);
 		}
 		port_raster_finish();
-		port_raster_half_value = 1;
+		port_raster_half_value = test_value;
 		for (k = 0; k < TEST_WAITING; k++)
 		{
 			struct test_memory *m = &test_memories[k];
@@ -306,10 +318,10 @@ int main(int argc, char **argv)
 			D3D__RenderState[D3DRS_STIPPLEENABLE] = 1;
 			even = test_make(test_other);
 			D3D__RenderState[D3DRS_STIPPLEENABLE] = 0;
-			port_raster_half_value = 1;
+			port_raster_half_value = test_value;
 			test_counted += even;
-			if (made != 2 * even && test_wrong++ < 5)
-				fprintf(stderr, "half: %lu pixels counted, the even rows have %lu\n", made, even);
+			if (made != 2 * (unsigned long)test_value * even && test_wrong++ < 5)
+				fprintf(stderr, "half: %lu pixels counted, the even ones are %lu\n", made, even);
 		}
 		port_raster_finish();
 		for (k = 0; k < TEST_WAITING; k++)

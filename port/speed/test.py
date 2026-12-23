@@ -676,12 +676,17 @@ def test_half():
     whole draw does and each odd one as the row above it, every other draw
     is whole, and the forms the setting does not reach draw every row; a
     draw made at once answers the pixels it wrote, both rows': the C test
-    host/half_test.c, which takes the raster stage in whole."""
+    host/half_test.c, which takes the raster stage in whole. Round 262: its
+    second value, every second column of those rows too, each pixel in two
+    columns of two rows."""
     forms = [("eight or four columns at a time", [], {"HALO2_PORT_PIXEL_WIDE": "1"}),
              ("four", [], {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one thread", [], {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("no queue", ["count"], {"HALO2_PORT_RASTER_QUEUE": "0"}), ("one", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "0"}),
              ("each band both ways", ["whole"], {"HALO2_PORT_PIXEL_WIDE": "check"}),
-             ("the band's check", ["whole"], {"HALO2_PORT_RASTER_BAND": "check"})]
+             ("the band's check", ["whole"], {"HALO2_PORT_RASTER_BAND": "check"}),
+             ("columns too", ["columns"], {}), ("columns too, four at a time", ["columns"], {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("columns too, no queue", ["count", "columns"], {"HALO2_PORT_RASTER_QUEUE": "0"}),
+             ("columns too, each band both ways", ["whole", "columns"], {"HALO2_PORT_PIXEL_WIDE": "check"})]
     failed, ended = host_test("half", "half_test.c", ["graphics_pixel.c"],
                               [(["240"] + more, environment) for _, more, environment in forms])
     if failed:
@@ -690,10 +695,10 @@ def test_half():
     bad = ["%s: %s" % (name, line) for (name, _, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("half: 240 draws, ") or not line.endswith(", 0 wrong")]
     check("every second row (round 261): the even rows as they were, each odd one as the row above, other draws whole, "
-          "in seven forms", not bad, "; ".join(bad))
+          "in seven forms; every second column too, in four", not bad, "; ".join(bad))
     halves = [int(line.split()[3]) if line.startswith("half: ") else -1 for _, line in ended]
     check("every second row: many draws where the setting reaches, none where it does not",
-          min(halves[:4]) > 100 and halves[4:] == [0, 0, 0], str(halves))
+          min(halves[:4] + halves[7:10]) > 100 and halves[4:7] + halves[10:] == [0, 0, 0, 0], str(halves))
 
 
 def test_water():
@@ -718,6 +723,36 @@ def test_water():
     words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
     check("the water: signed pairs, and stages fed by one of the same mode, both many",
           len(words) == 7 and min(words[3], words[4]) > 300000, ended[0][1])
+
+
+def test_even():
+    """Round 262: a pass whose stages step a texel a pixel reads straight
+    from the textures' rows, a stage whose texture is one colour is a
+    number, and places millions of texels away are read with the others of
+    their span: every pixel as the way without any of these draws it, on
+    random passes and meshes: the C test host/even_test.c, which takes the
+    pixel stage in whole and links with the raster stage, in eight forms."""
+    forms = [("as set", {}), ("other draws", {}), ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}), ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
+             ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}), ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}),
+             ("both turned off", {"HALO2_PORT_PIXEL_EVEN": "0", "HALO2_PORT_PIXEL_ALIKE": "0"})]
+    failed, ended = host_test("even", "even_test.c", ["graphics_raster.c"],
+                              [(["3000", str(2 * int(k == 1))], environment) for k, (_, environment) in enumerate(forms)])
+    if failed:
+        check("the simple reads (round 262): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("even: 3000 draws, ") or not line.endswith(", 0 wrong")]
+    check("the simple reads (round 262): by rows, of one colour and far away, every pixel as before, in eight forms",
+          not bad, "; ".join(bad))
+    # draws, by rows, of one colour, far away, pixels, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    if bad:
+        return
+    eight = "avx2" in open("/proc/cpuinfo").read().split()
+    check("the simple reads: each way taken often, and none where it is turned off",
+          (not eight or min(words[0][1], words[1][1]) > 150) and min(words[0][2], words[1][2], words[2][2]) > 150 and
+          min(words[0][3], words[1][3]) > 100 and words[7][1:3] == [0, 0], str(words))
 
 
 def test_queue_counts():
@@ -1326,6 +1361,7 @@ def main():
         test_reads()
         test_stipple()
         test_water()
+        test_even()
         test_half()
     test_analysis()
     test_by_time()

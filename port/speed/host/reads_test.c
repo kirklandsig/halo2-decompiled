@@ -372,7 +372,7 @@ __attribute__((target("avx2,fma"))) static unsigned long test_draws(unsigned lon
 		{
 			struct port_kept_level const *k = t->level[i].kept;
 			stale += k && k->texels && (memcmp(k->from, k->bits, k->bytes) != 0 ||
-				(k->palette && memcmp(k->from + k->bytes, k->palette, 1024) != 0));
+				(k->palette && memcmp(k->from + port_kept_palette_at(k->bytes), k->palette, 1024) != 0));
 		}
 	}
 	printf("reads: %lu draws, %lu spans, %lu in blocks, %lu swizzled, %lu in rows, %lu of cube maps, %lu of "

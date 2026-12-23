@@ -22,7 +22,8 @@ game file or another lane's file.
 | `host/reads_test.c` | `test.py`'s: a stage's eight reads of one level at once against the reads that take any lanes (round 258), and the levels kept worked out (round 259) |
 | `host/stipple_test.c` | `test.py`'s: the stipple pattern's holes in the software path, each pixel against the same draw without the pattern (round 259) |
 | `host/water_test.c` | `test.py`'s: the water's texture mode and its texture of pairs of bytes, each pixel against the rule worked out in double (round 261) |
-| `host/half_test.c` | `test.py`'s: the setting that works out every second row, each draw against the whole one (round 261) |
+| `host/half_test.c` | `test.py`'s: the setting that works out every second row, and every second column too, each draw against the whole one (rounds 261 and 262) |
+| `host/even_test.c` | `test.py`'s: passes that step a texel a pixel, textures of one colour and coordinates millions of texels away, each pixel against the way without these (round 262) |
 | `test.py` | checks the harness with no game data |
 
 ## Running it
@@ -2773,3 +2774,142 @@ bands drawn both ways, 0 different; 1,780,204,419 row tests and
 1,004,050,843 pixels' depth and stencil tests, 0 different; 14,814,200
 compares of kept textures, 0 stale. At the machine's load these runs got
 as far as the opening film, not the steady scene.
+
+## What it found (round 262 of lane 2)
+
+**The two heavy menus.** "Choose profile" and the keyboard draw the scene
+behind their panels and then nine passes over the whole screen. Four things
+in the pixel stage make those cheaper, and none of them changes a pixel:
+
+- *A pass whose stages step a texel a pixel* (`port_wide8_even_begin`,
+  `port_wide8_even_shade`). The four blurs read one texture at four places
+  a texel or two apart, and each place moves on by exactly one texel a
+  pixel. The place is then the pixel's column and row and one number for the
+  whole triangle, the weights are the same at every pixel, and eight pixels'
+  texels are one load from a row. Texels that several stages weigh are
+  loaded and turned to numbers once. The step has to be exact: the texture's
+  sides are powers of two, the corner's place and coordinate lie on a grid
+  of 1/256 and no further than 4096, and q is 1, so a float holds every sum
+  on the way without rounding. A triangle that is not so, and the groups at
+  a row's ends whose texels are held at the texture's edge or come round, go
+  the longer way.
+- *A texture of one colour* (`port_plan_alike_of`). The game binds a small
+  texture of white, grey or black where a program asks for one texture more
+  than the material has, in the menus over the whole screen and on many
+  meshes. A kept level now knows whether its texels are all alike; if every
+  level of a stage is, and the same, the stage is a number in the program's
+  machine code: no coordinate is weighed for it, no level of detail worked
+  out and nothing read. Each triangle's coordinates must be numbers of a
+  sane size (`port_raster_alike_holds`), as a place that is no number reads
+  no colour.
+- *Coordinates past 2^23 texels*. The fog drawn over the figures reads the
+  last row of a texture of 16 by 16 at a coordinate of ten million texels.
+  Such a pixel left its group of eight and was read by itself, 80,000 pixels
+  a frame. At that distance a coordinate is a whole number and its weight 0,
+  and the group's own steps give the same texel, so it stays.
+- *The warp* (a dot-product read of a small texture) reads its one level as
+  the plain stages do, and the coordinates' changes from pixel to pixel are
+  no longer worked out where no such read depends on a level.
+
+In a small loop over the stage, nanoseconds a pixel, every checksum the
+same:
+
+| Draw | Before | After |
+| --- | --- | --- |
+| a blur, four reads of one texture (three spacings) | 48.9, 40.7, 35.1 | 22.8, 15.5, 14.6 |
+| a picture, a texel a pixel | 16.0 | 9.1 |
+| the same, blended | 17.0 | 10.4 |
+| a white texture of 4 by 4, blended | 17.9 | 8.8 |
+| a mesh with one white texture among its stages | 57.6 | 51.6 |
+| the warp | 59.6 | 40.6 |
+
+In the game (the start's image and the end's side by side on one screen, their
+work compared ten seconds by ten seconds, as the scene behind the panels
+moves all the time and a turn would meet another part of it):
+
+| Screen, work a frame | Before | After | Less by | With every second row and column |
+| --- | --- | --- | --- | --- |
+| "choose profile" (18 tens of seconds, load 78 to 96) | 436.5 ms | 356.7 | 18.3% (standard error 1.0) | 272.4, 37.6% less than before |
+| the keyboard (17, load 92 to 105) | 381.7 | 303.8 | 20.2% (1.4) | 238.9, 37.5% |
+
+The lighter menus have some of the same passes and gain too: options, select
+level and difficulty 22 to 36% in two passes through them each.
+
+What is left in these menus has no single large part: the meshes of the
+scene behind the panels are 43,000 triangles of about 24 pixels each, and
+what costs there is the triangle, not the pixel. `HALO2_PORT_PIXEL_EVEN=0`
+and `HALO2_PORT_PIXEL_ALIKE=0` turn the first two off, for a comparison.
+
+The steady scene of map C is where it was: it has few such passes. The two
+images in turns, 19 turns each at loads of 39 to 79: 306.1 (standard error
+8.0) and 301.6 ms (5.8) of work a frame, 0.8% less by pairs of neighbours
+with a standard error of 2.2. By the samples of ten whole turns each the
+texture reads went from 73.6 (2.0) to 67.4 ms (1.6), for the meshes with a
+texture of one colour, and nothing else moved. (The work is half as large
+again as in round 261's turns, for the start's image too: the runs were not
+held to processors of their own this time, and share each core with other
+programs.)
+
+**Every second column as well** (`HALO2_PORT_RASTER_HALF=2`, off unless
+asked). Round 261's setting has a second value: a draw it reaches works out
+the even columns of its even rows alone, and each pixel goes to four places,
+two columns of two rows. The row walk (`rows_of`) takes the columns from one
+of its eight lanes to the next as a number, 1 or 2, so a group of eight
+covers 16 columns and every step across is twice as large; nothing else in
+it changes. What has no depth test (the menus' panels, the text, the display
+over the scene) stays whole, as with the first value. The even columns of
+the even rows hold what the whole draw gives them, to the bit.
+
+It was to be kept only if it gave another 15% in the steady scene. It gives
+20%: the two values in turns, 14 turns each at loads of 58 to 102, every one
+at 697 draws a frame, 224.4 (standard error 3.7) and 180.5 ms (5.5) of work
+a frame. By kind of work, from the samples of eight whole turns each:
+
+| Kind of work, ms a frame | Every second row | And column |
+| --- | --- | --- |
+| texture reads | 43.7 | 27.9 |
+| levels of detail | 14.8 | 9.7 |
+| combiners and the span | 13.6 | 9.5 |
+| the band walk | 52.8 | 42.3 |
+| the queue, setting draws up, other | 55.9 | 51.1 |
+| the main thread | 27.0 | 25.1 |
+| all | 207.8 | 165.6 |
+
+The band walk gains less than the rest, as a triangle's set-up and a row's
+ends do not go by columns. "Choose profile" went from 345 to 256 ms in the
+same pair of runs, for the scene behind its panels. The scene then shows
+steps of two pixels both ways, as a picture of 320 by 240 made larger would,
+under a sharp display.
+
+**A run of three days.** The wait for a free place in the draws' queue
+compares running numbers by their difference since round 260, so it holds
+where the numbers come round, after about 2.9 days in a level. Lane 8's own
+test of it, run on these files, holds in 6 of 6 runs, and with the old wait
+put back it breaks in 6 of 6. The suite in `port/graphics` starts its
+queue just below that edge too.
+
+**Two places the compiler's checks found** (lane 7): a queued draw's number
+that was read twice while another thread may set the draw up again is read
+once, and a coordinate that is no number gets its whole number written out
+(`port_texel_whole`) in place of a conversion the language leaves open. The
+processor gave that number already, so no picture changes.
+
+**The water** goes by round 261's rule unchanged. Lane 4's shader, written
+from it, agrees on the four maps it compared.
+
+**The new test.** `host/even_test.c` draws random passes and meshes twice on
+the same memory, first with each pixel's reads its own and then as set: 3000
+draws in each of eight forms (four columns at a time, one thread, no queue,
+no level kept, both turned off among them), every pixel the same. Thirteen
+deliberate mistakes in the stages' code, from a texel too far at a row's end
+to a weight kept by the nearest-texel filter, are each caught, though one of
+them, a coordinate left over in a stage of one colour, by one draw in ten
+thousand. `host/half_test.c` has round 262's second value in four more
+forms, and catches eleven.
+
+**The checks.** `port/graphics/test.py` passes by default and under each of
+the wide and band checks, its 11 frame checksums as before; `test.py` here
+passes with 118. The whole game, 620 seconds each: 1,704,505 bands drawn both
+ways, 0 different; 1,802,832,318 row tests and 1,007,925,601 pixels' depth
+and stencil tests, 0 different; 17,240,396 compares of kept textures, 0
+stale.
