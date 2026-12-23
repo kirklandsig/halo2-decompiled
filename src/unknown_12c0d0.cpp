@@ -2342,6 +2342,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // retail's call-vs-expand choices at every site. Main score 153 (kept), rewrite best 191 (with main's `0x12c960`,
 // 216/220 with pre-build `0x12c960`; first diff +0xe from uncoloured `result` home packing ahead of `wait` and
 // `bitmap` in ESI). Body unchanged at 153.
+// M3 lane GB r205 (36 compiled fast trials across 4 batches with all 27 matched peers in this file checked every run,
+// 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): carried over the partial form (`0x12c960` result set
+// ahead of its build call, `shared` local assigned to `result` in both arms of nested `if (g_4e6470 > 0)` with
+// duplicated byte wait clear, and `failed = true` after the default switch) at 65 (656/658 B, +0x38, all 27 peers
+// MATCH; NOT kept: duplicated `result = shared` and byte wait clear arms). Cause of its first differing row (+0x38):
+// the duplicated `result = shared` adds one reference to `result` so its spill home packs at +0x8 ahead of `restricted`
+// at +0xc (retail puts `restricted` at +0x8 and `result` at +0xc); after `0x12c990`, `g_4e6464->time` takes EBX inside
+// the fallback loop (forming a 7-register clique that blocks a zero register in EBX), CSE folds the two `& 0xffff`
+// masks into one, and the default switch loads straight into ESI instead of retail's `mov eax; mov esi, eax`. On that
+// 65 base (all 27 peers MATCH unless noted): renaming `restricted`, `while`/`do-while` fallback loops, loop priority 2,
+// dropping `local_4` with plain or `volatile` resident, a physical-block pointer or inline block getter in `0x12c990`,
+// marking `0x12c990` `inline`, initialising `waited`, testing `result` in the byte wait clear, per-case returning
+// default helper, mixed read in `0x12c990`, explicit null/false tests, wait cleared before `result` in loop, F665
+// locked-wait guard, shifted bool flags, and `!result && wait` all tie 65 (656 B); declaring `restricted` ahead of
+// `result` 115 (658 B, +0x35); `switch (g_4e6474)` 69 (656 B, +0x97, fixes the +0x8/+0xc slot order by adding a fifth
+// `restricted` ref); flat `if/else` with `result = shared` in both arms 151 (661 B); split `g_4e6474 == 0` / `else if
+// == 1` 164 (672 B, +0x97, fixes slot order); `!loaded` first 98 (661 B); uninitialised `priority` with `else 2` 113;
+// `0x12c960` unchanged 106 (658 B); AC788 limit 110 (672 B); `(word)local_4` entry mask 80 (breaks `0x12c990`); manual
+// mixed-read loop 336 (breaks `0x12c450`); local default variable, single-return default helper, cross-file default
+// helper (defined in `unknown_0158f0.cpp`), no second early return, and per-case default returns 218/218/218/220/225
+// (drop `result` from ESI). Moving `result = shared` once after the throttle block snaps +0x8/+0xc to retail's exact
+// slots (+0x00..+0xcd verbatim, exact 658/658 B; NOT kept: moved store): nested `if (g_4e6470 > 0)` 78 (658 B, +0xcd;
+// + cross-file default helper 76 at 654 B, +0xcd, reproducing retail's exact `mov eax; pop edi; mov esi, eax` switch
+// tail on all three cases; without `0x12c960` pre-build 162), flat or non-duplicated `!restricted` 122 each (658 B,
+// +0xcd; without `0x12c960` pre-build 161), split `g_4e6474` + cross-file default helper 169 (670 B, +0x97). Keeping
+// `result = shared` once before `if (g_4e6470 > 0)` scores 224 (671 B, +0xe) and clean split `g_4e6474` 221 (686 B).
+// Main score 153 (kept), partial-lead best 65 (78/76 single-store moved; first diff +0x38 on 65 from `result`/`restricted`
+// slot swap, +0xcd on 78 from moved `result = shared`, +0x18f from missing post-call EBX zero). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
