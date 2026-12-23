@@ -4930,6 +4930,29 @@ void function_48010(real const *color);
 // submission 251 (two device updates), in the two-texture program 221. Share the first
 // alpha output except for mode 7, direct/member 227/282. OR the scale bits into both
 // second outputs 200 at 1392 bytes. NOT kept: only two points, still five exits.
+// M3 lane GA r201 (25 compiled rewrite trials + 1 size-opt diagnostic across 2 batches with all 12 matched peers
+// 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0
+// MATCH every run, 0 caveats on 0x47930; main 202 at 1392/1392 B, +0x135, al=120; clean rewrite best 198 at
+// 1392/1392 B, +0x135, al=131 and 201 at 1392/1392 B, +0x135, al=113; body unchanged). Inline-limit diagnosis:
+// retail's limit of 64 vs our build's 71 makes our build expand 13 of 18 calls to `function_0222d0` (expanding the
+// 4/5 arm's blend-op state where retail stops at 12 and calls `0x222d0`), exhausting the caller growth budget before
+// the four nonzero C pixel-program binds (1 of 5 expands here vs 5 of 5 in retail). Writing `case 1..8:` ahead of
+// `case 0:` in `switch (mode)` (`230` at `1352 B, al=92`, member bind `246` at `1336 B`) confirms the budget order:
+// 14 state calls expand (leaving `case 0:`'s two calls out of line) while 3 of 5 C pixel-program binds then expand
+// with retail's `+0x92c` ahead of `+0x928` tail order. Other clean rewrites without identical format arms: `switch
+// (mode)` (`case 0:` / `case 1..8:` / unreachable `default:`) with `if/else` texture mode `201` (`1392 B, al=113`;
+// swapped `mode != 2` arm `201`; 6/7/8 blend ahead of 4/5 `198` at `1392 B`, -4 under bar, NOT kept; default-first
+// RGB or alpha output `198`/`199` at `1394 B`; `switch (format)` `case 1:`/`default:` `221` at `1392 B, +0x139,
+// al=114`, moving first diff past the format load to `dec eax` vs `sub eax, edi`; `if (format == 1)` first `225`;
+// range blend checks `214`; `bool` two-stage local `224` C / `267` member; 2 C binds `208`; `switch` texture mode +
+// ternary alpha output `249`; shared `switch (format)` + inner blend `switch (mode)` `295`); early-return `if (mode
+// == 0)` flat nonzero path `202` (`1392 B`, same with flat early-return combiner arms `202`, default-first outputs
+// `200`, local output temps `208`, 2 C binds `208`, inner blend `switch` `209`, `function_1ccf0` `234`, inner
+// combiner `switch` `244`, member bind `262`); diagnostic size optimization `729` (`963 B`, loses `0x4fe20`). Cause
+// of first differing row on the best clean rewrites (`+0x135`): `if (!(format == 1))` compares `format` in memory
+// (`cmp [esp+0x40], 1`) where retail loads `format` into `eax` for its three-way format dispatch (`sub eax, edi; push
+// edi; mov esi, 0x51f0f0; je; dec eax; je; <slot 10 load>; jmp`); followed by the 13th vs 12th `0x222d0` expansion
+// and the 1 vs 5 C pixel-program bind expansions (inline limit 64 vs 71). Body unchanged at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
