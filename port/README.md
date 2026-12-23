@@ -713,7 +713,7 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/link/link_test.py` | the link |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
-| `python3 port/checks/test.py` | the checkers' marks on the game's pools, their reports and the list of known ones, and each fault mended |
+| `python3 port/checks/test.py` | the checkers' marks on the game's pools and page caches, their reports, the table of values at odd addresses and the list of known places, and each fault mended |
 
 `port/menus/run.py` is no test of this kind: it plays the menus on your own copy of
 the game. Its status 1 means that a way did not go as its script is written.
