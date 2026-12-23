@@ -64,7 +64,7 @@ static inline long network_session_time_since(long time)
 void __stdcall function_6d4c0(void *object)
 {
  c_session_client *client = (c_session_client *)object;
- s_session_summary *summary = (s_session_summary *)client->session->get_data_4a00();
+ s_session_summary *summary = (s_session_summary *)session_get_data_4a00(client->session);
  if (!client->session->function_058d20())
  {
   function_06dc60(client, 3);
@@ -147,7 +147,7 @@ void __stdcall function_6d4c0(void *object)
   if (session->value4994 - session->player_count - pending <= 0) break;
   request = client->requests;
   s_session_request *best = 0;
-  summary = (s_session_summary *)session->get_data_4a00();
+  summary = (s_session_summary *)session_get_data_4a00(session);
   byte ratings[0x364];
   bool valid = function_7e210(session, (s_matchmaking_ratings *)ratings);
   while (request)
