@@ -9,6 +9,7 @@ void program_envelope(LPDIRECTSOUNDSTREAM, real, real);
 void program_voice_room(LPDIRECTSOUNDBUFFER);
 void function_21ece0(long effect, const s_sound_driver_reverb *room);
 void program_velocity(LPDIRECTSOUNDSTREAM, real, real, real);
+void program_pitch(LPDIRECTSOUNDSTREAM, long, real);
 static LPDIRECTSOUND device;
 static DWORD frame;
 static bool split_clock;
@@ -359,6 +360,25 @@ static void reverb()
     IDirectSoundBuffer_Release(b);
 }
 
+/* A sound the game leaves at its own pitch plays at its own rate, whichever of the three it has. */
+static void game_rates()
+{
+    static const DWORD rates[] = {22050, 44100, 32000};
+    for (long format = 0; format < 3; ++format) {
+        WAVEFORMATEX wave = pcm(1);
+        wave.nSamplesPerSec = rates[format];
+        wave.nAvgBytesPerSec = rates[format] * 2;
+        LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+        DWORD own = rates[format] * 4096, near_own = own / 10000;
+        CHECK(test.own_rate, test_rate(s) == own);
+        program_pitch(s, format, 0);
+        CHECK(test.asked_rate, test_rate(s) - (own - near_own) <= 2 * near_own);
+        program_pitch(s, format, 1200);
+        CHECK(test.game_octave, test_rate(s) - 2 * (own - near_own) <= 4 * near_own);
+        s->Release();
+    }
+}
+
 static void velocities()
 {
     WAVEFORMATEX wave = pcm(1);
@@ -419,6 +439,7 @@ int main(int argc, char **)
     modulation();
     environment();
     reverb();
+    game_rates();
     velocities();
     game_environment();
     IDirectSound_Release(device);

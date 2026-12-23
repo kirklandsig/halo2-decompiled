@@ -215,7 +215,7 @@ static void packets()
     CHECK(test.packet_pending, !log.count && !done[0] && status[0] == XMEDIAPACKET_STATUS_PENDING);
     render("packet_edge", 1);
     CHECK(test.packet_boundary, log.count == 1 && done[0] == sizeof(a) && !status[0] && !done[1]);
-    log.stream->SetPitch(4096);
+    log.stream->SetPitch(0); /* 48,000 samples a second, whatever the sound's own rate is */
     render("pitch_and_refill", 6);
     CHECK(test.refill_frames, log.count == 3 && log.frames[0] == start + 4 &&
           log.frames[1] == start + 6 && log.frames[2] == start + 9 &&

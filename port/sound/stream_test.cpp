@@ -122,9 +122,10 @@ static void format_and_voice_checks(LPDIRECTSOUND sound)
     XMEDIAPACKET p = {samples, sizeof(samples), &size, &state, NULL, NULL};
     s->Process(&p, NULL);
     test_advance(100);
+    /* An octave above 48,000: the 1,990 samples left of 6,400 take 995 frames, 20.7 ms. */
     s->SetPitch(4096);
     CHECK(IDirectSoundStream_SetPitch, test_pitch(s) == 4096);
-    test_advance(22);
+    test_advance(20);
     DirectSoundDoWork();
     CHECK(IDirectSoundStream_SetPitch, !size && state == XMEDIAPACKET_STATUS_PENDING);
     test_advance(1);
