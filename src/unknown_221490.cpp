@@ -159,9 +159,8 @@ void function_221490(
 /* updates a stream's mix bin volumes in place when only the volumes changed,
    otherwise sets its mix bins afresh */
 // @retail 0x2215d0
-void function_2215d0(
+void s_mixbin_settings::set_on_stream(
 	s_mixbin_list *list,
-	s_mixbin_settings *settings,
 	LPDIRECTSOUNDSTREAM stream)
 {
 	DSMIXBINS out_mixbins;
@@ -179,7 +178,7 @@ void function_2215d0(
 
 	if (!list)
 		goto set_all;
-	if (list->count != (long)settings->mixbins.dwMixBinCount)
+	if (list->count != (long)mixbins.dwMixBinCount)
 		goto set_all;
 	{
 		long count = list->count;
@@ -188,19 +187,19 @@ void function_2215d0(
 
 		for (i = 0; i < count; i++)
 		{
-			long mixbin = settings->pairs[i].dwMixBin;
+			long mixbin = pairs[i].dwMixBin;
 			dword bit;
 
 			if (list_pairs[i].dwMixBin != (dword)mixbin)
 				goto set_all;
 
-			long volume = settings->pairs[i].lVolume;
+			long volume = pairs[i].lVolume;
 			if (list_pairs[i].lVolume != volume)
 			{
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
-					if (settings->pairs[i].lVolume != values[i])
+					if (pairs[i].lVolume != values[i])
 						goto set_all;
 					if (changed_mask & bit)
 						goto set_all;
@@ -226,15 +225,14 @@ void function_2215d0(
 	}
 
 set_all:
-	IDirectSoundStream_SetMixBins(stream, &settings->mixbins);
+	IDirectSoundStream_SetMixBins(stream, &mixbins);
 }
 
 /* the same for a buffer; a mismatch sets set_all instead of jumping to a
    shared call, as in 0x2aeb20 where this is inlined with no list */
 // @retail 0x2216f0
-void function_2216f0(
+void s_mixbin_settings::set_on_buffer(
 	s_mixbin_list *list,
-	s_mixbin_settings *settings,
 	LPDIRECTSOUNDBUFFER buffer)
 {
 	DSMIXBINS out_mixbins;
@@ -251,7 +249,7 @@ void function_2216f0(
 	changed_mask = 0;
 	seen_mask = 0;
 
-	if (list && list->count == (long)settings->mixbins.dwMixBinCount)
+	if (list && list->count == (long)mixbins.dwMixBinCount)
 	{
 		set_all = false;
 		long count = list->count;
@@ -260,7 +258,7 @@ void function_2216f0(
 
 		for (i = 0; i < count; i++)
 		{
-			long mixbin = settings->pairs[i].dwMixBin;
+			long mixbin = pairs[i].dwMixBin;
 			dword bit;
 
 			if (list_pairs[i].dwMixBin != (dword)mixbin)
@@ -269,13 +267,13 @@ void function_2216f0(
 				break;
 			}
 
-			long volume = settings->pairs[i].lVolume;
+			long volume = pairs[i].lVolume;
 			if (list_pairs[i].lVolume != volume)
 			{
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
-					if (settings->pairs[i].lVolume != values[i] || (changed_mask & bit))
+					if (pairs[i].lVolume != values[i] || (changed_mask & bit))
 					{
 						set_all = true;
 						break;
@@ -299,7 +297,7 @@ void function_2216f0(
 	}
 
 	if (set_all)
-		IDirectSoundBuffer_SetMixBins(buffer, &settings->mixbins);
+		IDirectSoundBuffer_SetMixBins(buffer, &mixbins);
 	else if (changed)
 		IDirectSoundBuffer_SetMixBinVolumes(buffer, &out_mixbins);
 }

@@ -81,8 +81,7 @@ done:
 // @retail 0x1be6e0
 short __stdcall function_1be6e0(long actor_index, s_slot *slot, bool active)
 {
-	s_slot *volatile *local_0 = &slot;
-	s_slot_20 *state = (s_slot_20 *)*local_0;
+	s_slot_20 *state = (s_slot_20 *)slot_state_get(slot);
 	short result = g_46fbe4;
 	s_actor_view *actor = actor_get(actor_index);
 	if (actor->prop_index != NONE && state->unknown10 != NONE &&
