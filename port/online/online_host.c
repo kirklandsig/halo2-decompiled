@@ -437,26 +437,80 @@ int port_net_host_is_datagram(int s)
 
 /* ---- the interfaces ---- */
 
-/* the first IPv4 interface that is up and running and is not the loopback
-   one; 0 when found */
+/* the address the system would send from to a far host: a datagram socket
+   pointed at 192.0.2.1 (set aside for documents; pointing it sends
+   nothing) is given one. 0, or -1 when there is no way there */
+static int port_net_way_out(unsigned char *address)
+{
+	static const unsigned char far_address[4] = { 192, 0, 2, 1 };
+	struct sockaddr_in host;
+	socklen_t length = sizeof(host);
+	int s = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), result = -1;
+	if (s < 0)
+		return -1;
+	memset(&host, 0, sizeof(host));
+	host.sin_family = AF_INET;
+	host.sin_port = htons(9);
+	memcpy(&host.sin_addr, far_address, 4);
+	if (!connect(s, (const struct sockaddr *)&host, sizeof(host)) &&
+		!getsockname(s, (struct sockaddr *)&host, &length) && host.sin_family == AF_INET)
+	{
+		memcpy(address, &host.sin_addr, 4);
+		result = 0;
+	}
+	close(s);
+	return result;
+}
+
+/* an interface's IPv4 address when it is up and running and is not the
+   loopback one, or NULL */
+static const unsigned char *port_net_interface(const struct ifaddrs *entry)
+{
+	const unsigned int wanted = IFF_UP | IFF_RUNNING;
+	if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
+		(entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
+		return NULL;
+	return (const unsigned char *)&((const struct sockaddr_in *)entry->ifa_addr)->sin_addr;
+}
+
 int port_net_host_scan(unsigned char *address)
 {
 	struct ifaddrs *list, *entry;
-	int found = -1;
+	unsigned char way_out[4];
+	int best = 0, has_way_out = !port_net_way_out(way_out);
 	if (getifaddrs(&list))
 		return -1;
-	for (entry = list; entry && found; entry = entry->ifa_next)
+	for (entry = list; entry; entry = entry->ifa_next)
 	{
-		const unsigned int wanted = IFF_UP | IFF_RUNNING;
-		if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET)
+		const unsigned char *own = port_net_interface(entry);
+		int worth;
+		if (!own)
 			continue;
-		if ((entry->ifa_flags & wanted) != wanted || (entry->ifa_flags & IFF_LOOPBACK))
-			continue;
-		memcpy(address, &((const struct sockaddr_in *)entry->ifa_addr)->sin_addr, 4);
-		found = 0;
+		worth = port_net_interface_worth(own, (entry->ifa_flags & IFF_BROADCAST) != 0,
+			has_way_out && !memcmp(own, way_out, 4));
+		if (worth > best)
+		{
+			best = worth;
+			memcpy(address, own, 4);
+		}
 	}
 	freeifaddrs(list);
-	return found;
+	return best ? 0 : -1;
+}
+
+int port_net_host_holds(const unsigned char *address)
+{
+	struct ifaddrs *list, *entry;
+	int holds = 0;
+	if (getifaddrs(&list))
+		return 0;
+	for (entry = list; entry && !holds; entry = entry->ifa_next)
+	{
+		const unsigned char *own = port_net_interface(entry);
+		holds = own && !memcmp(own, address, 4);
+	}
+	freeifaddrs(list);
+	return holds;
 }
 
 /* the broadcast address of the interface that holds address, or
@@ -797,6 +851,9 @@ static int port_net_address_found;
 static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static struct timespec port_net_scanned;
+static int port_net_address_missed;       /* no interface held it at the last look */
+static time_t port_net_address_missed_time;   /* and at none since this one */
+static int port_net_address_kept;         /* port_net_keep's */
 static int port_net_broadcast_given;      /* PORT_ONLINE_BROADCAST was set and read */
 static unsigned char port_net_broadcast_bytes[4];
 static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
@@ -1196,8 +1253,50 @@ static void port_net_read_settings(void)
 	{
 		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
 		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
+		port_net_address_missed = 0;
 	}
 	port_net_settings_read = 1;
+}
+
+/* the look at the interfaces, once a second (online_host.h): the address
+   stays the port's while an interface holds it, and for a while longer,
+   counted from the first look that misses it (a game that loads a map does
+   not look for many seconds). An address that is given up leaves the port
+   without one until the next look, so the game sees the link go down and
+   stops its transport before it starts again with another one: the game
+   asks for its own address only then (function_07a9b0 0x7a9b0) */
+static void port_net_look(time_t now)
+{
+	unsigned char other[4];
+	if (!port_net_address_found)
+	{
+		port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
+		port_net_address_missed = 0;
+		return;
+	}
+	if (port_net_host_holds(port_net_address_bytes))
+	{
+		port_net_address_missed = 0;
+		if (port_net_address_kept || port_net_host_scan(other) || !memcmp(other, port_net_address_bytes, 4))
+			return;
+	}
+	else
+	{
+		if (!port_net_address_missed)
+		{
+			port_net_address_missed = 1;
+			port_net_address_missed_time = now;
+		}
+		if (now - port_net_address_missed_time < (port_net_address_kept ? PORT_NET_ADDRESS_WAIT_KEPT :
+			PORT_NET_ADDRESS_WAIT))
+			return;
+	}
+	port_net_address_found = 0;
+}
+
+void PORT_NET_CALL port_net_keep(int on)
+{
+	port_net_address_kept = on;
 }
 
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
@@ -1210,7 +1309,7 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		if (now.tv_sec != port_net_scanned.tv_sec)
 		{
-			port_net_address_found = port_net_host_scan(port_net_address_bytes) == 0;
+			port_net_look(now.tv_sec);
 			port_net_scanned = now;
 		}
 	}

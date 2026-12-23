@@ -26,13 +26,17 @@ source.
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 103, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 321 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (95 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server, whose two threads must have the runtime's stack for a fault's report: round 263) and the worse link (13), and what a stranger on the network can send (25, lane 15's round 249). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. On a POSIX host its stream calls run on the headset's own threads, so it can write what alternate signal stack such a thread has, and run one's stack out when a run asks for that (round 263). |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 324 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 5, round 249 and lane 15's round 256), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (95 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server, whose two threads must have the runtime's stack for a fault's report: round 263) and the worse link (13), and what a stranger on the network can send (25, lane 15's round 249). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. On a POSIX host its stream calls run on the headset's own threads, so it can write what alternate signal stack such a thread has, and run one's stack out when a run asks for that (round 263). |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies, three at a time at most. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). With the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). The game source now answers stop 5 itself, so the script asks `port/link.py` for no stand-in (round 262). With `--host-sound` on a POSIX host the sound output's thread must have the runtime's stack for a fault's report, as the headset's two must (round 264). |
 | `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). The plans take the title's list of profiles as they find it: a new profile and its name on a new drive, the saved profile on a drive a run kept, so a run can start from another run's whole drives; `--profile kept` or `new` says which one a run is to have (round 264). The step reads the list from the copy's memory, its items, their profiles' names and the accounts they remember, and the focus, and moves the focus a checked tap at a time: `--profile-name NAME` takes a saved profile by its name on a drive with several (round 265). The list of accounts is read the same way and answered with a checked move ("Don't sign in", or the first account in the sign-in plans); a profile whose automatic sign-in ends in the network problems dialog is taken again after Cancel, since the game tries that sign-in once a run; and the summary reads each saved profile's remembered account from the game's profile files at the start and the end (round 266). The plans `system-link-host-game-end` and `system-link-join-game-end` take a system link game to its end: the host ends it from the pause screen (its list and the dialog that asks, read from the copy's memory and answered with checked moves), every copy shows the results, and the host's B there brings the lobby back; `--games N` plays N games one after another, `--review` opens the last game's results again from the lobby, `--pause-look` reads a joining copy's pause list, `--leave COPY` has a joining copy leave from the results, and `--quit COPY` has a copy quit the running game from its pause list (when it is the host, the copies that stay go on with the leader the session has then). The runner reads each copy's session owner state and the results' rows for the summary, and the profile step follows a list of profiles that scrolls (round 267). With `--fight` nobody opens a pause screen: each copy's player walks to the others and fights them on its gamepad (`menu_fight.py`) until the game ends by its own rules; `--quit host --games N` goes on after the host has quit with games the session's new leader starts from the lobby; and the runner reads from each copy's memory whether it leads its session (round 268). |
 | `menu_fight.py` | The player `menu_run.py --fight` steers (round 268). It reads the players, their places and vitality, the view, the scores and the map's collision mesh from the copy's memory, works out where a player can stand and the way to the nearest enemy, and writes the pad file's `steer` lines: the sticks to walk and turn, the trigger, a melee blow, a jump. It writes nothing to a copy's memory and holds nothing of any map. |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). The line `end` makes the program end itself the way the host's Ctrl+C ends it, for a copy the runner must not signal (round 263). The line `steer` sets the whole gamepad at once, both sticks and any buttons, from the game's next read for a number of its reads, and the next one takes its place at once: for a player in a map (round 268). The thread asks the runtime for its stack for a fault's report first of all (round 263). Host code; without the variable it does nothing. |
 | `online_windows_test.c` | What a real Windows PC does to this folder's host code and Wine does not show ("On Windows: the host side"): a program of its own, for Windows only. |
+| `changing_network_test.py`, `changing_network_test.cpp`, `changing_network_test_host.c` | The native networking on a network that changes, and on one a stranger fills (lane 15's rounds 255 and 256): 13 parts, each in a private network of its own (Linux only) with made-up cards. Ten change the network: which card is taken, a private network's tunnel, a cable out, a network that comes late, another address, a card that is away for a moment or for longer, with and without a session. Three fill it: a flood of noise beside a player's datagrams, a socket that is never empty, and probes that ask for a session's data. About 20 seconds. |
+| `headset_server_test.py`, `headset_server_test.c` | The headset while the host's sound server goes away and comes back: a sound server of its own, stopped and started again (Linux only, 6 seconds). |
+| `network_away_test.py` | A system link game of two copies that lose their network again and again, in turn: `system_link_game_test.cpp`'s program, each copy in a private network of its own with the default port base, real broadcasts and the port's own choice of card. Nobody may be thrown out. |
+| `stranger_test.py` | A stranger on the network against real copies of the game (`system_link_test.cpp`'s program): searches without end, noise, and damaged copies of the session's own datagrams from outside and in the members' own names. No copy may stop, and a join must get through the noise. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. With `--native` the programs link the runtime's file with the fault calls too, and the native test is run twice more, each time with one of the headset's threads made to run its stack out: the run must write the runtime's line for it and then end by the fault (round 263). |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
@@ -105,8 +109,9 @@ Built with `PORT_ONLINE_NATIVE` (both sides, and `online_offline.cpp`):
   secure one it makes (or finds) its own association for the sender and
   gives the game that secure address as the sender; for any other it
   gives the host address. The game's datagram ports are the host's less
-  the base, at both ends. The game reads at most 2,048 datagrams at once,
-  and 2 more for each millisecond that goes by.
+  the base, at both ends. The game reads a socket until it is empty, or
+  for 8 milliseconds without a pause (and at least 64 datagrams); then the
+  socket reads as empty until the next frame.
 - **Sockets.** Each socket call is the host's, and a socket is the host's
   number for it. The game's three kinds are taken: UDP datagrams, the
   console's voice-and-data datagrams (sent as plain UDP), and TCP streams,
@@ -272,7 +277,9 @@ could do, and what stops it now:
 | A member's datagram under another registered key | The member moved to that key and was dropped with it | The member stays while any key it was used under is registered |
 | This machine, a group address, everyone or 0.x.y.z as the sender | Got a place as a peer, and what the game sent that peer went to that address | Dropped, and no such address is a peer's |
 | The port's header with nothing after it | Read as 0 bytes, which ends the game's look at that socket for the frame | Dropped, and the next one is read |
-| Datagrams faster than the game reads them | The game's read loop did not end | The sockets read as empty after 2,048 at once |
+| Datagrams faster than the game reads them | The game's read loop did not end | A socket reads as empty for the rest of the frame after 8 ms of reading (lane 15's round 255; before it 2,048 datagrams at once and 2 a millisecond, for all sockets together: 5,000 datagrams a second of plain noise then hid every game and lost most of the players' own) |
+| Many searches in one datagram (99 fit) | The host broadcast an answer to each: 10 times as many bytes for a session with nobody in it, more with players | At most 32 broadcasts at once and 20 a second (lane 15's round 255) |
+| Probes for a session's data with a made-up sender | 18 times as many bytes went to the machine named | A machine gets the data 16 times at once and then 10 times a second, all together 256 and 250; past that the answer comes without it (lane 15's round 255) |
 | Answers to a lookup's probes | Lookups were numbered from 1, so anyone could answer for a host | The number is random, and the key has to be the one asked under |
 | Voice frames made for the purpose | The decoder's sound grew past every number, and that player was silent from then on | The decoder starts again |
 | Voice frames faster than talk (about 46 fit in a datagram) | Each was decoded, up to seconds of work in a frame | A talker gets a frame for each 20 ms, with up to 512 saved up |
@@ -286,14 +293,23 @@ datagrams without limit (4,096 now). A line of 255 or more characters
 stopped the pad file's reading for good.
 
 What is left open, by design of the port's datagrams: nothing in them is
-signed or encrypted. A machine on the same network that can send from a
-member's own host address can still speak for that member, and anyone who
-can read the network's traffic can read the game's. A member of the game
-itself is trusted as far as the game trusts one. Signing each datagram
-with the session's key would not close this on a system link: the game
-announces that key too, with the session's description
-(`network_session_description.cpp`), so every machine on the network has
-it. It would take keys the two machines agree on between themselves.
+signed or encrypted. So:
+
+- Somebody who has a session's key can join the session, or spoil a
+  join: a damaged copy of a joining machine's datagram, sent from any
+  address of its own, reaches the game's own reader as that session's.
+  Everybody on the network has the key of a system link session, since
+  the game announces it with the session's description
+  (`network_session_description.cpp`).
+- A machine on the same network that can send from a member's own host
+  address can still speak for that member, and so end the session.
+- Anyone who can read the network's traffic can read the game's.
+- A member of the game itself is trusted as far as the game trusts one.
+
+None of these stops a copy of the game (`stranger_test.py`), and none is
+to be closed here. Signing each datagram with the session's key would not
+do it, since everybody has that key; it would take keys the two machines
+agree on between themselves. Play with people on a network you trust.
 
 The checks are the native test's group for strangers, and one or more in
 each of the voice, worse link and two-process groups. Of the 34, 19 fail
@@ -962,9 +978,7 @@ another run held some of the host's ports, and the joiner never saw the
 host's game. The game reads no reason from a failed bind
 (`function_b4ed0`), and `network_link_open` (0x92bf0) then closes the
 link's other ports and leaves the link closed, with nothing on the
-screen. The game opens the link once, at its network start-up
-(`network_link_initialize`; the other caller, `function_08e090`, has
-no caller in retail), so the link stays closed for the whole run. The port now prints a line for it (`online_host.c`'s
+screen. The port now prints a line for it (`online_host.c`'s
 `port_net_report_bind`, from the game's bind and from the port's own
 probe port; see "Settings"). Run B1: one copy with its base's game port
 1001 held by another program: at 0.2 s,
@@ -975,6 +989,30 @@ and nothing else; the game itself went on to make a game and show its
 lobby (140.9 s), which no other copy could have found. `menu_run.py`'s
 summary lists such lines for each copy. The native test checks the
 line with a port another socket holds (2 checks).
+
+This section used to say that the link then stays closed for the whole
+run, because `function_08e090` had no caller. It has one: `function_8d9f0`
+hands it to the transport (`src/unknown_08d9f0.cpp`), which calls it each
+time it starts anew, and the link is opened then as at the network
+start-up (`network_link_initialize`). So the link stayed closed until the
+network went away and came back, which on a PC may be never.
+
+Since lane 15's round 256 a copy gets over it by itself. While one of the
+game's ports is taken, the link reads as down, as with no cable: the
+system link item of the main menu then shows the game's own message that
+there is no network, in place of an empty list of games. Once a second
+the port is tried again, and when it is free the link reads as up, the
+game starts its transport, and its ports are opened (`port_is_taken` in
+`online_native.cpp`; 3 checks of the native test). A second copy with the
+same port base is the usual case: the first plays, the second says there
+is no network, and it is in the network a second or two after the first
+is closed. In a run from the title, with port 1001 held by another
+program, the system link item gave the message; 0.4 seconds after the
+port was let go the transport started, and the same item then led to the
+list of games. With two real copies on one base, on Linux and as Windows
+programs, the second was in the network within a second of the first
+ending. To play with both on one PC, give each a base of its own
+(`PORT_ONLINE_PORT_BASE`, `PORT_ONLINE_LINK_BASES`).
 
 ## The stream types checked, joins on the branch, the search's drop-out, map L without boot requests, and the speakers (round 250)
 
@@ -4182,9 +4220,14 @@ Read from the environment at the first networking call, and again each
 time the secure layer starts up:
 
 - `PORT_ONLINE_ADDRESS`: the host's IPv4 address to use, in dotted form,
-  or `off` for none (the link stays down). Without it, the port uses the
-  first IPv4 interface that is up and running and is not the loopback
-  one, and looks again at most once a second.
+  or `off` for none (the link stays down). Without it, the port takes the
+  address of an interface that is up and running and is not the loopback
+  one: one that can broadcast before one that cannot (the search for
+  games is a broadcast, which a private network's tunnel does not carry),
+  then the one the system sends to far hosts from, then one whose address
+  was given before one that gave itself its own. It looks again at most
+  once a second. "When the network goes away" below says when the address
+  changes.
 - `PORT_ONLINE_PORT_BASE`: added to every datagram port the game uses
   (its ports 1000 to 1006 are below the ports any program may take), and
   to the port's own QoS port, 1002. 30000 by default, so the game's ports
@@ -4194,10 +4237,9 @@ time the secure layer starts up:
   A port the host will not give (another program, or another copy with
   the same base, holds it) is printed on the standard error (round 249):
   `port online: ERROR: cannot bind the game's port 1001 (the host's
-  port 31001): ...` with the host's reason. The game reads no reason
-  from a failed bind and shows nothing: `network_link_open` closes the
-  link's other ports and leaves the link closed, so such a copy can
-  neither host nor see a system link game. The port's own QoS port is
+  port 31001): ...` with the host's reason. Such a copy says that there
+  is no network until the port is free ("A port the copy cannot bind").
+  The port's own QoS port is
   printed once a start-up. `menu_run.py` lists these lines in its
   summary.
 - `PORT_ONLINE_BROADCAST`: where a broadcast goes, an IPv4 address in
@@ -4268,6 +4310,64 @@ time the secure layer starts up:
   another, and LOSS in a thousand not at all. With the same setting on
   every copy, the way there and back takes twice the delay. Streams are
   not touched.
+
+## When the network goes away
+
+The game asks every frame whether the link is up. When it is not, the
+game stops its transport, which ends its session; when it is again, the
+transport starts and takes this machine's address afresh. The port
+answers from its look at the interfaces, once a second, and an address it
+has taken stays its own for as long as it can (lane 15's rounds 255 and
+256):
+
+- While an interface that is up holds the address, it stays. With no
+  session a better interface takes its place (a cable put in while a
+  wireless network is used); with one, nothing does.
+- When no interface holds it any more, it stays for 3 seconds longer, and
+  for 10 while there is a session, counted from the first look that
+  misses it. A cable out for a moment, or a wireless network that changes
+  its station, then ends no game. The game's own limits decide the rest: a
+  host leaves a silent machine out after about 22 seconds.
+- After that the link is down for one look, about a second, so that the
+  game stops its transport, and then comes up with whatever address there
+  is.
+
+"With a session" is when the game has a session's key registered
+(`port_key_in_use`). It has none from the title through the profiles, the
+main menu, the sign-in and the list of games. It gets one when a system
+link lobby is made or joined, or an online match is, and gives it back on
+the way to the main menu. A game on this machine alone has none. So in
+the menus a new address is taken after 3 seconds, or at once when a
+better interface comes, with nothing lost but the list of games, which
+the game fills again. A run through the menus of one copy in a private
+network showed both: the address changed under the sign-in screen, the
+transport stopped 3.5 seconds later and started again a second after
+that, with the screen as it was; the lobby made then kept its address
+when the interface was given a second one.
+
+Two copies played a system link game for an hour while one of them, the
+host and the client in turn, lost its network for a second every three
+minutes, 19 times in all, by the cable and by the address: every check of
+both passed, and neither transport stopped. Four losses of 8 seconds ended
+no game either, though the players' places differ while the network is
+away. After 40 seconds the two have lost each other. On the code before
+these rounds the first loss of a second threw both out.
+
+The look costs 0.1 milliseconds once a second on Linux and 0.9 under
+Wine without a session, and half of that with one, no more than the look
+it replaces.
+
+While the address is kept with no network under it, a send finds no route.
+The game would close a peer's connection at the first of those, so the
+port calls such a datagram lost and leaves the connection to the game's
+own limits. The headset's sound server may go away and come back as well:
+the headset asks for it again every two seconds, as it does on Windows.
+
+`changing_network_test.py` and `network_away_test.py` check all this, the
+second with two copies in a game. Both need private networks, which only
+Linux gives, and Wine's sockets are not made in the program that asks for
+them, so on Windows the same rules are checked with a made-up list of
+adapters (`online_windows_test.c`).
 
 ## The socket set
 
@@ -4360,10 +4460,10 @@ the game must see none of them:
 - A wait on no socket at all is an error there. Here it is a pause.
 - The interface list has no word for "running", and a PC often has more
   than one interface that is up: a virtual machine's network, a tunnel, a
-  cable with nothing at its other end. The one the system would send to a
-  far host from is taken (a datagram socket is given a far address, which
-  sends nothing, and asked for its own). When that is not in the list, the
-  first that did not give itself its address is taken, else the first. The
+  cable with nothing at its other end. The rule is the same on every host
+  (`port_net_interface_worth` in `online_host_system.h`; "Settings"). The
+  one the system sends to far hosts from is found by giving a datagram
+  socket a far address, which sends nothing, and asking for its own. The
   loopback one is never taken. The broadcast address
   it gives is all ones, so the host part works it out from the mask.
 
@@ -4388,14 +4488,14 @@ seven microphone calls and the six earpiece calls); with either set short
 it stays silent, as it does when the library is not there.
 
 `online_windows_test.c` checks what a real PC does here and Wine does not
-show (61 checks, run by `build_test.py --windows --wine`). Its stand-ins
+show (67 checks, run by `build_test.py --windows --wine`). Its stand-ins
 answer some of the socket library's calls as Windows's public description
 says it does: both notices at a read and a send, a full buffer, a network
 that is off, two programs on one port, the adapters of a PC with a virtual
-machine, no socket left, a flood of notices at a read (anyone on the
-network can cause them: the read says that nothing is there now, and the
-datagram behind them is read after it), and more sockets than the 256 whose
-way the host code keeps (one more is refused, so a game's read never waits
+machine or with a private network's tunnel, no socket left, a flood of
+notices at a read (anyone on the network can cause them: the read says that
+nothing is there now, and the datagram behind them is read after it), and
+more sockets than the 256 whose way the host code keeps (one more is refused, so a game's read never waits
 by mistake). Six threads talk at once while every third call
 gets a notice. The headset's devices are pulled out, hang and come back,
 also with both of its threads running (`PORT_TEST_WAVE_GONE` in
@@ -4408,8 +4508,8 @@ them is a C name the game side defines. Today the host objects refer to
 none of the 114. `build_test.py --windows` checks it on the Windows
 objects (none of the 116), and reads each program's link map: the five
 names must be the port's own, and none may be imported. Under Wine both
-tests pass with either C library (103 and 287 checks, rounds 253, 262
-and 263). No real Windows machine has run them: Wine's sockets do not send
+tests pass with either C library (103 and 324 checks, lane 15's round
+256). No real Windows machine has run them: Wine's sockets do not send
 the notice named above, so that path is unproven.
 
 ### The whole game as a Windows program (round 244)
@@ -4540,6 +4640,15 @@ Output goes to the tag's `windows` folder.
     python3 port/online/system_link_game_test.py --drive-d DIR --one-game --clients 2 --late   # the last client joins the game under way
     python3 port/online/system_link_game_test.py --drive-d DIR --windows   # every copy a Windows program, under Wine
     python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host with POSIX clients (client: the other way)
+
+    python3 port/online/changing_network_test.py          # cards, cables, floods: 13 parts, 20 s (no game needed)
+    python3 port/online/changing_network_test.py --only cable,moved --online DIR   # some of them, on another checkout's files
+    python3 port/online/headset_server_test.py            # the sound server goes and comes back, 6 s
+    python3 port/online/stranger_test.py --reuse          # a stranger against real copies, 35 s
+    python3 port/online/network_away_test.py --drive-d DIR --reuse   # a game that loses its network for 1 s, four times
+    python3 port/online/network_away_test.py --drive-d DIR --reuse --map-seconds 3600 --every 180   # the same for an hour
+    python3 port/online/network_away_test.py --drive-d DIR --reuse --away 8 --every 16 --map-seconds 85 --expect still-in   # 8 s: the players' places differ, nobody is out
+    python3 port/online/network_away_test.py --drive-d DIR --reuse --away 40 --every 10 --map-seconds 65 --expect thrown-out   # too long: they lose each other
 
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy host=system-link-host \
         --copy client=system-link-join                        # two copies from the title into a system link lobby

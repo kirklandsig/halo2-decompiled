@@ -157,16 +157,29 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
 
 /* The port's network settings, from the environment:
    - PORT_ONLINE_ADDRESS: the host's IPv4 address to use, in dotted form,
-     or "off" for none. Without it, the first IPv4 interface that is up
-     and running and is not the loopback one; with none, there is no
-     address.
+     or "off" for none. Without it, the address of an interface that is up
+     and running and is not the loopback one: of those that can broadcast,
+     the one the system sends to far hosts from (port_net_interface_worth,
+     online_host_system.h); with none, there is no address.
    - PORT_ONLINE_PORT_BASE: the port base (0 to 65535), by default
      PORT_NET_PORT_BASE_DEFAULT.
    port_net_title gives the address (4 bytes, network order) and the base;
    it returns 0 with an address and -1 without one (the base is filled
    either way). Without PORT_ONLINE_ADDRESS it looks at the interfaces at
-   most once a second. port_net_reload reads the settings again at the
-   next call. */
+   most once a second. An address it has taken stays the port's while an
+   interface holds it, and PORT_NET_ADDRESS_WAIT seconds longer: other
+   machines know this one by its address, so it changes only for a reason.
+   While port_net_keep is on (the game has a session's key registered: it
+   makes or joins a system link lobby, and releases the key on its way back
+   to the main menu) no better one takes its place, and the wait is
+   PORT_NET_ADDRESS_WAIT_KEPT: a cable out for a moment, or a wireless
+   network that changes its station, then ends no game that the game's own
+   time limits would not end. An address that is given up leaves none for
+   one look, and the next takes a new one. port_net_reload reads the
+   settings again at the next call. */
+#define PORT_NET_ADDRESS_WAIT 3
+#define PORT_NET_ADDRESS_WAIT_KEPT 10
+void PORT_NET_CALL port_net_keep(int on);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 void PORT_NET_CALL port_net_reload(void);
 

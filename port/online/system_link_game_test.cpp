@@ -128,7 +128,8 @@
 
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
-   0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
+   0 to 6), PORT_TEST_TIME_LIMIT (network_away_test.py's, for a long run),
+   PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
    PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
    PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_KILL_EDGE, PORT_TEST_MEMBERS (how many machines the session has,
    2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
@@ -5946,6 +5947,9 @@ static int host(const char *directory, long map_id)
 	long variant_type = port_link_test_setting_number("PORT_TEST_VARIANT", 0);
 	printf("%sthe variant: a default one of type %ld\n", who, variant_type);
 	function_19d220(&variant, variant_type);
+	/* a run longer than the default game's 8 minutes: its time limit in
+	   seconds, 0 for none (PORT_TEST_TIME_LIMIT) */
+	variant.unknown54 = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", variant.unknown54);
 	check(function_64060(&variant), "the session takes the variant");
 	frames(1000, NULL);
 	session_status("map and variant set");

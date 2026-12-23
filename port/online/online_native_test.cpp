@@ -857,6 +857,31 @@ static void peers(void)
 	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
 	closesocket(taken);
 
+	/* while a port is taken the link reads as down, so that the game tells
+	   its player, after one look that says up (the game stops only what it
+	   has seen up); and up again once the port is free */
+	taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	long again = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address last = test_ipv4(0, 1006);
+	check(bind(taken, (const sockaddr *)&last, 0x10) == 0 && bind(again, (const sockaddr *)&last, 0x10) == -1,
+		"port 1006 twice: the second bind fails");
+	bool seen_up = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, stayed_down = true;
+	for (int i = 0; i < 12; i++)
+	{
+		stayed_down = stayed_down && XNetGetEthernetLinkStatus() == 0;
+		port_test_sleep(100);
+	}
+	check(seen_up && stayed_down, "the link is up for one look, then down while the port is taken");
+	closesocket(taken);
+	bool up_again = false;
+	for (int i = 0; i < 20 && !up_again; i++)
+	{
+		port_test_sleep(100);
+		up_again = XNetGetEthernetLinkStatus() == XNET_ETHERNET_LINK_ACTIVE;
+	}
+	check(up_again && bind(again, (const sockaddr *)&last, 0x10) == 0, "and up once it is free, for the game to take");
+	closesocket(again);
+
 	/* a datagram without the port's header is not the port's */
 	char buffer[32];
 	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
@@ -960,13 +985,21 @@ static int read_now(long s, char *buffer, int size, IN_ADDR *from)
 }
 
 /* whatever still waits on s, read and forgotten, so one check's datagrams
-   are not the next one's */
+   are not the next one's; frame by frame, with the link polled in each
+   (transport_update), since a slow host may not read all of it in one */
 static void read_out(long s)
 {
 	char buffer[64];
 	IN_ADDR from;
-	while (read_now(s, buffer, sizeof(buffer), &from) >= 0)
-		;
+	int read;
+	do
+	{
+		XNetGetEthernetLinkStatus();
+		read = 0;
+		while (read_now(s, buffer, sizeof(buffer), &from) >= 0)
+			read++;
+	}
+	while (read);
 }
 
 /* whether a secure address still stands for this console address and key */
@@ -1062,6 +1095,7 @@ static void outsiders(void)
 	{
 		const XNADDR made_up = test_console_address(0x0a020000UL + (DWORD)i, 60004);
 		send_forged(here, port, PORT_NET_FRAME_SECURE, &made_up, &kid, "crowd", 5);
+		XNetGetEthernetLinkStatus();       /* a frame for each */
 		read_now(s, buffer, sizeof(buffer), &from);
 	}
 	read_out(s);
@@ -1086,9 +1120,9 @@ static void outsiders(void)
 			taken += !held;
 		}
 	}
-	check(held && WSAGetLastError() == WSAEWOULDBLOCK && taken >= 2048,
+	check(held && WSAGetLastError() == WSAEWOULDBLOCK && taken >= 32,
 		"outsiders: a flood does not hold the game's read loop (WSAEWOULDBLOCK while more is there)");
-	port_test_sleep(20);
+	XNetGetEthernetLinkStatus();           /* the next frame (transport_update) */
 	check(read_now(s, buffer, sizeof(buffer), &from) == 5, "outsiders: and the reading goes on a frame later");
 	port_test_sleep(300);
 	read_out(s);

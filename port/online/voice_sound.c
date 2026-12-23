@@ -47,6 +47,7 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <time.h>
 #endif
 #include <math.h>
 #include <pthread.h>
@@ -447,31 +448,90 @@ static int server_library(void)
 	return 0;
 }
 
-/* a device is the library's stream and nothing more */
-struct port_voice_device *port_voice_device_open(int record, const char *what)
+/* A device is the library's stream. A stream ends for good when the sound
+   server does (it is started anew, or the user signs out of it), so one
+   that failed is let go and asked for again every DEVICE_AGAIN blocks;
+   until it opens, the read gives silence and the write plays nothing, each
+   at its own pace, as on Windows (voice_sound_windows.c) */
+#define DEVICE_AGAIN (2000 / BLOCK_MILLISECONDS)
+
+struct port_voice_device
+{
+	struct pa_simple *stream;
+	int record;
+	int waited;                  /* blocks without a stream since the last try */
+	const char *what;
+};
+
+static struct pa_simple *device_stream(const struct port_voice_device *device)
 {
 	const struct server_format format = { server_s16le, PORT_VOICE_CODEC_RATE, 1 };
 	/* 60 ms ahead to play, 20 ms a piece to record */
 	const struct server_buffer buffer = { (uint32_t)-1, BLOCK * 2 * 3, (uint32_t)-1, (uint32_t)-1, BLOCK * 2 };
-	if (!server_library())
+	return server_new(NULL, "Halo 2", device->record ? server_record : server_play, NULL, device->what, &format,
+		NULL, &buffer, NULL);
+}
+
+struct port_voice_device *port_voice_device_open(int record, const char *what)
+{
+	struct port_voice_device *device;
+	if (!server_library() || !(device = (struct port_voice_device *)calloc(1, sizeof(*device))))
 		return NULL;
-	return (struct port_voice_device *)server_new(NULL, "Halo 2", record ? server_record : server_play, NULL, what,
-		&format, NULL, &buffer, NULL);
+	device->record = record;
+	device->what = what;
+	device->stream = device_stream(device);
+	if (device->stream)
+		return device;
+	free(device);
+	return NULL;
+}
+
+/* 1 with a stream; 0 after a block's time without one */
+static int device_ready(struct port_voice_device *device)
+{
+	const struct timespec block = { 0, BLOCK_MILLISECONDS * 1000000L };
+	if (!device->stream && ++device->waited >= DEVICE_AGAIN)
+	{
+		device->waited = 0;
+		device->stream = device_stream(device);
+	}
+	if (device->stream)
+		return 1;
+	nanosleep(&block, NULL);
+	return 0;
+}
+
+static void device_failed(struct port_voice_device *device)
+{
+	server_free(device->stream);
+	device->stream = NULL;
+	device->waited = 0;
 }
 
 int port_voice_device_read(struct port_voice_device *device, short *samples, int count)
 {
-	return server_read((struct pa_simple *)device, samples, (size_t)count * sizeof(*samples), NULL) < 0 ? -1 : 0;
+	if (device_ready(device))
+	{
+		if (server_read(device->stream, samples, (size_t)count * sizeof(*samples), NULL) >= 0)
+			return 0;
+		device_failed(device);
+	}
+	memset(samples, 0, (size_t)count * sizeof(*samples));
+	return 0;
 }
 
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count)
 {
-	return server_write((struct pa_simple *)device, samples, (size_t)count * sizeof(*samples), NULL) < 0 ? -1 : 0;
+	if (device_ready(device) && server_write(device->stream, samples, (size_t)count * sizeof(*samples), NULL) < 0)
+		device_failed(device);
+	return 0;
 }
 
 void port_voice_device_close(struct port_voice_device *device)
 {
-	server_free((struct pa_simple *)device);
+	if (device->stream)
+		server_free(device->stream);
+	free(device);
 }
 
 #endif /* not _WIN32: the POSIX desktop's device */

@@ -895,30 +895,39 @@ static int ws_way_out(unsigned char *address)
 int port_net_host_scan(unsigned char *address)
 {
 	union ws_interface_list list;
-	int count = ws_interfaces(&list), i, found = -1, given = 0;
+	int count = ws_interfaces(&list), i, best = 0;
 	unsigned char way_out[4];
 	int has_way_out = count > 0 && !ws_way_out(way_out);
 	for (i = 0; i < count; i++)
 	{
 		unsigned int flags;
 		const unsigned char *own = ws_interface(&list, i, &flags);
-		int by_itself;
+		int worth;
 		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || !(own[0] | own[1] | own[2] | own[3]))
 			continue;
-		if (has_way_out && !memcmp(own, way_out, 4))
+		worth = port_net_interface_worth(own, (flags & WS_INTERFACE_BROADCAST) != 0,
+			has_way_out && !memcmp(own, way_out, 4));
+		if (worth > best)
 		{
+			best = worth;
 			memcpy(address, own, 4);
-			return 0;
-		}
-		by_itself = own[0] == 169 && own[1] == 254;
-		if (found < 0 || (!given && !by_itself))
-		{
-			memcpy(address, own, 4);
-			found = 0;
-			given = !by_itself;
 		}
 	}
-	return found;
+	return best ? 0 : -1;
+}
+
+int port_net_host_holds(const unsigned char *address)
+{
+	union ws_interface_list list;
+	int count = ws_interfaces(&list), i;
+	for (i = 0; i < count; i++)
+	{
+		unsigned int flags;
+		const unsigned char *own = ws_interface(&list, i, &flags);
+		if (own && (flags & WS_INTERFACE_UP) && !(flags & WS_INTERFACE_LOOPBACK) && !memcmp(own, address, 4))
+			return 1;
+	}
+	return 0;
 }
 
 void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast)

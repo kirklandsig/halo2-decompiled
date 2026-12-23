@@ -286,9 +286,16 @@ def windows_case(port, out, name):
     return "windows: %s.c compiles" % name, [p.stderr.strip()] if p.returncode else []
 
 
+# the port's settings, by how their names begin: a case gets its own alone, never the caller's, whose drives
+# they may name (port/runtime/test.py does the same)
+PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
+
+
 def start(image, env):
-    """Runs a program with no display and the default signal actions."""
-    keep = dict((k, v) for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY"))
+    """Runs a program with no display, none of the caller's settings of the
+    port's and the default signal actions."""
+    keep = dict((k, v) for k, v in os.environ.items()
+                if k not in ("DISPLAY", "WAYLAND_DISPLAY") and not k.startswith(PORT_SETTINGS))
     began = time.monotonic()
     try:
         p = subprocess.run([str(image)], cwd=image.parent, env=dict(keep, **env), capture_output=True, text=True,
