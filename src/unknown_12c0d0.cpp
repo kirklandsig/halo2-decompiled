@@ -2324,6 +2324,34 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `local_4` with a no-local `0x12c960` all score `219` (`668 B`, `211` at `650 B` with early-return switch); a
 // throttle-frame local with `switch (g_4e6474)` scores `223` (`670 B`), `else if (g_46883c)` `227` (`671 B`), and
 // testing `result` first in the shared early return `234` (`678 B`). Body unchanged at 153.
+// M3 lane GB r204 (20 compiled fast trials across 2 batches with all 28 matched peers in this file checked
+// every run, 0 caveats; control 153 at 661/658 B, +0x16, al=90, mk=51): from-scratch single-exit rewrite from
+// retail's listing in 0x12ccf0's plain style (`if (!(bitmap->flags & 0x200)) result = bitmap->texture; else`,
+// retail `else if (result && !(bitmap->flags & 0x80)) wait = false;`, `if (restricted) priority = 2`, fallback
+// `for` loop calling `0x12c990(..., false, false, false, 2, &waited, &failed)`, and `failed = true` after the
+// default switch) scores 220 with `0x12c960` setting its result ahead of its build call (669/658 B, +0xe,
+// al=122, mk=63, all 28 peers MATCH), 191 with main's `0x12c960` (664/658 B, +0xe, al=126, mk=58, all 28 peers
+// MATCH), and 216 keeping the early `0x200` return (665 B, +0xe). Cause of first differing row (+0xe on the
+// rewrite, +0x16 on main): `result` stays uncoloured in memory (8 memory refs), so its home packs ahead of
+// `wait` (moving `wait` from +0x4 to +0x8 on the rewrite) and `bitmap` takes ESI (for `0x12c820`'s argument)
+// instead of EBP; after `0x12c990`, `g_4e6464->time` takes EBX instead of a zero register and the inlined loop
+// masks the block index once. Untried forms on the rewrite (all 28 peers MATCH unless noted): dropping `local_4`
+// with a plain resident read in `0x12c990`'s `else if` 219 (668 B), + swapping `0x12c990`'s wait and request
+// parameters and dropping `local_2` 219, + a 2-caller inline bias-scale helper shared with `0x12ccf0` 219,
+// direct entry array indexing in `0x12c990`'s `else if` 219, non-duplicated nested `g_4e6470 > 0` throttle 219,
+// moving `if (failed)` outside `else` 219; marking both `0x12cb10` and `0x12c990` `inline`, `while` or
+// `do-while` fallback loops, unsigned `level` in `0x12c990` and the loop, and a named `use_shared` bool all tie
+// 220 (669 B); unsigned `dword block_indices[3]` ties 220 while breaking `0x12ccf0` (40); removing
+// `_ReadWriteBarrier()` from `0x12c990` ties 220 while breaking `0x12c990` (18). On main's 153 base: marking
+// both `0x12cb10` and `0x12c990` `inline` with `local_4` dropped in `0x12c990`'s `else if` 151 (660/658 B, -2
+// under keep bar, all 28 peers MATCH); dropping `local_2`/`local_4` with direct entry indexing and loop
+// priority 2 151 (all 28 peers MATCH); swapping the operands of `wait &=` with `local_4` dropped 151 (al=94,
+// mk=55, all 28 peers MATCH); unsigned `dword block_indices[3]` 153 (breaks `0x12ccf0` 40). Note on `0x12c600`:
+// `0x12ce00` does not call `0x12c600` (which is byte-matched at 59 bytes with no loops or inline helpers, so its
+// cost is fixed); `0x12ce00`'s actual split call/expand callees (`0x12c960` and `0x12c990`) already match
+// retail's call-vs-expand choices at every site. Main score 153 (kept), rewrite best 191 (with main's `0x12c960`,
+// 216/220 with pre-build `0x12c960`; first diff +0xe from uncoloured `result` home packing ahead of `wait` and
+// `bitmap` in ESI). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
