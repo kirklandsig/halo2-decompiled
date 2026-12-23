@@ -25,7 +25,11 @@ A game variant is measured in three steps, each a reading and no more:
 opens, {variant kept NAME} the same as it is saved (every setting its game
 type offers must have changed), and {variant plays NAME} the variant of the
 running game, which must be the kept one, value for value, in this run or in
-a later one on the same saves.
+a later one on the same saves. {variant places NAME} watches the places a map
+has for vehicles and weapon stations: what stands at each must be what the
+running variant's setting for that kind of place asks (function_15a4d0 and
+the choosers it calls), and an empty one's wait for the next must be as long
+as its setting makes it (function_15ae70).
 
 Only numbers are read and kept. Python 3, standard library only.
 """
@@ -36,17 +40,20 @@ import os
 import re
 import struct
 
-PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays) [a-z0-9-]+))\}")
+PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places) [a-z0-9-]+))\}")
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it
 PROBE_MOST = 240.0          # seconds a measurement may take before the step is made without it
+VIEWS_LEAST = 12            # new views a sweep of the look or the turn needs for a speed (15 to 90 on a machine that keeps up)
+SWEEPS_MOST = 3             # times a sweep is made for them
 
 SLOTS, PREFERENCES = "g_54e8e0", "g_51ea18"
 CONTROL, INPUT, PLAYERS = "g_4ed284", "g_4e61b8", "g_4e8c24"
 OBJECTS, OPTIONS, VOICE, VOICE_ENGINE = "g_4e0300", "g_4e6948", "g_4c9878", "g_476fc8"
 LANGUAGE, MAP_GLOBALS, SCENARIO = "g_47ff38", "g_4e034c", "g_4e0350"
+TAGS, ENGINE = "g_4e3b44", "g_4e9ae8"
 MANAGER, EDITED_AT = "g_54d598", 0xf08                 # the window manager's variant under edit
 NAMES = (MANAGER, SLOTS, PREFERENCES, CONTROL, INPUT, PLAYERS, OBJECTS, OPTIONS, VOICE, VOICE_ENGINE, LANGUAGE,
-         MAP_GLOBALS, SCENARIO)
+         MAP_GLOBALS, SCENARIO, TAGS, ENGINE)
 
 # a player slot (s_player_slot_view) and the profile in it (s_player_profile_settings), offsets in the slot
 SLOT_SIZE, PROFILE, PROFILE_SIZE = 0xc70, 0x18, 0x1e0
@@ -60,6 +67,9 @@ CONTROL_FIRST, CONTROL_SIZE = 0x14, 0x94
 CONTROL_UNIT, CONTROL_ANGLES, CONTROL_LEVELS = 0x0, 0x10, 0x30
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
 POOL_DATA, PLAYER_LOOKS = 0x44, 0x84
+PLAYER_SIZE, PLAYER_UNIT, PLAYERS_MOST = 0x21c, 0x2c, 16    # s_player_datum
+PADS = 4
+STILL_VIEW, STILL_WALK = 0.5, 0.05                      # degrees between two looks, and a part of the stick's way
 POOL_COUNT, HEADER_SIZE = 0x20, 0xc                     # the objects' pool: its places and an object's header
 KINDS = {1: "vehicles", 2: "weapons", 3: "equipment"}   # the objects a variant's settings choose
 UNIT_LIFE, UNIT_WEAPONS, UNIT_GRENADES = 0xec, 0x218, 0x23e     # body and shield; four weapons; two kinds of grenade
@@ -67,6 +77,21 @@ VOICE_PORTS, VOICE_READY = 0x130, 0x140
 VARIANT_AT, VARIANT_SIZE = 0x13c, 0x130                 # the variant in the game options
 SESSION_VARIANT = 0x4db0
 MAP_LANGUAGE = 0xac
+# the map's places for what comes back in a game (the scenario's, 0x90 bytes
+# each), the engine's state of each (s_netgame_entry_state: the object, the
+# seconds until the next, the seconds it was left alone) and the multiplayer
+# globals' vehicles and weapon stations (function_15a100)
+PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE = 0x120, 0x90, 0x7dc, 8
+PLACE_SECONDS, PLACE_KIND, PLACE_GROUP, PLACE_TAG = 0xe, 0x14, 0x58, 0x5c
+RULES_TAG, RULES_DATA, RULES_OBJECTS = 0x16c, 0xc, 0x74
+RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: setting 0x4b, and 0x4c and on by kind of place
+PLACES_MOST, PLACES_WATCH = 100, 150.0                  # the engine's places, and the longest watch in seconds
+# what each value of a kind's setting puts there, by its place in that list:
+# a number, NOTHING, or ANY of those before it; a value not named leaves the map's own
+NOTHING, ANY = "nothing", "any"
+_LIGHT, _HEAVY = {1: 0, 2: 0, 3: 1, 4: 6, 5: 5, 6: ANY, 7: NOTHING}, {1: 2, 2: 3, 3: ANY, 4: NOTHING}
+_STATION = {1: 7, 2: 9, 3: 8, 4: 10, 5: ANY, 6: NOTHING}
+CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING}, 5: _HEAVY, 6: _STATION, 7: _STATION}
 # the look control of the map's globals (function_185be0): the stick's curve
 # (its places and where they are) and, across and up, how long a turn at full
 # stick is held until it is at its fastest, and how much faster it is then
@@ -235,22 +260,26 @@ class Probe:
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None
         self.now = 0.0
+        self.others = None      # while a measurement plays: {another player's gamepad: its control as last read}
+        self.stirred, self.beside = set(), set()
 
     @property
     def active(self):
         return self.steps is not None
 
-    def done(self, name):
+    def done(self, name, pad=0):
         if name in self.finished:
             return True
         if self.steps is None:
-            self.name, self.wait = name, None
+            self.name, self.wait, self.pad = name, None, pad
             self.steps = self.read_variant() if name.startswith("variant ") else self.measure()
         return False
 
     def look(self, mem, tick, now):
         """One look: goes on with the measurement when what it waits for came."""
         self.mem, self.tick, self.now = mem, tick, now
+        if self.others is not None:
+            self.watch_others()
         if self.steps is None or (self.wait is not None and not self.wait()) or (
                 tick is None and not self.name.startswith("variant ")):
             return
@@ -267,11 +296,12 @@ class Probe:
             self.addresses[name] = self.address(name)
         return self.addresses[name]
 
-    def control(self):
+    def control(self, pad=None):
         """(unit, yaw, pitch, movement ahead and aside, whether the view is
-        levelling) of the first local player."""
+        levelling) of the player at the gamepad measured, or at PAD."""
         base = word(self.mem, self.at(CONTROL))
-        raw = block(self.mem, base and base + CONTROL_FIRST, CONTROL_SIZE)
+        raw = block(self.mem, base and base + CONTROL_FIRST + (self.pad if pad is None else pad) * CONTROL_SIZE,
+                    CONTROL_SIZE)
         if raw is None:
             return None
         unit, = struct.unpack_from("<i", raw, CONTROL_UNIT)
@@ -292,8 +322,31 @@ class Probe:
         full, = struct.unpack("<f", last)
         return [[full, full * max(struct.unpack_from("<ff", raw, at)[1], 1.0)] for at in LOOK_HOLDS]
 
-    def mapped(self):
-        return block(self.mem, self.at(PREFERENCES) + MAPPED + self.pad * MAPPED_SIZE, MAPPED_SIZE)
+    def mapped(self, pad=None):
+        return block(self.mem, self.at(PREFERENCES) + MAPPED + (self.pad if pad is None else pad) * MAPPED_SIZE,
+                     MAPPED_SIZE)
+
+    def watch_others(self):
+        """What the other players at this screen did while this gamepad alone
+        was played: a view that turned, a walk, or a button, in self.stirred.
+        (A view is held to the one before only while its unit is the same: a
+        player who comes back into the game looks where the game puts them.)"""
+        for pad in range(PADS):
+            now = pad != self.pad and self.control(pad)
+            if not now or now[0] == -1:
+                self.others.pop(pad, None)
+                continue
+            self.beside.add(pad)
+            before = self.others.get(pad)
+            if before and before[0] == now[0] and (abs(turned(before[1], now[1])) > STILL_VIEW or
+                                                   abs(turned(before[2], now[2])) > STILL_VIEW and not now[5]):
+                self.stirred.add("%d's view" % (pad + 1))
+            if abs(now[3]) > STILL_WALK or abs(now[4]) > STILL_WALK:
+                self.stirred.add("%d's walk" % (pad + 1))
+            raw = self.mapped(pad)
+            if raw and any(raw[:16]):
+                self.stirred.add("%d's buttons" % (pad + 1))
+            self.others[pad] = now
 
     def rumble(self):
         raw = block(self.mem, self.at(INPUT) + RUMBLE_AT + self.pad * 4, 4)
@@ -347,8 +400,9 @@ class Probe:
         began, most = self.now, self.now + PROBE_MOST
         yield lambda: (self.control() or (-1,))[0] != -1 or self.now > most
         yield self.ticks(45)
-        got = {"name": self.name, "second": None, "tick": self.tick}
+        got = {"name": self.name, "second": None, "tick": self.tick, "pad": self.pad + 1}
         self.results.append(got)
+        self.others, self.stirred, self.beside = {}, set(), set()
         slot = self.at(SLOTS) + self.pad * SLOT_SIZE
         profile = read_profile(block(self.mem, slot + PROFILE, PROFILE_SIZE))
         got["profile"] = profile
@@ -363,20 +417,25 @@ class Probe:
         likely = wanted["across"] * sum((got["quickest"] or [[1.0, 1.0]])[0]) / 2
         look = AXIS_STEPS[names.index("look")][0], -1 if wanted["inverted"] else 1
         for (stick, x, y), drives in zip(AXIS_STEPS, names):
-            # (the whole way up for the look, from below: its sweep is short)
-            yield from self.aim(look, -70.0 * look[1] if drives == "look" else 0.0)
-            self.pad_line("stick %s %d %d" % (stick, x, y))
-            path, moves = [], [0.0, 0.0]
+            for _ in range(SWEEPS_MOST):
+                # (the whole way up for the look, from below: its sweep is short)
+                yield from self.aim(look, -70.0 * look[1] if drives == "look" else 0.0)
+                self.pad_line("stick %s %d %d" % (stick, x, y))
+                path, moves = [], [0.0, 0.0]
 
-            def sample():
-                control = self.control()
-                if control:
-                    moves[:] = control[3:5]
-                    if not path or control[1:3] != path[-1][1:]:
-                        path.append((self.now,) + control[1:3])
-            # (the turn goes on for longer, past its run-up; the look comes to its limit)
-            yield self.seconds(3.0 if drives == "turn" else 1.5, sample)
-            self.pad_line("stick %s 0 0" % stick)
+                def sample():
+                    control = self.control()
+                    if control:
+                        moves[:] = control[3:5]
+                        if not path or control[1:3] != path[-1][1:]:
+                            path.append((self.now,) + control[1:3])
+                # (the turn goes on for longer, past its run-up; the look comes to its limit)
+                yield self.seconds(3.0 if drives == "turn" else 1.5, sample)
+                self.pad_line("stick %s 0 0" % stick)
+                # (a busy machine may draw too few views for a speed: the sweep is made again, whatever it gave)
+                if drives not in ("turn", "look") or len(path) >= VIEWS_LEAST:
+                    break
+                yield self.ticks(6)
             got["axes"].append({"stick": stick, "x": x, "y": y, "views": len(path),
                                 "turn": round(speed(path, 1, likely), 1),
                                 "look": round(speed(path, 2, 0.0), 1), "ahead": round(moves[0], 2),
@@ -427,6 +486,8 @@ class Probe:
         got["motors"] = max(felt)
         yield self.ticks(20)
         got["took"] = round(self.now - began, 1)
+        self.others = None
+        got["others"] = {"gamepads": sorted(p + 1 for p in self.beside), "stirred": sorted(self.stirred)}
 
     def census(self):
         """What the variant's settings put in the level: how many of each
@@ -454,10 +515,73 @@ class Probe:
             out["grenades"] = list(held[UNIT_GRENADES:UNIT_GRENADES + 2])
         return out
 
+    def places(self):
+        """The map's places of a vehicle's or a weapon station's kind: [place,
+        kind, the seconds the map gives it, the tag of what stands there or
+        None, the seconds until the next]."""
+        scenario, engine = word(self.mem, self.at(SCENARIO)), word(self.mem, self.at(ENGINE))
+        count = min(word(self.mem, scenario and scenario + PLACES) or 0, PLACES_MOST)
+        data = word(self.mem, scenario and scenario + PLACES + 4)
+        raw = block(self.mem, data, count * PLACE_SIZE) if count else None
+        states = block(self.mem, engine and engine + STATES_AT, count * STATE_SIZE) if count else None
+        pool = word(self.mem, self.at(OBJECTS))
+        objects = word(self.mem, pool and pool + POOL_DATA)
+        out = []
+        for i in range(count if raw and states and objects else 0):
+            seconds, = struct.unpack_from("<h", raw, i * PLACE_SIZE + PLACE_SECONDS)
+            kind, = struct.unpack_from("<b", raw, i * PLACE_SIZE + PLACE_KIND)
+            group, tag = struct.unpack_from("<4si", raw, i * PLACE_SIZE + PLACE_GROUP)
+            if kind not in CHOICES:
+                continue
+            if not seconds and tag != -1 and group in (b"cmti", b"chev"):   # (a collection of items or of vehicles)
+                at = self.tag(tag)
+                seconds, = struct.unpack("<h", block(self.mem, at and at + 8, 2) or bytes(2))
+            there, wait = struct.unpack_from("<ih", states, i * STATE_SIZE)
+            at = there != -1 and word(self.mem, objects + (there & 0xffff) * HEADER_SIZE + 8)
+            stands = word(self.mem, at) if at else None
+            out.append([i, kind, seconds or 30, stands and stands & 0xffff, wait])
+        return out
+
+    def tag(self, index):
+        tags = word(self.mem, self.at(TAGS))
+        return word(self.mem, tags + (index & 0xffff) * 16 + 8) if tags else None
+
+    def watch_places(self):
+        """The places as they are, and for each empty one the longest wait
+        seen: as long a watch as the longest wait can be. The game begins each
+        place's wait at 1 (function_15ad30) and counts it down only for the
+        places its game type uses, so one that stays at 1 is not the game's."""
+        options = word(self.mem, self.at(OPTIONS))
+        raw = block(self.mem, options and options + VARIANT_AT, VARIANT_SIZE)
+        rules = word(self.mem, self.at(MAP_GLOBALS))
+        rules = self.tag(word(self.mem, rules + RULES_TAG)) if rules else None
+        data = word(self.mem, rules and rules + RULES_DATA)
+        listed = block(self.mem, word(self.mem, data and data + RULES_OBJECTS), 12 * 8)
+        first = self.places()
+        got = {"name": self.name, "tick": self.tick, "what": "places", "level": self.census(), "places": first,
+               "bytes": raw[ENGINE_AT:].hex() if raw else "", "respawn": raw[RESPAWN_AT] if raw else 0,
+               "choices": list(raw[CHOICES_AT:CHOICES_AT + 7]) if raw else [],
+               "objects": [struct.unpack_from("<i", listed, i * 8 + 4)[0] & 0xffff for i in range(12)] if listed else []}
+        waits = dict((p[0], {p[4]}) for p in first if p[3] is None)
+
+        def see():
+            for place, _, _, stands, wait in self.places():
+                if place in waits:
+                    waits[place].add(wait if stands is None else 0)
+        if waits:
+            longest = max(waited(p[2], got["respawn"]) for p in first if p[0] in waits)
+            yield self.seconds(min(max(longest * 1.2, 20.0), PLACES_WATCH), see)
+        got["waits"] = sorted([k, max(v)] for k, v in waits.items() if v != {1})
+        got["others"] = sorted(k for k, v in waits.items() if v == {1})
+        self.results.append(got)
+
     def read_variant(self):
         """The variant under edit, or the running game's; no hand on the pad."""
         _, what, name = self.name.split()
         yield lambda: True
+        if what == "places":
+            yield from self.watch_places()
+            return
         if what == "plays":
             options = word(self.mem, self.at(OPTIONS))
             at = options and options + VARIANT_AT
@@ -487,7 +611,10 @@ class Probe:
         got["same language"] = language == spoken
         pool = word(self.mem, self.at(PLAYERS))
         data = word(self.mem, pool + POOL_DATA) if pool else None
-        raw = block(self.mem, data and data + PLAYER_LOOKS, LOOKS_SIZE)
+        unit = (self.control() or (-1,))[0]
+        mine = [i for i in range(PLAYERS_MOST) if data and unit != -1 and
+                word(self.mem, data + i * PLAYER_SIZE + PLAYER_UNIT) == unit & 0xffffffff]
+        raw = block(self.mem, data and data + (mine or [self.pad])[0] * PLAYER_SIZE + PLAYER_LOOKS, LOOKS_SIZE)
         got["looks"] = list(raw) if raw else None
         options = word(self.mem, self.at(OPTIONS))
         raw = block(self.mem, options and options + VARIANT_AT, VARIANT_SIZE)
@@ -501,8 +628,58 @@ def values_of(text):
     return variant_values(bytes(ENGINE_AT) + bytes.fromhex(text))
 
 
+def waited(seconds, respawn):
+    """The seconds until the next vehicle, of a place whose map gives it
+    SECONDS, with setting 0x4b at RESPAWN (function_15ae70); -1 is never."""
+    return {1: -1, 2: seconds >> 1, 3: seconds << 1}.get(respawn, seconds)
+
+
+def wait_right(asks, seen, tick):
+    """Whether SEEN, the longest wait of an empty place, is what a wait of ASKS
+    seconds shows (function_15ae70 takes the first second off as it sets it):
+    a whole one that began in the watch, or what is left at the game's TICK of
+    the one the level began with."""
+    if asks < 0:
+        return seen < 0
+    return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= 2
+
+
+def judge_places(got):
+    """What stands at each of the map's places against the settings."""
+    out, objects = [], got["objects"]
+    if not got["places"] or len(objects) != 12:
+        return [("vehicles", "a map with places for them", "none", False)]
+    others = got.get("others", [])
+    for kind in sorted(CHOICES):
+        those = [p for p in got["places"] if p[1] == kind and p[0] not in others]
+        value = got["choices"][kind - 1]
+        asked = CHOICES[kind].get(value)
+        if not those:
+            continue
+        may = {None: None, NOTHING: [None], ANY: [objects[n] for n in CHOICES[kind].values() if n not in (ANY, NOTHING)]
+               }.get(asked, [objects[asked]] if asked not in (None, NOTHING, ANY) else None)
+        other = [p for p in those if may is not None and p[3] not in may]
+        out.append(("places %d" % kind, "setting 0x%x at %d: %s at %d places" % (
+            0x4b + kind, value, "the map's own" if may is None else "nothing" if asked == NOTHING else
+            "one of several" if asked == ANY else "number %d of the rules' list" % asked, len(those)),
+            "%d empty, %s" % (sum(p[3] is None for p in those), "as asked" if not other else "%d not as asked" % len(other)),
+            not other))
+    seconds = dict((p[0], p[2]) for p in got["places"])
+    waits = [(waited(seconds[place], got["respawn"]), wait) for place, wait in got["waits"]]
+    if waits:
+        out.append(("respawn", "setting 0x4b at %d: %s" % (got["respawn"], ", ".join(
+            "%s at %d" % ("never" if s < 0 else "%d s" % s, sum(w == s for w, _ in waits))
+            for s in sorted(set(w for w, _ in waits)))), "the longest waits seen: %s" % ", ".join(
+                map(str, sorted(set(w for _, w in waits)))) + (
+                    "; %d places of other game types" % len(others) if others else ""),
+                    all(wait_right(a, b, got["tick"]) for a, b in waits)))
+    return out
+
+
 def judge_variant(got, results):
     """The verdicts of a variant's reading among a run's RESULTS."""
+    if got["what"] == "places":
+        return judge_places(got)
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []
@@ -571,6 +748,10 @@ def judge(got):
     say("voice output", str(profile["voice output"]), "kept as %s" % voice.get("output") if voice.get("ready")
         else "voice is not started", not voice.get("ready") or voice.get("output") == profile["voice output"])
     say("subtitles", str(profile["subtitles"]), "shown" if got.get("subtitles") else "not shown", True)
+    beside = got.get("others") or {}
+    if beside.get("gamepads"):
+        say("the others", "gamepads %s still" % ", ".join(map(str, beside["gamepads"])), "still" if not
+            beside["stirred"] else "stirred: " + ", ".join(beside["stirred"]), not beside["stirred"])
     if got.get("variant as the session's") is not None:
         say("game variant", "the session's", "the same" if got["variant as the session's"] else "another",
             got["variant as the session's"])
@@ -598,12 +779,14 @@ def keep(path, results, new):
     if not new and os.path.isfile(path):
         with open(path) as f:
             before = json.load(f)
-    done = [g for g in results or [] if g.get("profile")]
-    if done and before.get("profile"):
-        done[0]["kept"] = [[k, v, done[0]["profile"].get(k)] for k, v in sorted(before["profile"].items())
-                           if done[0]["profile"].get(k) != v]
-    if done:
-        before["profile"] = done[-1]["profile"]
+    for pad in range(1, PADS + 1):
+        done = [g for g in results or [] if g.get("profile") and g.get("pad", 1) == pad]
+        name = "profile" if pad == 1 else "profile %d" % pad        # each gamepad's player has one of its own
+        if done and before.get(name):
+            done[0]["kept"] = [[k, v, done[0]["profile"].get(k)] for k, v in sorted(before[name].items())
+                               if done[0]["profile"].get(k) != v]
+        if done:
+            before[name] = done[-1]["profile"]
     variants = before.setdefault("variants", {})
     for g in results or []:
         if g.get("what") == "plays" and g["variant"] in variants:
@@ -625,7 +808,8 @@ def lines(results):
     out = []
     for got, said in verdicts(results):
         if said:
-            out.append("settings, %s (tick %s):" % (got["name"], got.get("tick")))
+            out.append("settings, %s (%stick %s):" % (got["name"], "gamepad %d, " % got["pad"] if got.get("pad", 1) > 1
+                                                      else "", got.get("tick")))
         for what, asks, shows, right in said:
             out.append("  %-14s %s; %s: %s" % (what, asks, shows, "yes" if right else "WRONG"))
         level = got.get("level")

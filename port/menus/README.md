@@ -83,6 +83,9 @@ image and changes no game file.
 | `set.py` | the whole set of paths in one command, group by group, on the Linux or the Windows program ("The whole set", below) |
 | `windows.py` | what `run.py --windows` needs beside lane 6's harness: a path played on the port's Windows program through port/winplay/run.py ("On the Windows program", below) |
 | `pictures.py` | compares the pictures two runs kept of the same screens ("A picture of each screen", below) |
+| `settings.py` | the measurements in a level: what each setting of a profile and of a variant does ("A player's settings", below) |
+| `saves.py` | what a run leaves of the player's saves: which are whole, which step of a save loses one; copies and damages saves for a test ("The player's saves", below) |
+| `disk_test_library.c` | goes into a run of the Linux program and notes, keeps or stops each step on the saves' drive; `saves.py library` builds it |
 | `test.py` | checks the scripts and the runner with no game data present |
 
 ## Running it
@@ -205,15 +208,15 @@ new tag links its own image first).
 A script can carry its own run settings on a comment line starting with
 `# menus:` (port/play/run.py's `--seconds`, `--tag`, `--env`, `--link-arg`,
 `--graphics`, `--port-opt`, `--sample`, `--every`, `--online-loopback`,
-`--cache`, and the runner's own `--game-start`, `--preferences` and
-`--ends`); the runtime's reader skips it as a comment.
+`--cache`, and the runner's own `--game-start`, `--preferences`,
+`--saves`, `--saves-new`, `--saves-harm` and `--ends`); the runtime's reader skips it as a comment.
 
 ## The whole set (`set.py`, round 274)
 
 After a change to the port or to the game's source, one command plays every
 path:
 
-    python3 port/menus/set.py                       # all 105 paths on the Linux program
+    python3 port/menus/set.py                       # all 112 paths on the Linux program
     python3 port/menus/set.py --windows             # all of them on the Windows program
     python3 port/menus/set.py --part menus --part lobbies   # parts: menus, lobbies, games, link-games
     python3 port/menus/set.py settings 'game-team-*'   # paths by name or pattern, each with its partners
@@ -1475,7 +1478,7 @@ menus-g, as round 256's.
 Two pages of the main menu's settings hold everything a player can set: the
 profiles and the game variants. (The menus have no page for the display, its
 brightness or the sound's volume; the only settings about sound are the two
-voice ones.) Seven paths change them, start a level, and start the program again:
+voice ones.) Eight paths change them, start a level, and start the program again:
 
 | script | what it plays |
 | --- | --- |
@@ -1484,6 +1487,7 @@ voice ones.) Seven paths change them, start a level, and start the program again
 | `settings-kept.txt` | the program started again on the saves of the one above: the profile picked, every page opened on the value it was left with, a game, the measurement |
 | `variant-every-a.txt`, `-b.txt` | a new variant of each of the seven game types and the next value for every setting its pages offer: 92 settings, the pages all types share on the first type |
 | `variant-kept-a.txt`, `-b.txt` | the program started again on those saves, and a split screen game on each kept variant |
+| `variant-vehicles.txt` | the seven settings of a variant that need a map with vehicles (round 277): two new variants, two games with each of them on two maps that have all seven kinds of place between them |
 
     python3 port/menus/set.py 'settings-*' 'variant-*'      # these and the older variant paths, in their order
     python3 port/menus/run.py settings-changed settings-kept --ready 90 --draw-frames 1s --pace 0.15
@@ -1521,6 +1525,114 @@ plays NAME}` in the game, where the running game's variant must be the kept one,
 value for value. The third also counts the vehicles, weapons and equipment in the
 level and what the player carries. Where each setting is kept comes from
 `function_2373be`'s table, which `test.py` holds `settings.py` to.
+
+**The places for vehicles** are watched by `{variant places NAME}` in the game. A map
+says of each place what stands there and how many seconds an empty one waits; settings
+0x4c to 0x52 of a variant choose instead of it for the places of kinds 1 to 7
+(`function_15a4d0` and the choosers it calls), and setting 0x4b changes the wait
+(`function_15ae70`: never, half as long, twice as long). The line of each kind says what
+the setting asks for and whether that is what stands there; the line `respawn` holds
+every empty place's wait to the setting. The game sets a wait and takes the first second
+off it at once, so a wait of 100 s is never seen above 99. A place that another game
+type uses is empty and keeps the wait of 1 s the level begins with (`function_15ad30`);
+it is counted and not judged.
+
+## Four players on one sofa (round 277)
+
+Three paths play a split screen game with a profile and a gamepad for each player:
+
+| script | what it plays |
+| --- | --- |
+| `game-four-settings.txt` | four new profiles; in the game each player sets something else from its own pause screen (a look speed; a stick layout and a look speed; a button layout and the inversion; all three), and the four are measured one after another. The third gamepad comes out in the game and goes back in; the second comes out while its own pause screen is open; the third and fourth come out together; the fourth player quits and the others go on, the third measured again; after the game the fourth signs in again in the lobby with the profile it made |
+| `game-four-kept.txt` | the program started again on those saves: each player picks its own profile, and the four are measured again |
+| `game-three-guest.txt` | the third player is a guest, with the game's built-in profile, and has a look speed of its own; a gamepad out and in in the lobby; the guest leaves and joins again; the first player, who leads, quits, the others go on, and the second ends the game; the first comes back as a second guest |
+
+A gamepad's list opens on the profile that gamepad used last, which the game keeps
+among its preferences. The last two paths go by the rows of a list that opens on its
+first one, so they begin without preferences (`--preferences reset` on their settings
+line).
+
+`{probe NAME}` measures the player whose gamepad makes the step (`pad 3 tap
+start-button ... {probe own-3}`). While it plays that gamepad, no other player's view,
+walk or buttons may stir: the line `the others` says so, and one that does makes the
+path go wrong. What the game's code does in each case, and what both programs did:
+
+- **Each player has settings of its own.** `function_190c34` fills one of four
+  records of gamepad preferences from the profile of the player at that gamepad.
+- **A gamepad that comes out** opens a dialog for its port (0x1c to 0x1f,
+  `function_18f9be`), in the game, in the lobby and over that player's own pause screen, which is
+  still open afterwards. A cannot close it while the gamepad of a signed-in player is out. With two out, it
+  asks for the second once the first is back. The game goes on meanwhile, as in every
+  multiplayer game.
+- **A player who quits** leaves the others in the game, the first player too, and may
+  sign in again in the lobby.
+- **Two players never have one saved profile.** Each list leaves out the profiles
+  others play with (`player_slot_profile_in_use`), and a gamepad's list opens on the
+  one it used last. The built-in profile is not left out: any number of guests can play.
+
+## The player's saves (round 277)
+
+The port keeps each profile and each variant in a folder of its own on the saves' drive
+(`u/XXXXXXXX/`): a file with the save's name, which makes the folder a save, the
+game's file, which ends in a signature over the rest, and for a variant a picture. The
+game lists every save that has a name, and takes only one whose signature is right.
+
+| script | what it plays |
+| --- | --- |
+| `saves-profiles.txt` | all that is done with a profile: made with the offered name, with a name of 17 letters (a name takes 16), with a name that is taken (refused); renamed, first to no letters (refused); a setting changed; deleted; and the same with the profile the player is signed in with, which cannot be deleted |
+| `saves-variants.txt` | the same with the variants of a game type |
+| `saves-damaged.txt` | the program started on the saves of the first with the newest one cut in half: the game asks whether to delete it, B leaves it, the first choice deletes it, and a whole one signs in |
+
+    python3 port/menus/set.py 'saves-*'
+
+`--saves-harm KIND` beside `--saves NAME` gives a run a copy of the saves with the newest
+one damaged (`cut`, `empty`, `zero`, `bit`, `gone`, `unnamed`), in `saves/NAME-KIND`; the
+saves themselves stay as they are.
+
+**A program that ends in the middle of a save.** `disk_test_library.c` goes into a run of
+the Linux program and notes every step the program makes on the saves' drive; it can keep
+the state before each step, end the program at one, or make the disk full from one on.
+`saves.py` judges the states: which saves are whole, and which steps lose one.
+
+    python3 port/menus/saves.py library             # builds the library and says how to use it
+    python3 port/menus/saves.py steps KEEP LOG      # every step, and what a program ended before it leaves
+    python3 port/menus/saves.py steps KEEP LOG --start PROGRAM   # and what is there once PROGRAM has begun on that
+    python3 port/menus/saves.py judge build/menus/saves/files    # the saves of a folder
+
+On the Windows program, which the library cannot go into, `saves.py watch FOLDER PID`
+looks at the folder all the time and catches the states that last long enough. `saves.py`
+prints a letter for each save, never its name.
+
+What round 277 found, on both programs. The three paths go as written on each.
+
+| the program ended at a step of | steps | that lose a save | with the fix |
+| --- | --- | --- | --- |
+| `saves-profiles` | 83 | 12: 5 of 17 in each of two renames, 1 of 4 in each of two edits | 0 of 105 |
+| `saves-variants` | 145 | 20: 6 of 23 in each of three renames, 1 of 4 in each of two edits | 0 of 180 |
+
+The game renames a save by making a new one, deleting the old one and only then writing
+the new one's file; it edits one by writing over its file, the signature last. Making a
+save and deleting one put no other at risk. The fix is port/runtime's (lane 12) and was
+asked for in round 277: a save's file is written beside the old one and put in its place
+when it is whole, the old save goes last, and the next program's first save call puts
+right what an ended one left. Until it is in, a crash in those few milliseconds (1 to 6
+seen on Windows) costs the player the save.
+
+| case | what the player sees | the saves |
+| --- | --- | --- |
+| 4,096 saves, profiles and variants together, the most the game allows | the list has them all; one more opens dialog 0x4a (a profile) or 0x4b (a variant), and B goes back | whole |
+| a name of 17 letters | 16 are taken | whole |
+| names in letters outside English, put there by us | listed, sign in, edited, renamed; the English game shows Japanese and Cyrillic letters as boxes, and its keyboard offers none of them | whole |
+| made in one language, read in another | listed and opened | whole |
+| the folder is read-only | a new profile ends in dialog 0xc; a rename and an edit change nothing and say nothing (`profile_edit_end` looks at no result) | whole |
+| the disk is full at the start | start opens dialog 0x20; its first choice asks for the console's dashboard, which the port has not, so the program ends; the second signs in without room | whole |
+| the disk fills up between a rename's delete and its write | nothing, until the save is picked: dialog 0x77 | **the renamed one is lost** (with the fix it is back at the next start) |
+| a file cut in half, emptied, all zeros, or with one wrong bit | listed; picking it opens dialog 0x77 (a profile) or 0x79 (a variant): B leaves it, the first choice deletes it | the others whole |
+| the file gone, the name left | not in the sign-in list | the others whole |
+
+A profile made in the settings, or edited there, becomes that gamepad's own: the menu is
+made anew by the function a new profile uses (`get_load_proc`). The game then refuses to
+delete it (dialog 0x57). A rename alone does not do that. The menus have no copy.
 
 ## The screens no path opens
 
@@ -1680,6 +1792,33 @@ holds the list below to that). Of the rest:
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 277 reached
+
+- **All 98 older paths have now gone on the joined Windows program**: the ten split
+  screen paths round 276 left went as written on their first run.
+- **Four players on one sofa** ("Four players on one sofa" has the paths and what the
+  game's code does): two, three and four players with a profile and a gamepad each, on
+  both programs. Each player's settings held for that player only, before and after a
+  restart; gamepads came out and went back in in the lobby, in a game and over a pause
+  screen; players quit, the leader too, and the others played on.
+- **The seven vehicle settings.** Each was given two other values and played on two
+  maps that have places of all seven kinds between them, on both programs: what stands
+  at every place was what the setting names, or nothing where it asks for that, and an
+  empty place waited twice as long or for ever as setting 0x4b asks. Half as long was
+  not played. A place that another game type uses stays empty whatever is asked.
+- **The player's saves** ("The player's saves" has the table): of all that was tried, one
+  thing loses a save that was there before, a program that ends in the middle of a
+  rename or an edit. The game makes a new save, deletes the old one and only then writes
+  the new one's file, and it writes an edited file over the old one. On Linux
+  a disk that fills up just then has the same effect. A fix for port/runtime is ready
+  and was handed to lane 12; with it none of 285 steps loses one.
+- **From a press to its picture**, the same three paths as in round 276, each run alone:
+  84 presses on each program, median 1.44 s on Linux and 0.85 s on Windows, the longest
+  7.24 and 6.62 s (a dialog that closes to the main menu, and B from the settings to
+  it). The machine's load was 53 to 100, so these too are a busy machine's times.
+- **The runner's own additions:** any gamepad's player measured, the places for vehicles,
+  a damaged copy of kept saves, the disk library and `saves.py`.
 
 ## What round 276 reached
 
@@ -3131,8 +3270,8 @@ doubled with the frame time.
 ## Tests
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
-seventeen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 81 checks (six new in round 276, two in round 275, eleven in round 274, seven
+eighteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
+needs no game data. 85 checks (four new in round 277, six in round 276, two in round 275, eleven in round 274, seven
 in round 273, four in round 272, seven in round 271, four in round 257, two in round 256, two
 in round 255, one in round 254, two in round 253, four in round 252, two in
 round 251), four at a time (`-j N` for another number),
@@ -3142,6 +3281,15 @@ round 251's base), with the older one that knew none (rounds 246 to 248 ran
 them in both; round 249 on main), and with lane 3's round 397 reader from a
 scratch tree (round 250):
 
+- since round 277, the player's saves: a small 32-bit program makes the steps of a
+  save, a rename and a delete under the disk library, and `saves.py` must name the
+  steps that lose one; saves are copied, damaged in each of the six ways and put
+  right by a stand-in program, the first ones left alone, and a run finds the folder
+  its script asks for; each gamepad at one screen is measured by itself, and another
+  player's view, walk or button that stirs meanwhile is caught; and on a made-up map
+  with vehicle places what stands at each and how long an empty one waits are held to
+  the settings, a place another game type uses left out; and a sweep of the look or the
+  turn that fewer than 12 drawn views fell in is made again (three times at most);
 - since round 276, a player's settings: every place `settings.py` reads in the game
   is where the source's own structures put it; a level played by a small stand-in of
   the game, at even and at slow frames, shows each setting doing what it says, and

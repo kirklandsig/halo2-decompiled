@@ -539,10 +539,11 @@ def main(argv=None):
         if not args.keep_cache:
             drop_caches(args.cache_out)
         for name in set(g["makes"] for g in groups if g["makes"]):
-            shutil.rmtree(runner.saves_folder(
-                {"--saves": [name]}, "-windows" if args.windows else "",
-                args.menus_out or os.path.join(runner.MENUS_OUT, "windows" if args.windows else "")),
-                ignore_errors=True)
+            for harm in [{}] + [{"--saves-harm": [kind]} for kind in sorted(runner.keeping.HARMS)]:
+                shutil.rmtree(runner.saves_folder(
+                    dict(harm, **{"--saves": [name]}), "-windows" if args.windows else "",
+                    args.menus_out or os.path.join(runner.MENUS_OUT, "windows" if args.windows else "")),
+                    ignore_errors=True)
         return 0 if good else 1
     finally:
         shutil.rmtree(lock, ignore_errors=True)

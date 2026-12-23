@@ -101,6 +101,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)        # (a test loads this file from another folder)
+import saves as keeping  # noqa: E402  (port/menus/saves.py)
 import settings as measuring  # noqa: E402  (port/menus/settings.py)
 import windows  # noqa: E402  (port/menus/windows.py)
 
@@ -170,12 +171,15 @@ GATE_MARGIN = 0.1
 # (below), the others go to port/play/run.py
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
                   "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
-                  "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1}
+                  "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
+                  "--saves-harm": 1}
 # Saves kept from one run to the next (round 276): a script's --saves NAME
 # gives its run the two drives the game keeps saves on (u: and t:) in
 # build/menus/saves/NAME (NAME-windows for the Windows program); --saves-new
 # NAME does the same and begins with them empty. So a path that changes
 # settings is followed by one that starts the game again on what it saved.
+# --saves-harm KIND (round 277) beside --saves NAME: the run gets a copy of
+# them with the newest save damaged (saves.py's HARMS), in NAME-KIND.
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
 # The screen on top when a path's run ends (--ends SCREEN, or any): what the
@@ -989,6 +993,9 @@ def check_script(play, path):
             problems.append((0, "--preferences takes %s, not %s" % (", ".join(PREFERENCES), value)))
     if "--preferences" in own and "--cache" not in own:
         problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
+    for value in own.get("--saves-harm", []):
+        if value not in keeping.HARMS or "--saves" not in own:
+            problems.append((0, "--saves-harm takes %s beside --saves, not %s" % (", ".join(sorted(keeping.HARMS)), value)))
     for value in own.get("--ends", []):
         if value != "any" and not NUMBER_RE.match(value) and not re.match(ENDS_DASHBOARD + r"\d+$", value):
             problems.append((0, "--ends takes a screen id, any or %sREASON, not %s" % (ENDS_DASHBOARD, value)))
@@ -1459,7 +1466,7 @@ class StepDriver:
         if not all(at is not None and now - at >= READY_SHOWN for at in [self.frames_at] + (
                 [] if self.dark_at is None else [self.dark_at])):
             return False
-        return not step.get("probe") or self.prober is None or self.prober.done(step["probe"])
+        return not step.get("probe") or self.prober is None or self.prober.done(step["probe"], step["pad"])
 
     def move(self, step, now, second):
         """Whether the main menu opened on another row than STEP, the
@@ -3748,7 +3755,22 @@ def saves_folder(own, program="", out=None):
     the tables in OUT; each PROGRAM keeps its own, so that both can play the
     paths at once."""
     name = (own.get("--saves") or own.get("--saves-new") or [None])[-1]
-    return name and os.path.join(out or MENUS_OUT, SAVES, name + program)
+    harm = "-" + own["--saves-harm"][-1] if "--saves-harm" in own else ""
+    return name and os.path.join(out or MENUS_OUT, SAVES, name + harm + program)
+
+
+def ready_saves(own, folder, program="", out=None):
+    """The folder of a script's kept saves as its run finds it: empty for
+    --saves-new, a damaged copy for --saves-harm, else as it was left."""
+    if "--saves-new" in own or "--saves-harm" in own:
+        shutil.rmtree(folder, ignore_errors=True)
+    if "--saves-harm" in own:
+        source = saves_folder({"--saves": own["--saves"]}, program, out)
+        if not keeping.saves_in(source):
+            raise SystemExit("menus/run.py: no saves to damage in %s: play the path that makes them first" % source)
+        keeping.harm(source, folder, own["--saves-harm"][-1])
+    for letter in SAVES_DRIVES:
+        os.makedirs(os.path.join(folder, letter), exist_ok=True)
 
 
 def saves_env(folder, named=os.path.abspath):
@@ -4177,10 +4199,7 @@ def main(argv=None):
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
             since = time.time()
             if settings["saves"]:
-                if "--saves-new" in own:
-                    shutil.rmtree(settings["saves"], ignore_errors=True)
-                for letter in SAVES_DRIVES:
-                    os.makedirs(os.path.join(settings["saves"], letter), exist_ok=True)
+                ready_saves(own, settings["saves"], "-windows" if args.windows else "", args.menus_out)
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
             guard_mode = False if args.no_guard else ("screens" if GAME_START in own else True)
             picture, held = os.path.join(args.port_out, settings["tag"], "run", "frame.bmp"), None
