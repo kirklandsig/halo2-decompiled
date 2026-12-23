@@ -226,12 +226,14 @@ class Coff:
         end = table + 18 * symbols
         self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
         self.entries = [bytearray(data[table + 18 * i:table + 18 * i + 18]) for i in range(symbols)]
-        self.named = {}
+        self.named, self.weak = {}, set()
         i = 0
         while i < symbols:
             e = self.entries[i]
             if e[16] == 2:                                      # an external name
                 self.named[self.text(e)] = i
+            elif e[16] == 105:                                  # a weak one: it gives way to any other definition
+                self.weak.add(self.text(e))
             i += 1 + e[17]
 
     def text(self, e):
@@ -720,6 +722,8 @@ def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
             raise ValueError("%s: %s" % (copies[k], e))
     for r in rows:
         for k in r.homes:
+            if spell(r.name) in getattr(objs[k], "weak", ()):
+                continue        # (COFF) the record's definition takes its place in the link by itself
             if not objs[k].place(spell(r.name)):
                 raise ValueError("%s does not define %s" % (copies[k], r.name))
             objs[k].undefine(spell(r.name))

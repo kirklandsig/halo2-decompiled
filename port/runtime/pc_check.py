@@ -662,6 +662,9 @@ def test(args):
         image = builder.program()
         wave = builder.compile("port/sound/outputs_test_library.c",
                                ["-DSTAND_IN_WAVE", "-Iport/runtime/windows", "-fms-extensions"], "stand_in_wave")
+        # (the sound's table of names has the music decoder's one call too)
+        music = builder.compile("port/sound/music_test_library.c", ["-Iport/runtime/windows", "-fms-extensions"],
+                                "stand_in_music")
         extra = [out / "compat_msvc_runtime.obj"] if library == "ucrtbase" else []
         card = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_STAND_IN"], "stand_in_card")
         pad = builder.compile(SOURCE, FLAGS + ["-DPORT_PC_CHECK_PAD"], "stand_in_pad")
@@ -671,7 +674,7 @@ def test(args):
         images = [image, builder.link(SITS_PROGRAM, builder.objects + [sits]),
                   builder.link(GAME_STAND_IN, [game] + builder.runtime_objects),
                   builder.stand_in(PAD_LIBRARY, PAD_EXPORTS, [pad, builder.host_layer] + extra), builder.stand_in(sound.WINDOWS_STAND_IN, sound.WINDOWS_STAND_IN_EXPORTS,
-                                          [wave, builder.host_layer] + extra),
+                                          [wave, music, builder.host_layer] + extra),
                   builder.stand_in(CARD_LIBRARY, CARD_EXPORTS, [card])]
         (out / "build.log").write_text("\n".join(builder.log))
         return builder, images

@@ -5285,9 +5285,10 @@ def check_windows_names(link, probe, out, jobs):
     the link's own steps (windows_link): every name it lacks must be one
     the game's source defines. A name the C library lacks is so found in
     the round that brings it, without a build of the whole game (round
-    348's exp2). Then once more with a port file in which the compiler makes
-    a call of exp2 (one the source writes is the host layer's): it must be
-    named, for msvcrt alone. The number of failures (0 or 1)."""
+    348's exp2, which port/compat/msvc_runtime.c now gives). Then once more
+    with a port file in which the compiler makes a call of cbrt, which the
+    older library lacks too and no port file gives: it must be named, for
+    msvcrt alone. The number of failures (0 or 1)."""
     rt, lacking = link.windows_owners(probe)
     if rt is None or not probe.windows_tools() or not probe.windows_dll_dir(windows_names_args(jobs)):
         print("ok   winnames: skipped (%s)" % (", ".join(lacking) or "no lld-link and its tools, or no folder of DLLs"))
@@ -5314,18 +5315,18 @@ def check_windows_names(link, probe, out, jobs):
         wrong.append("%s, which %s refers to, is in no object, not the game's, and not in %s" % (
             demangled, refs, libraries))
     if not wrong:
-        planted = wout / "pad-exp2.c"
+        planted = wout / "pad-cbrt.c"
         planted.write_text((ROOT / "port" / "link" / "pad.c").read_text() +
-                           "\ndouble port_link_test_exp2(double x) { return __builtin_exp2(x); }\n")
+                           "\ndouble port_link_test_cbrt(double x) { return __builtin_cbrt(x); }\n")
         got = lacked(["port/link/pad.c=%s" % planted])
-        if [(d, r, l) for d, r, l in got.values()] != [("exp2", "port/link/pad.c", "msvcrt")]:
-            wrong.append("a compiler's call of exp2 in a port file is not told: %s" % got)
+        if [(d, r, l) for d, r, l in got.values()] != [("cbrt", "port/link/pad.c", "msvcrt")]:
+            wrong.append("a compiler's call of cbrt in a port file is not told: %s" % got)
         planted.unlink()
     if wrong:
         print("FAIL winnames: %s" % "; ".join(wrong)[:1500])
         return 1
     print("ok   winnames: the Windows images of the port's own files alone, for msvcrt.dll and for ucrtbase.dll, lack "
-          "no name but the game's own; a compiler's call of exp2 put into one file is named, for msvcrt.dll alone")
+          "no name but the game's own; a compiler's call of cbrt put into one file is named, for msvcrt.dll alone")
     return 0
 
 
