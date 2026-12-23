@@ -23,11 +23,13 @@
    the frames of the last 10 s that are not exactly zero, and the length
    of the exactly silent end in frames. A tail left to decay used to go on
    into the subnormal range and stay there, at many times the cost.
-   "clock_test jump" plays a buffer round and round on the test clock and
+   "clock_test jump" plays a buffer round and round 23 times over and a 2 s
+   sound once on the test clock, with the output the environment names, and
    has that clock jump eight hours between two work calls, as when the
    program was stopped or the machine slept: it prints JUMP, the frames the
    device rendered in the call after the jump, in the next one 10 ms later,
-   and the buffer's status then.
+   the two sounds' status then (1: playing), and how long the call after
+   the jump took in microseconds.
    It builds for Linux and, with the port's Windows command, for Windows. */
 #define _GNU_SOURCE
 #include "checks.h"
@@ -250,33 +252,49 @@ static int play(const char *list)
 #ifdef __linux__
 enum { room_loud_s = 2, room_quiet_s = 30, room_last_s = 10 };
 
+/* The test clock moved on under the device's lock, so the clock thread
+   never reads it half written. */
+static void advance(DWORD ms)
+{
+    sound_lock();
+    test_advance(ms);
+    sound_unlock();
+}
+
 static int jump(void)
 {
-    enum { hours_ms = 8 * 3600 * 1000 };
+    enum { hours_ms = 8 * 3600 * 1000, voices = 24 };
     test_clock(1000);
     LPDIRECTSOUND sound = NULL;
     if (DirectSoundCreate(NULL, &sound, NULL) != S_OK || !sound) {
         printf("FAIL no device\n");
         return 1;
     }
+    fill(first_sound, first_frames, first_left, first_right);
     fill(last_sound, last_frames, last_left, last_right);
-    LPDIRECTSOUNDBUFFER b = buffer(last_sound, last_frames);
-    if (!b)
-        return 1;
-    IDirectSoundBuffer_Play(b, 0, 0, 1);
-    test_advance(10);
+    LPDIRECTSOUNDBUFFER b[voices];
+    for (unsigned i = 0; i < voices; ++i) {
+        b[i] = i ? buffer(last_sound, last_frames) : buffer(first_sound, first_frames);
+        if (!b[i])
+            return 1;
+        IDirectSoundBuffer_Play(b[i], 0, 0, i != 0);
+    }
+    advance(10);
     DirectSoundDoWork();
-    uint64_t before = sound_device.frame;
-    test_advance(hours_ms);
+    uint64_t before = sound_device.frame, called = monotonic_us();
+    advance(hours_ms);
     DirectSoundDoWork();
-    uint64_t after = sound_device.frame;
-    test_advance(10);
+    uint64_t after = sound_device.frame, took = monotonic_us() - called;
+    advance(10);
     DirectSoundDoWork();
-    DWORD status = 0;
-    IDirectSoundBuffer_GetStatus(b, &status);
-    printf("JUMP %llu %llu %lu\n", (unsigned long long)(after - before),
-           (unsigned long long)(sound_device.frame - after), (unsigned long)status);
-    IDirectSoundBuffer_Release(b);
+    DWORD once = 0, round = 0;
+    IDirectSoundBuffer_GetStatus(b[0], &once);
+    IDirectSoundBuffer_GetStatus(b[1], &round);
+    printf("JUMP %llu %llu %lu %lu %llu\n", (unsigned long long)(after - before),
+           (unsigned long long)(sound_device.frame - after), (unsigned long)once & 1, (unsigned long)round & 1,
+           (unsigned long long)took);
+    for (unsigned i = 0; i < voices; ++i)
+        IDirectSoundBuffer_Release(b[i]);
     IDirectSound_Release(sound);
     return 0;
 }

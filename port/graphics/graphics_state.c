@@ -41,6 +41,11 @@ DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT] = {
 	PORT_SIMPLE_ROWS(0x80), PORT_SIMPLE_ROWS(0xa0), PORT_SIMPLE_ROWS(0xc0), PORT_SIMPLE_ROWS(0xe0)
 };
 
+/* the general stages' two constants as states: function_18ee0 numbers them
+   from 10 (the first, eight stages) and from 18 (the second) */
+#define PORT_STATE_FIRST_CONSTANT 10
+#define PORT_STATE_SECOND_CONSTANT 18
+
 static void port_render_state_set(DWORD state, DWORD value)
 {
 	/* the words the game wrote before this call draw with the states
@@ -54,6 +59,18 @@ static void port_render_state_set(DWORD state, DWORD value)
 		port_graphics.final_constants[0] = value;
 	else if (state == D3DRS_PSFINALCOMBINERCONSTANT1)
 		port_graphics.final_constants[1] = value;
+	/* round 375 (lane 7's find of its round 351): and the general stages'
+	   constants. Where a draw has the pixel program of the draw before it,
+	   function_18ee0 sends no program, but each constant that changed as a
+	   state of its own: 10 and the stage for the first (the words at
+	   + 0x144c, the definition's PSConstant0), 18 and the stage for the
+	   second (+ 0x146c, PSConstant1). They go into the program the next
+	   draw takes; left in the table alone, the draw kept the constants of
+	   the draw before it */
+	else if (state >= PORT_STATE_FIRST_CONSTANT && state < PORT_STATE_FIRST_CONSTANT + 8)
+		port_graphics.pixel_shader_program.PSConstant0[state - PORT_STATE_FIRST_CONSTANT] = value;
+	else if (state >= PORT_STATE_SECOND_CONSTANT && state < PORT_STATE_SECOND_CONSTANT + 8)
+		port_graphics.pixel_shader_program.PSConstant1[state - PORT_STATE_SECOND_CONSTANT] = value;
 }
 
 /* D3DDevice_SetRenderState(state, value): 15 game files; function_12560

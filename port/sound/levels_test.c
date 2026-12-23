@@ -108,7 +108,7 @@ static int16_t sample(unsigned i)
 /* Each work call's milliseconds on the test clock, and the move made
    before it (0 for none, else the number of the row of LEVELS below). The
    first move comes 40 ms after the sound's start, the next ones 40, 20, 60,
-   5, 5, 160 and 80 ms apart, then one after 600 ms at rest (the game's
+   5 and 5 ms apart, then three after 160, 80 and 600 ms at rest (the game's
    pace, 20 ms), then three more 40, 40 and 20 ms apart. */
 #define REST {20, 0}
 static const struct { unsigned short ms, move; } pace[] = {

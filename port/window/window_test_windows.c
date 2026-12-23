@@ -4107,7 +4107,10 @@ int __cdecl system(const char *command);
    device ("on" or "off"). It writes the settings it was given, the window's
    state file as the game's window would, and the lines of the log the start
    file looks for ("data": two on the folder of the game's data, as
-   port/link/data_folder.c writes them). With "again" it starts the start file a second time while
+   port/link/data_folder.c writes them; "drives": one on a folder the game
+   writes in, as port/runtime/drives.c does; "music": the line on a PC without
+   the music's decoder, as port/sound/music.c writes it; "second": the status of
+   a second copy on the same folder). With "again" it starts the start file a second time while
    it runs itself, as a player's second click would */
 static int play_stand_in(const char *how, const char *self)
 {
@@ -4134,6 +4137,10 @@ static int play_stand_in(const char *how, const char *self)
 	if (strstr(how, "data"))
 		fputs("port link: game data: a stand-in's file is cut short\n"
 			"port link: game data: a stand-in's folder is missing\n", stderr);
+	if (strstr(how, "drives"))
+		fputs("port runtime: drives: a stand-in's disk is full\n", stderr);
+	if (strstr(how, "music"))
+		fputs("sound: music: no decoder for the game's music here (a stand-in), the music is silent\n", stderr);
 	if (strstr(how, "page"))
 		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);
@@ -4148,7 +4155,8 @@ static int play_stand_in(const char *how, const char *self)
 		printf("the second start's status %d\n", status);
 		fflush(stdout);
 	}
-	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : strstr(how, "limit") ? 5 : 0;
+	return strstr(how, "fault") ? 3 : strstr(how, "closed") ? (int)0xC000013Au : strstr(how, "limit") ? 5 :
+		strstr(how, "second") ? 2 : 0;
 }
 
 int main(int argc, char **argv)

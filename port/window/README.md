@@ -627,21 +627,23 @@ table above: this host still held the data in memory.
 builds the port's Windows program on Linux (lane 7's link, optimised
 unless `--unoptimised` is given, a few minutes from nothing, with the
 tools `port/link/README.md` lists
-under "On Windows") and puts it in DIR with two more files:
+under "On Windows") and puts it in DIR with four more files:
 
 | File | What it is |
 | --- | --- |
 | `image-msvcrt.exe` | the game as a Windows program, built from the game's source and `port/`; it needs only what every Windows has |
 | `play.cmd` | the start file: starts the game in its window |
-| `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls |
+| `how-to-play.txt` | the guide: the data, the drives, the picture, the sound, the controls, how to leave |
+| `check-pc.exe` | started first: what this PC lacks for the game (`port/README.md`, "What only a Windows PC can show") |
+| `by-hand.txt` | what to look at by eye, a line for each |
 
 Copy DIR to the PC. There, drag the folder that holds the game's own
-`maps` folder (your copy of the game's data) onto `play.cmd`; or put the
-three files beside the `maps` folder and start `play.cmd` with a double
+`maps` folder (your copy of the game's data) onto `play.cmd`; or put
+these files beside the `maps` folder and start `play.cmd` with a double
 click; or `play.cmd C:\path\to\copy` in a command prompt. DIR holds none of
-the game's data. The first level also needs your copy of the game's
-executable as `default.xbe` beside the `maps` folder, which the port only
-reads.
+the game's data. Every game, a campaign level or one on a split screen, also
+needs your copy of the game's executable as `default.xbe` beside the `maps`
+folder, which the port only reads.
 
 Before round 348 a player on Windows had to copy the program out of the
 link's folder and set the window, the picture, the graphics and the data
@@ -668,7 +670,19 @@ off by default or what drew the game. `play.cmd`:
   how the game ended: by itself, by the window's close or Ctrl+C, at a
   fault, with the missing start-up values named when that is why, or with
   another status, which it names.
-- keeps the game's words in `log.txt` (and `output.txt`) beside itself.
+- keeps the game's words in `log.txt` (and `output.txt`) beside itself, and
+  those of the game before in `log-before.txt` (lane 12's round 310): a player
+  whose game crashed starts it again first and looks for the reason afterwards.
+  A start that ended at its look at the folder does not take that log's place.
+  After an end that was not the player's it says which file to send, after the
+  cause where it knows one: a missing `default.xbe` is put right, not sent.
+- tells the game's window from its own text window, whose closing ends the
+  game at once, and says that a game is left by the last line of its own menu
+  first (lane 7's round 354).
+- says, where the log has it, that the game's music was silent since this
+  Windows has no decoder for it, and what brings one; and that the game cannot
+  run on this PC, with the game's own line on why (a fixed place in memory that
+  no start could get).
 - refuses to start a second game on the same folder while one runs there
   (that game's log, which it holds open, cannot be opened again); the
   running game and its files are left alone.
@@ -790,7 +804,11 @@ refuses a new run on them until it has ended.
   that port (the runtime's call before a read of one port,
   `port_gamepad_port_calls`, given the window's port alone; on the
   presenting thread the waiting events are taken first), and after each
-  frame's events. A gamepad of the runtime's own backends (Linux event
+  frame's events. The window opens before the game asks for its gamepads,
+  so the lowest free port is the first one: the keyboard is player one,
+  and the first gamepad plugged into the computer is player two, whether
+  it was there before the start or comes later (seen in the whole game in
+  round 353). A gamepad of the runtime's own backends (Linux event
   devices, Windows's gamepad library, the scripted gamepad) keeps its own
   port beside it, and its backend keeps its own call before a read; a
   gamepad script keeps the first port ("A gamepad script beside the

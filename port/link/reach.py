@@ -16,10 +16,13 @@ small loops are unrolled too. Then every function's parameters get the range
 its fixed offsets reach, through the calls it makes, and every local, by-value
 parameter and global is held to that range. Only fixed offsets count, so a
 row is a real access on some path, though perhaps a path no caller takes.
+A global pointer that no file does more with than read it still holds its
+start value, so what is reached through it counts for the variable it points
+at.
 
-What it cannot see: an offset computed at run time, a pointer read back from
-memory, calls through pointers, inline assembly, and host library functions
-other than the block copies and fills the compiler knows.
+What it cannot see: an offset computed at run time, any other pointer read
+back from memory, calls through pointers, inline assembly, and host library
+functions other than the block copies and fills the compiler knows.
 
 The same text form answers a second question, with --names FILE: do the files
 that share a name mean the same by it? A Microsoft name says a parameter's or a
@@ -198,6 +201,9 @@ CALL = re.compile(r"(?:tail |musttail |notail )?(?:call|invoke) (.*?)@(%s)\((.*)
 # the block copies and fills: the compiler's own, and the copy of
 # port/compat/msvc.h (its loops for words and bytes would read as both run)
 BLOCK = re.compile(r"llvm\.mem(cpy|move|set)\.|\?port_mem(cpy)_forward@@")
+NAMED = re.compile("@(%s)" % NAME)
+READ_POINTER = re.compile("load (?:volatile )?ptr, ptr @(%s)(?:,|$)" % NAME)
+READ_GLOBAL = re.compile("load [^@]*, ptr @(%s)(?:,|$)" % NAME)
 KIND = re.compile(r"(.*?)\b(global|constant) (.*)$")
 
 
@@ -248,6 +254,8 @@ class File:
         self.types = Types(layout, named)
         self.globals = {}           # name -> (size, linkage word)
         self.functions = {}         # name -> (internal, variables, accesses, calls)
+        self.starts = {}            # a global that is one pointer -> its start value: ((base, offset),)
+        self.loose = set()          # globals named in another way than to read them: these may change
         body, head = None, None
         for l in lines:
             if body is not None:
@@ -272,6 +280,11 @@ class File:
         if size is not None:
             self.globals[unquote(m.group(1))] = (size, "internal" if re.search(r"\b(internal|private)\b", k.group(1))
                                                  else "shared")
+        self.loose.update(unquote(n) for n in NAMED.findall(t))
+        if t.startswith("ptr "):
+            held = self.pointer(split_args(t)[0][4:], {})
+            if held:
+                self.starts[unquote(m.group(1))] = held
 
     def where(self, l):
         m = re.search(r"!dbg !(\d+)", l)
@@ -341,6 +354,11 @@ class File:
                     values[result] = ((("a", result), 0),)
                 continue
             op = re.sub(r", !.*$", "", op)
+            read = READ_POINTER.match(op)
+            if read:
+                values[result] = ((("s", unquote(read.group(1))), 0),)
+            elif "@" in op and not READ_GLOBAL.match(op):
+                self.loose.update(unquote(n) for n in NAMED.findall(op))
             if op.startswith("getelementptr "):
                 parts = split_args(re.sub(r"^getelementptr (?:inbounds )?", "", op))
                 values[result] = self.step(parts, values)
@@ -560,7 +578,7 @@ def text_form(job):
         if q.returncode:
             return source, None, q.stderr.decode("utf-8", "replace").strip()[:300], None
         f = File(source, q.stdout.decode("utf-8", "replace"))
-        out.append((f.globals, f.functions))
+        out.append((f.globals, f.functions, f.starts, f.loose))
     # (read before the passes above, which drop and add words of a declaration)
     return source, out, "", shared_names(p.stdout.decode("utf-8", "replace")) if names else None
 
@@ -573,7 +591,12 @@ class Program:
 
     def __init__(self, forms):
         self.shared, self.own, self.sizes, self.own_sizes = {}, {}, {}, {}
-        for source, (globs, functions) in forms:
+        loose, self.held = set(), {}
+        for source, (globs, functions, starts, named) in forms:
+            own = set(n for n, (_, linkage) in globs.items() if linkage == "internal")
+            loose.update((source if n in own else None, n) for n in named)
+            for n, held in starts.items():
+                self.held[(source if n in own else None, n)] = (source, held)
             for n, (size, linkage) in globs.items():
                 if linkage == "internal":
                     self.own_sizes[(source, n)] = size
@@ -584,6 +607,8 @@ class Program:
                     self.own[(source, n)] = (source, accesses, calls)
                 else:
                     self.shared.setdefault(n, (source, accesses, calls))
+        # the pointers that keep their start value: no file does more with their name than read it
+        self.held = dict((k, v) for k, v in self.held.items() if k not in loose)
         self.memo = {}
 
     def find(self, source, name):
@@ -622,7 +647,7 @@ class Program:
 
     def rows(self, forms):
         out = {}
-        for source, (_, functions) in forms:
+        for source, (_, functions, _, _) in forms:
             for n, (internal, variables, accesses, calls) in functions.items():
                 for v, (what, size) in variables.items():
                     r = self.gather(source, accesses, calls, ("a", v))
@@ -633,7 +658,22 @@ class Program:
                         self.sizes.get(g, (None, ""))
                     if size is not None:
                         self.judge(out, "global", home, n, g, size, self.gather(source, accesses, calls, base), source)
+                for base in set(x[0] for x in accesses + calls if x[0][0] == "s"):
+                    self.through(out, source, n, accesses, calls, base)
         return out
+
+    def through(self, out, source, n, accesses, calls, base):
+        """Judges what function n reaches through the global pointer of base,
+        when that pointer keeps its start value."""
+        at, held = self.held.get((source, base[1])) or self.held.get((None, base[1])) or (None, ())
+        for (_, g), start in held:
+            size, home = self.sizes.get(g, (None, ""))
+            if (at, g) in self.own_sizes:
+                size, home = self.own_sizes[(at, g)], at
+            if size is not None:
+                reached = self.gather(source, accesses, calls, base)
+                moved = dict((k, tuple((e[0] + start,) + e[1:] for e in r)) for k, r in reached.items())
+                self.judge(out, "global", home, n, g, size, moved, source)
 
     @staticmethod
     def judge(out, what, home, function, v, size, r, user=None):
@@ -677,12 +717,15 @@ def main():
     rows, variables, named = {}, 0, set()
     for i in range(len(PASSES)):
         form = [(s, parts[i]) for s, parts in forms]
-        for key, row in Program(form).rows(form).items():
+        program = Program(form)
+        if i == 0:
+            print("%d pointers that keep their start value" % len(program.held), file=sys.stderr)
+        for key, row in program.rows(form).items():
             if key not in rows or abs(rows[key][1]) < abs(row[1]):
                 rows[key] = row
         if i == 0:
-            variables = sum(len(f[1]) for _, (_, fs) in form for f in fs.values())
-            named = set((s if linkage == "internal" else "", n) for s, (g, _) in form for n, (_, linkage) in g.items())
+            variables = sum(len(f[1]) for _, (_, fs, _, _) in form for f in fs.values())
+            named = set((s if linkage == "internal" else "", n) for s, (g, _, _, _) in form for n, (_, linkage) in g.items())
     print("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls")
     for (what, kind, home, function, v), (size, end, where, steps, user) in sorted(rows.items()):
         calls = " <- ".join("%s (called at %s)" % s for s in reversed(steps))

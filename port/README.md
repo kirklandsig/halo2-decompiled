@@ -131,7 +131,9 @@ C library uses 32. On an ELF host `wchar.h` gives each wide call the game
 makes (`wcslen`, `wcsncpy`, `wcsncat`, `wcscmp`, `wcsncmp`, `wcschr`,
 `towlower`, `iswspace`, `iswalnum`) the assembler name `port_<name>`, so the
 game reaches the port's 16-bit versions and never the host's. A Windows C
-library is already 16-bit and keeps the plain names.
+library is already 16-bit and keeps the plain names. `iswalnum` counts
+western Europe's accented letters too (0xC0 to 0x17F without the times and
+divide signs), as both Windows C libraries do (lane 15's round 250).
 
 **The runtime** (`compat/msvc_runtime.c`, built for the host's own 32-bit
 ABI):
@@ -861,6 +863,8 @@ test, built as a Windows program, runs under Wine:
 - With `ucrtbase.dll` it links since 2026-12-13, with the start-up's
   part for that DLL giving the calls it lacks (the table above), and
   passes the same checks.
+- Since lane 15's round 250 the test makes 127 checks with GCC, 133 with
+  clang for Linux, 139 in the port's own build and 137 as a Windows program.
 - What this does not show: Wine's DLLs are Wine's own code, written to
   behave as Microsoft's, not Microsoft's; a build on Windows should run
   the same test there. The system services now build for Windows too
@@ -1003,7 +1007,7 @@ carry more than their type"; `--waits` (with `--compiler clang`, needs
 LLVM's `opt`: the loops that only another thread can end and that read
 plain memory, in `waits.txt`; exit 1 for one that `msvc.h` does not list;
 see "Waits on plain memory"). With `HALO2_PORT_TYPE_CHECKS` set in the
-environment (`1`, or a list of `bool`, `call` and `stack`) the clang
+environment (`1`, or a list of `bool`, `call`, `float` and `stack`) the clang
 command, and so `port/link.py`'s, has clang's checks of a bool's value and
 of a call's type (both with `1`) and of a write past a function's
 variables (`stack`). With the msvc target `--objects` makes COFF objects
@@ -1569,7 +1573,7 @@ reads it.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
-| `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1`, or a list of `bool`, `call`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
+| `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1` (`bool` and `call`), or a list of `bool`, `call`, `float`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
 | `HALO2_PORT_ASSUME_STOP` | `compat/` | `1`: stop at the first `__assume(0)` the game reaches (default: report each place once and go on) |
 | `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
 | `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
@@ -1626,12 +1630,17 @@ reads it.
 | `HALO2_PORT_SWIZZLED_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the copy of a swizzled target into rows, and the copy back, wait in the queue in the draws' order; `0`: the device's own, after a wait each; `check`: both, compared; `open`: the copy back alone the device's own (a test's way to that path) |
 | `HALO2_PORT_RESOURCE_WAITS` | `graphics/` (lane 4, round 370) | unset or `1`: a lock and a vertex block's busy test wait for the queued draws that use that memory; `0`: for every queued draw, as before; `check`: both, one after the other, and the memory compared |
 | `HALO2_PORT_OUTSIDE` | `graphics/` (lane 4, round 370) | unset or `1`: a triangle whose corners all lie outside one side of the draw's rectangle is left out, and a draw of such triangles alone is not made; `0`: every triangle drawn, as before (no pixel changes) |
+| `HALO2_PORT_PLACES` | `graphics/` (lane 4, round 373) | unset or `1`: a draw no cut touches goes to the Vulkan backend as its vertices and its triangles' places among them; `0`: written out as triangles, as before; `check`: both, compared byte by byte |
+| `HALO2_PORT_SHAPES` | `graphics/` (lane 4, round 373) | a file's name: the shapes a run draws with are kept there, and the next run makes them on a thread of its own while the game starts; `0`: no list; unset: `shapes.bin` in the port's own folder (`HALO2_PORT_ROOT`) where that folder is there already |
+| `HALO2_PORT_SHAPES_WAIT` | `graphics/` (lane 4, round 373) | `1`: the first draw waits for the whole list, for tests |
+| `HALO2_PORT_VULKAN_TEXTURE_ROOM` | `graphics/` (lane 4, round 374) | how many textures the Vulkan backend keeps as images of its own, 8 to 1,024 (unset: 1,024; before that round 256); past them, or past 768 MB of images, the one used longest ago goes and is made again at its next draw |
 | `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
 | `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
 | `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
 | `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
+| `HALO2_PORT_PIXEL_KEPT` | `graphics/` (lane 2, round 259) | unset or `1`: texture levels that draws keep reading are kept worked out, at most 128 MB of them; `0`: every draw reads the memory; `check`: each draw's first use of a level compares it with the memory, and the stale ones are counted (no pixel changes) |
 | `HALO2_PORT_PIXEL_WIDE` | `graphics/` (lane 2, round 256) | unset or `1`: a span's pixels go side by side from the row's columns to the stored words, eight at once on a processor with AVX2 and FMA, else four; `4`: four on any processor; `0`: the steps before it; `check`: every band drawn both ways and compared, and each kept program of the combiners written again and compared, the counts on the error output; `check4`: the same with four (no pixel changes). Not in one run with `HALO2_PORT_RASTER_BAND=check`, under which every band goes the old way |
 | `HALO2_PORT_RASTER_DELAY` | `graphics/` (lane 2, round 256) | for tests: every band of a queued draw waits this many microseconds before it is drawn, so a reader that does not wait for its draws is seen; unset or `0`: none (no pixel changes) |
 | `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
@@ -1892,9 +1901,9 @@ With `HALO2_PORT_TYPE_CHECKS=1` in the environment the probe's clang command
 has the first two of clang's own checks below, and `port/link.py`, which
 takes its command from the probe, builds the whole game with them. Their
 reports come from the port's runtime (`compat/msvc_runtime.c`), each place
-once, and the program goes on as it does without them. The third is asked
-for by name (`HALO2_PORT_TYPE_CHECKS=stack`, or `1,stack`) and ends the
-program:
+once, and the program goes on as it does without them. The other two are
+asked for by name (`HALO2_PORT_TYPE_CHECKS=float`, or `1,float,stack`), and
+the last ends the program:
 
 - `bool`: a bool that holds neither 0 nor 1 where it is read from memory.
   Microsoft's compiler tests the whole byte, clang the lowest bit, so an
@@ -1907,6 +1916,9 @@ program:
   harm: `probe.py --call-types LOG --image IMAGE` names the functions from
   the program and keeps the calls with another number of parameters, another
   convention, or a parameter or result narrow on one side only.
+- `float` (lane 15's round 250): a float that does not fit a 32-bit integer
+  where it is turned into one, at the places where the console's way (on the
+  x87 unit) and the port's give two different integers.
 - `stack`: a write past a function's own variables, found when the function
   returns. On the console a 6-byte structure has 8 bytes of stack to
   itself, and a callee that fills 8 does no harm; here the last 2 lie in
@@ -2749,7 +2761,8 @@ reacts to the precision setting.
 into `exp2(x)` (`unknown_050690.cpp:602`, `unknown_192b90.cpp:63`; at -O0
 the objects call `pow`), and on this host the two give the same double for
 all of 200,000 random arguments from -64 to 64, under either precision
-(round 257's measurement).
+(round 257's measurement). Since lane 15's round 250 the runtime has an
+`exp2` for a Windows program too, whose `msvcrt.dll` has none.
 
 ## Rules
 

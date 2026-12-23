@@ -65,6 +65,25 @@ int __real___clock_gettime64(clockid_t which, struct timespec *now);
 #define real_gettime clock_gettime
 #endif
 
+#ifdef _WIN32
+/* The Windows program is linked so that every sleep comes here. With
+   SOUND_TEST_TICK_US set, a sleep lasts to the end of a whole tick that
+   long, as on a PC whose timer nobody has made finer (15,625 us there; the
+   game's own start-up asks for 1 ms). */
+int __real_port_host_nanosleep(const struct timespec *wait, struct timespec *left);
+int __wrap_port_host_nanosleep(const struct timespec *wait, struct timespec *left);
+int __wrap_port_host_nanosleep(const struct timespec *wait, struct timespec *left)
+{
+    const char *tick = getenv("SOUND_TEST_TICK_US");
+    unsigned long us = tick ? strtoul(tick, NULL, 10) : 0;
+    if (!us)
+        return __real_port_host_nanosleep(wait, left);
+    uint64_t ticks = ((uint64_t)wait->tv_sec * 1000000u + (unsigned long)(wait->tv_nsec / 1000) + us - 1) / us;
+    struct timespec whole = {(time_t)(ticks * us / 1000000), (long)(ticks * us % 1000000) * 1000};
+    return __real_port_host_nanosleep(&whole, left);
+}
+#endif
+
 static uint64_t now_us(void)
 {
     struct timespec now;
