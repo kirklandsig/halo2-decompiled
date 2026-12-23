@@ -1,4 +1,5 @@
 #include "filter_storage.h"
+#include "placement_table.h"
 #include "render_state_cache.h"
 #include "render_source_storage.h"
 #include "visibility_storage.h"
@@ -5877,7 +5878,7 @@ void __stdcall function_4ebd0(long tag, long context, long first, long second,
         g_55e6e8 = 32.0f;
         g_55e6ec = 64.0f;
     }
-    byte *table = *(byte **)((byte *)g_4e0348 + 0x238);
+    byte *table = placement_table_get();
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
     byte *block = *(byte **)(table + 0x14) + *(short *)(record + 6) * 0x2c;
     s_tag_reference const *entry = *(s_tag_reference const **)((byte *)g_4e0350 + 0x37c) + (signed char)record[0];

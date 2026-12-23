@@ -579,7 +579,13 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // P449: Dominant-force/positive-force, moving-surface and friction-sign outcomes in bool/long:
 // eight 1364 fast (control 1367; full 1391). NOT kept: three-point context-relative gain; no exact frame/result repair.
 
-// score 1275 (was 1344): From-scratch rewrite using existing shared helpers (normalize3d, vector3f_scale,
+// score 1249 (was 1275): Drops the hoisted tilt-ramp difference locals diff_10/diff_01, uses retail's NaN-matching
+// if (u <= k0) ramp = 0.0f; else ramp = 1.0f; in the near-zero tilt-ramp branch (matching all 55 instructions
+// 0x206430..0x2064d6 verbatim and eliminating the 8 tail int3 bytes), and replaces raw object + 0xb4 casts with
+// havok_object_get and object->havok_component_index (6214/6238 B, exact 0x58c frame, imul 3/3, Al 875 -> 816,
+// Mk 476 -> 454, first +0x11: component_index inside if (point->active) drops object priority so state takes EBP
+// for EDI; Loop 3 remains search-before-release).
+// Earlier 1275 (was 1344): From-scratch rewrite using existing shared helpers (normalize3d, vector3f_scale,
 // vector3f_add, vector3f_add_scaled, cross3f_staged, length_sq3f, dot3f, vector3d_from_points3d,
 // point_offset_along_vector, havok_component_rigid_body_get, s_vehicle_ray), typed point/contact/impact structs,
 // nested if (point->active) component lookup, if/else-if tilt ramp, in-place contact velocity and scaled normal
@@ -2239,13 +2245,34 @@ typedef char assert_206090_impact_size[(sizeof(s_206090_impact) == 0xa0) ? 1 : -
 // 1207 (srch<rel; NOT kept: break loop); direct !keep 1301, material operand order alone 1275. Main score 1275
 // (kept), pure-real hoisted rewrite best 1371 (+0x64: 3-insn Loop 1 gap and Loop 3 srch<rel; 1227/1302 with
 // one-caller count helper). Body unchanged at 1275.
+// M3 lane GB r205 (32 compiled fast trials across 3 batches + plain confirmation with 0x2056e0, 0x2078f0, 0x2079f0,
+// 0x207ab0, 0x2277b0, 0x185be0, 0x1c4590, 0x24cf66, 0x214ac0 and 0x214b80 all MATCH, 0 caveats; baseline control
+// 1275 at 6238/6238 B, +0x11, fr=0x58c, Al=875, Mk=476, 8 tail int3; kept 1275 -> 1249, -26): Batch 1 on 1275 (12):
+// dropping diff_01 and writing u <= k0 ? 0.0f : 1.0f in the tilt ramp snaps all 55 instructions 0x206430..0x2064d6
+// to retail verbatim and drops 1275 -> 1262 (6214 B, 0 int3, Al=852, Mk=451); havok_object_get ties 1275;
+// impact_direction at top of compression > 0.0001f 1272 (Mk=470); body_index alone 1294 (fr=0x590); body_index +
+// max_push + min_mass/max_mass 1304 (Al=821, Mk=459); steer_y + length_a + ray.vector first 1300; bool found dedup
+// 1302 (0 int3, Mk=471); nested is_secondary with !keep 1301 (0 int3); locked_or_braking first 1304 (Mk=467);
+// non-in-place normal_copy tangent subtraction 1326; real combo 1287 (Al=822, Mk=456), + bank locals 1344 (Al=766,
+// Mk=429). Batch 2 ablations and combos on 1262 (12 valid): dropping both diff_10 and diff_01 with u <= k0 ? 0.0f :
+// 1.0f drops 1275 -> 1249 (-26, 6214 B, 1452/1455 insns, fr=0x58c, 0 int3, Al=816, Mk=454); dropping only diff_01
+// 1386; dropping both diffs with old k0 < u 1272; only u <= k0 keeping both diffs 1406 (Mk=450); on 1262,
+// impact_direction at top 1246 (Mk=439; NOT kept: moved declaration), ray.vector first 1261 (Mk=440), double static
+// product 1262, havok_object_get 1264, Loop 3 keep-first 1278, bool found dedup 1283 (Mk=442), in-branch
+// kinetic_root 1390 (Mk=422), mass locals 1425 (Al=759, Mk=435). Batch 3 on 1249 (8): if (u <= k0) ramp = 0.0f;
+// else ramp = 1.0f; ties 1249 (exact same code, kept), + havok_object_get and object->havok_component_index ties
+// 1249 (kept, plain-confirmed 1249), + if/else bank_t ties 1249, dropping abs_a/abs_b 1272, vector3f_add_scaled
+// forward_proj 1276, direct pdef/point tilt reads 1414, vector3f_add_scaled tangent_velocity 1543 (fr=0x57c), and
+// hoisted object/component/definition + component_index with the exact tilt ramp 1374 (6198 B, +0x64, Al=747,
+// Mk=424, 0 int3). Main score 1275, kept 1249 (-26, first +0x11: component_index inside if (point->active) drops
+// object priority so state takes EBP for EDI; hoisted form 1374 at +0x64).
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
     s_206090 *state = (s_206090 *)arg_0;
     s_206090_definition *definition = state->definition;
-    byte *object = *(byte **)(g_4e0300->data + (state->object_index & 0xffff) * 12 + 8);
-    s_havok_component *component = havok_component_get(*(long *)(object + 0xb4));
+    s_havok_object *object = havok_object_get(state->object_index);
+    s_havok_component *component = havok_component_get(object->havok_component_index);
     vector3f linear_velocity, angular_velocity;
     function_ba1d0(state->object_index, &linear_velocity, &angular_velocity);
     *arg_1 = *g_4687a4;
@@ -2273,7 +2300,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
         vector3f_scale(g_4687bc, ray_a + ray_b, &ray.vector);
         if (point->active)
         {
-            long component_index = *(long *)(object + 0xb4);
+            long component_index = object->havok_component_index;
             if (component_index != NONE)
             {
                 s_havok_component *ray_component = havok_component_get(component_index);
@@ -2285,11 +2312,14 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     real k0 = pdef->tilt_k0;
                     real ramp;
                     real u = point->up_k;
-                    real diff_10 = k1 - k0;
-                    real diff_01 = k0 - k1;
-                    if ((diff_10 >= 0.0f ? diff_10 : -diff_10) < 0.001f ||
-                        (diff_01 >= 0.0f ? diff_01 : -diff_01) < 0.001f)
-                        ramp = k0 < u ? 1.0f : 0.0f;
+                    if (((k1 - k0) >= 0.0f ? (k1 - k0) : -(k1 - k0)) < 0.001f ||
+                        ((k0 - k1) >= 0.0f ? (k0 - k1) : -(k0 - k1)) < 0.001f)
+                    {
+                        if (u <= k0)
+                            ramp = 0.0f;
+                        else
+                            ramp = 1.0f;
+                    }
                     else if (k1 > k0)
                     {
                         if (u <= k0)
@@ -2297,7 +2327,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                         else if (u >= k1)
                             ramp = 1.0f;
                         else
-                            ramp = (u - k0) / diff_10;
+                            ramp = (u - k0) / (k1 - k0);
                     }
                     else
                     {
@@ -2306,7 +2336,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                         else if (u >= k0)
                             ramp = 0.0f;
                         else
-                            ramp = (k0 - u) / diff_01;
+                            ramp = (k0 - u) / (k0 - k1);
                     }
                     real compression = hit_depth > 0.0f ? 1.0f - hit_depth / ray_b : 1.0f;
                     real force = (*(real *)g_51e9c4 * compression * compression - pdef->damping * dot3f(&point->velocity, &ray.normal)) *
@@ -2333,7 +2363,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
     long collected_impacts[32];
     s_query_batch_result query_results[16];
     if (definition->contact_count > 0)
-        function_1821d0(*(long *)(object + 0xb4), definition->traction_min, query_results, definition->contact_count);
+        function_1821d0(object->havok_component_index, definition->traction_min, query_results, definition->contact_count);
     for (long i = 0; i < definition->contact_count; i++)
     {
         s_206090_contact *contact = &state->contacts[i];
@@ -2446,7 +2476,7 @@ bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, 
                     point_offset_along_vector(&contact->position, &contact->normal, -(cdef->distance - contact->compression - 0.0001f), &impact_position);
                     s_impact_data impact_data;
                     impact_data.unknown00 = false;
-                    impact_data.component_a = *(long *)(object + 0xb4);
+                    impact_data.component_a = object->havok_component_index;
                     impact_data.unknown08 = 0;
                     impact_data.material_a = cdef->material_a;
                     impact_data.component_b = NONE;

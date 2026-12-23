@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2304: `0x41640` matched or not with the layout of the whole image; by its author's count it now matches in all 64 symbol table states instead of 37 (#2304: six functions read the structure bsp's table of placed objects through one shared tested getter, `include/placement_table.h`). The getter's test is there for the match; retail shows none.
+
+## 2026-12-23: 11303 functions match
+
+```
+matched 11303 of 11326 game functions (2722156 of 2786206 bytes, 97.70%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 704 (#2302): `0x36b50` and `0x37260` match.
+
 ## 2026-12-23: 11301 functions match
 
 ```
