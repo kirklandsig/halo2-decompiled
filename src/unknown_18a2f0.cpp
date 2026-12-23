@@ -6,7 +6,6 @@
 #include "globals.h"
 #include "bit_vector.h"
 
-extern "C" void _ReadWriteBarrier(void);
 
 struct s_looping_sound
 {
@@ -301,7 +300,6 @@ long function_18a5a0(long tag_index, long object_index, real value)
 
 #pragma auto_inline(on)
 
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x18a600
 long function_18a600(long tag_index, real value)
 {
@@ -317,15 +315,12 @@ long function_18a600(long tag_index, real value)
 
 			sound->type = 4;
 			sound->value2 = 3;
-			_ReadWriteBarrier();
 			sound->flags = 0;
-			_ReadWriteBarrier();
-			sound->flag_bits.bit8 = true;
+			word_flags_set(&sound->flags, 8, true);
 			sound->value8 = value;
 			sound->tag_index = tag_index;
 			sound->value6 = NONE;
-			_ReadWriteBarrier();
-			sound->flag_bits.bit0 = true;
+			word_flags_set(&sound->flags, 0, true);
 			if (definition->duration > 0.0f)
 			{
 				s_game_time_globals *local_0 = g_510c54;
@@ -340,9 +335,7 @@ long function_18a600(long tag_index, real value)
 	}
 	return datum_index;
 }
-#pragma function(_ReadWriteBarrier)
 
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x18a6c0
 long function_18a6c0(long tag_index, long value)
 {
@@ -358,22 +351,17 @@ long function_18a6c0(long tag_index, long value)
 			sound->type = 2;
 			sound->value2 = 3;
 			sound->value10 = value;
-			word *flags_ptr = &sound->flags;
-
-			*flags_ptr = 0;
-			sound->flag_bits.bit8 = true;
+			sound->flags = 0;
+			word_flags_set(&sound->flags, 8, true);
 			sound->value8 = 0.0f;
 			sound->tag_index = tag_index;
 			sound->value6 = NONE;
-			_ReadWriteBarrier();
-			sound->flag_bits.bit0 = true;
+			word_flags_set(&sound->flags, 0, true);
 		}
 	}
 	return datum_index;
 }
-#pragma function(_ReadWriteBarrier)
 
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x18a750
 long function_18a750(long tag_index, long value)
 {
@@ -389,20 +377,16 @@ long function_18a750(long tag_index, long value)
 			sound->type = 3;
 			sound->value2 = 3;
 			sound->value10 = value;
-			word *flags_ptr = &sound->flags;
-
-			*flags_ptr = 0;
-			sound->flag_bits.bit8 = true;
+			sound->flags = 0;
+			word_flags_set(&sound->flags, 8, true);
 			sound->value8 = 0.0f;
 			sound->tag_index = tag_index;
 			sound->value6 = NONE;
-			_ReadWriteBarrier();
-			sound->flag_bits.bit0 = true;
+			word_flags_set(&sound->flags, 0, true);
 		}
 	}
 	return datum_index;
 }
-#pragma function(_ReadWriteBarrier)
 long __stdcall function_18d1c0(long tag_index);
 
 /* a copy of function_18d2e0 (unknown_18d290.cpp, built /Ob1), which retail
