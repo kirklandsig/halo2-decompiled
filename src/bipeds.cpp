@@ -1332,10 +1332,10 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 	s_unit_definition *unit_definition = UNIT_DEFINITION(biped);
-	s_biped_struct_definition *biped_definition = &BIPED_DEFINITION(biped)->biped;
+	s_biped_struct_definition *biped_record = &BIPED_DEFINITION(biped)->biped;
 	long component_index = biped->havok_component_index;
 	s_havok_component *component = havok_component_get(component_index);
-	s_type_94656b *physics_output = (s_type_94656b *)output;
+	s_type_94656b *output_fields = (s_type_94656b *)output;
 	short control_offset = biped->unknown33e;
 	word const *animation_flags = (word const *)((byte *)biped + control_offset);
 	short state_offset = *(short *)((byte *)biped + 0x12a);
@@ -1383,7 +1383,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	{
 		byte mode = biped->physics_mode;
 
-		if (mode == 1 && field_bit_test(biped_definition->physics.flags, 2) && !airborne)
+		if (mode == 1 && field_bit_test(biped_record->physics.flags, 2) && !airborne)
 		{
 			byte const *settings = *(byte **)((byte *)g_4e034c + 0x134);
 			real walking_speed = function_dfa60(arg_159e6d);
@@ -1392,7 +1392,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 			speed_scale = (1.0f - penalty) * walking_speed;
 		}
 
-		dword biped_flags = biped_definition->flags;
+		dword biped_flags = biped_record->flags;
 
 		if (field_bit_test(biped_flags, 6) && !biped->unknown1bc)
 		{
@@ -1404,18 +1404,18 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	}
 	if (!(biped->control_flags & 1) && field_bit_test(biped->flags_134, 23))
 	{
-		long pill_count = biped_definition->physics.pill_shapes.count;
+		long pill_count = biped_record->physics.pill_shapes.count;
 		long address;
 
 		if (pill_count)
 		{
-			long pill_shapes = (long)biped_definition->physics.pill_shapes.address;
+			long pill_shapes = (long)biped_record->physics.pill_shapes.address;
 
 			address = pill_shapes + 0x20;
 		}
 		else
 		{
-			long sphere_shapes = (long)biped_definition->physics.sphere_shapes.address;
+			long sphere_shapes = (long)biped_record->physics.sphere_shapes.address;
 
 			address = sphere_shapes + 0x30;
 		}
@@ -1435,7 +1435,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	s_character_physics_component *physics = (s_character_physics_component *)&biped->physics_mode;
 
 	function_1e5bb0(output, physics, state, speed_scale, biped->havok_component_index, arg_159e6d,
-		&biped_definition->physics, 9, field_bit_test(biped->flags_c0, 6), turning, TEST_FIELD_BIT((biped->control_flags >> 3) & 1),
+		&biped_record->physics, 9, field_bit_test(biped->flags_c0, 6), turning, TEST_FIELD_BIT((biped->control_flags >> 3) & 1),
 		field_bit_test(*animation_flags, 2), field_bit_test(biped->flags_c0, 8), function_e4050(arg_159e6d),
 		field_bit_test(biped->flags_348, 1), biped->unknown39d != 0, physics_gravity_get(), boost, &biped->control, &position,
 		&biped->forward, &biped->up, &biped->facing_goal, &facing, &velocity, material);
@@ -1470,7 +1470,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 	{
 		bool dead = biped->unknown34b != 0;
 
-		function_1e67a0(physics, physics_output, 1, dead);
+		function_1e67a0(physics, output_fields, 1, dead);
 		break;
 	}
 	case 6:
@@ -1566,7 +1566,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 			vector3f_add_scaled((vector3f const *)&position, &facing, 0.3f, (vector3f *)&target_position);
 			moved = true;
 		}
-		function_1e6850(physics_output, moved, &target_position, (point3f *)&velocity, distance);
+		function_1e6850(output_fields, moved, &target_position, (point3f *)&velocity, distance);
 		break;
 	}
 	case 4:
@@ -1579,7 +1579,7 @@ void __stdcall function_dc5c0(long arg_159e6d, s_biped_physics_output *output)
 
 		function_e59e0(arg_159e6d, &position, &velocity);
 		havok_component_rigid_body_position_get(0, component, &body);
-		function_1e67f0(physics_output, (s_character_physics_component *)&velocity,
+		function_1e67f0(output_fields, (s_character_physics_component *)&velocity,
 			state->current_animation_get(), &body, &position, (point3f *)&velocity);
 		break;
 	}
