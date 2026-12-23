@@ -93,7 +93,8 @@ const struct source_settings *test_source(LPDIRECTSOUNDBUFFER b) { return &b->sp
 const struct voice_settings *test_buffer_voice(LPDIRECTSOUNDBUFFER b) { return &b->voice; }
 const struct voice_settings *test_stream_voice(LPDIRECTSOUNDSTREAM s) { return &s->voice; }
 DWORD test_cursor(LPDIRECTSOUNDBUFFER b) { return sound_cursor(&b->format, b->player.phase, &b->samples); }
-LONG test_pitch(LPDIRECTSOUNDSTREAM s) { return s->pitch; }
+LONG test_pitch(LPDIRECTSOUNDSTREAM s) { return (LONG)s->pitch; }
+DWORD test_rate(LPDIRECTSOUNDSTREAM s) { return (DWORD)s->player.step; }
 const DSLFODESC *test_lfo(LPDIRECTSOUNDSTREAM s, DWORD index) { return &s->lfo[index]; }
 const DSENVELOPEDESC *test_envelope(LPDIRECTSOUNDSTREAM s) { return &s->envelope; }
 LPDIRECTSOUNDBUFFER test_output(LPDIRECTSOUNDSTREAM s) { return s->output; }

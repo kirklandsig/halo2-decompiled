@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-23: 11325 functions match
+
+```
+matched 11325 of 11326 game functions (2779968 of 2786206 bytes, 99.78%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 706 (#2322): `0x17e670` match.
+
+## 2026-12-23: 11324 functions match
+
+```
+matched 11324 of 11326 game functions (2778181 of 2786206 bytes, 99.71%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2319: `0xf3010` matches (#2319), the function that works out the force and the torque that drive a hovering vehicle. It had stood at 942. Several facts from retail's code carried it: the contacts are divided by the loop's own index, the share of an angle comes back unrounded, and the force and the torque change only through the shared vector helpers. No other function's body changed. Before the landing one field got a plainer name. That leaves two functions of the game: `0x206090`, which andrewnakas has, and `0x17e670`, which already matches and waits for 2026-12-25 07:00 UTC.
+
 ## 2026-12-23: 11323 functions match
 
 ```

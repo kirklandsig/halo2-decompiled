@@ -31,6 +31,7 @@ const struct voice_settings *__cdecl test_buffer_voice(LPDIRECTSOUNDBUFFER b);
 const struct voice_settings *__cdecl test_stream_voice(LPDIRECTSOUNDSTREAM s);
 DWORD __cdecl test_cursor(LPDIRECTSOUNDBUFFER b);
 LONG __cdecl test_pitch(LPDIRECTSOUNDSTREAM s);
+DWORD __cdecl test_rate(LPDIRECTSOUNDSTREAM s); /* samples a second, times 4096 */
 const DSLFODESC *__cdecl test_lfo(LPDIRECTSOUNDSTREAM s, DWORD index);
 const DSENVELOPEDESC *__cdecl test_envelope(LPDIRECTSOUNDSTREAM s);
 LPDIRECTSOUNDBUFFER __cdecl test_output(LPDIRECTSOUNDSTREAM s);

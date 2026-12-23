@@ -126,14 +126,14 @@ void function_1f03e0(s_shape_state *state)
 {
 	*(volatile long *)&state->unknown0c = NONE;
 	state->point = *(point3f *)g_4687a4;
-	*(volatile bool *)&state->unknown62 = false;
+	state->unknown62 = false;
 	state->normal = *g_4687b0;
 	*(volatile short *)&state->material = g_47d8e0;
 	*(volatile long *)&state->unknown58 = NONE;
-	*(volatile long *)&state->unknown5c = NONE;
-	*(volatile long *)&state->unknown1c = NONE;
-	*(volatile long *)&state->unknown20 = NONE;
-	*(volatile real *)&state->unknown70 = 0.0f;
+	state->unknown5c = NONE;
+	state->unknown1c = NONE;
+	state->unknown20 = NONE;
+	state->unknown70 = 0.0f;
 	state->matrix = *g_4687d0;
 }
 

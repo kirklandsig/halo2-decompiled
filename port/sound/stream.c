@@ -294,7 +294,8 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
         free(s);
         return E_FAIL;
     }
-    s->player.step = sound_rate(&s->format, 0);
+    s->pitch = sound_format_pitch(&s->format);
+    s->player.step = sound_rate(s->pitch);
     s->amplitude = 1;
     s->callback = desc->lpfnCallback;
     s->context = desc->lpvContext;
@@ -354,13 +355,14 @@ void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
     sound_set_volume(&s->voice, value);
 }
 
-/* function_21fa80 clamps pitch. function_21f650 uses 4096 units per octave. */
+/* function_21fa80 clamps pitch and gives it from 48,000 samples a second, not from the format's
+   own rate. function_21f650 uses 4096 units per octave. */
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
     sound_lock();
     s->pitch = pitch;
-    s->player.step = sound_rate(&s->format, pitch);
+    s->player.step = sound_rate(pitch);
     sound_unlock();
 }
 
@@ -406,7 +408,7 @@ void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lf
         s->lfo[lfo->dwLFO] = *lfo;
         s->lfo_start[lfo->dwLFO] = s->age;
         if (lfo->dwLFO == 1)
-            s->player.step = sound_rate(&s->format, s->pitch);
+            s->player.step = sound_rate(s->pitch);
         sound_unlock();
     }
 }

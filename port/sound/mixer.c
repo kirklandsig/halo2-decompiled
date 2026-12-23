@@ -126,11 +126,19 @@ void sound_mix_stop(void)
     sound_output_close();
 }
 
-uint64_t sound_rate(const struct sound_format *format, double pitch)
+/* Pitch counts from the mix's 48,000 frames a second, 4096 to an octave, whatever the sound's own
+   rate is: function_21fa80 starts from -4597, -501 and -2396 for sounds of 22,050, 44,100 and
+   32,000 samples a second, and function_21f650 takes the same numbers off again. */
+double sound_format_pitch(const struct sound_format *format)
+{
+    return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
+}
+
+uint64_t sound_rate(double pitch)
 {
     if (pitch < -32767) pitch = -32767;
     if (pitch > 8191) pitch = 8191;
-    double hz = format->wave.nSamplesPerSec * exp2((double)pitch / 4096);
+    double hz = sound_output_rate * exp2(pitch / 4096);
     uint64_t step = (uint64_t)(hz * rate_scale + 0.5);
     return step ? step : 1;
 }

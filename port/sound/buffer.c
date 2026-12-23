@@ -69,7 +69,7 @@ static HRESULT create_buffer(LPDIRECTSOUND sound, const DSBUFFERDESC *desc, LPDI
     b->input_bin = desc->dwInputMixBin;
     sound_copy_format(&b->format, desc->lpwfxFormat);
     b->samples = sound_span(&b->format, b->allocation, desc->dwBufferBytes);
-    b->player.step = sound_rate(&b->format, 0);
+    b->player.step = sound_rate(sound_format_pitch(&b->format));
     sound_set_bins(&b->voice, desc->lpMixBins);
     sound_lock();
     sound_mix_start();
