@@ -41,6 +41,32 @@ static inline bool voice_available(void)
 	return *(volatile bool *)&g_4c9878.initialized && *(volatile bool *)&g_476fc8.initialized;
 }
 
+/* the players of a session's membership: player_count, player_mask and players of c_class_58d20
+   (the membership is its value4c) */
+struct s_voice_session_players
+{
+	long player_count;
+	dword player_mask;
+	s_network_session_player players[16];
+};
+
+/* the players of a membership, NULL without one. The callers test the membership themselves: the test here leaves no
+   code and retail does not show it, it is there so that 0x54590 matches wherever the linker puts its symbols */
+static inline s_voice_session_players *voice_membership_get_players(void *membership)
+{
+	if (membership)
+		return (s_voice_session_players *)((byte *)membership + 0x10cc);
+	return NULL;
+}
+
+/* the player records voice_get_players found, NULL when it found none (this test, too, is there for 0x54590's match) */
+static inline s_network_session_player *voice_player_records(void *players)
+{
+	if (players)
+		return (s_network_session_player *)players;
+	return NULL;
+}
+
 /* the voice mode, 0 while voice is unavailable */
 static inline long voice_get_mode(void)
 {
@@ -627,7 +653,7 @@ dword voice_get_port_flags(long port)
 		dword &player_mask = mask;
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			player_mask = *(dword *)(membership + 0x10d0);
+			player_mask = voice_membership_get_players(membership)->player_mask;
 		if (player_mask & (1 << port))
 			result = g_4c9878.unknown110[port];
 	}
@@ -747,7 +773,7 @@ dword voice_get_player_mask(void)
 	{
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			result = *(dword *)(membership + 0x10d0);
+			result = voice_membership_get_players(membership)->player_mask;
 	}
 	return result;
 }
@@ -760,7 +786,7 @@ void *voice_get_players(void)
 	{
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			result = membership + 0x10d4;
+			result = voice_membership_get_players(membership)->players;
 	}
 	return result;
 }
@@ -963,7 +989,7 @@ dword voice_get_local_player_mask(void)
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
 		{
-			s_network_session_player *players = (s_network_session_player *)(membership + 0x10d4);
+			s_network_session_player *players = voice_membership_get_players(membership)->players;
 			if (players)
 			{
 				dword player_mask = voice_get_player_mask();
@@ -988,14 +1014,14 @@ long voice_find_player(long unknown14)
 		s_network_session_player *players = NULL;
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			players = (s_network_session_player *)(membership + 0x10d4);
+			players = voice_membership_get_players(membership)->players;
 		long member = voice_get_current_member();
 		dword mask = 0;
 		if (voice_available())
 		{
 			membership = (byte *)voice_get_membership();
 			if (membership)
-				mask = *(dword *)(membership + 0x10d0);
+				mask = voice_membership_get_players(membership)->player_mask;
 		}
 		if (member != NONE && players && mask)
 		{
@@ -1018,7 +1044,7 @@ long voice_get_player_unknown14(long index)
 	long result = NONE;
 	if (voice_available() && (voice_get_local_player_mask() & (1 << index)))
 	{
-		s_network_session_player *players = (s_network_session_player *)voice_get_players();
+		s_network_session_player *players = voice_player_records(voice_get_players());
 		if (players)
 			result = players[index].unknown14;
 	}
@@ -2011,16 +2037,17 @@ void voice_channels_add_packet(s_voice_channels *channels, long channel_index, c
 }
 
 /* copies of voice_get_players and voice_get_player_mask for the callers
-   that retail inlines them into (others call them) */
+   that retail inlines them into (others call them). The first finds the
+   membership ahead of its test for 0x54590's match; its other nine
+   callers do not tell the two orders apart */
 static inline s_network_session_player *voice_get_players_inlined(void)
 {
+	byte *membership = NULL;
 	s_network_session_player *result = NULL;
 	if (voice_available())
-	{
-		byte *membership = (byte *)voice_get_membership();
-		if (membership)
-			result = (s_network_session_player *)(membership + 0x10d4);
-	}
+		membership = (byte *)voice_get_membership();
+	if (membership)
+		result = voice_membership_get_players(membership)->players;
 	return result;
 }
 
@@ -2031,7 +2058,7 @@ static inline dword voice_get_player_mask_inlined(void)
 	{
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			result = *(dword *)(membership + 0x10d0);
+			result = voice_membership_get_players(membership)->player_mask;
 	}
 	return result;
 }
@@ -2443,7 +2470,7 @@ long voice_players_share_team(long other, long player)
 		s_network_session_player *players = NULL;
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			players = (s_network_session_player *)(membership + 0x10d4);
+			players = voice_membership_get_players(membership)->players;
 		dword mask = voice_get_player_mask_inlined();
 		if ((mask & (1 << other)) && (mask & (1 << player)))
 		{
@@ -2474,10 +2501,10 @@ dword function_56c60(s_voice_player_settings *settings, long player)
 			_ReadWriteBarrier();
 			byte *membership = (byte *)voice_get_membership();
 			if (membership)
-				mask = *(dword *)(membership + 0x10d0);
+				mask = voice_membership_get_players(membership)->player_mask;
 			if (mode == 3)
 			{
-				s_network_session_player *players = (s_network_session_player *)voice_get_players();
+				s_network_session_player *players = voice_player_records(voice_get_players());
 				if (mask & (1 << player))
 				{
 					long team = (char)players[player].propertiesa8[0x7c];
@@ -2831,7 +2858,7 @@ void __stdcall function_57080(s_voice_player_values *values)
 	{
 		byte *membership = (byte *)voice_get_membership();
 		if (membership)
-			players = *(dword *)(membership + 0x10d0);
+			players = voice_membership_get_players(membership)->player_mask;
 	}
 	dword local = voice_get_local_player_mask();
 	memset(values->values, 0, sizeof(values->values));
@@ -3200,11 +3227,26 @@ finish:
 // empty file-local inline taking a format string and the string 2 alone, 2 with the five (the only form that changes
 // the listed image) and 2 in a whole-image check; the one-argument empty inline placed after the reset 2, MATCH. A
 // register trace of the image alone numbers the mask result 13 and the players result 15. Body unchanged.
+// Lane QC 12-23 (r1631): MATCH in 64 of 64 image states (37 before). The order of the two reloads after the formatting
+// call follows the numbers of the two lookup results: the mask's has to be below the players'. A name takes its number
+// from the list of seven constants freed before it (whose order moves with the linker's symbol numbers) or, from the
+// eighth living name on, a new and higher one. Here the mask is the first name and the players' result the eighth.
 // @retail 0x54590
 void function_54590(void)
 {
- s_network_session_player *players = voice_get_players_inlined();
- dword mask = voice_get_player_mask_inlined();
+ void *session_players = voice_get_players_inlined();
+ /* the mask is looked up in place, as in 0x56f60 and 0x57360, and the records are taken behind it: for the match */
+ dword mask = 0;
+ if (voice_available())
+ {
+  void *membership = voice_get_membership();
+  if (membership)
+  {
+   s_voice_session_players *collection = voice_membership_get_players(membership);
+   mask = collection->player_mask;
+  }
+ }
+ s_network_session_player *players = voice_player_records(session_players);
  char reason[0x80];
  reason[0] = 0;
  dword empty[3];
