@@ -375,8 +375,9 @@ struct s_bink_image
 
 /* Opens a movie: its block of memory, its sound, the texture it is decoded to and the bitmap that is drawn.
    Retail clears the dword at +0x18 of two records on the frame before anything else: the first members of the two
-   pairs here. Match-only: that each pair is filled in its record and then copied whole (it puts the 10 in EBP and
-   the height in SI). */
+   pairs here. The two records and their constructors are a guess: nothing outside this function shows them.
+   Match-only: that each pair is filled in its record and then copied whole (it puts the 10 in EBP and the height
+   in SI). */
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
