@@ -6,6 +6,9 @@
 #include <xmmintrin.h>
 #include "keyed_list_2ec680.h"
 #include "agent_table_2e5d50.h"
+#if GAME_BUILD
+#include "lane_b_flip_collectors.h"
+#endif
 
 // the keyed list's destructor and deleting destructor (slot 0 of retail's
 // table 0x412b60)
@@ -97,7 +100,16 @@ class swapped_collector_2ec880 : public stopping_collector_2ec880
 public:
 	swapped_collector_2ec880(collector_2ebc80 *target) : target(target) {}
 	virtual ~swapped_collector_2ec880() {}
+#if GAME_BUILD
+	/* 0x3018d0. verified at 0x412984 */
+	virtual void add_pair(long first, long second)
+	{
+		((lane_b_flip_body_pair_collector *)(void *)this)->lane_b_flip_body_pair_collector::add(
+			(body_2ea940 const *)first, (body_2ea940 const *)second);
+	}
+#else
 	virtual void add_pair(long first, long second) {}
+#endif
 
 	collector_2ebc80 *target;
 };
@@ -118,7 +130,15 @@ class flipped_hit_collector_2ec8e0 : public nearest_collector_2ec8e0
 public:
 	flipped_hit_collector_2ec8e0(void *target) : target(target) {}
 	virtual ~flipped_hit_collector_2ec8e0() {}
+#if GAME_BUILD
+	/* 0x3018f0. verified at 0x412974 */
+	virtual void add_hit(void const *hit)
+	{
+		((lane_b_flip_point_collector *)(void *)this)->lane_b_flip_point_collector::add((lane_b_cd_point const *)hit);
+	}
+#else
 	virtual void add_hit(void const *hit) {}
+#endif
 
 	void *target;
 };
@@ -130,6 +150,13 @@ class flipped_collector_2eca50 : public nearest_collector_2ec8e0
 public:
 	flipped_collector_2eca50(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~flipped_collector_2eca50() {}
+#if GAME_BUILD
+	/* 0x301970. verified at 0x41297c */
+	virtual void add_hit(void const *hit)
+	{
+		((lane_b_flip_cast_collector *)(void *)this)->lane_b_flip_cast_collector::add((lane_b_cd_point const *)hit);
+	}
+#endif
 
 	__m128 direction;
 	void *target;
