@@ -1237,6 +1237,11 @@ READY_ROOM = 900.0
 # (The first new picture seen then may have been drawn a while before, with the
 # screen still on its way: it is the one after it that counts.)
 READY_STILL, READY_KEPT = 1.2, 0.7
+# The main menu opens on the choice made last, which the game keeps in its
+# preferences: a run that begins on a kept cache's preferences finds the last
+# run's. The scripts are written for a first start, so the runner brings the
+# focus to the row the first step there names, with moves of its own.
+MAIN_MENU = 0x6
 READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
 
 
@@ -1376,9 +1381,11 @@ class StepDriver:
     CLOCK: poll() looks once and makes at most one step, by ADD, which gets
     the line for the end of the followed script (LINES long before the
     first). MOST: how long a press waits for its screen and row before it is
-    made without them. ENDS: the screen the path ends on (path_faults)."""
+    made without them. ENDS: the screen the path ends on (path_faults). KEPT:
+    the run begins on an earlier run's preferences, so the main menu may open
+    on another row than the script's first step there names (MAIN_MENU)."""
 
-    def __init__(self, who, steps, times, clock, lines, add, most, ends=None, pictures=False):
+    def __init__(self, who, steps, times, clock, lines, add, most, ends=None, pictures=False, kept=False):
         self.who, self.steps, self.times, self.clock = who, steps, times, clock
         self.count, self.add, self.most, self.ends = lines, add, most, ends
         self.next, self.lines, self.made, self.failed = 0, {}, [], []
@@ -1391,6 +1398,7 @@ class StepDriver:
         self.marked = False
         self.turns_level = self.turns_menus = None
         self.pictures, self.number, self.new_at, self.still_at = pictures, None, None, None
+        self.kept, self.moves = kept, []
 
     def see(self, now, top, row, tick):
         """The game's screen on top, its row with the focus and its tick."""
@@ -1440,6 +1448,23 @@ class StepDriver:
         return all(at is not None and now - at >= READY_SHOWN for at in [self.frames_at] + (
             [] if self.dark_at is None else [self.dark_at]))
 
+    def move(self, step, now, second):
+        """Whether the main menu opened on another row than STEP, the
+        script's first there, names, and a move towards that row was made: a
+        tap of the first pad's, no step of the script's (its line is None)."""
+        want = step["row"] or (None, None)
+        if not self.kept or step["screen"] != MAIN_MENU or None in want or not self.row or None in self.row:
+            return False
+        row, rows = self.row
+        if rows != want[1] or row == want[0] or len(self.moves) >= rows or now - self.row_at < READY_ROW or \
+                not self.ready(dict(step, row=None), now):
+            return False
+        button = "dpad-up" if (row - want[0]) % rows <= (want[0] - row) % rows else "dpad-down"
+        self.moves.append([round(second, 2), button, row, want[0], rows, step["line"]])
+        self.put({"text": "+0 tap " + button, "line": None})
+        self.made_at, self.turns_then = now, self.turns
+        return True
+
     def put(self, step):
         self.add(step["text"] + "\n")
         self.count += 1
@@ -1477,7 +1502,7 @@ class StepDriver:
             if self.hold_from is None:
                 self.hold_from = now
                 self.clock.hold(self.who, now)
-            if now - self.hold_from < (READY_LEVEL if step["level"] else self.most):
+            if self.move(step, now, second) or now - self.hold_from < (READY_LEVEL if step["level"] else self.most):
                 return
             self.failed.append(step["line"])
             if step["level"]:
@@ -1491,6 +1516,8 @@ class StepDriver:
         self.made.append([step["line"], round(second, 2), round(waited, 2)])
         if not step["level"]:
             self.put(step)
+        if step["screen"] == MAIN_MENU:
+            self.kept = False       # from here on the menu's rows are the script's own
         self.next += 1
         self.made_at, self.turns_then, self.levels_then = now, self.turns, self.levels
         if self.next == len(self.steps):
@@ -1527,6 +1554,11 @@ def ready_words(ready):
     if ready["failed"]:
         text += "; made without them after %g s: line%s %s" % (
             ready["most"], "" if len(ready["failed"]) == 1 else "s", ", ".join(str(n) for n in ready["failed"]))
+    moves = ready.get("moves")
+    if moves:
+        text += "; the main menu opened on row %d of %d, the choice made last in the kept preferences: %d move%s of " \
+                "the runner's own brought the focus to row %d for line %d" % (
+                    moves[0][2], moves[0][4], len(moves), "" if len(moves) == 1 else "s", moves[0][3], moves[0][5])
     return text
 
 
@@ -1905,7 +1937,8 @@ def pad_presses(report, line_map=None):
     """The run report's gamepad steps that put a button down (a press's
     down, a tap), each with its script line, its gamepad (0 to 3) and its
     button: an appended line's number in the followed copy is LINE_MAP's
-    ({copy line: script line}); a tap's step reads 'BUTTON tap', a step of
+    ({copy line: script line}, or None for a move of the runner's own); a
+    tap's step reads 'BUTTON tap', a step of
     another pad 'pad N: BUTTON ...' (or its own 'pad', report_pad), which
     the table's step names either way."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
@@ -1955,7 +1988,8 @@ def row_words(row, rows):
     return "no row" if row == 0 and rows is None else "row %s of %s" % (word(row), word(rows))
 
 
-def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=()):
+def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=(),
+               made=None):
     """One row per press: what was on top when it came, when the game read
     it (the second, the frame, the screen on top then, the most frames the
     game counted it down, the moves a d-pad press made, the seconds the gate
@@ -1967,8 +2001,10 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     then "not read", whatever was on top. FOCUS is the readings of the row
     that has the focus (read_focus, with their seconds): a press whose
     comment names a row is held to it, by the same reading in time as the
-    screen."""
+    screen. MADE: the seconds at which the runner made steps of its own
+    accord (--ready), {script line: second}."""
     known = bool(reads) if known is None else known
+    made = made or {}
     notes = dict((s["line"], s["note"]) for s in steps)
     pad = pad_presses(report, line_map)
     if not pad and not report.get("frames"):
@@ -1993,6 +2029,8 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     released = tap_releases(report, line_map)
     rows = []
     for i, p in enumerate(pad):
+        if p["line"] is None:
+            continue            # the runner's own (StepDriver.move): it has its read, and no line to judge
         at = p.get("run second")
         button = press_button(p)
         nxt = next((q.get("run second") for q in pad[i + 1:] if q.get("run second") is not None), None)
@@ -2006,7 +2044,13 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
             # release says the game read it, within a frame of the tap
             up = next((t for t in released.get((p["line"], button), []) if t >= at - 0.5), None)
             if up is not None:
-                read = {"second": up, "most": 1, "top": None, "before": at, "up": up, "by": "runtime"}
+                # (held to the reading before the tap, as every other read is.
+                # The tap's own second is known to half a second at worst, and
+                # the row it led to can be read before it; but no tap comes
+                # before the runner made it)
+                prior = max(made[p["line"]], at - 0.5) if p["line"] in made else at
+                read = {"second": up, "most": 1, "top": None, "before": min(prior, at - 0.015), "up": up,
+                        "by": "runtime"}
         top = top_screen(before[1]) if before else None
         # the screen the press acted on: the last reading before the game's
         # read, that is no later than the count poll before the one that saw
@@ -2319,7 +2363,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     known = watched.get("reads known")
     for again in (False, True):
         rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
-                          watched.get("focus") or ())
+                          watched.get("focus") or (), dict(m[:2] for m in (watched.get("ready") or {}).get("made", ())))
         if again or not settings.get("windows") or not windows.own_times(report, rows):
             break
     # the script's presses that never came: the run ended before them
@@ -3612,7 +3656,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "frames": frames.frames if frames is not None else None, "taps": tapped,
             "focus": focus, "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins],
             "ended": ended, "ready": None if driver is None else {
-                "made": driver.made, "failed": driver.failed, "most": driver.most}}
+                "made": driver.made, "failed": driver.failed, "most": driver.most, "moves": driver.moves}}
 
 
 # ---------------------------------------------------------------- the runs
@@ -3996,6 +4040,8 @@ def main(argv=None):
                                 lambda line: append_taps(copy, [line]), args.ready, settings["ends"],
                                 bool(args.pictures))
         plan = settings.pop("preferences plan", None)
+        if driver:
+            driver.kept = (plan["mode"] if plan else settings.get("preferences")) in ("frozen", "kept")
         if plan and plan["problem"]:
             say("menus/run.py: %s: %s" % (name, plan["problem"]))
             return None

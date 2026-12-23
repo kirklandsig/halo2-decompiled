@@ -573,6 +573,15 @@ the followed script (the way it added the taps before):
   a menu screen was last on top: at the pace of 0.15 it came in the last tenth
   of a second of the load, and the game had nothing to pause. It also waits until
   the joining screen (0xe7) is gone, which was up for 1 to 23 s here;
+- the main menu opens on the choice made last. With lane 5's round 350 the game
+  keeps that choice in its preferences, as retail does, so it lasts from one start
+  to the next, and a run on a kept cache's preferences (`--preferences frozen` or
+  `kept`) finds the last run's. The scripts are written for a first start, so since
+  round 275 the runner brings the focus to the row the script's first step there
+  names, the shorter way, with taps of its own. The table's line on the steps made
+  by the runner names the row the menu opened on and the number of taps. Only the
+  first step on that menu gets this help: a wrong row there later on, or in a run
+  on fresh preferences, is called wrong as before;
 - the run ends 12 s after the last step of its group, once the screen the path
   ends on is up (60 s after it on any other): the runner interrupts port/link's
   tool, which ends the run as its time limit does, with the same report. The
@@ -1615,6 +1624,45 @@ holds the list below to that). Of the rest:
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
 
+## What round 275 reached
+
+- **On Windows, the other 45 paths:** 39 of system-link games and six of games
+  on one copy. All 45 went as written, 43 of them on their first run, in 78
+  minutes at three copies. With round 274's 53, every one of the 98 paths has now
+  gone as written on the port's Windows program too. The table of round 274 below
+  has their seconds.
+- **The group that needed a second run** is `game-link-host-ends` with
+  `game-link-guest-stays`. The guest's program drew five frames in 26 seconds
+  while its level began, so the host's session counted it as gone and both games
+  ended before the scripts' last press. At the longer pace both were good. Most
+  likely that is the busy machine: in the next group the Windows copies' main
+  threads waited for a processor for up to three quarters of the time around the
+  level's start. A Windows run stands still for longer than a Linux one (its
+  longest time without a new frame was 3.5 s in the median of 89 runs, against
+  0.5 s in 99 Linux ones, counted by two harnesses), so on a full machine a
+  system-link game is the first to suffer.
+- **A fault of the runner's, put right:** a tap that the runner knows only by the
+  runtime's release was held to the reading of the moment it was noted at, which
+  can already show the row the tap led to. It is held to the row from before the
+  runner made it now (no more than half a second before the runtime's own second
+  for it). Of the 7,843 presses in the round's tables 42 are known only that way,
+  and two of them had been called wrong for it: `player-pages`, line 39, on Linux
+  and `join-guest-four`, line 63, on Windows. The game had taken both as written.
+- **The port lanes' work together:** the newest rounds of eleven port lanes were
+  joined in a scratch copy, and the set was played on that copy's programs.
+  All 98 paths went as written on Linux. Four runs were wrong the first time, all
+  through this folder: `player-pages`, by the fault above, and the three copies of
+  `game-link-rehost`, by the menu's row below.
+  On Windows its menus and lobbies were played, 43 paths, and all went as written;
+  one pair needed its second run (`join-guest-four`, by the fault above).
+- **The main menu remembers.** On the joined tree the first group of games went
+  wrong: the main menu opened on its third row where the scripts say the first.
+  Lane 5's round 350 has the game keep the choice made last with its preferences,
+  as retail does, and the set gives every other game the preferences of the path
+  that filled the cache, whose choice was the split screen. The runner now brings
+  the focus to the script's row first ("Presses that wait for their screen and
+  row"); it did so in all 54 of those paths.
+
 ## What round 274 reached
 
 Round 273 left a set of 98 good paths, and playing it took a list of groups, tags
@@ -1663,61 +1711,61 @@ frames at the end; the copies of one game share them.
 | Path | Linux: as written | Seconds | Windows: as written | Seconds |
 | --- | --- | --- | --- | --- |
 | `controller-pages` | yes | 126 | yes | 124 |
-| `game-link-again-guest` | yes | 273 | - | - |
-| `game-link-again-host` | yes | 273 | - | - |
-| `game-link-back-guest` | yes | 281 | - | - |
-| `game-link-back-host` | yes | 281 | - | - |
+| `game-link-again-guest` | yes | 273 | yes | 243 |
+| `game-link-again-host` | yes | 273 | yes | 243 |
+| `game-link-back-guest` | yes | 281 | yes | 314 |
+| `game-link-back-host` | yes | 281 | yes | 314 |
 | `game-link-guest` | yes | 210 | yes | 208 |
-| `game-link-guest-stays` | yes | 236 | - | - |
-| `game-link-guest-takes-over` | yes | 186 | - | - |
+| `game-link-guest-stays` | yes | 236 | yes, run 2 | 271 |
+| `game-link-guest-takes-over` | yes | 186 | yes | 181 |
 | `game-link-host` | yes | 210 | yes | 208 |
-| `game-link-host-ends` | yes | 236 | - | - |
-| `game-link-host-quits` | yes | 186 | - | - |
-| `game-link-host-two-guest` | yes, run 2 | 325 | - | - |
-| `game-link-host-two-quits` | yes, run 2 | 325 | - | - |
-| `game-link-late-guest` | yes | 253 | - | - |
-| `game-link-late-host` | yes | 253 | - | - |
-| `game-link-lead-guest` | yes | 237 | - | - |
-| `game-link-lead-host` | yes | 237 | - | - |
-| `game-link-lead-on-guest` | yes | 232 | - | - |
-| `game-link-lead-on-host` | yes | 232 | - | - |
-| `game-link-lead-on-third` | yes | 232 | - | - |
-| `game-link-lead-third` | yes | 237 | - | - |
-| `game-link-lead-two-guest` | yes | 232 | - | - |
-| `game-link-lead-two-host` | yes | 232 | - | - |
-| `game-link-lead-two-third` | yes | 232 | - | - |
-| `game-link-leader-quits-guest` | yes | 232 | - | - |
-| `game-link-leader-quits-host` | yes | 232 | - | - |
-| `game-link-leader-quits-third` | yes | 232 | - | - |
-| `game-link-leader-two-quits-guest` | yes | 238 | - | - |
-| `game-link-leader-two-quits-host` | yes | 238 | - | - |
-| `game-link-leader-two-quits-third` | yes | 238 | - | - |
+| `game-link-host-ends` | yes | 236 | yes, run 2 | 271 |
+| `game-link-host-quits` | yes | 186 | yes | 181 |
+| `game-link-host-two-guest` | yes, run 2 | 325 | yes | 238 |
+| `game-link-host-two-quits` | yes, run 2 | 325 | yes | 238 |
+| `game-link-late-guest` | yes | 253 | yes | 238 |
+| `game-link-late-host` | yes | 253 | yes | 238 |
+| `game-link-lead-guest` | yes | 237 | yes | 239 |
+| `game-link-lead-host` | yes | 237 | yes | 239 |
+| `game-link-lead-on-guest` | yes | 232 | yes | 236 |
+| `game-link-lead-on-host` | yes | 232 | yes | 236 |
+| `game-link-lead-on-third` | yes | 232 | yes | 236 |
+| `game-link-lead-third` | yes | 237 | yes | 239 |
+| `game-link-lead-two-guest` | yes | 232 | yes | 241 |
+| `game-link-lead-two-host` | yes | 232 | yes | 241 |
+| `game-link-lead-two-third` | yes | 232 | yes | 241 |
+| `game-link-leader-quits-guest` | yes | 232 | yes | 224 |
+| `game-link-leader-quits-host` | yes | 232 | yes | 224 |
+| `game-link-leader-quits-third` | yes | 232 | yes | 224 |
+| `game-link-leader-two-quits-guest` | yes | 238 | yes | 275 |
+| `game-link-leader-two-quits-host` | yes | 238 | yes | 275 |
+| `game-link-leader-two-quits-third` | yes | 238 | yes | 275 |
 | `game-link-rehost-guest` | yes, run 2 | 436 | yes | 300 |
 | `game-link-rehost-host` | yes, run 2 | 436 | yes | 300 |
 | `game-link-rehost-third` | yes, run 2 | 436 | yes | 300 |
-| `game-link-team-guest` | yes | 240 | - | - |
-| `game-link-team-host` | yes | 240 | - | - |
-| `game-link-three-guest` | yes | 231 | - | - |
-| `game-link-three-host` | yes | 231 | - | - |
-| `game-link-three-quit-guest` | yes | 243 | - | - |
-| `game-link-three-quit-host` | yes | 243 | - | - |
-| `game-link-three-quit-third` | yes | 243 | - | - |
-| `game-link-three-third` | yes | 231 | - | - |
-| `game-link-two-player-guest` | yes | 266 | - | - |
-| `game-link-two-player-host` | yes | 266 | - | - |
-| `game-link-type-guest` | yes | 279 | - | - |
-| `game-link-type-host` | yes | 279 | - | - |
+| `game-link-team-guest` | yes | 240 | yes | 336 |
+| `game-link-team-host` | yes | 240 | yes | 336 |
+| `game-link-three-guest` | yes | 231 | yes | 254 |
+| `game-link-three-host` | yes | 231 | yes | 254 |
+| `game-link-three-quit-guest` | yes | 243 | yes | 273 |
+| `game-link-three-quit-host` | yes | 243 | yes | 273 |
+| `game-link-three-quit-third` | yes | 243 | yes | 273 |
+| `game-link-three-third` | yes | 231 | yes | 254 |
+| `game-link-two-player-guest` | yes | 266 | yes | 220 |
+| `game-link-two-player-host` | yes | 266 | yes | 220 |
+| `game-link-type-guest` | yes | 279 | yes | 281 |
+| `game-link-type-host` | yes | 279 | yes | 281 |
 | `game-split-screen` | yes | 187 | yes | 182 |
 | `game-split-screen-again` | yes | 263 | yes | 183 |
 | `game-split-screen-statistics` | yes | 168 | yes | 175 |
-| `game-split-screen-two` | yes | 193 | - | - |
-| `game-split-screen-type` | yes | 230 | - | - |
-| `game-split-screen-unplug` | yes | 195 | - | - |
+| `game-split-screen-two` | yes | 193 | yes | 165 |
+| `game-split-screen-type` | yes | 230 | yes | 229 |
+| `game-split-screen-unplug` | yes | 195 | yes | 250 |
 | `game-team-four` | yes, run 2 | 419 | yes | 266 |
-| `game-team-same-side` | yes | 233 | - | - |
+| `game-team-same-side` | yes | 233 | yes | 254 |
 | `game-team-split` | yes | 264 | yes | 265 |
-| `game-team-two` | yes | 229 | - | - |
-| `game-variant-edited` | yes | 258 | - | - |
+| `game-team-two` | yes | 229 | yes | 216 |
+| `game-variant-edited` | yes | 258 | yes | 238 |
 | `gamepad-unplug` | yes | 92 | yes | 78 |
 | `join-guest` | yes | 166 | yes | 134 |
 | `join-guest-four` | yes | 172 | yes | 171 |
@@ -2969,8 +3017,8 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 sixteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 73 checks (eleven new in round 274, seven in round 273,
-four in round 272, seven in round 271, four in round 257, two in round 256, two
+needs no game data. 75 checks (two new in round 275, eleven in round 274, seven
+in round 273, four in round 272, seven in round 271, four in round 257, two in round 256, two
 in round 255, one in round 254, two in round 253, four in round 252, two in
 round 251), four at a time (`-j N` for another number),
 which pass with this tree's port/play reader (lane 3's, which knows taps
@@ -2994,6 +3042,11 @@ scratch tree (round 250):
   dies half way, with its end in words); the harness's commands themselves, and
   the options that do not go together; and a press's own time, with a report that
   notes each one late by another delay;
+- since round 275, a tap known only by the runtime's release, with the row it led
+  to read at the moment the tap was noted or shortly before: it is held to the row
+  from before the runner made it; and a
+  main menu that opens on the last run's choice, with the runner's own moves to the
+  script's row, and none on fresh preferences or when the menu shows again;
 - since round 274, a second game's start: held in the copy that starts it and in
   one that only waits until its level has begun and the joining screen is gone,
   with the lobby still on top for a moment of it, and not made in the level

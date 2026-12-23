@@ -4371,8 +4371,11 @@ WHOLE_GAME_C = textwrap.dedent("""\
     int main(void)
     {
         const char *mode = getenv("MENUS_TEST_MODE");
+        char go;
         menu(9, 1, 1);
-        usleep(5500000); /* a busy machine's runner takes seconds to find its game */
+        if (read(0, &go, 1) != 1) /* the runner has found its game (WHOLE_PLAY) */
+            return 1;
+        usleep(500000);
         press(START, 6, 5, 1);
         press(A, 0x13, 3, 1);
         press(B, 6, strcmp(mode, "rows") ? 5 : 4, strcmp(mode, "row") ? 1 : 2);
@@ -4382,13 +4385,14 @@ WHOLE_GAME_C = textwrap.dedent("""\
     }
 """)
 
-# a stand-in for port/play/run.py that plays WHOLE_GAME_C and writes the
-# report a run writes, but what its name (the path's) asks for: 'missed'
+# a stand-in for port/play/run.py that plays WHOLE_GAME_C, whose presses begin
+# once the runner has its memory open (that takes seconds on a busy machine),
+# and writes the report a run writes, but what its name (the path's) asks for: 'missed'
 # leaves the last press out, 'fault' ends on a signal, 'black' draws nothing
 # after the last press, 'silent' ends before its game starts and leaves
 # nothing at all, 'broken' leaves half a report
 WHOLE_PLAY = textwrap.dedent("""\
-    import argparse, json, os, subprocess, sys
+    import argparse, json, os, subprocess, sys, time
     ap = argparse.ArgumentParser()
     ap.add_argument("--name"); ap.add_argument("--tag"); ap.add_argument("--out"); ap.add_argument("--script")
     a, _ = ap.parse_known_args()
@@ -4396,8 +4400,23 @@ WHOLE_PLAY = textwrap.dedent("""\
     image = os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")
     if mode == "silent":
         sys.exit(1)
-    subprocess.run([image], env=dict(os.environ, MENUS_TEST_MODE=mode), timeout=30)
-    pad = [{"line": line, "script second": at, "run second": at, "what": what, "note": ""} for line, at, what in (
+    def opened(folder, target):
+        for n in os.listdir(folder):
+            try:
+                if os.readlink(os.path.join(folder, n)) == target:
+                    return True
+            except OSError:
+                pass
+        return False
+    began = time.time()
+    game = subprocess.Popen([image], env=dict(os.environ, MENUS_TEST_MODE=mode), stdin=subprocess.PIPE)
+    while time.time() - began < 30 and not opened("/proc/%d/fd" % os.getppid(), "/proc/%d/mem" % game.pid):
+        time.sleep(0.02)
+    late = time.time() - began - 5.0    # the script's own times are for a game found in 5 s
+    game.stdin.write(b"g")
+    game.stdin.flush()
+    game.wait(timeout=30)
+    pad = [{"line": line, "script second": at, "run second": at + late, "what": what, "note": ""} for line, at, what in (
         (3, 5.8, "start-button down"), (4, 6.3, "a-button down"), (5, 6.8, "b-button down"),
         (6, 7.3, "dpad-up tap (down for one read of the game)"))]
     if mode == "missed":
@@ -4406,10 +4425,10 @@ WHOLE_PLAY = textwrap.dedent("""\
     os.makedirs(d, exist_ok=True)
     stop = {"signal": 11, "at": {"text": "somewhere"}, "what": "a fault"} if mode == "fault" else {"time limit": True}
     # a kept picture of 100 pixels after each press, the last one black
-    frames = [{"number": i + 1, "second": 5.9 + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
+    frames = [{"number": i + 1, "second": 5.9 + late + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
                "pixels": 100, "colours": 9, "crc": "0"} for i in range(4)]
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop, "reached": {
-           "frames": 10, "frames_last_changed": 8.0, "seconds": 8.1}}}
+           "frames": 10, "frames_last_changed": 8.0 + late, "seconds": 8.1 + late}}}
     with open(os.path.join(d, "report.json"), "w") as f:
         f.write(json.dumps(rep)[:200 if mode == "broken" else None])
 """)
@@ -4888,6 +4907,31 @@ def a_press_on_the_windows_program_has_the_runtimes_own_time():
 
 
 @check
+def a_tap_the_poll_missed_is_held_to_the_row_before_it():
+    """A tap known by the runtime's release alone, whose move the runner's
+    poll read at the moment it noted the tap: the tap is held to the row
+    from before it, not to the one it led to."""
+    pad = [{"line": 1, "run second": 65.9, "note": "", "what": "dpad-down tap (down for one read of the game)"},
+           {"line": 1, "run second": 65.9, "note": "", "what": "dpad-down up (read by the game)"}]
+    report = {"summary": {"reached": {"seconds": 90.0}, "gamepad": pad}}
+    focus = [[60.0, "5.4", 0x2F, 3, 7], [63.68, "5.4", 0x2F, 4, 7], [65.9, "5.4", 0x2F, 5, 7]]
+    for row, expected in ((4, "yes"), (5, "no")):
+        steps = [{"line": 1, "note": "settings [0x2f %d/7]: a move" % row, "action": "tap", "words": ["dpad-down"],
+                  "pad": 1}]
+        rows = menus.press_rows(report, [(0.0, {"5.4": 0x2F}, {})], {}, steps, [], known=True, focus=focus)
+        assert rows[0]["read"]["by"] == "runtime" and rows[0]["row as expected"] == expected, rows[0]
+    # its second is known less well than the runner's own, at which it made
+    # the tap: a row that moves between the two moved by it, but not one that
+    # moved well before the tap came, on a game that stood still meanwhile
+    steps = [{"line": 1, "note": "settings [0x2f 4/7]: a move", "action": "tap", "words": ["dpad-down"], "pad": 1}]
+    for moved, made, expected in ((65.88, 65.83, "yes"), (65.88, None, "no"), (65.5, 65.45, "yes"), (65.3, 60.0, "no")):
+        focus[-1][0] = moved
+        rows = menus.press_rows(report, [(0.0, {"5.4": 0x2F}, {})], {}, steps, [], known=True, focus=focus,
+                                made=None if made is None else {1: made})
+        assert rows[0]["row as expected"] == expected, (moved, made, rows[0])
+
+
+@check
 def pictures_of_the_same_screen_are_compared_by_their_writing():
     """Two pictures of a screen whose backdrop has moved are the same; one
     with a row of its writing gone, or cut off, is different, and so is one
@@ -4975,6 +5019,75 @@ def a_press_waits_for_its_screens_picture():
             with open(os.path.join(kept, name)) as f:
                 got[name] = f.read()
         assert got == {"p-007-0x9.bmp": "20", "p-008-0x6.bmp": "40"}, got
+
+
+@check
+def a_menu_on_its_last_choice_is_brought_to_the_scripts_row():
+    """The main menu opens on the choice made last, which the game keeps in
+    its preferences: in a run on a kept cache's preferences the runner brings
+    the focus to the row the script's first step there names, the shorter way,
+    with moves of its own that are no steps of the script's and that the table
+    names. A run on fresh preferences gets none, and neither does the menu
+    when it shows again: a wrong row there is the script's to find."""
+    text = """\
+        1     press start-button 2    # title screen [0x9 1/1]: start
+        2     tap dpad-up             # main menu [0x6 1/5]: up
+        3     press a-button 2        # main menu [0x6 5/5]: A
+        4     tap b-button            # settings [0x13]: B
+        5     tap dpad-up             # main menu [0x6 5/5]: up
+    """
+
+    def play(first, again, kept, most=20.0):
+        """The menu opens on row FIRST, and on AGAIN after the settings."""
+        driver, = ready_pair([("one", text)], most)
+        driver.kept = kept
+        watch, focus, reads, state = [], [], [], {"seen": 0, "row": first, "top": 9}
+
+        def show(name, now, added):
+            for at, _, line in added[state["seen"]:]:
+                button = line.split()[-1]
+                reads.append({"button": button, "gamepad": 0, "second": at + 0.02, "before": at + 0.01, "most": 1,
+                              "top": state["top"], "up": at + 0.04})
+                if button == "start-button":
+                    state["top"] = 6
+                elif button == "a-button":
+                    state["top"] = 0x13
+                elif button == "b-button":
+                    state.update(top=6, row=again)
+                elif state["top"] == 6:
+                    state["row"] = (state["row"] - 1 + (1 if button == "dpad-down" else -1)) % 5 + 1
+            state["seen"] = len(added)
+            row = [state["row"], 5] if state["top"] == 6 else [1, 1]
+            if not focus or focus[-1][2:] != [state["top"]] + row:
+                watch.append((round(now + 0.015, 3), {"5.4": state["top"]}, {}))
+                focus.append([round(now + 0.015, 3), "5.4", state["top"]] + row)
+            return state["top"], row, int(now * 30), None
+        added = ready_drive([driver], show, 90)
+        gamepad = [{"line": n + 1, "run second": at, "note": "", "what": line.split()[-1] + " tap (down for one read "
+                    "of the game)"} for n, (at, _, line) in enumerate(added)]
+        with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+            path = os.path.join(d, "one.txt")
+            with open(path, "w") as f:
+                f.write("# a copy\n# menus: --seconds 60\n" + textwrap.dedent(text))
+            steps, _ = menus.read_steps(PLAY, path)
+        rows = menus.press_rows({"summary": {"reached": {"seconds": 95.0}, "gamepad": gamepad}}, watch, {}, steps,
+                                reads, line_map=driver.lines, known=True, focus=focus)
+        words = menus.ready_words({"made": driver.made, "failed": driver.failed, "most": most, "moves": driver.moves})
+        return [line.split()[-1] for _, _, line in added], [(r["line"], r["row as expected"]) for r in rows], words
+
+    script = ["start-button", "dpad-up", "a-button", "b-button", "dpad-up"]
+    good = [(3, "yes"), (4, "yes"), (5, "yes"), (6, "-"), (7, "yes")]
+    for first, moves in ((1, []), (3, ["dpad-up"] * 2), (4, ["dpad-down"] * 2), (5, ["dpad-down"])):
+        made, rows, words = play(first, 5, True)
+        assert made == script[:1] + moves + script[1:] and rows == good, (first, made, rows)
+        said = "opened on row %d of 5" % first in words and "%d move" % len(moves) in words and "for line 4" in words
+        assert said if moves else "opened on row" not in words, words
+    # fresh preferences: the first step there is made after its longest wait, on the wrong row
+    made, rows, words = play(3, 5, False)
+    assert made[:2] == script[:2] and rows[1] == (4, "no") and "opened on row" not in words, (made, rows, words)
+    # the menu shows again on another row than the script says
+    made, rows, words = play(3, 2, True)
+    assert made == script[:1] + ["dpad-up"] * 2 + script[1:] and rows[-1] == (7, "no"), (made, rows)
 
 
 # ---------------------------------------------------------------- the whole set (round 274)
