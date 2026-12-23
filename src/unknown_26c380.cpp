@@ -10,6 +10,7 @@
 #include "unknown_26c380.h"
 #include "path.h"
 #include "vector_products.h"
+#include "normalize3d.h"
 
 bool function_270600(long node_index, s_path_location const *location);
 
@@ -987,17 +988,7 @@ bool function_26cbe0(s_pathfinding_data const *pathfinding, point3f const *origi
 {
 	vector3f direction;
 	vector3d_from_points3d(origin, target, &direction);
-	real distance = (real)sqrt(direction.i * direction.i + direction.j * direction.j + direction.k * direction.k);
-	if (!(fabs(distance) < 0.0001f))
-	{
-		real scale = 1.0f / distance;
-		direction.i *= scale;
-		/* Preserve the component access order while scaling the local direction. */
-		((vector3f volatile *)&direction)->j = ((vector3f volatile *)&direction)->j * scale;
-		direction.k = ((vector3f volatile *)&direction)->k * scale;
-	}
-	else
-		distance = 0.0f;
+	real distance = normalize3d(&direction);
 	if (distance > 0.0f)
 	{
 		s_path_trace_result trace;

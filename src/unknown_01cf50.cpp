@@ -715,10 +715,9 @@ bool function_14480(long tag, short stage, short index)
     if (tag != NONE)
     {
         byte *group = g_4e3b44[tag & 0xffff].bytes;
-        long count = *(long const volatile *)(group + 0x44);
-        if (count > 0)
+        if (*(long const *)(group + 0x44) > 0)
         {
-            s_type_7ba8e9 *bitmap = function_137550(tag, (short)(index % count));
+            s_type_7ba8e9 *bitmap = function_137550(tag, (short)(index % *(long const *)(group + 0x44)));
             if (bitmap)
             {
                 if (function_12360((s_bitmap_view *)bitmap, 0.0f))
@@ -1644,7 +1643,7 @@ void function_1cdd0(real const *bounds, long flags)
 			constants[2] = (bounds[5] - bounds[4]) * 0.5f;
 			constants[3] = 1.0f;
 			constants[4] = (bounds[1] + bounds[0]) * 0.5f;
-			constants[5] = (*(real const volatile *)(bounds + 2) + bounds[3]) * 0.5f;
+			constants[5] = (bounds[2] + bounds[3]) * 0.5f;
 			constants[6] = (bounds[4] + bounds[5]) * 0.5f;
 			constants[7] = 0.0f;
 		}
@@ -2154,7 +2153,7 @@ __declspec(noinline) hash_table *function_13e1a0(char const *name, long data_siz
 // @retail 0x1e110
 bool function_1e110(void)
 {
-    volatile bool result = true;
+    bool result = true;
     void *buffer = VirtualAlloc(0, 0x1c000, 0x101000, PAGE_READWRITE);
     if (!buffer) GetLastError();
     g_4b6280.records = (s_cache_record *)buffer;
@@ -4182,7 +4181,6 @@ typedef char assert_45ce0_result_size[(sizeof(s_45ce0_result) == 0x2c) ? 1 : -1]
 // @retail 0x45ce0
 bool function_45ce0(short index, byte *out, short part, short transform_index)
 {
-    out = *(byte *volatile *)&out;
     s_45ce0_result *context = (s_45ce0_result *)out;
     s_44940_entry *entry = &g_4ba138[index];
     byte *definition = visible_entry_geometry(index);
@@ -7116,7 +7114,6 @@ bool __stdcall function_37a60(void *context)
         function_1cf80();
         function_1cbe0(0, 0, 0x15);
         function_1c710(g_51f0f0);
-        #pragma inline_depth(0)
         D3DDevice_Begin((D3DPRIMITIVETYPE)9);
         D3DDevice_SetVertexData2f(1, vertices[0].x, vertices[0].y);
         D3DDevice_SetVertexData2f(2, vertices[0].coordinates[0].x, vertices[0].coordinates[0].y);
@@ -7139,7 +7136,6 @@ bool __stdcall function_37a60(void *context)
         D3DDevice_SetVertexData2f(4, vertices[3].coordinates[2].x, vertices[3].coordinates[2].y);
         D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertices[3].x, vertices[3].y, z, w);
         D3DDevice_End();
-        #pragma inline_depth(255)
         D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
         D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
@@ -8624,7 +8620,7 @@ long __fastcall function_14280(void const *data)
     if (((dword const *)data)[1] != g_55e6b8)
     {
         result = (long)(*(volatile unsigned __int64 *)&g_485ab0 - *(volatile unsigned __int64 *)&g_485ab8);
-        *(volatile unsigned __int64 *)&g_485ab8 = *(volatile unsigned __int64 *)&g_485ab0;
+        *(unsigned __int64 *)&g_485ab8 = *(volatile unsigned __int64 *)&g_485ab0;
         g_55e6b8 = ((dword const *)data)[1];
     }
     return result;
@@ -8675,7 +8671,7 @@ void __stdcall function_1f5c0(long character);
 void __stdcall function_1f490(long unused, long font, long character, long color, long shadow,
     real x, real y, real u, real v, real width, real height, real scale, long callback, long context)
 {
-    volatile real positions[2];
+    real positions[2];
     long index = font_cache_find_character(g_4e28f4[font], character);
     if (index == NONE)
     {

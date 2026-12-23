@@ -253,7 +253,7 @@ void function_737b0(c_helper_a *helper)
 }
 
 // @retail 0x746b0
-long function_746b0(long current, long previous, long first, long second)
+long function_746b0(long first, long second, long current, long previous)
 {
 	long result = 0;
 	long difference = current - previous + 127;
@@ -342,33 +342,18 @@ struct s_match_rating_collection
 	s_match_rating_entry entries[16];
 };
 
-#pragma optimize("g", off)
-static __forceinline long function_74721(const s_match_rating_entry *arg_0, long *arg_1, long *arg_2)
-{
-	long local_0 = arg_0->skill;
-	long local_2 = arg_0->value;
-	long local_1 = arg_0->rank;
-	*arg_1 = local_0;
-	*arg_2 = local_2;
-	return local_1;
-}
-#pragma optimize("g", on)
-
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x74720
 long __stdcall function_74720(const s_match_rating_collection *collection, long selected)
 {
 	const s_match_rating_entry *current = &collection->entries[selected];
-	struct s_74720
-	{
-		long field_0;
-		long field_4;
-		long field_8;
-	} local_0;
+	long value;
+	long rank;
+	long skill;
 	long count = 0;
 	long total = 0;
-	local_0.field_4 = function_74721(current, &local_0.field_0, &local_0.field_8);
+	skill = current->skill;
+	value = current->value;
+	rank = current->rank;
 	for (long i = 0; i < 16; i++)
 	{
 		const s_match_rating_entry *entry = &collection->entries[i];
@@ -377,25 +362,20 @@ long __stdcall function_74720(const s_match_rating_collection *collection, long 
 			long other_skill = entry->skill;
 			if (entry->active && other_skill != NONE)
 			{
-				long local_1 = entry->rank;
-				_ReadWriteBarrier();
-				long local_2 = *(volatile long *)&local_0.field_0;
-				long local_3 = *(volatile long *)&local_0.field_4;
-				total += function_746b0(local_2, other_skill, local_3, local_1);
+				total += function_746b0(rank, entry->rank, skill, other_skill);
 				count++;
 			}
 		}
 	}
 	if (count > 0)
 		total /= count;
-	if (total + local_0.field_8 < 0)
-		total = -local_0.field_8;
-	if (total + local_0.field_8 > 0x3fffffff)
-		total = 0x3fffffff - local_0.field_8;
+	if (total + value < 0)
+		total = -value;
+	if (total + value > 0x3fffffff)
+		total = 0x3fffffff - value;
 	return total < g_network_configuration.valuec7c ? g_network_configuration.valuec7c :
 		(total > g_network_configuration.valuec78 ? g_network_configuration.valuec78 : total);
 }
-#pragma function(_ReadWriteBarrier)
 
 struct s_match_player_rating_entry
 {
@@ -483,7 +463,7 @@ long __stdcall function_74800(const s_match_player_rating_collection *collection
 					other_rank = entry->rank;
 				if (i != selected && other_team != team)
 				{
-					total += function_746b0(skill, other_skill, rank, other_rank);
+					total += function_746b0(rank, other_rank, skill, other_skill);
 					count++;
 				}
 			}
@@ -1053,7 +1033,6 @@ void c_helper_update::v2()
 	function_737b0(this);
 }
 
-#pragma inline_depth(0)
 // @retail 0x73040
 void c_helper_a::v2()
 {
@@ -1091,7 +1070,6 @@ void c_helper_a::v2()
 	}
 	function_731d0(this);
 }
-#pragma inline_depth(255)
 
 #include "language.h"
 #include <time.h>
@@ -1330,7 +1308,6 @@ struct s_rating_summary
     char name[64];
 };
 
-#pragma inline_depth(0)
 // @retail 0x741f0
 void __stdcall function_741f0(s_match_player_rating_collection *collection, s_query_batch *batch)
 {
@@ -1449,7 +1426,6 @@ void __stdcall function_741f0(s_match_player_rating_collection *collection, s_qu
     }
     function_739a0(NONE, key);
 }
-#pragma inline_depth(255)
 
 void function_80940(long record_capacity, s_cache_property_record *records,
     long property_capacity, s_cache_property *properties, long buffer_capacity,
