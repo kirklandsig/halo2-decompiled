@@ -72,7 +72,7 @@ struct s_cluster_palette_globals_23aa
 
 struct s_effect_source;
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
-	vector3f const *direction, real radius, long first, long second, long third);
+	vector3f const *direction, real radius, bool first, long second, long third);
 
 /* a cluster's bit in a mask with one bit per cluster */
 #define CLUSTER_MASK_TEST(mask, index) ((mask)[(index) >> 5] & (1 << ((index) & 0x1f)))
