@@ -25,6 +25,8 @@ import os
 import pathlib
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -54,6 +56,7 @@ FAMILIES = [
     ("the game's task queue and file tasks", "game_async_test.cpp"),
     ("the names Windows's system libraries also export", "namesakes_test.cpp"),
     ("the fix-up of aligned SSE moves", "sse_fixup_test.cpp"),
+    ("a start with no terminal", "player_test.cpp"),
     ("the host layer's C and POSIX calls, on Linux's own library", "windows/host_layer_test.c"),
 ]
 
@@ -106,13 +109,15 @@ RANKED = [
 # start-up's test runs Windows's), and from host_memory.h again the memory
 # that instructions written at run time run in, given and taken away, and
 # the name of the block an address is in, and the program's fixed places,
-# the starts it took to have them and what sits in one
+# the starts it took to have them and what sits in one, and from
+# host_player.h the lines for the player, with and without a message
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
               "port_host_code_memory", "port_host_code_memory_free", "port_host_code_memory_name",
-              "port_host_places", "port_host_places_again", "port_host_place_holder"]
+              "port_host_places", "port_host_places_again", "port_host_place_holder",
+              "port_host_player_say", "port_host_player_note", "port_host_player_unread"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -830,7 +835,7 @@ LINUX_TEST_RUNS = {"drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUN
 LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS, "window": -2}
 # a system call of the host's a test puts its own in place of, for the
 # runtime's calls of it (the linker's --wrap)
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"]}
+LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername"]}
 
 
 def stack_limit(room):
@@ -841,6 +846,339 @@ def stack_limit(room):
     hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
     if hard == resource.RLIM_INFINITY or hard >= room:
         resource.setrlimit(resource.RLIMIT_STACK, (room, hard))
+
+
+# player_test.cpp's message, as test.py must find it in the log and in the
+# message window
+PLAYER_MESSAGE = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \u00e9."
+# the lines its "play" way writes, in their order
+PLAYER_PLAY_LINES = ["a line before the game"] + ["a line in the middle of a save"] * 8 + ["the saves are written"]
+PLAYER_SAVES = {name: b"0123456789abcdef" * 8 for name in ("one", "two", "three", "four")}
+PLAYER_LOGS = ("log.txt", "log-before.txt", "log-second.txt")
+# how each crash is said: the words, the signal it ends by
+PLAYER_CRASHES = {
+    "crash": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
+    "crash-thread": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
+    "crash-library": (r"a bad address \(signal 11\), a read of 0x00000000, at (?P<at>0x[0-9a-f]{8}) in libc\.so\.6 \+ "
+                      r"(?P<past>0x[0-9a-f]{8}); callers.*", 11),
+    "divide": (r"an arithmetic fault \(signal 8\), at 0x[0-9a-f]{8}; callers.*", 8),
+    "abort": (r"it stopped itself \(signal 6\); callers.*", 6),
+}
+
+
+class PlayerRun:
+    """one start of player_test.cpp as a desktop makes it: its own root, a
+    standard error of the kind named (null, closed, pipe, broken, socket,
+    journal, xsession or file), and a desktop with stand-ins for the message
+    programs named (None: no desktop). No program of the host's own can
+    show a window: the runs' PATH is the stand-ins' folder alone, and the
+    display they are told of is none of the host's."""
+
+    def __init__(self, exe, folder, env, desktop=None, name="GNOME"):
+        self.exe, self.folder, self.root, self.shown = exe, folder, folder / "root", folder / "shown.txt"
+        self.root.mkdir(parents=True)
+        self.env = dict(env, HALO2_PORT_ROOT=str(self.root), PORT_TEST_SHOWN=str(self.shown), PATH=str(folder / "bin"))
+        for variable in ("DISPLAY", "WAYLAND_DISPLAY", "JOURNAL_STREAM", "HALO2_PORT_LOG", "HALO2_PORT_DATA_CHECK"):
+            self.env.pop(variable, None)
+        (folder / "bin").mkdir()
+        for tool in ("fold", "sleep"):
+            if shutil.which(tool):
+                (folder / "bin" / tool).symlink_to(shutil.which(tool))
+        if desktop is not None:
+            self.env.update(DISPLAY=":port-test", XDG_CURRENT_DESKTOP=name)
+            for program in desktop:
+                stand_in = folder / "bin" / program
+                stand_in.write_text("#!/bin/sh\n{ printf '%%s\\n' %s \"$@\"; echo END; } > \"$PORT_TEST_SHOWN\"\n"
+                                    "exec sleep 3\n" % program)      # the player closes it a while later
+                stand_in.chmod(0o755)
+
+    def start(self, mode, errors="null", word="a run", before=None, **extra):
+        env = dict(self.env, HALO2_PORT_TEST_MODE=mode, PORT_TEST_WORD=word, **extra)
+        ours = theirs = None
+        self.written = b""
+        if errors == "pipe" or errors == "broken":
+            ours, theirs = os.pipe()
+        elif errors in ("socket", "journal"):
+            pair = socket.socketpair()
+            ours, theirs = pair[0].detach(), pair[1].detach()
+            status = os.fstat(theirs)
+            env["JOURNAL_STREAM"] = "%d:%d" % (status.st_dev, status.st_ino + (errors == "socket"))
+        elif errors in ("xsession", "file"):
+            self.file = self.folder / {"xsession": ".xsession-errors", "file": "my.log"}[errors]
+            theirs = os.open(self.file, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+        if errors == "broken":
+            os.close(ours)
+            ours = None
+
+        def child():
+            if errors == "closed":
+                for number in range(3):
+                    os.close(number)
+            (before or no_randomisation)()
+        self.process = subprocess.Popen(
+            [str(self.exe)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL if theirs is None else theirs, preexec_fn=child)
+        if theirs is not None:
+            os.close(theirs)
+        self.ours = ours
+        return self
+
+    def end(self, timeout=60):
+        try:
+            output = self.process.communicate(timeout=timeout)[0]
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            output = self.process.communicate()[0]
+        if self.ours is not None:
+            with os.fdopen(self.ours, "rb") as f:
+                self.written = f.read()
+        self.status = self.process.returncode
+        self.output = output.decode(errors="replace")
+        return self
+
+    def lines(self, name="log.txt"):
+        """the program's own lines of a log, or None where there is none"""
+        path = self.root / name
+        if not path.exists():
+            return None
+        return [line[len("port test: "):] for line in path.read_text(errors="replace").splitlines()
+                if line.startswith("port test: ")]
+
+    def last(self):
+        """the log's last line of the program's own"""
+        return (self.lines() or [""])[-1]
+
+    def logs(self):
+        return [name for name in PLAYER_LOGS if (self.root / name).exists()]
+
+    def saves(self):
+        found = {name: (self.root / "u" / name).read_bytes() if (self.root / "u" / name).exists() else b""
+                 for name in PLAYER_SAVES}
+        return found == PLAYER_SAVES
+
+    def message(self, wait=10.0):
+        """what the message program was started with, one word a line; None
+        when none was in time"""
+        end = time.monotonic() + wait
+        while True:
+            text = self.shown.read_text() if self.shown.exists() else ""
+            if text.endswith("\nEND\n"):
+                return text[:-len("END\n")]
+            if time.monotonic() >= end:
+                return None
+            time.sleep(0.02)
+
+
+# how long a run is watched for a message that must not come
+PLAYER_QUIET = 0.7
+
+
+def player_checks(exe, data, env):
+    """player_test.cpp started each way (PlayerRun), several at a time:
+    ([(PASS or FAIL, the call, what)], the runs' outputs, whether each
+    ended as it had to)"""
+    env = {name: value for name, value in env.items() if name != "HALO2_PORT_INPUT_DIR"}
+    play = lambda word="a run": ["%s: %s" % (word, line) for line in PLAYER_PLAY_LINES]
+
+    def new(folder, **desktop):
+        return PlayerRun(exe, data / folder, env, **desktop)
+
+    def said(call, what, good, run):
+        return ("PASS" if good else "FAIL", call, what + ("" if good else " (status %s, logs %s, %s; %r; %r)" % (
+            run.status, run.logs(), run.lines(), run.written[-300:], run.message(0)))), run
+
+    def root():
+        import pwd
+        run = new("root").start("root", "pipe", PORT_TEST_HOME=pwd.getpwuid(os.getuid()).pw_dir).end()
+        yield said("port_root_folder", "the folder's checks are made", run.status == 0 and "done ok" in run.output, run)
+
+    def null_device():
+        run = new("null").start("play", word="first").end()
+        yield said("port_player_keep", "with the null device every line is in log.txt, the first ones too",
+                   run.status == 0 and run.lines() == play("first") and run.logs() == ["log.txt"] and run.saves(), run)
+        run.start("play", word="second").end()
+        yield said("port_host_player_unread", "nobody reads the null device", "unread 1\n" in run.output, run)
+        yield said("port_player_keep", "the next game's log is its own, and the last one's stays as log-before.txt",
+                   run.status == 0 and run.lines() == play("second") and run.lines("log-before.txt") == play("first"), run)
+        run.start("play", word="third").end()
+        yield said("port_player_keep", "and no older one", run.lines() == play("third") and
+                   run.lines("log-before.txt") == play("second") and run.logs() == ["log.txt", "log-before.txt"], run)
+
+    def closed():
+        run = new("closed").start("play", "closed").end()
+        yield said("port_player_start", "with the three streams closed no line is in a saved game, and all are in the log",
+                   run.status == 0 and run.saves() and run.lines() == play(), run)
+
+    def early():
+        run = new("early").start("end").end()
+        yield said("port_player_start", "a program that ends before the game leaves no log",
+                   run.status == 0 and run.logs() == [] and "done ok" in run.output, run)
+
+    def journal():
+        run = new("journal").start("play", "journal").end()
+        yield said("port_player_start", "the system's own log is told where the lines go, and has no other",
+                   run.status == 0 and run.lines() == play() and
+                   run.written.decode() == "port runtime: the game's lines go to %s/log.txt\n" % run.root, run)
+        for number, peer in enumerate(("/run/systemd/journal/stdout", "/run/systemd/journal.games/stdout")):
+            run = new("journal-peer-%d" % number).start("play", "socket", PORT_TEST_PEER=peer).end()
+            yield said("port_player_start", "and so is a stream of the program's own to it (%s)" % peer, run.status == 0 and
+                       run.lines() == play() and run.written.decode().startswith("port runtime: the game's lines go to "), run)
+        run = new("socket").start("play", "socket", PORT_TEST_PEER="/run/user/1000/a-reader-of-its-own/stdout").end()
+        yield said("port_player_start", "a socket that is not the system's log has a reader",
+                   run.logs() == [] and run.written.decode().count("port test: ") == len(play()), run)
+
+    def desktop_file():
+        run = new("xsession").start("play", "xsession").end()
+        yield said("port_player_start", "the file of every program's lines gets none", run.status == 0 and
+                   run.lines() == play() and run.file.read_bytes() == b"", run)
+
+    def readers():
+        for kind, what in (("pipe", "a pipe"), ("file", "a file of the player's own")):
+            run = new("read-" + kind, desktop=["zenity"]).start("say", kind).end()
+            text = run.written.decode() if kind == "pipe" else run.file.read_text()
+            yield said("port_host_player_say", "%s has a reader: the line is there, no log, no message" % what,
+                       run.status == 0 and "port test: " + PLAYER_MESSAGE + "\n" in text and run.logs() == [] and
+                       run.message(PLAYER_QUIET) is None, run)
+
+            yield said("port_host_player_unread", "%s is read" % what, "unread 0\n" in run.output, run)
+
+    def broken_pipe():
+        run = new("broken").start("play", "broken").end()
+        yield said("port_player_start", "a pipe whose reader has ended does not end the game: its saves are whole",
+                   run.status == 0 and run.saves(), run)
+
+    def again():
+        run = new("again").start("play", before=lambda: stack_limit(PLACES_STACK["stack"])).end()
+        yield said("port_player_start", "a program that starts itself again keeps its lines", run.status == 0 and
+                   "again 0\n" not in run.output and "again " in run.output and run.lines() == play(), run)
+
+    def programs():
+        whole = PLAYER_MESSAGE[0].upper() + PLAYER_MESSAGE[1:]
+        title = "Halo 2 (native port)"
+        for name, desk, programs, words in (
+                ("zenity", "GNOME", ["zenity", "kdialog", "xmessage", "notify-send"],
+                 "zenity\n--error\n--no-markup\n--width=520\n--title=%s\n--text=%%s\n" % title),
+                ("kdialog", "KDE", ["zenity", "kdialog", "xmessage", "notify-send"],
+                 "kdialog\n--title\n%s\n--error\n%%s\n" % title),
+                ("zenity-kde", "KDE", ["zenity", "notify-send"],
+                 "zenity\n--error\n--no-markup\n--width=520\n--title=%s\n--text=%%s\n" % title),
+                ("notify", "sway", ["notify-send"], "notify-send\n-u\ncritical\n--\n%s\n%%s\n" % title)):
+            run = new("window-" + name, desktop=programs, name=desk).start("say").end()
+            want = words % ("%s\n\nThe game's log: %s/log.txt" % (whole, run.root))
+            yield said("port_host_player_say", "the message is shown by %s on %s, every letter of it, with the log's place"
+                       % (words.split("\n")[0], desk), run.status == 0 and run.message() == want and
+                       run.last() == PLAYER_MESSAGE, run)
+        run = new("window-xmessage", desktop=["xmessage"], name="").start("say").end()
+        text = run.message() or ""
+        yield said("port_host_player_say", "the message is shown by xmessage, in lines", text.startswith("xmessage\n-center\n") and
+                   whole.replace(" ", "") in text.replace("\n", "").replace(" ", "") and
+                   max(map(len, text.replace(str(run.root), "").splitlines())) <= 72, run)
+
+    def quiet():
+        run = new("window-none", desktop=[]).start("say").end()
+        yield said("port_host_player_say", "a desktop with none of the programs: the log alone",
+                   run.status == 0 and run.last() == PLAYER_MESSAGE, run)
+        run = new("no-desktop", desktop=["zenity"])
+        run.env.pop("DISPLAY")
+        run.start("say").end()
+        yield said("port_host_player_say", "no desktop: the log alone", run.status == 0 and
+                   run.last() == PLAYER_MESSAGE and run.message(PLAYER_QUIET) is None, run)
+        run = new("wayland", desktop=["zenity"])
+        run.env.pop("DISPLAY")
+        run.start("say", WAYLAND_DISPLAY="port-test").end()
+        yield said("port_host_player_say", "a desktop with no X server is one too", run.message() is not None, run)
+
+    def notes():
+        run = new("note", desktop=["zenity"]).start("note").end()
+        yield said("port_host_player_note", "a note is in the log and is no message", run.status == 0 and
+                   run.last() == PLAYER_MESSAGE and run.message(PLAYER_QUIET) is None, run)
+
+        if small_disk():
+            # the copies of the maps on a disk with little room
+            small = tempfile.mkdtemp(prefix="port-runtime-test-", dir=small_disk())
+            run = new("little-room", desktop=["zenity"]).start("note", HALO2_PORT_DRIVE_Z=small).end()
+            text = (run.root / "log.txt").read_text() if run.logs() else ""
+            yield said("port_host_player_note", "a disk with little room for the maps is a note", run.status == 0 and
+                       " free, and the game may take " in text and run.message(PLAYER_QUIET) is None, run)
+            shutil.rmtree(small)
+
+    def turned_off():
+        run = new("off", desktop=["zenity"]).start("say", HALO2_PORT_LOG="0").end()
+        yield said("port_player_start", "HALO2_PORT_LOG=0: no log and no message", run.status == 0 and run.logs() == [] and
+                   run.message(PLAYER_QUIET) is None, run)
+        run = new("look", desktop=["zenity"]).start("say", HALO2_PORT_DATA_CHECK="1").end()
+        yield said("port_player_start", "the look at the player's data leaves no log", run.logs() == [] and
+                   run.message(PLAYER_QUIET) is None, run)
+
+    def no_place():
+        run = new("no-place", desktop=["zenity"])
+        run.root.chmod(0o555)
+        run.start("say").end()
+        run.root.chmod(0o755)
+        text = run.message() or ""
+        yield said("port_host_player_say", "no place for a log: the message comes, and names none", run.status == 0 and
+                   run.logs() == [] and text.endswith("The game's log: ") is False and "log.txt" not in text and text != "", run)
+
+    def two_copies():
+        first = new("two", desktop=["zenity"]).start("hold", word="first")
+        first.process.stdout.readline()
+        second = PlayerRun.__new__(PlayerRun)
+        second.__dict__.update(first.__dict__)
+        second.start("play", word="second").end()
+        text = second.message() or ""
+        yield said("port_player_keep", "a second copy says that it is one, in a message and in a log of its own",
+                   "--text=Another copy of the game runs with " in text and text.endswith("/log-second.txt\n") and
+                   second.lines("log-second.txt") == ["second: a line before the game"], second)
+        first.end()
+        yield said("port_player_keep", "and leaves the first one's alone", first.status == 0 and
+                   first.lines() == ["first: a line before the game", "first: the end"] and
+                   first.logs() == ["log.txt", "log-second.txt"], first)
+
+    def crash(mode):
+        words, number = PLAYER_CRASHES[mode]
+        want = re.compile(r"^port runtime: the game crashed: " + words + r"$", re.M)
+        run = new("log-" + mode, desktop=["zenity"]).start(mode).end()
+        text = (run.root / "log.txt").read_text() if run.logs() else ""
+        shown = run.message() or ""
+        yield said("port_player_crashed", "%s: its line is in the log and a message says so, and it ends by the signal" % mode,
+                   run.status == -number and len(want.findall(text)) == 1 and text.count("the game crashed") == 1 and
+                   run.last() == "a run: the last line" and "--text=The game stopped at a fault" in shown and
+                   shown.endswith("\n\nThe game's log: %s/log.txt\n" % run.root), run)
+        run = new("read-" + mode, desktop=["zenity"]).start(mode, "pipe").end()
+        at, start = want.search(run.written.decode()), re.search(r"^library at (0x[0-9a-f]{8})$", run.output, re.M)
+        if start:
+            yield said("port_player_crashed", "%s: the place in the library counts from its start" % mode, bool(at) and
+                       int(at.group("at"), 16) - int(at.group("past"), 16) == int(start.group(1), 16), run)
+        yield said("port_player_crashed", "%s: a reader has its line, and no message comes" % mode, run.status == -number and
+                   len(want.findall(run.written.decode())) == 1 and run.logs() == [] and run.message(PLAYER_QUIET) is None, run)
+
+    def reported():
+        for mode, lines in (("crash", 0), ("crash-library", 1)):
+            run = new("reported-" + mode).start(mode, "pipe", PORT_TEST_HANDLER="1").end()
+            text = run.written.decode()
+            yield said("port_player_crashed", "%s with a report of the program's own: %s" % (
+                mode, "the runtime's line comes too, since only it names the library" if lines else "the runtime adds none"),
+                       run.status == 99 and text.count("the game crashed") == lines and
+                       text.endswith("port test: a run: the program's own report\n"), run)
+
+    def stopped():
+        run = new("stopped", desktop=["zenity"]).start("hold")
+        run.process.stdout.readline()
+        run.process.send_signal(signal.SIGSEGV)
+        run.end()
+        text = (run.root / "log.txt").read_text() if run.logs() else ""
+        yield said("port_player_crashed", "another program's signal ends it at once and is no crash", run.status == -signal.SIGSEGV and
+                   "crashed" not in text and run.message(PLAYER_QUIET) is None, run)
+
+    ways = [root, null_device, closed, early, journal, desktop_file, readers, broken_pipe, again, programs, quiet, notes,
+            turned_off, no_place, two_copies, reported, stopped] + [lambda mode=mode: crash(mode) for mode in PLAYER_CRASHES]
+    checks, outputs = [], []
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for found in pool.map(lambda way: list(way()), ways):
+            for check, run in found:
+                checks.append(check)
+                outputs.append(run.output)
+    return checks, outputs
 
 
 def run_family(name, test, objs, log):
@@ -909,6 +1247,20 @@ def run_family(name, test, objs, log):
     for variable in GAMEPAD_MAP_VARIABLES:
         env.pop(variable, None)
     calls, status, done, outputs, notes = {}, 0, True, [], []
+    if test == "player_test.cpp":
+        if data.exists():
+            shutil.rmtree(data)
+        checks, outputs = player_checks(exe, data, env)
+        for output in outputs:
+            for line in output.splitlines():
+                m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+                if m:
+                    calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+        for state, call, what in checks:
+            calls.setdefault(call, []).append((state, what))
+        outputs = ["".join("%s %s %s\n" % check for check in checks)] + outputs
+        (OUT / (stem + ".out")).write_text("".join(outputs))
+        return {"built": True, "calls": calls, "status": 0, "done": True, "notes": notes}
     for shows, extra in LINUX_TEST_RUNS.get(test, [(None, {})]):
         mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
         if "SMALL" in extra.values():
@@ -968,7 +1320,7 @@ def run_family(name, test, objs, log):
 # i686-pc-windows-msvc picks a processor with no SSE).
 WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "paths.c", "drives.c", "times.c", "memory.c",
                    "console.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "host_windows.c", "places_windows.c",
-                   "sse_fixup.c"]
+                   "player.c", "sse_fixup.c"]
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 WINDOWS_TEST = "namesakes_test.cpp"

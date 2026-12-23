@@ -876,6 +876,44 @@ int main()
 			new_port == 1 && one_port == 3);
 		unplug(pads, ends, 3, 14);
 
+		/* pads of the kernel's layout whose drivers name X and Y by position: the
+		   left button (0x134) is X there; the setting still rules */
+		{
+			static const struct { unsigned short vendor, product; const char *swap; bool left_is_x; const char *name; } kinds[] = {
+				{0x054c, 0x0ce6, NULL, true, "a PlayStation pad's left button is X and its upper one Y"},
+				{0x057e, 0x2009, NULL, true, "a Nintendo pad's left button is X and its upper one Y"},
+				{0x045e, 0x02ea, NULL, false, "an Xbox pad's X is X and its Y is Y"},
+				{0x054c, 0x0ce6, "0", false, "HALO2_PORT_GAMEPAD_SWAP_XY=0 leaves a PlayStation pad as its driver names it"},
+				{0x045e, 0x02ea, "1", true, "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps an Xbox pad's"},
+			};
+			setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "", 1);
+			for (int k = 0; k < 5; k++)
+			{
+				stand_in *kind = new_pad(0, kinds[k].vendor, kinds[k].product, 1, "Position pad");
+				static const int face[] = {BTN_A, BTN_B, BTN_X, BTN_Y};
+				for (int f = 0; f < 4; f++)
+					add_key(kind, face[f]);
+				setenv("HALO2_PORT_GAMEPAD_SWAP_XY", kinds[k].swap ? kinds[k].swap : "", 1);
+				int end, port = attach(kind, &end);
+				DWORD count = 0;
+				HANDLE handle = port >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) : 0;
+				bool right = handle && SUCCEEDED(XInputGetState(handle, &g_state));
+				count = g_state.port_unknown00;
+				send_event(end, EV_KEY, BTN_Y, 1);
+				right = right && report(end, handle, &count) &&
+					(kinds[k].left_is_x ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
+				send_event(end, EV_KEY, BTN_Y, 0);
+				send_event(end, EV_KEY, BTN_X, 1);
+				right = right && report(end, handle, &count) &&
+					(kinds[k].left_is_x ? analog_only(0, 0, 0, 0xff, 0, 0, 0, 0) : analog_only(0, 0, 0xff, 0, 0, 0, 0, 0));
+				TEST_CHECK("port_evdev_attach", kinds[k].name, right);
+				XInputClose(handle);
+				stand_in *const gone[1] = {kind};
+				unplug(gone, &end, 1, 1u << (port & 3));
+			}
+			setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
+		}
+
 		/* no number of their own: told apart by where they are plugged in */
 		stand_in *left = plain_layout(6, "Wired pad"), *right = plain_layout(6, "Wired pad");
 		left->place = "usb-1/input0";

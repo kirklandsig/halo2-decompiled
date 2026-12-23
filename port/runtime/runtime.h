@@ -107,6 +107,9 @@ int port_parent_exists(const char *host_path);
 /* the drive a console path is on, as a small letter (d for a path without
    one, and for none at all) */
 char port_path_drive(const char *console_path);
+/* the folder the drives' folders are in when no setting names one of
+   their own; -1 when it does not fit */
+int port_root_folder(char *folder, size_t size);
 /* the host folder of a drive (a small letter), with no slash at its end;
    -1 when it does not fit */
 int port_drive_folder(char drive, char *folder, size_t size);
@@ -135,6 +138,21 @@ void port_drives_start(void);
    locked (on Windows: host_windows.c) */
 int port_host_folder_lock(const char *folder, intptr_t *lock);
 void port_host_folder_unlock(intptr_t lock);
+#endif
+
+#ifndef _WIN32
+/* ---- a start with no terminal (player.c), Linux's alone ---- */
+
+/* before anything else the program does: closed standard streams opened on
+   the null device, a broken pipe's signal ignored, and, where nobody reads
+   the standard error, its lines kept in memory */
+void port_player_start(void);
+/* the lines kept go to the log, and every later one; at the game's start.
+   Nothing where they are read, and at every later call */
+void port_player_keep(void);
+/* the game has crashed, said in a message window where nobody reads the
+   lines: from the fault's handler, once its own line is written */
+void port_player_crashed(void);
 #endif
 
 /* ---- the fixed places (memory.c, places_windows.c; host_memory.h) ---- */

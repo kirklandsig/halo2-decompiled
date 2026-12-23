@@ -503,9 +503,32 @@ static void saves_met_half_way()
 	XDeleteSaveGame("v:\\", first);
 }
 
+/* Linux's list of languages, LANGUAGE: a player whose desktop speaks one
+   language may have another country's dates and numbers */
+static void language_list_check()
+{
+#ifdef __ELF__
+	setenv("LC_ALL", "en_GB.UTF-8", 1);
+	setenv("LANGUAGE", "de_AT:de:en", 1);
+	TEST_CHECK("XGetLanguage", "LANGUAGE goes before the locale (German)", XGetLanguage() == 3);
+	setenv("LANGUAGE", "nl:pl::it:de", 1);
+	TEST_CHECK("XGetLanguage", "the first of the list the game has (Italian)", XGetLanguage() == 6);
+	setenv("LANGUAGE", "nl:sv", 1);
+	setenv("LC_ALL", "fr_FR.UTF-8", 1);
+	TEST_CHECK("XGetLanguage", "none of the list: the locale's (French)", XGetLanguage() == 4);
+	setenv("LANGUAGE", "de", 1);
+	setenv("LC_ALL", "C.UTF-8", 1);
+	TEST_CHECK("XGetLanguage", "the C locale has no list", XGetLanguage() == 1);
+	setenv("LANGUAGE", "", 1);
+	setenv("LC_ALL", "kok_IN", 1);
+	TEST_CHECK("XGetLanguage", "a language of three letters is not another's two (Konkani, not Korean)", XGetLanguage() == 1);
+#endif
+}
+
 int main()
 {
 	/* settings */
+	setenv("LANGUAGE", "", 1);
 	setenv("HALO2_PORT_LANGUAGE", "", 1);
 	setenv("LC_ALL", "de_DE.UTF-8", 1);
 	TEST_CHECK("XGetLanguage", "follows the host's locale (German is 3)", XGetLanguage() == 3);
@@ -513,6 +536,7 @@ int main()
 	setenv("LC_MESSAGES", "", 1);
 	setenv("LANG", "", 1);
 	TEST_CHECK("XGetLanguage", "an unknown locale is English (1)", XGetLanguage() == 1);
+	language_list_check();
 	setenv("LC_ALL", "", 1);
 	host_language_check();
 	setenv("LC_ALL", "C", 1);

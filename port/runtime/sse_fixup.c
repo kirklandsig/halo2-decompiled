@@ -63,7 +63,8 @@
    C library's print (a fault can come in the middle of it).
 
    The switch. HALO2_PORT_SSE_FIXUP=0 turns it off (the moves fault as
-   before); any other value, or none, leaves it on.
+   before, and the handler is there for no signal); any other value, or
+   none, leaves it on.
 
    A stack overflow on Linux (round 290). The kernel puts a signal's frame
    on the faulting thread's stack, so a fault on a thread whose stack is
@@ -89,6 +90,22 @@
    start-up keeps room on each stack for its crash report
    (windows/start.c) and the call, host_windows.c's there, does nothing.
 
+   A crash on Linux (round 311). With the default action the kernel ends
+   the process and writes nothing: the shell of a terminal says one word,
+   and a player who started the game from the file manager has a window
+   that is gone. So the handler is also there for the other signals of a
+   crash (a bus error, an instruction the processor does not have, an
+   arithmetic fault, the program's own abort), each with the action that
+   was there before as its next, and it writes one line in words ("port
+   runtime: the game crashed: ...": what, the access, the instruction and
+   the library it is in with the distance from its start, the callers)
+   where no other handler has a report to give, or where the fault is in a
+   library: the run image's report has addresses alone, and a library lies
+   somewhere else in each run. Then the message window where nobody reads
+   the lines (port_player_crashed, player.c), and the fault goes on as
+   above. A signal another program sent is no crash: it goes on without a
+   word.
+
    Where it is put in place. A constructor (below) calls
    port_sse_fixup_install when the program starts. On Linux that is a
    constructor with no priority, which runs after those with one and, among
@@ -110,6 +127,7 @@
 #ifdef _WIN32
 #include "host_windows.h" /* getenv, strcmp, memcpy, write */
 #else
+#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -662,9 +680,18 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 #define PORT_SSE_FPSTATE_MAGIC 110
 #define PORT_SSE_FPSTATE_XMM 272
 
-/* the SIGSEGV action in place before the fix-up's: where what the fix-up
-   does not make goes */
-static struct sigaction port_sse_next;
+/* the crash's signals the handler takes, with their words, and the action
+   each had before: where what the fix-up does not make goes. The fix-up's
+   own is the first */
+static const struct { int number; const char *words; } port_fault_signals[] = {
+	{SIGSEGV, "a bad address"},
+	{SIGBUS, "a bus error"},
+	{SIGILL, "an instruction the processor does not have"},
+	{SIGFPE, "an arithmetic fault"},
+	{SIGABRT, "it stopped itself"},
+};
+#define PORT_FAULT_SIGNALS ((int)(sizeof(port_fault_signals) / sizeof(port_fault_signals[0])))
+static struct sigaction port_sse_next[PORT_FAULT_SIGNALS];
 
 static int port_sse_fix(ucontext_t *state)
 {
@@ -883,8 +910,8 @@ int PORT_HOST_CALL port_host_fault_stack(void)
    instruction, the address, the stack pointer, the thread's stack and how
    far the address lies from its bottom, and the callers from the frame
    pointer chain. Made as the fix-up's report is (no C library print; the
-   memory read through port_sse_read). */
-static void port_fault_overflow(siginfo_t *information, ucontext_t *state)
+   memory read through port_sse_read). 1 when it was one. */
+static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 {
 	greg_t *r = state->uc_mcontext.gregs;
 	uint32_t address = (uint32_t)(uintptr_t)information->si_addr, pointer = (uint32_t)r[REG_ESP];
@@ -907,7 +934,7 @@ static void port_fault_overflow(siginfo_t *information, ucontext_t *state)
 	else
 		overflow = address >= pointer - PORT_FAULT_REACH && address < pointer + PORT_FAULT_REACH;
 	if (!overflow || __sync_add_and_fetch(&port_fault_reports, 1) > PORT_FAULT_REPORTS)
-		return;
+		return overflow;
 	line.length = 0;
 	port_sse_put(&line, "port runtime: stack overflow on thread ");
 	port_sse_put_number(&line, (unsigned long)thread);
@@ -933,36 +960,174 @@ static void port_fault_overflow(siginfo_t *information, ucontext_t *state)
 		port_sse_put(&line, "; the thread's stack not kept (no port_host_fault_stack on it)");
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
 	port_sse_say(&line);
+	return 1;
+}
+
+/* a hexadecimal number at *at, which is moved past it */
+static uint32_t port_fault_hex(const char **at)
+{
+	uint32_t value = 0;
+	for (;; (*at)++)
+	{
+		const char c = **at;
+		if (c >= '0' && c <= '9')
+			value = value << 4 | (uint32_t)(c - '0');
+		else if (c >= 'a' && c <= 'f')
+			value = value << 4 | (uint32_t)(c - 'a' + 10);
+		else
+			return value;
+	}
+}
+
+/* the file whose code holds the address at, from the kernel's list of the
+   process's mappings: its name without its folder, and in *start where its
+   first mapping begins (a library's own addresses count from there). 0
+   when no file does. Read a piece at a time, with nothing of the C
+   library's that could wait for a lock the crashed thread holds */
+static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start)
+{
+	char line[256], piece[512];
+	unsigned int length = 0, slash = 0;
+	int found = 0, maps = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+	ssize_t n, i;
+	name[0] = 0;
+	*start = 0;
+	while (!found && maps >= 0 && (n = read(maps, piece, sizeof(piece))) > 0)
+		for (i = 0; i < n && !found; i++)
+		{
+			const char c = piece[i];
+			if (c == '/')
+			{
+				/* the name begins anew at each folder's end */
+				if (!slash)
+					slash = length + 1;
+				length = slash;
+				continue;
+			}
+			if (c != '\n')
+			{
+				if (length < sizeof(line) - 1)
+					line[length++] = c;
+				continue;
+			}
+			line[length] = 0;
+			if (slash)
+			{
+				const char *word = line, *file = line + slash;
+				const uint32_t from = port_fault_hex(&word);
+				uint32_t to;
+				unsigned int k = 0;
+				word++;
+				to = port_fault_hex(&word);
+				while (k < size - 1 && file[k] && file[k] == name[k])
+					k++;
+				if (name[k] || (k < size - 1 && file[k]))
+				{
+					/* another file than the line before's */
+					for (k = 0; k < size - 1 && file[k]; k++)
+						name[k] = file[k];
+					name[k] = 0;
+					*start = from;
+				}
+				found = at >= from && at < to;
+			}
+			length = slash = 0;
+		}
+	if (maps >= 0)
+		close(maps);
+	return found;
+}
+
+/* player.c's: the message window; a weak name, null in a program without
+   it */
+void port_player_crashed(void) __attribute__((weak));
+
+/* a crash, in words (see "A crash on Linux"): reported says that another
+   handler has its own report to give after this one */
+static void port_fault_crash(int which, siginfo_t *information, ucontext_t *state, int reported)
+{
+	greg_t *r = state->uc_mcontext.gregs;
+	const uint32_t at = (uint32_t)r[REG_EIP];
+	uint32_t image_start = 0, image_end = 0, start;
+	const int itself = port_fault_signals[which].number == SIGABRT;
+	char name[64];
+	int file, own;
+	struct port_sse_line line;
+	port_sse_image(&image_start, &image_end);
+	own = at >= image_start && at < image_end;
+	file = !own && port_fault_file(at, name, sizeof(name), &start);
+	if (reported && (!file || itself))
+		return;
+	line.length = 0;
+	port_sse_put(&line, "port runtime: the game crashed: ");
+	port_sse_put(&line, port_fault_signals[which].words);
+	port_sse_put(&line, " (signal ");
+	port_sse_put_number(&line, (unsigned long)port_fault_signals[which].number);
+	port_sse_put(&line, ")");
+	if (r[REG_TRAPNO] == 14 && information->si_code > 0)
+	{
+		/* a page fault: the access, from the processor's error code */
+		port_sse_put(&line, r[REG_ERR] & 16 ? ", a call to " : r[REG_ERR] & 2 ? ", a write to " : ", a read of ");
+		port_sse_put_hex(&line, (uint32_t)(uintptr_t)information->si_addr);
+	}
+	/* (a program that stops itself does so in the kernel's own page, which
+	   says nothing) */
+	if (!itself)
+	{
+		port_sse_put(&line, ", at ");
+		port_sse_put_hex(&line, at);
+		if (file)
+		{
+			port_sse_put(&line, " in ");
+			port_sse_put(&line, name);
+			port_sse_put(&line, " + ");
+			port_sse_put_hex(&line, at - start);
+		}
+		else if (!own)
+			port_sse_put(&line, ", where the program has no code");
+	}
+	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	port_sse_say(&line);
 }
 
 static void port_sse_handler(int signal_number, siginfo_t *information, void *context)
 {
-	struct sigaction next = port_sse_next;
+	struct sigaction next;
+	int which = 0, handled, sent;
 	/* a general protection fault comes with SI_KERNEL and no address */
-	if (information && information->si_code == SI_KERNEL && port_sse_fix((ucontext_t *)context))
+	if (signal_number == SIGSEGV && information && information->si_code == SI_KERNEL && port_sse_fix((ucontext_t *)context))
 		return;
-	/* a stack overflow is reported before it goes on */
-	if (signal_number == SIGSEGV && information && context &&
-			(information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR))
-		port_fault_overflow(information, (ucontext_t *)context);
-	if (next.sa_flags & SA_SIGINFO)
+	while (which < PORT_FAULT_SIGNALS - 1 && port_fault_signals[which].number != signal_number)
+		which++;
+	next = port_sse_next[which];
+	handled = (next.sa_flags & SA_SIGINFO) ? next.sa_sigaction != NULL : next.sa_handler != SIG_DFL && next.sa_handler != SIG_IGN;
+	sent = information && information->si_code <= 0; /* by a program, this one or another, and by no fault */
+	if (information && context && (!sent || information->si_pid == getpid()))
 	{
-		if (next.sa_sigaction)
-		{
-			next.sa_sigaction(signal_number, information, context);
-			return;
-		}
+		/* a stack overflow is reported before it goes on */
+		if (!(signal_number == SIGSEGV && (information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR) &&
+				port_fault_overflow(information, (ucontext_t *)context)))
+			port_fault_crash(which, information, (ucontext_t *)context, handled);
+		if (port_player_crashed)
+			port_player_crashed();
 	}
-	else if (next.sa_handler != SIG_DFL && next.sa_handler != SIG_IGN)
+	if (handled)
 	{
-		next.sa_handler(signal_number);
+		if (next.sa_flags & SA_SIGINFO)
+			next.sa_sigaction(signal_number, information, context);
+		else
+			next.sa_handler(signal_number);
 		return;
 	}
 	/* the default: put back, so the instruction faults again and the
-	   process ends as it would have without the fix-up */
+	   process ends as it would have without the handler. A signal that was
+	   sent does not come again by itself: it is sent once more, and held
+	   until the handler returns */
 	next.sa_flags &= ~SA_SIGINFO;
 	next.sa_handler = SIG_DFL;
-	sigaction(SIGSEGV, &next, NULL);
+	sigaction(signal_number, &next, NULL);
+	if (sent)
+		raise(signal_number);
 }
 
 static int port_sse_in_front(const struct sigaction *action)
@@ -973,22 +1138,33 @@ static int port_sse_in_front(const struct sigaction *action)
 int PORT_HOST_CALL port_sse_fixup_install(void)
 {
 	struct sigaction now, ours;
-	if (sigaction(SIGSEGV, NULL, &now) != 0)
-		return 0;
-	if (!port_sse_wanted())
-	{
-		if (port_sse_in_front(&now))
-			sigaction(SIGSEGV, &port_sse_next, NULL);
-		return 0;
-	}
-	if (port_sse_in_front(&now))
-		return 1;
-	port_sse_next = now;
+	int i, installed = 0;
+	const int wanted = port_sse_wanted();
 	memset(&ours, 0, sizeof(ours));
 	ours.sa_sigaction = port_sse_handler;
 	ours.sa_flags = SA_SIGINFO | SA_ONSTACK;
 	sigemptyset(&ours.sa_mask);
-	return sigaction(SIGSEGV, &ours, NULL) == 0;
+	/* the fix-up's own signal last: the answer is about that one */
+	for (i = PORT_FAULT_SIGNALS - 1; i >= 0; i--)
+	{
+		installed = 0;
+		if (sigaction(port_fault_signals[i].number, NULL, &now) != 0)
+			continue;
+		if (!wanted)
+		{
+			if (port_sse_in_front(&now))
+				sigaction(port_fault_signals[i].number, &port_sse_next[i], NULL);
+			continue;
+		}
+		if (!port_sse_in_front(&now))
+		{
+			port_sse_next[i] = now;
+			if (sigaction(port_fault_signals[i].number, &ours, NULL) != 0)
+				continue;
+		}
+		installed = 1;
+	}
+	return installed;
 }
 
 /* ---- the program's own interrupt (host_faults.h), Linux's half; the

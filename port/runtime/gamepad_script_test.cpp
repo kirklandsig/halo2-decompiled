@@ -45,6 +45,13 @@
    wait keeps the press's release (B up after its hold) and drops the two
    others (X never down, Y not tapped at the next level's start); a drop
    of pad 2's steps leaves the first pad's tap, and plugs nothing in.
+   Then the times from the moment a line is read (lane 3's request, round
+   311): two lots of lines written together, so read together, the second
+   beginning with "now": it is made while the first still waits, and the
+   first at its own times; "now+2r" after a line a second away comes at
+   the third read, "now+3t" at the third tick, and "now mark" with "level"
+   after it at the next level's start, all of them long before the line
+   above them.
    Steps in seconds are 0.4 s apart, so a busy host has 0.2 s either side;
    after a tap's read the test waits 0.2 s for its release. */
 
@@ -183,8 +190,8 @@ static const char g_script[] =
 	"+2r   up dpad-left           # two reads after that\n"
 	"900   pad 2 mark             # names pad 2, so a claim skips its port (never made)\n";
 
-/* a script with lines it cannot read: 10 good lines (13 steps), times in
-   reads, ticks and levels and pads among them */
+/* a script with lines it cannot read: 14 good lines (17 steps), times in
+   reads, ticks and levels, from the line's own read, and pads among them */
 static const char g_bad_script[] =
 	"1 press a-button\n"
 	"2 press a-buton\n"
@@ -212,7 +219,18 @@ static const char g_bad_script[] =
 	"+level mark\n"
 	"2.5t mark\n"
 	"4r pad 1 plug\n"
-	"1 mark now\n";
+	"1 mark now\n"
+	"now tap a-button\n"
+	"now+0.5 tap a-button\n"
+	"now+3r tap a-button\n"
+	"now+2t pad 2 tap a-button\n"
+	"now+ mark\n"
+	"now-1 mark\n"
+	"now+-1 mark\n"
+	"now+2.5r mark\n"
+	"now+level mark\n"
+	"nowhere mark\n"
+	"now+2r plug\n";
 
 int main()
 {
@@ -230,8 +248,9 @@ int main()
 		port_gamepad_script_check(path) == 26);
 	TEST_CHECK("port_gamepad_script_check", "leaves out the lines it cannot read (bad button, time, action, stick, words; "
 		"reads not a whole number, a hold of 0 reads, plug in reads; a pad not 1 to 4 or with no number, level0, "
-		"+level, ticks not a whole number, the first pad's plug in reads, a mark with more words)",
-		port_gamepad_script_check(bad_path) == 13);
+		"+level, ticks not a whole number, the first pad's plug in reads, a mark with more words; now+ with nothing, "
+		"a time below 0 or half a read after it, now-1, now+level, a longer word)",
+		port_gamepad_script_check(bad_path) == 17);
 	TEST_CHECK("port_gamepad_script_check", "a file that cannot be read gives -1", port_gamepad_script_check(missing) == -1);
 
 	/* the replay, started by the game's own XInitDevices */
@@ -533,6 +552,47 @@ int main()
 	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	TEST_CHECK("XGetDeviceChanges", "and the drop plugs no gamepad in",
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
+
+	/* times from the moment the line is read (lane 3's request, round 311) */
+	added = now();
+	append_file(path, "+0.4 down dpad-left\n+0.8 up dpad-left\nnow press white-button 0.8\n+0.4 mark\n");
+	wait_until(added + 0.25);
+	TEST_CHECK("XInputGetState", "two lots of lines read together, the second begun with now: made at once, the first "
+		"still to come", read_state(pad) && state_is(0, 5, 255, 0, 0, 0, 0));
+	wait_until(added + 0.65);
+	TEST_CHECK("XInputGetState", "the first lot at its own time (the pad left 0x04), the second still held",
+		read_state(pad) && state_is(0x04, 5, 255, 0, 0, 0, 0));
+	wait_until(added + 1.05);
+	TEST_CHECK("XInputGetState", "the second's hold over, the first's not", read_state(pad) &&
+		state_is(0x04, -1, 0, 0, 0, 0, 0));
+	wait_until(added + 1.45);
+	TEST_CHECK("XInputGetState", "and the first's over", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	added = now();
+	append_file(path, "+30 mark\nnow+2r tap x-button\n");
+	wait_until(added + 0.3);
+	bool waited = read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0) && read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0);
+	TEST_CHECK("XInputGetState", "now+2r after a line half a minute away: X at the third read after the line was read",
+		waited && read_state(pad) && state_is(0, 2, 255, 0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	added = now();
+	append_file(path, "+30 mark\nnow+3t tap y-button\n");
+	wait_until(added + 0.3);
+	g_time.game_time += 2;
+	waited = read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0);
+	g_time.game_time += 1;
+	TEST_CHECK("XInputGetState", "now+3t: Y at the third tick after it", waited && read_state(pad) &&
+		state_is(0, 3, 255, 0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	added = now();
+	append_file(path, "+30 mark\nnow mark\nlevel tap b-button\n");
+	wait_until(added + 0.3);
+	g_time.active = false; /* this level ends */
+	waited = read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0);
+	g_time.game_time = 0;
+	g_time.active = true; /* and the next begins */
+	TEST_CHECK("XInputGetState", "now mark, then level: B at the next level's start", waited && read_state(pad) &&
+		state_is(0, 1, 255, 0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	XInputClose(pad);
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");

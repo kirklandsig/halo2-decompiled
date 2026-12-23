@@ -81,6 +81,7 @@
 
 #include "runtime.h"
 #include "host_memory.h"
+#include "host_player.h"
 
 #if !defined(_WIN32) && !defined(MAP_FIXED_NOREPLACE)
 #define MAP_FIXED_NOREPLACE 0x100000
@@ -616,13 +617,19 @@ int PORT_HOST_CALL port_host_places_again(const char **holder)
 	return port_again_count;
 }
 
+/* player.c's; weak names, null in a program that has this file without that
+   one (the graphics' and the library's tests) */
+void PORT_HOST_CALL port_host_player_say(const char *prefix, const char *text) __attribute__((weak));
+#ifndef _WIN32
+void port_player_start(void) __attribute__((weak));
+#endif
+
 static void port_place_say(const char *line)
 {
-	fputs(line, stderr);
-	fflush(stderr);
-#ifdef _WIN32
-	port_host_console_say(line);
-#endif
+	if (port_host_player_say)
+		port_host_player_say("port runtime: ", line);
+	else
+		fprintf(stderr, "port runtime: %s\n", line);
 }
 
 static __attribute__((noreturn)) void port_places_end(void)
@@ -812,6 +819,8 @@ __attribute__((constructor(101))) static void port_physical_reserve(int argc, ch
 {
 	(void)argc;
 	(void)envp;
+	if (port_player_start)
+		port_player_start(); /* before any line, and any file, of the program */
 	port_places_before();
 	if (port_places_hold(0))
 		port_start_again(argv);
@@ -908,16 +917,16 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 		unsigned long highest = (unsigned long)port_host_highest_address();
 		if (highest < high - 1)
 		{
-			snprintf(line, sizeof(line), "port runtime: the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
-				"this system gives the program (0x%08lx): the game cannot run, it needs a 64-bit Windows\n", low, high, highest);
+			snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
+				"this system gives the program (0x%08lx): the game cannot run, it needs a 64-bit Windows", low, high, highest);
 			port_place_say(line);
 			port_places_end();
 		}
 	}
 #endif
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
-	snprintf(line, sizeof(line), "port runtime: the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
-		"cannot run\n", low, high, holder);
+	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
+		"cannot run", low, high, holder);
 	port_place_say(line);
 	port_places_end();
 }
@@ -1056,13 +1065,13 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_host_place_holder((const void *)from, to - from, holder, sizeof(holder));
 	if (port_again_count)
 		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");
-	snprintf(line, sizeof(line), "port runtime: the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s; the game "
+	snprintf(line, sizeof(line), "the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s; the game "
 		"cannot run without it. "
 #ifdef _WIN32
 		"A program that puts itself into others may have put it there (an overlay, a screen recorder, a virus "
-		"scanner): end that program and start the game again; check-pc.exe looks at the same place.\n",
+		"scanner): end that program and start the game again; check-pc.exe looks at the same place.",
 #else
-		"Start it again without what was added to it (LD_PRELOAD, an overlay).\n",
+		"Start it again without what was added to it (LD_PRELOAD, an overlay).",
 #endif
 		(unsigned long)from, (unsigned long)to, holder, starts);
 	port_place_say(line);

@@ -13,7 +13,7 @@ voice chat at first.
 
 So far there is a syntax-and-types probe over every game source file (which
 can also read the platform lanes' headers from their branches before they are
-merged; the port's compiler reads all 1,828 files, see "Current
+merged; the port's compiler reads all 1,829 files, see "Current
 numbers"), an
 object-code survey of the files that pass it, the port's C
 runtime with a test that runs (its own stable sort and an allocator that
@@ -1032,18 +1032,18 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-16, 1,828 files)
+## Current numbers (2026-12-22, 1,829 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
 
 | Compiler | Game source files that compile |
 | --- | --- |
-| GCC 13, the probe's command | 339 |
-| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,819 |
-| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,828: every file, all to COFF object code |
-| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,828: every file, all to object code |
-| clang 18, `i686-linux-gnu` (the host's layout) | 1,824 |
+| GCC 13, the probe's command | 340 |
+| GCC 13, Microsoft asm blocks removed first (`--strip-asm`) | 1,820 |
+| clang 18, `i686-pc-windows-msvc`, the port's flags | 1,829: every file, all to COFF object code |
+| clang 18, `i686-pc-windows-msvc-elf`, the port's flags | 1,829: every file, all to object code |
+| clang 18, `i686-linux-gnu` (the host's layout) | 1,825 |
 
 **`min` and `max` (round 277).** Since a change on main of 2026-12-15 (a
 matching round's), `src/unknown_01cf50.cpp` calls `min(a, b)` in the glyph
@@ -1058,8 +1058,9 @@ then lacked the 134 names that file defines.
 (Main's `src/view_limits.cpp`, new on 2026-12-14, is the 1,827th; it
 compiles in every mode. Main's `src/unknown_3724b0.cpp`, new on
 2026-12-15, is the 1,828th; it compiles in every mode but GCC's own,
-where an `__asm` block stops it. The failing files are the same as
-before them.)
+where an `__asm` block stops it. Main's `src/unknown_05b080.cpp`, new on
+2026-12-22, is the 1,829th; it compiles in every mode. The failing files
+are the same as before them.)
 
 The platform layer declares the member form of the graphics call that
 `src/unknown_01cf50.cpp` (the file with the game's main function) uses
@@ -1361,6 +1362,18 @@ for without an address"). Microsoft's documents were read for each call of
 round 309's new start, and three weak spots they showed are mended ("The
 fixed places"). The Windows programs, 22 now,
 make 1,528 checks in 284 runs, every one passing with each C library.
+Round 311 (2026-12-22): the same review for an ordinary Linux PC, on made-up
+ones. A game started from a file manager had nowhere to say anything: its
+lines now have a log, and what the player must know comes in a message
+window, a crash among it, named in words with the library it was in. Closed
+standard streams no longer put the port's lines into the game's files, and a
+reader of the lines that ends first no longer ends the game. `check-pc.sh`
+says what a Linux PC lacks and the command that installs it, `play.sh` is
+the game's start file there (`runtime/README.md`, "On a Linux desktop"). A
+script for the scripted gamepad can time its lines from the moment they are
+read (`now`), and X and Y are where their letters are on PlayStation and
+Nintendo pads. The new family makes 79 checks on Linux; the Windows programs
+make 1,538 in 284 runs, every one passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1527,6 +1540,7 @@ reads it.
 | `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
 | `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
 | `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
+| `HALO2_PORT_LOG` | `runtime/` (Linux; round 311) | `0`: no `log.txt` and no message windows for a game started where nobody reads its lines (default on) |
 | `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
 | `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
 | `HALO2_PORT_DATA_CHECK` | `link/` (lane 7, round 349), `runtime/` (round 308) | set to anything: the program looks at the folder of the game's files (`d:`), writes a line for each thing wrong with it and ends before the game begins, with status 1 when there was one; `play.cmd` and `check-pc.exe` use it. Before that it looks at the folders the game writes in and says what is wrong with them, which leaves the status alone |
@@ -1534,9 +1548,9 @@ reads it.
 | `HALO2_PORT_GAMEPADS` | `runtime/` | `0`: no host gamepads searched for (Linux event devices, the Windows gamepad library) |
 | `HALO2_PORT_INPUT_DIR` | `runtime/` | the folder searched for event devices on Linux (default the system's) |
 | `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | `runtime/` | mapping lines for pads of another layout, in SDL's game controller format |
-| `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, for drivers that name the face buttons by position |
+| `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, `0`: never; unset: swapped for PlayStation and Nintendo pads, whose Linux drivers name the face buttons by position |
 | `HALO2_PORT_GAMEPAD_LIBRARY` | `runtime/` | on Windows, another library with the system gamepad library's calls |
-| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
+| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, from the start, the line before or the moment the line is read (`now`), or at a level's start; exact taps |
 | `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps (since round 295 a `drop` line drops the steps of the lines before it not made yet, so a program beside the run can take the pad over) |
 | `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
 | `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; round 284) | the stack words each thread's line gives at that time limit and, since round 293, at a crash, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
@@ -1627,6 +1641,7 @@ reads it.
 | `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
 | `HALO2_PORT_SOUND_CHANNELS` | `sound/` (lane 11) | `6`: six speakers; `2`: the stereo pair; unset or `auto`: a host output asks its host how many speakers it has (a wave file takes the pair); anything else gives the pair and is said once |
 | `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins; the last for the question to Windows of how many speakers it has) |
+| `HALO2_PORT_SOUND_MUSIC_LIBRARY` | `sound/` (lane 1, round 277) | another file with the calls of the host's music decoder (the tests' stand-in); unset: the 32-bit libavcodec on Linux, the system's own decoder file on Windows. Without a decoder the music is silent, and one line in the log says so |
 | `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
 | `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
@@ -2433,6 +2448,7 @@ under Wine with a window or with the game's network ports (the window's with
 | --- | --- |
 | `python3 port/probe.py` | which game files the port's compilers read ("Running the probe") |
 | `python3 port/runtime/test.py` | the system services on Linux; with `--windows --wine` as Windows programs |
+| `python3 port/runtime/linux/test.py` | the check of a Linux PC and the start file there, in each shell the host has |
 | `python3 port/runtime/pc_check.py --test` | the check program for a real Windows PC, under Wine, with faults put in |
 | `python3 port/platform/test.py` | the sizes and places of the platform layer's records, in each form the builds read the headers in (the compiler checks them, nothing is run: a second or two; lane 14's round 271) |
 | `python3 port/graphics/test.py` | the graphics device, on the software path and on Vulkan |
@@ -2518,7 +2534,7 @@ to show on that PC, such as the one on two displays where only one is.
 - **7. A click in the text window.** Click into the text window behind the game, so that words there are selected. The game goes on, and what it says there comes once a key is pressed in that window. (Until round 310 the game could stand still.)
 - **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again.
 - **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
-- **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart.
+- **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart. The music plays from the title screen on, and after the PC slept in the middle of a spoken line the line goes on where it was.
 - **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.
 - **13. The microphone switched off.** Switch the microphone off for programs in Windows's privacy settings during a network game, then on again. The game goes on, and the others hear you again.
 - **14. The firewall and a copy that goes.** At the first system link game allow it on private networks; then end one of three copies in the middle of a game, once by its window and once by its network cable. The others see each other's games, their game goes on, and they can join a new one without a restart.

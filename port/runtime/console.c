@@ -64,18 +64,32 @@ static DWORD port_setting(const char *name, DWORD fallback)
 	return *end ? fallback : (DWORD)number;
 }
 
-/* the language: $HALO2_PORT_LANGUAGE (1-9, function_11ca80's numbers), else
-   the host's locale (on Windows the language of the system's own windows,
-   when no variable names one), else English (1) */
-PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
-DWORD WINAPI port_XGetLanguage(void)
+/* the languages the game has, by function_11ca80's numbers; 0 for one it
+   has not */
+static DWORD port_language_of(const char *locale)
 {
 	static const struct { const char *prefix; DWORD language; } locales[] = {
 		{"en", 1}, {"ja", 2}, {"de", 3}, {"fr", 4}, {"es", 5},
 		{"it", 6}, {"ko", 7}, {"zh", 8}, {"pt", 9},
 	};
-	const char *locale;
 	size_t i;
+	for (i = 0; i < sizeof(locales) / sizeof(locales[0]); i++)
+		if (strncmp(locale, locales[i].prefix, 2) == 0 && !(locale[2] >= 'a' && locale[2] <= 'z'))
+			return locales[i].language;
+	return 0;
+}
+
+/* the language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale (on
+   Windows the language of the system's own windows, when no variable names
+   one), else English (1). On Linux $LANGUAGE goes before the locale, as
+   for the desktop's own programs: a list, "de:en", of the languages the
+   player wants, most wanted first, where the locale (which then says how
+   dates and numbers look) is another country's. It says nothing where the
+   locale is the C one */
+PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
+DWORD WINAPI port_XGetLanguage(void)
+{
+	const char *locale;
 	DWORD language = port_setting("HALO2_PORT_LANGUAGE", 0);
 	if (language >= 1 && language <= 9)
 		return language;
@@ -89,10 +103,17 @@ DWORD WINAPI port_XGetLanguage(void)
 	if (!locale || !*locale)
 		locale = port_host_language();
 #endif
-	for (i = 0; locale && i < sizeof(locales) / sizeof(locales[0]); i++)
-		if (strncmp(locale, locales[i].prefix, 2) == 0)
-			return locales[i].language;
-	return 1;
+#ifndef _WIN32
+	if (locale && *locale && strcmp(locale, "POSIX") != 0 && !(locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
+	{
+		const char *wanted = getenv("LANGUAGE");
+		for (; wanted && *wanted; wanted += strcspn(wanted, ":"), wanted += *wanted == ':')
+			if ((language = port_language_of(wanted)) != 0)
+				return language;
+	}
+#endif
+	language = locale ? port_language_of(locale) : 0;
+	return language ? language : 1;
 }
 
 /* the video standard: $HALO2_PORT_VIDEO_STANDARD, else 1 (the port's

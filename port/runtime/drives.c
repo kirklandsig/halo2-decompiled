@@ -7,8 +7,10 @@
    full or the folder may not be written to, it says that the disc is dirty
    or damaged (the same words as for a map that cannot be read), and when a
    profile cannot be made for one of those reasons, that there are too many
-   profiles. This file writes the true reason, a line on the standard
-   error, on Windows in the text window too:
+   profiles. This file writes the true reason, a line for the player
+   (host_player.h): on the standard error, on Windows in the text window
+   too, and on Linux in a message window where the game was started with no
+   terminal:
 
    - port_drives_start, at the game's start (its call for the utility
      drive): whether the drives' folders can be made and written to,
@@ -47,6 +49,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_player.h"
 
 #define PREFIX "port runtime: drives: "
 #define PORT_PATH_SIZE 1024
@@ -141,15 +144,10 @@ static enum port_drive_group port_group_of(char drive)
 	return drive == 'd' ? PORT_GROUP_DATA : drive == 'z' || drive == 'n' ? PORT_GROUP_COPIES : PORT_GROUP_SAVES;
 }
 
-/* one line, whole however long a folder's name makes it (fprintf cuts a
-   line for the standard error at 1 KB on Windows) */
+/* one line for the player (host_player.h) */
 static void port_say(const char *line)
 {
-	fputs(line, stderr);
-	fflush(stderr);
-#ifdef _WIN32
-	port_host_console_say(line);
-#endif
+	port_host_player_say(PREFIX, line);
 }
 
 /* a folder's name as the player knows it */
@@ -240,40 +238,40 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 	{
 	case PORT_KIND_FULL:
 		if (group == PORT_GROUP_SAVES)
-			snprintf(line, sizeof(line), PREFIX "the disk of %s is full: the profile or the saved game could not be "
-				"written, whatever reason the game gives. Make room and save again.\n", shown);
+			snprintf(line, sizeof(line), "the disk of %s is full: the profile or the saved game could not be "
+				"written, whatever reason the game gives. Make room and save again.", shown);
 		else
-			snprintf(line, sizeof(line), PREFIX "the disk of %s is full: the game could not write its copy of a map "
+			snprintf(line, sizeof(line), "the disk of %s is full: the game could not write its copy of a map "
 				"or its settings there. Its own words for that are a dirty or damaged disc; your copy of the game "
-				"is not to blame. Make room (it keeps up to 1.5 GB there) and start it again.\n", shown);
+				"is not to blame. Make room (it keeps up to 1.5 GB there) and start it again.", shown);
 		break;
 	case PORT_KIND_FORBIDDEN:
 		if (group == PORT_GROUP_SAVES)
-			snprintf(line, sizeof(line), PREFIX "the game may not write in %s, so it can keep no profile and no saved "
+			snprintf(line, sizeof(line), "the game may not write in %s, so it can keep no profile and no saved "
 				"game, whatever reason it gives (too many profiles). Give your account the right to write there, or "
-				"move the game's folder to a place of your own.\n", shown);
+				"move the game's folder to a place of your own.", shown);
 		else
-			snprintf(line, sizeof(line), PREFIX "the game may not write in %s, where it keeps its settings and its "
+			snprintf(line, sizeof(line), "the game may not write in %s, where it keeps its settings and its "
 				"copies of the maps. Its own words for that are a dirty or damaged disc; your copy of the game is "
 				"not to blame. Give your account the right to write there, or move the game's folder to a place of "
-				"your own.\n", shown);
+				"your own.", shown);
 		break;
 	case PORT_KIND_HELD:
-		snprintf(line, sizeof(line), PREFIX "a file in %s could not be opened for %s: another program holds it, or "
-			"your account has no right to it.\n", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
+		snprintf(line, sizeof(line), "a file in %s could not be opened for %s: another program holds it, or "
+			"your account has no right to it.", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
 		break;
 	case PORT_KIND_GONE:
 		if (group == PORT_GROUP_DATA)
-			snprintf(line, sizeof(line), PREFIX "the folder of your copy of the game, %s, is no longer there: its "
+			snprintf(line, sizeof(line), "the folder of your copy of the game, %s, is no longer there: its "
 				"drive was unplugged, or its network is down. Plug it in again, and start the game again if it does "
-				"not go on.\n", shown);
+				"not go on.", shown);
 		else
-			snprintf(line, sizeof(line), PREFIX "the folder %s is no longer there: its drive was unplugged, or its "
-				"network is down. The game cannot save anything until it is back.\n", shown);
+			snprintf(line, sizeof(line), "the folder %s is no longer there: its drive was unplugged, or its "
+				"network is down. The game cannot save anything until it is back.", shown);
 		break;
 	case PORT_KIND_FAILS:
-		snprintf(line, sizeof(line), PREFIX "%s %s: %s. The drive was unplugged, its network is down, or it is "
-			"failing.\n", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
+		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is "
+			"failing.", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
 		break;
 	default:
 		return;
@@ -371,10 +369,12 @@ static void port_look_at_room(void)
 			continue;
 		port_size_shown(room[drive], free_text, sizeof(free_text));
 		port_size_shown(wants[drive], wants_text, sizeof(wants_text));
-		snprintf(line, sizeof(line), PREFIX "the disk of %s has %s free, and the game may take %s more there for its "
+		snprintf(line, sizeof(line), "the disk of %s has %s free, and the game may take %s more there for its "
 			"copies of the maps. If it runs full the game says that the disc is dirty or damaged and ends. Make room "
-			"first.\n", shown[drive], free_text, wants_text);
-		port_say(line);
+			"first.", shown[drive], free_text, wants_text);
+		/* no window for it: the game may never need as much, and what
+		   happens when it does has a line of its own */
+		port_host_player_note(PREFIX, line);
 	}
 }
 
@@ -431,9 +431,9 @@ static void port_say_in_use(void)
 	if (port_drive_folder('z', folder, sizeof(folder)) != 0)
 		return;
 	port_shown(folder, shown, sizeof(shown));
-	snprintf(line, sizeof(line), PREFIX "another copy of the game runs with %s: two would write over each other's maps "
+	snprintf(line, sizeof(line), "another copy of the game runs with %s: two would write over each other's maps "
 		"and saved games, so this one does not start. Close the other one first, or give "
-		"this one a folder of its own with HALO2_PORT_ROOT.\n", shown);
+		"this one a folder of its own with HALO2_PORT_ROOT.", shown);
 	port_say(line);
 }
 
@@ -470,6 +470,9 @@ void port_drives_start(void)
 	int saved = errno;
 	if (__atomic_exchange_n(&started, 1, __ATOMIC_RELAXED))
 		return;
+#ifndef _WIN32
+	port_player_keep(); /* the game begins: from here on its lines have a file (player.c) */
+#endif
 	if (port_drives_in_use())
 	{
 		port_say_in_use();
