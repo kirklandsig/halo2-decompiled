@@ -1,16 +1,6 @@
-/* The bounded queue between the mixer and a host sound output, and the
-   thread that feeds the host from it, so the mixer never waits for a host
-   device and the game's sound clock stays the host clock. Every call into
-   a host's library is made on that one thread (the question about its
-   speakers and the open too, sound_host_call), and the game waits for it
-   a bounded time, so a host that never answers cannot hold the game up. A
-   host that fails is opened again when it can be, and one that answers
-   the open late has the game's sound from then on. The thread is
-   started with the first output and stays for the rest of the process,
-   waiting between outputs: under Wine a process that ends while one of
-   its threads is ending is now and then ended with a fault of Wine's own
-   (2 runs in 1,200 of the sound test's Windows burst on a busy host, when
-   the thread ended at each close), and a thread that waits does not. */
+/* The mixer fills a bounded queue without waiting for the device. One
+   thread opens the host, feeds it and tries again after a loss. It waits
+   between outputs to avoid a thread exit racing process exit under Wine. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "urgent.h"
@@ -20,42 +10,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include "../runtime/host_settings.h"
+#include "../runtime/monotonic.h"
 
-/* The queue holds 200 ms unless HALO2_PORT_SOUND_QUEUE_MS asks for 40 to
-   10000, and the host plays half of that (the lead) behind the mixer: the
-   thread holds the first frames back until the oldest of them is the lead
-   old, and holds them back again after the host has run dry, so a pause of
-   the mixer shorter than the lead (the game renders its sound once a frame,
-   in one piece) reaches the host with no gap. The other half takes frames
-   brought ahead of the clock and a host that plays slower than it. When
-   the mixer brings more than fits, the oldest frames give way down to the
-   lead, so the host is never further behind than the setting, and after
-   one skip it is back at the lead. A pause of the mixer longer than the
-   lead leaves the host dry for the difference only: the mixer then renders
-   the whole pause at once, in blocks, and the hold ends as soon as a lead's
-   worth of it is in (its frames were due long before they came), so the
-   host is then as far behind as the pause was, and a pause as long again
-   leaves no gap. The least is four of the device clock's 10 ms blocks: a
-   queue that holds fewer has the thread's next wake come after the queue
-   is full whenever a busy host holds the thread up a little (a minute of
-   blocks every 10 ms, at a load near 120, from a device on the host's
-   clock: 10 ms dropped a fifth of the frames, 20 ms 0.7%, 30 ms up to
-   0.15%, 40 ms none in about twenty runs). A setting that is not a whole
-   number of milliseconds gives the default, and one outside the limits
-   the nearer limit; either is said once on standard error. */
+/* Half the queue absorbs pauses in the mixer. The other half takes early
+   frames and lets a slower host fall behind. On overflow discard the
+   oldest frames down to the usual lead. */
 enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
-/* The default is measured for the whole game, not only for these outputs'
-   tests: the device keeps up through it in the first campaign level on a
-   busy host (on Linux 1,500 s and twice 1,800 s with no dry spell; the
-   Windows build under Wine 1,300 s and 1,500 s with none, and twice
-   1,500 s with one dry spell of 1 or 2 ms, the output's thread held up
-   58 or 64 ms, while the test's stand-in device, 15 parts in a million
-   fast until it was fixed, had already taken 14 to 20 ms of the lead), so
-   a script that starts the game may leave
-   HALO2_PORT_SOUND_QUEUE_MS unset where it finds whole_game_queue_ms here
-   (the window's demo script looks for this name), and the output takes
-   its default. */
+/* demo.py looks for this name to leave the queue at its game default. */
 enum { whole_game_queue_ms = default_queue_ms };
 /* A hold is looked at again this often (in microseconds), so a burst that
    came during it, or the close, ends it. */
@@ -76,41 +38,10 @@ enum { look_ms = 50 };
 /* A host that failed is tried again this often. */
 enum { reopen_ms = 1000 };
 
-/* Following the device's own clock. A sound card plays by a clock of its
-   own, a little fast or slow against the host's (tens of parts in a
-   million are usual, a few thousand are seen), so the queue drains or
-   fills at that rate: through the default 200 ms, a device a thousand
-   parts in a million off would run dry, or have the oldest frames skipped,
-   about every 100 s. The thread watches the level, what is queued plus
-   what the host still holds (as far as the output can tell), averaged
-   over windows of 5 s of the frames it hands on (four leads, when that is
-   longer); the first window after the host starts, or after the queue
-   held its frames back for the lead again (it had run empty) or skipped
-   its oldest frames, gives the level to keep. When two windows running
-   find the level moved the same way by more than a quarter of the lead (and
-   at least one host write), the thread leaves out single frames (the
-   level grew: the device plays slow) or repeats them (it fell: the device
-   plays fast), spread through its writes and at most two in each, at a
-   rate of a tenth of the distance beyond an eighth of the lead each second,
-   until the level is back within an eighth. A device that keeps the
-   host's clock never moves the level that far, so the host gets every
-   frame as the mixer made it. HALO2_PORT_SOUND_FOLLOW=0 turns it off.
-   Through a queue shorter than about 80 ms the host's own buffer holds
-   most of the level, and a device that plays fast takes it down to where
-   the host runs dry now and then; each dry spell gives the level back (the
-   device waits), so the level hardly moves and the drift shows only as
-   short underruns there, which following cannot see.
-   A player who changes devices while the game plays (headphones put in, a
-   wireless pair switched on) changes the level too: what the host says it
-   holds counts the device's own delay, 150 to 300 ms more on a wireless
-   one, and the queue is as full as before. Taken for a slow device, that
-   had frames left out until the queue was empty and the device then ran dry
-   at nearly every write, until the player changed back. So a host's part
-   that moves by more than follow_jump times what frames can be left out for
-   in a window, over two windows at most, with the queue's part not moving
-   with it, is the device's own delay: the level to keep moves by as much,
-   measured over the next whole window, and a drift found before it is
-   followed on. */
+/* Follow the card's clock by watching how much sound waits in the queue
+   and in the host. Persistent drift calls for dropping or repeating a few
+   frames. A jump in the host alone can mean a switch to a device with a
+   different delay. In that case move the target with it. */
 enum { follow_window_frames = 5 * sound_output_rate, follow_most_per_write = 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
 static const double follow_jump = 1.5;
@@ -163,8 +94,7 @@ static unsigned long underruns, dropped, stops;
 /* Microseconds, so no time needs a 64-bit division. */
 static uint64_t monotonic_us(void)
 {
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
+    struct timespec now = port_monotonic_time();
     return (uint64_t)now.tv_sec * 1000000u + (unsigned long)(now.tv_nsec / 1000);
 }
 
@@ -359,14 +289,75 @@ static int reopen(const struct sound_host *output)
     return opened;
 }
 
-/* One output (under the lock, which it gives up while it calls the host):
-   whatever is queued goes to the host in writes of at most ten
-   milliseconds, oldest first, once the oldest frame is the lead old.
-   After the close it plays what is left at once, lets the host play what
-   it holds and releases it, then says it is done. The first loss of the
-   host is said, and so is the first write a host takes after it or after a
-   late open (a device can open and still refuse it); later losses are
-   counted for the end of the run. */
+/* A burst still coming from the mixer can fill the lead before the wait
+   ends. Recheck its age after at most hold_check_us. */
+static int lead_ready(unsigned long lead_us)
+{
+    unsigned long age = oldest_age_us();
+    if (age >= lead_us)
+        return 1;
+    unsigned long wait = lead_us - age;
+    rest(wait < hold_check_us ? wait : hold_check_us);
+    return 0;
+}
+
+/* Positive change skips frames, negative change repeats them. */
+static unsigned prepare_chunk(struct follow *follow, int16_t *chunk)
+{
+    unsigned frames = count < sound_host_period ? count : sound_host_period;
+    int change = 0;
+    if (follow->active) {
+        follow->owed += follow->rate * frames;
+        if (follow->owed > 2 * follow_most_per_write)
+            follow->owed = 2 * follow_most_per_write;
+        if (follow->owed < -2 * follow_most_per_write)
+            follow->owed = -2 * follow_most_per_write;
+        change = follow->owed >= follow_most_per_write ? follow_most_per_write
+               : follow->owed <= -follow_most_per_write ? -follow_most_per_write
+               : (int)follow->owed;
+        unsigned most = (unsigned)(sound_host_period + change), changes = change < 0 ? -change : change;
+        unsigned in = count < most ? count : most;
+        if (change && in > changes) {
+            follow->owed -= change;
+            frames = in - change;
+        } else {
+            change = 0;
+        }
+    }
+    gather(chunk, frames + change, frames);
+    return frames;
+}
+
+enum silence_notice { no_loss, silent, recovered };
+
+/* Keep the lock off the host calls. Report the first loss and recovery,
+   including a device that opens after the game stops waiting for it. */
+static int write_chunk(const struct sound_host *output, const int16_t *chunk, unsigned frames,
+                       enum silence_notice *silence, unsigned *host_has)
+{
+    pthread_mutex_unlock(&lock);
+#ifdef PORT_APP
+    port_app_output_begin();
+#endif
+    int ok = output->play(chunk, frames), first_loss = !ok && open_again && *silence == no_loss;
+#ifdef PORT_APP
+    port_app_output_end();
+#endif
+    if (first_loss) {
+        fprintf(stderr, "sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
+                "speakers or headphones: the sound comes by itself\n", output->name);
+        *silence = silent;
+    } else if (ok && *silence == silent) {
+        fprintf(stderr, "sound: %s output: a sound device opened, playing on it\n", output->name);
+        *silence = stops ? recovered : no_loss;
+    }
+    *host_has = ok && output->holding ? output->holding() : 0;
+    pthread_mutex_lock(&lock);
+    return ok;
+}
+
+/* Serve one output under the queue lock. On close, drain without waiting
+   for the lead and let the device finish the frames it has taken. */
 static void serve(void)
 {
     int16_t chunk[sound_output_most * sound_host_period];
@@ -378,7 +369,7 @@ static void serve(void)
     /* the same until the close is done, but for a wait that ends with
        another output's host (sound_host_change) */
     const struct sound_host *output = host;
-    enum { never, now, over } silence = late ? now : never; /* what was said of a time without sound */
+    enum silence_notice silence = late ? silent : no_loss; /* what was said of a time without sound */
     int open = !late; /* a host that opened late is opened once more */
     struct follow follow;
     late = 0;
@@ -405,15 +396,8 @@ static void serve(void)
             holding = 1;
         }
         if (holding && !closing) {
-            /* The age is only an estimate while the mixer is still writing
-               a burst (each block looks new as it comes), so the wait is
-               looked at again every hold_check_us. */
-            unsigned long age = oldest_age_us();
-            if (age < lead_us) {
-                unsigned long wait = lead_us - age;
-                rest(wait < hold_check_us ? wait : hold_check_us);
+            if (!lead_ready(lead_us))
                 continue;
-            }
             holding = 0;
             follow_restart(&follow);
         }
@@ -425,45 +409,9 @@ static void serve(void)
             skipped = 0;
             follow_restart(&follow);
         }
-        /* this write's frames: as queued, or with frames left out (change
-           above 0) or repeated (below 0) */
-        unsigned frames = count < sound_host_period ? count : sound_host_period;
-        int change = 0;
-        if (follow.active) {
-            follow.owed += follow.rate * frames;
-            if (follow.owed > 2 * follow_most_per_write)
-                follow.owed = 2 * follow_most_per_write;
-            if (follow.owed < -2 * follow_most_per_write)
-                follow.owed = -2 * follow_most_per_write;
-            change = follow.owed >= follow_most_per_write ? follow_most_per_write
-                   : follow.owed <= -follow_most_per_write ? -follow_most_per_write
-                   : (int)follow.owed;
-            unsigned most = (unsigned)(sound_host_period + change), changes = change < 0 ? -change : change;
-            unsigned in = count < most ? count : most;
-            if (change && in > changes) {
-                follow.owed -= change;
-                frames = in - change;
-            } else {
-                change = 0;
-            }
-        }
-        gather(chunk, frames + change, frames);
-        pthread_mutex_unlock(&lock);
-#ifdef PORT_APP
-		port_app_output_begin();
-#endif
-        int ok = output->play(chunk, frames), first_loss = !ok && open_again && silence == never;
-#ifdef PORT_APP
-		port_app_output_end();
-#endif
-        if (first_loss)
-            fprintf(stderr, "sound: %s output: no sound device now, silence until one opens. Plug in or switch on "
-                    "speakers or headphones: the sound comes by itself\n", output->name);
-        if (ok && silence == now)
-            fprintf(stderr, "sound: %s output: a sound device opened, playing on it\n", output->name);
-        silence = first_loss ? now : ok && silence == now ? (stops ? over : never) : silence;
-        unsigned host_has = ok && output->holding ? output->holding() : 0;
-        pthread_mutex_lock(&lock);
+        unsigned frames = prepare_chunk(&follow, chunk);
+        unsigned host_has;
+        int ok = write_chunk(output, chunk, frames, &silence, &host_has);
         if (!ok) {
             add(&stops, 1);
             open = reopen(output);
@@ -553,13 +501,13 @@ static int thread_runs(void)
     return thread_started;
 }
 
-/* The queue's length in milliseconds (HALO2_PORT_SOUND_QUEUE_MS's note):
-   digits only, a value past the most kept past it as it is read. */
+/* Accept only decimal digits. Stop accumulating once the value exceeds
+   the maximum, but check every remaining character. */
 static long queue_setting(void)
 {
     static int told;
-    const char *text = getenv("HALO2_PORT_SOUND_QUEUE_MS"), *digit = text;
-    if (!text || !*text)
+    const char *text = port_setting("HALO2_PORT_SOUND_QUEUE_MS"), *digit = text;
+    if (!text)
         return default_queue_ms;
     long ms = 0;
     for (; *digit >= '0' && *digit <= '9'; ++digit)
@@ -579,7 +527,7 @@ static long queue_setting(void)
    without the memory for it. */
 static int make_queue(unsigned samples)
 {
-    const char *follow = getenv("HALO2_PORT_SOUND_FOLLOW");
+    int follow = !port_setting_off("HALO2_PORT_SOUND_FOLLOW");
     long ms = queue_setting();
     capacity = (unsigned)(ms * sound_output_rate / 1000);
     lead = capacity / 2;
@@ -591,7 +539,7 @@ static int make_queue(unsigned samples)
     closing = failed = finished = starved = 0;
     underruns = dropped = left_out = repeated = stops = 0;
     skipped = 0;
-    follow_on = !(follow && !strcmp(follow, "0"));
+    follow_on = follow;
     return ring != NULL;
 }
 

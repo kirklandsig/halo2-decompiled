@@ -12,6 +12,7 @@
 
 #include "host_windows.h"
 #include "host_wave.h"
+#include "monotonic.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
 /* ---- the host's calls (kernel32.dll, ntdll.dll; standard calls) ---- */
@@ -260,10 +261,7 @@ int port_host_errors_hold(void)
 	while (__atomic_exchange_n(&port_errors_busy, 1, __ATOMIC_ACQUIRE))
 	{
 		const struct timespec moment = {0, 1000000};
-		struct timespec now;
-		int64_t at;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		at = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+		int64_t at = port_monotonic_ms();
 		if (until < 0)
 			until = at + 2000;
 		if (at >= until)
@@ -573,12 +571,65 @@ static __attribute__((noinline)) int port_name_from_here(unsigned short *path, i
 /* the room in front for the longer form ("\\?\UNC\") */
 #define PORT_NAME_LEAD 8
 
+/* Build the extended form in the space before name. Resolve dot components
+   here because the system takes an extended path literally. */
+static void port_build_extended_path(const unsigned short *name, int length, int network, unsigned short *wide)
+{
+	int from = 2, to = 0, root, bottom, i;
+	wide[to++] = '\\';
+	wide[to++] = '\\';
+	wide[to++] = '?';
+	wide[to++] = '\\';
+	if (network)
+	{
+		/* the server and its share are the root */
+		wide[to++] = 'U';
+		wide[to++] = 'N';
+		wide[to++] = 'C';
+		root = 2;
+	}
+	else
+	{
+		wide[to++] = name[0];
+		wide[to++] = ':';
+		root = 0;
+	}
+	bottom = to; /* ".." goes no further up than this */
+	while (from < length)
+	{
+		int start;
+		while (from < length && port_separator(name[from]))
+			from++;
+		start = from;
+		while (from < length && !port_separator(name[from]))
+			from++;
+		if (from == start || (from - start == 1 && name[start] == '.'))
+			continue;
+		if (from - start == 2 && name[start] == '.' && name[start + 1] == '.')
+		{
+			while (to > bottom && wide[to - 1] != '\\')
+				to--;
+			if (to > bottom)
+				to--;
+			continue;
+		}
+		wide[to++] = '\\';
+		for (i = start; i < from; i++)
+			wide[to++] = name[i];
+		if (root > 0 && --root == 0)
+			bottom = to;
+	}
+	if (!network && to == bottom)
+		wide[to++] = '\\'; /* the drive's own folder */
+	wide[to] = 0;
+}
+
 int port_host_wide_name(const char *path, unsigned short *wide, int size)
 {
 	/* read behind the room, so the longer form is built from the buffer's
 	   start: what is written never passes what is still to be read */
 	unsigned short *name = wide + PORT_NAME_LEAD;
-	int length, from, to, root, i, separators = 0, special, network;
+	int length, from, i, separators = 0, special, network;
 	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,
 		size - PORT_NAME_LEAD) : 0;
 	if (length <= 0)
@@ -611,57 +662,7 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 			wide[i] = name[i];
 		return 0;
 	}
-	to = 0;
-	wide[to++] = '\\';
-	wide[to++] = '\\';
-	wide[to++] = '?';
-	wide[to++] = '\\';
-	if (network)
-	{
-		/* the server and its share are the root */
-		wide[to++] = 'U';
-		wide[to++] = 'N';
-		wide[to++] = 'C';
-		from = 2;
-		root = 2;
-	}
-	else
-	{
-		wide[to++] = name[0];
-		wide[to++] = ':';
-		from = 2;
-		root = 0;
-	}
-	{
-		int bottom = to; /* ".." goes no further up than this */
-		while (from < length)
-		{
-			int start;
-			while (from < length && port_separator(name[from]))
-				from++;
-			start = from;
-			while (from < length && !port_separator(name[from]))
-				from++;
-			if (from == start || (from - start == 1 && name[start] == '.'))
-				continue;
-			if (from - start == 2 && name[start] == '.' && name[start + 1] == '.')
-			{
-				while (to > bottom && wide[to - 1] != '\\')
-					to--;
-				if (to > bottom)
-					to--;
-				continue;
-			}
-			wide[to++] = '\\';
-			for (i = start; i < from; i++)
-				wide[to++] = name[i];
-			if (root > 0 && --root == 0)
-				bottom = to;
-		}
-		if (!network && to == bottom)
-			wide[to++] = '\\'; /* the drive's own folder */
-	}
-	wide[to] = 0;
+	port_build_extended_path(name, length, network, wide);
 	return 0;
 }
 
@@ -1064,12 +1065,12 @@ void port_host_message(const char *text, int seconds)
 		free(message);
 		return;
 	}
-	clock_gettime(CLOCK_MONOTONIC, &began);
+	began = port_monotonic_time();
 	do
 	{
 		if (seconds)
 			SleepEx(10, 0);
-		clock_gettime(CLOCK_MONOTONIC, &now);
+		now = port_monotonic_time();
 	}
 	while ((now.tv_sec - began.tv_sec) * 1000LL + (now.tv_nsec - began.tv_nsec) / 1000000 < seconds * 1000LL &&
 		!__atomic_load_n(&message->done, __ATOMIC_ACQUIRE));

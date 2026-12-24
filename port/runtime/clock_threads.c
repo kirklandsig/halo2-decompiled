@@ -43,16 +43,10 @@
 #endif
 
 #include "runtime.h"
+#include "monotonic.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
 /* ---- the clock ---- */
-
-static uint64_t port_monotonic_ns(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
-}
 
 static uint64_t port_tick_base;
 static pthread_once_t port_tick_once = PTHREAD_ONCE_INIT;

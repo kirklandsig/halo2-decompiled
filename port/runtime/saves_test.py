@@ -1,4 +1,4 @@
-"""port/runtime/saves_test.py: starts saves_test.cpp, the test of a save on the disk (files.c, "a save's files"), again and again: a
+"""port/runtime/saves_test.py: starts saves_test.cpp, the test of a save on the disk (saves.c), again and again: a
 program that ends at a host call of a save, or at any moment, and the next one that looks at what it left. test.py builds the
 program for each host and calls checks(); `test.py --kills N` says how many ends at any moment there are.
 """

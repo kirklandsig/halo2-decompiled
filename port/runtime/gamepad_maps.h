@@ -1,9 +1,6 @@
-/* port/runtime/gamepad_maps.h: the parts of a gamepad's map line that both
-   gamepad backends read alike (gamepad_evdev.c for Linux, "Maps" there has
-   the format; gamepad_windows_maps.c for Windows): a file's text, whether a
-   line is for this system and what the player is told where none is, a
-   line's fields and its condition, and the lists of gamepads another program
-   has in its own hands. Functions of the file that includes it. */
+/* Shared controller map parsing. Both backends read the same fields,
+   platform conditions and ignore lists. Each binds the resulting controls
+   to its own device codes. See README.md for the map format. */
 
 #ifndef PORT_GAMEPAD_MAPS_H
 #define PORT_GAMEPAD_MAPS_H

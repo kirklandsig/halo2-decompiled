@@ -228,6 +228,7 @@ struct IDirectSound {
 };
 
 extern struct IDirectSound sound_device;
+/* Take the recursive lock and mix up to the current time before changing a voice. */
 void sound_lock(void);
 void sound_pump(void);
 void sound_close_at_exit(void);
@@ -250,8 +251,7 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
                         const struct sound_span *span, const struct sound_span *next,
                         struct sound_pair *samples, unsigned frames);
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
-                 LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
-                 const struct sound_pair *samples, unsigned frames);
+                 LPDIRECTSOUNDBUFFER source, const struct sound_pair *samples, unsigned frames);
 void sound_glide_joins(struct sound_glide *glide, unsigned route, DWORD bin);
 void sound_talker_route(struct sound_mix *mix, const struct voice_settings *voice, struct sound_glide *glide,
                         const struct sound_pair *samples, unsigned frames);

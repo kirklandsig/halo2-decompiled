@@ -616,6 +616,7 @@ device are given back only by the game's own shutdown.
 | `waits.c`, `waits_game.cpp` | the sounds kept going while the graphics driver holds the game's thread |
 | `samples.c`, `modulation.c`, `filter.c`, `environment.c`, `routing.c` | a voice: its samples, oscillators and envelope, filters, place, and way to the speakers |
 | `reverb.c` | the rooms |
+| `wave_file.c` | recording the mix to a wave file |
 | `output.c`, `host_output.c`, `pulse.c`, `alsa.c`, `output_windows.c` | the outputs and their queue |
 | `urgent.h` | the priority of the sound's two threads |
 | `music.c`, `music_linux.c`, `music_windows.c` | the music |

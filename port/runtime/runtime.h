@@ -217,7 +217,7 @@ void port_host_folder_unlock(intptr_t lock);
    until the player has closed it, ten minutes at most */
 void port_player_say_end(const char *prefix, const char *text);
 /* the log kept below its limit from the game's start on, where the lines go
-   to a log of the port's own (player.c, HALO2_PORT_LOG_MB); a file somebody
+   to a log of the port's own (log_limit.c, HALO2_PORT_LOG_MB); a file somebody
    else sends them to is left alone */
 void port_log_watch(void);
 /* one line with the settings this start was given, for whoever reads the log
@@ -252,7 +252,7 @@ void port_player_crashed(void);
 int port_player_has_report(void);
 #endif
 
-/* ---- the fixed places (memory.c, places_windows.c; host_memory.h) ---- */
+/* ---- the fixed places (memory.c, places_linux.c, places_windows.c; host_memory.h) ---- */
 
 /* room for the words on what sits in a place */
 #define PORT_PLACE_HOLDER 96
@@ -275,6 +275,8 @@ int port_host_pages_given(const void *start, size_t length);
 /* the start-up's step (windows/start.c): the places held, by a new start
    of the program where that is what it takes */
 void __cdecl port_windows_places(void);
+#else
+void port_linux_places(char **argv, char *holder);
 #endif
 
 /* ---- files being written when the program ends (files.c) ---- */
@@ -294,7 +296,7 @@ void port_writing_end(int save);
    (console.c) ---- */
 
 /* a save's folder on the host: the whole files a program that ended has left
-   beside the save's own put in their places (files.c, "a save's files") */
+   beside the save's own put in their places (saves.c) */
 void port_save_settle(const char *folder);
 /* whether a file of a save is one the game would take: it ends in the
    signature of the rest of it (console.c) */
@@ -303,7 +305,7 @@ int port_save_file_whole(const char *host_path);
    for this one goes (console.c) */
 void port_save_file_done(const char *host_path);
 /* room for one more campaign on the disk of the saves, kept for the day the
-   disk is full (files.c) */
+   disk is full (saves.c) */
 void port_save_room_keep(const char *host_root);
 
 /* a search of a console pattern ("u:\\*" and the like), with its first

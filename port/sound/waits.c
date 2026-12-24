@@ -4,9 +4,6 @@
 #define _GNU_SOURCE
 #include "waits.h"
 #include <pthread.h>
-#ifdef _WIN32
-#include <dlfcn.h> /* the runtime's host layer: port_host_thread_id */
-#endif
 
 /* waits_game.cpp, in a program that holds the game */
 extern void sound_game_update_waiting(void) __attribute__((weak));

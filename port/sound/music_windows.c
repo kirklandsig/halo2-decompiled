@@ -10,9 +10,11 @@
 #include "music.h"
 #include <dlfcn.h>
 #include <stdlib.h>
+#include "../runtime/host_settings.h"
 
-struct name_id { unsigned long first; unsigned short second, third; unsigned char rest[8]; };
-static const struct name_id
+#include "com_windows.h"
+
+static const struct component_id
     decoder_class = {0x2eeb4adf, 0x4578, 0x4d10, {0xbc, 0xa7, 0xbb, 0x95, 0x5f, 0x56, 0x32, 0x0a}},
     factory_kind = {0x00000001, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}},
     object_kind = {0x00000000, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}},
@@ -24,10 +26,10 @@ static const struct name_id
 /* A kind of sound as the decoder takes it: the plain format's number in
    the name, and the format's record. */
 struct media_type {
-    struct name_id major, minor;
+    struct component_id major, minor;
     int even_sizes, needs_others;
     unsigned long sample_bytes;
-    struct name_id shape;
+    struct component_id shape;
     void *owner;
     unsigned long format_bytes;
     unsigned char *format;
@@ -41,14 +43,14 @@ struct wave_shape {
 enum { plain_wave_bytes = 18, plain_kind = 1 };
 
 /* The calls' places in the tables. */
-enum { call_release = 2, call_make = 3, call_input_type = 8, call_output_type = 9, call_break = 17,
+enum { call_make = 3, call_input_type = 8, call_output_type = 9, call_break = 17,
        call_input = 21, call_output = 22 };
 
 /* A block of bytes the decoder is given or fills: an object of the port's
    own with the decoder's table of calls. It ends with its last holder. */
 struct bytes_object;
 struct bytes_calls {
-    long(__stdcall *ask)(struct bytes_object *, const struct name_id *, void **);
+    long(__stdcall *ask)(struct bytes_object *, const struct component_id *, void **);
     unsigned long(__stdcall *hold)(struct bytes_object *);
     unsigned long(__stdcall *let_go)(struct bytes_object *);
     long(__stdcall *set_length)(struct bytes_object *, unsigned long);
@@ -77,7 +79,7 @@ static unsigned long __stdcall bytes_let_go(struct bytes_object *b)
     return (unsigned long)left;
 }
 
-static long __stdcall bytes_ask(struct bytes_object *b, const struct name_id *kind, void **out)
+static long __stdcall bytes_ask(struct bytes_object *b, const struct component_id *kind, void **out)
 {
     *out = NULL;
     if (memcmp(kind, &object_kind, sizeof(*kind)) && memcmp(kind, &buffer_kind, sizeof(*kind)))
@@ -124,9 +126,8 @@ static struct bytes_object *bytes_make(unsigned long room)
     return b;
 }
 
-typedef long(__stdcall *class_call)(const struct name_id *of, const struct name_id *kind, void **object);
-typedef unsigned long(__stdcall *release_call)(void *self);
-typedef long(__stdcall *make_call)(void *self, void *outer, const struct name_id *kind, void **object);
+typedef long(__stdcall *class_call)(const struct component_id *of, const struct component_id *kind, void **object);
+typedef long(__stdcall *make_call)(void *self, void *outer, const struct component_id *kind, void **object);
 typedef long(__stdcall *type_call)(void *self, unsigned long stream, const struct media_type *type,
                                    unsigned long flags);
 typedef long(__stdcall *break_call)(void *self, unsigned long stream);
@@ -136,18 +137,6 @@ struct output_place { struct bytes_object *bytes; unsigned long state; long long
 typedef long(__stdcall *output_call)(void *self, unsigned long flags, unsigned long count,
                                      struct output_place *places, unsigned long *state);
 enum { block_whole = 1, more_waits = 0x1000000 };
-typedef long(__stdcall *setup_call)(void *reserved, unsigned long kind);
-typedef void(__stdcall *undo_call)(void);
-
-static void *table_call(void *object, unsigned place)
-{
-    return (*(void ***)object)[place];
-}
-
-static void release(void *object)
-{
-    ((release_call)table_call(object, call_release))(object);
-}
 
 /* HALO2_PORT_SOUND_MUSIC_LIBRARY names another file with the same call
    (the sound test's stand-in). The file stays loaded. */
@@ -166,8 +155,8 @@ static void *make_decoder(void)
 
 static const char *load(void)
 {
-    const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
-    void *library = dlopen(path && *path ? path : "wmadmod.dll", RTLD_NOW), *decoder;
+    const char *path = port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY");
+    void *library = dlopen(path ? path : "wmadmod.dll", RTLD_NOW), *decoder;
     find_class = library ? (class_call)dlsym(library, "DllGetClassObject") : NULL;
     decoder = find_class ? make_decoder() : NULL;
     if (find_class && !decoder) {

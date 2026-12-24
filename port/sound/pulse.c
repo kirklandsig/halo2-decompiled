@@ -3,11 +3,11 @@
    its default device's speakers. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
-#include <dlfcn.h>
+#include "output_linux.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include "../runtime/monotonic.h"
 
 /* Playback direction and signed little-endian samples in the public PulseAudio ABI. */
 enum pulse_direction { pulse_playback = 1 };
@@ -31,22 +31,8 @@ struct pa_simple;
 static void *library;
 static struct pa_simple *connection;
 
-/* The library is loaded once a device: the question to the server, asked
-   just before the open (output.c), keeps what it loaded, or that it could
-   not load it, for the open. HALO2_PORT_SOUND_PULSE_LIBRARY names another
-   library with the same calls to load in its place (the sound test's
-   stand-in). */
 static int kept;
 
-static void *load(void)
-{
-    const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
-    if (kept) {
-        kept = 0;
-        return library;
-    }
-    return dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
-}
 static int (*write_bytes)(struct pa_simple *, const void *, size_t, int *);
 static int (*drain)(struct pa_simple *, int *);
 static void (*disconnect)(struct pa_simple *);
@@ -134,16 +120,9 @@ static void sink_described(struct pa_context *context, const struct pulse_sink *
         answer->done = 1;
 }
 
-static uint64_t pulse_now_ms(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return (uint64_t)now.tv_sec * 1000u + (unsigned long)(now.tv_nsec / 1000000);
-}
-
 unsigned sound_pulse_speakers(void)
 {
-    void *client = library = load();
+    void *client = library = sound_load_library("HALO2_PORT_SOUND_PULSE_LIBRARY", "libpulse-simple.so.0", library, &kept);
     kept = 1;
     if (!client)
         return 0;
@@ -168,8 +147,8 @@ unsigned sound_pulse_speakers(void)
         struct pa_operation *asking = NULL;
         if (context && connect(context, NULL, pulse_no_autospawn, NULL) >= 0) {
             const struct timespec pause = {0, 1000000};
-            uint64_t until = pulse_now_ms() + pulse_patience_ms;
-            while (!answer.done && pulse_now_ms() < until) {
+            uint64_t until = port_monotonic_ms() + pulse_patience_ms;
+            while (!answer.done && (uint64_t)port_monotonic_ms() < until) {
                 int now = state(context);
                 if (now == pulse_failed || now == pulse_ended)
                     break;
@@ -199,7 +178,7 @@ const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, s
 
 int sound_pulse_open(void)
 {
-    library = load();
+    library = sound_load_library("HALO2_PORT_SOUND_PULSE_LIBRARY", "libpulse-simple.so.0", library, &kept);
     if (!library)
         return -1;
     struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,

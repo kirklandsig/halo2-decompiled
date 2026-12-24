@@ -6,6 +6,7 @@
 #include "music.h"
 #include <dlfcn.h>
 #include <stdlib.h>
+#include "../runtime/host_settings.h"
 
 /* What the library's records begin with, by its public description. */
 struct library_codec { const char *name, *full_name; int type, id; };
@@ -81,9 +82,9 @@ static const char *load(void)
     static const char *const names[] = {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
                                         "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
                                         "libavcodec.so.58.134"};
-    const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
+    const char *path = port_setting("HALO2_PORT_SOUND_MUSIC_LIBRARY");
 #endif
-    const char *const *name = path && *path ? &path : names;
+    const char *const *name = path ? &path : names;
     int found = 0;
     for (unsigned left = name == names ? sizeof(names) / sizeof(names[0]) : 1; left; --left, ++name) {
         void *loaded = dlopen(*name, RTLD_NOW | RTLD_LOCAL);

@@ -12,6 +12,7 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "../runtime/host_settings.h"
 #include <time.h>
 
 static int running, rendering;
@@ -60,6 +61,7 @@ static void *tick_thread(void *unused)
 #ifdef PORT_APP
 			port_app_wait();
 #endif
+            /* Taking the sound lock mixes all frames due since the last tick. */
             sound_lock();
             sound_unlock();
             sound_waits_tick((unsigned)pause.tv_sec * 1000 + (unsigned)(pause.tv_nsec / 1000000));
@@ -71,8 +73,8 @@ static void *tick_thread(void *unused)
 
 static unsigned tick_setting(void)
 {
-    const char *text = getenv("HALO2_PORT_SOUND_TICK_MS");
-    if (!text || !*text)
+    const char *text = port_setting("HALO2_PORT_SOUND_TICK_MS");
+    if (!text)
         return default_tick_ms;
     char *end;
     unsigned long ms = strtoul(text, &end, 10);
@@ -229,8 +231,9 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
         /* At the output rate a voice on a frame boundary stays on it.
            Keep the arithmetic under downward rounding, where adding
            a negative difference times zero to silence makes -0. */
+        enum { MXCSR_RC_MASK = 0x6000, MXCSR_RC_DOWN = 0x2000 };
         if (player->step == frame_unit && !fraction && frames <= source_chunk &&
-            (__builtin_ia32_stmxcsr() & 0x6000) != 0x2000) {
+            (__builtin_ia32_stmxcsr() & MXCSR_RC_MASK) != MXCSR_RC_DOWN) {
             for (unsigned i = 0; i < frames; ++i)
                 samples[i] = (struct sound_pair){source[i][0], source[i][1]};
         } else {
