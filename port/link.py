@@ -111,11 +111,17 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 was not bridged; --no-linux-names leaves
                                 the bridge out (and builds the port's C
                                 files with Microsoft's member call)
-  replaced.tsv                  the functions the port and the game's source
-                                both define, where the game's file names a
-                                function nobody has written: the port's is
-                                kept until it has (unfinished_bodies). And
-                                in a Linux-named link the game objects
+  doubled.tsv                   every name the port's own code and the game's
+                                source both define, which of the two both
+                                programs hold, why, and what
+                                port/link/doubled_known.tsv says of it
+                                (port/link/whole.py has the rule)
+  missing.tsv                   every function and variable a program lacks,
+                                for Linux and with --windows for Windows:
+                                whether the program can come to it, by which
+                                functions, and what port/link/
+                                missing_known.tsv says of it
+  replaced.tsv                  a Linux-named link only: the game objects
                                 a port object takes the place of
                                 (port/link/member_tables.cpp: objects whose
                                 tables of virtual functions the game source
@@ -416,6 +422,11 @@ image, whatever the flag. Files left out by rule are listed too and fail
 nothing. A Windows image that lacks a name one of the port's own files
 refers to fails its step too: each such name on a line of its
 own, no Windows run, link.py's status 4; --allow-missing lets it go on.
+And no program is made, for Linux or Windows, that lacks a function or a
+variable the game can come to (port/link/whole.py): the last line names
+each one, with the same status and the same option. missing.tsv lists
+what a program lacks and never comes to, and port/link/missing_known.tsv
+what it may lack.
 
 --source PORTFILE=FILE builds FILE in PORTFILE's place in the Linux link
 and its run (--windows-source does the same for the Windows image, the
@@ -588,6 +599,16 @@ def load_inside():
     """port/link/inside.py as a module (the names inside another object)."""
     path = ROOT / "port" / "link" / "inside.py"
     spec = importlib.util.spec_from_file_location("port_link_inside", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_whole():
+    """port/link/whole.py as a module: what a program can come to and lacks,
+    and which of two definitions it takes."""
+    path = ROOT / "port" / "link" / "whole.py"
+    spec = importlib.util.spec_from_file_location("port_link_whole", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -1336,6 +1357,39 @@ def port_link_files(root=None):
     return files
 
 
+def port_object_stem(src):
+    """the name of a port file's objects, without their ending"""
+    return src.replace("/", "__").rsplit(".", 1)[0]
+
+
+def one_object_twice(files):
+    """What stops the link before it builds anything: two of the port's own
+    files whose objects would have one name (in.c and in.cpp in one folder),
+    so that one would be lost without a word. A sentence, or None."""
+    by_name = {}
+    for src in files:
+        by_name.setdefault(port_object_stem(src).lower(), []).append(src)
+    twice = [" and ".join(those) for those in by_name.values() if len(those) > 1]
+    return None if not twice else "%s: files of one name in one folder are built into one object, so one of them would not " \
+        "be in the program. Give each a name of its own, whatever its ending" % "; ".join(twice)
+
+
+def one_name_in_two(tables):
+    """What stops the link before the linker runs: a function or global that
+    two of the port's own files define, of which the linker would keep the
+    first without a word. tables: [(file, its object's symbols)]. A
+    sentence, or None. (A port file's name that the game has too is meant:
+    the port's is kept, and duplicates.tsv lists it.)"""
+    found = {}
+    for src, symbols in tables:
+        for name in {n for n, kind, _ in symbols if kind in STRONG_TYPES}:
+            found.setdefault(name, []).append(src)
+    twice = sorted((name, those) for name, those in found.items() if len(those) > 1)
+    return None if not twice else "%s%s. The program would have the first one only: make one of them static, or give it " \
+        "another name" % ("; ".join("%s is defined in %s" % (name, " and in ".join(those)) for name, those in twice[:5]),
+                          "; and %d more names" % (len(twice) - 5) if len(twice) > 5 else "")
+
+
 SOURCE_FLAG = "--source"
 
 
@@ -1414,7 +1468,7 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
     plan = []
     c_flags = {}
     for src in files:
-        obj = pdir / (src.replace("/", "__").rsplit(".", 1)[0] + ".o")
+        obj = pdir / (port_object_stem(src) + ".o")
         if src.endswith(".c"):
             folder = os.path.dirname(src)
             if folder not in c_flags:
@@ -4041,7 +4095,9 @@ LEFT_OUT_FLAG = "--allow-left-out"
 # such name gets a line of its own under its image's line, and unless
 # --allow-missing the Windows step fails: the Windows run is not made, and link.py exits with this status after its lists (Ctrl+C's and
 # a left-out file's statuses come first). A name only game objects refer
-# to fails nothing: the run gives it a stand-in.
+# to fails the link when the program can come to it (port/link/whole.py), on
+# Linux too, unless port/link/missing_known.tsv accepts it: no program is
+# made. One the program never comes to fails nothing.
 MISSING_STATUS = 4
 MISSING_FLAG = "--allow-missing"
 # A global whose retail address lies inside another object that the game uses
@@ -8566,7 +8622,7 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     definitions weaken names for an object made weak ({key: names},
     objcopy --weaken-symbol, by the name before and after mapping, as aside
     below: the game's definition of a name a port object replaces,
-    port_replacements, unfinished_bodies): ([paths], note). own_maps ({key: {name:
+    port_replacements): ([paths], note). own_maps ({key: {name:
     new name}}) renames names in that object only, after mapping: the game
     objects' C runtime calls (game_runtime_plan). aside ({key: names})
     makes an object's definitions of those names local to it (objcopy
@@ -9604,10 +9660,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     - lld-link with the probe's WINDOWS_LINK_FLAGS (windows_link_flags),
       the port's objects first, then the game's, then the start-up's two,
       then the libraries; missing names allowed and listed. A name one
-      port file and one game file both define (the library folder's method
-      table) is linked with the first definition kept, the port's, as the
-      Linux link keeps the strong one; any other pair is listed as a
-      duplicate.
+      port file and one game file both define has one definition left in
+      the link's copies of the objects, the same as in the Linux link
+      (port/link/whole.py); any other pair is listed as a duplicate.
 
     It writes under out/windows/: image-<library>.exe and .map, link-
     <library>.log, undefined.tsv (every name an image lacks, grouped as the
@@ -9759,7 +9814,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         return cmd
 
     def obj_of(src):
-        return win / "port" / (src.replace("/", "__").rsplit(".", 1)[0] + ".obj")
+        return win / "port" / (port_object_stem(src) + ".obj")
 
     runtime_files = ["port/runtime/" + f for f in rt.WINDOWS_RUNTIME]
     compat = "port/compat/msvc_runtime.c"
@@ -9942,8 +9997,31 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             return ["windows link: not made: a name inside a record could not be joined to it: %s" % e]
         link_ports, link_games = linked[:len(pobjs)], linked[len(pobjs):]
 
+    # 4d. the names a port file and a game file both define: the same one is
+    # taken as in the Linux link (port/link/whole.py), and the other becomes a
+    # reference to it, so lld-link has no pair to choose from
+    whole = load_whole()
+    doubled_known, missing_known = whole_known(whole)
+    settled = getattr(args, "doubled", {})
+    wkeys = [os.path.relpath(o, ROOT) for o in pobjs + work_entry + game_objects]
+    begins = [start["start"]] + [start[l] for l in libraries]
+    program = whole.Program([(k, Path(o).read_bytes()) for k, o in zip(wkeys, link_ports + work_entry + link_games)] +
+                            [(os.path.relpath(o, ROOT), o.read_bytes()) for o in begins], windows_elf_name)
+    starts = [rt.WINDOWS_ENTRY]
+    pkeys, gkeys = set(wkeys[:len(pobjs)]), set(wkeys[len(pobjs) + len(work_entry):])
+    doubles = program.doubles(gkeys, pkeys)
+    nowhere = set(n for n in program.named if n.startswith("?") and program.definition(n) is None)
+    double_rows = whole.choose(program, starts, doubles, nowhere, doubled_known, settled)
+    try:
+        linked = set_doubles_aside(whole, double_rows, doubles, wkeys, link_ports + work_entry + link_games, win / "aside",
+                                   inside.Coff, windows_coff_name)
+    except ValueError as e:
+        (win / "link.log").write_text("\n".join(log))
+        return ["windows link: not made: a definition could not be set aside: %s" % e]
+    link_ports, link_games = linked[:len(pobjs)], linked[len(pobjs) + len(work_entry):]
+    taken = dict((r.name, r.port if r.kept == whole.PORT else r.game) for r in double_rows)
+
     # 5. the link, once for each C library
-    force = []
     link_flags, link_flags_from = windows_link_flags(probe)
     log.append("# lld-link's flags: %s (%s)" % (" ".join(link_flags), link_flags_from))
 
@@ -9953,7 +10031,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                                  [start["start"], start[library]] + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
-                                                           "/OUT:" + str(image)] + force + list(extra) +
+                                                           "/OUT:" + str(image)] + list(extra) +
                     ["@" + str(rsp), str(c_libraries[library][0])] + [str(l) for l in system])
 
     def defined_twice(text):
@@ -9962,7 +10040,6 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
             found.setdefault(m.group(1).strip(), set()).update(re.findall(r">>> defined at (\S+)", m.group(2)))
         return found
 
-    port_prefix = str(win / "port") + os.sep
     # the Linux link's definitions, to say where a name the Windows image lacks is defined
     elf_defined = collections.defaultdict(set)
     elf_data = {}
@@ -9975,23 +10052,19 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     missing_all = collections.defaultdict(dict)      # name -> {library: referencing objects}
     missing_port = {}                                # name -> [library], a port file referring to it
     twice_all = collections.defaultdict(dict)        # name -> {library: (definers, what the image kept)}
+    held_from = collections.defaultdict(set)         # a doubled name -> the files the images have it from
     per_library = []
     for library in libraries:
         image = win / ("image-%s.exe" % library)
         p = link(library, image, ["/FORCE:UNRESOLVED"])
         text = p.stdout + p.stderr
         twice = defined_twice(text)
-        pairs = sorted(n for n, where in twice.items()
-                       if len(where) == 2 and sum(w.startswith(port_prefix) for w in where) == 1)
-        if pairs and len(pairs) == len(twice) and not force:
-            # only pairs of one port file and one game file: the first
-            # definition kept, which is the port's (its objects come first)
-            force.append("/FORCE:MULTIPLE")
-            p = link(library, image, ["/FORCE:UNRESOLVED"])
-            text = p.stdout + p.stderr
-            twice = defined_twice(text)
         (win / ("link-%s.log" % library)).write_text(text)
         rows, map_owner = windows_map(image.with_suffix(".map"))
+        if image.exists():
+            for r in double_rows:
+                home = map_owner.get(windows_coff_name(r.name), "")
+                held_from[r.name].add(source_of.get(home, home))
         off_place = inside.misplaced(inside_rows, dict((windows_elf_name(n), a) for a, n in rows))
         for n, record, at, where in off_place if image.exists() else ():
             args.inside_wrong.append("%s is not at %s+0x%x in %s (%s)" % (n, record, at, image.name, where))
@@ -10071,14 +10144,12 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         mine = [r for r in urows if library in r[6].split(", ")]
         counts = collections.Counter(r[0] for r in mine)
         dup = [n for n in twice_all if library in twice_all[n]]
-        port_kept = [n for n in dup if twice_all[n][library][1].startswith("port__")]
         lines.append("  %s.dll: %s; %d names missing (%s); %d defined twice%s; the console's namesakes in the "
                      "system DLLs: %d of %d defined by the port's objects%s, imported: %s" % (
                          library, "%s linked, %d bytes" % (image.name, image.stat().st_size) if image.exists()
                          else "no image (windows/link-%s.log)" % library, len(mine),
                          ", ".join("%s %d" % (g, counts[g]) for g in GROUPS if counts[g]) or "none", len(dup),
-                         " (%d by a port file and a game file, the port's kept: %s)" % (
-                             len(port_kept), ", ".join(wdem.get(n, n) for n in port_kept[:3]))
+                         " (windows/duplicates.tsv: %s)" % ", ".join(wdem.get(n, n) for n in sorted(dup)[:3])
                          if dup else "", len(namesakes) - len(wrong), len(namesakes),
                          " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
         # each name a port file refers to that this image lacks, on a line of
@@ -10087,12 +10158,31 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         for name, line in windows_port_missing(image.name, mine):
             missing_port.setdefault(name, []).append(library)
             lines.append(line)
+    # what the programs lack and can come to
+    lacks = whole.lacking(program, starts, set(windows_elf_name(n) for n in missing_all), missing_known, taken, windows_elf_name)
+    if lacks:
+        args.windows_lacks = [("Windows", [l._replace(asked_by=source_of.get(os.path.basename(l.asked_by), l.asked_by))
+                                           for l in lacks])]
+    args.windows_doubled = held_from
+    lacking = [l for l in lacks if l.reached and not l.known]
+    ldem = demangle_all(set(n for l in lacks for n in (l.name,) + l.way))
+    lines.extend("  " + l for l in lacks_known_lines("the Windows program", lacks, ldem))
     lines.append("  (windows/undefined.tsv, duplicates.tsv; %.0f s)" % (time.monotonic() - t0))
     args.windows_missing = sorted(missing_port)
     missing_allowed = bool(getattr(args, "allow_missing", False))
+    if lacking and not missing_allowed and getattr(args, "asked_whole", False):
+        # no program that ends where the game comes to a hole
+        for library, image, wrong, pulled in per_library:
+            image.unlink(missing_ok=True)
+        lines.append("windows link: failed, names missing: %d name%s the game can come to (%s): no program is made and link.py "
+                     "exits with %d (%s goes on)" % (len(lacking), "" if len(lacking) == 1 else "s", ", ".join(
+                         bare_name(ldem.get(l.name, l.name)) for l in lacking), MISSING_STATUS, MISSING_FLAG))
 
     # 7. the run under Wine, with stand-ins (--windows-run)
-    if args.windows_run and missing_port and not missing_allowed:
+    if args.windows_run and lacking and not missing_allowed and getattr(args, "asked_whole", False):
+        lines.append("  windows run: not made: the program lacks what the line above names (%s lets the run go on)" %
+                     MISSING_FLAG)
+    elif args.windows_run and missing_port and not missing_allowed:
         lacking = ["image-%s.exe" % l for l in libraries if any(l in ls for ls in missing_port.values())]
         lines.append("  windows run: not made: %s lack%s %d name%s the port's own files refer to (%s lets the "
                      "run go on)" % (" and ".join(lacking), "s" if len(lacking) == 1 else "", len(missing_port),
@@ -11392,34 +11482,170 @@ def port_replacements(tables, built, port_built):
     return rows, weaken
 
 
-UNFINISHED = "replaced: the game file's own names what no object defines"
+# ------------------------------------------- one name, two files' work
+
+# A name one of the port's files and a game file both define, and a name
+# nobody does: port/link/whole.py has the rule for the first and the search
+# for the second; what is here gives it the objects of a link and says what
+# came of it, for the Linux program and the Windows ones in the same words.
+
+def whole_known(whole, root=None):
+    """(doubled_known.tsv, missing_known.tsv) as {name: (what it says, why)}."""
+    root = Path(root) if root is not None else ROOT
+    got = []
+    for path, sides in ((whole.DOUBLED_FILE, whole.SIDES), (whole.MISSING_FILE, (whole.REACHED, whole.NOT_REACHED))):
+        try:
+            got.append(whole.read_known((root / path).read_text(encoding="utf-8"), sides))
+        except OSError:
+            got.append({})
+        except ValueError as e:
+            sys.exit("port/link.py: %s: %s" % (path, e))
+    return got
 
 
-def unfinished_bodies(tables, built, port_built):
-    """The functions the port and the game's source both define, where the
-    game's file also names a game function no object of the link defines:
-    its body would end the program at the missing one, and the port wrote
-    its own because the game's was not there. The port's is kept until the
-    game's file is whole (lld-link keeps the port's in either case).
-    Returns (rows, weaken) as port_replacements does. The runtime's names
-    (no C++ name, or operator new and delete) are the host's to define."""
-    defined = set(n for syms in tables.values() for n, t, s in syms if t not in UNDEF_TYPES)
-    port_defs = {}
+def known_as_spelled(known, names):
+    """doubled_known.tsv's rows for names as another compiler spells them:
+    the list has the port's compiler's, which hold a class's table of
+    virtual functions and a global's type in another way."""
+    def plain(text):
+        return re.sub(r"^const |::`vftable'$", "", bare_name(text))
+    said = dict((plain(d), known[n]) for n, d in demangle_all(set(known)).items() if n in known)
+    return dict((n, said[plain(d)]) for n, d in demangle_all(set(names)).items() if n in names and plain(d) in said)
+
+
+def doubled_names(tables, built, port_built, leave=()):
+    """{name: (the game object, the port object, whether the port's is a
+    placeholder: weak, so any other definition takes its place)} for every
+    name both define, but the ones in leave and GCC's own helpers, which
+    every object that needs one has, all alike."""
+    ours, got = {}, {}
     for r in port_built:
         for n, t, s in tables.get(r["object"], ()):
-            if t == "T":
-                port_defs.setdefault(n, (r["file"], s))
-    rows, weaken = [], collections.defaultdict(set)
+            if n.startswith("__x86.get_pc_thunk."):
+                continue
+            if t in STRONG_TYPES or t in WEAK_TYPES and n not in ours:
+                ours[n] = r["object"], t in WEAK_TYPES
     for r in built:
-        syms = tables.get(r["object"], ())
-        both = [(n, s) for n, t, s in syms if t == "T" and n in port_defs]
-        lacks = sorted(n for n, t, s in syms if both and t in UNDEF_TYPES and n not in defined and
-                       n.startswith(("?", "_Z")) and not n.startswith(("??2", "??3", "??_U", "??_V", "_Zn", "_Zd")))
-        for n, s in both if lacks else ():
-            weaken[r["object"]].add(n)
-            rows.append([n, port_defs[n][0], str(port_defs[n][1]), r["file"], str(s),
-                         "%s (%s)" % (UNFINISHED, ", ".join(lacks))])
-    return rows, weaken
+        for n, t, s in tables.get(r["object"], ()):
+            if n in ours and n not in leave and (t in STRONG_TYPES or t in WEAK_TYPES):
+                if t in STRONG_TYPES or n not in got:
+                    got[n] = (r["object"],) + ours[n]
+    return got
+
+
+def set_doubles_aside(whole, rows, doubles, keys, paths, outdir, load, spell):
+    """paths with a copy in outdir for each object that gives a definition up
+    (whole.set_aside); a placeholder gives way in the linker's own hands."""
+    if outdir.exists():
+        shutil.rmtree(outdir)
+    outdir.mkdir(parents=True)
+
+    def write(key, path, data):
+        new = outdir / Path(path).name
+        new.write_bytes(data)
+        return new
+    new = whole.set_aside([r for r in rows if not doubles[r.name][2]], dict(zip(keys, paths)),
+                          lambda p: Path(p).read_bytes(), write, load, spell)
+    return [new.get(k, p) for k, p in zip(keys, paths)]
+
+
+def table_size(tables, key, name):
+    return next((s for n, t, s in tables.get(key, ()) if n == name), None)
+
+
+def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, windows):
+    """doubled.tsv: every name the port and the game both define, whose the
+    programs hold and why. sizes: {name: (the game's, the port's)}, from
+    the objects; windows: {name: the file each Windows program has it
+    from}, or None without one. Returns the sentences for a program that
+    holds another one than the rule says."""
+    wrong = []
+    with open(path, "w") as f:
+        f.write("name\tmangled\tkept\tthe game's file\tits size there\tthe port's file\tits size there\twhy\t"
+                "size in the Linux program\tthe Windows programs have it from\tport/link/doubled_known.tsv\n")
+        for r in rows:
+            game, port = sizes[r.name]
+            here, mine, other = image_sizes.get(r.name), *((game, port) if r.kept == "game" else (port, game))
+            if here is not None and mine is not None and here != mine:
+                wrong.append("the Linux program holds %s with %d bytes, and the %s's has %d" % (
+                    bare_name(dem.get(r.name, r.name)), here, r.kept, mine))
+            # (a name joined to a record is in the record's file, another of the game's)
+            there = sorted(windows.get(r.name, ())) if windows is not None else []
+            astray = [x for x in there if x.startswith("port/") != (r.kept == "port")]
+            if astray:
+                wrong.append("a Windows program has %s from %s, and the rule says the %s's" % (
+                    bare_name(dem.get(r.name, r.name)), ", ".join(astray), r.kept))
+            f.write("\t".join((dem.get(r.name, r.name), r.name, r.kept, file_of(r.game), str(game or ""), file_of(r.port),
+                               str(port or ""), r.why, str(here or ""), ", ".join(there),
+                               "%s: %s" % known[r.name] if r.name in known else "no row yet")) + "\n")
+    return wrong
+
+
+def write_missing(path, programs, dem, file_of):
+    """missing.tsv: every function and variable a program lacks. programs:
+    [(which one, [whole.Lack])]."""
+    with open(path, "w") as f:
+        f.write("program\tname\tmangled\tthe program comes to it\tasked for by\tthrough (the nearest first)\taccepted\t"
+                "why (port/link/missing_known.tsv)\n")
+        for what, lacks in programs:
+            for l in sorted(lacks, key=lambda l: (not l.reached, l.name)):
+                f.write("\t".join((what, dem.get(l.name, l.name), l.name, "yes" if l.reached else "no",
+                                   file_of(l.asked_by) if l.asked_by else "",
+                                   " <- ".join(bare_name(dem.get(n, n)) for n in l.way),
+                                   "" if not l.reached else "yes" if l.known else "NO", l.why)) + "\n")
+
+
+def lack_said(lack, dem, file_of):
+    """One missing name the program can come to, and how, in words."""
+    way = [bare_name(dem.get(n, n)) for n in lack.way]
+    return "%s (%s%s)" % (bare_name(dem.get(lack.name, lack.name)),
+                          "from %s" % way[0] if way else "asked for by %s" % file_of(lack.asked_by),
+                          ", by %s" % way[1] if len(way) > 1 else "")
+
+
+def lacks_line(what, lacks, dem, file_of, most=None):
+    """What one program lacks and can come to, each by its name; most: how
+    many are named (all without it)."""
+    names = [lack_said(l, dem, file_of) for l in lacks[:most]]
+    return "%s can come to %d function%s or variable%s nobody has written: %s%s" % (
+        what, len(lacks), "" if len(lacks) == 1 else "s", "" if len(lacks) == 1 else "s", "; ".join(names),
+        "; and %d more" % (len(lacks) - len(names)) if len(lacks) > len(names) else "")
+
+
+def lacks_known_lines(what, lacks, dem):
+    """The lines for the missing names nothing fails for: what the program
+    never comes to, and what a person has accepted."""
+    lines = []
+    never = [l for l in lacks if not l.reached]
+    if never:
+        lines.append("%s lacks %d function%s or variable%s that it never comes to: %s" % (
+            what, len(never), "" if len(never) == 1 else "s", "" if len(never) == 1 else "s", "; ".join(
+                "%s%s" % (bare_name(dem.get(l.name, l.name)), " (%s)" % l.why if l.why else
+                          " (not in port/link/missing_known.tsv yet)") for l in never[:12])))
+    taken = [l for l in lacks if l.reached and l.known]
+    if taken:
+        lines.append("%s can come to %d that nobody has written, known and accepted (port/link/missing_known.tsv): %s" % (
+            what, len(taken), "; ".join("%s (%s)" % (bare_name(dem.get(l.name, l.name)), l.why) for l in taken)))
+    return lines
+
+
+def doubled_lines(rows, dem, file_of, gone):
+    """The summary's lines for the names the port and the game both define:
+    every one, with whose the programs hold."""
+    if not rows and not gone:
+        return []
+    lines = ["defined by the port and by the game's source: %d (doubled.tsv); the rule for both programs is in port/link/"
+             "whole.py" % len(rows)]
+    for r in rows:
+        lines.append("  %s: the %s's (%s), not the %s's (%s); %s%s" % (
+            bare_name(dem.get(r.name, r.name)), r.kept, file_of(r.port if r.kept == "port" else r.game),
+            "game" if r.kept == "port" else "port", file_of(r.game if r.kept == "port" else r.port), r.why,
+            "" if not r.state else ". NEW: read both and add a row to port/link/doubled_known.tsv" if r.state == "new" else
+            ". CHANGED: %s" % r.state))
+    for name in gone:
+        lines.append("  %s: no longer defined twice: its row in port/link/doubled_known.tsv can go" % bare_name(
+            dem.get(name, name)))
+    return lines
 
 
 # ------------------------------------------- the game's C runtime calls
@@ -11611,13 +11837,12 @@ def image_word_reader(image):
     return word
 
 
-def replaced_in_image(image, rows, tables, port_built, unlink, sizes=None):
+def replaced_in_image(image, rows, tables, port_built, unlink):
     """What the image kept for each replaced name: where its first word
     points (every replaced object is a pointer to a table), named by the
     image's own symbols, and whether that is a name the replacing port
-    file's object defines. A function (unfinished_bodies) is told by its
-    size there (sizes: {name: bytes}). Fills each row's last columns in
-    place and returns how many replaced names the image holds the port's of."""
+    file's object defines. Fills each row's last columns in place and
+    returns how many replaced names the image holds the port's of."""
     port_of = dict((r["file"], r["object"]) for r in port_built)
     dsyms = data_symbols(image)
     addr_of = {}
@@ -11628,13 +11853,6 @@ def replaced_in_image(image, rows, tables, port_built, unlink, sizes=None):
     for r in rows:
         if not r[5].startswith("replaced"):
             r += ["", ""]
-            continue
-        if r[5].startswith(UNFINISHED):
-            size = str((sizes or {}).get(r[0], ""))
-            ours = size == r[2] != r[4]
-            kept += ours
-            r += ["", "the port's (%s)" % r[1] if ours else "NOT the port's" if size == r[4] != r[2] else
-                  "not checked: the two bodies cannot be told apart by their size"]
             continue
         a = addr_of.get(r[0])
         v = word(a) if a is not None else None
@@ -12558,11 +12776,11 @@ def main():
                          "named too; port/probe.py's own Windows builds (its "
                          "windows_start_objects) and port/runtime/test.py's still take the tree's files")
     ap.add_argument(MISSING_FLAG, action="store_true",
-                    help="with --windows: go on when a Windows image lacks a name one of the port's own "
-                         "files refers to. Without it each such name is said on a line of its own under "
-                         "its image's line, the Windows run (--windows-run) is not made, and link.py exits "
-                         "with %d after its lists. A name only game objects refer to fails nothing (the "
-                         "run gives it a stand-in); windows/undefined.tsv lists every name missing"
+                    help="go on when a program lacks a function or variable that it can come to, with a "
+                         "stand-in for each that ends the program (missing.tsv lists them), or when a "
+                         "Windows program lacks a name one of the port's own files refers to. Without it "
+                         "no such program is made, the last line names each one, and link.py exits with "
+                         "%d after its lists; port/link/missing_known.tsv holds the ones the game may lack"
                          % MISSING_STATUS)
     ap.add_argument("--windows-run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
                     help="with --windows: link the Windows image once more with a stand-in for every "
@@ -12737,6 +12955,9 @@ def main():
                  "installed:\n%s\nport/link/README.md (\"Building and running the port\") lists what each step "
                  "needs; --check-tools with the same options lists every tool." % (
                      link_options_text(args), "\n".join(tools_missing)))
+    clash = one_object_twice(port_link_files())
+    if clash:
+        sys.exit("port/link.py: stopped before building anything: %s" % clash)
     ensure_shims(probe)
     if args.game_build and args.no_game_build:
         sys.exit("--game-build and --no-game-build exclude each other")
@@ -12910,6 +13131,9 @@ def main():
     # the objects' symbols (read before the link: the link's names come
     # from them)
     tables = dict(zip([r["object"] for r in built + port_built], symbols_of(objects + port_objects, args.jobs)))
+    clash = one_name_in_two([(r["file"], tables[r["object"]]) for r in port_built])
+    if clash:
+        sys.exit("port/link.py: stopped before the link: %s" % clash)
     # a Linux-named link: a jump from each plain name the game calls to the
     # port's definition of it under its Microsoft name (linux_names)
     linux_rows, linux_note, data_renames, linux_aside = [], "", {}, {}
@@ -12956,17 +13180,18 @@ def main():
     # port/link/member_tables.cpp): each game file's definition is made weak
     # in the link's copy of its object, so every link below keeps the port's
     replace_rows, weaken = port_replacements(tables, built, port_built)
-    # and the functions the port wrote whose bodies in the game's source
-    # still call what nobody has written
-    more_rows, more_weaken = unfinished_bodies(tables, built, port_built)
-    replace_rows += [r for r in more_rows if r[0] not in set(q[0] for q in replace_rows)]
-    for key, names in more_weaken.items():
-        weaken[key] |= names
     obj_file = dict((r["object"], r["file"]) for r in built)
     link_names, unlink = {}, {}
     inside, inside_rows, inside_gone, inside_wrong = load_inside(), [], [], []
     args.inside_rows, args.inside_wrong = [], inside_wrong
     past_lines, past_rows = [], []
+    whole, program, doubles, double_rows = load_whole(), None, {}, []
+    doubled_known, missing_known = whole_known(whole)
+    args.doubled = {}                           # {name: whole.Double}: the Windows link takes the same ones
+    # where the program begins for the graph: its main, and what the host's
+    # libraries call in it (a name of theirs that an object here defines)
+    starts = ["main", THREAD_ENTRY] + sorted(set(
+        n for r in port_built for n, t, s in tables.get(r["object"], ()) if t in STRONG_TYPES and n in host.runtime))
     link_objects = objects + port_objects
     if objects and all(is_elf(o) for o in objects[:20]):
         # Microsoft names carry '@', and both linkers read 'name@rest' as a
@@ -13045,7 +13270,7 @@ def main():
             # the symbol tables as linked: the definitions that stepped aside
             # are weak, and a renamed datum has the name the game asks for
             for key, names in weaken.items():
-                tables[key] = [(n, ("W" if t == "T" else "V") if n in names and t in STRONG_TYPES else t, s)
+                tables[key] = [(n, "V" if n in names and t in STRONG_TYPES else t, s)
                                for n, t, s in tables[key]]
             if data_renames and not args.no_rename:
                 for key in list(tables):
@@ -13055,6 +13280,29 @@ def main():
             for key, m in game_renames.items():
                 if key in tables:
                     tables[key] = [(m.get(n, n), t, s) for n, t, s in tables[key]]
+        # a name the port and the game both define: which one the program
+        # takes (port/link/whole.py), and the other made a reference to it
+        dkeys = [r["object"] for r in built + port_built]
+        program = whole.Program(((k, Path(o).read_bytes()) for k, o in zip(dkeys, link_objects)),
+                                lambda n: unlink.get(n, n))
+        doubles = doubled_names(tables, built, port_built, set(r[0] for r in replace_rows))
+        if not ms_names:
+            doubled_known = known_as_spelled(doubled_known, doubles)
+        have = set(n for syms in tables.values() for n, t, s in syms if t not in UNDEF_TYPES)
+        nowhere = set(n for r in built for n, t, s in tables.get(r["object"], ())
+                      if t == "U" and n not in have and n not in host.runtime and n not in host.helper)
+        table_sizes = dict((n, (table_size(tables, d[0], n), table_size(tables, d[1], n))) for n, d in doubles.items())
+        double_rows = whole.choose(program, starts, doubles, nowhere, doubled_known)
+        args.doubled = dict((r.name, r) for r in double_rows)
+        try:
+            link_objects = set_doubles_aside(whole, double_rows, doubles, dkeys, link_objects, out / "aside",
+                                             inside.Elf, lambda n: link_names.get(n, n))
+        except ValueError as e:
+            sys.exit("port/link.py: stopped before the link: a definition could not be set aside: %s" % e)
+        for r in double_rows:
+            if not doubles[r.name][2]:
+                loser = r.port if r.kept == whole.GAME else r.game
+                tables[loser] = [(n, "U" if n == r.name else t, None if n == r.name else s) for n, t, s in tables[loser]]
         # what the unoptimised objects name past a variable's declared end
         # (an optimised one names such places for a loop's sake: past.py)
         if not args.game_opt:
@@ -13138,7 +13386,7 @@ def main():
     thread_wrap = thread_wrap_on(tables)
     thread_library = thread_library_on(tables)
     if early is not None:
-        host_note, host_missing = early.kept["host_note"], set()
+        host_note, host_missing = early.kept["host_note"], set(early.kept["host_missing"])
     elif objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
         himage = out / "image-host.elf"
         if args.compiler == "gcc":
@@ -13209,6 +13457,18 @@ def main():
                 if t != "U":
                     weak_refs.add(name)
     undefined = sorted(n for n in refs if n not in defined_in)
+    # of what the host link leaves missing, what the program can come to: a
+    # whole game in the port's names does not end well with one that no
+    # person has accepted (missing_known.tsv). The links with Linux names
+    # only measure, and one of a few files is no program
+    asked_whole = args.asked_whole = set(expand_files(["src/*.cpp"])) <= set(r["file"] for r in results)
+    taken = dict((r.name, r.port if r.kept == whole.PORT else r.game) for r in double_rows)
+    lacks = whole.lacking(program, starts, (host_missing or set()) - weak_refs, missing_known, taken,
+                          lambda n: unlink.get(n, n)) if program is not None else []
+    lacking = [l for l in lacks if l.reached and not l.known]
+    lack_strict = ms_names and asked_whole
+    lack_allowed = args.allow_missing or args.run_through
+    lack_refused = bool(lacking) and lack_strict and not lack_allowed
     image_defs = set()
     image_sizes = {}    # name -> its size in the image (where nm gives one)
     if image.exists():
@@ -13376,9 +13636,8 @@ def main():
         by_group[g] += 1
         if g == "platform" and name in weak_refs and named_by(refs[name], port_objs) == NAMED_BY_PORT:
             where = "called by the port's own code only where there is one (a weak reference)"
-        elif refs[name] <= set(more_weaken) & set(weaken):
-            where += "; asked for only in a file whose %s the port's own stands in for (replaced.tsv)" % ", ".join(
-                sorted(set(r[0] for r in more_rows if any(r[0] in more_weaken[o] for o in refs[name]))))
+        elif any(l.name == name and not l.reached for l in lacks):
+            where += "; the program never comes to it (missing.tsv)"
         objs = sorted(obj_src.get(o, o) for o in refs[name])
         rows.append((g, dem.get(name, name), name, len(objs), ", ".join(objs), where,
                      "weak" if name in weak_refs else "", named_by(refs[name], port_objs)))
@@ -13478,10 +13737,17 @@ def main():
     windows_lines = []
     elf_objects = bool(objects) and is_elf(objects[0])
     join_refused = bool(inside_failing(inside_rows) or inside_wrong) and not args.allow_apart
+    if args.windows and (join_refused or lack_refused):
+        # nor does a Windows program an earlier link of this tag left
+        for stale in (out / "windows").glob("image-*.exe"):
+            stale.unlink()
     if args.windows:
         if join_refused:
             windows_lines = ["windows link: not made: a name that has to be joined to a record cannot be (inside.tsv; "
                              "%s links the images with it apart)" % APART_FLAG]
+        elif lack_refused:
+            windows_lines = ["windows link: not made: the Linux link's program lacks what the game can come to, and so would "
+                             "this one (missing.tsv; %s goes on)" % MISSING_FLAG]
         elif not (ms_names and elf_objects):
             windows_lines = ["windows link: not made: it follows the port's compiler (--compiler clang with "
                              "the msvc-elf target), whose keep units and groups it uses"]
@@ -13529,7 +13795,14 @@ def main():
             " and not run" if args.run is not None else "", "; ".join(
                 ["%s cannot be joined to %s: %s" % (r.ident, r.record, r.why) for r in inside_failing(inside_rows)] +
                 inside_wrong), APART_FLAG)
-    if host_missing is not None and not linux_refused and not join_refused:
+    elif lack_refused:
+        for stale in ("image-run.elf", "image-run.elf" + DEBUG_FILE_SUFFIX, "run.txt", "run.log"):
+            if (out / stale).exists():
+                (out / stale).unlink()
+        run_note = "not linked%s: %s, which FAILS it (%s links and runs the image with a stand-in for each)" % (
+            " and not run" if args.run is not None else "",
+            lacks_line("the program", lacking, dem, lambda o: obj_src.get(o, o)), MISSING_FLAG)
+    if host_missing is not None and not linux_refused and not join_refused and not lack_refused:
         grouped = dict((r[2], r[0]) for r in rows)
         decided = {}
         unsure = []
@@ -13688,9 +13961,9 @@ def main():
             if asks is not None:
                 run_note += "; it asks the system for %s" % (", ".join(asks) or "no library")
             if image_key is not None and not meanwhile and link_ok and p.returncode == 0 and rimage.exists() and \
-                    not (host_missing or left or funcs or gstand or args.stand_in):
+                    not (any(l.reached for l in lacks) or left or gstand or args.stand_in):
                 write_start_record(out, image_key, rimage, link_note=link_note, host_note=host_note, run_note=run_note,
-                                   debug_note=debug_note)
+                                   debug_note=debug_note, host_missing=sorted(host_missing))
         if args.run is not None and rimage.exists() and interrupted:
             run_note += "; not run: Ctrl+C ended %s first" % ", ".join(interrupted)
         elif args.run is not None and rimage.exists():
@@ -14393,7 +14666,7 @@ def main():
     # the replaced game objects: what the image kept for each
     replace_note = ""
     if replace_rows:
-        nkept = replaced_in_image(aimage, replace_rows, tables, port_built, unlink, image_sizes) \
+        nkept = replaced_in_image(aimage, replace_rows, tables, port_built, unlink) \
             if aimage is not None and elf_objects else 0
         with open(out / "replaced.tsv", "w") as f:
             f.write("name\treplaced by (the port file that defines it)\tits size there\t"
@@ -14403,7 +14676,7 @@ def main():
                 f.write("\t".join(r + [""] * (8 - len(r))) + "\n")
         done = [r for r in replace_rows if r[5].startswith("replaced")]
         other = [r for r in replace_rows if not r[5].startswith("replaced")]
-        replace_note = "replaced game objects and functions: %d (%s), each game file's own definition made weak in the " \
+        replace_note = "replaced game objects: %d (%s), each game file's own definition made weak in the " \
             "link's copy of its object; the image (%s) keeps the port's for %d of %d%s (replaced.tsv)" % (
                 len(done), ", ".join("%s by %s" % (r[0], r[1]) for r in done) or "none",
                 aimage.name if aimage is not None else "none", nkept, len(done),
@@ -14488,6 +14761,23 @@ def main():
         lines.append(linux_note)
     if replace_note:
         lines.append(replace_note)
+    doubled_wrong = False
+    def file_of(o):
+        return obj_src.get(o, o)
+    doubled_gone = sorted(n for n in doubled_known if n not in doubles) if lack_strict and program is not None else []
+    if double_rows or doubled_gone:
+        ddem = demangle_all([r.name for r in double_rows] + doubled_gone)
+        held = write_doubled(out / "doubled.tsv", double_rows, doubles, doubled_known, ddem, file_of, image_sizes, table_sizes,
+                             getattr(args, "windows_doubled", None))
+        lines.extend(doubled_lines(double_rows, ddem, file_of, doubled_gone))
+        lines.extend("  WRONG: " + w for w in held)
+        doubled_wrong = bool(held)
+    elif (out / "doubled.tsv").exists():
+        (out / "doubled.tsv").unlink()
+    lack_dem = demangle_all(set(n for _, ls in [("", lacks)] + getattr(args, "windows_lacks", []) for l in ls
+                                for n in (l.name,) + l.way))
+    write_missing(out / "missing.tsv", [("Linux", lacks)] + getattr(args, "windows_lacks", []), lack_dem, file_of)
+    lines.extend(lacks_known_lines("the program", lacks, lack_dem))
     if runtime_note:
         lines.append(runtime_note)
     if getattr(args, "stand_in", None):
@@ -14587,7 +14877,11 @@ def main():
                 "every Windows image needs %s" % ", ".join(getattr(args, "left_out_needed", [])))
             if left_out_fails else ""))
     windows_missing = getattr(args, "windows_missing", [])
-    missing_fails = bool(windows_missing) and not args.allow_missing
+    windows_lacking = [("the %s program" % what, [l for l in ls if l.reached and not l.known])
+                       for what, ls in getattr(args, "windows_lacks", [])]
+    windows_lacking = [(what, ls) for what, ls in windows_lacking if ls]
+    missing_fails = bool(windows_missing) and not args.allow_missing or lack_refused or doubled_wrong or \
+        bool(windows_lacking) and lack_strict and not lack_allowed
     if windows_missing:
         lines.append(windows_missing_line(windows_missing, args.allow_missing))
     apart_fails = bool(inside_failing(inside_rows) or inside_wrong) and not args.allow_apart
@@ -14601,6 +14895,15 @@ def main():
         lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(interrupted), INTERRUPT_STATUS))
     lines.append("time: compile %.0f s, total %.0f s" % (t_compile, time.monotonic() - t0))
+    # last of all, a program that is not whole
+    if (lacking or windows_lacking) and asked_whole:
+        says = [lacks_line(what, ls, lack_dem, file_of, None if lack_strict else 12) for what, ls in
+                ([("the Linux program", lacking)] if lacking else []) + windows_lacking]
+        lines.append("%s: %s. %s" % (
+            "failed" if lack_strict and not lack_allowed else "NOT A WHOLE GAME", "; ".join(says),
+            "No such program is made and link.py exits with %d: write the function, or if the game may lack it add a row to "
+            "port/link/missing_known.tsv (%s goes on with a stand-in for each)" % (MISSING_STATUS, MISSING_FLAG)
+            if lack_strict and not lack_allowed else "It ends when it comes to a function it lacks (missing.tsv)"))
     summary = "\n".join(lines) + "\n"
     (out / "summary.txt").write_text(summary)
     with open(out / "results.json", "w") as f:
@@ -14612,6 +14915,8 @@ def main():
                    "left_out": [dict(zip(LEFT_OUT_COLUMNS, r)) for r in left_out],
                    "left_out_fails": left_out_fails,
                    "windows_missing": windows_missing, "windows_missing_fails": missing_fails,
+                   "doubled": [[r.name, r.kept, r.state] for r in double_rows],
+                   "lacking": [[what, [l.name for l in ls]] for what, ls in [("Linux", lacking)] + windows_lacking if ls],
                    "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
                    "names_new": bodies_new + signatures_new,

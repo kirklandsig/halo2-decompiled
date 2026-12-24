@@ -1,0 +1,6 @@
+# port/link/missing_known.tsv: the functions and variables no file defines and the game can do without, each read through by
+# a person. port/link.py fails when the program can come to one that has no row here (port/link/whole.py says how that is
+# found). Three columns with tabs between: the name; "not reached" (accepted only as long as the program never comes to it)
+# or "reached" (accepted though it can); why.
+?function_2cb640@@YGJPAUs_deflate_stream@@JJJJJPBDJ@Z	not reached	the packing library's start, which only the game's own block writer 0x2cb510 calls; the program holds the port's
+?function_2cb960@@YGJPAUs_deflate_stream@@J@Z	not reached	the packing library's worker, which only the game's own block writer 0x2cb510 calls; the program holds the port's

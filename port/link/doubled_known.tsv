@@ -1,0 +1,18 @@
+# port/link/doubled_known.tsv: the names that one of the port's own files and a game file both define, each read through
+# by a person. The rule is in port/link/whole.py: the game's own is kept, unless the program would come through it to a
+# function nobody has written. A row says what the rule gives, so that a change is seen, or gives the name to the port on
+# purpose. Three columns with tabs between: the name; "game", "port until the game's is whole" (the rule gives the port's
+# today) or "port" (on purpose, whatever the game's calls); why.
+?function_2cb510@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z	port until the game's is whole	packs the state of a game for a machine that joins and the report after a game. The game's calls the packing library's start 0x2cb640 and its worker 0x2cb960, which nobody has written; the port's (port/library/encode.c) writes the same container, which the game's own unpacker reads, with other bytes in it
+??_7c_network_page_allocator@@6B@	port	the allocator's table of functions: the game's file gives it one entry and the game calls through all fourteen, which only the port's has
+?function_199e2e@@YIX_N@Z	game	leaves the network session: the port's (port/window/window_room.c) does nothing and is there for a program without the game
+?function_199f34@@YIJXZ	game	counts the machines in the session: the port's answers 0, for a program without the game
+?g_485a80@@3PAEA	game	a pointer the port reads (port/graphics/graphics_level.c): its own is null, for a program without the game
+?g_4e0344@@3PAUs_structure_bsp_globals@@A	game	as g_485a80
+?g_4e0348@@3PAUs_match_globals@@A	game	as g_485a80
+?g_4e0350@@3PAUs_palette_source_globals@@A	game	as g_485a80
+?g_4e3b44@@3PAUs_tag_instance@@A	game	as g_485a80
+?g_4e6948@@3PAUs_game_options_view@@A	game	a pointer the port reads (port/window/window_room.c): its own is null, for a program without the game
+?g_510c54@@3PAUs_game_time_globals@@A	game	a pointer the port reads (port/runtime/gamepad_script.c): its own is null, for a program without the game
+?g_527330@@3Us_session_states@@A	game	the session's states: the port's (port/window/window_room.c) is the first 64 bytes of it, zero, for a program without the game
+?main_globals@@3Us_main_globals@@A	game	the main loop's requests: the port's (port/window/window_room.c) is all zero, for a program without the game

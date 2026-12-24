@@ -5,8 +5,9 @@
 
 `port/link.py` compiles every game source file and the port's own code, links them into one 32-bit program for
 Linux and, when asked, one for Windows, says what the program lacks, and runs it. The files in this folder are the
-parts of the program that belong to neither the game nor a device (its start, its end, the look at the game's
-data), the checks the link makes, and their tests. Nothing here is part of the console build, and nothing here
+parts of the program that belong to neither the game nor a device (its start, its end, the search for the player's
+copy of the game and the look at it), the maker of the folder a player gets, the checks the link makes, and their
+tests. Nothing here is part of the console build, and nothing here
 changes the game's source.
 
 A player needs only the first part of this page. The rest is for the port's makers.
@@ -32,10 +33,11 @@ folder and the executable, `default.xbe`. Neither is part of this repository, an
 | the first start: the build, then the game | about a minute to the window | 105 MB |
 | each later start | about 2 seconds to the window | none |
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, up to about 1 GB in play |
-| the folder for a Windows PC | 2 minutes | 40 MB, and 6 MB in the folder |
+| the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 MB in each folder |
 
 About 1.5 GB of free space is enough for all of it, beside the tools and your copy of the data. A machine with
-fewer threads builds longer.
+fewer threads builds longer. A player who gives the game a disc image needs about 4 GB more, for the files that are
+copied out of it.
 
 ### On Linux
 
@@ -106,36 +108,123 @@ its drives in `~/.local/share/halo2-port`.
 
 To be rid of everything, delete the source's folder and `~/.local/share/halo2-port`.
 
-### On Windows
+### A folder for a player, on Windows and on Linux
 
-The Windows program is built on Linux, from the same tree, and then copied to the PC:
+A player needs no source and no tools, only a folder that starts with a double click. One command on Linux builds the
+game and makes such a folder, for one system or for both:
 
-    python3 port/window/demo.py --windows-folder DIR --sound
+    python3 port/link/player_folder.py --windows DIR
+    python3 port/link/player_folder.py --linux DIR
+    python3 port/link/player_folder.py --windows DIR --linux OTHER
 
-It needs the tools above and a folder of 32-bit Windows DLLs, of which only the lists of exported names are read:
-Wine's (`sudo apt install libwine:i386`), or a copy of a PC's `C:\Windows\SysWOW64` files named with
-`--windows-dlls`. DIR then holds:
+It needs the tools above, and for Windows a folder of 32-bit Windows DLLs, of which only the lists of exported names
+are read: Wine's (`sudo apt install libwine:i386`). Beside the folder it writes the same as one file to hand on,
+`DIR.zip` for Windows and `DIR.tar.gz` for Linux, which keeps the marks of programs.
 
 | File | What it is for |
 | --- | --- |
-| `check-pc.exe` | start it first, with a double click: it says in half a minute what the PC lacks and leaves the same in `pc-check.txt` |
-| `play.cmd` | drag the folder that holds `maps` onto it: it looks at the data, says what is wrong, and starts the game |
-| `by-hand.txt` | what to look at by eye |
-| `log.txt`, `log-before.txt` | after a game: what it said, and what the game before it said |
+| `play.cmd`; `halo2-port` and `play.sh` | the game's start, on Windows and on Linux. A double click is enough |
+| `image-msvcrt.exe` | the game's program on Windows, which `play.cmd` starts |
+| `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
+| `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
+| `by-hand.txt` | on Windows: what to look at by eye |
+| `recomplauncher.json` | on Windows: how RecompLauncher installs and starts the folder (`port/window/README.md`) |
+| `LICENSE.txt` | the GNU General Public License |
+| `built-from.txt` | the source's address, the commit, the command that makes the same folder again, and each program's SHA-256 |
 
-- **The way out:** in a game, Escape and the last line of the menu that opens, then the way back to the main menu;
-  there, close the game's own window. The text window belongs to the game: closed first, it ends the game at once.
-- **The music** needs the decoder that comes with Windows; the editions sold without the media player (an N in
-  their name) lack it, and `play.cmd` says what to add.
-- The drives are in `%LOCALAPPDATA%\halo2-port`.
+- **What is not in it:** anything of the game's, and anything that names the machine it was built on or its user. Every
+  file is looked through for the source's folder, the home folder, any other user's folder, the user's name and the
+  computer's, in both encodings a program can hold them in. When one is found no folder is made, and the command says
+  which file has what. A name that is a word of the source too, as `root` is, counts as the name of a folder only.
+- **The same bytes.** Two builds of one commit with the same tools are the same file, wherever the source lies: the
+  files' dates and the Windows programs' own are the commit's. With changes in the tree that are in no commit
+  `built-from.txt` names the changed files and says that the build is one to try, not one to hand on.
+- **The networking is in it.** System Link works without a further option.
+- **The settings** a player wants (the window, the graphics card, the sound) are in the start files, each only where
+  the player has set none. `--set NAME=VALUE` adds one, `--jobs N` limits the compiles at once, and what stands behind
+  `--` goes to `port/link.py`.
 
-By hand, `port/link.py --compiler clang --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
+**What the folders need.** The Linux program is linked with the 32-bit C library and nothing else (`libc.so.6` and
+`libm.so.6`, version 2.34 or newer: Ubuntu 22.04, Debian 12 and everything later). The folder maker refuses a program
+that needs more. All else is opened by name as the game runs, so its lack never stops the start, and where a window is
+wanted and cannot be had the start file shows what `check-pc.sh` says. A 64-bit system brings none of these by itself:
+
+| For | Debian and Ubuntu | Fedora | Arch (with multilib on) |
+| --- | --- | --- | --- |
+| the start | `libc6:i386` | `glibc.i686` | `lib32-glibc` |
+| the window | `libsdl2-2.0-0:i386` | `libSDL2-2.0.so.0` | `lib32-sdl2` |
+| the graphics card | `libvulkan1:i386`, `mesa-vulkan-drivers:i386` or NVIDIA's own | `vulkan-loader.i686`, `mesa-vulkan-drivers.i686` | `lib32-vulkan-icd-loader`, `lib32-vulkan-radeon`, `-intel` or `lib32-nvidia-utils` |
+| the sound | `libpulse0:i386` | `pulseaudio-libs.i686` | `lib32-libpulse` |
+| the music | `libavcodec` 58 to 62 with `:i386`, by release | `libavcodec-free.i686` | `lib32-ffmpeg`, from the AUR |
+
+`check-pc.sh` runs on a system with no 32-bit part at all, looks for each and ends with the one command that installs
+what lacks there. The Windows program needs only libraries every Windows has.
+
+**The first start** asks for the player's copy of the game (next part). Every later one starts at once.
+
+**The saves** and everything else the game writes are the user's, not the folder's: in `%LOCALAPPDATA%\halo2-port`
+on Windows and in `~/.local/share/halo2-port` on Linux. So **a newer version** is a new folder, unpacked anywhere: it
+finds the copy of the game and the saved games, and the old folder can be deleted. The first test version for
+Windows kept them in a folder `drives` beside its `play.cmd`; a newer one that is unpacked near it copies them at its
+first start, once, when the user has none yet.
+
+**Two games at once on one PC** need a folder for the saves each, since a second game in the same one says so and
+ends. An empty folder named `drives` beside the start file makes that copy keep its saves there; `HALO2_PORT_ROOT`
+names any other place.
+
+**On Windows,** after a game, `log.txt` beside `play.cmd` has what it said and `log-before.txt` what the game before it
+said; on Linux both are with the saves. The text window belongs to the game: closed first, it ends the game at once.
+The music needs the decoder that comes with Windows; the editions sold without the media player (an N in their name)
+lack it, and `play.cmd` says what to add.
+
+By hand, for Windows, `port/link.py --compiler clang --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
 `build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
 Windows; each needs that library, `kernel32.dll`, `ntdll.dll` and `winmm.dll` and nothing else. In a command prompt,
 `set` the same settings as on Linux, with `HALO2_PORT_SOUND_OUTPUT=windows`, and start it.
 
 The Windows program runs under Wine as the Linux program does, from the same data and on the same drives. Nobody
 has yet run it on a Windows PC, or built it inside the Windows Subsystem for Linux ("What the link needs next").
+
+### The first start: the player's copy of the game
+
+The start files set `HALO2_PORT_DRIVE_D` to a word in the place of a folder, and `port/link/first_start.c` finds the
+copy, before anything else of the program wants it:
+
+| The setting | What happens |
+| --- | --- |
+| `ask` | the folder of last time, which `data-folder.txt` with the saves names. Without one, or when it is gone, the player is asked |
+| `ask:NAME` | NAME first, a folder or a disc image; when it is of no use the player is told why, and asked |
+| the name of a disc image | its files are taken; when that fails the program says why and ends |
+| a folder, or nothing | nothing of this: only the look at the data below |
+
+- **What the player is asked for** is one file: the image of the disc, or `default.xbe` in the folder that has the
+  disc's files. The question says what the game needs, what was wrong with the last answer, and where the files go. It
+  comes in Windows's own windows, on Linux in the desktop's (`zenity` or `kdialog`), without a desktop in the terminal.
+  With nobody to ask, the program says how to give the name.
+- **Of an image** the `maps` folder and `default.xbe` are copied, about 4 GB, to the folder `d` with the saves. Lines
+  in the text window, or a window on a Linux desktop, say how far it is. Then the image is not needed any more.
+- **A folder** is used where it is and never written to.
+- **A copy that was broken off** goes on at the next try: files that are there and whole are kept.
+- **A player who gives none** ends the program, with status 6.
+
+An image is one file with the disc's own list of files in it, either of the game's part alone or of the whole disc. The
+program reads the list, looks at everything it will take, and only then copies. What is wrong with an image is said
+in a sentence, with what to do:
+
+| The image | What the sentence says |
+| --- | --- |
+| no such file, or one the account may not open | which |
+| empty, or cut short | how much of it is there, and to copy or make it again |
+| packed (zip, 7z, rar and others) | to unpack it first |
+| made smaller by a program (CSO, CCI, CHD) | to turn it back into a plain image |
+| the film part of a disc alone | that a PC's own drive reads only that part, and to make the image in a way that takes the whole disc |
+| a list of files that is damaged, or leads outside | that the image is damaged |
+| another game's disc, or another build's | which build it has, and that this program cannot load its maps |
+| a map file that is not what it was when the disc was made | its name. Every map has a sum of its contents in its head, and each is worked out again as it is copied |
+| too little room on the disk | how much is free, how much is needed, and where |
+
+`port/link/disc_image.c` reads the image and trusts nothing in it: names that no PC takes, places outside the file and
+lists that lead in a circle are refused, and nothing is written outside the folder `d`.
 
 ### What the program says of the game's data
 
@@ -195,9 +284,10 @@ game defines is taken from there, and only what neither defines is looked for in
 | `pad.c` | a scripted gamepad for a tree whose runtime has none |
 | `member_tables.cpp` | the game's hand-built objects in a Linux-named link |
 | `stand_ins.cpp` | values for globals the source does not set; it offers none now |
-| `inside.py`, `past.py`, `reach.py`, `loops.py` | the checks of the objects, each described below |
-| `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv` | what those checks found and a person has read through, each row with its reason |
-| `link_test.py`, `start_test.py`, `library_windows_test.py` | the tests |
+| `inside.py`, `past.py`, `reach.py`, `loops.py`, `whole.py` | the checks of the objects, each described below |
+| `inside_known.tsv`, `reach_known.tsv`, `names_known.tsv`, `doubled_known.tsv`, `missing_known.tsv` | what those checks found and a person has read through, each row with its reason |
+| `player_folder.py` | the folder for a player |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py` | the tests |
 
 A program is made in these steps: the game's files and the port's files compiled side by side; the generated units
 for inline-only functions; the copies of the objects with their names and records mended; the link with every
@@ -212,14 +302,44 @@ version of `name`: GNU ld takes every class's function `v3` for one symbol, and 
 open at all. So link.py links from copies of the objects (`link-objects/`) in which `@` is `~`, a character no name
 uses, and turns every name it reads back into the real one. The game's objects and every list keep the real names.
 
-Where a strong and a weak definition of one name meet, the linkers keep the strong one: the network page
-allocator's table of virtual functions is the port's, with every slot the game calls, and not the short one a game
-file emits. `duplicates.tsv` lists each such pair with what the program holds.
+Where a strong and a weak definition of one name meet in the game's files, the linkers keep the strong one.
+`duplicates.tsv` lists each such pair with what the program holds.
 
-A few functions exist twice: the port wrote its own, and the game's source has one too. The Linux program takes the
-game's, unless the game's file also calls a function nobody has written: the player would come to a stop there, so
-the port's stays until that file is whole. `replaced.tsv` names each such function and what the program holds. The
-Windows programs take the port's in either case.
+### A name the port and the game both have
+
+Some names exist twice: one of the port's files defines it, and the game's source does too. **One rule holds for both
+systems: the game's own is kept, except where the program would come through it to a function nobody has written, and
+with the port's would not.** There the port's stays until the game's is whole, and the change back needs no edit. A
+definition the port's file marks as weak is a placeholder for a program without the game and always gives way.
+`doubled_known.tsv` can also give a name to the port on purpose. Before either linker starts, the definition that is
+not kept is turned into a reference to the other one, so no linker chooses, whatever the order of the files; the
+Windows link takes the Linux link's answers.
+
+The summary prints every such name with the side that is kept and why, `doubled.tsv` lists them, and after the link
+both programs are asked whose they hold. A name `doubled_known.tsv` lacks is marked `NEW`, one it says something
+else of `CHANGED`: read both definitions, then set the row right. There are 13:
+
+| Name | Kept | Is it right |
+| --- | --- | --- |
+| `function_2cb510`, packs the state of a game for a machine that joins and the report after a game | the port's | yes, until the packing library's own two functions (`0x2cb640`, `0x2cb960`) are written: the game's calls them |
+| the network page allocator's table of functions | the port's, on purpose | yes: the game calls through all fourteen entries, and the game's file gives one |
+| `function_199e2e`, `function_199f34`, the session's end and its count of machines | the game's | yes: the port's do nothing and answer 0 |
+| nine globals: `g_485a80`, `g_4e0344`, `g_4e0348`, `g_4e0350`, `g_4e3b44`, `g_4e6948`, `g_510c54`, `g_527330`, `main_globals` | the game's | yes: the port's are null or zeros, so that its tests link without the game |
+
+### A program with a function missing
+
+**A link that lacks a function the game can come to fails, on both systems** (status 4). `whole.py` cuts the objects
+at their functions and variables and follows what each one names from the program's start: calls, addresses, tables of
+functions. A missing name that is reached is an error. The last line of the output names each one with who calls it,
+and no program that lacks it is left in the tag's folder; without a Linux program no Windows one is made. A missing
+name the game never comes to is only listed. `missing.tsv` has them all, with the way there.
+
+The walk finds too much rather than too little: a table counts whole when one entry may be used, and a call that a
+test in front of it never lets through counts too. So `missing_known.tsv` holds the ones a person has read and
+accepts, with why, as `reached` or `not reached`; the second kind fails again as soon as something calls it. It has
+two, both `not reached`: the packing library's functions above. `--allow-missing` goes on, and `--run-through` implies
+it; the last line then says `NOT A WHOLE GAME` and names them. A link of some files alone (`--files`) or with Linux
+names cannot be whole and only lists.
 
 ### The game's C runtime calls
 
@@ -345,6 +465,10 @@ A linker joins two files by a name alone. Two disagreements pass it without a wo
 it needs), with why none is a fault. A new one is named by the summary: read both files, then correct the source or
 add the row.
 
+Among the port's own files the link takes no such chance. Two of one name in one folder, `x.c` and `x.cpp`, would be
+built into one object, and of a function or global that two of them define the program would have the first only.
+Either stops the link with a sentence that names both files.
+
 ### Names inside another object
 
 The game's source names a global by its console address. Where one file defines a record there and another defines a
@@ -380,9 +504,10 @@ says otherwise.
 Every global keeps the alignment its object gives it. `alignment.tsv` lists the globals aligned to 16 bytes or more,
 and any that lost its alignment in the link.
 
-A name still missing gets a stand-in in `image-run.elf`: a function that says its name and its caller and ends the
-program with status 99, or a global of zeros in its declared size. With `--run-through` a stand-in returns zero
-instead and the run goes on, so one run lists every missing function in the order the game calls them.
+A name still missing in a program that is made all the same gets a stand-in in `image-run.elf`: a function that says
+its name and its caller and ends the program with status 99, or a global of zeros in its declared size. With
+`--run-through` a stand-in returns zero instead and the run goes on, so one run lists every missing function in the
+order the game calls them.
 
 `undefined.tsv` lists every name an image lacks, by group: a game name whose file does not compile, one that has
 another signature, one without a source, a platform name, a runtime name, a compiler's helper. `platform-todo.tsv`
@@ -402,10 +527,10 @@ a Windows build of the port needs"). It takes the lists and commands from their 
 - the start is the port's own, and the import libraries are made from the export lists of a folder of 32-bit DLLs;
 - one program is linked for each C library the folder has.
 
-A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own
-(status 4), since the program would fault there; `--allow-missing` goes on. A port file that does not compile, for
-Linux or for Windows, fails its link too (status 3), named with the compiler's first error; `--allow-left-out` goes
-on without it.
+A name that one of the port's own files uses and an image lacks fails the step, each on a line of its own (status 4),
+as a function of the game's does ("A program with a function missing"); `--allow-missing` goes on. A port file that
+does not compile, for Linux or for Windows, fails its link too (status 3), named with the compiler's first error;
+`--allow-left-out` goes on without it.
 
 `--windows-run SECONDS` runs the first image under Wine, in a prefix that needs no update. link.py starts no
 `wineboot` and never stops a Wine process: the program ends itself at the time limit. `--windows-desktop` gives it a
@@ -475,7 +600,7 @@ game it started have ended; another `--tag` has a folder of its own.
 | 1 | a needed tool is missing, an option cannot be used so, or another link.py is at work in the tag's folder; it stopped before building |
 | 2 | an option link.py does not know |
 | 3 | a port file does not compile and is left out of a link |
-| 4 | a Windows program lacks a name one of the port's files uses |
+| 4 | a program lacks a function or variable that the game can come to, or that one of the port's files uses |
 | 6 | a name inside a record cannot be joined to it |
 | 130 | ended with Ctrl+C, after the report |
 
@@ -541,9 +666,9 @@ switches among them.
 
 | Setting | What it does | Without it |
 | --- | --- | --- |
-| `HALO2_PORT_DRIVE_D` | the folder that holds the game's `maps`; read only | the folder `d` among the drives, so no data |
+| `HALO2_PORT_DRIVE_D` | the folder that holds the game's `maps`; read only. `ask`, `ask:NAME` or the name of a disc image: "The first start" | the folder `d` among the drives, which is empty until an image was copied there |
 | `HALO2_PORT_DRIVE_<LETTER>` | the host folder of another console drive | a folder under the drives' root |
-| `HALO2_PORT_ROOT` | the folder of the console's writable drives | `~/.local/share/halo2-port`; `%LOCALAPPDATA%\halo2-port` |
+| `HALO2_PORT_ROOT` | the folder of the console's writable drives; two games at once need one each | `~/.local/share/halo2-port`; `%LOCALAPPDATA%\halo2-port` |
 | `HALO2_PORT_XBE` | the game's executable | `default.xbe` beside `maps` |
 | `HALO2_PORT_WINDOW` | `1`: the game in a window, with the keyboard and mouse as a gamepad (`port/window/README.md` has the window's others) | no window |
 | `HALO2_PORT_GRAPHICS` | `vulkan`: draws on the graphics card | the processor draws, much slower |
@@ -586,11 +711,15 @@ the same text is not. A tag can begin from a copy of another tag's `obj/`.
 
 ## The tests
 
-Run from the repository's root. None needs the game's data, and none opens a window.
+Run from the repository's root. None needs the game's data, and none opens a window: every disc image and every game
+file in them is made up by the test itself.
 
 | Test | What it holds | Time |
 | --- | --- | --- |
 | `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, the scripted gamepad | seconds |
+| `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine | 15 seconds |
+| `python3 port/link/player_folder_test.py` | the folder a player gets, what must not be in it, what a PC lacks for it, and both start files from the double click to the game, on Linux and under Wine | half a minute |
+| `python3 port/link/whole_test.py` | what a program comes to, whose definition is kept, and link.py on a made-up game with and without a hole, for both systems | 1 minute |
 | `python3 port/link/link_test.py` | link.py and every file here, with the port's compiler | 2 to 5 minutes |
 | `python3 port/link/link_test.py --target linux` | the same in a clang link with Linux names | 2 to 3 minutes |
 | `python3 port/link/link_test.py --compiler gcc` | the same with GCC | 2 minutes |
@@ -604,7 +733,7 @@ what comes out. Its description at the top of the file says what each check does
 | calls and stand-ins | `through`, `stop`, `globals`, `objects`, `standin`, `standown`, `runtime` |
 | faults and their reports | `fault`, `chain`, `overflow`, `runline`, `traps`, `abort`, `threadstack`, `stacklimit` |
 | the end of a run | `exit`, `time`, `timeend`, `signalend`, `stopped`, `cleanup`, `output` |
-| names and records | `names`, `bridge`, `members`, `symbols`, `unfinished`, `worklist`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
+| names and records | `names`, `bridge`, `members`, `symbols`, `worklist`, `alignment`, `inside`, `past`, `reach`, `gamereach`, `loops` |
 | what is built, and with what | `reuse`, `refused`, `sources`, `source`, `leftout`, `portopt`, `nopic`, `hostfp`, `ownlibs`, `splitdebug`, `tools` |
 | the player's start | `early`, `data`, `windata`, `player` |
 | runs that are read | `sample`, `samplemod`, `chains`, `watchadd`, `bodies`, `progress`, `files`, `pad`, `settings` |
@@ -640,7 +769,7 @@ wrong one of two class tables.
 4. **Five size checks** in the game's source stop the Linux-named link: `include/session_lobby_screen.h` (two),
    `include/xbox_live_message_send_screen.h` (two) and `src/window_manager_events.cpp` (one). The player's build does not
    need them changed.
-5. **A map file with a hole in the middle** and a good end is not found by the look at the data; only a comparison of the
-   whole file would find it.
+5. **A map file with a hole in the middle** and a good end is not found by the look at a folder. The sum in the map's
+   head would find it, as it does for a disc image, but takes the time to read 4 GB.
 6. **The Windows program's time limit** (`HALO2_PORT_WINDOWS_SECONDS`) ends it without the exit functions, and its crash
    report takes the callers from the stack's words, not from the frames. Both are the runtime's start file's.
