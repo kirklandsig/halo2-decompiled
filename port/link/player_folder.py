@@ -287,7 +287,8 @@ version of the port. The firewall has to let the UDP ports 31000 to 31006 throug
 @FIREWALL@
 The controls
 
-The keyboard and the mouse are player one, the first gamepad is player two.
+The keyboard and the mouse are player one, the first gamepad is player two. A
+fourth gamepad is player one's too.
 
 @CONTROLS@
 

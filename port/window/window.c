@@ -118,6 +118,7 @@ extern __typeof__(port_host_player_no_window) port_host_player_no_window __attri
 void PORT_HOST_CALL port_gamepad_away(unsigned ports) __attribute__((weak));
 /* input.c's; null in a runtime without it */
 extern __typeof__(port_gamepad_forgotten) port_gamepad_forgotten __attribute__((weak));
+extern __typeof__(port_gamepad_lend) port_gamepad_lend __attribute__((weak));
 
 /* ---- settings ---- */
 
@@ -900,9 +901,16 @@ static void port_window_give_state(int from_read)
 		short ly = port_window_stick(down[PORT_WINDOW_HALVES + 3], down[PORT_WINDOW_HALVES + 2], -axis[1], left);
 		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2], 1.0);
 		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3], 1.0);
-		if (!port_window.beside)
+		/* a player of its own, until all four ports are taken and one more
+		   gamepad comes: that one shares the keyboard's port */
+		if (!port_window.beside && !port_gamepad_lend)
 			port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
-		else
+		else if (!port_window.beside && port_gamepad_lend(port_window.port, buttons, analog, lx, ly, rx, ry))
+		{
+			port_window.beside = 1;
+			port_window_note("four gamepads are plugged in: the last one and the keyboard are one player's");
+		}
+		if (port_window.beside)
 		{
 			/* beside the first gamepad. When that one was pulled out the
 			   game asks for it, and a key held now is the player's answer:

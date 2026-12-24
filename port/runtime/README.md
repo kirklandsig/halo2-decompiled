@@ -185,6 +185,7 @@ comments have the details.
 | | `port_gamepad_backend_calls(before_read, send_rumble)` | a call before each read of a port, so the game reads the device as it is then, and one that sends the motor speeds |
 | | `port_gamepad_port_calls(port, before_read)` | a call before the reads of one port alone, for a source that lives beside a backend, such as the window's keyboard |
 | | `port_gamepad_beside(...)`, `port_gamepad_state_read(port)` | a keyboard that plays in a gamepad's port beside it; whether the game has read the port's newest state |
+| | `port_gamepad_lend(...)` | the state of a keyboard with a port of its own, which a fourth gamepad comes into |
 | | `port_gamepad_stop_rumble()` | all motors off, for good. The runtime calls it as the program ends through `exit` |
 | | `port_evdev_attach(fd)` | Linux: hands the backend an open stream of input events |
 | | `port_windows_gamepad_library()`, `port_windows_gamepads_motors_off()` | Windows: the library that was loaded; the motors off with no lock taken, for a crash |

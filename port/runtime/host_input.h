@@ -22,7 +22,7 @@ extern "C" {
 void PORT_HOST_CALL port_gamepad_connect(int port);
 void PORT_HOST_CALL port_gamepad_disconnect(int port);
 /* plugs a gamepad into the lowest free port: the port, or -1 when all
-   four are taken. While HALO2_PORT_GAMEPAD_SCRIPT names a file that can
+   four are taken and none is lent (port_gamepad_lend below). While HALO2_PORT_GAMEPAD_SCRIPT names a file that can
    be opened, the scripted gamepad's port (the first,
    port_gamepad_script_port below) is never handed out here, nor the port
    of any other pad the file names ("pad N"), even before the script
@@ -103,6 +103,14 @@ void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *befo
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
 int PORT_HOST_CALL port_gamepad_beside_there(int port);
+/* The state of a keyboard and mouse that have PORT to themselves, as with
+   port_gamepad_set_state, but lent: while every port is taken,
+   port_gamepad_claim gives this one to a gamepad that comes, so a fourth
+   gamepad plays too. 0 as long as none has come. 1: one is in, this state
+   was not taken, and from now on the keyboard's state goes beside it
+   (port_gamepad_beside). */
+int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and has the backend send them before the call returns. For the way out
    of the program: a host may leave a gamepad's motors running after the

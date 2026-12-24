@@ -665,7 +665,8 @@ there, the other sounds are not: add the Media Feature Pack, one of the optional
 features in Windows's settings. play.cmd says so after the game.
 
 The controls (the keyboard and mouse stand for player one's gamepad; the first
-gamepad plugged into the PC is player two's):
+gamepad plugged into the PC is player two's, and a fourth gamepad is player
+one's, with the keyboard):
 
 @CONTROLS@
 

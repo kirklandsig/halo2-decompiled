@@ -195,8 +195,9 @@ another speed, and the game's own look sensitivity applies on top.
 The keyboard is a player of its own, in the lowest free port. The window opens before
 the game asks for its gamepads, so that is player one, and the first gamepad is player
 two, plugged in before the start or later. With `HALO2_PORT_WINDOW_PLAYER=first` the
-keyboard and the first gamepad are one player: the game reads both. When it asks for a
-gamepad that was pulled out, a key, a button or the wheel answers; the mouse moved alone,
+keyboard and the first gamepad are one player: the game reads both. With four gamepads
+plugged in it is the same for the fourth: it finds the three other ports taken and shares
+the keyboard's (`port_gamepad_lend`). When the game asks for a gamepad that was pulled out, a key, a button or the wheel answers; the mouse moved alone,
 as on a desk that is bumped, does not.
 
 With another program in front the game goes on, as the console would, and nothing the

@@ -115,6 +115,17 @@ int PORT_HOST_CALL port_gamepad_beside_there(int port)
 {
 	return 1;
 }
+/* 1: a fourth gamepad has come into the keyboard's port */
+static int pad_joined;
+static int lent;
+int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	lent++;
+	if (!pad_joined)
+		port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
+	return pad_joined;
+}
 void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before)(int port))
 {
 	pthread_mutex_lock(&pad_lock);
@@ -1475,6 +1486,22 @@ static void part_pads_beside(void)
 	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == 15);
 }
 
+static void part_pads_fourth(void)
+{
+	int before;
+	present();
+	pad_joined = 1;
+	before = said("the keyboard are one player's");
+	present();
+	check("pads", "a fourth gamepad comes into the keyboard's port: said once, and the keyboard's state goes beside it",
+		before == 0 && said("the keyboard are one player's") == 1);
+	before = lent;
+	present();
+	push_focus(0);
+	present();
+	check("pads", "from then on the player is away from that gamepad too", pads_away == 15 && lent == before);
+}
+
 static void part_pads_no_focus(void)
 {
 	library.no_focus = 1;
@@ -2077,7 +2104,7 @@ static int threads(void)
 
 int main(int argc, char **argv)
 {
-	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside,
+	static void (*const parts[])(void) = {part_focus, part_pads, part_pads_beside, part_pads_fourth,
 		part_pads_no_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
 		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
 		part_wrong_kind, part_missing, part_system,

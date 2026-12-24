@@ -147,7 +147,7 @@ folder has all of this, the keys and the way out. [link/README.md](link/README.m
 The keys stand for a gamepad's controls ([window/README.md](window/README.md)
 has each, and how to change them). The keyboard is player one and the first
 gamepad player two, unless `HALO2_PORT_WINDOW_PLAYER=first` gives both to one
-player.
+player. A fourth gamepad shares player one with the keyboard.
 
 **To leave**, open the menu in the level, take its last line, and close the
 window in the main menu, which has no line that ends the program. Ctrl+C in the
