@@ -305,6 +305,8 @@
 
 #include <stddef.h>
 
+#include "../host_settings.h"
+
 #define PORT_IMPORT __declspec(dllimport)
 
 /* ---- the C library's calls (both DLLs export these) ---- */
@@ -312,7 +314,6 @@
 int __cdecl atexit(void (__cdecl *function)(void));
 void __cdecl _cexit(void);
 int __cdecl _flushall(void);
-char *__cdecl getenv(const char *name);
 long __cdecl strtol(const char *text, char **end, int base);
 int __cdecl _write(int handle, const void *data, unsigned int size);
 int __cdecl _read(int handle, void *data, unsigned int size);
@@ -402,11 +403,19 @@ static void port_log_ready(void)
 
 const char *__cdecl port_host_code_memory_name(const void *address, unsigned int *offset) __attribute__((weak));
 
+/* ---- the graphics backend's end (port/graphics/graphics_vulkan.c): a weak
+   name too, null in an image without the backend ---- */
+
+void __cdecl port_vulkan_end(void) __attribute__((weak));
+
 /* ---- the program's fixed places held, by a new start of the program
    where that is what it takes (port/runtime/places_windows.c): a weak name
    too, null in an image without the runtime ---- */
 
 void __cdecl port_windows_places(void) __attribute__((weak));
+/* settings.c's, weak for the same reason */
+void __cdecl port_settings_load(void) __attribute__((weak));
+void __cdecl port_settings_say(void) __attribute__((weak));
 
 /* the image's own first byte, its PE header behind it (the linker's) */
 extern char __ImageBase[];
@@ -819,10 +828,18 @@ static char *port_text_whose(char *at, unsigned long address)
 	return at;
 }
 
+/* what makes the one file a player sends to somebody who helps
+   (port/runtime/pc_check.py puts it into the player's folder) */
+#define PORT_REPORT_FILE "make-report.cmd"
+/* whether that file is beside the program: looked for at the start, since
+   the report of a crash asks the system for as little as it can */
+static int port_report_there;
+
 /* The report's last line: what the crash was, in words, once. The threads'
    places come after the crash's own line and are thousands of words, and
    whoever opens the log is told to look at its end; the start file shows
-   this line to the player (play.cmd looks for its first words) */
+   this line to the player (play.cmd looks for its first words). It ends with
+   the file to send, where the program's folder has what makes it */
 static void port_crash_in_words(void *information)
 {
 	static volatile long said;
@@ -851,7 +868,10 @@ static void port_crash_in_words(void *information)
 	at = port_hex(at, record[0]);
 	at = port_text(at, " at ");
 	at = port_hex(at, record[3]);
-	at = port_text(at, " (the line \"port windows: crash:\" further up has its callers)\n");
+	at = port_text(at, " (the line \"port windows: crash:\" further up has its callers)");
+	if (port_report_there)
+		at = port_text(at, ". For help send report.txt, which " PORT_REPORT_FILE " beside the program makes");
+	at = port_text(at, "\n");
 	*at = 0;
 	port_say(text);
 }
@@ -1113,6 +1133,12 @@ void __cdecl exit(int status)
 		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_exit_limit_running, __ATOMIC_SEQ_CST); waited++)
 			SleepEx(1, 0);
 	}
+	/* the graphics backend before any exit-time function, as on Linux
+	   (port/link/time_limit.c): it registers none of its own, since a
+	   driver, a layer or an overlay may register one later than it could,
+	   which would run first (port/graphics/graphics_vulkan.c) */
+	if (port_vulkan_end)
+		port_vulkan_end();
 	_cexit();
 	_flushall();
 	port_end_process(status);
@@ -1569,7 +1595,7 @@ const port_tls_callback port_thread_seen_callback = port_thread_seen;
    is there by then): on, the lines of every thread seen so far */
 static void port_seen_threads_start(void)
 {
-	const char *setting = getenv("HALO2_PORT_WINDOWS_NEW_THREADS");
+	const char *setting = port_setting("HALO2_PORT_WINDOWS_NEW_THREADS");
 	long count, i;
 	int on = setting && setting[0] == '1' && !setting[1];
 	__atomic_store_n(&port_seen_lines, on, __ATOMIC_SEQ_CST);
@@ -1728,13 +1754,33 @@ static void port_system_rules(void)
 static const char *const port_game_names[] = {"halo2-port", "image-"};
 #define PORT_START_FILE "play.cmd"
 
+/* whether a file is beside the program; PROGRAM is the program's own path */
+static int port_is_beside(const char *program, const char *file)
+{
+	char path[1024];
+	const char *at, *name = program;
+	size_t i, folder, length = 0;
+	for (at = program; *at; at++)
+		if (*at == '\\' || *at == '/' || *at == ':')
+			name = at + 1;
+	while (file[length])
+		length++;
+	folder = (size_t)(name - program);
+	if (folder + length >= sizeof(path))
+		return 0;
+	for (i = 0; i < folder; i++)
+		path[i] = program[i];
+	*port_text(path + folder, file) = 0;
+	return _access(path, 0) == 0;
+}
+
 static void port_started_by_itself(const char *program)
 {
 	static const char *const settings[] = {"HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT", "HALO2_PORT_WINDOW"};
 	const char *name = program, *at;
 	unsigned long list[2];
-	char path[1024], key;
-	size_t i, n, folder;
+	char key;
+	size_t i, n;
 	int beside, alone, ours = 0;
 
 	for (at = program; *at; at++)
@@ -1752,17 +1798,10 @@ static void port_started_by_itself(const char *program)
 		return;
 	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
 	{
-		const char *value = getenv(settings[i]);
-		if (value && *value)
+		if (port_setting(settings[i]))
 			return;
 	}
-	folder = (size_t)(name - program);
-	if (folder + sizeof(PORT_START_FILE) > sizeof(path))
-		return;
-	for (i = 0; i < folder; i++)
-		path[i] = program[i];
-	*port_text(path + folder, PORT_START_FILE) = 0;
-	beside = _access(path, 0) == 0;
+	beside = port_is_beside(program, PORT_START_FILE);
 	alone = GetConsoleProcessList(list, 2) == 1;
 	if (!beside && !alone)
 		return;
@@ -1802,7 +1841,16 @@ void __cdecl port_windows_start(void)
 	}
 	SetConsoleCtrlHandler(port_console_event, 1);
 	if (argc > 0 && argv && argv[0])
+	{
 		port_started_by_itself(argv[0]);
+		port_report_there = port_is_beside(argv[0], PORT_REPORT_FILE);
+	}
+	/* the player's settings file, before anything else asks for a setting:
+	   whatever it says, a double click on the program is one */
+	if (port_settings_load)
+		port_settings_load();
+	if (port_settings_say)
+		port_settings_say();
 	/* the places in memory the program cannot do without, before anything
 	   of its own runs or takes memory; it may go on in a new process,
 	   whose status this one then ends with */
@@ -1811,12 +1859,12 @@ void __cdecl port_windows_start(void)
 	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
 	   start-up's own threads begin */
 	port_seen_threads_start();
-	limit = getenv("HALO2_PORT_WINDOWS_SECONDS");
+	limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
 	if (limit)
 		seconds = strtol(limit, 0, 10);
 	/* the stack words each thread's line gives, at the limit and at a
 	   crash */
-	words = getenv("HALO2_PORT_WINDOWS_STACK_WORDS");
+	words = port_setting("HALO2_PORT_WINDOWS_STACK_WORDS");
 	if (words)
 	{
 		long asked = strtol(words, 0, 10);
@@ -1826,8 +1874,8 @@ void __cdecl port_windows_start(void)
 	/* the threads on request: the file looked for; main is not called
 	   before the thread runs (two seconds at most), as with the time
 	   limit's below */
-	request = getenv("HALO2_PORT_WINDOWS_PLACES_FILE");
-	if (request && *request && _beginthread(port_requests, 0, (void *)request) != (unsigned long)-1)
+	request = port_setting("HALO2_PORT_WINDOWS_PLACES_FILE");
+	if (request && _beginthread(port_requests, 0, (void *)request) != (unsigned long)-1)
 	{
 		int waited;
 		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_requests_running, __ATOMIC_SEQ_CST); waited++)

@@ -165,6 +165,8 @@
 #include <unistd.h>
 
 #include "runtime.h"
+#include "gamepad_maps.h"
+#include "host_settings.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
 /* the game's digital button bits and analog button bytes (above) are in
@@ -513,7 +515,7 @@ static int port_evdev_map_count;
 static int port_evdev_map_capacity;
 
 /* SDL_GAMECONTROLLER_IGNORE_DEVICES and _EXCEPT: vendor << 16 | product */
-#define PORT_EVDEV_IGNORE_MAX 64
+#define PORT_EVDEV_IGNORE_MAX PORT_MAP_IDS_MAX
 static unsigned int port_evdev_ignored[PORT_EVDEV_IGNORE_MAX];
 static int port_evdev_ignored_count;
 static unsigned int port_evdev_excepted[PORT_EVDEV_IGNORE_MAX];
@@ -531,11 +533,6 @@ struct port_evdev_description
 	unsigned char axes[ABS_MAX / 8 + 1];
 };
 
-static int port_hex(int c)
-{
-	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
-}
-
 /* the CRC-16 the library checks a device's name with (the reflected
    polynomial 0xa001 from 0, as in CRC-16/ARC) */
 static unsigned short port_crc16(const char *text)
@@ -549,63 +546,6 @@ static unsigned short port_crc16(const char *text)
 			crc = (unsigned short)(crc & 1 ? (crc >> 1) ^ 0xa001 : crc >> 1);
 	}
 	return crc;
-}
-
-/* a field of a line, from text up to the next comma; the key and the
-   value around its first colon (key_length 0 when there is no colon). The
-   field's end. */
-static const char *port_map_field(const char *text, const char *end, const char **key, size_t *key_length,
-	const char **value, size_t *value_length)
-{
-	const char *comma = memchr(text, ',', (size_t)(end - text));
-	const char *colon;
-	if (!comma)
-		comma = end;
-	colon = memchr(text, ':', (size_t)(comma - text));
-	*key = text;
-	*key_length = colon ? (size_t)(colon - text) : 0;
-	*value = colon ? colon + 1 : comma;
-	*value_length = colon ? (size_t)(comma - colon - 1) : 0;
-	return comma;
-}
-
-static int port_same_word(const char *text, size_t length, const char *word)
-{
-	return strlen(word) == length && memcmp(text, word, length) == 0;
-}
-
-/* a hint:[!]NAME:=DEFAULT condition: the environment's NAME as the
-   library reads a yes or no (unset or empty: DEFAULT; "0..." or "false":
-   no; anything else: yes), reversed by ! */
-static int port_map_condition(const char *value, size_t length)
-{
-	char name[128], setting[8];
-	const char *found;
-	size_t n;
-	int negate = 0, holds = 0, i;
-	if (length && *value == '!')
-	{
-		negate = 1;
-		value++;
-		length--;
-	}
-	for (n = 0; n < length && value[n] != ':'; n++)
-		;
-	if (n == 0 || n >= sizeof(name))
-		return 0;
-	memcpy(name, value, n);
-	name[n] = 0;
-	if (n + 2 < length && value[n + 1] == '=')
-		holds = atoi(value + n + 2) != 0;
-	found = getenv(name);
-	if (found && *found)
-	{
-		for (i = 0; i < (int)sizeof(setting) - 1 && found[i]; i++)
-			setting[i] = (char)(found[i] >= 'A' && found[i] <= 'Z' ? found[i] - 'A' + 'a' : found[i]);
-		setting[i] = 0;
-		holds = !(found[0] == '0' || strcmp(setting, "false") == 0);
-	}
-	return negate ? !holds : holds;
 }
 
 /* keeps one line if it is for this host: a GUID of 32 hex digits, then
@@ -669,7 +609,7 @@ static void port_evdev_maps_add_text(const char *text, size_t length)
 
 static void port_evdev_maps_add_variable(const char *name)
 {
-	const char *text = getenv(name);
+	const char *text = port_setting(name);
 	if (text)
 		port_evdev_maps_add_text(text, strlen(text));
 }
@@ -677,11 +617,11 @@ static void port_evdev_maps_add_variable(const char *name)
 /* the lines of the file a variable names (a file of up to 16 MB) */
 static void port_evdev_maps_add_file(const char *name)
 {
-	const char *path = getenv(name);
+	const char *path = port_setting(name);
 	FILE *file;
 	char *text;
 	long length;
-	if (!path || !*path)
+	if (!path)
 		return;
 	file = fopen(path, "rb");
 	if (!file)
@@ -699,34 +639,6 @@ static void port_evdev_maps_add_file(const char *name)
 	fclose(file);
 }
 
-/* a list of vendor/product pairs (0x045e/0x028e, ...); the count, or -1
-   when the variable is not set */
-static int port_evdev_id_list(const char *name, unsigned int *ids)
-{
-	const char *text = getenv(name);
-	int count = 0;
-	if (!text)
-		return -1;
-	while (*text && count < PORT_EVDEV_IGNORE_MAX)
-	{
-		char *after;
-		unsigned long vendor = strtoul(text, &after, 0), product;
-		if (after != text && *after == '/')
-		{
-			const char *start = after + 1;
-			product = strtoul(start, &after, 0);
-			if (after != start)
-				ids[count++] = (unsigned int)((vendor & 0xffff) << 16 | (product & 0xffff));
-		}
-		text = after != text ? after : text + 1;
-		while (*text && *text != ',')
-			text++;
-		if (*text == ',')
-			text++;
-	}
-	return count;
-}
-
 /* the lines and the device lists, once, when the backend starts */
 static void port_evdev_load_maps(void)
 {
@@ -734,10 +646,10 @@ static void port_evdev_load_maps(void)
 	port_evdev_maps_add_variable("SDL_GAMECONTROLLERCONFIG");
 	port_evdev_maps_add_file("HALO2_PORT_GAMEPAD_MAP_FILE");
 	port_evdev_maps_add_variable("HALO2_PORT_GAMEPAD_MAP");
-	port_evdev_ignored_count = port_evdev_id_list("SDL_GAMECONTROLLER_IGNORE_DEVICES", port_evdev_ignored);
+	port_evdev_ignored_count = port_map_ids("SDL_GAMECONTROLLER_IGNORE_DEVICES", port_evdev_ignored);
 	if (port_evdev_ignored_count < 0)
 		port_evdev_ignored_count = 0;
-	port_evdev_excepted_count = port_evdev_id_list("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", port_evdev_excepted);
+	port_evdev_excepted_count = port_map_ids("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", port_evdev_excepted);
 }
 
 /* reads a device's identity, name and codes; 0 when it is not an event
@@ -1343,7 +1255,7 @@ static int port_evdev_claim(const struct port_evdev_identity *who)
 static int port_evdev_add(int fd, dev_t device)
 {
 	struct port_evdev_pad *pad = NULL;
-	const char *swap = getenv("HALO2_PORT_GAMEPAD_SWAP_XY");
+	const char *swap = port_setting("HALO2_PORT_GAMEPAD_SWAP_XY");
 	struct port_evdev_description description;
 	struct port_evdev_bind *binds = NULL;
 	const char *map = NULL;
@@ -1601,8 +1513,8 @@ static void port_evdev_tell_closed(const char *folder, const char *entry, const 
    first port to the pad plugged in last */
 static void port_evdev_search(void)
 {
-	const char *folder = getenv("HALO2_PORT_INPUT_DIR");
-	const char *enabled = getenv("HALO2_PORT_GAMEPADS");
+	const char *folder = port_setting("HALO2_PORT_INPUT_DIR");
+	const char *enabled = port_setting("HALO2_PORT_GAMEPADS");
 	struct dirent **entries;
 	int count, i, kept = 0;
 	if (enabled && enabled[0] == '0')

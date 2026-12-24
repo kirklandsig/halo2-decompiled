@@ -1,5 +1,5 @@
-/* port/runtime/host_faults.h: the runtime's fix-up of aligned SSE moves
-   (sse_fixup.c), a thread's alternate signal stack for a stack overflow's
+/* port/runtime/host_faults.h: the runtime's fix-up of SSE instructions at
+   unaligned addresses (sse_fixup.c), a thread's alternate signal stack for a stack overflow's
    report (port_host_fault_stack), and the program's own way to end a run
    as Ctrl+C does (port_host_interrupt), as plain C calls for the port's
    host code and tests.

@@ -1,5 +1,5 @@
 /* port/runtime/sse_fixup_test.cpp: the test of the runtime's fix-up of
-   aligned SSE moves (sse_fixup.c, host_faults.h), built as a game object
+   SSE instructions at unaligned addresses (sse_fixup.c, host_faults.h), built as a game object
    is (port/runtime/test.py), on Linux and as a Windows program under Wine.
 
    Each move the fix-up makes is run at an address that is not on a 16-byte
@@ -12,13 +12,13 @@
    other registers, the flags, and the count. Then the game's own shape of
    the fault: an object built in a char buffer at an address 4 past a
    16-byte boundary and read at -O0, as havok_tree_walk_ray_cells's leaf buffer is
-   (the online lane's stop 10): through the compiler layer's __m128, which
+   (stop 10 in port/online/README.md): through the compiler layer's __m128, which
    since -fmax-type-align (port/probe.py) is read with moves that take any
    address and needs no fix-up, and through a structure whose declaration
    states its alignment, as the game's own aligned types do, which keeps
    the aligned moves the fix-up makes. Then
    what the fix-up must leave alone, with a catcher of the test's own as
-   the next handler: an SSE computation on an unaligned operand, a move to
+   the next handler: a computation on memory that is not there, a move to
    or from a page that is not there or not writable, the 16 bytes of a
    store whose end is on a page that refuses it (nothing written), and the
    switch (HALO2_PORT_SSE_FIXUP=0). And a handler set after the fix-up,
@@ -43,6 +43,12 @@
    alternate stack (as the run image's report does) and finds itself on
    one; with no alternate stack no handler runs at all. On both hosts the
    call's result on the main thread.
+
+   Last, the packed instructions that compute on memory: each is run on an
+   aligned operand, by the processor alone, and on a copy of it at an odd
+   address, by the fix-up, on numbers of every kind (none, infinite, tiny,
+   negative, whole) and with the ways of rounding a thread can ask for. The
+   register and the marks must be the same to the bit.
 
    The checks print as test.h's do; the standard error has the fix-up's
    own report of each place, which test.py reads (sse_fixup.c). */
@@ -725,8 +731,7 @@ static void load_keeping(const void *from, test_state *state)
 
 /* ---- what the fix-up leaves to the next handler ---- */
 
-/* mulps 3(%eax), %xmm0: a computation on an unaligned operand; xmm0 as it
-   was afterwards (the instruction never ran) */
+/* mulps 3(%eax), %xmm0; xmm0 as it was afterwards */
 static void multiply_unaligned(const void *at, unsigned char *xmm0)
 {
 	__asm__ __volatile__(
@@ -782,6 +787,110 @@ __attribute__((noinline, optnone)) static float test_declared_shape(const float 
 {
 	TEST_SHAPE_BODY(test_declared_columns)
 }
+
+/* ---- the packed instructions that compute on memory ---- */
+
+typedef void test_packed_call(const unsigned char *to, const unsigned char *operand, unsigned char *result, unsigned long *state);
+
+/* the instruction in the text, with its operand 0x20 past %ecx, on %xmm5;
+   STATE is the word of rounding and marks before and after it */
+template <int number> struct test_packed;
+#define TEST_PACKED(number, text) \
+	template <> struct test_packed<number> \
+	{ \
+		static __attribute__((noinline)) void run(const unsigned char *to, const unsigned char *operand, unsigned char *result, \
+			unsigned long *state) \
+		{ \
+			unsigned long usual; \
+			__asm__ __volatile__( \
+				"stmxcsr %[usual]\n\t" \
+				"movups (%%eax), %%xmm5\n\t" \
+				"ldmxcsr (%%edx)\n\t" \
+				text " 0x20(%%ecx), %%xmm5\n\t" \
+				"stmxcsr (%%edx)\n\t" \
+				"ldmxcsr %[usual]\n\t" \
+				"movups %%xmm5, (%%esi)" \
+				: [usual] "=m"(usual) \
+				: "a"(to), "c"(operand - 0x20), "d"(state), "S"(result) \
+				: "xmm5", "memory"); \
+		} \
+		static const char *name() { return text; } \
+	};
+
+TEST_PACKED(0, "unpcklps") TEST_PACKED(1, "unpckhps") TEST_PACKED(2, "sqrtps") TEST_PACKED(3, "rsqrtps") TEST_PACKED(4, "rcpps")
+TEST_PACKED(5, "andps") TEST_PACKED(6, "andnps") TEST_PACKED(7, "orps") TEST_PACKED(8, "xorps") TEST_PACKED(9, "addps")
+TEST_PACKED(10, "mulps") TEST_PACKED(11, "cvtdq2ps") TEST_PACKED(12, "subps") TEST_PACKED(13, "minps") TEST_PACKED(14, "divps")
+TEST_PACKED(15, "maxps") TEST_PACKED(16, "unpcklpd") TEST_PACKED(17, "unpckhpd") TEST_PACKED(18, "sqrtpd") TEST_PACKED(19, "andpd")
+TEST_PACKED(20, "andnpd") TEST_PACKED(21, "orpd") TEST_PACKED(22, "xorpd") TEST_PACKED(23, "addpd") TEST_PACKED(24, "mulpd")
+TEST_PACKED(25, "cvtpd2ps") TEST_PACKED(26, "cvtps2dq") TEST_PACKED(27, "subpd") TEST_PACKED(28, "minpd") TEST_PACKED(29, "divpd")
+TEST_PACKED(30, "maxpd") TEST_PACKED(31, "cvttps2dq") TEST_PACKED(32, "cvttpd2dq") TEST_PACKED(33, "cvtpd2dq")
+TEST_PACKED(34, "punpcklbw") TEST_PACKED(35, "punpcklwd") TEST_PACKED(36, "punpckldq") TEST_PACKED(37, "packsswb")
+TEST_PACKED(38, "pcmpgtb") TEST_PACKED(39, "pcmpgtw") TEST_PACKED(40, "pcmpgtd") TEST_PACKED(41, "packuswb")
+TEST_PACKED(42, "punpckhbw") TEST_PACKED(43, "punpckhwd") TEST_PACKED(44, "punpckhdq") TEST_PACKED(45, "packssdw")
+TEST_PACKED(46, "punpcklqdq") TEST_PACKED(47, "punpckhqdq") TEST_PACKED(48, "pcmpeqb") TEST_PACKED(49, "pcmpeqw")
+TEST_PACKED(50, "pcmpeqd") TEST_PACKED(51, "psrlw") TEST_PACKED(52, "psrld") TEST_PACKED(53, "psrlq") TEST_PACKED(54, "paddq")
+TEST_PACKED(55, "pmullw") TEST_PACKED(56, "psubusb") TEST_PACKED(57, "psubusw") TEST_PACKED(58, "pminub") TEST_PACKED(59, "pand")
+TEST_PACKED(60, "paddusb") TEST_PACKED(61, "paddusw") TEST_PACKED(62, "pmaxub") TEST_PACKED(63, "pandn") TEST_PACKED(64, "pavgb")
+TEST_PACKED(65, "psraw") TEST_PACKED(66, "psrad") TEST_PACKED(67, "pavgw") TEST_PACKED(68, "pmulhuw") TEST_PACKED(69, "pmulhw")
+TEST_PACKED(70, "psubsb") TEST_PACKED(71, "psubsw") TEST_PACKED(72, "pminsw") TEST_PACKED(73, "por") TEST_PACKED(74, "paddsb")
+TEST_PACKED(75, "paddsw") TEST_PACKED(76, "pmaxsw") TEST_PACKED(77, "pxor") TEST_PACKED(78, "psllw") TEST_PACKED(79, "pslld")
+TEST_PACKED(80, "psllq") TEST_PACKED(81, "pmuludq") TEST_PACKED(82, "pmaddwd") TEST_PACKED(83, "psadbw") TEST_PACKED(84, "psubb")
+TEST_PACKED(85, "psubw") TEST_PACKED(86, "psubd") TEST_PACKED(87, "psubq") TEST_PACKED(88, "paddb") TEST_PACKED(89, "paddw")
+TEST_PACKED(90, "paddd") TEST_PACKED(91, "cmpps $0,") TEST_PACKED(92, "cmpps $1,") TEST_PACKED(93, "cmpps $2,")
+TEST_PACKED(94, "cmpps $3,") TEST_PACKED(95, "cmpps $4,") TEST_PACKED(96, "cmpps $5,") TEST_PACKED(97, "cmpps $6,")
+TEST_PACKED(98, "cmpps $7,") TEST_PACKED(99, "cmppd $0,") TEST_PACKED(100, "cmppd $1,") TEST_PACKED(101, "cmppd $2,")
+TEST_PACKED(102, "cmppd $3,") TEST_PACKED(103, "cmppd $4,") TEST_PACKED(104, "cmppd $5,") TEST_PACKED(105, "cmppd $6,")
+TEST_PACKED(106, "cmppd $7,") TEST_PACKED(107, "shufps $0x1b,") TEST_PACKED(108, "shufps $0xc6,") TEST_PACKED(109, "shufpd $1,")
+TEST_PACKED(110, "shufpd $2,") TEST_PACKED(111, "pshufd $0x93,") TEST_PACKED(112, "pshufd $0x2d,") TEST_PACKED(113, "pshufhw $0x1b,")
+TEST_PACKED(114, "pshuflw $0x72,")
+#define TEST_PACKED_COUNT 115
+
+/* the numbers, four 32-bit parts each: usual floats, floats of every other
+   kind, doubles, small whole numbers and counts */
+static const unsigned long g_packed_values[][4] = {
+	{0x3f800000, 0xc0490fdb, 0x42f6e979, 0x3eaaaaab}, {0x40400000, 0x3dcccccd, 0xc479ffff, 0x4b7fffff},
+	{0x7fc00001, 0x7f800000, 0xff800000, 0x00000001}, {0x7fa00000, 0x00000000, 0x80000000, 0x007fffff},
+	{0x7f7fffff, 0xff7fffff, 0x00800000, 0x4f000000}, {0x54442d18, 0x400921fb, 0x9999999a, 0xbfb99999},
+	{0x00000000, 0x7ff00000, 0x00000001, 0x00000000}, {0x00000003, 0x00000000, 0xfffffff0, 0x12345678},
+	{0x00000001, 0x7fff8000, 0x80017fff, 0xffffffff}};
+#define TEST_PACKED_VALUES (sizeof(g_packed_values) / sizeof(g_packed_values[0]))
+
+/* one instruction on every pair, and in the four ways of rounding, one of
+   them with tiny numbers taken for zero: NULL, or what differed first */
+static const char *packed_differs(test_packed_call *run, const char *name)
+{
+	static const unsigned long states[] = {0x1f80, 0x3f80, 0x5fc0, 0xff80};
+	static char words[200];
+	for (unsigned long way = 0; way < sizeof(states) / sizeof(states[0]); way++)
+		for (unsigned long i = 0; i < TEST_PACKED_VALUES * TEST_PACKED_VALUES; i++)
+		{
+			const unsigned char *to = (const unsigned char *)g_packed_values[i / TEST_PACKED_VALUES];
+			const unsigned char *operand = (const unsigned char *)g_packed_values[i % TEST_PACKED_VALUES];
+			unsigned char own[16], made[16];
+			unsigned long own_state = states[way], made_state = states[way], moves = test_moves();
+			for (int k = 0; k < 16; k++)
+				g_area[0x40 + k] = g_area[0x85 + i % 3 + k] = operand[k];
+			run(to, g_area + 0x40, own, &own_state);
+			const bool alone = test_moves() == moves;
+			/* (the copy is made anew: the two places are far enough apart) */
+			run(to, g_area + 0x85 + i % 3, made, &made_state);
+			if (alone && test_moves() == moves + 1 && test_bytes_are(made, own, 16) && made_state == own_state)
+				continue;
+			sprintf(words, "%s, pair %lu, state 0x%lx: %s, state 0x%lx and not 0x%lx, %lu made", name, i, states[way],
+				test_bytes_are(made, own, 16) ? "the same bytes" : "other bytes", made_state, own_state, test_moves() - moves);
+			return words;
+		}
+	return 0;
+}
+
+template <int number> static int packed_check()
+{
+	const char *differs = packed_differs(test_packed<number>::run, test_packed<number>::name());
+	if (differs)
+		printf("NOTE %s\n", differs);
+	return (differs != 0) + packed_check<number + 1>();
+}
+template <> int packed_check<TEST_PACKED_COUNT>() { return 0; }
 
 /* ---- another thread ---- */
 
@@ -1000,8 +1109,8 @@ int main()
 		moves = test_moves();
 		for (int i = 0; i < 16; i++)
 			xmm0[i] = g_two[i];
-		multiply_unaligned(test_source(0x120), xmm0);
-		TEST_CHECK("port_sse_fixup_install", "a computation on an unaligned operand goes on, once, unmade",
+		multiply_unaligned((const void *)0xe, xmm0);
+		TEST_CHECK("port_sse_fixup_install", "a computation on memory that is not there goes on, once, unmade",
 			g_caught == caught + 1 && test_bytes_are(xmm0, g_two, 16));
 		printf("NOTE the fault's code as the catcher sees it: 0x%lx\n", g_caught_code);
 #ifdef __ELF__
@@ -1235,6 +1344,26 @@ int main()
 			statuses[3] != -1 && (statuses[3] & 0x7f) == TEST_SIGINT);
 	}
 #endif
+
+	/* the packed instructions: last, as they fill the list of places */
+	{
+		static const float one[4] = {1.5f, -2.0f, 3.0f, 0.25f}, two[4] = {2.0f, 4.0f, 0.5f, 8.0f}, product[4] = {3.0f, -8.0f, 1.5f, 2.0f};
+		unsigned char xmm0[16];
+		for (int i = 0; i < 16; i++)
+		{
+			xmm0[i] = ((const unsigned char *)one)[i];
+			g_area[0x124 + i] = ((const unsigned char *)two)[i];
+		}
+		long caught = g_caught;
+		multiply_unaligned(g_area + 0x121, xmm0);
+		g_resume = 0;
+		TEST_CHECK("port_sse_fixup_install", "a product with an unaligned operand is made", g_caught == caught &&
+			test_bytes_are(xmm0, (const unsigned char *)product, 16));
+		const int differ = packed_check<0>();
+		TEST_CHECK("port_sse_fixup_install", "each packed instruction gives the processor's own result and marks",
+			differ == 0 && g_caught == caught);
+		printf("NOTE packed instructions: %d of %d as the processor has them\n", TEST_PACKED_COUNT - differ, TEST_PACKED_COUNT);
+	}
 
 	{
 		places = 0;

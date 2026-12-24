@@ -620,7 +620,7 @@ int main()
 			file != INVALID_HANDLE_VALUE && WriteFile(file, "save", 4, &count, NULL) && count == 4);
 		CloseHandle(file);
 		TEST_CHECK("XCreateSaveGame", "CREATE_NEW fails on a name that exists", XCreateSaveGame("u:\\", slot1, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS);
-		TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING finds it again (function_216b60)",
+		TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING finds it again (saved_game_find_free_name)",
 			XCreateSaveGame("u:\\", slot1, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS && test_same(again, path1));
 		TEST_CHECK("XCreateSaveGame", "OPEN_EXISTING fails on a missing name", XCreateSaveGame("u:\\", other, OPEN_EXISTING, 0, again, sizeof(again)) != ERROR_SUCCESS);
 		TEST_CHECK("XCreateSaveGame", "a second save gets its own directory",

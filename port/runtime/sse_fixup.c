@@ -1,6 +1,6 @@
-/* port/runtime/sse_fixup.c: the fix-up of aligned SSE moves whose memory
-   operand is not on a 16-byte boundary, in every program that links the
-   runtime, on Linux and on Windows.
+/* port/runtime/sse_fixup.c: the fix-up of SSE instructions whose memory
+   operand has to be on a 16-byte boundary and is not, in every program that
+   links the runtime, on Linux and on Windows.
 
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
@@ -17,31 +17,40 @@
    would be to align the buffer. So the runtime answers it, for every place
    of the kind and for every run.
 
-   What. When the faulting instruction is one of the moves below and its
-   memory operand is not on a 16-byte boundary, the fault handler makes the
-   move itself, unaligned, on the XMM register in the interrupted thread's
-   saved state, and the thread goes on after the instruction. The moves:
-   0f 28 and 0f 29 (movaps; movapd with the 66 prefix), 0f 2b (movntps;
-   movntpd with 66), 66 0f 6f and 66 0f 7f (movdqa), 66 0f e7 (movntdq),
-   with any 32-bit memory operand (a base, an index with its scale, a
-   displacement). Nothing else: an SSE instruction that computes on an
-   unaligned memory operand faults as before. The port builds the game at
-   -O0 (port/link.py, the Windows link), where the compiler reads memory
-   into a register with a move before it computes, so the moves are the
-   whole of this kind of fault there; an optimised build folds reads into
-   arithmetic, which this does not decode.
+   What. When the faulting instruction is one of those below and its memory
+   operand is not on a 16-byte boundary, the fault handler does it itself on
+   the XMM register in the interrupted thread's saved state, and the thread
+   goes on after the instruction:
 
-   Memory. The move's 16 bytes are read or written only when the host says
+   - the moves: 0f 28 and 0f 29 (movaps; movapd with the 66 prefix), 0f 2b
+     (movntps; movntpd with 66), 66 0f 6f and 66 0f 7f (movdqa), 66 0f e7
+     (movntdq);
+   - the packed instructions of SSE and SSE2 that compute on 16 bytes of
+     memory (PORT_SSE_PACKED, below, and the shuffles and compares): sums,
+     products, compares, the bits of floats, doubles and whole numbers.
+     Unoptimised, the compiler reads memory into a register with a move
+     before it computes. Optimised, as players have the game, it lets the
+     packed instruction read the memory: 32 times through a pointer or an
+     index, all but one of them in the physics.
+
+   Any 32-bit memory operand goes (a base, an index with its scale, a
+   displacement). A packed instruction is done by the same instruction, on two
+   registers of the handler's own, with the thread's rounding and its rule for
+   very small numbers; the marks it leaves (a result that was rounded, a
+   division by zero) are added to the thread's. An error the thread asked to be
+   stopped at is marked and not stopped at; the game asks for none.
+
+   Memory. The 16 bytes are read or written only when the host says
    they can be: on Linux through process_vm_readv and process_vm_writev on
    the process itself (an address that is not mapped, or a store to a page
    that is not writable, fails there and not in the handler), or through a
    pipe where the system refuses the two calls; on Windows
    after VirtualQuery says every page of the 16 bytes is committed and
    readable, or writable for a store. A store the host takes only in part
-   (its end on a page it refuses) has its first part put back. A move that
-   cannot be made so is not made: the fault goes on as below.
+   (its end on a page it refuses) has its first part put back. An instruction
+   that cannot be done so is not done: the fault goes on as below.
 
-   What goes on. Any other fault, and a move that cannot be made, goes to
+   What goes on. Any other fault, and one that cannot be answered so, goes to
    what handled faults before: on Linux the SIGSEGV action that was in
    place when the fix-up was put in (port/link.py's run image's report, a
    test host's own), called as the kernel would call it; with the
@@ -52,8 +61,8 @@
    report at the end, windows/start.c).
 
    Reports. Each new place (the instruction's address) is written once to
-   the standard error with the move, its address and the callers found on
-   the frame pointer chain (the game's code keeps a frame pointer at -O0;
+   the standard error with the instruction, its address and the callers found on
+   the frame pointer chain (the game's code keeps a frame pointer;
    only return addresses inside the program's image are named),
    and a count at 1000 moves and each power of ten after ("N moves made
    unaligned so far, at P places": "at 1 place" for one, and "places or
@@ -143,12 +152,13 @@
 #endif
 
 #include "host_faults.h"
+#include "host_settings.h"
 
 #define PORT_SSE_PLACES 64       /* the places kept and reported */
 #define PORT_SSE_CALLERS 8       /* callers a place's report names at most */
 #define PORT_SSE_FRAME_SPAN 0x100000 /* how far above a frame the next one may lie */
 
-/* ---- the moves ---- */
+/* ---- the instructions ---- */
 
 struct port_sse_move
 {
@@ -156,8 +166,117 @@ struct port_sse_move
 	unsigned int length;   /* the instruction's bytes */
 	unsigned int xmm;      /* the XMM register, 0 to 7 */
 	int store;             /* 1: register to memory; 0: memory to register */
+	unsigned int packed;   /* 0: a move; else the PORT_SSE_KEY of one that computes */
+	unsigned int number;   /* the byte behind the operand, where it has one */
 	const char *name;      /* the instruction, for the report */
 };
+
+/* an instruction by its prefix (0, or the byte 0x66, 0xf3 or 0xf2) and the
+   byte behind its 0f */
+#define PORT_SSE_KEY(prefix, code) ((prefix) << 8 | (code))
+
+/* the packed instructions with two registers and no byte behind them. The
+   ones that read half of a register's bytes, which need no boundary, are not
+   among them (cvtps2pd, cvtdq2pd) */
+#define PORT_SSE_PACKED(EACH) \
+	EACH(0, 0x14, "unpcklps") EACH(0, 0x15, "unpckhps") EACH(0, 0x51, "sqrtps") EACH(0, 0x52, "rsqrtps") EACH(0, 0x53, "rcpps") \
+	EACH(0, 0x54, "andps") EACH(0, 0x55, "andnps") EACH(0, 0x56, "orps") EACH(0, 0x57, "xorps") EACH(0, 0x58, "addps") \
+	EACH(0, 0x59, "mulps") EACH(0, 0x5b, "cvtdq2ps") EACH(0, 0x5c, "subps") EACH(0, 0x5d, "minps") EACH(0, 0x5e, "divps") \
+	EACH(0, 0x5f, "maxps") \
+	EACH(0x66, 0x14, "unpcklpd") EACH(0x66, 0x15, "unpckhpd") EACH(0x66, 0x51, "sqrtpd") EACH(0x66, 0x54, "andpd") \
+	EACH(0x66, 0x55, "andnpd") EACH(0x66, 0x56, "orpd") EACH(0x66, 0x57, "xorpd") EACH(0x66, 0x58, "addpd") EACH(0x66, 0x59, "mulpd") \
+	EACH(0x66, 0x5a, "cvtpd2ps") EACH(0x66, 0x5b, "cvtps2dq") EACH(0x66, 0x5c, "subpd") EACH(0x66, 0x5d, "minpd") \
+	EACH(0x66, 0x5e, "divpd") EACH(0x66, 0x5f, "maxpd") EACH(0xf3, 0x5b, "cvttps2dq") EACH(0x66, 0xe6, "cvttpd2dq") \
+	EACH(0xf2, 0xe6, "cvtpd2dq") \
+	EACH(0x66, 0x60, "punpcklbw") EACH(0x66, 0x61, "punpcklwd") EACH(0x66, 0x62, "punpckldq") EACH(0x66, 0x63, "packsswb") \
+	EACH(0x66, 0x64, "pcmpgtb") EACH(0x66, 0x65, "pcmpgtw") EACH(0x66, 0x66, "pcmpgtd") EACH(0x66, 0x67, "packuswb") \
+	EACH(0x66, 0x68, "punpckhbw") EACH(0x66, 0x69, "punpckhwd") EACH(0x66, 0x6a, "punpckhdq") EACH(0x66, 0x6b, "packssdw") \
+	EACH(0x66, 0x6c, "punpcklqdq") EACH(0x66, 0x6d, "punpckhqdq") EACH(0x66, 0x74, "pcmpeqb") EACH(0x66, 0x75, "pcmpeqw") \
+	EACH(0x66, 0x76, "pcmpeqd") EACH(0x66, 0xd1, "psrlw") EACH(0x66, 0xd2, "psrld") EACH(0x66, 0xd3, "psrlq") EACH(0x66, 0xd4, "paddq") \
+	EACH(0x66, 0xd5, "pmullw") EACH(0x66, 0xd8, "psubusb") EACH(0x66, 0xd9, "psubusw") EACH(0x66, 0xda, "pminub") EACH(0x66, 0xdb, "pand") \
+	EACH(0x66, 0xdc, "paddusb") EACH(0x66, 0xdd, "paddusw") EACH(0x66, 0xde, "pmaxub") EACH(0x66, 0xdf, "pandn") EACH(0x66, 0xe0, "pavgb") \
+	EACH(0x66, 0xe1, "psraw") EACH(0x66, 0xe2, "psrad") EACH(0x66, 0xe3, "pavgw") EACH(0x66, 0xe4, "pmulhuw") EACH(0x66, 0xe5, "pmulhw") \
+	EACH(0x66, 0xe8, "psubsb") EACH(0x66, 0xe9, "psubsw") EACH(0x66, 0xea, "pminsw") EACH(0x66, 0xeb, "por") EACH(0x66, 0xec, "paddsb") \
+	EACH(0x66, 0xed, "paddsw") EACH(0x66, 0xee, "pmaxsw") EACH(0x66, 0xef, "pxor") EACH(0x66, 0xf1, "psllw") EACH(0x66, 0xf2, "pslld") \
+	EACH(0x66, 0xf3, "psllq") EACH(0x66, 0xf4, "pmuludq") EACH(0x66, 0xf5, "pmaddwd") EACH(0x66, 0xf6, "psadbw") EACH(0x66, 0xf8, "psubb") \
+	EACH(0x66, 0xf9, "psubw") EACH(0x66, 0xfa, "psubd") EACH(0x66, 0xfb, "psubq") EACH(0x66, 0xfc, "paddb") EACH(0x66, 0xfd, "paddw") \
+	EACH(0x66, 0xfe, "paddd")
+
+/* the ones with a byte behind the operand: which compare, which parts */
+#define PORT_SSE_NUMBERED(EACH) \
+	EACH(0, 0xc2, "cmpps") EACH(0x66, 0xc2, "cmppd") EACH(0, 0xc6, "shufps") EACH(0x66, 0xc6, "shufpd") \
+	EACH(0x66, 0x70, "pshufd") EACH(0xf3, 0x70, "pshufhw") EACH(0xf2, 0x70, "pshuflw")
+
+/* the packed instruction's name, or NULL for any other */
+static const char *port_sse_packed_name(unsigned int key)
+{
+	switch (key)
+	{
+#define PORT_SSE_NAME(prefix, code, name) case PORT_SSE_KEY(prefix, code): return name;
+	PORT_SSE_PACKED(PORT_SSE_NAME)
+	PORT_SSE_NUMBERED(PORT_SSE_NAME)
+	default:
+		return NULL;
+	}
+}
+
+/* two registers' bytes through an instruction written in the text: TO op= FROM */
+#define PORT_SSE_RUN(text, to, from) \
+	__asm__ __volatile__("movups (%0), %%xmm0\n\tmovups (%1), %%xmm1\n\t" text " %%xmm1, %%xmm0\n\tmovups %%xmm0, (%0)" \
+		: : "r"(to), "r"(from) : "xmm0", "xmm1", "memory")
+
+/* the packed instruction on the thread's register TO and the operand's 16
+   bytes; *MXCSR is the thread's word of rounding and marks */
+static void port_sse_compute(unsigned int key, unsigned int number, unsigned char *to, const unsigned char *from, uint32_t *mxcsr)
+{
+	uint32_t own, word = (*mxcsr & ~0x3fu) | 0x1f80; /* no mark yet, and no stop at one */
+	uint32_t a[4], b[4], r[4];
+	unsigned int i;
+	memcpy(a, to, 16);
+	memcpy(b, from, 16);
+	__asm__ __volatile__("stmxcsr %0" : "=m"(own));
+	__asm__ __volatile__("ldmxcsr %0" : : "m"(word));
+	switch (key)
+	{
+#define PORT_SSE_CASE(prefix, code, name) case PORT_SSE_KEY(prefix, code): PORT_SSE_RUN(name, to, from); break;
+	PORT_SSE_PACKED(PORT_SSE_CASE)
+	case PORT_SSE_KEY(0, 0xc2):
+	case PORT_SSE_KEY(0x66, 0xc2):
+		switch (key >> 8 << 3 | (number & 7))
+		{
+#define PORT_SSE_COMPARE(n) \
+		case n: PORT_SSE_RUN("cmpps $" #n ",", to, from); break; \
+		case 0x66 << 3 | n: PORT_SSE_RUN("cmppd $" #n ",", to, from); break;
+		PORT_SSE_COMPARE(0) PORT_SSE_COMPARE(1) PORT_SSE_COMPARE(2) PORT_SSE_COMPARE(3)
+		PORT_SSE_COMPARE(4) PORT_SSE_COMPARE(5) PORT_SSE_COMPARE(6) PORT_SSE_COMPARE(7)
+		}
+		break;
+	case PORT_SSE_KEY(0, 0xc6): /* two parts of the register, two of the operand */
+		for (i = 0; i < 4; i++)
+			r[i] = (i < 2 ? a : b)[number >> (2 * i) & 3];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0x66, 0xc6):
+		for (i = 0; i < 4; i++)
+			r[i] = (i < 2 ? a : b)[(number >> (i / 2) & 1) * 2 + i % 2];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0x66, 0x70):
+		for (i = 0; i < 4; i++)
+			r[i] = b[number >> (2 * i) & 3];
+		memcpy(to, r, 16);
+		break;
+	case PORT_SSE_KEY(0xf3, 0x70): /* the operand, four of its 16-bit parts in another order */
+	case PORT_SSE_KEY(0xf2, 0x70):
+		memcpy(to, from, 16);
+		for (i = 0; i < 4; i++)
+			memcpy(to + (key >> 8 == 0xf3 ? 8 : 0) + 2 * i, from + (key >> 8 == 0xf3 ? 8 : 0) + 2 * (number >> (2 * i) & 3), 2);
+		break;
+	}
+	__asm__ __volatile__("stmxcsr %0" : "=m"(word));
+	__asm__ __volatile__("ldmxcsr %0" : : "m"(own));
+	*mxcsr |= word & 0x3f;
+}
 
 static uint32_t port_sse_word(const unsigned char *bytes)
 {
@@ -166,24 +285,26 @@ static uint32_t port_sse_word(const unsigned char *bytes)
 
 /* The instruction at code, with the general registers in the order its
    encoding numbers them (eax, ecx, edx, ebx, esp, ebp, esi, edi): 1 when
-   it is one of the moves and its operand is not on a 16-byte boundary,
+   it is one of those above and its operand is not on a 16-byte boundary,
    with *move filled. Reads no byte past the end of such an instruction
    (the processor has just read them all), and stops at the first byte
    that is not one. */
 static int port_sse_decode(const unsigned char *code, const uint32_t registers[8], struct port_sse_move *move)
 {
 	const unsigned char *at = code;
-	int wide = 0;
-	unsigned int mod, rm;
+	const unsigned int prefix = *at == 0x66 || *at == 0xf3 || *at == 0xf2 ? *at : 0;
+	const int wide = prefix == 0x66;
+	unsigned int mod, rm, second;
 	uint32_t address;
-	if (*at == 0x66)
-	{
-		wide = 1;
+	if (prefix)
 		at++;
-	}
 	if (*at++ != 0x0f)
 		return 0;
-	switch (*at++)
+	second = *at++;
+	move->packed = 0;
+	move->number = 0;
+	/* (the moves have no form with another prefix) */
+	switch (prefix == 0xf3 || prefix == 0xf2 ? 0x100 : second)
 	{
 	case 0x28:
 		move->store = 0;
@@ -218,7 +339,11 @@ static int port_sse_decode(const unsigned char *code, const uint32_t registers[8
 		move->name = "movntdq";
 		break;
 	default:
-		return 0;
+		move->packed = PORT_SSE_KEY(prefix, second);
+		move->store = 0;
+		move->name = port_sse_packed_name(move->packed);
+		if (!move->name)
+			return 0;
 	}
 	/* the operand: ModRM, then SIB and the displacement (32-bit
 	   addressing); mod 3 is a register, which never faults so */
@@ -259,6 +384,8 @@ static int port_sse_decode(const unsigned char *code, const uint32_t registers[8
 		address += port_sse_word(at);
 		at += 4;
 	}
+	if (second == 0xc2 || second == 0xc6 || second == 0x70)
+		move->number = *at++;
 	move->address = address;
 	move->length = (unsigned int)(at - code);
 	return (address & 15) != 0;
@@ -400,12 +527,22 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #endif
 
-/* the move itself, on the register's 16 bytes in the saved state */
-static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm)
+/* the instruction itself, on the register's 16 bytes and the word of rounding
+   and marks in the saved state */
+static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
 {
+	unsigned char operand[16];
+	uint32_t word;
 	if (move->store)
 		return port_sse_write(move->address, xmm, 16);
-	return port_sse_read(move->address, xmm, 16);
+	if (!move->packed)
+		return port_sse_read(move->address, xmm, 16);
+	if (!port_sse_read(move->address, operand, 16))
+		return 0;
+	memcpy(&word, mxcsr, sizeof(word));
+	port_sse_compute(move->packed, move->number, xmm, operand, &word);
+	memcpy(mxcsr, &word, sizeof(word));
+	return 1;
 }
 
 /* ---- the count and the reports ---- */
@@ -609,8 +746,7 @@ unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
 /* the switch: on unless HALO2_PORT_SSE_FIXUP is "0" */
 static int port_sse_wanted(void)
 {
-	const char *setting = getenv("HALO2_PORT_SSE_FIXUP");
-	return !(setting && strcmp(setting, "0") == 0);
+	return !port_setting_off("HALO2_PORT_SSE_FIXUP");
 }
 
 /* ---- the handler ---- */
@@ -654,6 +790,7 @@ typedef char port_sse_extended_check[offsetof(struct port_sse_context, extended)
 #define PORT_SSE_PRIVILEGED 0xc0000096UL            /* or, from some hosts, as this */
 #define PORT_SSE_CONTEXT_EXTENDED 0x00010020UL      /* the state holds the FXSAVE image */
 #define PORT_SSE_XMM 160                            /* XMM0 in the FXSAVE image */
+#define PORT_SSE_MXCSR 24                           /* and the word of rounding and marks */
 #define PORT_SSE_CONTINUE (-1L)                     /* go on at the state's address */
 #define PORT_SSE_SEARCH 0L                          /* not this handler's: the next one */
 
@@ -677,7 +814,7 @@ static long __stdcall port_sse_vectored(void *pointers)
 	registers[6] = state->esi;
 	registers[7] = state->edi;
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)state->eip, registers, &move) ||
-			!port_sse_make(&move, state->extended + PORT_SSE_XMM + move.xmm * 16))
+			!port_sse_make(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
 		return PORT_SSE_SEARCH;
 	port_sse_made(state->eip, &move, state->ebp);
 	state->eip += move.length;
@@ -705,8 +842,9 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 
 /* in the signal frame's floating-point state (the kernel's 32-bit layout,
    which ucontext's fpregs points to): the word that is 0 when the FXSAVE
-   image follows, and XMM0 in that image */
+   image follows, and in that image the word of rounding and marks, and XMM0 */
 #define PORT_SSE_FPSTATE_MAGIC 110
+#define PORT_SSE_FPSTATE_MXCSR 136
 #define PORT_SSE_FPSTATE_XMM 272
 
 /* the crash's signals the handler takes, with their words, and the action
@@ -739,7 +877,7 @@ static int port_sse_fix(ucontext_t *state)
 	registers[6] = (uint32_t)r[REG_ESI];
 	registers[7] = (uint32_t)r[REG_EDI];
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)(uint32_t)r[REG_EIP], registers, &move) ||
-			!port_sse_make(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16))
+			!port_sse_make(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
 		return 0;
 	port_sse_made((uint32_t)r[REG_EIP], &move, (uint32_t)r[REG_EBP]);
 	r[REG_EIP] = (greg_t)((uint32_t)r[REG_EIP] + move.length);
@@ -891,12 +1029,11 @@ static void port_fault_start(void)
 
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
-	const char *setting = getenv("HALO2_PORT_FAULT_STACK");
 	unsigned long page = port_fault_page(), bytes = port_fault_stack_bytes();
 	int thread = port_fault_thread_id();
 	stack_t now, ours;
 	void *mapping;
-	if (setting && strcmp(setting, "0") == 0)
+	if (port_setting_off("HALO2_PORT_FAULT_STACK"))
 		return 0;
 	pthread_once(&port_fault_once, port_fault_start);
 	if (sigaltstack(NULL, &now) != 0)
@@ -933,6 +1070,14 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 	}
 	port_fault_record(thread);
 	return 1;
+}
+
+/* player.c's: whether what makes the file to send is beside the program */
+int port_player_has_report(void) __attribute__((weak));
+static void port_fault_put_help(struct port_sse_line *line)
+{
+	if (port_player_has_report && port_player_has_report())
+		port_sse_put(line, ". For help send report.txt, which make-report.sh beside the program makes");
 }
 
 /* A fault (SIGSEGV with an address: an unmapped page, or one the access
@@ -993,6 +1138,7 @@ static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 	else
 		port_sse_put(&line, "; the thread's stack not kept (no port_host_fault_stack on it)");
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	port_fault_put_help(&line);
 	port_sse_say(&line);
 	return 1;
 }
@@ -1122,6 +1268,7 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 			port_sse_put(&line, ", where the program has no code");
 	}
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	port_fault_put_help(&line);
 	port_sse_say(&line);
 }
 

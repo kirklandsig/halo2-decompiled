@@ -88,18 +88,23 @@ def steps(part, mode="steps"):
 
 def cut(host):
     def run(part):
-        last, tries = None, 0
+        last, tries, in_place = None, 0, 0
         while not last and tries < MOST_CALLS:
             tries += 1
-            last = re.search(r"^CALLS (\d+)$", part.start("cut", host, tries)[0], re.M)
+            output = part.start("cut", host, tries)[0]
+            last = re.search(r"^CALLS (\d+)$", output, re.M)
+            in_place += bool(re.search(r"^CUT in the save itself$", output, re.M))
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
         good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)
         if host == "no room":
-            # written in place, in one go at the close: an end in that write costs the save, and the next one has to work
-            part.note(good and tally.get("campaign", [""])[-1] == "whole" and sum(state != "whole" for state in tally["campaign"]) <= 1 and
+            # written in place, in one go at the close: an end in that write costs the save, and the next one has to work. Two runs can
+            # end in it, where a slow machine's took a call twice, so each such end is counted
+            lost = sum(state != "whole" for state in tally.get("campaign", []))
+            part.note(good and tally.get("campaign", [""])[-1] == "whole" and in_place >= 1 and lost <= in_place and
                       set(tally.get("profile", [])) == {"whole"}, "WriteFile",
-                      "ended %s (%d): only the write itself costs one, and the next works (%s)" % (HOSTS[host], calls, said(tally)))
+                      "ended %s (%d; in the write itself: %d): only such an end costs one, and the next works (%s)" % (
+                          HOSTS[host], calls, in_place, said(tally)))
         elif host == "first":
             part.note(good and set(tally.get("campaign", [])) == {"NONE", "whole"} and set(tally.get("profile", [])) == {"whole"},
                       "WriteFile", "ended %s (%d): it is whole or not there (%s)" % (HOSTS[host], calls, said(tally)))

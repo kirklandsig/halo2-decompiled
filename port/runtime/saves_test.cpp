@@ -210,6 +210,9 @@ int __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
 	{
 		if (counted(true))
 		{
+			if (!g_second_file[file])
+				printf("CUT in the save itself\n"); /* this end costs it */
+			fflush(NULL);
 			HOST_WRITE(__real_)(file, bytes, size / 2);
 			host_end();
 		}

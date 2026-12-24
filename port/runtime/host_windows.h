@@ -96,6 +96,7 @@ void __cdecl exit(int status);
 void __cdecl _exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
+size_t __cdecl strcspn(const char *text, const char *letters);
 int __cdecl atexit(void(__cdecl *routine)(void));
 /* rename replaces a file already at the new name, as POSIX's does (the
    graphics device writes its frame file under a temporary name and renames
@@ -226,6 +227,11 @@ typedef unsigned short mode_t;
    front. A name alone, with no folder ("NUL"), is never changed */
 #define PORT_HOST_WIDE_SIZE 1100
 int port_host_wide_name(const char *path, unsigned short *wide, int size);
+
+/* a text of UTF-8, as the settings file has it, in the process's code page,
+   which a file's name and the environment are in: a new block, or NULL for
+   one that is no UTF-8 or has a letter that page lacks */
+char *port_host_from_utf8(const char *text);
 
 /* open always in binary mode; the file may be deleted, or another put at
    its name, while it is open, as on Linux; an open that fails makes no

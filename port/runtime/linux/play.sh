@@ -3,28 +3,36 @@
 # a player who starts it from the file manager or the desktop's menu; the
 # Windows PC's is play.cmd (port/window/demo.py --windows-folder).
 #
-#     play.sh              the game, with the folder of the player's own files
-#                          that is named below
-#     play.sh FOLDER       the same with FOLDER: the one that holds the game's
-#                          own maps folder. It is kept for the next time
+#     play.sh              the game. The first time it asks for the player's
+#                          own copy of the game, and remembers it
+#     play.sh COPY         the same with COPY: the folder that holds the game's
+#                          own maps folder, or the image of the disc
 #     play.sh --menu       puts the game into the desktop's menu, so the next
 #                          start is there
 #
 # It lies beside the game's program, halo2-port, and check-pc.sh
-# (port/runtime/linux/folder.py makes such a folder).
+# (port/link/player_folder.py makes such a folder).
 #
-# The folder: the word it was started with, else HALO2_PORT_DRIVE_D's, else
-# the one of last time (data-folder.txt, beside the saves), else the folder
-# this file is in when the maps folder is there; else it asks for one, and
-# says so first when the one of last time is gone.
+# The copy: the word it was started with, else HALO2_PORT_DRIVE_D's folder,
+# else the folder this file is in when the maps folder is there; else the
+# program takes the one of last time, or asks for one.
 #
 # The game's own settings (the HALO2_PORT_ names) are left as they are where
-# they are set; the ones below are what a player wants and the program does
-# not do by itself: a window, the graphics card, the sound.
+# they are set, in the environment or in the player's settings file; the ones
+# below are what a player wants and the program does not do by itself: a
+# window, the graphics card, the sound. HALO2_PORT_FILE_FIRST names those that
+# this file chose, so that the program puts the settings file before them.
 #
 # With no terminal everything it says is a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why.
+#
+# A build with a name (such as "test build 5"): the program has it, and says it
+# first in its log (port/link/data_folder.c). The script that makes the folder
+# writes the same name into the line below. When the two differ, one of the
+# files is another version's that stayed in the folder, so the game is not
+# started and the player is told.
 
+build=
 title="Halo 2 (native port)"
 here=$(dirname "$(readlink -f "$0")")
 program=$here/halo2-port
@@ -63,7 +71,64 @@ case ${XDG_DATA_HOME:-} in
 /*) shares=$XDG_DATA_HOME ;;
 *) shares=${home:-$here}/.local/share ;;
 esac
-saves=${HALO2_PORT_ROOT:-$shares/halo2-port}
+# With a folder named drives beside this file they are in that one: two
+# copies of the game that run at once on one PC need one each
+drives=$shares/halo2-port
+[ -d "$here/drives" ] && drives=$here/drives
+
+# ---- the player's settings file, by the game's own rules
+# (port/runtime/settings.c; settings_test.py holds the two against each
+# other, and this part is the same in play.sh and check-pc.sh) ----
+
+# the value of the last line for a name, or nothing
+in_file()
+{
+	[ "$settings" ] && [ -f "$settings" ] && [ -r "$settings" ] || return 0
+	case $(od -An -tx1 -N2 "$settings" | tr -d ' ') in
+	fffe | feff) iconv -f UTF-16 -t UTF-8 "$settings" ;;
+	*) cat "$settings" ;;
+	esac 2> /dev/null | LC_ALL=C awk -v name="$1" '
+		NR == 1 { sub(/^\357\273\277/, "") }
+		{
+			count = split($0, parts, "\r")
+			for (i = 1; i <= count; i++) {
+				line = parts[i]
+				gsub(/^[ \t]+|[ \t]+$/, "", line)
+				at = index(line, "=")
+				left = substr(line, 1, at - 1)
+				sub(/[ \t]+$/, "", left)
+				if (!at || left != name)
+					continue
+				value = substr(line, at + 1)
+				sub(/^[ \t]+/, "", value)
+				mark = substr(value, 1, 1)
+				if (length(value) > 1 && (mark == "\"" || mark == "\047") && mark == substr(value, length(value)))
+					value = substr(value, 2, length(value) - 2)
+			}
+		}
+		END { print value }'
+}
+
+# a folder or a file: the name in the environment, else the settings file's
+place()
+{
+	eval "named=\${$1:-}"
+	[ "$named" ] && { printf '%s\n' "$named"; return; }
+	named=$(in_file "$1")
+	case $named in
+	'' | /*) ;;
+	\~ | \~/*) named=$home${named#?} ;;
+	*) named=${settings%"${settings##*/}"}$named ;;
+	esac
+	printf '%s\n' "$named"
+}
+
+# the file is where the saves are when nothing in it says otherwise
+settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
+[ "$settings" = 0 ] && settings=
+# (for the step that keeps a log, which port/link/player_folder.py puts in)
+saves=$(place HALO2_PORT_ROOT)
+[ "$saves" ] || saves=$drives
 
 entry=$shares/applications/halo2-port.desktop
 write_entry()
@@ -91,7 +156,7 @@ then
 		echo "The game is in the desktop's menu now, under its games. (To take it out again, delete $entry.)"
 		exit 0
 	fi
-	say "The game could not be put into the desktop's menu: $shares/applications cannot be written to."
+	say "The game could not be put into the desktop's menu: $shares/applications cannot be written to. Give your account the right to write there and try again. play.sh starts the game without the menu too."
 	exit 1
 fi
 
@@ -104,86 +169,55 @@ then
 	[ "$there" ] && [ ! -e "$there" ] && write_entry 2> /dev/null
 fi
 
-# a folder as the game wants it: the one that holds the maps folder. Of the
-# maps folder itself it is the one above
-folder_of()
+# a setting that nobody has made in the environment. A settings file of the
+# player's goes before it too: HALO2_PORT_FILE_FIRST names what this file chose
+choose()
 {
-	[ -d "$1" ] || return 1
-	folder=$(cd "$1" 2> /dev/null && pwd) || return 1
-	if ls "$folder" 2> /dev/null | grep -qi '^maps$'
-	then
-		data=$folder
-	elif basename "$folder" | grep -qi '^maps$'
-	then
-		data=$(dirname "$folder")
-	else
-		return 1
-	fi
+	eval "[ \"\${$1:-}\" ]" && return
+	eval "$1=\$2"
+	HALO2_PORT_FILE_FIRST="${HALO2_PORT_FILE_FIRST:+$HALO2_PORT_FILE_FIRST }$1"
+	export "$1" HALO2_PORT_FILE_FIRST
 }
-
-data=
-last=
-[ -r "$saves/data-folder.txt" ] && last=$(cat "$saves/data-folder.txt")
-given=${1:-${HALO2_PORT_DRIVE_D:-}}
-if [ "$given" ]
+[ -d "$here/drives" ] && choose HALO2_PORT_ROOT "$here/drives"
+# the program takes the folder or the disc's image, or says what is wrong with
+# it and asks for another; without a name it knows the one of last time
+if [ "${1:-}" ]
 then
-	if ! folder_of "$given"
-	then
-		say "There is no maps folder in $given. Start the game with the folder that holds the maps folder of your own copy of the game."
-		exit 1
-	fi
-elif [ "$last" ] && folder_of "$last"
+	case $1 in
+	/*) HALO2_PORT_DRIVE_D=ask:$1 ;;
+	*) HALO2_PORT_DRIVE_D=ask:$PWD/$1 ;;
+	esac
+	export HALO2_PORT_DRIVE_D
+elif ls "$here" | grep -qi '^maps$'
 then
-	:
-elif folder_of "$here"
-then
-	:
+	choose HALO2_PORT_DRIVE_D "ask:$here"
 else
-	[ "$last" ] && say "Your copy of the game is not where it was last time: there is no maps folder in $last now. If it is on a disk that is not connected, connect that and start the game again. If you moved it, give its new place."
-	asked=
-	if [ "$DISPLAY$WAYLAND_DISPLAY" ]
-	then
-		if command -v zenity > /dev/null
-		then
-			asked=$(zenity --file-selection --directory --title="Your copy of the game: the folder that holds its maps folder" 2> /dev/null) || exit 1
-		elif command -v kdialog > /dev/null
-		then
-			asked=$(kdialog --title "Your copy of the game: the folder that holds its maps folder" --getexistingdirectory "${HOME:-/}" 2> /dev/null) || exit 1
-		fi
-	fi
-	if ! folder_of "$asked"
-	then
-		if [ "$asked" ]
-		then
-			say "There is no maps folder in $asked. Start the game again and choose the folder that has the maps folder of your own copy in it."
-			exit 1
-		fi
-		say "The game needs the files of your own copy. Start it once in a terminal with the folder that holds the copy's maps folder: sh play.sh /path/to/copy. It is remembered."
-		exit 1
-	fi
+	choose HALO2_PORT_DRIVE_D ask
 fi
-# (written only when it is another one: a full disk would leave the file empty)
-[ "$data" = "$last" ] || { mkdir -p "$saves" && printf '%s\n' "$data" > "$saves/data-folder.txt"; } 2> /dev/null
-
-HALO2_PORT_DRIVE_D=$data
-HALO2_PORT_WINDOW=${HALO2_PORT_WINDOW:-1}
+choose HALO2_PORT_WINDOW 1
 # with no window to open the program says why and ends (status 4, below)
-HALO2_PORT_WINDOW_NEEDED=${HALO2_PORT_WINDOW_NEEDED:-1}
-HALO2_PORT_WINDOW_TITLE_RATE=${HALO2_PORT_WINDOW_TITLE_RATE:-1}
-HALO2_PORT_GRAPHICS=${HALO2_PORT_GRAPHICS:-vulkan}
-HALO2_PORT_SOUND_OUTPUT=${HALO2_PORT_SOUND_OUTPUT:-auto}
-export HALO2_PORT_DRIVE_D HALO2_PORT_WINDOW HALO2_PORT_WINDOW_NEEDED HALO2_PORT_WINDOW_TITLE_RATE HALO2_PORT_GRAPHICS HALO2_PORT_SOUND_OUTPUT
-# the player's own copy of the game's executable, for the first level
-if [ -z "${HALO2_PORT_XBE:-}" ] && [ -r "$data/default.xbe" ]
-then
-	HALO2_PORT_XBE=$data/default.xbe
-	export HALO2_PORT_XBE
-fi
+choose HALO2_PORT_WINDOW_NEEDED 1
+choose HALO2_PORT_WINDOW_TITLE_RATE 1
+choose HALO2_PORT_GRAPHICS vulkan
+choose HALO2_PORT_SOUND_OUTPUT auto
 
 if [ ! -e "$program" ]
 then
 	say "The game's program, halo2-port, is not beside play.sh. Unpack the whole folder and start it there."
 	exit 1
+fi
+# whether the program is this file's build: its name stands in it
+if [ "$build" ]
+then
+	other=$(LC_ALL=C grep -a -o 'port build: [A-Za-z0-9][A-Za-z0-9 .()-]*' "$program" 2> /dev/null | sed -n '1s/^port build: //p')
+	if [ "$other" != "$build" ]
+	then
+		words="Your profile and your saves are not in this folder, and the new one finds them."
+		[ -d "$here/drives" ] && words="Your profile and your saves are in the folder drives: move it there first."
+		say "The game's program in this folder, halo2-port, is not the one of $build${other:+: it is of $other}. One of the files here stayed from another version, so the game was not started. Unpack the whole file you downloaded into a new folder and start play.sh there. $words"
+		exit 1
+	fi
+	read_by_somebody && printf '%s\n' "Halo 2, the native port: $build." >&2
 fi
 # (some ways of unpacking lose the mark of a program)
 [ -x "$program" ] || chmod u+x "$program" 2> /dev/null
@@ -196,9 +230,11 @@ case $status in
 4 | 126 | 127)
 	if [ -r "$here/check-pc.sh" ]
 	then
-		sh "$here/check-pc.sh" "$program" "$data"
+		# (it knows the copy of last time by itself)
+		case $HALO2_PORT_DRIVE_D in ask*) HALO2_PORT_DRIVE_D= ;; esac
+		sh "$here/check-pc.sh" "$program"
 	else
-		say "The game's program does not start on this PC (status $status)."
+		say "The game's program does not start on this PC (status $status). check-pc.sh, which says why, is not beside play.sh: unpack the whole folder again and start play.sh there."
 	fi
 	;;
 esac

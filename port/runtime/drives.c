@@ -57,6 +57,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 #include "host_player.h"
 #include "host_paths.h"
 
@@ -121,13 +122,13 @@ static uint32_t port_folder_number(const char *folder)
 int port_drive_make(char drive, const char *folder)
 {
 	const uint32_t number = port_folder_number(folder);
-	const char *named = drive == 'd' ? getenv("HALO2_PORT_DRIVE_D") : NULL;
+	const char *named = drive == 'd' ? port_setting("HALO2_PORT_DRIVE_D") : NULL;
 	struct stat status;
 	int e;
 	if (__atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == number)
 		return 0;
 	errno = 0;
-	if (!(named && *named))
+	if (!named)
 		port_make_folders(folder);
 	e = errno;
 	if (stat(folder, &status) != 0)
@@ -268,7 +269,9 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 		break;
 	case PORT_KIND_HELD:
 		snprintf(line, sizeof(line), "a file in %s could not be opened for %s: another program holds it, or "
-			"your account has no right to it.", shown, use == PORT_DRIVE_READ ? "reading" : "writing");
+			"your account has no right to it. End programs that copy or sync that folder (but leave a virus scanner "
+			"on). If it comes again, give your account the right to the folder.", shown,
+			use == PORT_DRIVE_READ ? "reading" : "writing");
 		break;
 	case PORT_KIND_GONE:
 		if (group == PORT_GROUP_DATA)
@@ -277,11 +280,13 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 				"not go on.", shown);
 		else
 			snprintf(line, sizeof(line), "the folder %s is no longer there: its drive was unplugged, or its "
-				"network is down. The game cannot save anything until it is back.", shown);
+				"network is down. The game cannot save anything until it is back: plug it in again, then save "
+				"again.", shown);
 		break;
 	case PORT_KIND_FAILS:
 		snprintf(line, sizeof(line), "%s %s: %s. The drive was unplugged, its network is down, or it is "
-			"failing.", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
+			"failing. Plug it in again and start the game again. If it comes again, copy what is on it to another "
+			"drive.", shown, use == PORT_DRIVE_READ ? "cannot be read" : "cannot be written to", strerror(e));
 		break;
 	default:
 		return;
@@ -588,10 +593,11 @@ static void port_say_in_use(char drive)
 	port_shown(folder, shown, sizeof(shown));
 	/* the setting that rules where this folder is */
 	setting[sizeof(setting) - 2] = (char)(drive - 'a' + 'A');
-	named = getenv(setting);
+	named = port_setting(setting);
 	snprintf(line, sizeof(line), "another copy of the game runs with %s: two would write over each other's maps "
-		"and saved games, so this one does not start. Close the other one first, or give "
-		"this one a folder of its own with %s.", shown, named && *named ? setting : "HALO2_PORT_ROOT");
+		"and saved games, so this one does not start. Close the other one first. If you see none, it is still ending: "
+		"wait a minute, or restart the PC. To play with two copies, give this one a folder of its own with the setting "
+		"%s.", shown, named ? setting : "HALO2_PORT_ROOT");
 	port_say(line);
 }
 
@@ -645,10 +651,10 @@ static void port_look_at_drives(int make)
    the game many times. */
 static void port_menu_copy_remove(void)
 {
-	const char *keep = getenv("HALO2_PORT_KEEP_COPIES");
+	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");
 	char host_path[PORT_PATH_SIZE];
 	int file;
-	if (keep && *keep && strcmp(keep, "0") != 0)
+	if (keep && strcmp(keep, "0") != 0)
 		return;
 	if (port_host_path(PORT_MENU_COPY, host_path, sizeof(host_path)) != 0 || unlink(host_path) == 0 || errno == ENOENT)
 		return;
@@ -680,6 +686,7 @@ void port_drives_start(void)
 	port_menu_copy_remove(); /* the folder is this program's by now */
 	port_look_at_drives(1);
 	port_saves_start(); /* console.c */
+	port_settings_start(); /* settings.c: the player's file, once the folder is this game's own */
 	errno = saved;
 }
 
@@ -688,10 +695,10 @@ void port_drives_start(void)
    game's so) must leave nothing on the PC */
 static void __attribute__((constructor(205))) port_drives_check(void)
 {
-	const char *check = getenv("HALO2_PORT_DATA_CHECK");
+	const char *check = port_setting("HALO2_PORT_DATA_CHECK");
 	int saved = errno;
 	char taken;
-	if (check && *check)
+	if (check)
 	{
 		port_look_at_drives(0);
 		if ((taken = port_drives_in_use(0)) != 0)

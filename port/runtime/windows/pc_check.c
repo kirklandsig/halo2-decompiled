@@ -9,6 +9,10 @@
        check-pc.exe             with a double click, or
        check-pc.exe C:\copy     with the folder that holds the game's own
                                 maps folder (or drag it onto the file)
+       check-pc.exe --report    the same check, and with its text the last
+                                games' logs, the settings and the build in
+                                one file to send, report.txt (report.c).
+                                make-report.cmd, a double click, does this
 
    What the text file may hold. No user name, computer name, address or
    folder, and nothing out of the game's files: every line is a text of
@@ -55,7 +59,7 @@
    PORT_PC_CHECK_REGISTRY is a file read in place of Windows's settings,
    a line "HKCU|key|name|text" for each; PORT_PC_CHECK_PC has words for
    other things of a PC (stands_in below); PORT_PC_CHECK_SECONDS sets every
-   part's time. A text file made with one
+   part's time; PORT_PC_CHECK_NAME is one more name of the user's (report.c). A text file made with one
    of them says so. With PORT_PC_CHECK_STAND_IN defined this source is the
    test's graphics loader instead, and with PORT_PC_CHECK_GAME or
    PORT_PC_CHECK_PAD its game or its gamepad library, with
@@ -63,6 +67,8 @@
    file into it before its first instruction (at the end). */
 
 #include "../host_windows.h"
+#include "../host_settings.h"
+#include "../gamepad_windows.h"
 
 #include "../../graphics/vulkan_api.h"
 
@@ -75,6 +81,8 @@ intptr_t __cdecl _get_osfhandle(int file);
 #include "../host_wave.h"
 #include "../../online/online_host.h"
 #include "../../online/online_host_system.h"
+
+#include "report.h"
 
 #define PORT_IMPORT __declspec(dllimport)
 
@@ -192,7 +200,7 @@ static void needless(int item) { result(NEEDLESS, "%d", item); }
    PORT_PC_CHECK_PC holds words with a space between them */
 static int stands_in(const char *word)
 {
-	const char *set = getenv("PORT_PC_CHECK_PC"), *at = set;
+	const char *set = port_setting("PORT_PC_CHECK_PC"), *at = set;
 	size_t length = strlen(word);
 	while (at && (at = strstr(at, word)) != NULL)
 	{
@@ -375,7 +383,7 @@ static int inside_folder_of(const port_wide *variable)
    drives beside the program */
 static int drives_folder(char *folder, size_t size)
 {
-	const char *set = getenv("HALO2_PORT_ROOT");
+	const char *set = port_setting("HALO2_PORT_ROOT");
 	char own[PATH_ROOM];
 	if (set && *set)
 		return snprintf(folder, size, "%s", set) < (int)size ? 0 : -1;
@@ -383,6 +391,20 @@ static int drives_folder(char *folder, size_t size)
 		return -1;
 	return snprintf(folder, size, "%s\\drives", own) < (int)size ? 0 : -1;
 }
+
+/* the player's settings file, which the runtime reads before main: the one
+   play.cmd's game has, in that folder. This program's own words below, and
+   what is wrong with the file, are said by the parts */
+const char *__cdecl port_settings_place(void)
+{
+	static char path[PATH_ROOM + 32];
+	char folder[PATH_ROOM];
+	return !port_setting("HALO2_PORT_ROOT") && drives_folder(folder, sizeof(folder)) == 0 &&
+		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
+}
+
+const char *__cdecl port_settings_file(void);
+unsigned __cdecl port_settings_unusable(void);
 
 static int is_folder(const char *path)
 {
@@ -478,7 +500,7 @@ static int setting_at(int of_pc, const char *key, const char *name, unsigned lon
 	static unsigned char data[SETTING_ROOM * 2];
 	static const char *opened_name;
 	static void *opened;
-	const char *file_name = getenv("PORT_PC_CHECK_REGISTRY");
+	const char *file_name = port_setting("PORT_PC_CHECK_REGISTRY");
 	const struct settings_calls *calls;
 	unsigned long bytes = sizeof(data), kind = 0, letters = 512;
 	port_wide wide[512];
@@ -621,7 +643,8 @@ static int look_at_memory(void)
 		lacking = 1;
 		port_host_place_holder(places[i].start, places[i].length, words, sizeof(words));
 		result(FAILED, "%s could not be had%s: something sits there (%s). It may belong to a program that puts itself into others (an "
-			"overlay, a screen recorder, a virus scanner): end that program and try again.",
+			"overlay, a screen recorder): end that program and try again. A virus scanner can do it too: leave that one on, and send "
+			"this file when you ask for help.",
 			i ? "The graphics memory's fixed place" : "The game's fixed memory", starts, who_sits(who, sizeof(who), words));
 	}
 	if (lacking)
@@ -629,13 +652,15 @@ static int look_at_memory(void)
 	twin = port_host_map_twin((void *)0x83145000u, (void *)0xf3145000u, 0x4000000u - 0x3145000u);
 	if (twin != 0)
 	{
-		result(FAILED, "The graphics memory could not be made (error %d): the PC may be out of memory.", errno);
+		result(FAILED, "The graphics memory could not be made (error %d): the PC may be out of memory. "
+			"End other programs, or restart the PC, and try again.", errno);
 		return 1;
 	}
 	*(volatile unsigned long *)0x83145000u = 0x68616c6fu;
 	if (*(volatile unsigned long *)0xf3145000u != 0x68616c6fu)
 	{
-		result(FAILED, "The graphics memory's two views do not show the same bytes.");
+		result(FAILED, "The graphics memory's two views do not show the same bytes. "
+			"Restart the PC and try again. If it comes again, send this file when you ask for help.");
 		return 1;
 	}
 	if (again)
@@ -698,7 +723,7 @@ static int looks_whole(const char *image)
 
 static void part_program(void)
 {
-	char own[PATH_ROOM], path[PATH_ROOM + 300], image[PATH_ROOM + 300];
+	char own[PATH_ROOM], path[PATH_ROOM + 300], image[PATH_ROOM + 300], build[PORT_BUILD_NAME_SIZE], start_build[PORT_BUILD_NAME_SIZE];
 	if (inside_folder_of(L"TEMP"))
 	{
 		/* a program opened inside a ZIP file runs from there, alone */
@@ -708,7 +733,8 @@ static void part_program(void)
 	}
 	if (find_image(image, sizeof(image)) < 0 || own_folder(own, sizeof(own)) != 0)
 	{
-		result(FAILED, "This program's own folder cannot be listed (error %d).", errno);
+		result(FAILED, "This program's own folder cannot be listed (error %d). "
+			"Copy the game's folder to a place of your own, such as Documents.", errno);
 		return;
 	}
 	snprintf(path, sizeof(path), "%s\\play.cmd", own);
@@ -720,18 +746,29 @@ static void part_program(void)
 	}
 	if (!*image)
 	{
-		result(FAILED, "play.cmd is here and the game's program is not: a virus scanner may have taken it away. Look at the "
-			"scanner's list, and allow the file.");
+		result(FAILED, "play.cmd is here and the game's program is not: a virus scanner may have taken it away. Look at 31 in "
+			"by-hand.txt, which says what to compare before you take the file back.");
 		return;
 	}
 	if (!looks_whole(image))
-		result(FAILED, "The game's program cannot be opened (error %d): a virus scanner may hold it back, or its copy is cut "
-			"short.", errno);
-	else if (marked_as_downloaded(image))
+	{
+		result(FAILED, "The game's program cannot be opened (error %d): a virus scanner may hold it back (31 in by-hand.txt), or its "
+			"copy is cut short.", errno);
+		return;
+	}
+	if (marked_as_downloaded(image))
 		result(TO_KNOW, "Windows has marked the game's program as downloaded, and may ask before its first start: choose "
 			"\"More info\", then \"Run anyway\".");
 	else
 		result(PASSED, "The game's program is here and can be opened.");
+	port_build_named(image, build);
+	port_build_named(path, start_build);
+	if (*start_build && strcmp(build, start_build) != 0)
+		result(FAILED, "The game's program is not the one of %s, which play.cmd here belongs to%s%s. One of the two stayed from another "
+			"version, or a virus scanner took the new one away while the files were unpacked (31 in by-hand.txt). Unpack the whole ZIP "
+			"file into a new folder and start play.cmd there.", start_build, *build ? ": it is of " : "", build);
+	else if (*build)
+		result(PASSED, "This is %s%s.", build, *start_build ? ": the program and play.cmd are of one build" : "");
 }
 
 #define IMAGE_STARTS 3
@@ -823,23 +860,29 @@ static void part_start(void)
 	if (i == IMAGE_STARTS)
 		result(PASSED, "The game's program starts here: %d of %d times, the slowest in %ld ms.", i, IMAGE_STARTS, slowest);
 	else if (error == NOT_ENDED || (!error && status == 5))
-		result(FAILED, "The game's program started and did not come back from its look at the game's files in %d s.",
+		result(FAILED, "The game's program started and did not come back from its look at the game's files in %d s. "
+			"The disk they are on may be asleep or very slow: copy them to a disk inside the PC.",
 			error ? IMAGE_SECONDS : 20);
 	else if (error == 225 || error == 226)
-		result(FAILED, "A virus scanner does not let the game's program start. Allow the file in the scanner's settings.");
+		result(FAILED, "A virus scanner does not let the game's program start. Look at 31 in by-hand.txt, which says what to compare "
+			"before you allow the file.");
 	else if (error == 4551 || error == 1260 || error == 786)
 		result(FAILED, "This Windows starts only programs it knows (Smart App Control, or a rule of the PC's owner), and the "
-			"game's is not one (error %ld).", error);
+			"game's is not one (error %ld). On a PC of your own that is in Windows's security settings, under app control; on "
+			"another's, ask its owner.", error);
 	else if (error == 193 || error == 216 || error == 11)
 		result(FAILED, "The game's program is not whole: its copy was cut short. Unpack the ZIP file again.");
 	else if (error)
-		result(FAILED, "Windows does not start the game's program (error %ld): a virus scanner may hold it back, or you may not "
-			"start programs in this folder.", error);
+		result(FAILED, "Windows does not start the game's program (error %ld): you may not start programs in this folder, or a "
+			"virus scanner holds it back. Copy the game's folder to a place of your own, such as Documents; about a scanner "
+			"look at 31 in by-hand.txt.", error);
 	else if (status == 0xc0000135ul)
-		result(FAILED, "The game's program does not start: Windows lacks a library it needs.");
+		result(FAILED, "The game's program does not start: Windows lacks a library it needs. "
+			"Install Windows's updates, then unpack the game's ZIP file again.");
 	else
 		result(FAILED, "The game's program ended at its start (status %lx, start %d of %d): a program that puts itself into "
-			"others (an overlay, a virus scanner) may be the reason.", status, i + 1, IMAGE_STARTS);
+			"others (an overlay, a screen recorder) may be the reason. "
+			"End such programs and try again.", status, i + 1, IMAGE_STARTS);
 }
 
 /* how the last game went, by the lines it left in log.txt and window.txt
@@ -889,15 +932,18 @@ static void part_last(void)
 	if (window[OPENED])
 		result(PASSED, "The last game opened its window.");
 	else if (window[NOT_OPENED])
-		result(FAILED, "The last game could open no window: window.txt, beside this program, says why.");
+		result(FAILED, "The last game could open no window: window.txt, beside this program, says why. "
+			"Install the card's current driver, from the card's maker, and restart the PC.");
 	else
-		result(FAILED, "The last game ended before its window opened: log.txt, beside this program, may say why.");
+		result(FAILED, "The last game ended before its window opened: log.txt, beside this program, may say why. "
+			"When you ask for help, send report.txt, which make-report.cmd makes.");
 	if (log[FAULT])
-		result(FAILED, "The last game stopped at a fault. Send log.txt, beside this program, too: it says where (and may name "
-			"your folders).");
+		result(FAILED, "The last game stopped at a fault. When you ask for help, send report.txt, which make-report.cmd makes: it "
+			"says where.");
 	if (log[NO_PLACE])
 		result(FAILED, "The last game could not have a place in memory it needs, in any of its starts: see above, \"The game's "
-			"fixed memory\", and log.txt, which names what sat there.");
+			"fixed memory\", and log.txt, which "
+			"names what sat there. End that program and start the game again.");
 	else if (log[STARTED_AGAIN])
 		result(TO_KNOW, "The last game found one of its places in memory taken as it began, and started again by itself. That is "
 			"no fault.");
@@ -911,8 +957,8 @@ static void part_last(void)
 		result(FAILED, "In the last game a disk went away or failed: its stick was pulled out, or its network was down. Copy "
 			"the game's files to a disk inside the PC.");
 	if (log[BY_PROCESSOR])
-		result(FAILED, "The processor drew the last game, many times slower than a graphics card. The card's current driver, from "
-			"the card's maker, brings what the game needs.");
+		result(FAILED, "The processor drew the last game, many times slower than a graphics card. Install "
+			"the card's current driver, from the card's maker: it brings what the game needs.");
 	else if (log[BY_CARD])
 		result(PASSED, "The last game was drawn through the graphics driver.");
 	if (log[LOST_SOUND])
@@ -945,7 +991,7 @@ static int maps_one_further_in(const char *folder)
 
 static void part_data(void)
 {
-	const char *set = getenv("HALO2_PORT_DRIVE_D");
+	const char *set = port_setting("HALO2_PORT_DRIVE_D");
 	char own[PATH_ROOM], folder[PATH_ROOM], path[PATH_ROOM + 800];
 	DIR *maps;
 	struct dirent *entry;
@@ -955,7 +1001,8 @@ static void part_data(void)
 	{
 		if (snprintf(folder, sizeof(folder), "%s", set) >= (int)sizeof(folder))
 		{
-			result(FAILED, "The name of the folder with the game's files is too long.");
+			result(FAILED, "The name of the folder with the game's files is too long. "
+			"Move the folder nearer to the top of the drive.");
 			return;
 		}
 	}
@@ -1018,14 +1065,16 @@ static void part_data(void)
 	}
 	closedir(maps);
 	if (!files)
-		result(FAILED, "The maps folder is empty.");
+		result(FAILED, "The maps folder is empty. "
+			"Copy the maps folder of your own copy of the game there, whole.");
 	else if (!map_files)
 		result(FAILED, "The maps folder holds files, but no map file. Copy the game's own maps folder again, whole.");
 	else if (empty)
 		result(FAILED, "%lu of the map files are empty: a copy may have stopped half way. Copy the maps folder again, whole.",
 			empty);
 	else if (shut)
-		result(FAILED, "%lu of the files in the maps folder may not be opened by this user, or another program holds them.",
+		result(FAILED, "%lu of the files in the maps folder may not be opened by this user, or another program holds them. "
+			"Copy the game's files to a folder of your own, such as one in Documents.",
 			shut);
 	else
 		result(PASSED, "The game's folder and its maps folder are there%s.", away ? "" : ", and every file can be opened");
@@ -1039,7 +1088,7 @@ static void part_data(void)
 	snprintf(path, sizeof(path), "%s\\default.xbe", folder);
 	if (is_file(path))
 		result(PASSED, "Your copy of the game's executable is beside the maps folder, for the first level.");
-	else if (!getenv("HALO2_PORT_XBE"))
+	else if (!port_setting("HALO2_PORT_XBE"))
 		result(FAILED, "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without "
 			"it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, "
 			"not another edition's.");
@@ -1084,23 +1133,27 @@ static void look_at_files(const char *folder)
 	memset(back, 0, sizeof(back));
 	if (put_file(one, "first") || put_file(two, "second"))
 	{
-		result(FAILED, "A file could not be written there (error %d).", errno);
+		result(FAILED, "A file could not be written there (error %d). "
+			"Copy the game's folder to a place of your own, such as Documents.", errno);
 		return;
 	}
 	held = open(one, O_RDONLY);
 	if (held < 0 || rename(two, one) != 0 || read(held, back, 5) != 5 || memcmp(back, "first", 5))
-		result(FAILED, "A file could not be replaced while it is open (error %d).", errno);
+		result(FAILED, "A file could not be replaced while it is open (error %d). "
+			"The game's saves may fail there: copy its folder to a disk inside the PC.", errno);
 	else
 		result(PASSED, "A file can be replaced while it is open.");
 	if (held >= 0)
 		close(held);
 	held = open(one, O_RDONLY);
 	if (held < 0 || unlink(one) != 0 || is_file(one))
-		result(FAILED, "A file could not be deleted while it is open (error %d).", errno);
+		result(FAILED, "A file could not be deleted while it is open (error %d). "
+			"The game's saves may fail there: copy its folder to a disk inside the PC.", errno);
 	if (held >= 0)
 		close(held);
 	if (second_names(folder))
-		result(FAILED, "The files' second names (port~...) stayed behind.");
+		result(FAILED, "The files' second names (port~...) stayed behind. "
+			"With no game running they can be deleted.");
 	/* many small files: a virus scanner looks at each */
 	for (i = 0; i < 200; i++)
 	{
@@ -1112,11 +1165,12 @@ static void look_at_files(const char *folder)
 			slowest = took;
 	}
 	if (failed)
-		result(FAILED, "%d of 200 small files could not be written, renamed or deleted (the last error %d): another program, "
-			"such as a virus scanner, holds them. Allow the game's folder in the scanner.", failed, errno);
+		result(FAILED, "%d of 200 small files could not be written, renamed or deleted (the last error %d): another program "
+			"holds them. End programs that copy or sync the folder, or copy it to a place of your own. A virus scanner can do it "
+			"too: leave that one on, and send this file when you ask for help.", failed, errno);
 	else if (slowest > 250)
-		result(TO_KNOW, "200 small files were written, but one took %ld ms: a virus scanner may be looking at each. If the game "
-			"stands still when it saves, allow its folder in the scanner.", slowest);
+		result(TO_KNOW, "200 small files were written, but one took %ld ms: a virus scanner may be looking at each. That "
+			"is no fault; the game may stand still for a moment when it saves.", slowest);
 	else
 		result(PASSED, "200 small files were written, renamed and deleted, none in more than %ld ms.", slowest);
 	unlink(one);
@@ -1159,7 +1213,8 @@ static void look_at_drive(const char *folder)
 		if (room.f_bavail >> 20 > 0xffffffffu)
 			free_mb = 0xffffffffu;
 		if (free_mb < 1600)
-			result(FAILED, "Only %lu MB are free there. The game keeps up to about 1,500 MB of copies.", free_mb);
+			result(FAILED, "Only %lu MB are free there. The game keeps up to about 1,500 MB of copies. "
+			"Make room first.", free_mb);
 		else
 			result(PASSED, "There is room for the game's copies and saves (about 1,500 MB; %lu GB are free).", free_mb >> 10);
 	}
@@ -1213,7 +1268,10 @@ static void part_drives(void)
 			"nearer to the top of the drive, in a folder with plain letters.");
 		return;
 	}
-	if (!(getenv("HALO2_PORT_ROOT") && *getenv("HALO2_PORT_ROOT")) && (inside_folder_of(L"OneDrive") ||
+	if (port_settings_unusable())
+		result(TO_KNOW, "The settings file, settings.txt, has %u lines the game cannot use, and its own values count there. Its log, "
+			"log.txt, has a line for each.", port_settings_unusable());
+	if (!port_setting("HALO2_PORT_ROOT") && (inside_folder_of(L"OneDrive") ||
 		inside_folder_of(L"OneDriveConsumer") || inside_folder_of(L"OneDriveCommercial")))
 		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside play.cmd, "
 			"which would all be sent to the net, and it cannot write a file while the sync holds it. Better copy the game's "
@@ -1224,7 +1282,8 @@ static void part_drives(void)
 		unsigned long left = names_left(root, 0);
 		if (left)
 			result(FAILED, "%lu files with a name that begins with port~ are left in \"drives\" from an earlier game: a game that "
-				"was cut off (or one that runs now) leaves them, no other should.", left);
+				"was cut off (or one that runs now) leaves them, no other should. "
+			"With no game running they can be deleted.", left);
 		else
 			result(PASSED, "Earlier games left no half-written files.");
 	}
@@ -1236,7 +1295,8 @@ static void part_drives(void)
 			result(FAILED, "Windows does not let a program write here (as under Program Files), so the game could keep no saves. "
 				"Copy the game's folder to a place of your own, such as Documents.");
 		else
-			result(FAILED, "The folder for saves and settings could not be made (error %d).", errno);
+			result(FAILED, "The folder for saves and settings could not be made (error %d). "
+			"Copy the game's folder to a place of your own, such as Documents.", errno);
 		return;
 	}
 	snprintf(folder, sizeof(folder), "%s\\%s", root, letters);
@@ -1283,16 +1343,25 @@ static int lock_folder(char *folder, size_t size)
 	return snprintf(folder, size, "%s\\pc-check lock", root) < (int)size ? 0 : -1;
 }
 
-/* the first copy: takes the lock, says so, and is gone half a second later
-   without letting go, as a copy ended from the task list is */
+/* the PC's own time in milliseconds, the same for every program on it */
+static unsigned long pc_time(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_REALTIME, &now);
+	return (unsigned long)now.tv_sec * 1000 + (unsigned long)(now.tv_nsec / 1000000);
+}
+
+/* the first copy: takes the lock, says so and since when, and is gone half a
+   second later without letting go, as a copy ended from the task list is */
+#define LOCK_HELD_MS 500
 static void part_lock_holder(void)
 {
-	char folder[PATH_ROOM];
+	char folder[PATH_ROOM], line[40];
 	intptr_t lock;
-	if (lock_folder(folder, sizeof(folder)) != 0 || port_host_folder_take(folder, &lock) != 1)
+	if (lock_folder(folder, sizeof(folder)) != 0 || (!stands_in("no-lock") && port_host_folder_take(folder, &lock) != 1))
 		exit(1);
-	_write(1, "held\n", 5);
-	pause_ms(500);
+	_write(1, line, (unsigned int)snprintf(line, sizeof(line), "held %lu.\n", pc_time()));
+	pause_ms(LOCK_HELD_MS);
 	TerminateProcess(GetCurrentProcess(), STATUS_LET_GO);
 }
 
@@ -1317,9 +1386,8 @@ static void part_lock(void)
 	struct timespec start;
 	pthread_t thread;
 	intptr_t lock = -1;
-	int was_there, answer = 0, refused = 0;
+	int was_there, answer = 0, refused = 0, late = 0, turn;
 	long waited = 0;
-	memset(&holder, 0, sizeof(holder));
 	if (drives_folder(root, sizeof(root)) != 0 || lock_folder(folder, sizeof(folder)) != 0)
 		return;
 	was_there = is_folder(root);
@@ -1330,34 +1398,54 @@ static void part_lock(void)
 			rmdir(root);
 		return;
 	}
-	if (pthread_create(&thread, NULL, run_holder, &holder) != 0)
-		return;
-	clock_gettime(CLOCK_MONOTONIC, &start);
-	/* until the other process has it; then until it is gone */
-	while (milliseconds_since(&start) < 10000 && !strstr(holder.text, "held"))
-		pause_ms(5);
-	clock_gettime(CLOCK_MONOTONIC, &start);
-	while (milliseconds_since(&start) < 5000 && (answer = port_host_folder_take(folder, &lock)) == 0)
+	/* A PC with much to do may look only when the other process is gone again:
+	   the lock is free by then, and that shows nothing. So it is tried anew */
+	for (turn = 0; turn < 3 && (!turn || late); turn++)
 	{
-		refused = 1;
-		pause_ms(1);
+		memset(&holder, 0, sizeof(holder));
+		answer = refused = late = 0;
+		if (pthread_create(&thread, NULL, run_holder, &holder) != 0)
+			return;
+		clock_gettime(CLOCK_MONOTONIC, &start);
+		/* until the other process has it; then until it is gone */
+		while (milliseconds_since(&start) < 10000 && !strstr(holder.text, "."))
+			pause_ms(5);
+		if (stands_in("busy"))
+			pause_ms(2 * LOCK_HELD_MS);
+		clock_gettime(CLOCK_MONOTONIC, &start);
+		while (milliseconds_since(&start) < 5000 && (answer = port_host_folder_take(folder, &lock)) == 0)
+		{
+			refused = 1;
+			pause_ms(1);
+		}
+		waited = milliseconds_since(&start);
+		if (answer == 1)
+		{
+			const char *since = strstr(holder.text, "held ");
+			late = !refused && since && pc_time() - strtoul(since + 5, NULL, 10) >= LOCK_HELD_MS;
+			port_host_folder_let_go(lock);
+		}
+		pthread_join(thread, NULL);
 	}
-	waited = milliseconds_since(&start);
-	if (answer == 1)
-		port_host_folder_let_go(lock);
-	pthread_join(thread, NULL);
 	if (!strstr(holder.text, "held"))
-		result(FAILED, "The folder for the saves could not be locked (error %d), so two copies on it could make a save twice.",
+		result(FAILED, "The folder for the saves could not be locked (error %d), so two copies on it could make a save twice. "
+			"Play with one copy of the game at a time, or copy its folder to a disk inside the PC.",
 			errno);
+	else if (late)
+		result(NOT_CHECKED, "Whether two copies on one folder take turns was not seen: this PC had too much else to do. Start this "
+			"program again when it has less.");
 	else if (!refused)
-		result(FAILED, "Two copies held the saves at once.");
+		result(FAILED, "Two copies held the saves at once. "
+			"Play with one copy of the game at a time.");
 	else if (answer != 1)
-		result(FAILED, "A copy that ended while it saved kept the saves locked for more than 5 s.");
+		result(FAILED, "A copy that ended while it saved kept the saves locked for more than 5 s. "
+			"After a game that was cut off, wait a minute before you start the next.");
 	else if (second_names(folder))
-		result(FAILED, "The lock's file (port~saves.lock) stayed behind.");
+		result(FAILED, "The lock's file (port~saves.lock) stayed behind. "
+			"With no game running it can be deleted.");
 	else
 		result(PASSED, "Two copies on one folder take turns, and one that is ended while it saves lets the other go on (after %ld "
-			"ms).", waited > 500 ? waited - 500 : 0);
+			"ms).", waited > LOCK_HELD_MS ? waited - LOCK_HELD_MS : 0);
 	rmdir(folder);
 	if (!was_there)
 		rmdir(root);
@@ -1449,8 +1537,8 @@ static void part_clock(void)
 	if (hidden <= 600 || hidden <= took + took / 2)
 		result(PASSED, "They stay short in a program whose window nobody sees (%ld ms).", hidden);
 	else
-		result(FAILED, "They get long in a program whose window nobody sees (%ld ms): the game would slow down while another window "
-			"covers it.", hidden);
+		result(FAILED, "They get long in a program whose window nobody sees (%ld ms): the game would slow down while another "
+			"window covers it. Keep the game's window in front while you play.", hidden);
 }
 
 /* ---- the text window ---- */
@@ -1505,7 +1593,7 @@ static const char *card_kind(unsigned long type)
 
 static void part_graphics(void)
 {
-	const char *set = getenv("PORT_PC_CHECK_GRAPHICS");
+	const char *set = port_setting("PORT_PC_CHECK_GRAPHICS");
 	void *library = dlopen(set && *set ? set : "vulkan-1.dll", RTLD_NOW);
 	VkResult (PORT_VKAPI *create)(const VkInstanceCreateInfo *, const void *, VkInstance *);
 	VkResult (PORT_VKAPI *list)(VkInstance, uint32_t *, VkPhysicalDevice *);
@@ -1521,7 +1609,8 @@ static void part_graphics(void)
 	if (!library)
 	{
 		result(FAILED, "This PC has no Vulkan loader for 32-bit programs, so no graphics card can draw the game: the processor "
-			"will, many times slower. The card's current driver, from the card's maker, brings it.");
+			"will, many times slower. "
+			"Install the card's current driver, from the card's maker: it brings it.");
 		return;
 	}
 	*(void **)&create = dlsym(library, "vkCreateInstance");
@@ -1569,14 +1658,15 @@ static void part_sound(void)
 	static char silence[SOUND_BLOCKS][SOUND_BLOCK_BYTES];
 	static struct port_wave_block blocks[SOUND_BLOCKS];
 	static const struct port_wave_format format = {PORT_WAVE_PLAIN, 2, 48000, 192000, 4, 16, 0};
-	const struct port_wave_calls *calls = port_host_wave_calls(getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
+	const struct port_wave_calls *calls = port_host_wave_calls(port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));
 	void *device = NULL;
 	struct timespec start;
 	unsigned int answer, i, done = 0;
 	long opened, took;
 	if (!calls || !calls->output)
 	{
-		result(FAILED, "Windows's sound library cannot be used. The game plays without sound.");
+		result(FAILED, "Windows's sound library cannot be used. The game plays without sound. "
+			"Install Windows's updates and restart the PC.");
 		return;
 	}
 	clock_gettime(CLOCK_MONOTONIC, &start);
@@ -1584,18 +1674,20 @@ static void part_sound(void)
 	opened = milliseconds_since(&start);
 	if (answer == 2 || answer == 6)
 	{
-		result(FAILED, "This PC has no sound device now. The game runs without sound, and sounds within about two seconds once "
-			"a speaker or a headset is plugged in or switched on.");
+		result(FAILED, "This PC has no sound device now. The game runs without sound. "
+			"Plug in or switch on a speaker or a headset, and it sounds within about two seconds.");
 		return;
 	}
 	if (answer == 4)
 	{
-		result(FAILED, "Another program has the sound device to itself. The game stays silent until that program lets go.");
+		result(FAILED, "Another program has the sound device to itself. The game stays silent until that "
+			"program lets go: end it.");
 		return;
 	}
 	if (answer || !device)
 	{
-		result(FAILED, "The sound device does not open for the game's sound (error %u).", answer);
+		result(FAILED, "The sound device does not open for the game's sound (error %u). "
+			"Choose another device in Windows's sound settings, or install this one's current driver.", answer);
 		return;
 	}
 	clock_gettime(CLOCK_MONOTONIC, &start);
@@ -1617,7 +1709,8 @@ static void part_sound(void)
 	}
 	took = milliseconds_since(&start);
 	if (answer)
-		result(FAILED, "The sound device opened and then refused the sound (error %u): it may just have been switched off.",
+		result(FAILED, "The sound device opened and then refused the sound (error %u): it may just have been switched off. "
+			"Switch it on and try again.",
 			answer);
 	else if (done < SOUND_BLOCKS)
 		result(FAILED, "The sound device took half a second of silence and had not played it after 5 s. Choose another device in "
@@ -1638,7 +1731,7 @@ static void part_sound(void)
 
 static void part_microphone(void)
 {
-	const char *set = getenv("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
+	const char *set = port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
 	void *library = dlopen(set && *set ? set : "winmm.dll", RTLD_NOW);
 	unsigned int (__stdcall *count_of)(void) = NULL;
 	if (library)
@@ -1671,13 +1764,13 @@ static void part_microphone(void)
 static void part_gamepads(void)
 {
 	static const char *const names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
-	const char *set = getenv("HALO2_PORT_GAMEPAD_LIBRARY");
+	const char *set = port_setting("HALO2_PORT_GAMEPAD_LIBRARY");
 	unsigned long (__stdcall *state_of)(unsigned long, void *) = NULL;
 	unsigned long (__stdcall *motors_of)(unsigned long, void *) = NULL;
 	unsigned long (__stdcall *battery_of)(unsigned long, unsigned char, void *) = NULL;
 	void *library = NULL;
-	unsigned long state[8], port, found = 0, no_motors = 0, low = 0, model = 0;
-	int others;
+	unsigned long state[8], port, found = 0, no_motors = 0, low = 0, model = 0, mapped = 0, models[8];
+	int others = 0, listed, k;
 	size_t i;
 	if (set && *set)
 		library = dlopen(set, RTLD_NOW);
@@ -1692,7 +1785,8 @@ static void part_gamepads(void)
 	}
 	if (!state_of)
 	{
-		result(FAILED, "Windows's gamepad library is not here: gamepads will not work. The keyboard and the mouse do.");
+		result(FAILED, "Windows's gamepad library is not here: gamepads will not work. The keyboard and the "
+			"mouse do. Install Windows's updates to get it back.");
 		return;
 	}
 	for (port = 0; port < 4; port++)
@@ -1711,23 +1805,38 @@ static void part_gamepads(void)
 	{
 		result(PASSED, "Gamepads found: %lu.", found);
 		if (no_motors)
-			result(FAILED, "%lu of them did not take a speed for the motors: they will not rumble.", no_motors);
+			result(FAILED, "%lu of them did not take a speed for the motors: they will not rumble. "
+			"Plug them in again, or charge them.", no_motors);
 		if (low)
 			result(TO_KNOW, "The battery is low in %lu of them.", low);
 	}
-	others = port_host_other_gamepads(set && *set ? library : NULL, &model, 1);
-	if (others && found)
-		result(TO_KNOW, "Windows also has %d gamepad%s or joystick%s that its gamepad library does not know (%04lx:%04lx). The game "
-			"cannot use %s as it is, unless a program already shows it to Windows as an Xbox pad.", others, others > 1 ? "s" : "",
+	listed = port_host_other_gamepads(set && *set ? library : NULL, models, (int)(sizeof(models) / sizeof(models[0])));
+	for (k = 0; k < listed && k < (int)(sizeof(models) / sizeof(models[0])); k++)
+	{
+		if (port_joypad_mapped(models[k]))
+			mapped = mapped ? mapped : models[k];
+		else
+		{
+			model = model ? model : models[k];
+			others++;
+		}
+	}
+	if (mapped)
+		result(PASSED, "Windows%s has a gamepad that its gamepad library does not know (%04lx:%04lx), and the game has a list of its "
+			"buttons: it plays, and does not rumble.%s", found ? " also" : "", mapped >> 16, mapped & 0xffff, found ? " If a program "
+			"shows the same pad to Windows as an Xbox pad, the game takes only one of the two." : "");
+	if (others && (found || mapped))
+		result(TO_KNOW, "Windows also has %d gamepad%s or joystick%s that neither its gamepad library nor the game knows (%04lx:%04lx). The "
+			"game cannot use %s as it is, unless a program already shows it to Windows as an Xbox pad.", others, others > 1 ? "s" : "",
 			others > 1 ? "s" : "", model >> 16, model & 0xffff, others > 1 ? "one" : "it");
 	else if (others)
 	{
-		result(FAILED, "A gamepad or joystick is plugged in (%04lx:%04lx) that Windows's gamepad library does not know: the game cannot "
-			"use it as it is. The keyboard and the mouse play, and so does an Xbox pad; or a program that shows this pad to Windows "
-			"as an Xbox pad.", model >> 16, model & 0xffff);
+		result(FAILED, "A gamepad or joystick is plugged in (%04lx:%04lx) that neither Windows's gamepad library nor the game knows: the game "
+			"cannot use it as it is. Play with the keyboard and the mouse or with an Xbox pad, or start a program that shows this pad "
+			"to Windows as an Xbox pad.", model >> 16, model & 0xffff);
 		needless(9);
 	}
-	else if (!found)
+	else if (!found && !mapped)
 	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
@@ -1918,7 +2027,7 @@ static int networks(const unsigned char *own, int *tunnel)
 {
 	static struct port_adapter list[32];
 	static const char *const tunnels[] = {"TAP-", "VPN", "WireGuard", "Wintun", "Tunnel"};
-	const char *fault = getenv("PORT_PC_CHECK_NETWORK");
+	const char *fault = port_setting("PORT_PC_CHECK_NETWORK");
 	void *library = dlopen("iphlpapi.dll", RTLD_NOW);
 	unsigned long (__stdcall *list_of)(struct port_adapter *, unsigned long *) = NULL, size = sizeof(list);
 	struct port_adapter *at;
@@ -2008,11 +2117,13 @@ static void look_at_packets(void)
 	second = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	if (a < 0 || b < 0 || second < 0 || bound)
 	{
-		result(FAILED, "No port for this PC alone could be had (error %d).", port_net_host_last_detail());
+		result(FAILED, "No port for this PC alone could be had (error %d). "
+			"Restart the PC and try again: until then system link games cannot be played.", port_net_host_last_detail());
 		return;
 	}
 	if (port_net_bind(second, &here) == 0)
-		result(FAILED, "Two programs got the same port, so a second copy of the game would take the first one's packets.");
+		result(FAILED, "Two programs got the same port, so a second copy of the game would take the first one's packets. "
+			"Run one copy of the game at a time.");
 	else
 		result(PASSED, "A second copy of the game on this PC is told when the port is taken.");
 	port_net_host_close(second);
@@ -2042,39 +2153,30 @@ static void look_at_packets(void)
 			pause_ms(10);
 	}
 	if (!arrived)
-		result(FAILED, "Packets do not arrive even inside this PC (error %d): a firewall may stop them.",
+		result(FAILED, "Packets do not arrive even inside this PC (error %d): a firewall may stop them. "
+			"Allow the game's program in it.",
 			port_net_host_last_detail());
 	else if (bad)
 		result(FAILED, "The system told the game of packets another copy no longer took (%d times): a network game could end when "
-			"one copy does.", bad);
+			"one copy does. Run one copy of the game at a time.", bad);
 	else
 		result(PASSED, "Packets arrive inside this PC, also after another copy has gone.");
 	port_net_host_close(a);
 	port_net_host_close(b);
 }
 
-static void part_network(void)
+/* the address the game takes for system link by itself */
+static void look_at_networks(void)
 {
-	const char *fault = getenv("PORT_PC_CHECK_NETWORK"), *set = getenv("PORT_ONLINE_PORT_BASE");
-	unsigned int base = set && *set ? (unsigned int)atoi(set) : PORT_NET_PORT_BASE_DEFAULT;
 	unsigned char own[4];
-	int s, held, count, tunnel;
-	if (fault && !strcmp(fault, "none"))
-		port_net_host_stand_in("WSAIoctl", (void *)no_networks, &real_control);
-	if (fault && !strcmp(fault, "refused"))
-		port_net_host_stand_in("socket", (void *)no_socket, NULL);
-	s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
-	if (s < 0)
-	{
-		result(FAILED, "Windows gives the game no network (error %d), so system link games cannot be played. The rest of the "
-			"game does not need it.", port_net_host_last_detail());
-		return;
-	}
-	port_net_host_close(s);
+	int count, tunnel;
 	if (port_net_host_scan(own) != 0)
+	{
 		result(FAILED, "This PC is on no network now, so no system link game can be found. Plug in the cable or switch the wireless "
 			"on. The rest of the game does not need it.");
-	else if (own[0] == 169 && own[1] == 254)
+		return;
+	}
+	if (own[0] == 169 && own[1] == 254)
 		result(FAILED, "This PC is on a network that gave it no address: only PCs in the same state are found. Look at the router "
 			"or the cable.");
 	else if (own[0] == 10 || (own[0] == 172 && (own[1] & 0xf0) == 16) || (own[0] == 192 && own[1] == 168))
@@ -2082,18 +2184,72 @@ static void part_network(void)
 	else
 		result(TO_KNOW, "This PC is on a network that is not a home network's usual kind (a tunnel, or straight on the net): system "
 			"link games on your own network may not be found while it is on.");
-	if (port_net_host_scan(own) == 0)
+	count = networks(own, &tunnel);
+	if (tunnel)
+		result(TO_KNOW, "The way out of this PC is a tunnel (a VPN). The game looks for others on your own network too, but some of "
+			"these programs let nothing else through. If no system link game shows, end it, or see item 16 of the list for you.");
+	else if (count > 1)
+		result(TO_KNOW, "This PC is on %d networks at once (a virtual machine's count too); the game looks for others on all of them. "
+			"Item 16 of the list for you says what to do when it finds none.", count);
+	else if (count == 1)
+		needless(16);
+}
+
+/* whether this PC has an address on one of its networks: only then can a
+   socket be opened on it (at any free port, and nothing is sent) */
+static int is_ours(const unsigned char *own)
+{
+	struct port_net_address address;
+	int s, held;
+	loopback(&address, 0);
+	if (own[0] == 127 || (s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) < 0)
+		return 0;
+	memcpy(address.address, own, 4);
+	held = port_net_bind(s, &address) == 0;
+	port_net_host_close(s);
+	return held;
+}
+
+/* the one that the player chose (PORT_ONLINE_ADDRESS) */
+static void look_at_address(const char *chosen)
+{
+	unsigned char own[4];
+	if (!strcmp(chosen, "off"))
+		result(TO_KNOW, "System link is switched off, by the line PORT_ONLINE_ADDRESS = off in settings.txt. To play it, put a # in "
+			"front of that line.");
+	else if (!port_net_host_ipv4(chosen, own) || !is_ours(own))
+		result(FAILED, "This PC does not have the address that PORT_ONLINE_ADDRESS in settings.txt names, so no system link game can "
+			"be found. Write its present one there (ipconfig in a command prompt shows it as IPv4 Address), or put a # in front of "
+			"the line, and the game chooses.");
+	else
 	{
-		count = networks(own, &tunnel);
-		if (tunnel)
-			result(FAILED, "The way out of this PC is a tunnel (a VPN), and the game would look for others through it. End it for system "
-				"link games.");
-		else if (count > 1)
-			result(TO_KNOW, "This PC is on %d networks at once (a virtual machine's count too); the game takes the one that leads out. "
-				"Please try item 16 of the list for you.", count);
-		else if (count == 1)
-			needless(16);
+		result(PASSED, "This PC has the address that PORT_ONLINE_ADDRESS in settings.txt names for system link.");
+		needless(16);
 	}
+}
+
+static void part_network(void)
+{
+	const char *fault = port_setting("PORT_PC_CHECK_NETWORK"), *set = port_setting("PORT_ONLINE_PORT_BASE");
+	const char *chosen = port_setting("PORT_ONLINE_ADDRESS");
+	unsigned int base = set && *set ? (unsigned int)atoi(set) : PORT_NET_PORT_BASE_DEFAULT;
+	int s, held;
+	if (fault && !strcmp(fault, "none"))
+		port_net_host_stand_in("WSAIoctl", (void *)no_networks, &real_control);
+	if (fault && !strcmp(fault, "refused"))
+		port_net_host_stand_in("socket", (void *)no_socket, NULL);
+	s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+	if (s < 0)
+	{
+		result(FAILED, "Windows gives the game no network (error %d), so system link games cannot be "
+			"played. The rest of the game does not need it. Restart the PC to play them.", port_net_host_last_detail());
+		return;
+	}
+	port_net_host_close(s);
+	if (chosen)
+		look_at_address(chosen);
+	else
+		look_at_networks();
 	look_at_firewall();
 	held = ports_held(base + 1000, base + 1006);
 	if (held > 0)
@@ -2213,7 +2369,7 @@ static const struct part parts[] = {
 
 static int part_seconds(const struct part *part)
 {
-	const char *set = getenv("PORT_PC_CHECK_SECONDS");
+	const char *set = port_setting("PORT_PC_CHECK_SECONDS");
 	int seconds = set && *set ? atoi(set) : 0;
 	return seconds > 0 ? seconds : part->seconds;
 }
@@ -2519,6 +2675,18 @@ static int write_report(const char *path)
 	return good ? 0 : -1;
 }
 
+/* the check's text alone, or with the logs and the rest (report.c) */
+static int write_text_file(const char *path, int whole)
+{
+	char own[PATH_ROOM], image[PATH_ROOM + 300];
+	if (!whole)
+		return write_report(path);
+	if (own_folder(own, sizeof(own)) != 0)
+		*own = 0;
+	find_image(image, sizeof(image));
+	return port_report_write(path, own, image, report);
+}
+
 /* the console's window is this program's alone, as after a double click: it
    would close with the last line unread. (A program that has its places by
    a new start is two processes: the first one waits for this one.) */
@@ -2547,11 +2715,33 @@ int __cdecl main(int count, char **words)
 	static char text[16384];
 	char folder[PATH_ROOM], path[PATH_ROOM + 32], line[300];
 	const char *temporary = getenv("TEMP");
+	const char *name = "pc-check.txt";
 	unsigned long status;
 	size_t i;
-	int answer, where = 0;
+	int answer, where = 0, whole = 0;
 	if (count == 3 && !strcmp(words[1], "--part"))
 		return do_part(words[2]);
+	if (count > 1 && !strcmp(words[1], "--report"))
+	{
+		whole = 1;
+		name = "report.txt";
+		count--;
+		words++;
+		if (own_folder(folder, sizeof(folder)) != 0)
+			*folder = 0;
+		if (drives_folder(path, sizeof(path)) != 0)
+			*path = 0;
+		port_report_begin(folder, path);
+	}
+	/* the settings file's values are in the environment by now, so for the
+	   parts they are given, as is the folder dropped onto this program */
+	_putenv("HALO2_PORT_FILE_FIRST=");
+	if (!port_setting("HALO2_PORT_SETTINGS_FILE") && *port_settings_file())
+	{
+		static char setting[PATH_ROOM + 64];
+		snprintf(setting, sizeof(setting), "HALO2_PORT_SETTINGS_FILE=%s", port_settings_file());
+		_putenv(setting);
+	}
 	if (count > 1)
 	{
 		static char setting[PATH_ROOM + 32];
@@ -2564,7 +2754,7 @@ int __cdecl main(int count, char **words)
 		"nothing out of the game's files, so it can be sent as it is. The numbers in brackets are\n"
 		"those of the list in port/README.md.\n");
 	for (i = 0; i < sizeof(stand_ins) / sizeof(stand_ins[0]); i++)
-		if (getenv(stand_ins[i]) && *getenv(stand_ins[i]))
+		if (port_setting(stand_ins[i]))
 		{
 			add(report, sizeof(report), &report_used, "\nA test of the check itself: a part of this PC was replaced by a "
 				"stand-in.\n");
@@ -2615,15 +2805,28 @@ int __cdecl main(int count, char **words)
 	}
 	if (own_folder(folder, sizeof(folder)) == 0)
 	{
-		snprintf(path, sizeof(path), "%s\\pc-check.txt", folder);
-		where = write_report(path) == 0 ? 1 : 0;
+		snprintf(path, sizeof(path), "%s\\%s", folder, name);
+		where = write_text_file(path, whole) == 0 ? 1 : 0;
 	}
-	if (!where && temporary && *temporary && snprintf(path, sizeof(path), "%s\\pc-check.txt", temporary) < (int)sizeof(path))
-		where = write_report(path) == 0 ? 2 : 0;
-	printf(where == 1 ? "\nAll of this is in the file pc-check.txt, beside this program. That is the file to send.\n" :
-		where == 2 ? "\nAll of this is in the file pc-check.txt in your temporary folder (this program's own folder cannot be\n"
-			"written to): type %%TEMP%% in the Explorer's address line to get there. That is the file to send.\n" :
-		"\nThe text file could not be written, neither beside this program nor in the temporary folder.\n");
+	if (!where && temporary && *temporary && snprintf(path, sizeof(path), "%s\\%s", temporary, name) < (int)sizeof(path))
+		where = write_text_file(path, whole) == 0 ? 2 : 0;
+	if (whole && where)
+		printf("\nAll of this, the last two games' logs, your settings and the build are in the file report.txt,\n%s.\n"
+			"Your name, your folders, network addresses and serial numbers were left out. Open it and read it, if\n"
+			"you like, before you send it. That is the file to send.\n", where == 1 ? "beside this program" :
+			"in your temporary folder (this program's own folder cannot be written to): type %TEMP% in the\n"
+			"Explorer's address line to get there");
+	else
+		printf(where == 1 ? "\nAll of this is in the file %s, beside this program. That is the file to send.\n" :
+			where == 2 ? "\nAll of this is in the file %s in your temporary folder (this program's own folder cannot be\n"
+				"written to): type %%TEMP%% in the Explorer's address line to get there. That is the file to send.\n" :
+			"\nThe text file, %s, could not be written, neither beside this program nor in the temporary folder.\n", name);
+	if (whole)
+	{
+		fflush(stdout);
+		wait_for_enter();
+		return where ? 0 : 2;
+	}
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
 	if (own_folder(folder, sizeof(folder)) == 0 && snprintf(path, sizeof(path), "%s\\play.cmd", folder) < (int)sizeof(path) &&
 		is_file(path))
@@ -2646,11 +2849,11 @@ int __cdecl main(int count, char **words)
    check must give it ends with a status of its own */
 int __cdecl main(int count, char **words)
 {
-	const char *how = getenv("PORT_PC_CHECK_PC"), *look = getenv("HALO2_PORT_DATA_CHECK"), *window = getenv("HALO2_PORT_WINDOW");
-	const char *mark = getenv("PORT_PC_CHECK_MARK");
+	const char *how = port_setting("PORT_PC_CHECK_PC"), *look = port_setting("HALO2_PORT_DATA_CHECK"), *window = port_setting("HALO2_PORT_WINDOW");
+	const char *mark = port_setting("PORT_PC_CHECK_MARK");
 	(void)count;
 	(void)words;
-	if (!look || strcmp(look, "1") || !window || strcmp(window, "0") || !getenv("HALO2_PORT_WINDOWS_SECONDS"))
+	if (!look || strcmp(look, "1") || !window || strcmp(window, "0") || !port_setting("HALO2_PORT_WINDOWS_SECONDS"))
 		return 9;
 	if (how && strstr(how, "game-stuck"))
 		for (;;)
@@ -2671,9 +2874,10 @@ int __cdecl main(int count, char **words)
 
 /* the test's gamepad library: one gamepad in the first place.
    PORT_PC_CHECK_PC has "pad-still" (its motors take no speed), "pad-low"
-   (its battery is low), "pad-none" (there is none) or "pad-other" (Windows
-   has one more, which the library does not know) */
-static int pad_has(const char *word) { return getenv("PORT_PC_CHECK_PC") && strstr(getenv("PORT_PC_CHECK_PC"), word); }
+   (its battery is low), "pad-none" (there is none), "pad-other" (Windows
+   has one more, which neither the library nor the port knows) or
+   "pad-mapped" (one more that the port has a list of buttons for) */
+static int pad_has(const char *word) { return port_setting("PORT_PC_CHECK_PC") && strstr(port_setting("PORT_PC_CHECK_PC"), word); }
 
 unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 {
@@ -2686,23 +2890,23 @@ unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 /* Windows's own list of input devices */
 unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsigned int size)
 {
-	const unsigned int have = pad_has("pad-other") ? 1 : 0;
+	const unsigned int have = (pad_has("pad-other") ? 1 : 0) + (pad_has("pad-mapped") ? 1 : 0);
 	if (*count < have || size != 8)
 		return (unsigned int)-1;
-	if (have)
-	{
-		list[0] = (void *)1;
-		list[1] = (void *)2;
-	}
+	/* (1: the one nobody knows; 2: a DualSense) */
+	if (pad_has("pad-other"))
+		*list++ = (void *)1, *list++ = (void *)2;
+	if (pad_has("pad-mapped"))
+		*list++ = (void *)2, *list++ = (void *)2;
 	return have;
 }
 
 unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)
 {
-	static const char name[] = "\\\\?\\HID#VID_054C&PID_0CE6#1";
-	static const unsigned long told[8] = {32, 2, 0x054c, 0x0ce6, 0x100, 5ul << 16 | 1};
+	static const char name[] = "\\\\?\\HID#VID_XXXX&PID_XXXX#1";
+	const int mapped = device == (void *)2;
+	const unsigned long told[8] = {32, 2, mapped ? 0x054c : 0x1234, mapped ? 0x0ce6 : 0x5678, 0x100, 5ul << 16 | 1};
 	const unsigned int length = what == 0x20000007 ? sizeof(name) : sizeof(told);
-	(void)device;
 	if (*size < length)
 		return (unsigned int)-1;
 	memcpy(data, what == 0x20000007 ? (const void *)name : (const void *)told, length);
@@ -2736,7 +2940,7 @@ unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind,
    start again */
 static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unused)
 {
-	const char *set = getenv("PORT_PC_CHECK_SITS"), *name;
+	const char *set = port_setting("PORT_PC_CHECK_SITS"), *name;
 	void *(__stdcall *make)(void *, void *, unsigned long, unsigned long, unsigned long, const char *) = NULL;
 	void *(__stdcall *view)(void *, unsigned long, unsigned long, unsigned long, size_t, void *) = NULL;
 	void *kernel = dlopen("kernel32.dll", RTLD_NOW), *mapping = NULL;
@@ -2745,7 +2949,7 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	int file, kind;
 	(void)image;
 	(void)unused;
-	if (reason != 1 || !length || length >= sizeof(path) || getenv("HALO2_PORT_START_AGAIN"))
+	if (reason != 1 || !length || length >= sizeof(path) || port_setting("HALO2_PORT_START_AGAIN"))
 		return;
 	kind = set[length - 1];
 	snprintf(path, sizeof(path), "%.*s", (int)(length - (kind == '*' || kind == '+')), set);
@@ -2777,7 +2981,7 @@ __declspec(allocate(".CRT$XLC")) __attribute__((used)) void (__stdcall *const st
    name to give */
 PORT_VKAPI VkResult stand_in_create(const VkInstanceCreateInfo *info, const void *unused, VkInstance *instance)
 {
-	const char *card = getenv("PORT_PC_CHECK_CARD");
+	const char *card = port_setting("PORT_PC_CHECK_CARD");
 	(void)info;
 	(void)unused;
 	if (card && !strcmp(card, "crash"))
@@ -2799,7 +3003,7 @@ PORT_VKAPI VkResult stand_in_list(VkInstance instance, uint32_t *count, VkPhysic
 
 PORT_VKAPI void stand_in_properties(VkPhysicalDevice device, port_vk_physical_device_properties *properties)
 {
-	const char *card = getenv("PORT_PC_CHECK_CARD");
+	const char *card = port_setting("PORT_PC_CHECK_CARD");
 	size_t i;
 	(void)device;
 	properties->deviceType = card && !strcmp(card, "software") ? 4 : 2;
