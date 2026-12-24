@@ -274,7 +274,7 @@ struct s_location_view
 /* an entry of firing_position_history in s_actor_view */
 struct s_reference_entry
 {
-	bool unknown0;
+	bool is_marked;
 	byte unknown1;
 	s_reference reference;
 };
@@ -677,7 +677,7 @@ struct s_actor_view
 	union
 	{
 		short alert_state;
-		byte unknown086_byte;
+		byte alert_state_low_byte;
 	};
 	byte alert_decay_ticks[0x90 - 0x88];
 	s_slot slots[4];
@@ -777,7 +777,7 @@ struct s_actor_view
 	long last_vehicle_charge_time;
 	byte unknown3ec[0x3f0 - 0x3ec];
 	bool can_reuse_firing_position;
-	bool unknown3f1;
+	bool has_evaded;
 	bool uses_search_areas;
 	byte unknown3f3[0x3fe - 0x3f3];
 	short position_history_index;
@@ -829,7 +829,7 @@ struct s_actor_view
 			point3f requested_target_point;
 			short target_output_index;
 		};
-		s_path_node_position unknown490_point;
+		s_path_node_position requested_target_position;
 	};
 	bool ignores_visibility;
 	bool wants_weapon_lowered;

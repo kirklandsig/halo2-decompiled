@@ -353,7 +353,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 		actor->wants_to_fire = true;
 		actor->ignores_visibility = true;
 		actor->has_point_target = true;
-		actor->unknown490_point = point;
+		actor->requested_target_position = point;
 		if (weapon_index != NONE)
 		{
 			s_character_weapon_0b *weapon = (s_character_weapon_0b *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);

@@ -70,11 +70,11 @@ bool __stdcall collision_model_gather_sphere_hits(s_lookup *lookup, point3f cons
     bool result = false;
     s_iterator iterator;
     collision_model_bsp_iterator_initialize((dword)lookup->tag_b, (s_mix_output *)&iterator,
-        (s_mix_source *)lookup->tag_a, (signed char *)lookup->pointer_a);
+        (s_mix_source *)lookup->tag_a, (signed char *)lookup->region_permutations);
     while (iterator.advance())
     {
         dword position = iterator.position;
-        transform4x3f const *matrix = (transform4x3f const *)lookup->pointer_b + (position & 0xff);
+        transform4x3f const *matrix = (transform4x3f const *)lookup->matrices_by_node + (position & 0xff);
         transform4x3f inverse;
         matrix4x3_invert(matrix, &inverse);
         real scale = inverse.scale;

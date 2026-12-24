@@ -162,7 +162,7 @@ bool havok_component_unknown10_recent(s_havok_component const *component)
 
 struct s_damage_owner;
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_index, vector3f const *direction);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_index, vector3f const *direction);
 long collision_damage_object_is_eligible(long object_index);
 void havok_component_unknown10_expire(s_havok_component *component);
 
@@ -180,7 +180,7 @@ struct s_collision_damage_event
 	long definition_index;
 	dword flags;
 	byte owner[12];
-	long owner_object;
+	long owner_object_index;
 	byte unknown18[0x24 - 0x18];
 	point3f position;
 	point3f origin;
@@ -244,7 +244,7 @@ bool havok_collision_apply_speed_damage(long object_index, point3f const *positi
 				if (use_owner)
 				{
 					object_get_damage_owner(owner_index, (s_damage_owner *)event.owner);
-					event.owner_object = owner_index;
+					event.owner_object_index = owner_index;
 				}
 				else
 					object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
@@ -346,7 +346,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
                         real damage = (force - definition->minimum_force) * damage_span / (definition->maximum_force - definition->minimum_force) + lower;
                         event.damage = lower > damage ? lower : damage > upper ? upper : damage;
                         object_get_damage_owner(component->object_index, (s_damage_owner *)event.owner);
-                        event.owner_object = component->object_index;
+                        event.owner_object_index = component->object_index;
                         // The damage has both the collision flag (0x100) and the blast flag (1).
                         event.flags |= 0x101;
                         damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);

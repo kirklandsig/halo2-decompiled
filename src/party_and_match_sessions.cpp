@@ -560,17 +560,17 @@ void session_searches_dispose(void);
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// Sets up the client, the owner, the ten states and the searches. unknown40 is the out of band sender,
+// Sets up the client, the owner, the ten states and the searches. The first argument supplies the sender,
 // unknown44 the channel monitor and unknown2c the session list.
 // @retail 0x58ee0
-bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b)
+bool network_session_manager_initialize(long out_of_band_sender, long unknown44, void *unknown2c, c_network_game_session *session_a, c_network_game_session *session_c, c_network_game_session *session_b)
 {
 	g_session_lifecycle_state.client.session = session_b;
 	g_session_lifecycle_state.client.requests = NULL;
 	g_session_lifecycle_state.client.request_count = 0;
 	g_session_lifecycle_state.client.mode = 1;
 	session_b->listener = (c_network_session_listener *)&g_session_lifecycle_state.client;
-	SESSION_OWNER->session_owner_initialize(unknown40, unknown44, unknown2c, session_a, session_c, session_b, &g_session_lifecycle_state.client);
+	SESSION_OWNER->session_owner_initialize(out_of_band_sender, unknown44, unknown2c, session_a, session_c, session_b, &g_session_lifecycle_state.client);
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_none), owner, 0, false, false);
 	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_pre_game), owner, 1, true, false);

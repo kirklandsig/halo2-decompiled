@@ -70,7 +70,7 @@ struct s_shape_ray
 struct s_shape_ray_result
 {
 	vector3f normal;
-	real field_c;
+	real normal_w;
 	long field_10;
 	real fraction;
 };
@@ -266,7 +266,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 				out->i = normal->i;
 				out->j = normal->j;
 				out->k = normal->k;
-				result->field_c = 0.0f;
+				result->normal_w = 0.0f;
 			}
 		}
 	}

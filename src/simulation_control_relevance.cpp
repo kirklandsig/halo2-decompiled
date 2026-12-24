@@ -22,7 +22,7 @@ void __stdcall simulation_object_get_update_interval(long object_index, s_releva
 	object_get_world_position(object_index, &position);
 	real result = simulation_position_get_relevance(observers, &position, g_network_configuration.control_relevance_distance);
 	*relevance = result;
-	real upper = g_network_configuration.realcbc;
+	real upper = g_network_configuration.fast_update_relevance;
 	long near_value = g_network_configuration.maximum_control_update_time;
 	long far_value = g_network_configuration.minimum_control_update_time;
 	real lower = g_network_configuration.slow_update_relevance;

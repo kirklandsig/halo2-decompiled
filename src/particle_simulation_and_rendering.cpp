@@ -667,9 +667,9 @@ long particle_system_create(s_effect_particle_system_definition *definition, lon
 				/* the flags: is_emitting and simulates_particles */
 				*((word *)particle_system + 6) = 9;
 				if (TEST_FIELD_BIT(definition->stops_on_first_expiry))
-					particle_system->flag4 = true;
+					particle_system->stops_on_first_expiry = true;
 				else
-					particle_system->flag4 = false;
+					particle_system->stops_on_first_expiry = false;
 				if (TEST_FIELD_BIT(definition->persists_offscreen))
 					particle_system->persists_offscreen = true;
 				else
@@ -735,7 +735,7 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 }
 
 // Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
-// spawn->unknown is the length of the step and spawn->scale the time before it, both in seconds. field_b4
+// spawn->step_seconds is the length of the step and spawn->scale the time before it, both in seconds. field_b4
 // says that the matrix is relative to the first person view.
 // @retail 0x175270
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4)
@@ -758,7 +758,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		particle_system_link_location(particle_location, &particle_system->location_index, &particle_system->last_location_index);
 		particle_location->position = matrix->position;
 	}
-	particle_system->normalized_age = (spawn->unknown + spawn->scale) * particle_system->inverse_lifetime;
+	particle_system->normalized_age = (spawn->step_seconds + spawn->scale) * particle_system->inverse_lifetime;
 	particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, spawn->location_index);
 	if (particle_system != cache.system)
 	{
@@ -771,7 +771,7 @@ void particle_system_emit_at_transform(s_particle_system_datum *particle_system,
 		cache.mask &= 0xfffecf7f;
 	}
 	cache.particle_inputs_ensure(0x1ffff);
-	particle_location_update_emitters(particle_location, field_b4, spawn->unknown, particle_system, cache.values, matrix);
+	particle_location_update_emitters(particle_location, field_b4, spawn->step_seconds, particle_system, cache.values, matrix);
 	spawn->location_index = particle_location->next_index;
 }
 
@@ -909,7 +909,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
 			spawn.scale = *(real *)(particle + 8) / *(real *)(particle + 0xc) - dt;
-			spawn.unknown = dt;
+			spawn.step_seconds = dt;
 			spawn.location_index = child->location_index;
 			s_effect_particle_system_definition *child_definition = child->particle_system_lookup_source_block();
 			c_particle_tag_interface *child_tag = particle_object_for_tag(child_definition->tag_index);

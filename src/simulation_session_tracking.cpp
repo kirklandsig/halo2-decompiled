@@ -96,7 +96,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 		for (long i = 0; i < members->count; i++)
 			machines[i] = *(s_machine_address *)((byte *)&members->members[i] + 10);
 		watcher->machine_update_number = watcher->session->membership_change_count;
-		watcher->unknown14 = members->host;
+		watcher->host_member_index = members->host;
 		watcher->machine_mask = mask;
 		watcher->local_member_index = local;
 		memcpy(watcher->machine_addresses, machines, sizeof(machines));
@@ -341,7 +341,7 @@ static __forceinline s_simulation_world_player *simulation_world_player_try_get(
 }
 
 // Makes the players leave whose machines have gone, and marks them as changed in the world of a host. Then
-// remembers the machines as those the players were checked against (unknownbcc and unknownbd0).
+// remembers the machines as those the players were checked against (checked_machine_mask and checked_machine_addresses).
 // @retail 0x84270
 void simulation_watcher_update_machines(s_simulation_world_owner *watcher)
 {
@@ -370,8 +370,8 @@ void simulation_watcher_update_machines(s_simulation_world_owner *watcher)
 			}
 		}
 	}
-	watcher->unknownbcc = watcher->machine_mask;
-	memcpy(watcher->unknownbd0, watcher->machine_addresses, sizeof(watcher->unknownbd0));
+	watcher->checked_machine_mask = watcher->machine_mask;
+	memcpy(watcher->checked_machine_addresses, watcher->machine_addresses, sizeof(watcher->checked_machine_addresses));
 	watcher->player_update_number = NONE;
 }
 
@@ -399,15 +399,15 @@ void simulation_world_unconfirm_players(c_simulation_world_state *world);
 void simulation_watcher_reset(s_simulation_world_owner *watcher)
 {
 	watcher->machine_update_number = NONE;
-	watcher->unknown14 = NONE;
+	watcher->host_member_index = NONE;
 	watcher->player_update_number = NONE;
 	watcher->local_member_index = NONE;
 	watcher->machine_mask = 0;
 	memset(watcher->machine_addresses, 0, sizeof(watcher->machine_addresses));
 	watcher->has_machine_changes = false;
 	simulation_player_collection_clear(&watcher->players);
-	watcher->unknownbcc = 0;
-	memset(watcher->unknownbd0, 0, sizeof(watcher->unknownbd0));
+	watcher->checked_machine_mask = 0;
+	memset(watcher->checked_machine_addresses, 0, sizeof(watcher->checked_machine_addresses));
 	watcher->needs_player_acknowledgment = true;
 }
 
@@ -430,8 +430,8 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
 	simulation_player_collection_clear(&watcher->players);
 	simulation_player_collection_build(&watcher->players);
 	s_watcher_machines *machines = (s_watcher_machines *)g_local_player_assignments;
-	watcher->unknownbcc = machines->count;
-	memcpy(watcher->unknownbd0, machines->machines, sizeof(watcher->unknownbd0));
+	watcher->checked_machine_mask = machines->count;
+	memcpy(watcher->checked_machine_addresses, machines->machines, sizeof(watcher->checked_machine_addresses));
 	watcher->player_update_number = NONE;
 	watcher->needs_player_acknowledgment = true;
 	c_simulation_world_state *world = watcher->world;
@@ -903,7 +903,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
    }
   }
   watcher->machine_update_number = update;
-  watcher->unknown14 = host;
+  watcher->host_member_index = host;
   watcher->machine_mask = mask;
   watcher->local_member_index = *(long *)((byte *)watcher->world + 0x14);
   memcpy(watcher->machine_addresses, machines, sizeof(machines));

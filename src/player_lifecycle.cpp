@@ -784,8 +784,8 @@ struct s_unit_flags_view
 	byte unknown000[0x10a];
 	word unknown10a_bit0 : 1;
 	word unknown10a_bit1 : 1;
-	word unknown10a_bit2 : 1;
-	word unknown10a_bit3 : 1;
+	word body_depleted : 1;
+	word shield_depleted : 1;
 };
 
 static inline byte *object_get_unchecked(long object_index)
@@ -805,7 +805,7 @@ bool __stdcall players_find_shield_depleted_unit(long *unit_index)
 	while ((player = (s_player *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
 		if (player->unit_index != NONE &&
-			TEST_FIELD_BIT(((s_unit_flags_view *)object_get_unchecked(player->unit_index))->unknown10a_bit3))
+			TEST_FIELD_BIT(((s_unit_flags_view *)object_get_unchecked(player->unit_index))->shield_depleted))
 		{
 			*unit_index = player->unit_index;
 			return true;
@@ -1324,7 +1324,7 @@ bool __stdcall player_spawn_unit(long player_index)
 		player->kept_unit_index = NONE;
 		if (unit_index != NONE)
 		{
-			if (TEST_FIELD_BIT(((s_unit_flags_view *)object_get_unchecked(unit_index))->unknown10a_bit2))
+			if (TEST_FIELD_BIT(((s_unit_flags_view *)object_get_unchecked(unit_index))->body_depleted))
 			{
 				object_request_deletion(unit_index);
 			}
@@ -2671,7 +2671,7 @@ struct s_damage_event
 		dword flags;
 	};
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long unknown18;
 	long unknown1c;
 	short unknown20;

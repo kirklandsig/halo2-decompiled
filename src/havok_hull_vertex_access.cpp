@@ -18,7 +18,7 @@ struct s_havok_first_shape_vertex
 	long x;
 	long y;
 	long z;
-	long field_c;
+	long w;
 };
 
 class c_havok_hull_first_vertex
@@ -36,7 +36,7 @@ void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 	out->x = source->first_x;
 	out->y = source->first_y;
 	out->z = source->first_z;
-	out->field_c = 0;
+	out->w = 0;
 }
 
 struct s_havok_support_vertex_block

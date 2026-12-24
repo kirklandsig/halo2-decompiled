@@ -49,15 +49,15 @@ struct c_a : c_b
 
 struct s_tag_ref_data;
 
-/* The collision model of an object: tag_a is its model, tag_b the collision model, pointer_a the permutation
-   of each region and pointer_b the transforms of the nodes. */
+/* The collision model of an object: tag_a is its model, tag_b the collision model, region_permutations the permutation
+   of each region and matrices_by_node the transforms of the nodes. */
 struct s_lookup
 {
 	long handle;
 	s_tag_ref_data *tag_a;
 	s_tag_ref_data *tag_b;
-	void *pointer_a;
-	void *pointer_b;
+	void *region_permutations;
+	void *matrices_by_node;
 
 	bool initialize(long handle);
 };

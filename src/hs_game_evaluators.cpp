@@ -208,8 +208,8 @@ struct s_timed_effect_view
 	real far_clip_distance;
 	bool blend_requested;
 	byte unknown199[3];
-	real value19c;
-	real value1a0;
+	real initial_blend_value;
+	real target_blend_value;
 	real blend_start_time;
 	real blend_end_time;
 	bool bitmap_enabled;
@@ -962,7 +962,7 @@ struct s_damage_data_view
 struct s_damage_event;
 void damage_event_initialize(s_damage_event *data, long definition_index);
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index, vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index, vector3f const *impact_normal);
 
 /* Applies damage in a radius around the flag. In mode 4 the client leaves scripted damage to the host. */
 // @retail 0x2a06a0
@@ -5059,7 +5059,7 @@ extern s_hs_builtin_signature const g_hs_ai_keep_active_signature = { _hs_type_v
 
 /* [318] Only an unassigned actor accepts the change to flag00b. */
 // @retail 0x2a57b0
-void __stdcall function_2a57b0(short function_index, long thread_index, bool initialize)
+void __stdcall hs_ai_set_unassigned_actor_flag(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
@@ -5070,7 +5070,7 @@ void __stdcall function_2a57b0(short function_index, long thread_index, bool ini
 	}
 }
 
-extern s_hs_builtin_signature const g_hs_command_318_signature = { _hs_type_void, 0, function_2a57b0, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
+extern s_hs_builtin_signature const g_hs_command_318_signature = { _hs_type_void, 0, hs_ai_set_unassigned_actor_flag, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
 /* [321] Toggles aggressive pursuit for the selected actors. */
 // @retail 0x2a5800
@@ -9604,8 +9604,8 @@ inline void timed_effect_start_blend(real a, real b, real seconds)
 	{
 		globals->blend_requested = true;
 		globals->blend_start_time = (real)g_frame_parameters.time;
-		globals->value19c = a;
-		globals->value1a0 = b;
+		globals->initial_blend_value = a;
+		globals->target_blend_value = b;
 		globals->blend_end_time = (real)(seconds + g_frame_parameters.time);
 	}
 }

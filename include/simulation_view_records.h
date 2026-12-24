@@ -216,7 +216,7 @@ struct s_simulation_world_owner
 	byte observer[4];
 	c_network_game_session *session;
 	long machine_update_number;
-	long unknown14;
+	long host_member_index;
 	long player_update_number;
 	long machine_mask;
 	long local_member_index;
@@ -224,8 +224,8 @@ struct s_simulation_world_owner
 	bool has_machine_changes;
 	byte unknown85[3];
 	s_simulation_player_collection players;
-	long unknownbcc;
-	dword unknownbd0[0x18];
+	long checked_machine_mask;
+	dword checked_machine_addresses[0x18];
 	bool needs_player_acknowledgment;
 };
 

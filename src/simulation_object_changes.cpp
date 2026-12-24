@@ -34,7 +34,7 @@ struct s_position_bounds
    0x40   bounded_a: the body vitality, -1 to 1, and whether it may recharge now
    0x80   bounded_b: the shield vitality, 0 to 3, and whether it may recharge now
    0x100  count and bytes: the damage states of the model's regions
-   0x200  tag_value, words_a and words_b: the number of the model's constraints, and masks of the broken and
+   0x200  tag_value, broken_constraint_mask and loosened_constraint_mask: the number of the model's constraints, and masks of the broken and
           the loosened ones */
 struct s_object_state
 {
@@ -54,8 +54,8 @@ struct s_object_state
 	byte count;
 	byte bytes[16];
 	byte tag_value;
-	word words_a;
-	word words_b;
+	word broken_constraint_mask;
+	word loosened_constraint_mask;
 };
 
 /* The object fields that are compared, under the names they have in s_object_state. selector_a and
@@ -74,8 +74,8 @@ struct s_object_replicated_fields_view
 	vector3f vector_b;
 	real scalar;
 	byte unknownac[0x3c];
-	word words_a;
-	word words_b;
+	word broken_constraint_mask;
+	word loosened_constraint_mask;
 	byte unknowne4[8];
 	real bounded_a;
 	real bounded_b;
@@ -268,13 +268,13 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 		if (state->tag_value == value)
 		{
-			word state_words = state->words_a;
-			word object_words = object->words_a;
-			if (state_words != object_words || state->words_b != object->words_b)
+			word state_words = state->broken_constraint_mask;
+			word object_words = object->broken_constraint_mask;
+			if (state_words != object_words || state->loosened_constraint_mask != object->loosened_constraint_mask)
 			{
 				// A difference counts even if the saved masks already include every broken or loose constraint.
-				state->words_a = object_words | state_words;
-				state->words_b |= object->words_b;
+				state->broken_constraint_mask = object_words | state_words;
+				state->loosened_constraint_mask |= object->loosened_constraint_mask;
 				changed |= 0x200;
 			}
 		}

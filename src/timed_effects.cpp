@@ -217,8 +217,8 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         real fraction4 = 0.0f;
         if (globals->color_transition_end_time != globals->color_transition_start_time)
             fraction4 = (real)PIN((g_frame_parameters.time - globals->color_transition_start_time) / (globals->color_transition_end_time - globals->color_transition_start_time), 0.0, 1.0);
-        real &output_4c = globals->unknown4c;
-        timed_effect_interpolate(globals->initial_color_parameter, globals->unknown100, fraction4, &output_4c);
+        real &output_4c = globals->color_parameter;
+        timed_effect_interpolate(globals->initial_color_parameter, globals->target_color_parameter, fraction4, &output_4c);
         real &output_50_0 = globals->color_scales[0];
         timed_effect_interpolate(globals->initial_first_color_scale, globals->target_first_color_scale, fraction4, &output_50_0);
         real &output_50_1 = globals->color_scales[1];

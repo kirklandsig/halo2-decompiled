@@ -113,11 +113,11 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 		short goal = actor->goal_type;
 
 		if ((goal == 4 || goal == 6 || goal == 5) &&
-			squad_has_firing_position(actor_index, actor->unknown4b8_reference, false))
+			squad_has_firing_position(actor_index, actor->firing_position_reference, false))
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 
-			s_path_node_position *firing_position = (s_path_node_position *)firing_position_resolve_reference(actor->unknown4b8_reference);
+			s_path_node_position *firing_position = (s_path_node_position *)firing_position_resolve_reference(actor->firing_position_reference);
 			if (path_point_world_distance(firing_position, &actor->position) <= radius + 0.2)
 				actor->has_reached_firing_position = true;
 		}
@@ -143,7 +143,7 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 			{
 				request.type = 0x2d;
 				request.turn.perch_pose = 0;
-				if (!firing_position_get_perch_target(actor->unknown4b8_reference, &request.turn.point, &request.turn.vector))
+				if (!firing_position_get_perch_target(actor->firing_position_reference, &request.turn.point, &request.turn.vector))
 					goto request_failed;
 			}
 			else if (actor->goal_type == 4)
@@ -151,12 +151,12 @@ void actor_on_path_arrival(long actor_index, bool unknown)
 				long character = character_general_settings_get(actor->tag_index);
 
 				if (!character || (*(byte *)character & 2) ||
-					!(firing_position_resolve_reference(actor->unknown4b8_reference)->flags & 0x40))
+					!(firing_position_resolve_reference(actor->firing_position_reference)->flags & 0x40))
 				{
 					break;
 				}
 				request.type = 0x2f;
-				if (!firing_position_get_landing_target(actor->unknown4b8_reference, &request.face.point, &request.face.facing))
+				if (!firing_position_get_landing_target(actor->firing_position_reference, &request.face.point, &request.face.facing))
 					goto request_failed;
 				request.face.facing = actor->forward;
 			}

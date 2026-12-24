@@ -24,7 +24,7 @@ struct s_session_join_request;
 class c_network_session_listener
 {
 public:
-	virtual void unknown00(const s_network_address_and_port *address, const s_session_join_request *request);
+	virtual void join_requested(const s_network_address_and_port *address, const s_session_join_request *request);
 	virtual void member_left(const s_session_id *id);
 	virtual void session_closed();
 	virtual bool player_can_join(const void *identity);
@@ -613,7 +613,7 @@ void network_session_set_mode(c_network_game_session *session, long mode)
 				waiting = true;
 			}
 		}
-		session->value7660 = session->type;
+		session->previous_mode = session->type;
 		session->is_awaiting_mode_acks = true;
 		session->mode_ack_start_time = network_session_time_now();
 		session->type = mode;
@@ -2861,21 +2861,21 @@ void session_parameters_apply_update(s_session_parameters *parameters, const s_s
 		wide_string_copy_bounded(parameters->name, update->name, 16);
 		wide_string_copy_bounded(parameters->description, update->description, 32);
 	}
-	if (update->unknown60_changed)
+	if (update->map_status_changed)
 	{
 		parameters->map_load_status = update->map_load_status;
 		parameters->map_load_percent = update->map_load_percent;
 	}
-	if (update->unknown68_changed)
+	if (update->network_quality_changed)
 	{
 		parameters->downstream_bandwidth = update->downstream_bandwidth;
 		parameters->estimated_bandwidth = update->estimated_bandwidth;
 		parameters->address_translation_mode = update->address_translation_mode;
 		memcpy(parameters->member_latency, update->member_latency, sizeof(parameters->member_latency));
 	}
-	if (update->unknown84_changed)
+	if (update->hopper_map_status_changed)
 		memcpy(parameters->hopper_map_status, update->hopper_map_status, sizeof(parameters->hopper_map_status));
-	if (update->unknownc4_changed)
+	if (update->online_round_status_changed)
 		parameters->online_round_status = update->online_round_status;
 }
 
@@ -3814,7 +3814,7 @@ bool __stdcall network_session_handle_join_request(c_network_game_session *sessi
  memcpy(&request, (const byte *)message + 0xc, sizeof(request));
  long reason = network_session_evaluate_join_request(session, &request);
  if (!reason && session->listener)
-  session->listener->unknown00(address, &request);
+  session->listener->join_requested(address, &request);
  else
   network_session_reply_join_request(session, (long)address, &request, reason);
  return true;

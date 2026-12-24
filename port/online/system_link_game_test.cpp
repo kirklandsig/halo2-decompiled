@@ -3830,7 +3830,7 @@ static void voice_wait_in_the_lobby(const char *directory)
    A client with PORT_TEST_SPEAKERS has no headset. In the
    lobby its game routes a remote talker by voice_player_settings_update_passive (0x57960):
    the local player's route is 1, a headset, only when the player has one
-   (voice_get_unknownEE, voice_route_apply_port_state 0x57d60), so with none it is 2,
+   (voice_read_enabled_mask, voice_route_apply_port_state 0x57d60), so with none it is 2,
    the radio, and voice_talker_apply_routes (0x57eb0) gives the talker bins 0 to 2
    on port 4, the speakers, and priority 0 there; the profile's "voice
    through TV" (port state 1, the default 0 here) gives the same, and only
@@ -4047,7 +4047,7 @@ struct s_online_mutelist_globals
 	long user_counts[4];
 };
 extern s_online_mutelist_globals g_online_mutelist_globals;
-bool voice_test_unknownF0(long port, long bit);
+bool voice_test_mute_mask(long port, long bit);
 dword voice_get_port_flags(long port);
 void voice_set_port_state(long controller_index, long voice_through_tv);
 long voice_get_member_index(void);
@@ -4068,7 +4068,7 @@ static long muted_in_the_map = NONE;	/* on the first client: the host's player *
 /* whether one of the two muted the other, as this copy's game has it */
 static bool muted_pair(long a, long b)
 {
-	return voice_test_unknownF0(a, b) || voice_test_unknownF0(b, a);
+	return voice_test_mute_mask(a, b) || voice_test_mute_mask(b, a);
 }
 
 /* the player's voice output is off, as this copy's game has it (what
@@ -4191,7 +4191,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 		for (long i = 0; i < SAMPLED_PLAYERS; i++)
 			if (all & (1 << i))
 			{
-				if (i != host_player && voice_test_unknownF0(i, host_player))
+				if (i != host_player && voice_test_mute_mask(i, host_player))
 				{
 					who_muted = i;
 					muters++;
@@ -4529,7 +4529,7 @@ static void voice_frame(long own, bool placing)
 	if (muted_in_the_map != NONE && own != NONE)
 	{
 		/* the mark is there from the frame after this one */
-		if (!voice_test_unknownF0(own, muted_in_the_map))
+		if (!voice_test_mute_mask(own, muted_in_the_map))
 			mute_list(muted_in_the_map);
 		else
 			mute_list_read();

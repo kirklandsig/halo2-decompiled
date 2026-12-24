@@ -196,7 +196,7 @@ struct s_damage_event
 		dword flags;
 	};
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long ignored_object_index;
 	long leaf_index;
 	short cluster_index;
@@ -248,9 +248,9 @@ struct s_damage_region_accumulator
 	s_damage_info *vitality_settings;
 	short reaction_animation_index;
 	byte unknown0a[2];
-	long unknown0c;
+	long hit_region_index;
 	long hit_node_index;
-	long unknown14;
+	long impact_normal;
 	real base_damage;
 	real damage;
 	real shield_damage;
@@ -513,8 +513,8 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 	bool at_marker);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long a);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 struct s_damage_report;
 void damage_apply_aftermath(s_damage_report const *report, long object_index);
 void __stdcall biped_spawn_characters_on_death(long object_index);
@@ -645,7 +645,7 @@ void damage_event_initialize(s_damage_event *data, long definition_index)
 	data->owner.object_index = NONE;
 	data->owner.player_index = NONE;
 	data->owner.team = NONE;
-	data->unknown14 = NONE;
+	data->owner_object_index = NONE;
 	data->leaf_index = NONE;
 	data->cluster_index = NONE;
 	data->bsp_index = g_scenario_loaded_structure;
@@ -3036,8 +3036,8 @@ enum
    requests and hits passed to riders skip carriers. Each object gets its own damage report.
    The hit node and model entry indices refer to the original target and may be NONE. */
 // @retail 0xd7b80
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14)
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal)
 {
 	bool body_children = true;
 	bool shield_children = true;
@@ -3123,15 +3123,15 @@ void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, s
 
 			if (i == 0)
 			{
-				accumulator.unknown0c = unknown0c;
+				accumulator.hit_region_index = hit_region_index;
 				accumulator.hit_node_index = node_index;
-				accumulator.unknown14 = (long)unknown14;
+				accumulator.impact_normal = (long)impact_normal;
 			}
 			else
 			{
-				accumulator.unknown0c = NONE;
+				accumulator.hit_region_index = NONE;
 				accumulator.hit_node_index = NONE;
-				accumulator.unknown14 = 0;
+				accumulator.impact_normal = 0;
 			}
 
 			long region_index = accumulator.region_entry ? *(short *)((byte *)accumulator.region_entry + 6) :

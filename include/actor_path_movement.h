@@ -73,7 +73,7 @@ struct s_actor_moving
 	union
 	{
 		s_path_node_position unknown4b8;
-		s_reference unknown4b8_reference;
+		s_reference firing_position_reference;
 	};
 	byte unknown4c8[0x4cc - 0x4c8];
 	real arrival_radius_override;

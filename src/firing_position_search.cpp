@@ -146,7 +146,7 @@ struct s_reference_candidate_view
 	bool is_valid;
 	bool is_penalized;
 	byte unknown4e[2];
-	real value50;
+	real score_before_finalization;
 	real score;
 	bool is_perch;
 	bool is_aerial;
@@ -176,7 +176,7 @@ bool firing_position_candidate_initialize(s_reference reference, s_firing_positi
 		candidate->path_clearance = FLT_MAX;
 		candidate->target_path_direction = *g_real_math_zero_vector3d;
 		candidate->distance_squared = 0.0f;
-		candidate->value50 = 0.0f;
+		candidate->score_before_finalization = 0.0f;
 		candidate->score = 0.0f;
 		candidate->is_valid = true;
 		candidate->is_penalized = false;
@@ -383,7 +383,7 @@ bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, 
     if (count > 0)
         data = *(long **)(header + 0xc8);
     position->score = 0.0f;
-    position->unknown50 = 0.0f;
+    position->score_before_finalization = 0.0f;
     position->is_valid = true;
     position->is_flagged = false;
     if (!context->uses_flight_paths && (!data || position->definition->sector_index < 0 || position->definition->sector_index >= *data))
@@ -398,7 +398,7 @@ bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, 
         {
             if (context->has_point)
                 firing_position_classify_visibility(actor_index, context, position);
-            position->unknown50 = position->score;
+            position->score_before_finalization = position->score;
             position->is_valid = firing_position_finalize_candidate(actor_index, context, position);
         }
     }

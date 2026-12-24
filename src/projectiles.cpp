@@ -1722,7 +1722,7 @@ struct s_damage_event
 	long definition_index;
 	dword flags;
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long unknown18;
 	s_location location;
 	point3f position;
@@ -1740,8 +1740,8 @@ struct s_damage_event
 };
 
 void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index);
 
 /* Detonations probe only downward for a surface. */

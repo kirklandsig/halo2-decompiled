@@ -5,7 +5,7 @@
 
 struct s_havok_world_step_options
 {
-	char flag_0;
+	char can_cache_separation;
 	char unknown1[3];
 	long contact_merge_distance;
 	long contact_slide_limit;
@@ -45,7 +45,7 @@ struct s_havok_world_settings_snapshot
 	float penetration_increment_ratio;
 	long minimum_search_step;
 	long collision_tolerance;
-	char flag_64;
+	char can_cache_separation;
 	char unknown65[3];
 	long contact_merge_distance;
 	long contact_slide_limit;
@@ -114,7 +114,7 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->contact_slide_limit = link->detail->contact_slide_limit;
 	out->weld_plane_tolerance = link->detail->weld_plane_tolerance;
 	// This flag controls whether collision checks can reuse a cached separation.
-	out->flag_64 = link->detail->flag_0;
+	out->can_cache_separation = link->detail->can_cache_separation;
 	out->flag_78 = link->detail->flag_14;
 	out->linear_cast_tolerance = link->detail->linear_cast_tolerance;
 	out->linear_cast_iteration_count = link->detail->linear_cast_iteration_count;

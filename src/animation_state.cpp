@@ -1512,7 +1512,7 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 			break;
 		case 4:
 		{
-			s_graph_element3c *element = (s_graph_element3c *)sorted_array_find_by_key((s_sorted_array *)&graph->unknown3c_count,
+			s_graph_element3c *element = (s_graph_element3c *)sorted_array_find_by_key((s_sorted_array *)&graph->suspension_animation_count,
 				name, sizeof(s_graph_element3c));
 
 			if (element)
@@ -1523,7 +1523,7 @@ bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapo
 		}
 		case 5:
 		{
-			s_graph_element44 *element = (s_graph_element44 *)sorted_array_find_by_key((s_sorted_array *)&graph->unknown44_count,
+			s_graph_element44 *element = (s_graph_element44 *)sorted_array_find_by_key((s_sorted_array *)&graph->function_animation_count,
 				name, sizeof(s_graph_element44));
 
 			if (element)

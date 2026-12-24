@@ -173,7 +173,7 @@ struct s_unit
 	long unknown254;
 	byte seat_impulse_ticks;
 	byte unknown259;
-	short unknown25a;
+	short last_squad_index;
 	real seat_power[2];
 	real flashlight_brightness;
 	real flashlight_grace_time;
@@ -271,7 +271,7 @@ UNIT_OFFSET_CHECK(last_enemy_kill_time, 0x2ec);
 UNIT_OFFSET_CHECK(damage_codes, 0x330);
 UNIT_OFFSET_CHECK(previous_player_index, 0x140);
 UNIT_OFFSET_CHECK(first_eye_node_index, 0x1f6);
-UNIT_OFFSET_CHECK(unknown25a, 0x25a);
+UNIT_OFFSET_CHECK(last_squad_index, 0x25a);
 UNIT_OFFSET_CHECK(death_time, 0x2e0);
 UNIT_OFFSET_CHECK(dialogue_offset, 0x342);
 UNIT_OFFSET_CHECK(stun_ticks, 0x2e8);
@@ -418,7 +418,7 @@ struct s_damage_event
 		dword flags;
 	};
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long ignored_object_index;
 	long leaf_index;
 	short cluster_index;
@@ -674,8 +674,8 @@ long sound_play_on_node(long object_index, short value, point3f const *position,
 
 
 void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 
 struct s_sound_label_play
 {
@@ -5367,7 +5367,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 	unit->unknown250 = NONE;
 	unit->unknown254 = NONE;
 	unit->seat_impulse_ticks = 0;
-	unit->unknown25a = NONE;
+	unit->last_squad_index = NONE;
 	unit->death_delay_ticks = 0;
 	unit->unknown2d4 = NONE;
 	unit->recent_enemy_kill_count = 0;
@@ -5805,7 +5805,7 @@ void __stdcall unit_on_death(long unit_index, long object_index, point3f const *
 	long actor_index = unit->actor_index;
 	if (actor_index != NONE)
 	{
-		unit->unknown25a = *(short *)((byte *)g_actors->data + (actor_index & 0xffff) * 0x888 + 0x30);
+		unit->last_squad_index = *(short *)((byte *)g_actors->data + (actor_index & 0xffff) * 0x888 + 0x30);
 		actor_remove_and_adjust_drops(actor_index);
 		unit->actor_index = NONE;
 	}

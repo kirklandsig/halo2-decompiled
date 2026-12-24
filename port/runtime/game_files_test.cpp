@@ -15,7 +15,7 @@ struct file_reference_data
 {
 	dword signature;
 	word flags;
-	word unknown06;
+	word location;
 	char path[256];
 	byte unknown108[8];
 };

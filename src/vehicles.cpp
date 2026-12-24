@@ -1133,8 +1133,8 @@ void vehicle_update_ground_effects(long vehicle_index);
 void __stdcall vehicle_update_contact_timers(long vehicle_index, s_vehicle_physics_state *state);
 bool unit_is_controlled_by_actor(long object_index);
 void damage_event_initialize(s_damage_event *data, long definition_index);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index,
-	vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index,
+	vector3f const *impact_normal);
 void __stdcall object_set_region_state_flag(long object_index, long a, long b, long mask);
 bool unit_animation_base_is_unfinished(long unit_index);
 void object_request_late_update(long object_index);

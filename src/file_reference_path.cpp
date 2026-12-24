@@ -10,7 +10,7 @@ struct file_reference_data
 	dword signature;
 	byte flags; /* e_file_reference_flags: bit 0 set for a file, clear for a directory */
 	byte unknown05;
-	word unknown06;
+	word location;
 	char path[256];
 	byte unknown108[8];
 };

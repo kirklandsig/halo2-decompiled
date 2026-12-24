@@ -136,8 +136,8 @@ static inline void first_person_indices_reset(s_first_person_indices *indices)
 }
 
 /* A first person weapon (0x1010 bytes). weapon_model_index and arms_model_index hold the node counts of the
-   two models, and orientation_count and node_count that of the animation graph. unknown2fc_node is the node
-   of a second weapon that is mirrored, and unknown2fe_node the node it then hangs from, or both are NONE.
+   two models, and orientation_count and node_count that of the animation graph. mirrored_root_node_index is the node
+   of a second weapon that is mirrored, and mirrored_attachment_node_index the node it then hangs from, or both are NONE.
    sound_index tracks the last sound. sound_animation holds the low 16 bits of the animation name. */
 struct s_first_person_weapon
 {
@@ -155,8 +155,8 @@ struct s_first_person_weapon
 	long arms_model_index;
 	long weapon_node_map[MAXIMUM_FIRST_PERSON_NODES];
 	long arms_node_map[MAXIMUM_FIRST_PERSON_NODES];
-	short unknown2fc_node;
-	short unknown2fe_node;
+	short mirrored_root_node_index;
+	short mirrored_attachment_node_index;
 	long orientation_count;
 	long node_count;
 	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
@@ -249,7 +249,7 @@ struct s_first_person_weapon_definition
 {
 	byte unknown000[0x12c];
 	dword unknown12c_bits0 : 17;
-	dword unknown12c_bit17 : 1;
+	dword holds_firing_animation : 1;
 	dword unknown12c_bits18 : 14;
 	byte unknown130[0x292 - 0x130];
 	short reload_style;
@@ -1036,7 +1036,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			}
 			break;
 		case 0x6000006:
-			if (current_animation == 0x6000006 && TEST_FIELD_BIT(definition->unknown12c_bit17))
+			if (current_animation == 0x6000006 && TEST_FIELD_BIT(definition->holds_firing_animation))
 			{
 				return;
 			}
@@ -1165,7 +1165,7 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 		break;
 	case 0x6000006:
 	case 0x6000007:
-		if (!TEST_FIELD_BIT(definition->unknown12c_bit17) || weapon->fire_hold_ticks <= 0)
+		if (!TEST_FIELD_BIT(definition->holds_firing_animation) || weapon->fire_hold_ticks <= 0)
 		{
 			next_animation = 0x400000c;
 		}
@@ -1300,8 +1300,8 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 					if (state->node_map_build(interface->render_model_index, &weapon->weapon_model_index, weapon->weapon_node_map))
 					{
 						SET_FLAG(weapon->flags, _first_person_weapon_animated_bit, true);
-						weapon->unknown2fc_node = NONE;
-						weapon->unknown2fe_node = NONE;
+						weapon->mirrored_root_node_index = NONE;
+						weapon->mirrored_attachment_node_index = NONE;
 						if (equipped_slot_index != 0 && weapon->weapon_model_index != 0)
 						{
 							s_graph_tag *graph = state->graph_get();
@@ -1325,10 +1325,10 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 										node_index = (short)animation_graph_find_flagged_node(graph, 8);
 									}
 
-									weapon->unknown2fe_node = node_index;
+									weapon->mirrored_attachment_node_index = node_index;
 									if (node_index != NONE)
 									{
-										weapon->unknown2fc_node = (short)root_node_index;
+										weapon->mirrored_root_node_index = (short)root_node_index;
 									}
 								}
 							}
@@ -1953,10 +1953,10 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 		SET_FLAG(user->flags, _first_person_user_animated_bit, true);
 		matrix4x3_from_position(&definition->first_person_offset, &root);
 		weapon->node_count = weapon->orientation_count;
-		if (weapon->unknown2fc_node != NONE && weapon->unknown2fe_node != NONE)
+		if (weapon->mirrored_root_node_index != NONE && weapon->mirrored_attachment_node_index != NONE)
 		{
 			state->nodes_compute_mirrored(weapon->nodes, (rigid_transform_scaled const *)orientations, &root,
-				weapon->unknown2fc_node, weapon->unknown2fe_node);
+				weapon->mirrored_root_node_index, weapon->mirrored_attachment_node_index);
 		}
 		else
 		{

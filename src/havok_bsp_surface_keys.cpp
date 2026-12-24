@@ -113,11 +113,11 @@ bool s_lookup::initialize(long object_handle)
 			void *pa = (byte *)object + *(short volatile const *)&object->region_permutations_offset;
 			void *pb = (byte *)object + object->node_matrices_offset;
 
-			pointer_a = pa;
+			region_permutations = pa;
 			handle = object_handle;
 			tag_a = a;
 			tag_b = b;
-			pointer_b = pb;
+			matrices_by_node = pb;
 			result = true;
 		}
 	}

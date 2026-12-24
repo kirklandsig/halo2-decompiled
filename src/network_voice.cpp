@@ -478,11 +478,11 @@ long voice_get_session_kind(void)
 
 // Gets the mask of the session players whose voice can be used, local or remote.
 // @retail 0x54d00
-long voice_get_unknownEE(void)
+long voice_read_enabled_mask(void)
 {
 	long result = 0;
 	if (voice_available())
-		result = g_voice_globals.unknownEE;
+		result = g_voice_globals.voice_enabled_mask;
 	return result;
 }
 
@@ -593,11 +593,11 @@ void voice_apply_player_voice_mask(long voice_mask, long controller_index)
 
 // Tests whether the session player indexed by port has muted the player indexed by bit.
 // @retail 0x53850
-bool voice_test_unknownF0(long port, long bit)
+bool voice_test_mute_mask(long port, long bit)
 {
 	bool result = false;
 	if (voice_available())
-		result = (g_voice_globals.unknownF0[port] & (1 << bit)) != 0;
+		result = (g_voice_globals.mute_masks[port] & (1 << bit)) != 0;
 	return result;
 }
 
@@ -887,7 +887,7 @@ inline void voice_stop_engine(void)
 	if (voice_available())
 	{
 		voice_xhv_dispose(&g_voice_xhv);
-		g_voice_globals.unknownEE = 0;
+		g_voice_globals.voice_enabled_mask = 0;
 	}
 }
 
@@ -966,10 +966,10 @@ void voice_do_work(void)
 // @retail 0x53fb0
 void voice_reset_talkers(void)
 {
-	g_voice_globals.unknownEE = 0;
+	g_voice_globals.voice_enabled_mask = 0;
 	g_voice_globals.previous_player_mask = 0;
 	memset(g_voice_globals.previous_player_ids, 0, sizeof(g_voice_globals.previous_player_ids));
-	memset(g_voice_globals.unknownF0, 0, 0x20);
+	memset(g_voice_globals.mute_masks, 0, 0x20);
 	memset(g_voice_globals.player_port_flags, 0, 0x20);
 }
 
@@ -1150,7 +1150,7 @@ dword voice_get_player_flags(long unknown14)
 		word low = 0;
 		if (index != NONE)
 		{
-			low = g_voice_globals.unknownF0[index];
+			low = g_voice_globals.mute_masks[index];
 			high = g_voice_globals.player_port_flags[index];
 		}
 		result = (high << 16) | low;
@@ -1572,7 +1572,7 @@ void voice_player_values_update(s_voice_player_values *values)
 		dword remote = players & ~local;
 		dword active = 0;
 		if (voice_available())
-			active = g_voice_globals.unknownEE;
+			active = g_voice_globals.voice_enabled_mask;
 		memset(values->values, 0, sizeof(values->values));
 		for (long i = 0; i < 16; i++)
 		{
@@ -1581,7 +1581,7 @@ void voice_player_values_update(s_voice_player_values *values)
 			{
 				dword muted = 0;
 				if (g_voice_globals.initialized && g_voice_xhv.initialized)
-					muted = g_voice_globals.unknownF0[i];
+					muted = g_voice_globals.mute_masks[i];
 				dword mask = remote & ~muted;
 				if (voice_mode_is_active())
 					mask &= voice_player_settings_get_active_value(&g_voice_routing.settings, i);
@@ -1854,7 +1854,7 @@ done:
 void voice_update_remote_talker(long player)
 {
 	s_network_session_player *players = voice_get_players_inlined();
-	g_voice_globals.unknownF0[player] = *(word *)((byte *)&players[player] + 0x138);
+	g_voice_globals.mute_masks[player] = *(word *)((byte *)&players[player] + 0x138);
 	g_voice_globals.player_port_flags[player] = *(word *)((byte *)&players[player] + 0x13a);
 	bool desired = voice_port_flag0_only(player);
 	bool const *desired_reference = &desired;
@@ -1865,16 +1865,16 @@ void voice_update_remote_talker(long player)
 	{
 		bool success = voice_xhv_set_remote_talker(&g_voice_xhv, player, *desired_reference);
 		if (desired && success)
-			g_voice_globals.unknownEE |= 1 << player;
+			g_voice_globals.voice_enabled_mask |= 1 << player;
 		else
-			g_voice_globals.unknownEE &= ~(1 << player);
+			g_voice_globals.voice_enabled_mask &= ~(1 << player);
 	}
 	else
 	{
 		if (desired)
-			g_voice_globals.unknownEE |= 1 << player;
+			g_voice_globals.voice_enabled_mask |= 1 << player;
 		else
-			g_voice_globals.unknownEE &= ~(1 << player);
+			g_voice_globals.voice_enabled_mask &= ~(1 << player);
 	}
 }
 
@@ -2395,11 +2395,11 @@ done:
 	return result;
 }
 
-static __forceinline bool voice_test_unknownF0_inlined(long player, long other)
+static __forceinline bool voice_test_mute_mask_inlined(long player, long other)
 {
 	bool result = false;
 	if (voice_available())
-		result = (g_voice_globals.unknownF0[player] & (1 << other)) != 0;
+		result = (g_voice_globals.mute_masks[player] & (1 << other)) != 0;
 	return result;
 }
 
@@ -2407,7 +2407,7 @@ static __forceinline bool voice_player_has_muted(long player, long other)
 {
     bool is_muted = false;
     if (g_voice_globals.initialized && g_voice_xhv.initialized)
-        is_muted = (g_voice_globals.unknownF0[player] & (1 << other)) != 0;
+        is_muted = (g_voice_globals.mute_masks[player] & (1 << other)) != 0;
     return is_muted;
 }
 
@@ -2419,7 +2419,7 @@ static __forceinline long voice_route_drop_if_muted(long other, long result)
     {
         dword local_mask = voice_get_local_player_mask();
         for (long local = 0; local < 16; local++)
-            if ((local_mask & (1 << local)) && voice_test_unknownF0_inlined(local, other))
+            if ((local_mask & (1 << local)) && voice_test_mute_mask_inlined(local, other))
             {
                 result = 0;
                 return result;
@@ -2440,7 +2440,7 @@ long voice_route_apply_port_state(long mode, long player, long other)
 		switch (mode)
 		{
 		case 0: { result = 0; goto done; }
-		case 1: result = (voice_get_unknownEE() & (1 << player)) ? 1 : 2; break;
+		case 1: result = (voice_read_enabled_mask() & (1 << player)) ? 1 : 2; break;
 		case 2: result = 2; break;
 		case 3: result = 3; break;
 		default: goto done;
@@ -2849,9 +2849,9 @@ void __stdcall voice_update_local_talker(long player)
         break;
        }
       if (muted)
-       g_voice_globals.unknownF0[player] |= (word)(1 << other);
+       g_voice_globals.mute_masks[player] |= (word)(1 << other);
       else
-       g_voice_globals.unknownF0[player] &= (word)~(1 << other);
+       g_voice_globals.mute_masks[player] &= (word)~(1 << other);
      }
     }
    }
@@ -2860,9 +2860,9 @@ publish_properties:
   voice_update_local_properties(port);
  }
  if (talking)
-  g_voice_globals.unknownEE |= (word)(1 << player);
+  g_voice_globals.voice_enabled_mask |= (word)(1 << player);
  else
-  g_voice_globals.unknownEE &= (word)~(1 << player);
+  g_voice_globals.voice_enabled_mask &= (word)~(1 << player);
 }
 
 // Updates each session player as a local or remote talker, and unregisters the talkers that have left.
@@ -2892,7 +2892,7 @@ void voice_update_talkers(void)
     if (voice_has_remote_talker_inlined(i) &&
      g_voice_xhv.initialized && (g_voice_xhv.processing_mode_mask & 4))
      g_voice_xhv.engine->UnregisterRemoteTalker(voice_xuid(i));
-    g_voice_globals.unknownEE &= ~(1 << i);
+    g_voice_globals.voice_enabled_mask &= ~(1 << i);
    }
   }
  }
@@ -3016,7 +3016,7 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 	dword local = voice_get_local_player_mask();
 	dword enabled = 0;
 	if (voice_available())
-		enabled = g_voice_globals.unknownEE;
+		enabled = g_voice_globals.voice_enabled_mask;
 	settings->routed_talker_mask = 0;
 	for (long talker = 0; talker < 16; talker++)
 	{

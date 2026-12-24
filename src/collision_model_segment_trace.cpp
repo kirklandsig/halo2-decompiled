@@ -123,13 +123,13 @@ bool collision_model_trace_segment(s_lookup *lookup, long flags, const point3f *
  s_iterator iterator;
  hit->fraction = FLT_MAX;
  collision_model_bsp_iterator_initialize((dword)lookup->tag_b, (s_mix_output *)&iterator,
-  (s_mix_source *)lookup->tag_a, (signed char *)lookup->pointer_a);
+  (s_mix_source *)lookup->tag_a, (signed char *)lookup->region_permutations);
  while (iterator.advance())
  {
   dword position = iterator.position;
   long node = iterator.position & 0xff;
   transform4x3f inverse;
-  matrix4x3_invert((const transform4x3f *)lookup->pointer_b + node, &inverse);
+  matrix4x3_invert((const transform4x3f *)lookup->matrices_by_node + node, &inverse);
   point3f local_point;
   transform4x3f_apply_point(&inverse, point, &local_point);
   vector3f local_direction;

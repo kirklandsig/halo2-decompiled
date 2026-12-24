@@ -427,7 +427,7 @@ struct s_damage_event
 	long definition_index;
 	union { byte unknown04[4]; dword flags; };
 	s_damage_owner owner;
-	long unknown14;
+	long owner_object_index;
 	long unknown18;
 	long unknown1c;
 	short unknown20;
@@ -454,7 +454,7 @@ struct s_damage_event
 
 void damage_event_initialize(s_damage_event *data, long definition_index);
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
-void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short unknown0c, short region_entry_index, vector3f const *unknown14);
+void __stdcall damage_apply_to_object(s_damage_event *data, long object_index, short node_index, short hit_region_index, short region_entry_index, vector3f const *impact_normal);
 
 struct s_creature_impact_damage_view
 {

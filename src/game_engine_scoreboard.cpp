@@ -1099,7 +1099,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 			row->icon.text[0] = 1;
 		else
 			row->icon.text[0] = dim ? 2 : 0;
-		*(long *)row->icon.unknown34 = player_index;
+		*(long *)row->icon.icon_player_index = player_index;
 		row->icon.color_b.alpha = alpha;
 	}
 	else

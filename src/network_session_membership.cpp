@@ -435,7 +435,7 @@ void network_session_enter_state_5(c_network_game_session *session)
 		}
 		if (any)
 		{
-			session->value7660 = session->type;
+			session->previous_mode = session->type;
 			session->is_awaiting_mode_acks = true;
 			session->mode_ack_start_time = network_clock_now();
 		}
@@ -632,13 +632,13 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	}
 	if (!old_parameters || parameters->map_load_status != old_parameters->map_load_status || parameters->map_load_percent != old_parameters->map_load_percent)
 	{
-		update->unknown60_changed = true;
+		update->map_status_changed = true;
 		update->map_load_status = parameters->map_load_status;
 		update->map_load_percent = parameters->map_load_percent;
 	}
 	if (!old_parameters || parameters->downstream_bandwidth != old_parameters->downstream_bandwidth || parameters->estimated_bandwidth != old_parameters->estimated_bandwidth || parameters->address_translation_mode != old_parameters->address_translation_mode || memcmp(parameters->member_latency, old_parameters->member_latency, sizeof(parameters->member_latency)))
 	{
-		update->unknown68_changed = true;
+		update->network_quality_changed = true;
 		update->downstream_bandwidth = parameters->downstream_bandwidth;
 		update->estimated_bandwidth = parameters->estimated_bandwidth;
 		update->address_translation_mode = parameters->address_translation_mode;
@@ -646,12 +646,12 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	}
 	if (!old_parameters || memcmp(parameters->hopper_map_status, old_parameters->hopper_map_status, sizeof(parameters->hopper_map_status)))
 	{
-		update->unknown84_changed = true;
+		update->hopper_map_status_changed = true;
 		memcpy(update->hopper_map_status, parameters->hopper_map_status, sizeof(update->hopper_map_status));
 	}
 	if (!old_parameters || parameters->online_round_status != old_parameters->online_round_status)
 	{
-		update->unknownc4_changed = true;
+		update->online_round_status_changed = true;
 		update->online_round_status = parameters->online_round_status;
 	}
 }

@@ -45,10 +45,10 @@ bool collision_model_is_point_inside(s_lookup *lookup, const point3f *point)
 	s_lookup *const *lookup_reference = &lookup;
 	s_iterator iterator;
 	collision_model_bsp_iterator_initialize((dword)(*lookup_reference)->tag_b, (s_mix_output *)&iterator,
-		(s_mix_source *)(*lookup_reference)->tag_a, (signed char *)(*lookup_reference)->pointer_a);
+		(s_mix_source *)(*lookup_reference)->tag_a, (signed char *)(*lookup_reference)->region_permutations);
 	while (iterator.advance())
 	{
-		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->pointer_b + (iterator.position & 0xff);
+		const transform4x3f *matrix = (const transform4x3f *)(*lookup_reference)->matrices_by_node + (iterator.position & 0xff);
 		point3f local;
 		if (matrix->scale != 0.0f)
 		{
