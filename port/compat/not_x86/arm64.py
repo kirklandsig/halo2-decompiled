@@ -190,6 +190,13 @@ def make_object(code, obj, level="2", numbers=lambda code: code, env=None, keep=
     steps = [[tool("opt"), "-passes=default<O%s>" % level] + OPT_FLAGS + ["-o", "-", "-"],
              [tool("llc"), "-O" + level] + LLC_FLAGS + ["-o", "-", "-"],
              OBJECT + ["-o", str(obj), "-"]]
+    # macOS keeps the low 4 GB closed, so there the pass of port/macos adds a base where memory is reached
+    bias = env.get("HALO2_PORT_ARM64_BIAS")
+    if bias:
+        text = text.replace(LAYOUT, LAYOUT.replace("p:32:32-", "p:32:32-p272:64:64-"))
+        steps[0][1:2] = ["-load-pass-plugin=" + bias, "-passes=default<O%s>,guest-bias" % level]
+        # (its own last tidying of the control flow makes switch tables, whose loads would miss the pass)
+        steps[1][1:1] = ["-mattr=+reserve-x18", "-aarch64-enable-atomic-cfg-tidy=false"]
     if sections:
         steps[1][1:1] = ["-function-sections", "-data-sections"]
     data, messages = text.encode("utf-8", "surrogateescape"), ""
