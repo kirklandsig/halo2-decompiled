@@ -326,10 +326,12 @@ extern s_record_pool *g_51ec84;
 extern s_record_pool *g_51ec88;
 extern s_record_pool *g_51ec8c;
 
+// The low 16 bits select a record of the given type in the pool.
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
 
 /* the definition (and the group) of a tag */
 #define TAG_GET(type, index) ((type *)g_4e3b44[(index) & 0xffff].bytes)
+// Read the group word at the start of the tag entry.
 #define TAG_GROUP(index) (*(dword *)&g_4e3b44[(short)(index)])
 
 /* the datum of an index that may be stale (the salt is checked) */

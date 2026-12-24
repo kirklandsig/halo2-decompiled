@@ -90,7 +90,7 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec_view)
 	c_wma_codec *codec = (c_wma_codec *)codec_view;
 	long buffer;
 
-	PHYSICAL_MEMORY_ALLOCATE(buffer, 2 * WMA_PACKET_SIZE);
+	buffer = (long)physical_memory_malloc_fixed(2 * WMA_PACKET_SIZE, PAGE_READWRITE);
 	codec->m_buffer = (byte *)buffer;
 	long packet = 0;
 	do
@@ -209,7 +209,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 {
 	s_sound_chunk *chunk = m_stream->chunks[m_stream->started_count - 1];
 	byte *chunk_data = sound_cache_chunk_get_data(chunk);
-	*data = offset <= SOUND_CHUNK_SIZE(chunk) ? chunk_data + offset : NULL;
+	*data = offset <= (chunk->size_flags & 0x3fffffff) ? chunk_data + offset : NULL;
 
 	s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 	if (entry->reference_count)
@@ -217,7 +217,7 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 		entry->reference_count--;
 	}
 
-	dword remaining = SOUND_CHUNK_SIZE(chunk) - offset;
+	dword remaining = (chunk->size_flags & 0x3fffffff) - offset;
 	dword count = remaining > byte_count ? byte_count : remaining;
 	return count > 0 ? (remaining > byte_count ? byte_count : remaining) : 0;
 }
@@ -427,14 +427,14 @@ bool c_pcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 	s_sound_chunk *chunk = stream->chunks[stream->started_count];
 	byte *data = sound_cache_chunk_get_data(chunk);
 
-	long offset = MIN(stream->offset, MAX((long)SOUND_CHUNK_SIZE(chunk) - 0x48, 0));
+	long offset = MIN(stream->offset, MAX((long)(chunk->size_flags & 0x3fffffff) - 0x48, 0));
 
 	packet->pdwCompletedSize = NULL;
 	packet->pdwStatus = NULL;
 	packet->prtTimestamp = NULL;
 	packet->pvBuffer = data + offset;
 	packet->hCompletionEvent = (HANDLE)chunk;
-	packet->dwMaxSize = SOUND_CHUNK_SIZE(chunk) - offset;
+	packet->dwMaxSize = (chunk->size_flags & 0x3fffffff) - offset;
 
 	return true;
 }

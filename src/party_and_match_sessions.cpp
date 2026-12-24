@@ -122,10 +122,10 @@ bool network_session_request_mode_acknowledge(c_network_game_session *session);
 
 static inline void session_tracking_changed(void)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		g_51051c = true;
-		g_51051d = true;
+		g_online_round_state.unknown_51051c = true;
+		g_online_round_state.unknown_51051d = true;
 	}
 }
 
@@ -186,9 +186,9 @@ bool network_session_manager_session_unready(void)
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		if (!memcmp(&g_510528, network_session_get_id(session), sizeof(s_session_id)))
+		if (!memcmp(&g_online_round_state.session_id, network_session_get_id(session), sizeof(s_session_id)))
 			session_tracking_changed();
 	}
 }
@@ -200,7 +200,7 @@ void session_owner_update(s_session_owner_view *owner);
 void session_listing_store_id(c_helper_a *helper);
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, s_session_id const *id);
 
-/* retail reads g_510518 again after the session lookup and before it sets the flags: the round state is one object
+/* retail reads g_online_round_state.state again after the session lookup and before it sets the flags: the round state is one object
    (online_round_state.h) whose session id member's address the lookup (0x75800) receives, so the compiler cannot
    prove that the call leaves the object unchanged. */
 // Roasted-Codes (#1527 comment, 2026-11-26; fast reduced-image scores): the tracking globals defined in
@@ -214,13 +214,13 @@ void network_session_manager_update(void)
 		((c_helper_a *)&g_477088.search_a)->c_helper_a::v2();
 		((c_helper_a *)&g_477088.search_b)->c_helper_a::v2();
 		session_listing_store_id((c_helper_a *)&g_477088.search_b);
-		if (g_510518 && !network_session_manager_find_session(
-			(s_network_session_list *)g_527330.unknown30, &g_510528))
+		if (g_online_round_state.state && !network_session_manager_find_session(
+			(s_network_session_list *)g_527330.unknown30, &g_online_round_state.session_id))
 		{
-			if (g_510518)
+			if (g_online_round_state.state)
 			{
-				g_51051c = true;
-				g_51051d = false;
+				g_online_round_state.unknown_51051c = true;
+				g_online_round_state.unknown_51051d = false;
 			}
 		}
 	}

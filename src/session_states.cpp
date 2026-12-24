@@ -1086,8 +1086,8 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 			s_session_id key;
 			key.a = session->value49f0;
 			key.b = session->value49f4;
-			if (matchmaking_update_round_registration(g_510520, key) ||
-				!online_round_get_status(g_510540.a, g_510540.b))
+			if (matchmaking_update_round_registration(g_online_round_state.round_key, key) ||
+				!online_round_get_status(g_online_round_state.unknown_510540.a, g_online_round_state.unknown_510540.b))
 			{
 				byte *variant = NULL;
 				if (session_state_is_live(session))
@@ -1099,10 +1099,10 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 				online_round_begin(id, &key, session->get_values_4da0(), free_for_all);
 			}
 		}
-		else if (g_510518)
+		else if (g_online_round_state.state)
 		{
-			g_51051c = true;
-			g_51051d = true;
+			g_online_round_state.unknown_51051c = true;
+			g_online_round_state.unknown_51051d = true;
 		}
 	}
 }

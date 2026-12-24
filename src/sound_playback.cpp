@@ -423,8 +423,6 @@ extern c_wma_codec g_47f0d0;
 
 // The codec stores the packet buffer pointer at offset 0x14.
 // At 0x10 it keeps the bytes of a sound address the driver's buffers take, which 0x21e4b0 also sets.
-#define g_47f0e0 (*(long *)((byte *)&g_47f0d0 + 0x10))
-#define g_47f0e4 (*(byte **)((byte *)&g_47f0d0 + 0x14))
 
 void sound_cache_destroy_pools(void);
 void sound_driver_dispose(void);
@@ -486,7 +484,7 @@ long sound_definition_can_play(long definition_index)
 {
 	s_sound_definition_flags *definition = (s_sound_definition_flags *)g_4e3b44[definition_index & 0xffff].bytes;
 
-	if ((definition->format == 1 && definition->type != 2) || (definition->type == 2 && g_47f0e4))
+	if ((definition->format == 1 && definition->type != 2) || (definition->type == 2 && (*(byte **)((byte *)&g_47f0d0 + 0x14))))
 	{
 		if (definition->has_pitch_ranges &&
 			((s_sound_globals_entries_view *)g_51ebd4)->pitch_ranges[definition->pitch_range_index].count != 0)
@@ -642,12 +640,12 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts);
 
 static __forceinline void *sound_static_allocate(long size)
 {
-	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
+	byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
 	byte *memory = (byte *)(((dword)top + 3) & ~3);
 	long aligned_size = (memory - top) + size;
 
-	g_510804_pool_size += aligned_size;
-	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	g_pool_storage.size += aligned_size;
+	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
 	return memory;
 }
 
@@ -2261,7 +2259,7 @@ bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listene
 	{
 		s_sound_definition *definition = sound_definition_get(tag_index);
 
-		if ((definition->format == 1 && definition->type != 2) || (definition->type == 2 && g_47f0e4))
+		if ((definition->format == 1 && definition->type != 2) || (definition->type == 2 && (*(byte **)((byte *)&g_47f0d0 + 0x14))))
 		{
 			failure = 1;
 			real random = random_next_real(&g_4e7408->seed, __FILE__, __LINE__);
@@ -2476,7 +2474,7 @@ void sound_system_reset_for_map(void)
 	sound_effects_restore_defaults();
 	SOUND_DRIVER_GLOBALS->impulse_ids[0] = NONE;
 	SOUND_DRIVER_GLOBALS->impulse_ids[1] = NONE;
-	g_47f0e0 = g_4e6948->state == 3 ? 0x10000 : 0x4000;
+	(*(long *)((byte *)&g_47f0d0 + 0x10)) = g_4e6948->state == 3 ? 0x10000 : 0x4000;
 }
 
 /* normalizes a vector, returning its length (left alone when it is near zero) */

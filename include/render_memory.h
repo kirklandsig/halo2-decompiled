@@ -1,4 +1,4 @@
-/* RENDER_MEMORY.H: the frame's render memory (g_487b18), 0x27000 bytes handed
+/* RENDER_MEMORY.H: the frame's render memory (g_487b10.workspace), 0x27000 bytes handed
    out in dword-rounded pieces, each known by a handle. It is not a global of
    its own: it sits at +8 in the render arena g_487b10, so a reset of the
    arena's memory is a reset of this one (src/fullscreen_passes.cpp). */
@@ -32,7 +32,6 @@ struct s_render_memory_arena
 
 extern s_render_memory_arena g_487b10;
 
-#define g_487b18 (g_487b10.workspace)
 
 /* the handle of `bytes` (rounded up to dwords) of the frame's render memory, or
    NONE when it is full */
@@ -43,11 +42,11 @@ static inline long render_memory_allocate(long bytes)
     long remainder = bytes % 4;
     if (remainder)
         whole_size = bytes - remainder + 4;
-    long size = g_487b18.size + whole_size;
+    long size = g_487b10.workspace.size + whole_size;
     if (size <= 0x27000)
     {
-        result = g_487b18.size & 0x0fffffff;
-        g_487b18.size = size;
+        result = g_487b10.workspace.size & 0x0fffffff;
+        g_487b10.workspace.size = size;
     }
     return result;
 }

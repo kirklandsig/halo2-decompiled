@@ -43,7 +43,6 @@ s_link_connection::s_link_connection()
 bool g_4d8ba0;                  /* the connection pool exists */
 s_connection_counter g_4e6398;  /* the counter every connection timer copies */
 
-#define g_4cf6d4 (g_network_configuration.connection)   /* the timeouts new connections use */
 
 void unreliable_stream_reset(s_network_stream_header *stream);
 void reliable_stream_reset(s_network_stream_header *stream);
@@ -760,7 +759,7 @@ long link_connection_allocate(long unused_owner, dword flags)
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
 				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_528000.link,
-					&g_528000.gateway, (c_session_message_dispatcher *)&g_528000.handler, &g_4cf6d4))
+					&g_528000.gateway, (c_session_message_dispatcher *)&g_528000.handler, &g_network_configuration.connection))
 					result = i;
 				break;
 			}

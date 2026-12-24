@@ -64,7 +64,7 @@ void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, ve
 }
 
 /* ---- globals ---- */
-#define BIT(n) ((bool)((g_4ba014 >> (n)) & 1))
+#define BIT(n) ((bool)((g_render_view_storage.flags >> (n)) & 1))
 long g_4ba134;
 
 /* the vector scaled and rotated into the camera's frame (no translation) */
@@ -233,9 +233,9 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 	if (!a)
 		a = g_468788;
 	if (!camera)
-		camera = &g_4b9e14;
+		camera = &g_render_view_storage.projection.camera;
 	if (!scale)
-		scale = &g_4b9ecc;
+		scale = &g_render_view_storage.projection.scale;
 
 	point3f b;
 	vector3f_add_scaled((vector3f const *)a, d, 1.f, (vector3f *)&b);
@@ -316,9 +316,9 @@ void object_center_and_radius(dword handle, point3f *position, long *out)
 void light_pass_flag_set(long bit, bool value)
 {
 	if (value)
-		g_4ba014 |= 1 << bit;
+		g_render_view_storage.flags |= 1 << bit;
 	else
-		g_4ba014 &= ~(1 << bit);
+		g_render_view_storage.flags &= ~(1 << bit);
 }
 
 // Chooses the shader variant that draws a shadow caster, by model or level geometry; -1 to leave it out.
@@ -341,7 +341,7 @@ long light_shadow_caster_pass_variant(bool a, bool b)
 long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 {
 	if (BIT(0)) return NONE;
-	if (*g_4858c4 & 0x20) return 2;
+	if (*g_reset_storage.shader & 0x20) return 2;
 	if (!BIT(2) || !b)
 	{
 		if (BIT(1) && a) return 2;
@@ -351,7 +351,7 @@ long light_shadow_receiver_pass_variant(bool a, bool b, bool c)
 	if (BIT(6)) return 6;
 	if (BIT(4)) return BIT(5) ? 3 : 4;
 	dword bit;
-	switch ((byte)(g_4ba014 >> 3) & 1)
+	switch ((byte)(g_render_view_storage.flags >> 3) & 1)
 	{
 	case 0: bit = 0; break;
 	default: bit = 1; break;
@@ -365,7 +365,7 @@ long light_color_pass_variant(bool a, bool b)
 {
 	if (BIT(0))
 		return 1;
-	if (*g_4858c4 & 0x20)
+	if (*g_reset_storage.shader & 0x20)
 		return 4;
 	if (BIT(1) && a)
 		return 0;
@@ -392,11 +392,11 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		if (g_4ba074[i].key == key)
+		if (g_flags_storage.entries[i].key == key)
 		{
 			if (add)
 			{
-				s_flag_entry *entry = &g_4ba074[i];
+				s_flag_entry *entry = &g_flags_storage.entries[i];
 				entry->value = value;
 				entry->x = x;
 			}
@@ -405,14 +405,14 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 				count--;
 				g_4ba134 = count;
 				if (i < count)
-					g_4ba074[i] = g_4ba074[count];
+					g_flags_storage.entries[i] = g_flags_storage.entries[count];
 			}
 			return;
 		}
 	}
 	if (add && (dword)count < 16)
 	{
-		s_flag_entry *entry = &g_4ba074[count];
+		s_flag_entry *entry = &g_flags_storage.entries[count];
 		g_4ba134 = count + 1;
 		entry->key = key;
 		entry->value = value;

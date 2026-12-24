@@ -125,7 +125,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				g_4e6950.field_0 = *(color3f const *)&list->items[index].a;
 				g_4e6950.field_c = *(point3f const *)&list->items[index].b;
 				g_4e6950.value18 = 0.0f;
-				g_4e6950.value1c = g_4e6950.user_values[g_4b9ed8] * list->r3c * alpha;
+				g_4e6950.value1c = g_4e6950.user_values[g_render_view_storage.view_context.local_user] * list->r3c * alpha;
 				g_4e6950.value20 = list->items[index].r;
 				g_4e6950.value3c = 1.0f;
 				new_hud_set_colored_player(list->items[index].index);

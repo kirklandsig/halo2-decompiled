@@ -13,26 +13,23 @@ struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
 // The short array owned by a grid entry gives its block back when destroyed.
-#define ARRAY_2E4FF0(name, type) \
-	struct name \
-	{ \
-		type *data; \
-		long size; \
-		unsigned long capacity; \
-		name(); \
-		~name() \
-		{ \
-			if ((capacity & 0x80000000) == 0) \
-			{ \
-				long count = capacity & 0x7fffffff; \
-				type *block = data; \
-				c_havok_memory_allocator *allocator = g_memory_2d88a0; \
-				allocator->release_block(block, count * sizeof(type), 0x12); \
-			} \
-		} \
-	};
-
-ARRAY_2E4FF0(shorts_2e4ff0, short)
+struct shorts_2e4ff0
+{
+	short *data;
+	long size;
+	unsigned long capacity;
+	shorts_2e4ff0();
+	~shorts_2e4ff0()
+	{
+		if ((capacity & 0x80000000) == 0)
+		{
+			long count = capacity & 0x7fffffff;
+			short *block = data;
+			c_havok_memory_allocator *allocator = g_memory_2d88a0;
+			allocator->release_block(block, count * sizeof(short), 0x12);
+		}
+	}
+};
 
 inline shorts_2e4ff0::shorts_2e4ff0() : data(0), size(0), capacity(0x80000000) {}
 

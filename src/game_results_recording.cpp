@@ -13,7 +13,6 @@ struct s_game_results_event_words
 	dword data[9];
 };
 
-#define g_515c34 (*(s_game_results_event_words (*)[1000])g_game_results.samples)
 
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -151,7 +150,7 @@ void game_results_append_event(const s_game_results_event_words *sample)
 	if (g_510ca0 && !g_510ca1)
 	{
 		dword i = g_510ca4;
-		g_515c34[i] = *sample;
+		(*(s_game_results_event_words (*)[1000])g_game_results.samples)[i] = *sample;
 		g_510ca4 = (i + 1) % 1000;
 	}
 }

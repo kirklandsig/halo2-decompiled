@@ -396,9 +396,9 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_player_score", token, token_length))
 	{
-		if (g_4b9ed8 != NONE)
+		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long player_index = g_4e8c20->entries[g_4b9ed8];
+			long player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 			if (player_index != NONE)
 			{
 				buffer.text[0] = 0;
@@ -411,7 +411,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_team_score", token, token_length) && game_engine_is_team_game())
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -437,7 +437,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			s_event_player *player = event_player_get(player_index);
@@ -448,7 +448,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#local_lives_remaining", token, token_length))
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
 			long lives = event_player_get(player_index)->lives;

@@ -11,11 +11,11 @@
 #include "shader_cache.h"
 
 // Retail's start-up (0x4612b0, by 0x3762f0) constructs the shader cache in place, and nothing later does.
-typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_51f0f0) ? 1 : -1];
+typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_shader_storage.data) ? 1 : -1];
 
 struct c_shader_cache_initializer
 {
-    c_shader_cache_initializer() { ::new (g_51f0f0) s_shader_cache; }
+    c_shader_cache_initializer() { ::new (g_shader_storage.data) s_shader_cache; }
 };
 
 static c_shader_cache_initializer g_shader_cache_initializer;
@@ -42,7 +42,6 @@ dword vertex_shader_select_global(long index);
 void vertex_stream_add(s_shader_cache *state, long a, long b, long c, byte const *descriptor);
 void __stdcall vertex_shader_apply(void *state);
 extern byte const g_43f408[63][21];
-#define g_43f7b9 (g_43f408[45])
 
 // Sets the texture, depth, blend and shader states that the decals of one layer are drawn with.
 // @retail 0x43a40
@@ -54,7 +53,7 @@ void __stdcall decal_layer_set_render_state(long mode)
     *(dword *)g_4c8784 = 0;
     g_4c8780 = true;
     g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     surface_select_with_viewport((short)g_4858b8, 0, true);
     long tag = *(long *)(g_485a80 + 0x64);
     if (tag != NONE)
@@ -189,6 +188,6 @@ void __stdcall decal_layer_set_render_state(long mode)
         device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 0);
     }
     vertex_shader_select_global(3);
-    vertex_stream_add((s_shader_cache *)g_51f0f0, (long)g_509444, 16, 0, g_43f7b9);
-    vertex_shader_apply(g_51f0f0);
+    vertex_stream_add((s_shader_cache *)g_shader_storage.data, (long)g_509444, 16, 0, g_43f408[45]);
+    vertex_shader_apply(g_shader_storage.data);
 }

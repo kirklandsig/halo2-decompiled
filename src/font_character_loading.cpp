@@ -214,7 +214,7 @@ long font_cache_get_character(long font_index, long character, s_font_cache_flag
 		}
 	}
 
-	s_font_character *local_d3550b = FONT_CHARACTER(datum_index);
+	s_font_character *local_d3550b = font_character_at_index(datum_index);
 	bool ready = local_d3550b->state == _font_character_state_ready;
 
 	if (!ready)
@@ -226,7 +226,7 @@ long font_cache_get_character(long font_index, long character, s_font_cache_flag
 		while (wait && !ready);
 	}
 
-	FONT_CHARACTER(datum_index)->last_used_frame = g_54d588;
+	font_character_at_index(datum_index)->last_used_frame = g_54d588;
 
 	if (!ready)
 	{
@@ -243,7 +243,7 @@ bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags
 
 	if (datum_index != NONE)
 	{
-		s_font_character *character = FONT_CHARACTER(datum_index);
+		s_font_character *character = font_character_at_index(datum_index);
 
 		if (character->pixels_index == NONE)
 		{
@@ -284,7 +284,7 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 
 	if (result)
 	{
-		s_font_character *character = FONT_CHARACTER(datum_index);
+		s_font_character *character = font_character_at_index(datum_index);
 
 		font_character_decode_pixels(character->header.pixels_size, font_cache_pixels_get_buffer(character->pixels_index), destination);
 	}
@@ -383,7 +383,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 
 		if (datum_index != NONE)
 		{
-			s_font_character *local_d3550b = FONT_CHARACTER(datum_index);
+			s_font_character *local_d3550b = font_character_at_index(datum_index);
 
 			memset(&local_d3550b->unknown02, 0, sizeof(s_font_character) - 2);
 			local_d3550b->key.character = character;
@@ -408,7 +408,7 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 // @retail 0x140cd0
 PRIVATE void font_cache_delete_character(long datum_index)
 {
-	s_font_character *character = FONT_CHARACTER(datum_index);
+	s_font_character *character = font_character_at_index(datum_index);
 
 	font_render_entry_clear(character->render_index);
 
@@ -424,7 +424,7 @@ PRIVATE void font_cache_delete_character(long datum_index)
 // @retail 0x140d50
 PRIVATE bool font_cache_character_in_use(long datum_index)
 {
-	s_font_character *character = FONT_CHARACTER(datum_index);
+	s_font_character *character = font_character_at_index(datum_index);
 	bool in_use = g_54d588 - character->last_used_frame <= 1 ||
 		character->state == _font_character_state_reading_header_offset ||
 		character->state == _font_character_state_reading_header;
@@ -514,7 +514,7 @@ PRIVATE void font_cache_character_wait_header(s_font_character *character, bool 
 // @retail 0x141020
 PRIVATE bool font_cache_character_update(long datum_index, bool wait)
 {
-	s_font_character *character = FONT_CHARACTER(datum_index);
+	s_font_character *character = font_character_at_index(datum_index);
 	bool result = false;
 
 	switch (character->state)
@@ -613,7 +613,7 @@ void font_cache_pixels_dispose(void)
 // @retail 0x1411e0
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 {
-	s_font_character *character = FONT_CHARACTER(FONT_PIXELS(pixels_index)->character_index);
+	s_font_character *character = font_character_at_index(FONT_PIXELS(pixels_index)->character_index);
 
 	while (font_cache_pixels_locked(pixels_index))
 	{
@@ -665,7 +665,7 @@ PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait)
 PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 {
 	bool result = false;
-	s_font_character *character = FONT_CHARACTER(datum_index);
+	s_font_character *character = font_character_at_index(datum_index);
 
 	if (character->pixels_index != NONE)
 	{
@@ -719,7 +719,7 @@ PRIVATE long font_cache_read(long font_index, void *buffer, long size, dword off
 	file.handle = INVALID_HANDLE_VALUE;
 	if (font_get(font_index))
 	{
-		file = g_4e2920[font_index].file;
+		file = g_font_loading_storage.entries[font_index].file;
 	}
 
 	return async_read_queue_task(file, buffer, size, offset, 7, read_priority, bytes_read, done);

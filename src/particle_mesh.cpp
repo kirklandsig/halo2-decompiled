@@ -121,8 +121,8 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	switch(definition->orientation)
 	{
 	case 0:
-		basis.up=g_485618.up;
-		vector3f_negate_ab(&g_485618.forward,&basis.forward);
+		basis.up=g_frame_storage.camera.up;
+		vector3f_negate_ab(&g_frame_storage.camera.forward,&basis.forward);
 		cross3f(&basis.up,&basis.forward,&basis.left);
 		break;
 	case 1:
@@ -135,7 +135,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value
 	case 3:
 	case 4:
 		basis.up=*g_4687b0;
-		cross3f(&basis.up,&g_485618.forward,&basis.left);
+		cross3f(&basis.up,&g_frame_storage.camera.forward,&basis.left);
 		cross3f(&basis.left,&basis.up,&basis.forward);
 		break;
 	}

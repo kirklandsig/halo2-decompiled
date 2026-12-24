@@ -541,9 +541,9 @@ static __forceinline void local_marker_color_2be(s_color_bits *color)
 {
 	s_color_bits *marker = (s_color_bits *)&g_468c80[0].red;
 
-	if (g_4b9ed8 != NONE)
+	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long local_player_index = g_4e8c20->entries[g_4b9ed8];
+		long local_player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 
 		if (local_player_index != NONE)
 		{
@@ -1607,7 +1607,7 @@ void territory_marker_color(long player_index, long territory, s_color_bits *col
 		}
 		else
 		{
-			*color = *player_get_marker_color(g_4b9ed8);
+			*color = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 		}
 	}
 	else
@@ -1903,8 +1903,8 @@ void __stdcall hill_on_ring_pass(long arg_0, long arg_1, long arg_2, long arg_3,
     {
         long player = NONE;
         s_color_bits color;
-        if (g_4b9ed8 != NONE)
-            player = g_4e8c20->entries[g_4b9ed8];
+        if (g_render_view_storage.view_context.local_user != NONE)
+            player = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
         hill_color(player, &color);
         hill_ring_draw(arg_0, arg_2, arg_3, arg_4, arg_6, hill->vertices, 32,
             (point3f *)&hill->center_x, hill->radius, hill->perimeter, (point3f *)&color, 0.8f);

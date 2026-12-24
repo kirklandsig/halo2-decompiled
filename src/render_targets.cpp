@@ -259,7 +259,7 @@ bool render_target_create_temporary(long index, long width, long height)
     (void)&width;
     (void)&height;
     long size = ((width + 63) & ~63) * height * 4;
-    long active = g_485898 >= 4 && g_485898 <= 7;
+    long active = g_frame_parameters.mode >= 4 && g_frame_parameters.mode <= 7;
     void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)active != 0) + 1, size, index, 0, (long)render_target_release);
     if (data)
         XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);

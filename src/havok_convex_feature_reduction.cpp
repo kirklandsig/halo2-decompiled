@@ -7,7 +7,6 @@
 #include "point_triangle_308d90.h"
 
 // the corner before each corner of a triangle, then the one after (from +2)
-#define g_4136b0 (g_triangle_corner_tables.indices)
 
 // the closest point on the first segment, the offset from the closest point
 // on the second, and the square of that offset's length (0x308590)
@@ -84,8 +83,8 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 	{
 		for (int b = 0; b < edges_b; b++)
 		{
-			__m128 const direction_a = _mm_sub_ps(corners_a[g_4136b0[a + 2]], corners_a[a]);
-			__m128 const direction_b = _mm_sub_ps(corners_b[g_4136b0[b + 2]], corners_b[b]);
+			__m128 const direction_a = _mm_sub_ps(corners_a[g_triangle_corner_tables.indices[a + 2]], corners_a[a]);
+			__m128 const direction_b = _mm_sub_ps(corners_b[g_triangle_corner_tables.indices[b + 2]], corners_b[b]);
 			s_havok_segment_closest_points closest;
 			havok_segments_find_closest_points(&corners_a[a], &direction_a, &corners_b[b], &direction_b, &closest);
 			if (closest.distance_squared < best)
@@ -99,12 +98,12 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 	if (edges_a == 3)
 	{
 		count_a--;
-		corners_a[g_4136b0[best_a]] = corners_a[count_a];
+		corners_a[g_triangle_corner_tables.indices[best_a]] = corners_a[count_a];
 	}
 	if (edges_b == 3)
 	{
 		count_b--;
-		int const replace_b = g_4136b0[best_b];
+		int const replace_b = g_triangle_corner_tables.indices[best_b];
 		sources_b[replace_b] = sources_b[count_b];
 		corners_b[replace_b] = corners_b[count_b];
 	}

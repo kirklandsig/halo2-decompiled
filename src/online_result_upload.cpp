@@ -12,7 +12,7 @@ void online_task_close(long task_index);
 static __forceinline long online_result_server_count(void)
 {
 	long count = 0;
-	if (g_510580) count = g_510588.count;
+	if (g_online_result_cache.valid) count = g_online_result_cache.list.count;
 	return count;
 }
 
@@ -25,13 +25,13 @@ void online_result_upload_record_failure(void)
 	if (g_upload_storage.attempt_count >= 3 * online_result_server_count())
 	{
 		online_result_registration_clear();
-		long task_index = g_510584;
+		long task_index = g_online_result_cache.server_list_task;
 		if (task_index != NONE)
 		{
 			online_task_close(task_index);
-			g_510584 = NONE;
+			g_online_result_cache.server_list_task = NONE;
 		}
-		g_510580 = false;
+		g_online_result_cache.valid = false;
 		g_upload_storage.upload_pending = 0;
 	}
 }

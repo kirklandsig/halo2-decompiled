@@ -36,7 +36,6 @@ color3f *g_46872c = (color3f *)&g_440a50.red;
    include/network_voice.h) */
 class c_voice_xhv;
 extern c_voice_xhv g_476fc8;
-#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 extern long g_4ba04c;
 
 /* not decompiled yet (src/stubs/lane_h.cpp) */
@@ -46,8 +45,8 @@ static inline bool engine_mode_one_active()
 {
 	bool result = false;
 
-	if (g_4c99b8 && g_476fcc)
-		result = g_4c9888 == 1;
+	if (g_4c9878.initialized && (*(bool *)((byte *)&g_476fc8 + 4)))
+		result = g_4c9878.mode == 1;
 	return result;
 }
 
@@ -103,9 +102,9 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		list->position = marker.matrix.position;
 
 		s_color_bits *color = (s_color_bits *)&g_468c80[0].red;
-		if (g_4b9ed8 != NONE)
+		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			long local_player_index = g_4e8c20->entries[g_4b9ed8];
+			long local_player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 
 			if (local_player_index != NONE)
 			{
@@ -127,7 +126,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 			switch ((char)info->b14)
 			{
 			case 0:
-				list->color30 = *player_get_marker_color(g_4b9ed8);
+				list->color30 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 				break;
 			case 1:
 				list->b1 = true;

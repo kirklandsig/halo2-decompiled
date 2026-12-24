@@ -909,9 +909,9 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 		if (candidate)
 		{
 			long object_slot = object_index & 0xffff;
-			if (g_4de300[object_slot] == g_4de2fc)
+			if (g_object_masks_storage.marks[object_slot] == g_object_masks_storage.stamp)
 				goto done;
-			g_4de300[object_slot] = g_4de2fc;
+			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 		}
 		if (prop_index != NONE)
 			force = prop_get(prop_index)->unknown10 > g_510c54->game_time;
@@ -1659,10 +1659,10 @@ long clump_prop_clone(s_clump_activity_view *clump, s_prop_copy_view const *sour
 long clump_create_object_prop(long object_index, s_clump_activity_view *clump)
 {
 	s_prop_candidate_view candidate;
-	g_4de2fc++;
-	g_4de2f8 = true;
+	g_object_masks_storage.stamp++;
+	g_object_masks_storage.active = true;
 	clump_score_prop_candidate(object_index, clump, NONE, &candidate, true);
-	g_4de2f8 = false;
+	g_object_masks_storage.active = false;
 	return clump_create_prop_from_candidate(clump, &candidate);
 }
 
@@ -1672,8 +1672,8 @@ void clump_merge_knowledge(long destination_index, long source_index)
 {
 	s_clump_activity_view *destination = (s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view));
 	s_clump_activity_view *source = (s_clump_activity_view *)(g_502420->data + (source_index & 0xffff) * sizeof(s_clump_activity_view));
-	g_4de2fc++;
-	g_4de2f8 = true;
+	g_object_masks_storage.stamp++;
+	g_object_masks_storage.active = true;
 	s_iterator iterator;
 	iterator.next = ((s_clump_activity_view *)(g_502420->data + (destination_index & 0xffff) * sizeof(s_clump_activity_view)))->first_prop;
 	s_ai_prop *prop;
@@ -1692,15 +1692,15 @@ void clump_merge_knowledge(long destination_index, long source_index)
 				while (swarm_creature_iterator_next(&members) != NULL)
 				{
 					long member_slot = members.index & 0xffff;
-					if (g_4de300[member_slot] != g_4de2fc)
-						g_4de300[member_slot] = g_4de2fc;
+					if (g_object_masks_storage.marks[member_slot] != g_object_masks_storage.stamp)
+						g_object_masks_storage.marks[member_slot] = g_object_masks_storage.stamp;
 				}
 				continue;
 			}
 		}
 		long object_slot = object_index & 0xffff;
-		if (g_4de300[object_slot] != g_4de2fc)
-			g_4de300[object_slot] = g_4de2fc;
+		if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
+			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 	}
 	long indices[50];
 	short count = 0;
@@ -1722,9 +1722,9 @@ void clump_merge_knowledge(long destination_index, long source_index)
 					if (object_try_get(object_index, (dword)NONE))
 					{
 						long object_slot = object_index & 0xffff;
-						if (g_4de300[object_slot] != g_4de2fc)
+						if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
 						{
-							g_4de300[object_slot] = g_4de2fc;
+							g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 							long added = clump_prop_clone(destination, copy);
 							if (added != NONE) clump_share_object_with_members((s_clump *)destination, added);
 						}
@@ -1734,7 +1734,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 			++cursor;
 		}
 	}
-	g_4de2f8 = false;
+	g_object_masks_storage.active = false;
 	if (*(real *)((byte *)source + 0x2c) > *(real *)((byte *)destination + 0x2c))
 		*(real *)((byte *)destination + 0x2c) = *(real *)((byte *)source + 0x2c);
 	*(byte *)((byte *)destination + 0x30) |= *(byte *)((byte *)source + 0x30);
@@ -1865,16 +1865,16 @@ void clump_enroll_member(long clump_index, long actor_index)
 	}
 	if (*(bool *)((byte *)actor + 0xc))
 		*(bool *)((byte *)clump + 0x3c) = true;
-	g_4de2fc++;
-	g_4de2f8 = true;
+	g_object_masks_storage.stamp++;
+	g_object_masks_storage.active = true;
 	s_iterator nodes;
 	nodes.next = actor_get(actor_index)->first_prop_index;
 	s_prop_node_view *node;
 	while ((node = clump_member_prop_next(&nodes)) != NULL)
 	{
 		long object_slot = node->object_index & 0xffff;
-		if (g_4de300[object_slot] != g_4de2fc)
-			g_4de300[object_slot] = g_4de2fc;
+		if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
+			g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
 		long prop_index = clump_find_prop_including_swarm(clump_index, node->object_index);
 		if (prop_index != NONE)
 		{
@@ -1899,9 +1899,9 @@ void clump_enroll_member(long clump_index, long actor_index)
 	while ((props.prop = clump_next_prop(&props.iterator)) != NULL)
 	{
 		long slot = *(long *)((byte *)props.prop + 8) & 0xffff;
-		if (g_4de300[slot] != g_4de2fc)
+		if (g_object_masks_storage.marks[slot] != g_object_masks_storage.stamp)
 		{
-			g_4de300[slot] = g_4de2fc;
+			g_object_masks_storage.marks[slot] = g_object_masks_storage.stamp;
 			long index = clump_create_prop_reference(props.iterator.index);
 			if (index != NONE)
 			{
@@ -1917,7 +1917,7 @@ void clump_enroll_member(long clump_index, long actor_index)
 			}
 		}
 	}
-	g_4de2f8 = false;
+	g_object_masks_storage.active = false;
 }
 
 /* an object is going away: every clump prop tracking it moves to a replacement member or is removed,
@@ -2081,8 +2081,8 @@ void clump_update_prop_list(long clump_index)
             *(short *)((byte *)actor + 0x256) = g_4686c4;
         }
     }
-    ++g_4de2fc;
-    g_4de2f8 = true;
+    ++g_object_masks_storage.stamp;
+    g_object_masks_storage.active = true;
     actors.next = clump_get(clump_index)->first_object;
     while ((actor = clump_next_actor(&actors)) != NULL)
     {
@@ -2093,15 +2093,15 @@ void clump_update_prop_list(long clump_index)
             while (swarm_creature_iterator_next(&members) != NULL)
             {
                 long member_slot = members.index & 0xffff;
-                if (g_4de300[member_slot] != g_4de2fc)
-                    g_4de300[member_slot] = g_4de2fc;
+                if (g_object_masks_storage.marks[member_slot] != g_object_masks_storage.stamp)
+                    g_object_masks_storage.marks[member_slot] = g_object_masks_storage.stamp;
             }
         }
         else
         {
             long object_slot = actor->unknown018 & 0xffff;
-            if (g_4de300[object_slot] != g_4de2fc)
-                g_4de300[object_slot] = g_4de2fc;
+            if (g_object_masks_storage.marks[object_slot] != g_object_masks_storage.stamp)
+                g_object_masks_storage.marks[object_slot] = g_object_masks_storage.stamp;
         }
     }
     s_prop_candidate_view candidates[100];
@@ -2135,7 +2135,7 @@ void clump_update_prop_list(long clump_index)
 #endif
             clump_collect_prop_candidates(iterator.object_index, clump, candidates, &count);
     }
-    g_4de2f8 = false;
+    g_object_masks_storage.active = false;
     qsort(candidates, count, sizeof(*candidates), clump_prop_compare_priority);
     s_prop_candidate_view *candidate = candidates;
     while (selected < 50 && cursor < count)

@@ -170,7 +170,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
     local_2.field_4 = *(byte **)(local_5 + 0xf4);
     local_2.field_0 = NULL;
     player_control_read_gamepad(local_0->field_24, local_0->field_28, arg_1, arg_2, &local_2, &local_3);
-    byte reset = window_manager_is_input_captured(local_0->field_24) | main_has_pending_request() | ((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x56];
+    byte reset = window_manager_is_input_captured(local_0->field_24) | main_has_pending_request() | ((byte *)g_storage_4e8c38.entries)[local_0->field_28 * 0x140 + 0x56];
     if (reset)
     {
         bool local_4 = (local_3.field_20 >> 8) & 1;
@@ -262,7 +262,7 @@ void __stdcall player_control_build_action(long arg_0, real arg_1, real arg_2, s
             local_1->field_2e = NONE;
             local_1->field_89 = false;
         }
-        if (!((byte *)g_4e8c44)[local_0->field_28 * 0x140 + 0x55])
+        if (!((byte *)g_storage_4e8c38.entries)[local_0->field_28 * 0x140 + 0x55])
             player_control_apply_look_delta(local_0->field_28, local_3.field_10, local_3.field_14);
         if (local_4->field_14 == NONE)
         {

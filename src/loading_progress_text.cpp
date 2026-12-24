@@ -25,7 +25,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 
 class c_text_string
 {
@@ -62,7 +61,7 @@ void __stdcall loading_progress_on_frame_draw(real const *arg_0)
 	wcsncpy((wchar_t *)local_6, local_7, 62);
 	local_2[62] = 0;
 	ustrnzcatf((wchar_t *)local_6, L" %d%%", local_4);
-	local_3 = g_485a8a.b;
+	local_3 = g_unknown_485a88.rects.b;
 	local_3.v0 += 200;
 	text_draw_string(
 		(short_rectangle2d const *)&local_3, (word const *)local_6, 0, 0, 0, 1.0f, 0, 0);

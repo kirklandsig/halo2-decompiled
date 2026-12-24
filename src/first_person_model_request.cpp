@@ -10,9 +10,9 @@
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {
-	for (long cache = 0; cache < g_4c1bd4; ++cache)
+	for (long cache = 0; cache < g_target_cache_storage.model_count; ++cache)
 	{
-		byte *definition = g_4e3b44[g_4c1bd8[cache].tag & 0xffff].bytes;
+		byte *definition = g_4e3b44[g_target_cache_storage.models[cache].tag & 0xffff].bytes;
 		for (long section = 0; section < *(long *)(definition + 0x24); ++section)
 		{
 			byte *sections = *(byte **)(definition + 0x28);

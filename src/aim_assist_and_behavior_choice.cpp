@@ -1879,7 +1879,7 @@ long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, sh
 		long local_7 = structure_flood_from_cone(arg_1, local_6, arg_2, arg_3, local_3, local_5, 0x200, local_1, NULL);
 		long local_8 = objects_find_in_clusters(1, local_7, local_1, 0x800, local_2);
 		s_record_pool_iterator local_9;
-		g_4de2f8 = true;
+		g_object_masks_storage.active = true;
 		local_9.data = g_4e8c24;
 		local_9.datum_index = NONE;
 		local_9.index = NONE;
@@ -1897,14 +1897,14 @@ long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *arg_0, sh
 				}
 				while (local_12 != NONE);
 				long local_16 = local_13 & 0xffff;
-				if (g_4de300[local_16] != g_4de2fc)
+				if (g_object_masks_storage.marks[local_16] != g_object_masks_storage.stamp)
 				{
-					g_4de300[local_16] = g_4de2fc;
+					g_object_masks_storage.marks[local_16] = g_object_masks_storage.stamp;
 					local_2[local_8++] = local_13;
 				}
 			}
 		}
-		g_4de2f8 = false;
+		g_object_masks_storage.active = false;
 		long local_14 = 0;
 		if (local_8 > 0)
 		{

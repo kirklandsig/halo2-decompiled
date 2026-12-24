@@ -10,7 +10,5 @@ struct s_texture_stage_dimensions
 };
 
 extern s_texture_stage_dimensions g_texture_stage_dimensions;
-#define g_485af4 (g_texture_stage_dimensions.width)
-#define g_485b04 (g_texture_stage_dimensions.height)
 
 #endif

@@ -151,15 +151,15 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *fr
 
 		*rotation = frame->rotation;
 		*position = frame->position;
-		offset.forward = g_485618.forward;
-		particle_cross_product3d(&g_485618.up, &g_485618.forward, &offset.left);
-		offset.up = g_485618.up;
+		offset.forward = g_frame_storage.camera.forward;
+		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &offset.left);
+		offset.up = g_frame_storage.camera.up;
 		matrix3x3_concatenate(&offset, rotation, rotation);
 
 		vector3f_rotate_into_axes(&offset, (vector3f const *)position, (vector3f *)position);
-		position->x += g_485618.position.x;
-		position->y += g_485618.position.y;
-		position->z += g_485618.position.z;
+		position->x += g_frame_storage.camera.position.x;
+		position->y += g_frame_storage.camera.position.y;
+		position->z += g_frame_storage.camera.position.z;
 
 		*rotation_result = rotation;
 		*position_result = position;

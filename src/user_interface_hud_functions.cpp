@@ -45,7 +45,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	switch (name)
 	{
 	case 0x090005ce:
-		result = new_hud_is_alternate_style(g_4b9ed8) ? 1.0f : 0.0f;
+		result = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user) ? 1.0f : 0.0f;
 		break;
 	case 0x0a0005cf:
 		result = g_4e6950.color.alpha;

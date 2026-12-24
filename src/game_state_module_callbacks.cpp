@@ -117,7 +117,7 @@ void decal_delete_group(long decal_index);
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
-	dword *entry = g_4c8798 + (index & 0xffff);
+	dword *entry = g_handles_storage.handles + (index & 0xffff);
 	if (*entry != NONE)
 	{
 		decal_delete_group(*entry);
@@ -129,7 +129,7 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
-	long handle = g_4c8798[index & 0xffff];
+	long handle = g_handles_storage.handles[index & 0xffff];
 	byte *entry = (byte *)g_4ea950->data + (handle & 0xffff) * 0x40;
 	word flags = entry[2];
 	return (flags & 1) || (flags & 2);
@@ -533,7 +533,7 @@ void __stdcall decal_vertex_cache_restore_owners(dword flags)
 			s_element_40 *element = ELEMENT(g_4ea950, s_element_40, iterator.datum_index);
 
 			if (element->datum_index == iterator.datum_index)
-				g_4c8798[element->table_index & 0xffff] = iterator.datum_index;
+				g_handles_storage.handles[element->table_index & 0xffff] = iterator.datum_index;
 		}
 	}
 }
@@ -721,6 +721,6 @@ void decal_vertex_cache_initialize()
     void *table = g_510c2c->allocate(0x613c);
     physical_memory_allocator_setup((s_physical_object *)table, "decal vertex cache", 0x500, 6, 1024,
         decal_vertex_cache_on_block_delete, (physical_block_busy_proc)decal_vertex_cache_block_is_busy, 0, allocator);
-    memset(g_4c8798, 0xff, 1024 * sizeof(dword));
+    memset(g_handles_storage.handles, 0xff, 1024 * sizeof(dword));
     g_509448 = (s_decal_vertex_cache_view *)table;
 }

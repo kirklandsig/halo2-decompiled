@@ -560,8 +560,6 @@ long cache_list_find_next(s_tag_iterator *iterator);
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
 /* where the cache file keeps the bitmaps' shared pixel data, and its size */
-#define g_547858 (cache_file_globals.header.map_fields.shared_pixel_data_offset)
-#define g_54785c (cache_file_globals.header.map_fields.shared_pixel_data_size)
 bool g_4e6468;
 
 struct s_bitmap_group_view
@@ -588,9 +586,9 @@ void texture_cache_load_shared_data(void)
 		{
 		}
 	}
-	if (g_547858 && g_54785c)
+	if (cache_file_globals.header.map_fields.shared_pixel_data_offset && cache_file_globals.header.map_fields.shared_pixel_data_size)
 	{
-		long size = g_54785c;
+		long size = cache_file_globals.header.map_fields.shared_pixel_data_size;
 		long aligned_size = (size + 0xfff) & 0xfffff000;
 		long read_size = size;
 		void *memory;
@@ -603,7 +601,7 @@ void texture_cache_load_shared_data(void)
 		memory = physical_memory_malloc_fixed(aligned_size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 		g_4e646c = (long)memory;
 		g_4e6468 = true;
-		cache_file_queue_location_read(g_547858, read_size, memory, NULL, (bool *)&done, 3, 7);
+		cache_file_queue_location_read(cache_file_globals.header.map_fields.shared_pixel_data_offset, read_size, memory, NULL, (bool *)&done, 3, 7);
 		if (!done)
 		{
 			while (!done)

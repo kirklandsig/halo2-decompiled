@@ -101,7 +101,7 @@ c_allocator *havok_get_memory_allocator(void)
 short object_get_render_model_count(long object_index, bool cached)
 {
 	if (cached)
-		return g_4c1bd4;
+		return g_target_cache_storage.model_count;
 	long tag = ((s_render_object_header *)g_4e0300->data)[object_index & 0xffff].object[0];
 	long next = *(long *)(g_4e3b44[tag & 0xffff].bytes + 0x38);
 	return *(long *)(g_4e3b44[next & 0xffff].bytes + 4) != NONE;
@@ -226,7 +226,7 @@ void visible_clusters_mark_seen(void)
 	for (long i = 0; i < list->count; ++i)
 	{
 		long index = list->entries[i].index;
-		g_4c56c0[index >> 5] |= 1 << (index & 31);
+		(*(dword (*)[64])g_cluster_mask_storage.bits)[index >> 5] |= 1 << (index & 31);
 	}
 }
 
@@ -331,7 +331,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 		predicted_resources_request(&map->clusters[cluster_index].resources, 1);
 		for (long i = 0; i < map->count; ++i)
 		{
-			if (g_4c56c0[i >> 5] & (1 << (i & 31)))
+			if ((*(dword (*)[64])g_cluster_mask_storage.bits)[i >> 5] & (1 << (i & 31)))
 			{
 				s_cluster_resources *cluster = &map->clusters[i];
 				for (long j = 0; j < cluster->link_count; ++j)
@@ -339,7 +339,7 @@ void cluster_predict_adjacent_resources(long cluster_index)
 					s_cluster_link *link = &map->links[cluster->links[j]];
 					short adjacent = link->a == i ? link->b : link->a;
 					if ((visible[adjacent >> 5] & (1 << (adjacent & 31))) &&
-						!(g_4c56c0[adjacent >> 5] & (1 << (adjacent & 31))))
+						!((*(dword (*)[64])g_cluster_mask_storage.bits)[adjacent >> 5] & (1 << (adjacent & 31))))
 					{
 						cluster = &map->clusters[adjacent];
 						predicted_resources_request(&cluster->resources, 1);
@@ -504,17 +504,17 @@ long shader_external_index_get(long mode, dword flags)
 {
     switch (mode)
     {
-    case 0: return g_485a2c;
-    case 1: return g_485a2c;
-    case 2: return *(short *)(g_4858c4 + 0x8a);
-    case 3: return *(short *)(g_4858c4 + 0x80);
-    case 4: return g_485a64;
-    case 5: return g_485a68;
+    case 0: return g_reset_storage.mode;
+    case 1: return g_reset_storage.mode;
+    case 2: return *(short *)(g_reset_storage.shader + 0x8a);
+    case 3: return *(short *)(g_reset_storage.shader + 0x80);
+    case 4: return g_reset_storage.unknown_485a64;
+    case 5: return g_reset_storage.unknown_485a68;
     case 6:
-        if (!(*g_4858c4 & 2) && (bool)((g_4ba014 >> 1) & 1) && (flags & 0x2000))
+        if (!(*g_reset_storage.shader & 2) && (bool)((g_render_view_storage.flags >> 1) & 1) && (flags & 0x2000))
             return 1;
         return 0;
-    case 7: return !((*(dword *)g_4858c4 >> 1) & 1);
+    case 7: return !((*(dword *)g_reset_storage.shader >> 1) & 1);
     default: __assume(0);
     }
 }
@@ -580,14 +580,14 @@ bool object_is_in_first_person_view(long object_index)
     bool result = false;
     if (object_index != NONE)
     {
-        if (g_4b9ed8 != NONE && !camera_get_view_type(g_4b9ed8))
+        if (g_render_view_storage.view_context.local_user != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
         {
             long parent = object_get_root(object_index);
             s_inactive_object_header *header = &((s_inactive_object_header *)g_4e0300->data)[parent & 0xffff];
             if (!header->inactive)
             {
                 byte *object = header->object;
-                if (player_get_index(g_4b9ed8) == *(long *)(object + 0x13c))
+                if (player_get_index(g_render_view_storage.view_context.local_user) == *(long *)(object + 0x13c))
                     result = true;
             }
         }
@@ -911,10 +911,10 @@ void render_view_build_visibility(long local_player_index)
 		object_index = *(long *)((byte *)g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c);
 	else
 		object_index = NONE;
-	visibility_build_for_camera((s_planar_camera_source const *)&g_camera_storage, (byte const *)&g_projection_storage, object_index, g_4b9ee4);
+	visibility_build_for_camera((s_planar_camera_source const *)&g_render_view_storage.camera, (byte const *)&g_render_view_storage.projection, object_index, g_render_view_storage.view_context.cluster);
 	visible_clusters_mark_seen();
 	if (g_4ba025)
-		placement_octree_find_visible(tree, &g_camera_storage.field_0);
+		placement_octree_find_visible(tree, &g_render_view_storage.camera.position);
 }
 
 // Gives the tag, node matrices and node count of one model of the object, in first person or outside of it.
@@ -926,7 +926,7 @@ void object_get_render_model(bool cached, short cache_index, long *flags,
 	dword *const *count_reference = &count;
 	if (cached)
 	{
-		s_render_model_cache_entry *entry = &g_4c1bd8[*cache_reference];
+		s_render_model_cache_entry *entry = &g_target_cache_storage.models[*cache_reference];
 		byte *definition = g_4e3b44[entry->tag & 0xffff].bytes;
 		*tag = entry->tag;
 		*transforms = entry->transforms;
@@ -1104,7 +1104,7 @@ bool light_should_draw(long index, s_light_shape_ab *shape)
         {
             *result_reference = light_prepare_for_render(index, shape, true);
             visible = true;
-            if ((*(dword *)definition & 0x400) && g_485602 != 2)
+            if ((*(dword *)definition & 0x400) && g_frame_storage.mode != 2)
                 visible = false;
         }
         else
@@ -1169,7 +1169,7 @@ long s_model_permutations::build_node_matrices(long model_index, byte lod, trans
     {
         s_render_model_matrix_set *out = NULL;
         if (render_memory_handle_valid(result))
-            out = (s_render_model_matrix_set *)(g_487b18.data + (result & 0x0fffffff));
+            out = (s_render_model_matrix_set *)(g_487b10.workspace.data + (result & 0x0fffffff));
         render_model_build_matrix_set(NONE, model_index, nodes, (byte const *)indices, lod, false, out);
     }
     return result;
@@ -1335,9 +1335,9 @@ PRIVATE inline u_view_stamp view_stamp_get()
 /* the active view's control entry when it has an index, else NULL */
 PRIVATE inline s_player_control_view *active_view_entry_get()
 {
-    if (g_4b9ed8 != NONE)
+    if (g_render_view_storage.view_context.local_user != NONE)
     {
-        s_player_control_view *entry = &g_4ed284->entries[g_4b9ed8];
+        s_player_control_view *entry = &g_4ed284->entries[g_render_view_storage.view_context.local_user];
         if (entry->index != NONE) return entry;
     }
     return NULL;
@@ -1417,7 +1417,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
                 }
                 s_render_model_matrix_set *result = NULL;
                 if (render_memory_handle_valid(batch->handles[slot]))
-                    result = (s_render_model_matrix_set *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
+                    result = (s_render_model_matrix_set *)(g_487b10.workspace.data + (batch->handles[slot] & 0x0fffffff));
                 render_model_build_matrix_set(object_index, batch->tags[slot], nodes, (byte const *)sections,
                     batch->level, batch->cached, result);
             }
@@ -1432,7 +1432,7 @@ void object_render_batch_prepare(bool force, long override, long object_index, r
                 s_coefficient_layout const *layout = *(s_coefficient_layout **)(definition + 0x78);
                 s_render_model_matrix_set const *vertices = NULL;
                 if (render_memory_handle_valid(batch->handles[slot]))
-                    vertices = (s_render_model_matrix_set const *)(g_487b18.data + (batch->handles[slot] & 0x0fffffff));
+                    vertices = (s_render_model_matrix_set const *)(g_487b10.workspace.data + (batch->handles[slot] & 0x0fffffff));
                 success = light_transfer_light_object(layout, batch->level, batch->objects[slot],
                     vertices, batch->counts[slot], (byte const *)sections, batch->tags[slot], center);
             }

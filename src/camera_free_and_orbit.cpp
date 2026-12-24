@@ -103,7 +103,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 		values->yaw += controls->yaw;
 		real pitch = values->pitch + controls->pitch;
 		values->pitch = pitch < -1.2566371f ? -1.2566371f : pitch > 1.2566371f ? 1.2566371f : pitch;
-		((byte *)g_4e8c44)[controls->player_index * 0x140 + 0x56] = 1;
+		((byte *)g_storage_4e8c38.entries)[controls->player_index * 0x140 + 0x56] = 1;
 	}
 	real distance = values->distance - controls->zoom * (1.f / 3.f);
 	values->distance = distance > 0.6f ? distance : 0.6f;

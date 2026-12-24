@@ -9597,7 +9597,7 @@ inline void timed_effect_start_fade(real seconds, real value)
 	{
 		globals->flag170 = true;
 		globals->value174 = value;
-		globals->start178 = (real)g_4858a0;
+		globals->start178 = (real)g_frame_parameters.time;
 		globals->end17c = globals->start178 + seconds;
 	}
 }
@@ -9688,10 +9688,10 @@ inline void timed_effect_start_blend(real a, real b, real seconds)
 	if (globals)
 	{
 		globals->flag198 = true;
-		globals->start1a4 = (real)g_4858a0;
+		globals->start1a4 = (real)g_frame_parameters.time;
 		globals->value19c = a;
 		globals->value1a0 = b;
-		globals->end1a8 = (real)(seconds + g_4858a0);
+		globals->end1a8 = (real)(seconds + g_frame_parameters.time);
 	}
 }
 

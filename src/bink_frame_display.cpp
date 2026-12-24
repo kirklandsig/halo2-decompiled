@@ -24,7 +24,6 @@ struct s_bink_sound_track
    at 64), so the tracks are those entries seen from their +0x18 */
 struct s_effect_beam_render_entry;
 extern s_effect_beam_render_entry g_4e92e8[64];
-#define g_4e9300 ((s_bink_sound_track *)((byte *)g_4e92e8 + 0x18))
 
 // @retail 0x1564e0
 long bink_playback_ticks_remaining(void)
@@ -55,7 +54,7 @@ real __stdcall effect_beam_on_shader_input(long track, long type)
 	real result = 0.0f;
 
 	if (type == 0x3000577)
-		result = g_4e9300[track].volume;
+		result = ((s_bink_sound_track *)((byte *)g_4e92e8 + 0x18))[track].volume;
 	return result;
 }
 
@@ -76,7 +75,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 extern byte g_4c1a18;
 
 struct s_bink_vertex
@@ -98,7 +96,7 @@ void __stdcall immediate_draw_begin_world(long a);
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rect screen = g_485a8a.a;
+	short_rect screen = g_unknown_485a88.rects.a;
 	s_bink_vertex vertices[4];
 
 	if (!(g_4e9188.flags & 0x10))

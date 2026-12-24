@@ -99,7 +99,6 @@ void bandwidth_estimate_begin_measurement(void)
 	}
 }
 
-#define g_51099c (global_preferences_globals.current.bandwidth_samples)
 void network_observer_set_voice_capacities(s_network_observer *observer);
 
 struct s_estimate_configuration
@@ -133,7 +132,7 @@ void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 	const s_bandwidth_sample *sample = (const s_bandwidth_sample *)data;
 	if (!g_4cf8ec)
 	{
-		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
+		memcpy(g_4cf8f0, global_preferences_globals.current.bandwidth_samples, sizeof(g_4cf8f0));
 		g_4cf8ec = true;
 		bandwidth_estimate_recalculate();
 	}
@@ -150,7 +149,7 @@ void __stdcall bandwidth_estimate_add_probe_result(const byte *data)
 		g_4cf8f0[26]++;
 		bandwidth_estimate_recalculate();
 	}
-	memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
+	memcpy(global_preferences_globals.current.bandwidth_samples, g_4cf8f0, sizeof(g_4cf8f0));
 	g_510819 = true;
 }
 
@@ -173,7 +172,7 @@ void bandwidth_estimate_end_measurement(void)
 			bool acceptable = ratio < *(real *)&((s_estimate_configuration *)g_4cf8e8)->unknown14;
 			if (!g_4cf8ec)
 			{
-				memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
+				memcpy(g_4cf8f0, global_preferences_globals.current.bandwidth_samples, sizeof(g_4cf8f0));
 				g_4cf8ec = true;
 				bandwidth_estimate_recalculate();
 			}
@@ -189,7 +188,7 @@ void bandwidth_estimate_end_measurement(void)
 				g_4cf8f0[18 + g_4cf8f0[9]] = received;
 				g_4cf8f0[9]++;
 				g_4cf8f0[26] = 0;
-				memcpy(g_51099c, g_4cf8f0, sizeof(g_4cf8f0));
+				memcpy(global_preferences_globals.current.bandwidth_samples, g_4cf8f0, sizeof(g_4cf8f0));
 				g_510819 = true;
 				bandwidth_estimate_recalculate();
 			}
@@ -253,7 +252,7 @@ void bandwidth_estimate_recalculate(void)
 	bool measured = false;
 	if (!g_4cf8ec)
 	{
-		memcpy(g_4cf8f0, g_51099c, sizeof(g_4cf8f0));
+		memcpy(g_4cf8f0, global_preferences_globals.current.bandwidth_samples, sizeof(g_4cf8f0));
 		g_4cf8ec = true;
 		bandwidth_estimate_recalculate();
 	}

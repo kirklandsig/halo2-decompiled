@@ -93,7 +93,7 @@ short visible_geometry_add(long geometry, dword flags,
                 ((box2f *)group_entry->unknown10)->y1 = -3.4028234663852886e+38f;
             }
             else
-                render_sphere_get_screen_bounds(position, (s_view const *)&g_4b9da0, &g_4b9e14, radius, (box2f *)group_entry->unknown10);
+                render_sphere_get_screen_bounds(position, (s_view const *)&g_render_view_storage.camera.position, &g_render_view_storage.projection.camera, radius, (box2f *)group_entry->unknown10);
         }
         *(short *)(entry->unknown10 + 8) = mask;
         g_4c0b78.unknown0c[850 + index] = 0xff;

@@ -16,8 +16,6 @@ struct s_sound_chunk
 	long cache_index;	/* the cache entry (g_502104) holding the chunk, or NONE */
 };
 
-#define SOUND_CHUNK_SIZE(chunk) ((chunk)->size_flags & 0x3fffffff)
-
 /* an entry of g_502104 (16 bytes) */
 struct s_sound_cache_entry
 {
@@ -54,7 +52,9 @@ extern s_record_pool *g_502104;
 extern dword g_502108;
 extern s_sound_cache_allocator *g_50210c;
 
+// Select the cache entry by the low half of the chunk handle.
 #define SOUND_CACHE_ENTRY(index) (&((s_sound_cache_entry *)g_502104->data)[(index) & 0xffff])
+// Select a page from the page pool owned by this cache.
 #define SOUND_CACHE_PAGE(index) (&((s_sound_cache_page *)g_50210c->pages->data)[(index) & 0xffff])
 
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);

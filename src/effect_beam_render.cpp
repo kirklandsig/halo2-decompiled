@@ -43,7 +43,6 @@ struct s_sort_record;
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
 #endif
-#define g_43f78f (g_43f408[43])
 
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 dword tag_function_get_packed_color(s_tag_data const *function, real input);
@@ -107,7 +106,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	material->mode = 3;
 	material->kind = 0;
 	material->count = 8;
-	material->state = &g_4e9268;
+	material->state = &g_function_context_storage.entry;
 	material->value6 = NONE;
 	material->valuec = NONE;
 	long dependency = *(long *)(material->definition + 0x100);
@@ -203,16 +202,16 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(0x4e, matrix, 3);
-	g_4e9268 = entry;
-	shader_inputs_set_context(&g_4e9268);
+	g_function_context_storage.entry = entry;
+	shader_inputs_set_context(&g_function_context_storage.entry);
 	shader_pass_set(*(long *)(definition + 4), row, column, element, 0, 10000.0f);
 	texture_stages_apply();
-	vertex_shader_load((s_shader_cache *)g_51f0f0, *(long *)(material + 0x100), 8);
-	vertex_streams_reset(g_51f0f0);
-	*(byte const **)(g_51f0f0 + 0x8c) = g_43f78f;
-	if (*(byte const **)(g_51f0f0 + 0xcc) != g_43f78f)
-		g_51f0f0[0x20c] = 1;
-	vertex_shader_apply(g_51f0f0);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(material + 0x100), 8);
+	vertex_streams_reset(g_shader_storage.data);
+	*(byte const **)(g_shader_storage.data + 0x8c) = g_43f408[43];
+	if (*(byte const **)(g_shader_storage.data + 0xcc) != g_43f408[43])
+		g_shader_storage.data[0x20c] = 1;
+	vertex_shader_apply(g_shader_storage.data);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
 	effect_sprite_draw_quad((point3f *)position, (point3f *)forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
@@ -251,11 +250,11 @@ void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f co
 			*(long *)(record + 0x24) = g_4e92e0;
 			vector3f delta;
 
-			vector3d_from_points3d(&g_485618.position, &entry->position, &delta);
+			vector3d_from_points3d(&g_frame_storage.camera.position, &entry->position, &delta);
 			*(long *)record = 3;
 			*(long *)(record + 8) = *(long *)(definition + 4);
 			*(void (__stdcall **)(long const *))(record + 0x20) = effect_beam_on_transparent_draw;
-			*(real *)(record + 4) = 0.0f - dot3f(&delta, &g_485618.forward);
+			*(real *)(record + 4) = 0.0f - dot3f(&delta, &g_frame_storage.camera.forward);
 			*(point3f *)(record + 0x64) = entry->position;
 		}
 	}

@@ -10,16 +10,14 @@
    the walk's stamp reads */
 struct s_light_marks_storage
 {
-	bool field_0;
+	bool active;
 	byte unknown_1[0x3];
-	long field_4;
+	long stamp;
 };
 
 extern s_light_marks_storage g_light_marks_storage;
-#define g_4e0304 (g_light_marks_storage.field_0)
-#define g_4e0308 (g_light_marks_storage.field_4)
-typedef char assert_light_marks_offset_0[(offsetof(s_light_marks_storage, field_0) == 0x0) ? 1 : -1];
-typedef char assert_light_marks_offset_4[(offsetof(s_light_marks_storage, field_4) == 0x4) ? 1 : -1];
+typedef char assert_light_marks_offset_0[(offsetof(s_light_marks_storage, active) == 0x0) ? 1 : -1];
+typedef char assert_light_marks_offset_4[(offsetof(s_light_marks_storage, stamp) == 0x4) ? 1 : -1];
 
 typedef char assert_light_marks_size[(sizeof(s_light_marks_storage) == 0x8) ? 1 : -1];
 

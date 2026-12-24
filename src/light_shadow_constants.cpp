@@ -16,8 +16,6 @@
 void texture_stages_apply(void);
 void render_target_set_size(long index, dword width, dword height);
 long real_ceiled_to_long(real value);
-/* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h; verified at 0x4914b) */
-#define g_485a47 (g_reset_storage.unknown_485a45[2])
 extern real g_4c9798[36];
 
 /* sets the vertex constants of a projected source: the depth row scaled by the
@@ -63,20 +61,20 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     g_4c9798[6] = 0.0f - ((vector3f const *)(matrix + 0x28))->k;
     g_4c9798[7] = 0.0f;
     long mode;
-    if ((bool)((~(g_4c1a80 >> 10)) & 1))
+    if ((bool)((~(g_render_source_storage.groups[2].flags >> 10)) & 1))
         mode = 2;
-    else if (g_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0)
+    else if (g_reset_storage.unknown_485a40 > 0.0f && *(short const *)(tag + 0x14) == 0)
         mode = 1;
     else
         mode = 0;
     real extent = *(real const *)(state + 4);
     if (*(real const *)(state + 0xc) > 0.0f)
         extent += (real)tan(*(real const *)(state + 0xc) * 0.5f) * distance * 2.0f;
-    long max_width = (bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1) ? 128 : 512;
-    long max_height = (bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1) ? 128 : 512;
+    long max_width = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 128 : 512;
+    long max_height = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 128 : 512;
     real maximum = (real)max_width;
     real size = ((real)sqrt(extent * extent * *(real const *)(state + 8)) * 0.33333334f + *(real const *)(tag + 0x10) * 0.125f) *
-        (maximum - 128.0f) * g_485a34 + 128.0f;
+        (maximum - 128.0f) * g_reset_storage.texture_scale + 128.0f;
     real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
     long width = (real_ceiled_to_long(clamped / aspect) + 63) & ~63;
     long height = (real_ceiled_to_long(clamped * aspect) + 63) & ~63;
@@ -85,13 +83,13 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
         if (width > height) width = (max_width * max_height / height) & ~63;
         else height = (max_width * max_height / width) & ~63;
     }
-    g_485a47 = (byte)mode;
-    g_51f3c8[1][0] = 0;
-    g_51f3c8[1][1] = 0;
-    g_51f3c8[1][2] = 0;
-    g_51f3c8[1][3] = 0;
+    g_reset_storage.projection_mode = (byte)mode;
+    g_texture_stage_storage.textures[1][0] = 0;
+    g_texture_stage_storage.textures[1][1] = 0;
+    g_texture_stage_storage.textures[1][2] = 0;
+    g_texture_stage_storage.textures[1][3] = 0;
     texture_stages_apply();
-    if ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1))
+    if ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1))
     {
         g_4c9798[8] = maximum;
         g_4c9798[9] = (real)max_height;
@@ -142,7 +140,7 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     plane->j *= scale;
     plane->k *= scale;
     plane->d = 0.0f - plane->d * scale;
-    ((vector4f *)&g_4c9798[24])[0] = ((vector4f const *)g_485a0c)[0];
-    ((vector4f *)&g_4c9798[24])[1] = ((vector4f const *)g_485a0c)[1];
+    ((vector4f *)&g_4c9798[24])[0] = ((vector4f const *)g_reset_storage.vectors)[0];
+    ((vector4f *)&g_4c9798[24])[1] = ((vector4f const *)g_reset_storage.vectors)[1];
     D3DDevice_SetVertexShaderConstantFast(-56, g_4c9798, 9);
 }

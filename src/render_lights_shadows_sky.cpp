@@ -103,7 +103,7 @@ PRIVATE inline void rotate_axis_vector(transform4x3f const *matrix, vector3f con
     result->k = k;
 }
 
-/* rotates g_467104 about g_485618.forward and g_485618.up by 0.5*step and 0.3*step */
+/* rotates g_467104 about g_frame_storage.camera.forward and g_frame_storage.camera.up by 0.5*step and 0.3*step */
 // @retail 0x39e50
 void __stdcall camera_tumbling_axes_update(real step)
 {
@@ -114,8 +114,8 @@ void __stdcall camera_tumbling_axes_update(real step)
     real forward_cosine = cos(forward_angle);
     real up_sine = sin(up_angle);
     real up_cosine = cos(up_angle);
-    rotation_from_axis(&first, &g_485618.forward, forward_sine, forward_cosine);
-    rotation_from_axis(&second, &g_485618.up, up_sine, up_cosine);
+    rotation_from_axis(&first, &g_frame_storage.camera.forward, forward_sine, forward_cosine);
+    rotation_from_axis(&second, &g_frame_storage.camera.up, up_sine, up_cosine);
     rotate_axis_vector(&first, &g_467104.forward, &g_467104.forward);
     rotate_axis_vector(&first, &g_467104.left, &g_467104.left);
     rotate_axis_vector(&first, &g_467104.up, &g_467104.up);
@@ -546,7 +546,7 @@ s_transition_filter g_4b99a0;
 void screen_transition_reset(void)
 {
 	memset(&g_4670cc, 0, sizeof(g_4670cc));
-	memset(g_4b99b0, 0, sizeof(g_4b99b0));
+	memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
 }
 
 // Starts the screen transition now; it follows the progress value it is given, if any.
@@ -598,7 +598,6 @@ struct s_node_matrix_cache
 	transform4x3f matrices[32];
 };
 extern byte g_4c5018[0x6a8];
-#define g_4c5038 (*(s_node_matrix_cache *)(g_4c5018 + 0x20))
 typedef char assert_node_matrix_cache_size[0x20 + sizeof(s_node_matrix_cache) == 0x6a8 ? 1 : -1];
 
 void render_model_draw_with_nodes(long tag, transform4x3f const *nodes);
@@ -611,24 +610,24 @@ extern long g_4858b8;
 void sky_model_render(void)
 {
 	transform4x3f matrices[255];
-	if (g_4b9ee9 && g_4b9eec != NONE)
+	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
-		if ((short)g_4b9eec >= 0 && (short)g_4b9eec < table->count)
-			index = table->entries[(short)g_4b9eec].tag;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
+			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
 		byte *data = 0;
 		if (index != NONE) data = g_4e3b44[index & 0xffff].bytes;
 		byte *definition = g_4e3b44[*(long *)(data + 4) & 0xffff].bytes;
-		if (*(long *)(definition + 0x48) != g_4c5038.count)
+		if (*(long *)(definition + 0x48) != (*(s_node_matrix_cache *)(g_4c5018 + 0x20)).count)
 		{
-			g_4c5038.count = *(long *)(definition + 0x48);
-			g_4c5038.valid = false;
+			(*(s_node_matrix_cache *)(g_4c5018 + 0x20)).count = *(long *)(definition + 0x48);
+			(*(s_node_matrix_cache *)(g_4c5018 + 0x20)).valid = false;
 			return;
 		}
-		if (g_4c5038.valid)
+		if ((*(s_node_matrix_cache *)(g_4c5018 + 0x20)).valid)
 		{
-			sky_transform_matrices(g_4687a4, g_4c5038.matrices, matrices, *(long *)(definition + 0x48));
+			sky_transform_matrices(g_4687a4, (*(s_node_matrix_cache *)(g_4c5018 + 0x20)).matrices, matrices, *(long *)(definition + 0x48));
 			surface_select_with_viewport((short)g_4858b8, 0, true);
 			render_model_draw_with_nodes(*(long *)(data + 4), matrices);
 		}
@@ -644,22 +643,22 @@ void sky_model_build_nodes(void)
 		long count;
 		rigid_transform_scaled orientations[255];
 	} scratch;
-	if (g_4b9ee9 && g_4b9eec != NONE)
+	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
-		if ((short)g_4b9eec >= 0 && (short)g_4b9eec < table->count)
-			index = table->entries[(short)g_4b9eec].tag;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
+			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
 		byte *data = NULL;
 		if (index != NONE)
 			data = g_4e3b44[index & 0xffff].bytes;
 		byte *definition = g_4e3b44[*(long *)(data + 4) & 0xffff].bytes;
 		scratch.count = *(long *)(definition + 0x48);
 		render_model_get_default_orientations((s_render_model_definition *)definition, scratch.orientations);
-		g_4c5038.valid = true;
-		g_4c5038.count = *(long *)(definition + 0x48);
+		(*(s_node_matrix_cache *)(g_4c5018 + 0x20)).valid = true;
+		(*(s_node_matrix_cache *)(g_4c5018 + 0x20)).count = *(long *)(definition + 0x48);
 		render_model_build_node_matrices(g_4687a8, g_4687b0, g_468788,
-			(s_render_model_definition *)definition, g_4c5038.matrices, scratch.orientations);
+			(s_render_model_definition *)definition, (*(s_node_matrix_cache *)(g_4c5018 + 0x20)).matrices, scratch.orientations);
 	}
 }
 
@@ -670,12 +669,12 @@ __declspec(noinline) real sky_get_scale(void);
 real sky_get_scale(void)
 {
 	real result = 1.0f;
-	if (g_4b9ee9 && g_4b9eec != NONE)
+	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
-		if ((short)g_4b9eec >= 0 && (short)g_4b9eec < table->count)
-			index = table->entries[(short)g_4b9eec].tag;
+		if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
+			index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
 		byte *data = 0;
 		if (index != NONE)
 			data = g_4e3b44[index & 0xffff].bytes;
@@ -752,13 +751,13 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
 void light_apply_shader_constants(void)
 {
     shader_inputs_mark_light_changed();
-    D3DDevice_SetVertexShaderConstantFast(-65, g_48597c, 9);
-    if (*(long *)(g_4858c4 + 0xe0) != NONE && *(long *)(g_4858c4 + 0xe0) != 0 &&
-        *(dword *)(g_4858c4 + 0xdc) == 0x73686164)
+    D3DDevice_SetVertexShaderConstantFast(-65, g_reset_storage.view, 9);
+    if (*(long *)(g_reset_storage.shader + 0xe0) != NONE && *(long *)(g_reset_storage.shader + 0xe0) != 0 &&
+        *(dword *)(g_reset_storage.shader + 0xdc) == 0x73686164)
     {
         g_485a77 = true;
         shader_inputs_set_context(0);
-        shader_draw_to_target(*(long *)(g_4858c4 + 0xe0), 1, NONE, 0, 13, true);
+        shader_draw_to_target(*(long *)(g_reset_storage.shader + 0xe0), 1, NONE, 0, 13, true);
         g_485a77 = false;
     }
 }
@@ -1158,7 +1157,7 @@ real shader_input_get_scalar(long selector)
     case 2: result = 0.0f; break;
     case 13: result = 0.0f; break;
     case 38: result = 0.0f; break;
-    case 16: result = 1.0f > g_485a30 ? g_485a30 : 1.0f; break;
+    case 16: result = 1.0f > g_reset_storage.alpha ? g_reset_storage.alpha : 1.0f; break;
     case 23:
         if (g_485a58)
         {
@@ -1172,37 +1171,37 @@ real shader_input_get_scalar(long selector)
         break;
     case 12: result = 1.0f; break;
     case 22: result = 1.0f; break;
-    case 17: result = g_485a30; break;
-    case 10: result = g_485774; break;
-    case 24: result = g_485774; break;
-    case 3: result = g_4857f8; break;
-    case 33: result = g_4857f8; break;
-    case 4: result = g_485864; break;
-    case 25: result = g_485864; break;
-    case 18: result = g_485864 * g_485774; break;
-    case 27: result = g_485864 * g_485774; break;
-    case 19: result = g_485858 * g_4857f8; break;
-    case 36: result = g_485858 * g_4857f8; break;
-    case 20: result = (1.0f - g_485858) * g_4857f8; break;
-    case 35: result = (1.0f - g_485858) * g_4857f8; break;
-    case 21: result = g_485a6c; break;
-    case 26: result = (1.0f - g_485864) * g_4857f8; break;
-    case 28: result = g_48578c; break;
-    case 29: result = g_485868; break;
-    case 30: result = (1.0f - g_485868) * g_48578c; break;
-    case 31: result = g_485868 * g_485774; break;
-    case 32: result = g_4857a4; break;
-    case 34: result = g_485858; break;
+    case 17: result = g_reset_storage.alpha; break;
+    case 10: result = g_frame_storage.field_174; break;
+    case 24: result = g_frame_storage.field_174; break;
+    case 3: result = g_frame_storage.field_1f8; break;
+    case 33: result = g_frame_storage.field_1f8; break;
+    case 4: result = g_frame_storage.field_264; break;
+    case 25: result = g_frame_storage.field_264; break;
+    case 18: result = g_frame_storage.field_264 * g_frame_storage.field_174; break;
+    case 27: result = g_frame_storage.field_264 * g_frame_storage.field_174; break;
+    case 19: result = g_frame_storage.field_258 * g_frame_storage.field_1f8; break;
+    case 36: result = g_frame_storage.field_258 * g_frame_storage.field_1f8; break;
+    case 20: result = (1.0f - g_frame_storage.field_258) * g_frame_storage.field_1f8; break;
+    case 35: result = (1.0f - g_frame_storage.field_258) * g_frame_storage.field_1f8; break;
+    case 21: result = g_reset_storage.unknown_485a6c; break;
+    case 26: result = (1.0f - g_frame_storage.field_264) * g_frame_storage.field_1f8; break;
+    case 28: result = g_frame_storage.field_18c; break;
+    case 29: result = g_frame_storage.field_268; break;
+    case 30: result = (1.0f - g_frame_storage.field_268) * g_frame_storage.field_18c; break;
+    case 31: result = g_frame_storage.field_268 * g_frame_storage.field_174; break;
+    case 32: result = g_frame_storage.field_1a4; break;
+    case 34: result = g_frame_storage.field_258; break;
     case 37: result = object_get_biped_transparency(*(long *)g_485a58); break;
     case 39:
-        if (g_4b9f5c != NONE && g_4b9f84 > g_4b9f80)
-            result = 0.0f - (1.0f / (g_4b9f84 - g_4b9f80)) * g_4b9f80;
+        if (g_render_view_storage.view_context.field_88 != NONE && g_render_view_storage.view_context.field_b0 > g_render_view_storage.view_context.field_ac)
+            result = 0.0f - (1.0f / (g_render_view_storage.view_context.field_b0 - g_render_view_storage.view_context.field_ac)) * g_render_view_storage.view_context.field_ac;
         else
             result = 0.0f;
         break;
     case 40:
-        if (g_4b9ed8 >= 0 && g_4b9ed8 < 4)
-            result = g_4e69c0[g_4b9ed8];
+        if (g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < 4)
+            result = g_4e6950.user_values[g_render_view_storage.view_context.local_user];
         else
             result = 1.0f;
         break;
@@ -1226,7 +1225,7 @@ void visibility_slot_set_link(long value, long index);
 bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e, point3f const *position, vector3f const *direction, color3f const *color, real alpha, real amount, real scale)
 {
     bool result = false;
-    if (g_4b9ed4 != NONE && tag != NONE && alpha > 0.0f)
+    if (g_render_view_storage.view_context.player_index != NONE && tag != NONE && alpha > 0.0f)
     {
         byte *definition = g_4e3b44[tag & 0xffff].bytes;
         if (amount > 0.0f || !(definition[0x2a] & 1))
@@ -1235,14 +1234,14 @@ bool lens_flare_queue_for_view(long tag, bool alternate, long c, long d, long e,
             if (!hidden)
             {
                 vector3f delta;
-                vector3d_from_points3d(&g_4b9da0, position, &delta);
+                vector3d_from_points3d(&g_render_view_storage.camera.position, position, &delta);
                 if (*(real *)(definition + 0x18) == *(real *)(definition + 0x1c) ||
-                    *(real *)(definition + 0x1c) > dot3f(&delta, &g_4b9dac))
+                    *(real *)(definition + 0x1c) > dot3f(&delta, &g_render_view_storage.camera.forward))
                 {
                     s_slot_key key;
                     memset(&key, 0, sizeof(key));
                     key.a = alternate;
-                    key.b = g_4b9ed4;
+                    key.b = g_render_view_storage.view_context.player_index;
                     key.c = c;
                     key.d = d;
                     key.e = e;
@@ -1274,7 +1273,7 @@ long object_get_root(long object_index);
 void object_get_distance_fades(long object_index, real distance, byte *first, byte *second)
 {
     byte *object = ((s_scalar_object_header *)g_4e0300->data)[object_index & 0xffff].object;
-    bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_4ba019;
+    bool opaque = (bool)((*(dword *)(object + 4) >> 19) & 1) | g_render_view_storage.field_279;
     *first = 0;
     *second = 0;
     if (opaque)
@@ -1340,12 +1339,12 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
     bool restore = g_47989c != NULL;
     if (restore)
         havok_overflow_pools_dispose();
-    if (g_4b9ee9 && g_4b9eec != NONE)
+    if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
     {
         s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
         long index = NONE;
-        if ((short)g_4b9eec >= 0 && (short)g_4b9eec < table->count)
-            index = table->entries[(short)g_4b9eec].tag;
+        if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
+            index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
         byte *definition = NULL;
         if (index != NONE)
             definition = g_4e3b44[index & 0xffff].bytes;
@@ -1360,9 +1359,9 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
         transform4x3f transform = *g_4687d0;
         transform.rotation = axes;
         transform.scale = *(real *)(definition + 0x14);
-        transform.position.x = *(real *)(definition + 0x18) * g_4b9da0.x;
-        transform.position.y = *(real *)(definition + 0x18) * g_4b9da0.y;
-        transform.position.z = *(real *)(definition + 0x18) * g_4b9da0.z;
+        transform.position.x = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.x;
+        transform.position.y = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.y;
+        transform.position.z = *(real *)(definition + 0x18) * g_render_view_storage.camera.position.z;
         for (long i = 0; i < count; ++i)
         {
             memcpy(&out[i], &matrices[i], sizeof(transform4x3f));
@@ -1586,9 +1585,9 @@ bool __stdcall screen_quad_get_vertex_attribute(long mode, real const *rectangle
 PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vector3f *perpendicular)
 {
     vector3f cross;
-    cross.i = direction->j * g_4b9e4c.k - direction->k * g_4b9e4c.j;
-    cross.j = direction->k * g_4b9e4c.i - direction->i * g_4b9e4c.k;
-    cross.k = direction->i * g_4b9e4c.j - direction->j * g_4b9e4c.i;
+    cross.i = direction->j * g_render_view_storage.projection.camera.field_38.k - direction->k * g_render_view_storage.projection.camera.field_38.j;
+    cross.j = direction->k * g_render_view_storage.projection.camera.field_38.i - direction->i * g_render_view_storage.projection.camera.field_38.k;
+    cross.k = direction->i * g_render_view_storage.projection.camera.field_38.j - direction->j * g_render_view_storage.projection.camera.field_38.i;
     perpendicular->k = direction->j * cross.i - direction->i * cross.j;
     perpendicular->j = direction->i * cross.k - direction->k * cross.i;
     perpendicular->i = direction->k * cross.j - direction->j * cross.k;
@@ -1614,7 +1613,7 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
         break;
     case 1:
         direction_perpendicular_to_up(direction, &perpendicular);
-        reference = g_4b9dac;
+        reference = g_render_view_storage.camera.forward;
         {
             real k = perpendicular.k;
             real j = perpendicular.j;
@@ -1629,17 +1628,17 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
         reference.i = 0.0f - direction->i;
         reference.j = 0.0f - direction->j;
         reference.k = 0.0f - direction->k;
-        y = g_4b9e4c.k * reference.k + g_4b9e4c.j * reference.j;
-        y += g_4b9e4c.i * reference.i;
-        x = g_4b9e64.k * reference.k + g_4b9e64.j * reference.j;
-        x += g_4b9e64.i * reference.i;
+        y = g_render_view_storage.projection.camera.field_38.k * reference.k + g_render_view_storage.projection.camera.field_38.j * reference.j;
+        y += g_render_view_storage.projection.camera.field_38.i * reference.i;
+        x = g_render_view_storage.projection.camera.field_50.k * reference.k + g_render_view_storage.projection.camera.field_50.j * reference.j;
+        x += g_render_view_storage.projection.camera.field_50.i * reference.i;
         x = 0.0f - x;
         break;
     case 3:
         direction_perpendicular_to_up(direction, &perpendicular);
-        reference.i = position->x - g_4b9da0.x;
-        reference.j = position->y - g_4b9da0.y;
-        reference.k = position->z - g_4b9da0.z;
+        reference.i = position->x - g_render_view_storage.camera.position.x;
+        reference.j = position->y - g_render_view_storage.camera.position.y;
+        reference.k = position->z - g_render_view_storage.camera.position.z;
         {
             real k = perpendicular.k;
             real j = perpendicular.j;
@@ -1651,13 +1650,13 @@ real lens_flare_get_rotation(point3f const *position, vector3f const *direction,
         x = 0.0f - x;
         break;
     case 4:
-        reference.i = position->x - g_4b9da0.x;
-        reference.j = position->y - g_4b9da0.y;
-        reference.k = position->z - g_4b9da0.z;
-        y = g_4b9e4c.k * reference.k + g_4b9e4c.j * reference.j;
-        y += g_4b9e4c.i * reference.i;
-        x = g_4b9e64.k * reference.k + g_4b9e64.j * reference.j;
-        x += g_4b9e64.i * reference.i;
+        reference.i = position->x - g_render_view_storage.camera.position.x;
+        reference.j = position->y - g_render_view_storage.camera.position.y;
+        reference.k = position->z - g_render_view_storage.camera.position.z;
+        y = g_render_view_storage.projection.camera.field_38.k * reference.k + g_render_view_storage.projection.camera.field_38.j * reference.j;
+        y += g_render_view_storage.projection.camera.field_38.i * reference.i;
+        x = g_render_view_storage.projection.camera.field_50.k * reference.k + g_render_view_storage.projection.camera.field_50.j * reference.j;
+        x += g_render_view_storage.projection.camera.field_50.i * reference.i;
         x = 0.0f - x;
         break;
     default:
@@ -1754,10 +1753,10 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
     color3f animated = { 1.0f, 1.0f, 1.0f };
     real attenuation = 1.0f;
     vector3f delta;
-    vector3d_from_points3d(&g_4b9da0, &position, &delta);
-    real forward = dot3f(&delta, &g_4b9dac);
+    vector3d_from_points3d(&g_render_view_storage.camera.position, &position, &delta);
+    real forward = dot3f(&delta, &g_render_view_storage.camera.forward);
     vector3f reflected;
-    vector3f_scale(&g_4b9dac, forward, &reflected);
+    vector3f_scale(&g_render_view_storage.camera.forward, forward, &reflected);
     vector3d_from_points3d((point3f const *)&delta, (point3f const *)&reflected, &reflected);
     vector3f_scale(&reflected, 2.0f, &reflected);
     real near_distance = definition->near_distance;
@@ -1791,7 +1790,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
     {
         real base_angle = lens_flare_get_rotation(&position, &direction,
             definition->angle_mode, definition->angle_scale);
-        real camera_angle = (real)atan2((double)dot3f(&delta, &g_4b9e4c), (double)dot3f(&delta, &g_4b9e58));
+        real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.field_38), (double)dot3f(&delta, &g_render_view_storage.projection.camera.field_44));
         if (definition->tint_curve.count > 0)
         {
             s_tag_data *curve = (s_tag_data *)definition->tint_curve.elements;
@@ -1885,32 +1884,32 @@ bool render_project_sphere_to_screen(point3f const *point, real radius, real *sc
     bool result = false;
     if (radius > 0.0f)
     {
-        short width = (short)(g_48564e - g_48564a);
-        short height = (short)(g_48564c - g_485648);
+        short width = (short)(g_frame_storage.right - g_frame_storage.left);
+        short height = (short)(g_frame_storage.bottom - g_frame_storage.top);
         real x = point->x, y = point->y, z = point->z;
-        if (g_48568c[0] != 1.0f)
+        if (g_frame_storage.projection[0] != 1.0f)
         {
-            x *= g_48568c[0];
-            y *= g_48568c[0];
-            z *= g_48568c[0];
+            x *= g_frame_storage.projection[0];
+            y *= g_frame_storage.projection[0];
+            z *= g_frame_storage.projection[0];
         }
-        real vx = g_48568c[7] * z + g_48568c[4] * y + g_48568c[1] * x + g_48568c[10];
-        real vy = g_48568c[8] * z + g_48568c[5] * y + g_48568c[2] * x + g_48568c[11];
-        real vz = g_48568c[9] * z + g_48568c[6] * y + g_48568c[3] * x + g_48568c[12];
-        real py = g_48568c[39] * vz + g_48568c[35] * vy + g_48568c[31] * vx + g_48568c[43];
-        real pz = g_48568c[40] * vz + g_48568c[36] * vy + g_48568c[32] * vx + g_48568c[44];
-        real pw = (real)(g_48568c[37] * vy + g_48568c[41] * vz) + g_48568c[33] * vx + g_48568c[45];
-        real rx = g_48568c[30] * radius;
-        real ry = g_48568c[35] * radius;
+        real vx = g_frame_storage.projection[7] * z + g_frame_storage.projection[4] * y + g_frame_storage.projection[1] * x + g_frame_storage.projection[10];
+        real vy = g_frame_storage.projection[8] * z + g_frame_storage.projection[5] * y + g_frame_storage.projection[2] * x + g_frame_storage.projection[11];
+        real vz = g_frame_storage.projection[9] * z + g_frame_storage.projection[6] * y + g_frame_storage.projection[3] * x + g_frame_storage.projection[12];
+        real py = g_frame_storage.projection[39] * vz + g_frame_storage.projection[35] * vy + g_frame_storage.projection[31] * vx + g_frame_storage.projection[43];
+        real pz = g_frame_storage.projection[40] * vz + g_frame_storage.projection[36] * vy + g_frame_storage.projection[32] * vx + g_frame_storage.projection[44];
+        real pw = (real)(g_frame_storage.projection[37] * vy + g_frame_storage.projection[41] * vz) + g_frame_storage.projection[33] * vx + g_frame_storage.projection[45];
+        real rx = g_frame_storage.projection[30] * radius;
+        real ry = g_frame_storage.projection[35] * radius;
         if (pz > 0.0f)
         {
-            real px = g_48568c[38] * vz + g_48568c[34] * vy + g_48568c[30] * vx + g_48568c[42];
+            real px = g_frame_storage.projection[38] * vz + g_frame_storage.projection[34] * vy + g_frame_storage.projection[30] * vx + g_frame_storage.projection[42];
             real inverse = 1.0f / pw;
-            screen[0] = ((px * inverse + 1.0f) * width + (short)g_48564a * 2.0f - 1.0f) * 0.5f;
-            screen[1] = ((1.0f - py * inverse) * height + (short)g_485648 * 2.0f - 1.0f) * 0.5f;
+            screen[0] = ((px * inverse + 1.0f) * width + (short)g_frame_storage.left * 2.0f - 1.0f) * 0.5f;
+            screen[1] = ((1.0f - py * inverse) * height + (short)g_frame_storage.top * 2.0f - 1.0f) * 0.5f;
             real depth = pz * inverse;
             screen[2] = (depth < 1.0f ? depth : 1.0f) * 16777215.0f;
-            screen[3] = pw / g_48565c * 16777215.0f;
+            screen[3] = pw / g_frame_storage.camera.far_distance * 16777215.0f;
             extent[0] = width * inverse * rx * 0.5f;
             extent[1] = height * inverse * ry * 0.5f;
             result = true;
@@ -1971,12 +1970,12 @@ typedef char assert_direction_list_size[(sizeof(s_direction_list) == 0x84) ? 1 :
 // @retail 0x3eec0
 void sky_queue_light_flares()
 {
-    if (g_4b9ee9 && g_4b9eec != NONE && g_4c5038.valid)
+    if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && (*(s_node_matrix_cache *)(g_4c5018 + 0x20)).valid)
     {
         s_cluster_tag_table *table = (s_cluster_tag_table *)g_4e0350;
         long index = NONE;
-        if ((short)g_4b9eec >= 0 && (short)g_4b9eec < table->count)
-            index = table->entries[(short)g_4b9eec].tag;
+        if ((short)g_render_view_storage.view_context.sky_index >= 0 && (short)g_render_view_storage.view_context.sky_index < table->count)
+            index = table->entries[(short)g_render_view_storage.view_context.sky_index].tag;
         s_direction_list *definition = NULL;
         if (index != NONE) definition = (s_direction_list *)g_4e3b44[index & 0xffff].bytes;
         for (long i = 0; i < definition->count; ++i)
@@ -1998,20 +1997,20 @@ void sky_queue_light_flares()
             axes.left.k = forward.j * g_4687b0->i - forward.i * g_4687b0->j;
             axes.up = *g_4687b0;
             vector3f_rotate_into_axes(&axes, &local, &local);
-            if (1.0f > g_4b9f58)
+            if (1.0f > g_render_view_storage.view_context.field_84)
             {
                 g_4670bc = true;
-                shader_state_reset((s_render_reset_state *)g_485b48);
+                shader_state_reset((s_render_reset_state *)g_reset_storage.data);
                 s_object_marker marker;
-                marker.matrix.position.x = local.i * 1023.875f + g_4b9da0.x;
-                marker.matrix.position.y = local.j * 1023.875f + g_4b9da0.y;
-                marker.matrix.position.z = local.k * 1023.875f + g_4b9da0.z;
+                marker.matrix.position.x = local.i * 1023.875f + g_render_view_storage.camera.position.x;
+                marker.matrix.position.y = local.j * 1023.875f + g_render_view_storage.camera.position.y;
+                marker.matrix.position.z = local.k * 1023.875f + g_render_view_storage.camera.position.z;
                 marker.matrix.forward.i = 0.0f - local.i;
                 marker.matrix.forward.j = 0.0f - local.j;
                 marker.matrix.forward.k = 0.0f - local.k;
                 vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
                 vector3f_normalize_get_length(&marker.matrix.up);
-                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_4686cc + 4), 1.0f - g_4b9f58, 1.0f, 1.0f);
+                lens_flare_queue_for_view(entry->tag, false, 3, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)((byte const *)g_4686cc + 4), 1.0f - g_render_view_storage.view_context.field_84, 1.0f, 1.0f);
             }
         }
     }
@@ -2259,7 +2258,7 @@ s_cached_input_list g_5234e8[4];
 long __stdcall light_gather_visible(s_cached_input *output)
 {
     long count = 0;
-    long view = g_4b9ed4 < 0 ? 0 : g_4b9ed4 > 3 ? 3 : g_4b9ed4;
+    long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
     byte *list = (byte *)g_547f98;
     long total = *(short *)(list + 4);
     for (long i = 0; i < total; ++i)
@@ -2278,10 +2277,10 @@ long __stdcall light_gather_visible(s_cached_input *output)
             result->data[1] = index;
             result->data[2] = parent;
             result->data[3] = *(dword *)(entry + 0x100);
-            real depth = g_4b9e2c * position.y + g_4b9e20 * position.x + g_4b9e38 * position.z + g_4b9e44;
+            real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
             if (!(depth >= 0.0f)) depth = 0.0f - depth;
             if (!(depth > 0.1f)) depth = 0.1f;
-            real score = (g_4b9ed0 / depth) * radius * 2.0f;
+            real score = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
             *(real *)&result->data[4] = score;
             long object_flag = object != NONE && g_4e0300->data[(object & 0xffff) * 12 + 3] == 2;
             ((byte *)result)[2] = (byte)object_flag;
@@ -2532,18 +2531,18 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
 {
     s_motion_layers *layers = (s_motion_layers *)state;
     s_motion_definition const *definition = (s_motion_definition const *)parameters;
-    long view_index = g_485600;
+    long view_index = g_frame_storage.index;
     layers->views[view_index].time = g_4670fc;
     bool cycle = layers->flags.cycle;
     bool reset_times = layers->flags.reset_times;
     bool scale_size = layers->flags.scale_size;
     point3f previous = layers->views[view_index].camera;
-    layers->views[view_index].camera = g_485618.position;
+    layers->views[view_index].camera = g_frame_storage.camera.position;
     vector3f moved;
     moved.i = layers->views[view_index].camera.x - previous.x;
     moved.j = layers->views[view_index].camera.y - previous.y;
     moved.k = layers->views[view_index].camera.z - previous.z;
-    real travel = g_485618.forward.i * moved.i + g_485618.forward.j * moved.j + g_485618.forward.k * moved.k;
+    real travel = g_frame_storage.camera.forward.i * moved.i + g_frame_storage.camera.forward.j * moved.j + g_frame_storage.camera.forward.k * moved.k;
     real range = layers->farthest - layers->nearest;
     if (reset_times)
     {
@@ -2579,14 +2578,14 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
             distance = layers->views[view_index].depths[i] * range + layers->nearest;
             layers->views[view_index].fades[i] = layers->strengths[i];
         }
-        real half_angle = g_485640 * 0.5f;
+        real half_angle = g_frame_storage.camera.angle * 0.5f;
         real radius = (real)(tan(half_angle) * distance);
         point3f *position = &layers->views[view_index].positions[i];
         point3f old = *position;
         vector3f *jitter = &layers->views[view_index].jitter[i];
         point3f center;
         real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
-        transform_point(&g_4856c0, &center, position);
+        transform_point(&g_frame_storage.transform, &center, position);
         real jitter_step = definition->wind.step;
         jitter_value(&jitter->k, jitter_step);
         jitter_value(&jitter->i, jitter_step);
@@ -2612,8 +2611,8 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
         point3f advanced;
         point_offset_along_vector(&old, &layers->velocities[i], step, &advanced);
         point3f from, to;
-        transform_point((transform4x3f const *)g_48568c, &advanced, &from);
-        transform_point((transform4x3f const *)g_48568c, position, &to);
+        transform_point((transform4x3f const *)g_frame_storage.projection, &advanced, &from);
+        transform_point((transform4x3f const *)g_frame_storage.projection, position, &to);
         from.y = 0.0f - from.y;
         to.y = 0.0f - to.y;
         layers->views[view_index].offsets[i].x += to.x - from.x;
@@ -2831,10 +2830,10 @@ void object_center_and_radius(dword handle, point3f *position, long *out);
 
 PRIVATE __forceinline real object_view_distance(point3f const *position)
 {
-    real x = position->x - g_4b9da0.x;
-    real y = position->y - g_4b9da0.y;
-    real z = position->z - g_4b9da0.z;
-    return (real)sqrt(z * z + y * y + x * x) * g_4b9dcc;
+    real x = position->x - g_render_view_storage.camera.position.x;
+    real y = position->y - g_render_view_storage.camera.position.y;
+    real z = position->z - g_render_view_storage.camera.position.z;
+    return (real)sqrt(z * z + y * y + x * x) * g_render_view_storage.camera.scale;
 }
 
 // Tells whether an object throws a shadow, and how dark by its distance, age and fades.
@@ -2916,7 +2915,7 @@ s_cached_input_list g_5246f8[4];
 long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
 {
     long selected = 0;
-    long view = g_4b9ed4 < 0 ? 0 : g_4b9ed4 > 3 ? 3 : g_4b9ed4;
+    long view = g_render_view_storage.view_context.player_index < 0 ? 0 : g_render_view_storage.view_context.player_index > 3 ? 3 : g_render_view_storage.view_context.player_index;
     long count = *(short const *)(list + 4);
     for (long i = 0; i < count; ++i)
     {
@@ -2935,10 +2934,10 @@ long shadow_gather_casters(byte const *list, s_cached_input *output, long mode)
                 entry->data[1] = object_index;
                 entry->data[2] = object_index;
                 *(real *)&entry->data[3] = alpha;
-                real depth = g_4b9e2c * position.y + g_4b9e20 * position.x + g_4b9e38 * position.z + g_4b9e44;
+                real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
                 if (!(depth >= 0.0f)) depth = 0.0f - depth;
                 if (!(depth > 0.1f)) depth = 0.1f;
-                *(real *)&entry->data[4] = (g_4b9ed0 / depth) * radius * 2.0f;
+                *(real *)&entry->data[4] = (g_render_view_storage.projection.scale.y / depth) * radius * 2.0f;
                 ((byte *)entry)[0] = object_is_in_first_person_view(object_index);
                 ((byte *)entry)[2] = 0;
                 ((byte *)entry)[1] = 0;
@@ -3047,7 +3046,7 @@ void placement_submit_visible(void)
                     &position, radius, &contained))
             {
                 long distance_class = entry[9];
-                if (g_525980[distance_class] > distance3d(&g_4b9da0, &position) - radius)
+                if (g_525980[distance_class] > distance3d(&g_render_view_storage.camera.position, &position) - radius)
                 {
                     handle.fields.record = *(long *)(range + 0x14) + i;
                     handle.fields.distance = distance_class;
@@ -3336,10 +3335,10 @@ struct s_motion_cluster_list
 // @retail 0x36b50
 void weather_update_and_render()
 {
-    long frame = g_485600;
+    long frame = g_frame_storage.index;
     if (frame == 0)
     {
-        double now = g_4858a0;
+        double now = g_frame_parameters.time;
         if (g_50941c != 0.0f)
         {
             g_509418 = (real)(now - g_50941c);
@@ -3388,7 +3387,7 @@ void weather_update_and_render()
                                     {
                                         if (portal->clusters[side] == cluster_index)
                                         {
-                                            real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_485618.position);
+                                            real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_frame_storage.camera.position);
                                             if (0.0f > distance)
                                                 distance = 0.0f - distance;
                                             if (nearest > distance)
@@ -3601,8 +3600,8 @@ void beam_get_facing_stretch(byte const *definition, byte const *state, bool fac
         if (facing && *strength > 0.0f)
         {
             point2f projected;
-            if (render_project_displacement((vector3f const *)(state + 0x14), (point3f const *)(state + 8), &g_4b9e14,
-                &g_4b9ecc, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
+            if (render_project_displacement((vector3f const *)(state + 0x14), (point3f const *)(state + 8), &g_render_view_storage.projection.camera,
+                &g_render_view_storage.projection.scale, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
             {
                 *horizontal = (real)cos(atan2(projected.y, projected.x));
                 *vertical = (real)sin(atan2(projected.y, projected.x));
@@ -3665,16 +3664,16 @@ extern long g_4ba134;
 
 PRIVATE __forceinline void draw_source_pass_r18(long group, long mode, bool extra_enabled, bool depth, bool normal_cull, long target, bool filter)
 {
-    bool enabled = (g_4c1a48[group].flags & (1 << mode)) && extra_enabled;
+    bool enabled = (g_render_source_storage.groups[group].flags & (1 << mode)) && extra_enabled;
     if (enabled)
     {
         g_467130 = mode;
         g_467134 = (void *)group;
-        g_467138 = &g_4c1a48[group];
+        g_467138 = &g_render_source_storage.groups[group];
         g_4858b4 = target;
         surface_select_with_viewport((short)target, 0, true);
         if (mode == 1 && !g_485a75 && !g_485a76) render_target_clear(1, 0, 0.0f, 0);
-        render_state_set_stipple_mode(normal_cull && (g_485898 < 4 || g_485898 > 7) ? 1 : 0);
+        render_state_set_stipple_mode(normal_cull && (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7) ? 1 : 0);
         if (filter) shadow_compare_states_begin();
     }
     else g_467130 = 0;
@@ -3707,11 +3706,11 @@ void light_render_marked_object_shadows()
     bool rendered = false;
     byte *state = (byte *)g_4c0b78.state;
     byte *list = *(byte **)(state + 0x14);
-    long first_group = g_4c19ac;
+    long first_group = g_depth_groups_storage.count;
     long counter = 0;
     for (long i = 0; i < g_4ba134; ++i)
     {
-        s_flag_entry const *entry = &g_4ba074[i];
+        s_flag_entry const *entry = &g_flags_storage.entries[i];
         long index = key_list_find_index(list, entry->key);
         if (index == NONE || !(*(word *)(*(byte **)(list + 8) + (short)index * 2) & 0x1000))
             continue;
@@ -3724,7 +3723,7 @@ void light_render_marked_object_shadows()
         s_bounds3d bounds3d;
         if (!view_project_sphere((s_view *)frustum, &marker.matrix.position, &bounds3d, entry->x))
             continue;
-        s_record_sources &group = g_4c1a48[1];
+        s_record_sources &group = g_render_source_storage.groups[1];
         group.unknown10 = group.flags;
         group.flags = 0;
         group.first = group.count;
@@ -3743,7 +3742,7 @@ void light_render_marked_object_shadows()
         group.first = 0;
         rendered = true;
     }
-    g_4c19ac = first_group;
+    g_depth_groups_storage.count = first_group;
     if (rendered) render_queues_build(0);
 }
 
@@ -3808,10 +3807,10 @@ void light_lights_draw_all()
         byte shape[0x7c], projections[6 * 0x1bc];
         light_prepare_for_render(light_index, (s_light_shape_ab *)shape, true);
         if (g_509440 < 8) g_4c6b00[g_509440++].index = light_index;
-        s_bit_vector_pool *parent_visibility = g_4ba010 ? 0 : &g_547f88;
+        s_bit_vector_pool *parent_visibility = g_render_view_storage.field_270 ? 0 : &g_547f88;
         bool special = !(*(dword *)definition & 8) && g_4ba020 && *(real *)(light + 0xf8) > 0.0f && *(short *)shape != 0;
         long bsp = *(short *)(light + 0x48);
-        if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_4b9ee4;
+        if (bsp == NONE && (*(dword *)definition & 0x20) && (*(dword *)definition & 0x40000)) bsp = g_render_view_storage.view_context.cluster;
         long mask = (*(dword *)definition >> 12) & 0x400;
         short projection_count;
         light_shape_build_projections((s_light_frame_ab *)(light + 0x84), (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
@@ -3842,7 +3841,7 @@ void __stdcall overlay_object_render(void *payload)
     dword const *selection = (dword const *)payload;
     dword selection_mask = selection[1] | 0xffffffcf;
     long level = (long)selection[0];
-    s_record_sources &group = g_4c1a48[0];
+    s_record_sources &group = g_render_source_storage.groups[0];
     group.unknown10 = group.flags;
     group.flags = 0;
     group.first = group.count;
@@ -3873,47 +3872,47 @@ void light_render(long tag, s_view_camera *camera, long resource, s_view_source 
 {
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     render_queues_build(0);
-    if (enabled) enabled = (g_4c1a48[2].flags & 0x400) != 0;
+    if (enabled) enabled = (g_render_source_storage.groups[2].flags & 0x400) != 0;
     light_begin_rendering(resource, source, camera, (s_view_flags *)definition, 1024.0f, enabled, scale);
-    g_4ba018 = 1;
-    g_4ba014 = 0;
+    g_render_view_storage.field_278 = 1;
+    g_render_view_storage.flags = 0;
     if ((!g_510c50 || !((byte *)g_510c50)[5]) && *(short *)(definition + 4) == 0)
-        g_485950.k = g_485950.j = g_485950.i = 0.0f;
-    g_4ba014 = *(short *)camera == 0 ? 1 : 0;
-    bit_vector_set(&g_4ba014, 1, g_485950.i > 0.009999999776482582f || g_485950.j > 0.009999999776482582f || g_485950.k > 0.009999999776482582f);
-    if (enabled && !(bool)((g_4ba014 >> 0) & 1))
+        g_reset_storage.directions.second.k = g_reset_storage.directions.second.j = g_reset_storage.directions.second.i = 0.0f;
+    g_render_view_storage.flags = *(short *)camera == 0 ? 1 : 0;
+    bit_vector_set(&g_render_view_storage.flags, 1, g_reset_storage.directions.second.i > 0.009999999776482582f || g_reset_storage.directions.second.j > 0.009999999776482582f || g_reset_storage.directions.second.k > 0.009999999776482582f);
+    if (enabled && !(bool)((g_render_view_storage.flags >> 0) & 1))
     {
-        g_4ba014 |= 0x24;
-        bit_vector_set(&g_4ba014, 3, g_485a40 > 0.0f && *(short *)(definition + 0x14) != 2);
+        g_render_view_storage.flags |= 0x24;
+        bit_vector_set(&g_render_view_storage.flags, 3, g_reset_storage.unknown_485a40 > 0.0f && *(short *)(definition + 0x14) != 2);
     }
-    else g_4ba014 &= ~0x2c;
-    g_4ba014 = g_4ba014 & ~0x10;
-    if ((bool)((g_4ba014 >> 2) & 1))
+    else g_render_view_storage.flags &= ~0x2c;
+    g_render_view_storage.flags = g_render_view_storage.flags & ~0x10;
+    if ((bool)((g_render_view_storage.flags >> 2) & 1))
     {
         light_shadow_set_constants((byte const *)source, (byte const *)camera, definition);
         draw_configured_pass_r18(10);
     }
-    if ((bool)((g_4ba014 >> 2) & 1) || (bool)((g_4ba014 >> 1) & 1) || (definition[0] & 0x20))
+    if ((bool)((g_render_view_storage.flags >> 2) & 1) || (bool)((g_render_view_storage.flags >> 1) & 1) || (definition[0] & 0x20))
         draw_render_mode(11);
-    if (g_510c50 && ((byte *)g_510c50)[5] && (bool)((g_4ba014 >> 2) & 1) && g_4ba134 > 0) light_render_marked_object_shadows();
+    if (g_510c50 && ((byte *)g_510c50)[5] && (bool)((g_render_view_storage.flags >> 2) & 1) && g_4ba134 > 0) light_render_marked_object_shadows();
     draw_render_mode(14);
     draw_render_mode(12);
-    if ((g_4ba014 & 1) && (bool)((g_4ba014 >> 1) & 1)) draw_render_mode(13);
+    if ((g_render_view_storage.flags & 1) && (bool)((g_render_view_storage.flags >> 1) & 1)) draw_render_mode(13);
     g_4858bc = 0;
     g_4b843c = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
     D3DDevice_SetScissors(0, false, 0);
     render_depth_planes_apply(0, 0);
     surface_select_with_viewport((short)g_4858b8, 0, true);
-    g_4ba018 = 0;
-    g_4ba014 = 0;
+    g_render_view_storage.field_278 = 0;
+    g_render_view_storage.flags = 0;
 }
 
 PRIVATE __forceinline bool fog_pass_enabled_41cc0()
 {
-    if (g_4b9f5c != NONE && !g_4b9f88)
+    if (g_render_view_storage.view_context.field_88 != NONE && !g_render_view_storage.view_context.field_b4)
     {
-        real maximum = g_4b9f78 > g_4b9f7c ? g_4b9f78 : g_4b9f7c;
+        real maximum = g_render_view_storage.view_context.field_a4 > g_render_view_storage.view_context.field_a8 ? g_render_view_storage.view_context.field_a4 : g_render_view_storage.view_context.field_a8;
         return maximum > 0.0f;
     }
     return false;
@@ -3927,7 +3926,7 @@ void __stdcall transparent_objects_render(void *payload)
     long level_count = levels[0];
     dword mask = 0x40000;
     if (fog_pass_enabled_41cc0()) mask = 0xc0000;
-    s_record_sources &group = g_4c1a48[0];
+    s_record_sources &group = g_render_source_storage.groups[0];
     g_485a75 = 1;
     group.unknown10 = group.flags;
     group.flags = 0;
@@ -4025,7 +4024,7 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
             }
             if (frame_mode != 2)
             {
-                if (g_48575c && filter_mode != 2)
+                if (g_frame_storage.field_15c && filter_mode != 2)
                 {
                     render_state_set_stencil_mode(2);
                     sky_model_render();
@@ -4037,17 +4036,17 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
                     draw_configured_pass_r18(16);
                 }
                 g_509430 = 0;
-                if (!((byte)g_4b9fe0 & 0x10))
+                if (!((byte)g_render_view_storage.view_context.flags & 0x10))
                 {
-                    bool last = render_queue_stage_is_empty(6, &g_4c1a48[0]);
+                    bool last = render_queue_stage_is_empty(6, &g_render_source_storage.groups[0]);
                     draw_configured_pass_r18(6);
                     water_render(true, last);
                 }
                 else water_render(false, false);
                 if (filter_mode != 2)
                 {
-                    if (g_4b9f88) fog_sheets_draw(true, true);
-                    else if (g_4c19ac > 0) fog_sheets_draw(true, false);
+                    if (g_render_view_storage.view_context.field_b4) fog_sheets_draw(true, true);
+                    else if (g_depth_groups_storage.count > 0) fog_sheets_draw(true, false);
                     lens_flares_submit_for_view(world_effects);
                 }
             }
@@ -4059,13 +4058,13 @@ void __stdcall render_view_passes(long frame_mode, bool draw_ui, bool world_effe
             if (draw_ui) transparent_queue_draw();
             if (frame_mode != 2)
             {
-                if (filter_mode != 2 && !g_4b9f88)
+                if (filter_mode != 2 && !g_render_view_storage.view_context.field_b4)
                 {
-                    if (g_4c19ac > 0) fog_sheets_draw(false, true);
+                    if (g_depth_groups_storage.count > 0) fog_sheets_draw(false, true);
                     else fog_sheets_draw(true, true);
                 }
                 g_485a76 = 1;
-                long local_player = g_4b9ed8;
+                long local_player = g_render_view_storage.view_context.local_user;
                 if (local_player != NONE && !camera_get_view_type(local_player) && local_player_is_active(local_player))
                 {
                     long player = player_get_index(local_player);
@@ -4159,7 +4158,7 @@ bool screen_transition_render()
             if (g_filter_buffer_storage.state.field_01)
             {
                 surface_select_with_viewport((short)g_filter_buffer_storage.state.field_38, 0, false);
-                if (g_485607 && !g_4858b8) render_target_clear_full_screen();
+                if (g_frame_storage.scaled && !g_4858b8) render_target_clear_full_screen();
                 D3DDevice_Clear(0, 0, 0xf0, 0x8080ff, 1.0f, 0);
             }
         }
@@ -4271,7 +4270,7 @@ bool screen_transition_render()
     if (!g_4670cc.index && g_filter_buffer_storage.state.progress == 1.0f)
     {
         memset(&g_4670cc, 0, sizeof(g_4670cc));
-        memset(g_4b99b0, 0, sizeof(g_4b99b0));
+        memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
         return g_4670cc.changed;
     }
     return active;
@@ -4352,8 +4351,8 @@ struct s_shadow_object
     byte unknown40[0xaa - 0x40];
     byte type;
 };
-#define g_shadow_light (*(s_shadow_light_frame *)g_47fd18)
-#define g_shadow_light_definition (*(s_shadow_light_definition *)g_47fda0)
+#define g_shadow_light (*(s_shadow_light_frame *)g_light_frame_storage.data)
+#define g_shadow_light_definition (*(s_shadow_light_definition *)g_0047fda0.data)
 
 // Draws one object's shadow along its main light, as a shadow map or as a simple ground quad.
 // @retail 0x32350
@@ -4430,21 +4429,21 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                             visibility_object_lists_update_flags(lists, index, false, 0);
                             visible_geometry_collect(object_type);
                             visible_entries_mark_parts();
-                            g_4ba018 = 1;
-                            g_4ba014 = 0;
+                            g_render_view_storage.field_278 = 1;
+                            g_render_view_storage.flags = 0;
                             short object_count = *(short const *)((byte const *)g_54aa68.lists[0] + 4);
                             if (object_count > 0)
                             {
-                                g_4c5008 = g_47fda0;
-                                g_4ba014 = 0x14;
+                                g_4c5008 = g_0047fda0.data;
+                                g_render_view_storage.flags = 0x14;
                                 light_pass_flag_set(5, false);
                                 light_begin_rendering(NONE, (s_view_source *)&g_shadow_light, (s_view_camera *)&shape,
                                     (s_view_flags *)&g_shadow_light_definition, 1.0f, true, 1.0f);
                                 light_shadow_set_constants((byte const *)&g_shadow_light, (byte const *)&shape, (byte const *)&g_shadow_light_definition);
-                                g_485a30 = alpha;
+                                g_reset_storage.alpha = alpha;
                                 render_queues_build(0);
-                                dword pass_flags = g_4c1a48[2].flags;
-                                dword mode_flags = g_4c1a48[1].flags;
+                                dword pass_flags = g_render_source_storage.groups[2].flags;
+                                dword mode_flags = g_render_source_storage.groups[1].flags;
                                 if (!(bool)((~(pass_flags >> 10)) & 1) && !(bool)((~(mode_flags >> 11)) & 1))
                                 {
                                     draw_configured_pass_r18(10);
@@ -4453,8 +4452,8 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
                                 }
                                 light_pass_end();
                             }
-                            g_4ba018 = 0;
-                            g_4ba014 = 0;
+                            g_render_view_storage.field_278 = 0;
+                            g_render_view_storage.flags = 0;
                             result = true;
                         }
                     }

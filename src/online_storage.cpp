@@ -36,21 +36,21 @@ void __stdcall online_result_upload_memory_initialize(long stage)
 		size = 0xa000;
 	}
 
-	g_547610 = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-	g_547614 = size;
+	g_upload_storage.buffer = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
+	g_upload_storage.capacity = size;
 }
 
 // Closes the upload connection and forgets the upload buffer and what waits in it.
 // @retail 0xb3db0
 void online_result_upload_memory_dispose(void)
 {
-	if (g_547610)
+	if (g_upload_storage.buffer)
 	{
 		http_connection_close(&g_546a8c);
-		g_547610 = 0;
-		g_547614 = 0;
-		g_547618 = 0;
-		g_54761c = 0;
+		g_upload_storage.buffer = 0;
+		g_upload_storage.capacity = 0;
+		g_upload_storage.bytes_written = 0;
+		g_upload_storage.upload_pending = 0;
 	}
 }
 
@@ -58,15 +58,15 @@ void online_result_upload_memory_dispose(void)
 // @retail 0xb4020
 void online_result_upload_finish(void)
 {
-	g_54761c = 0;
+	g_upload_storage.upload_pending = 0;
 	online_result_registration_clear();
-	long task_index = g_510584;
+	long task_index = g_online_result_cache.server_list_task;
 	if (task_index != NONE)
 	{
 		online_task_close(task_index);
-		g_510584 = NONE;
+		g_online_result_cache.server_list_task = NONE;
 	}
-	g_510580 = false;
+	g_online_result_cache.valid = false;
 }
 
 /* built with SSE in its own file, unknown_0b4050.cpp */
@@ -188,7 +188,7 @@ bool online_result_get_address(long index, IN_ADDR *address);
 // @retail 0xb40b0
 bool online_result_upload_connect()
 {
-    long index = (dword)g_547620 % g_510588.count;
+    long index = (dword)g_upload_storage.attempt_count % g_online_result_cache.list.count;
     bool result = false;
     IN_ADDR address;
     if (online_result_get_address(index, &address))
@@ -207,13 +207,13 @@ void online_result_upload_advance()
 {
     if (!g_546a8c.state)
     {
-        if (!g_510580 || !online_result_upload_connect())
+        if (!g_online_result_cache.valid || !online_result_upload_connect())
             online_result_upload_record_failure();
     }
     else
     {
         bool complete = false;
-        if (!http_connection_update(&g_546a8c, &complete) || GetTickCount() >= g_547624)
+        if (!http_connection_update(&g_546a8c, &complete) || GetTickCount() >= g_upload_storage.expires)
             online_result_upload_record_failure();
         else if (complete)
             online_result_upload_finish();
@@ -234,30 +234,30 @@ void online_result_upload_update()
     {
         g_546a89 = connected;
         online_result_registration_clear();
-        if (g_510584 != NONE)
+        if (g_online_result_cache.server_list_task != NONE)
         {
-            online_task_close(g_510584);
-            g_510584 = NONE;
+            online_task_close(g_online_result_cache.server_list_task);
+            g_online_result_cache.server_list_task = NONE;
         }
-        g_510580 = false;
+        g_online_result_cache.valid = false;
         http_connection_close(&g_546a8c);
-        g_547620 = 0;
+        g_upload_storage.attempt_count = 0;
     }
-    else if (connected && g_510584 != NONE)
+    else if (connected && g_online_result_cache.server_list_task != NONE)
     {
-        if (GetTickCount() < g_547624)
+        if (GetTickCount() < g_upload_storage.expires)
         {
             online_result_cache_update();
-            if (g_510584 != NONE || g_510580)
+            if (g_online_result_cache.server_list_task != NONE || g_online_result_cache.valid)
                 return;
         }
         online_result_upload_record_failure();
     }
-    else if (g_54761c)
+    else if (g_upload_storage.upload_pending)
     {
         if (!connected)
             online_result_upload_record_failure();
-        else if (!g_510580)
+        else if (!g_online_result_cache.valid)
             online_result_cache_start();
         else
             online_result_upload_advance();
@@ -484,23 +484,23 @@ bool http_upload_rewind(s_upload_ab *upload);
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name)
 {
     bool result = false;
-    if (g_547610 && !g_54761c && !g_546a88)
+    if (g_upload_storage.buffer && !g_upload_storage.upload_pending && !g_546a88)
     {
-        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_547610 + 8), &g_547618, g_547614 - 8, 3))
+        if (zlib_block_compress((byte const *)data, (dword)kind, (byte *)(g_upload_storage.buffer + 8), &g_upload_storage.bytes_written, g_upload_storage.capacity - 8, 3))
         {
-            long *header = (long *)g_547610;
-            header[0] = g_547618 + 8;
+            long *header = (long *)g_upload_storage.buffer;
+            header[0] = g_upload_storage.bytes_written + 8;
             header[1] = 1;
-            g_547618 += 8;
-            g_546abc = 1;
-            g_5473f0 = (byte *)g_547610;
-            g_5473f8 = g_547618;
-            http_upload_rewind((s_upload_ab *)&g_546abc);
-            strncpy(g_5470cc, name, 32);
-            g_5470cc[31] = 0;
-            g_547620 = 0;
-            g_547624 = GetTickCount() + 120000;
-            g_54761c = true;
+            g_upload_storage.bytes_written += 8;
+            g_transaction_storage.state.kind = 1;
+            g_transaction_storage.state.memory = (byte *)g_upload_storage.buffer;
+            g_transaction_storage.state.file_length = g_upload_storage.bytes_written;
+            http_upload_rewind((s_upload_ab *)&g_transaction_storage.state.kind);
+            strncpy(g_transaction_storage.state.content_type, name, 32);
+            g_transaction_storage.state.content_type[31] = 0;
+            g_upload_storage.attempt_count = 0;
+            g_upload_storage.expires = GetTickCount() + 120000;
+            g_upload_storage.upload_pending = true;
             result = true;
         }
     }

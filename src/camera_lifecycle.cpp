@@ -19,7 +19,7 @@ s_unknown_78 *g_510c6c;
 // @retail 0x1552e0
 void camera_initialize(void)
 {
-	memset(g_4e8c38, 0, sizeof(g_4e8c38));
+	memset(g_storage_4e8c38.data, 0, sizeof(g_storage_4e8c38.data));
 	byte *flag = (byte *)game_state_reserve_block("unknown", "unknown", 4);
 	*flag = 0;
 	g_4e8c34 = flag;
@@ -30,6 +30,6 @@ void camera_initialize(void)
 // @retail 0x155490
 void camera_clear_map_state(void)
 {
-	memset(g_4e8c38, 0, sizeof(g_4e8c38));
+	memset(g_storage_4e8c38.data, 0, sizeof(g_storage_4e8c38.data));
 	*g_4e8c34 = 0;
 }

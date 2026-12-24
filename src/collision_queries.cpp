@@ -904,17 +904,17 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		{
 			long leaf;
 
-			g_4e7414++;
-			g_4e7411 = true;
+			g_cluster_marks_storage.field_4++;
+			g_cluster_marks_storage.field_1 = true;
 			if (flags & 4)
 			{
-				g_4e7c1c++;
-				g_4e7c18 = true;
+				g_cluster_marks_storage.field_80c++;
+				g_cluster_marks_storage.field_808 = true;
 			}
 			if (flags & 8)
 			{
-				g_4de2fc++;
-				g_4de2f8 = true;
+				g_object_masks_storage.stamp++;
+				g_object_masks_storage.active = true;
 				if (!(flags & 0x1fff0))
 				{
 					flags |= 0x1fff0;
@@ -924,11 +924,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			{
 				long cluster_index = collision_leaf_cluster(bsp_result.leaves[leaf]);
 
-				if (g_4e7418[(short)cluster_index] == g_4e7414)
+				if (g_cluster_marks_storage.field_8[(short)cluster_index] == g_cluster_marks_storage.field_4)
 				{
 					continue;
 				}
-				g_4e7418[(short)cluster_index] = g_4e7414;
+				g_cluster_marks_storage.field_8[(short)cluster_index] = g_cluster_marks_storage.field_4;
 				s_collision_cluster_view *cluster = &bsp->clusters[cluster_index];
 
 				if (flags & 2)
@@ -1003,11 +1003,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					{
 						long object_mark_index = object_index & 0xffff;
 
-						if (g_4de300[object_mark_index] == g_4de2fc)
+						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
 						{
 							continue;
 						}
-						g_4de300[object_mark_index] = g_4de2fc;
+						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;
 						if ((type_mask & (1 << reference->type)) && !(reference->flags & object_flags) &&
 							segment_intersects_sphere((*point_reference), (*vector_reference), &reference->center, reference->radius) &&
 							object_index != ignore_object_index && object_index != ignore_unit_index &&
@@ -1029,13 +1029,13 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			}
 			if (flags & 8)
 			{
-				g_4de2f8 = false;
+				g_object_masks_storage.active = false;
 			}
 			if (flags & 4)
 			{
-				g_4e7c18 = false;
+				g_cluster_marks_storage.field_808 = false;
 			}
-			g_4e7411 = false;
+			g_cluster_marks_storage.field_1 = false;
 		}
 	}
 
@@ -1433,50 +1433,50 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
                 0, height, radius, NONE, NONE, (s_collision_shape_buffer *)shapes);
         if ((hits.field_c0c.field_0 > 0 && (flags & 4)) || (flags & 8))
         {
-            ++g_4e7414;
-            g_4e7411 = true;
-            if (flags & 4) { ++g_4e7c1c; g_4e7c18 = true; }
+            ++g_cluster_marks_storage.field_4;
+            g_cluster_marks_storage.field_1 = true;
+            if (flags & 4) { ++g_cluster_marks_storage.field_80c; g_cluster_marks_storage.field_808 = true; }
             if (flags & 8)
             {
-                ++g_4de2fc;
-                g_4de2f8 = true;
+                ++g_object_masks_storage.stamp;
+                g_object_masks_storage.active = true;
                 if (!(flags & 0x1fff0)) flags |= 0x1fff0;
             }
             s_structure_collision_view *bsp = (s_structure_collision_view *)g_4e0348;
             for (long leaf = 0; leaf < hits.field_c0c.field_0; ++leaf)
             {
                 long cluster = collision_leaf_cluster(hits.field_c0c.field_4[leaf]);
-                if (g_4e7418[(short)cluster] == g_4e7414) continue;
-                g_4e7418[(short)cluster] = g_4e7414;
+                if (g_cluster_marks_storage.field_8[(short)cluster] == g_cluster_marks_storage.field_4) continue;
+                g_cluster_marks_storage.field_8[(short)cluster] = g_cluster_marks_storage.field_4;
                 if (flags & 4)
                 {
                     s_collision_cluster_view *entry = &bsp->clusters[cluster];
                     for (long i = 0; i < entry->instance_count; i++)
                     {
                         long instance = entry->instances[i];
-                        if (g_4e7c20[(short)instance] == g_4e7c1c) continue;
-                        g_4e7c20[(short)instance] = g_4e7c1c;
+                        if (g_cluster_marks_storage.field_810[(short)instance] == g_cluster_marks_storage.field_80c) continue;
+                        g_cluster_marks_storage.field_810[(short)instance] = g_cluster_marks_storage.field_80c;
                         collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
                             (s_collision_shape_buffer *)shapes);
                     }
                 }
                 if (flags & 8)
                 {
-                    long next = ((long *)g_4de2e0)[(short)cluster];
-                    for (long object = shape_cluster_next((s_record_pool *)g_4de2e4, &next); object != NONE;
-                        object = shape_cluster_next((s_record_pool *)g_4de2e4, &next))
+                    long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster];
+                    for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
+                        object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
                     {
                         long index = object & 0xffff;
-                        if (g_4de300[index] == g_4de2fc) continue;
-                        g_4de300[index] = g_4de2fc;
+                        if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp) continue;
+                        g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                         collision_gather_object_shapes(object, flags, position, extent, height, radius,
                             ignore_object, ignore_parent, (s_collision_shape_buffer *)shapes);
                     }
                 }
             }
-            if (flags & 8) g_4de2f8 = false;
-            if (flags & 4) g_4e7c18 = false;
-            g_4e7411 = false;
+            if (flags & 8) g_object_masks_storage.active = false;
+            if (flags & 4) g_cluster_marks_storage.field_808 = false;
+            g_cluster_marks_storage.field_1 = false;
         }
     }
     return counts->count[0] != 0 || counts->count[1] != 0 || counts->count[2] != 0;

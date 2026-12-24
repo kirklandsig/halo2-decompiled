@@ -81,12 +81,14 @@ public:
 		return object; \
 	}
 
+// Return a block using the allocation size saved in the object.
 #define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \
 		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
 	}
 
+// Give this class matching allocation and release operators for one tag.
 #define REFERENCED_NEW_2D88A0(tag) \
 	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)

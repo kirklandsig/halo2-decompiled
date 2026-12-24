@@ -650,8 +650,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	s_prop_motion_sample motion;
 	s_actor_perception_origin sample;
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
-	++g_4de2fc;
-	g_4de2f8 = true;
+	++g_object_masks_storage.stamp;
+	g_object_masks_storage.active = true;
 	long *tracked = actor->tracked_prop_indices;
 	long slots_remaining = 8;
 	do
@@ -663,8 +663,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			if (reference && reference->tracking_index != NONE)
 			{
 				long absolute_index = reference->object_index & 0xffff;
-				if (g_4de300[absolute_index] != g_4de2fc)
-					g_4de300[absolute_index] = g_4de2fc;
+				if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
+					g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
 				short priority = *(short *)((byte *)prop_get(reference->prop_index) + 0xc);
 				reference->unknown1a = priority;
 				if (priority > 0 && g_470f10[reference->type].unknown8 == 2)
@@ -688,9 +688,9 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		if (reference->state >= 1)
 		{
 			long absolute_index = reference->object_index & 0xffff;
-			if (g_4de300[absolute_index] != g_4de2fc)
+			if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
 			{
-				g_4de300[absolute_index] = g_4de2fc;
+				g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
 				short priority = *(short *)((byte *)prop_get(reference->prop_index) + 0xc);
 				reference->unknown1a = priority;
 				if (g_470f10[reference->type].unknown8 == 2 && count < 50)
@@ -702,7 +702,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			}
 		}
 	}
-	g_4de2f8 = false;
+	g_object_masks_storage.active = false;
 	if (count > 8)
 		qsort(candidates, count, sizeof(s_tracking_candidate), prop_tracking_compare_priority);
 	while (active_count < 8 && current < count)

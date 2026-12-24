@@ -16,7 +16,6 @@ struct s_subsystem_map_begin_entry
 	dword field_4[8];
 };
 
-#define g_440de0 (*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))
 
 // Stores the game options and calls the new map function of every subsystem.
 // @retail 0x137ca0
@@ -27,8 +26,8 @@ void __stdcall game_map_begin(s_game_options const *options)
 	game_options_apply(options);
 	for (dword i = 0; i < 68; i++)
 	{
-		if (g_440de0[i].field_0)
-			g_440de0[i].field_0();
+		if ((*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))[i].field_0)
+			(*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))[i].field_0();
 	}
 	g_4e6948->unknown00 = 0;
 	g_4e6948->flag = 1;

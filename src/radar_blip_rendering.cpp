@@ -77,13 +77,13 @@ void motion_sensor_begin_blips(void)
     s_bitmap_view *first = bitmap_tag_get_first_bitmap(interface_globals_tag_at(12));
     s_bitmap_view *second = bitmap_tag_get_first_bitmap(interface_globals_tag_at(13));
     g_4670bc = true;
-    shader_state_reset((s_render_reset_state *)g_485b48);
+    shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     g_51ec9a = false;
     if (bitmap_request_texture(first, 0.0f) && bitmap_request_texture(second, 0.0f))
     {
         g_51ec9a = true;
         surface_select_with_viewport(0x1d, 0, false);
-        if (g_485607 && !g_4858b8)
+        if (g_frame_storage.scaled && !g_4858b8)
             render_target_clear_full_screen();
         D3DDevice::Clear(0, 0, 0xf0, 0, 1.0f, 0);
         render_depth_planes_apply(0.0f, 0.0f);
@@ -117,7 +117,7 @@ void motion_sensor_begin_blips(void)
         g_4b8450 = 0;
         D3DDevice::SetRenderState(D3DRS_ZBIAS, 0);
         vertex_shader_select_global(12);
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
         memset((D3DPIXELSHADERDEF *)program_words_254200, 0, sizeof(g_484f68));
         g_484f68.PSTextureModes = 1;
         g_484f68.PSCombinerCount = 1;
@@ -139,18 +139,18 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *arg_0, real arg_1, re
 		s_bitmap_view *local_2 = arg_4 ? local_1 : local_0;
 		if (local_2)
 		{
-			g_51f3c8[1][0] = bitmap_get_texture_wait(local_2, 0.f);
+			g_texture_stage_storage.textures[1][0] = bitmap_get_texture_wait(local_2, 0.f);
 			long local_8 = *(short *)((byte *)local_2 + 6);
 			long local_9 = *(short *)((byte *)local_2 + 4);
-			g_485af4[0] = local_9;
-			g_485b04[0] = local_8;
+			g_texture_stage_dimensions.width[0] = local_9;
+			g_texture_stage_dimensions.height[0] = local_8;
 		}
 		if (g_51ec9a)
 		{
 			real local_4 = arg_2 * 2.f;
 			point2f local_3 = *arg_0;
 			texture_stages_apply();
-			vertex_shader_apply(g_51f0f0);
+			vertex_shader_apply(g_shader_storage.data);
 			device_state_write_cached(D3DRS_CULLMODE, 0);
 			device_state_write_cached(D3DRS_ZBIAS, 0);
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
@@ -201,7 +201,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			device_state_write_cached(D3DRS_SRCBLEND, 1);
 			device_state_write_cached(D3DRS_DESTBLEND, 0x302);
 			vertex_shader_select_global(0xc);
-			vertex_shader_apply(g_51f0f0);
+			vertex_shader_apply(g_shader_storage.data);
 			memset(&g_484f68, 0, sizeof(g_484f68));
 			g_484f68.PSTextureModes = 1;
 			g_484f68.PSCombinerCount = 1;
@@ -212,7 +212,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			g_484f68.PSFinalCombinerInputsABCD = 0xc;
 			g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
 			combiner_program_set(&g_484f68);
-			color3f const *color = (color3f const *)player_get_marker_color(g_4b9ed8);
+			color3f const *color = (color3f const *)player_get_marker_color(g_render_view_storage.view_context.local_user);
 			texture_stages_apply();
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(5, color->red, color->green, color->blue, 1.f);
@@ -267,7 +267,7 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *arg_0, real arg
 			texture_stage_state_write_direct(0, D3DTSS_ALPHAKILL, 0);
 			device_state_write_cached(D3DRS_SRCBLEND, 1);
 			device_state_write_cached(D3DRS_DESTBLEND, 0x303);
-			byte local_6 = (byte)(long)(new_hud_get_opacity(g_4b9ed8) * 255.f);
+			byte local_6 = (byte)(long)(new_hud_get_opacity(g_render_view_storage.view_context.local_user) * 255.f);
 			memset(&g_484f68, 0, sizeof(g_484f68));
 			g_484f68.PSConstant0[0] = D3DCOLOR_ARGB(local_6, local_6, local_6, local_6);
 			g_484f68.PSTextureModes = 1;

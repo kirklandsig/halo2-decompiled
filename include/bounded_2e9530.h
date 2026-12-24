@@ -64,7 +64,7 @@ struct s_havok_tree_filter_context;
 class c_havok_bounded_pair_agent : public c_havok_tree_agent_base
 {
 public:
-	PAIR_AGENT_ALLOCATION()
+	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
 
 	s_havok_child_agent_array elements;
 	__m128 minimum;

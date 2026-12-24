@@ -30,11 +30,11 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	g_4e6950.value18 = 0.0f;
 	g_4e6950.value24 = list->r40;
 	if (list->b0)
-		g_4e6950.value1c = g_4e69c0[g_4b9ed8] * list->r3c;
+		g_4e6950.value1c = g_4e6950.user_values[g_render_view_storage.view_context.local_user] * list->r3c;
 	else if (placement->hidden)
 		g_4e6950.value1c = 0.0f;
 	else
-		g_4e6950.value1c = (1.0f - placement->fade) * g_4e69c0[g_4b9ed8] * list->r3c;
+		g_4e6950.value1c = (1.0f - placement->fade) * g_4e6950.user_values[g_render_view_storage.view_context.local_user] * list->r3c;
 	box2f bounds;
 	bounds.x0 = 0.0f;
 	bounds.x1 = 1.0f;

@@ -454,8 +454,6 @@ dword __cdecl pack_color3f(const color3f *color);
    the colours at 0x502234 and the count at 0x502244 (= 0x5021d0 + 0x64 and + 0x74, verified at 0x13930f, 0x13933c) */
 struct s_interface_function_context;
 extern s_interface_function_context g_5021d0;
-#define g_502234 ((dword *)((byte *)&g_5021d0 + 0x64))
-#define g_502244 (*((byte *)&g_5021d0 + 0x74))
 
 // Packs the four colors of a player appearance for the HUD shaders and stores the appearance.
 // @retail 0x1392f8
@@ -467,9 +465,9 @@ void new_hud_set_player_colors(s_player_appearance const *appearance)
 	player_get_appearance_colors(NONE, false, appearance, colors);
 	for (long i = 0; i < 4; i++)
 	{
-		g_502234[i] = pack_color3f(&colors[i]);
+		((dword *)((byte *)&g_5021d0 + 0x64))[i] = pack_color3f(&colors[i]);
 	}
-	byte *local_1 = &g_502244;
+	byte *local_1 = &(*((byte *)&g_5021d0 + 0x74));
 	*local_1 = 4;
 	((s_new_hud_globals *)g_510c4c)->appearance = **appearance_reference;
 }
@@ -558,7 +556,7 @@ bool camera_is_observer(long index);
 // @retail 0x13939b
 bool new_hud_is_shown()
 {
-	long index = g_4b9ed8;
+	long index = g_render_view_storage.view_context.local_user;
 	if ((camera_get_view_type(index) != 3 || camera_is_observer(index)) &&
 		camera_get_view_type(index) != 2 &&
 		((s_new_hud_globals_view *)g_510c4c)->flag1d2 && !function_2ac270_get(6))
@@ -573,12 +571,12 @@ byte render_is_widescreen();
 long new_hud_get_layout_size(long mode)
 {
 	long result = 0;
-	short top = g_4b9dd0;
-	short bottom = g_4b9dd4;
+	short top = g_render_view_storage.camera.top;
+	short bottom = g_render_view_storage.camera.bottom;
 
-	if ((short)(g_4b9dd6 - g_4b9dd2) < 640 || (short)(bottom - top) < 480)
+	if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < 640 || (short)(bottom - top) < 480)
 	{
-		if ((short)(g_4b9dd6 - g_4b9dd2) < 640 && (short)(bottom - top) < 480)
+		if ((short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left) < 640 && (short)(bottom - top) < 480)
 			result = 2;
 		else
 		{

@@ -237,7 +237,6 @@ struct s_combat_blend_values
 };
 
 /* doubles the firing rate of enemies of team 1 in a campaign game */
-#define g_4f55e9 (g_4f55dc[13])
 
 struct s_type_67e06b;
 struct s_combat_delay;
@@ -744,7 +743,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		{
 			real rate = values.field_0;
 
-			if (g_4e6948->state == 1 && g_4f55e9 && team_is_enemy(1, actor->team))
+			if (g_4e6948->state == 1 && g_4f55dc[13] && team_is_enemy(1, actor->team))
 				rate = values.field_0 * 2.0f;
 			if (actor->special_pending)
 			{

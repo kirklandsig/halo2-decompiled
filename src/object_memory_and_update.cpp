@@ -532,9 +532,9 @@ bool object_stores_pose(long object_index)
 static __forceinline bool object_stamp_ab(long index, long stamp)
 {
     bool result = false;
-    if (g_4de300[index] != stamp)
+    if (g_object_masks_storage.marks[index] != stamp)
     {
-        g_4de300[index] = stamp;
+        g_object_masks_storage.marks[index] = stamp;
         result = true;
     }
     return result;
@@ -544,7 +544,7 @@ static __forceinline bool object_stamp_ab(long index, long stamp)
 // @retail 0xbec70
 bool object_mark_once(long object_index)
 {
-    return object_stamp_ab(object_index & 0xffff, g_4de2fc);
+    return object_stamp_ab(object_index & 0xffff, g_object_masks_storage.stamp);
 }
 
 extern long *g_4de2d0;

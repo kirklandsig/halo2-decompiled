@@ -224,7 +224,6 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
 /* the window manager's flag at +0x7 (0x54d59f), which its constructor 0x1476c7 clears */
-#define g_54d59f (*(bool *)&g_54d598.unknown05[2])
 color3f const *g_46873c = (color3f const *)&g_440a90.red;
 color4f const *g_4686f8 = &g_440a90;
 
@@ -240,7 +239,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long frame)
     dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
     short y, x;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
-    bool show_label = g_54d59f && widget->has_screen() && widget->v11() != 6;
+    bool show_label = (*(bool *)&g_54d598.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
     s_float_rect rectangle;
     widget_project_bounds(widget, &rectangle, (short_rectangle2d const *)frame);
     s_widget_bounds bounds;
@@ -300,7 +299,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long frame)
     real alpha = widget->animation.scale;
     short x, y;
     ui_get_split_screen_offset((short_rectangle2d const *)frame, &x, &y);
-    bool show_label = g_54d59f && widget->has_screen() && widget->v11() != 6;
+    bool show_label = (*(bool *)&g_54d598.unknown05[2]) && widget->has_screen() && widget->v11() != 6;
     if (*(long *)((byte *)widget->definition + 0x1c) != NONE)
     {
         long mode = 0;
@@ -3093,7 +3092,6 @@ struct s_playlist_item_view
 /* the playlist index the list focuses when it is built: a field of the preferences at 0x510818
    (current.unknown170, 0x510990), which 0x121040 sets */
 #include "saved_preferences.h"
-#define g_510990 (global_preferences_globals.current.unknown170)
 
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list);
 void record_pool_release_all(s_record_pool *data);
@@ -3187,8 +3185,8 @@ void c_playlist_saved_game_file_list::v1()
 // @retail 0x2b1eef
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list)
 {
-    if (list->value2e24a || g_510990 == NONE) return;
-    long index = g_510990;
+    if (list->value2e24a || global_preferences_globals.current.unknown170 == NONE) return;
+    long index = global_preferences_globals.current.unknown170;
     s_list_item_iterator iterator;
     iterator.iterator.index = NONE;
     iterator.iterator.datum_index = NONE;
@@ -6150,7 +6148,7 @@ void c_ui_model_view::v4(long frame)
         real degrees = 1.0f > ((s_model_widget_definition const *)definition)->angle ? 1.0f :
             (((s_model_widget_definition const *)definition)->angle > 359.0f ? 359.0f : ((s_model_widget_definition const *)definition)->angle);
         real angle = degrees * 0.008726646192371845f;
-        bool show_label = g_54d59f && has_screen() && v11() != 6;
+        bool show_label = (*(bool *)&g_54d598.unknown05[2]) && has_screen() && v11() != 6;
         short y, x;
         ui_get_split_screen_offset(screen, &x, &y);
         vector3f animation_translation = *(vector3f const *)((byte const *)this + 0x58);

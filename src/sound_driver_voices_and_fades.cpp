@@ -134,11 +134,11 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long arg_0, long arg_
 
 	DirectSoundCreateBuffer(&description, &buffer);
 
-	top = (byte *)g_510800_pool_base + g_510804_pool_size;
+	top = (byte *)g_pool_storage.base + g_pool_storage.size;
 	memory = (byte *)(((dword)top + 3) & ~3);
 	aligned_size = (memory - top) + k_silence_buffer_size;
-	g_510804_pool_size += aligned_size;
-	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	g_pool_storage.size += aligned_size;
+	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
 
 	memset(memory, 0, k_silence_buffer_size);
 	IDirectSoundBuffer_SetBufferData(buffer, memory, k_silence_buffer_size);

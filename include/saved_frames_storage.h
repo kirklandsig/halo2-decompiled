@@ -5,7 +5,6 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-
 struct s_saved_frame_view
 {
     short index, mode;
@@ -23,12 +22,12 @@ struct s_saved_frame_view
 
 struct s_saved_frames_storage
 {
-    s_saved_frame_view field_0[2];
+    s_saved_frame_view frames[2];
 };
 
 extern s_saved_frames_storage g_saved_frames_storage;
-#define g_4850d0 (g_saved_frames_storage.field_0)
-typedef char assert_saved_frames_offset_0[(offsetof(s_saved_frames_storage, field_0) == 0x0) ? 1 : -1];
+#define g_4850d0 (g_saved_frames_storage.frames)
+typedef char assert_saved_frames_offset_0[(offsetof(s_saved_frames_storage, frames) == 0x0) ? 1 : -1];
 
 typedef char assert_saved_frames_size[(sizeof(s_saved_frames_storage) == 0x530) ? 1 : -1];
 

@@ -13,7 +13,6 @@
 
 #define ARENA (game_state_globals.arena)
 /* The saved game takes the map value and path from the loaded cache header. */
-#define g_547844 (cache_file_globals.header.current_map)
 
 /* the build's version string, kept in the game state header */
 extern char const g_450698[];
@@ -47,9 +46,9 @@ void game_state_map_begin(void)
 	memset(ARENA, 0, 0x1288);
 	ARENA->checksum = game_state_globals.allocation_size_checksum;
 	ARENA->base_address = (long)game_state_globals.base_address;
-	csstrncpy(ARENA->map_name, g_547844.map_name, sizeof(ARENA->map_name));
+	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
 	csstrncpy(ARENA->version, g_450698, sizeof(ARENA->version));
-	ARENA->unknown128 = g_547844.unknown00;
+	ARENA->unknown128 = cache_file_globals.header.current_map.unknown00;
 	/* the session options at +8 of the game options */
 	memcpy(ARENA->field_130_2, (byte *)g_4e6948 + 8, sizeof(ARENA->field_130_2));
 	game_state_globals.arena_flag = false;

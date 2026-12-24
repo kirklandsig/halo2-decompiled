@@ -1183,8 +1183,8 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 static inline long network_session_time_matches(s_session_id key)
 {
 	long result = 0;
-	if (*(__int64 *)&g_510520 == *(__int64 *)&key)
-		result = online_round_get_status(g_510540.a, g_510540.b);
+	if (*(__int64 *)&g_online_round_state.round_key == *(__int64 *)&key)
+		result = online_round_get_status(g_online_round_state.unknown_510540.a, g_online_round_state.unknown_510540.b);
 	return result;
 }
 

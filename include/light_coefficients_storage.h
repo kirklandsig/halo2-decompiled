@@ -15,9 +15,6 @@ struct s_light_coefficients_storage
 };
 
 extern s_light_coefficients_storage g_light_coefficients_storage;
-#define g_4b8940 (g_light_coefficients_storage.red)
-#define g_4b8964 (g_light_coefficients_storage.green)
-#define g_4b8988 (g_light_coefficients_storage.blue)
 typedef char assert_light_coefficients_offset_24[(offsetof(s_light_coefficients_storage, green) == 0x24) ? 1 : -1];
 typedef char assert_light_coefficients_offset_48[(offsetof(s_light_coefficients_storage, blue) == 0x48) ? 1 : -1];
 

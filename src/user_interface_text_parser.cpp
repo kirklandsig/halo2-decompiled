@@ -152,7 +152,6 @@ long g_55cae8;
 extern bool g_51055d;
 
 /* the system time the clock strings show: the window manager's 16 bytes at +0x1236 (0x54e7ce) */
-#define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
@@ -927,7 +926,7 @@ PRIVATE __forceinline long selected_button_22dcbc(s_button_layout const *layout,
 // @retail 0x22dcbc
 void __stdcall parse_button(long string_handle, word *buffer)
 {
-	long player_index = player_get_index(g_4b9ed8);
+	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 	char index;
 	word character[2];
 
@@ -1069,7 +1068,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {
-	long player_index = player_get_index(g_4b9ed8);
+	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 	word character[4];
 
 	memset(character, 0, sizeof(character));
@@ -1277,7 +1276,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 // @retail 0x22e148
 void __stdcall parse_hour(long string_handle, word *buffer)
 {
-	short hour = g_54e7ce.wHour;
+	short hour = (*(SYSTEMTIME *)g_54d598.m1236).wHour;
 	short shown = hour;
 
 	if (string_handle == 0xe43e && (word)hour > 12)
@@ -1290,25 +1289,25 @@ void __stdcall parse_hour(long string_handle, word *buffer)
 // @retail 0x22e179
 void __stdcall parse_minute(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%02d", g_54e7ce.wMinute);
+	unicode_string_format(buffer, (const word *)L"%02d", (*(SYSTEMTIME *)g_54d598.m1236).wMinute);
 }
 
 // @retail 0x22e196
 void __stdcall parse_day(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wDay);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_54d598.m1236).wDay);
 }
 
 // @retail 0x22e1b3
 void __stdcall parse_month(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wMonth);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_54d598.m1236).wMonth);
 }
 
 // @retail 0x22e1d0
 void __stdcall parse_year(long string_handle, word *buffer)
 {
-	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wYear);
+	unicode_string_format(buffer, (const word *)L"%d", (*(SYSTEMTIME *)g_54d598.m1236).wYear);
 }
 
 /* ---- the tables ---- */

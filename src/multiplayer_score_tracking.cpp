@@ -722,9 +722,9 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 	bool result = true;
 	long diagonal, corner, edge, center;
 	bool alternate = false;
-	if (g_4b9ed8 != NONE)
+	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_4e8c20->entries[g_4b9ed8];
+		long player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
 			byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
@@ -766,10 +766,10 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 			inner.top = bounds->top + 8;
 			inner.right = bounds->right - 8;
 			inner.bottom = bounds->bottom - 8;
-			inner.left += g_4b9dd2;
-			inner.right += g_4b9dd2;
-			inner.bottom += g_4b9dd0;
-			inner.top += g_4b9dd0;
+			inner.left += g_render_view_storage.camera.left;
+			inner.right += g_render_view_storage.camera.left;
+			inner.bottom += g_render_view_storage.camera.top;
+			inner.top += g_render_view_storage.camera.top;
 			s_request_screen_bounds piece = inner;
 			real coordinates[4];
 			coordinates[0] = 0.0f;
@@ -891,7 +891,7 @@ PRIVATE inline real player_hint_get_view_alpha(long index)
 {
  real result;
  if (index >= 0 && index < 4)
-  result = g_4e69c0[index];
+  result = g_4e6950.user_values[index];
  else
   result = 1.0f;
  return result;
@@ -978,29 +978,29 @@ void player_hint_draw(long local_player_index)
  color4f default_color = *(color4f const *)g_4686d4;
  long font = g_4ba04c <= 1 ? 6 : 5;
  color4f color;
- bool alternate = new_hud_is_alternate_style(g_4b9ed8);
+ bool alternate = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user);
  if (alternate)
  {
-  color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+  color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
   color.red = 0.9647058844566345f;
   color.green = 0.8627451062202454f;
  }
  else
  {
-  color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+  color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
   color.red = 0.7137255072593689f;
   color.green = 0.8588235378265381f;
  }
  color.blue = 1.0f;
- default_color.alpha = player_hint_get_view_alpha(g_4b9ed8);
+ default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
  text_set_style(font, NONE, 2, 0, &color, &default_color);
  text_set_color(&color);
  short_rectangle2d limits;
  limits.left = -32768; limits.top = -32768; limits.right = 32767; limits.bottom = 32767;
  short_rectangle2d bounds, measured;
  text_measure_string(text, &limits, &bounds, &measured, 1.0f);
- long center_x = (g_4b9dd8.left + g_4b9dd8.right) / 2 - g_4b9dd2;
- long center_y = (g_4b9dd8.top + g_4b9dd8.bottom) / 2 - g_4b9dd0;
+ long center_x = (g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2 - g_render_view_storage.camera.left;
+ long center_y = (g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2 - g_render_view_storage.camera.top;
  long half_width = (short)(bounds.right - bounds.left) / 2 + 5;
  long half_height = (short)(bounds.bottom - bounds.top) / 2 + 1;
  limits.left = (short)(center_x - half_width);

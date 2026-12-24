@@ -143,7 +143,7 @@ void game_state_write_next_copy(void)
 	game_state_globals.flag2 = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
 	g_46e320[4](0);
-	g_4e6398 = g_485ab0;
+	g_4e6398 = g_counters_storage.current;
 }
 
 /* the texture cache's lent blocks (texture_cache_bitmaps.cpp) */
@@ -271,9 +271,9 @@ void game_state_restore_last_save(dword arg_0)
 	if (game_state_globals.flag2)
 	{
 		short local_1 = game_state_globals.slot;
-		if (g_5020e4)
-			game_state_cache_lock_release((void *)g_5020e4, 0);
-		if (g_5020f2[local_1])
+		if (g_game_state_cache.lock)
+			game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
+		if (g_game_state_cache.slot_valid[local_1])
 		{
 			local_0 = game_state_globals.saved_headers[game_state_globals.slot];
 			if (game_state_header_fits_build(&local_0))

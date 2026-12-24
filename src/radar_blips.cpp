@@ -669,8 +669,8 @@ void motion_sensor_render(long local_player_index, short const *origin)
 	short mode = (short)camera_get_view_type(local_player_index);
 	point2f center;
 
-	center.x = (real)(origin[0] + g_4b9dd2);
-	center.y = (real)(origin[1] + g_4b9dd0);
+	center.x = (real)(origin[0] + g_render_view_storage.camera.left);
+	center.y = (real)(origin[1] + g_render_view_storage.camera.top);
 	if (mode != 3 && mode != 2)
 	{
 		s_motion_sensor_player *sensor = &g_51e994->players[local_player_index];

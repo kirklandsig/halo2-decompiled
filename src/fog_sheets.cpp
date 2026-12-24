@@ -29,7 +29,7 @@ extern dword g_4b8344;
 // @retail 0x25dc0
 void fog_sheets_draw(bool first, bool second)
 {
-    if (g_4857b8 != NONE && g_4857b8 != 0 && g_4857d8 > 0.0f)
+    if (g_frame_storage.tag_index != NONE && g_frame_storage.tag_index != 0 && g_frame_storage.field_1d8 > 0.0f)
     {
         g_5093fd = first;
         g_5093fe = second;

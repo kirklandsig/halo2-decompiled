@@ -847,6 +847,7 @@ extern byte g_51ea18[0x1bc];
    them apart, as folding them in moves its data and costs matches. */
 class c_window_manager;
 extern c_window_manager g_54d598;
+// View a field at its offset from the start of the window manager.
 #define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_54d598 + ((address) - 0x54d598)))
 #define g_54d5a0 WINDOW_MANAGER_FIELD(bool, 0x54d5a0)
 #define g_54d5a8 WINDOW_MANAGER_FIELD(char, 0x54d5a8)
@@ -899,8 +900,7 @@ extern short g_4686c4;
 
 /* the physical memory map (0x4e6420, physical_memory_stages.cpp): a stack of
    stages, each with the lowest allowed address and the current top of its
-   heap; allocations take memory from the top (0b3d30, and the
-   PHYSICAL_MEMORY_ALLOCATE macro of voice_memory.h) */
+   heap. Allocations take memory from the top (0xb3d30 and 0x2ae1d0). */
 #include "launch_stack_storage.h"
 
 /* the time source: when g_510548 is set, g_51054c is the current time

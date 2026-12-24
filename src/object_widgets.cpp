@@ -372,7 +372,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 	if (stage == 3)
 		out->unknown04 = 2;
 	else if (stage == 10)
-		out->unknown04 = (bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1) ? 0 : 1;
+		out->unknown04 = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 0 : 1;
 	bool result = out->unknown04 != 0xff;
 	if (result)
 	{

@@ -137,7 +137,9 @@ struct s_object_header_datum
 };
 typedef char assert_object_header_datum_size[(sizeof(s_object_header_datum) == 0xc) ? 1 : -1];
 
+// The low half of the index selects the header that points to the object.
 #define OBJECT_DATUM_GET(object_index) (((s_object_header_datum *)g_4e0300->data)[(object_index) & 0xffff].object)
+// Look up the dispatch table for this object's type.
 #define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_468630[OBJECT_DATUM_GET(object_index)->type])
 
 #endif

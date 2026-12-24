@@ -814,9 +814,9 @@ void effect_sprite_upload_shader_constants(void)
 			{ (real)sin(5.4454274f), (real)cos(5.4454274f), 0.f, 0.f },
 			{ (real)sin(5.8643064f), (real)cos(5.8643064f), 0.f, 0.f },
 			{ (real)sin(6.2831855f), (real)cos(6.2831855f), 0.f, 0.f },
-			{ g_4856c4[0], g_4856c4[3], g_4856c4[6], 0.f },
-			{ g_4856c4[1], g_4856c4[4], g_4856c4[7], 0.f },
-			{ g_4856c4[2], g_4856c4[5], g_4856c4[8], 0.f },
+			{ g_frame_storage.rotation[0], g_frame_storage.rotation[3], g_frame_storage.rotation[6], 0.f },
+			{ g_frame_storage.rotation[1], g_frame_storage.rotation[4], g_frame_storage.rotation[7], 0.f },
+			{ g_frame_storage.rotation[2], g_frame_storage.rotation[5], g_frame_storage.rotation[8], 0.f },
 			{ 1.f, 0.f, 0.99f, 42.f },
 			{ 2.f, 3.051851e-05f, 1.f, 42.f }
 		};
@@ -857,7 +857,6 @@ void vertex_shader_load(s_shader_cache *state, long tag, long index);
 void vertex_streams_reset(void *state);
 void __stdcall vertex_shader_apply(void *state);
 void vertex_format_select_immediate(long format);
-#define g_43f77a (g_43f408[42])
 #if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
 #endif
@@ -907,18 +906,18 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	if (result)
 	{
 		{
-			vertex_shader_load((s_shader_cache *)g_51f0f0, binding_tag, entry);
+			vertex_shader_load((s_shader_cache *)g_shader_storage.data, binding_tag, entry);
 			if (g_470a38 && g_470a39)
 				vertex_format_select_immediate(43);
 			else
 			{
-				vertex_streams_reset(g_51f0f0);
-				*(byte const **)(g_51f0f0 + 0x8c) = g_43f77a;
-				if (*(byte const **)(g_51f0f0 + 0xcc) != g_43f77a)
-					g_51f0f0[0x20c] = 1;
-				vertex_shader_apply(g_51f0f0);
+				vertex_streams_reset(g_shader_storage.data);
+				*(byte const **)(g_shader_storage.data + 0x8c) = g_43f408[42];
+				if (*(byte const **)(g_shader_storage.data + 0xcc) != g_43f408[42])
+					g_shader_storage.data[0x20c] = 1;
+				vertex_shader_apply(g_shader_storage.data);
 			}
-			vertex_shader_apply(g_51f0f0);
+			vertex_shader_apply(g_shader_storage.data);
 			effect_sprite_upload_shader_constants();
 			effect_sprite_set_attribute_slots();
 		}

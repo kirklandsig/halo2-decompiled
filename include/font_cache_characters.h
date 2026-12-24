@@ -54,12 +54,10 @@ enum
 
 extern s_record_pool *g_54d574;
 
-#define FONT_CHARACTER(datum_index) (&((s_font_character *)g_54d574->data)[(datum_index) & 0xffff])
-
 /* an entry of the ring of characters drawn into the font bitmap */
 static inline s_font_render_entry *font_render_entry_get(long index)
 {
-	return &g_4b62b0[index];
+	return &g_glyphs_storage.entries[index];
 }
 
 static inline s_font_character *font_character_at_index(long character_index)

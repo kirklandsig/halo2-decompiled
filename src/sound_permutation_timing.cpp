@@ -72,7 +72,7 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 
 	for (long chunk_index = 0; chunk_index < chunk_count; chunk_index++)
 	{
-		size += SOUND_CHUNK_SIZE(&SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index]);
+		size += (SOUND_GLOBALS_PERMUTATIONS->chunks[permutation->first_chunk + chunk_index].size_flags & 0x3fffffff);
 	}
 	return size;
 }

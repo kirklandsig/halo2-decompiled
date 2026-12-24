@@ -119,20 +119,20 @@ void fog_set_vertex_constants(bool enabled);
 void particle_system_draw_with_cluster_fog(s_particle_system_datum *system, void *a, void *b, void *c)
 {
 	c_particle_tag_interface *definition = particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
-	bool enabled = cluster_contains_fog(system->location.cluster_index, g_4b9f8c);
+	bool enabled = cluster_contains_fog(system->location.cluster_index, g_render_view_storage.view_context.field_b8);
 	if (!enabled)
 		fog_set_vertex_constants(false);
 	definition->render(system, a, b, c);
 	if (!enabled)
 	{
-		real divisor = 0.0001f > g_4b9fa4 ? 0.0001f : g_4b9fa4;
+		real divisor = 0.0001f > g_render_view_storage.view_context.field_d0 ? 0.0001f : g_render_view_storage.view_context.field_d0;
 		real reciprocal = 1.0f / divisor;
-		real value = 0.0f - g_4b9ff8 * reciprocal;
+		real value = 0.0f - g_render_view_storage.view_context.field_124 * reciprocal;
 		real constants[4];
 		constants[0] = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 		constants[1] = 0.0f;
-		constants[2] = g_4b9f18;
-		constants[3] = g_4b9f9c;
+		constants[2] = g_render_view_storage.view_context.field_44;
+		constants[3] = g_render_view_storage.view_context.field_c8;
 		D3DDevice_SetVertexShaderConstant(-81, constants, 1);
 	}
 }
@@ -815,7 +815,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 	else
 		particle_system->flag9 = false;
 	particle_system->flag8 = false;
-	if (!particle_system->flag5 && !bit_vector_test(g_4c56c0, particle_system->location.cluster_index))
+	if (!particle_system->flag5 && !bit_vector_test((*(dword (*)[64])g_cluster_mask_storage.bits), particle_system->location.cluster_index))
 		particle_system_clear_locations(particle_system);
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long location_index = particle_system->location_index;
@@ -940,9 +940,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
             /* volatile: retail's load order for the rotation's products (0x17462c, 0x174675, 0x174692) needs this load */
             if (*(volatile bool *)&camera_relative)
             {
-                camera.forward = g_4b9dac;
-                cross3f_staged(&g_4b9db8, &g_4b9dac, &camera.left);
-                camera.up = g_4b9db8;
+                camera.forward = g_render_view_storage.camera.forward;
+                cross3f_staged(&g_render_view_storage.camera.up, &g_render_view_storage.camera.forward, &camera.left);
+                camera.up = g_render_view_storage.camera.up;
             }
             while (index != NONE)
             {
@@ -955,9 +955,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                     if (camera_relative)
                     {
                         vector3f_rotate_into_axes(&camera, (vector3f const *)&request.location->position, (vector3f *)&position);
-                        position.x = g_4b9da0.x + position.x;
-                        position.y = g_4b9da0.y + position.y;
-                        position.z = g_4b9da0.z + position.z;
+                        position.x = g_render_view_storage.camera.position.x + position.x;
+                        position.y = g_render_view_storage.camera.position.y + position.y;
+                        position.z = g_render_view_storage.camera.position.z + position.z;
                         *(dword *)((byte *)request.location + 0x30) = g_4ba034;
                     }
                     else
@@ -987,11 +987,11 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                                     system->flag10 = true;
                                 else
                                     system->flag10 = false;
-                                vector3f delta = {request.location->position.x - g_4b9da0.x,
-                                    request.location->position.y - g_4b9da0.y, request.location->position.z - g_4b9da0.z};
+                                vector3f delta = {request.location->position.x - g_render_view_storage.camera.position.x,
+                                    request.location->position.y - g_render_view_storage.camera.position.y, request.location->position.z - g_render_view_storage.camera.position.z};
                                 if (!visible)
                                 {
-                                    real distance = (real)(sqrt(delta.k * delta.k + delta.j * delta.j + delta.i * delta.i) * g_4b9dcc);
+                                    real distance = (real)(sqrt(delta.k * delta.k + delta.j * delta.j + delta.i * delta.i) * g_render_view_storage.camera.scale);
                                     draw = particle_get_distance_fade((s_distance_fade const *)definition, distance) > 0.0f;
                                 }
                                 else draw = true;
@@ -1002,9 +1002,9 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
                     }
                     if (draw)
                     {
-                        position.x += g_485618.forward.i * bias;
-                        position.y += g_485618.forward.j * bias;
-                        position.z += g_485618.forward.k * bias;
+                        position.x += g_frame_storage.camera.forward.i * bias;
+                        position.y += g_frame_storage.camera.forward.j * bias;
+                        position.z += g_frame_storage.camera.forward.k * bias;
                         if (render_flags & 0x8000)
                             transparent_queue_add_callback(sizeof(request), &position, (t_1e4e0_callback)particle_on_transparent_draw, &request);
                         if (render_flags & ~0x8000)
@@ -1062,15 +1062,15 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
             if (effect_index != NONE)
                 owner = DATUM(g_4ea93c, s_effect_datum, effect_index)->unknown58;
             bool available = false;
-            if (g_4b9ed8 != NONE && camera_get_view_type(g_4b9ed8) == 0)
+            if (g_render_view_storage.view_context.local_user != NONE && camera_get_view_type(g_render_view_storage.view_context.local_user) == 0)
                 available = true;
-            bool same_view = owner != NONE && g_4b9ed8 == owner && available;
-            bool attached = available ? effect_index != NONE && effect_is_on_user_unit(effect_index, g_4b9ed8) : false;
+            bool same_view = owner != NONE && g_render_view_storage.view_context.local_user == owner && available;
+            bool attached = available ? effect_index != NONE && effect_is_on_user_unit(effect_index, g_render_view_storage.view_context.local_user) : false;
             bool draw = same_view == view_pass;
             bool camera_relative = false;
             if (same_view)
             {
-                if (g_4b9ed8 != NONE && *(short *)((byte *)g_4ed284 + g_4b9ed8 * 0x94 + 0x42) != NONE)
+                if (g_render_view_storage.view_context.local_user != NONE && *(short *)((byte *)g_4ed284 + g_render_view_storage.view_context.local_user * 0x94 + 0x42) != NONE)
                     draw = definition->flag6;
                 if (definition->unknown0c != 0) camera_relative = true;
             }

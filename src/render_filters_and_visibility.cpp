@@ -82,7 +82,7 @@ void __stdcall shader_state_bind_textures(byte *state)
             if (!(entry[4] & 1))
             {
                 real adjusted = 0.0f;
-                if (!g_4ba019)
+                if (!g_render_view_storage.field_279)
                     adjusted = PIN(*(real *)(entry + 0x14) + *(real *)(state + 0x2c) - 0.5f, 0.0f, 4.0f);
                 bias = adjusted;
             }
@@ -366,20 +366,20 @@ void bloom_overrides_allocate(void)
 void visibility_slots_begin_frame(void)
 {
 	long frame = g_485aa0;
-	if (frame >= 0 && (((g_485898 >= 4 && g_485898 <= 7) && frame == g_5234b0) || frame > g_5234b0 || !g_5234b0))
+	if (frame >= 0 && (((g_frame_parameters.mode >= 4 && g_frame_parameters.mode <= 7) && frame == g_render_state_storage.frame) || frame > g_render_state_storage.frame || !g_render_state_storage.frame))
 	{
 		for (long i = 0; i < 511; i++)
-			g_51f40c.slots[i].valid = false;
-		g_5234b0 = frame;
-		g_51f408 = true;
+			g_render_state_storage.visibility.slots[i].valid = false;
+		g_render_state_storage.frame = frame;
+		g_render_state_storage.active = true;
 		long special_mode = 1;
-		if (g_485898 < 4 || g_485898 > 7)
+		if (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7)
 			special_mode = 0;
-		g_51f409 = !(byte)special_mode;
+		g_render_state_storage.field_1 = !(byte)special_mode;
 	}
 	else
-		g_51f408 = false;
-	g_5234c4 = NONE;
+		g_render_state_storage.active = false;
+	g_render_state_storage.player_index = NONE;
 }
 
 // Returns the present value, 0 to 1, of one of the 32 timed effect values.
@@ -394,7 +394,7 @@ real timed_effect_get_value(long index)
 
 		if (g_5093e0->times[index][1] != g_5093e0->times[index][0])
 		{
-			fraction = (real)PIN((g_4858a0 - g_5093e0->times[index][0]) / (g_5093e0->times[index][1] - g_5093e0->times[index][0]), 0.0, 1.0);
+			fraction = (real)PIN((g_frame_parameters.time - g_5093e0->times[index][0]) / (g_5093e0->times[index][1] - g_5093e0->times[index][0]), 0.0, 1.0);
 		}
 
 		result = (1.0f - fraction) * g_5093e0->values[index][0] + g_5093e0->values[index][1] * fraction;
@@ -410,11 +410,11 @@ void visibility_slots_begin_view(long player)
 {
 	if (player == NONE)
 		return;
-	if (g_51f408 && !g_4850c8)
-		g_5234c4 = player;
+	if (g_render_state_storage.active && !g_4850c4.mode)
+		g_render_state_storage.player_index = player;
 	else
 	{
-		for (long index = 0; index < g_51f40c.count; index++)
+		for (long index = 0; index < g_render_state_storage.visibility.count; index++)
 			visibility_slot_release(index);
 	}
 }
@@ -423,25 +423,25 @@ void visibility_slots_begin_view(long player)
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
-	if (g_51f408 && g_51f409 && g_5234c4 != NONE)
+	if (g_render_state_storage.active && g_render_state_storage.field_1 && g_render_state_storage.player_index != NONE)
 	{
 		long frame = g_485aa0;
-		long player = g_5234c4;
+		long player = g_render_state_storage.player_index;
 
-		if (frame > g_5234b4[player])
+		if (frame > g_render_state_storage.frames[player])
 		{
 			long set = (frame + 1) % 3;
 
-			for (long i = 0; i < g_51f40c.count; i++)
+			for (long i = 0; i < g_render_state_storage.visibility.count; i++)
 			{
-				s_slot *slot = &g_51f40c.slots[i];
+				s_slot *slot = &g_render_state_storage.visibility.slots[i];
 
 				if (player == slot->b)
 				{
 					if (slot->valid)
 					{
 						long count = 0;
-						if ((1 << (i & 0x1f)) & g_51f40c.bitsets[set][i >> 5])
+						if ((1 << (i & 0x1f)) & g_render_state_storage.visibility.bitsets[set][i >> 5])
 						{
 							ULONGLONG timestamp;
 
@@ -505,7 +505,7 @@ void visibility_slots_read_results(void)
 				}
 			}
 
-			g_5234b4[player] = frame;
+			g_render_state_storage.frames[player] = frame;
 		}
 	}
 }
@@ -514,16 +514,16 @@ void visibility_slots_read_results(void)
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
-	if (!g_51f408 || g_5234c4 == NONE || g_485607 || g_4850c8)
+	if (!g_render_state_storage.active || g_render_state_storage.player_index == NONE || g_frame_storage.scaled || g_4850c4.mode)
 		return NONE;
 
 	long index;
 	s_slot *slot;
 	bool found = false;
 
-	for (index = 0; index < g_51f40c.count; index++)
+	for (index = 0; index < g_render_state_storage.visibility.count; index++)
 	{
-		slot = &g_51f40c.slots[index];
+		slot = &g_render_state_storage.visibility.slots[index];
 		if (slot->used && key->a == slot->a && key->b == slot->b && key->c == slot->c && key->d == slot->d && key->e == slot->e)
 		{
 			found = true;
@@ -535,7 +535,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	{
 		for (index = 0; index < 511; index++)
 		{
-			slot = &g_51f40c.slots[index];
+			slot = &g_render_state_storage.visibility.slots[index];
 			if (!slot->used)
 			{
 				found = true;
@@ -550,15 +550,15 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 			slot->c = key->c;
 			slot->d = key->d;
 			slot->e = key->e;
-			if (index + 1 > g_51f40c.count)
-				g_51f40c.count = index + 1;
+			if (index + 1 > g_render_state_storage.visibility.count)
+				g_render_state_storage.visibility.count = index + 1;
 		}
 	}
 
 	if (!found)
 		return NONE;
 
-	slot = &g_51f40c.slots[index];
+	slot = &g_render_state_storage.visibility.slots[index];
 	if (!slot->valid)
 	{
 		slot->size = size;
@@ -575,15 +575,15 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 // @retail 0x20b40
 void visibility_slot_set_link(long value, long index)
 {
-	if (g_51f408 && g_5234c4 != NONE)
+	if (g_render_state_storage.active && g_render_state_storage.player_index != NONE)
 	{
-		long count = g_51f40c.count;
+		long count = g_render_state_storage.visibility.count;
 
 		if (PIN(index, 0, count - 1) == index)
 		{
 			if (PIN(value, 0, count - 1) == value || value == NONE)
 			{
-				s_slot *slot = &g_51f40c.slots[index];
+				s_slot *slot = &g_render_state_storage.visibility.slots[index];
 
 				if (value != NONE)
 					slot->j = value;
@@ -606,9 +606,9 @@ real visibility_slot_get_fraction(s_slot *slot, bool skip)
 
 		if (!skip && slot->j != 0x1ff)
 		{
-			if (PIN(slot->j, 0, g_51f40c.count - 1) == slot->j)
+			if (PIN(slot->j, 0, g_render_state_storage.visibility.count - 1) == slot->j)
 			{
-				s_slot *linked = &g_51f40c.slots[slot->j];
+				s_slot *linked = &g_render_state_storage.visibility.slots[slot->j];
 
 				if (linked->j == 0x1ff && linked->b == slot->b && linked->valid && linked->used)
 				{
@@ -779,7 +779,7 @@ bool render_view_is_full_screen(void)
 {
 	bool result = false;
 
-	if (g_48564a == 0 && g_485648 == 0 && g_48564e == 0x280 && g_48564c == 0x1e0 && g_4ba04c <= 1)
+	if (g_frame_storage.left == 0 && g_frame_storage.top == 0 && g_frame_storage.right == 0x280 && g_frame_storage.bottom == 0x1e0 && g_4ba04c <= 1)
 		result = true;
 
 	return result;
@@ -943,9 +943,9 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
         }
         else
         {
-            memcpy(red, g_4b8940, sizeof(g_4b8940));
-            memcpy(green, g_4b8964, sizeof(g_4b8964));
-            memcpy(blue, g_4b8988, sizeof(g_4b8988));
+            memcpy(red, g_light_coefficients_storage.red, sizeof(g_light_coefficients_storage.red));
+            memcpy(green, g_light_coefficients_storage.green, sizeof(g_light_coefficients_storage.green));
+            memcpy(blue, g_light_coefficients_storage.blue, sizeof(g_light_coefficients_storage.blue));
         }
     }
     else
@@ -975,7 +975,7 @@ void render_mode_end(void)
 	switch (g_467130)
 	{
 	case 3:
-		D3DDevice_SetPalette(0, g_484dbc);
+		D3DDevice_SetPalette(0, g_palette_storage.palette);
 		g_484dc0[0] = NONE;
 		break;
 	case 10:
@@ -1249,8 +1249,8 @@ bool __stdcall luminance_filter_set_states(void *context)
     g_484f68.PSFinalCombinerInputsABCD = 0xc;
     g_484f68.PSFinalCombinerInputsEFG = 0x2000;
     D3DDevice_SetPixelShaderProgram(&g_484f68);
-    vertex_shader_load((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x64), 0);
-    vertex_shader_apply(g_51f0f0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_shader_storage.data);
     return true;
 }
 
@@ -1262,22 +1262,22 @@ bool bit_vector_has_bit(dword const *flags, long bit);
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
 {
     long frame = (long)g_485aa0;
-    if (g_51f408 && g_5234b0 == frame && g_5234c4 != NONE && g_5234c4 == player)
+    if (g_render_state_storage.active && g_render_state_storage.frame == frame && g_render_state_storage.player_index != NONE && g_render_state_storage.player_index == player)
     {
         long set = frame % 3;
         if (!indices)
-            count = g_51f40c.count;
+            count = g_render_state_storage.visibility.count;
         for (long i = 0; i < count; ++i)
         {
             long index = indices ? indices[i] : i;
-            s_slot *slot = &g_51f40c.slots[index];
+            s_slot *slot = &g_render_state_storage.visibility.slots[index];
             if (slot->valid && player == slot->b && (mask & (1 << slot->c)))
             {
                 if (query)
                 {
                     long test = index * 3 + set;
                     HRESULT status = S_OK;
-                    if (bit_vector_has_bit(g_51f40c.bitsets[set], index))
+                    if (bit_vector_has_bit(g_render_state_storage.visibility.bitsets[set], index))
                     {
                         UINT pixels;
                         ULONGLONG timestamp;
@@ -1305,7 +1305,7 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
                     slot->k = PIN(total, 0, 65535);
                     if (status == S_OK)
                     {
-                        dword *bitset = g_51f40c.bitsets[set];
+                        dword *bitset = g_render_state_storage.visibility.bitsets[set];
                         bitset[index >> 5] |= 1 << (index & 31);
                     }
                 }
@@ -1327,7 +1327,7 @@ bool __stdcall water_test_visibility(dword value)
 {
     s_slot_key key;
     memset(&key, 0, sizeof(key));
-    long player = g_4b9ed4;
+    long player = g_render_view_storage.view_context.player_index;
     key.a = 0;
     key.b = player;
     key.c = 5;
@@ -1338,18 +1338,18 @@ bool __stdcall water_test_visibility(dword value)
     {
         bool valid = false;
         bool available;
-        if (g_51f408)
+        if (g_render_state_storage.active)
         {
             /* the frame counter is read before the slot is looked at */
             long counter = (long)g_485aa0;
             _ReadWriteBarrier();
-            s_slot *slot = &g_51f40c.slots[index];
+            s_slot *slot = &g_render_state_storage.visibility.slots[index];
             if (slot->valid)
             {
                 long frame = (counter + 1) % 3;
                 key.amount = PIN(slot->f * g_5234c8, 0.0f, 1.0f);
                 valid = true;
-                available = (g_51f40c.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
+                available = (g_render_state_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
             }
             else
             {

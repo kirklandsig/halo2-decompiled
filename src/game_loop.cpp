@@ -53,10 +53,10 @@ void game_loop_frame_update(real seconds)
 		game_looping_sounds_update(seconds);
 		particle_direction_cells_update();
 		scenario_ramps_update(seconds);
-		if (memcmp(&g_runtime_device_configuration, &g_43ed80, sizeof(g_43ed80)) != 0)
+		if (memcmp(&g_runtime_device_configuration, &g_device_setup_storage.settings, sizeof(g_device_setup_storage.settings)) != 0)
 		{
 			frame_buffers_release();
-			render_device_configure(&g_43ed80);
+			render_device_configure(&g_device_setup_storage.settings);
 			frame_buffers_create();
 		}
 		g_game_loop_frame_seconds = seconds;
@@ -196,7 +196,6 @@ void game_loop_tick(void)
 
 /* ---- the game options ---- */
 
-#define g_4f55e7 (g_4f55dc[11])
 
 void game_state_rollback_done();
 
@@ -258,13 +257,13 @@ static inline short game_active_difficulty()
 	return difficulty;
 }
 
-/* false in a campaign while g_4f55e7 is set, or at difficulty 3 */
+/* false in a campaign while g_4f55dc[11] is set, or at difficulty 3 */
 // @retail 0x1388a0
 bool game_allows_cooperative_respawn()
 {
 	s_game_options_view *options = g_4e6948;
 	long state = options->state;
-	return !(state == _game_state_campaign && g_4f55e7) && game_options_difficulty(options) != 3;
+	return !(state == _game_state_campaign && g_4f55dc[11]) && game_options_difficulty(options) != 3;
 }
 
 /* starts or stops the countdown that reverts the game to its saved state
@@ -576,7 +575,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		if (cluster != NONE)
 		{
 			bitset_or(clusters,
-				bsp->cluster_visibility + GAME_CLUSTER_MASK_DWORDS(bsp->cluster_count) * cluster, clusters, bsp->cluster_count);
+				bsp->cluster_visibility + ((bsp->cluster_count + 31) >> 5) * cluster, clusters, bsp->cluster_count);
 		}
 	}
 	if (options->flag11f8 && *g_4e8c34)
@@ -585,7 +584,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		if (camera_cluster != NONE)
 		{
 			bitset_or(clusters,
-				bsp->cluster_visibility + GAME_CLUSTER_MASK_DWORDS(bsp->cluster_count) * camera_cluster, clusters, bsp->cluster_count);
+				bsp->cluster_visibility + ((bsp->cluster_count + 31) >> 5) * camera_cluster, clusters, bsp->cluster_count);
 		}
 	}
 }
@@ -612,13 +611,13 @@ void game_clusters_update(void)
 	}
 	else
 	{
-		memcpy(g_4e6948->active_clusters, g_4e6948->visible_clusters, GAME_CLUSTER_MASK_DWORDS(bsp->cluster_count) * sizeof(dword));
+		memcpy(g_4e6948->active_clusters, g_4e6948->visible_clusters, ((bsp->cluster_count + 31) >> 5) * sizeof(dword));
 	}
 	short cluster = game_focus_cluster_get();
 	if (cluster != NONE)
 	{
 		dword *active = g_4e6948->active_clusters;
-		bitset_or(active, bsp->cluster_visibility + GAME_CLUSTER_MASK_DWORDS(bsp->cluster_count) * cluster, active, bsp->cluster_count);
+		bitset_or(active, bsp->cluster_visibility + ((bsp->cluster_count + 31) >> 5) * cluster, active, bsp->cluster_count);
 	}
 	if (memcmp(old_visible, g_4e6948->visible_clusters, sizeof(old_visible)))
 	{

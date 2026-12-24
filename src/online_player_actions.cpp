@@ -581,7 +581,6 @@ struct s_clan_task_target
 #pragma pack(pop)
 
 /* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
-#define g_54e420 (*(s_clan_task_target *)g_54d598.unknowne88)
 
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
@@ -590,9 +589,9 @@ long online_team_answer_recruit(XUID const *team, long controller_index, long an
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_54d598.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 1);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_54d598.unknowne88), controller_index, 1);
 
 		if (task_index != NONE)
 		{
@@ -605,9 +604,9 @@ void __stdcall clan_invite_accept(long controller_index)
 // @retail 0x23933a
 void __stdcall clan_invite_decline(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_54d598.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 0);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_54d598.unknowne88), controller_index, 0);
 
 		if (task_index != NONE)
 		{
@@ -620,9 +619,9 @@ void __stdcall clan_invite_decline(long controller_index)
 // @retail 0x239374
 void __stdcall clan_invite_block(long controller_index)
 {
-	if (g_54e420.xuid)
+	if ((*(s_clan_task_target *)g_54d598.unknowne88).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&g_54e420, controller_index, 2);
+		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_54d598.unknowne88), controller_index, 2);
 
 		if (task_index != NONE)
 		{

@@ -491,7 +491,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
-	if (g_4b9ed8 == first_person_find_user_of_weapon(weapon_index))
+	if (g_render_view_storage.view_context.local_user == first_person_find_user_of_weapon(weapon_index))
 	{
 		return first_person_weapon_get_markers_internal(weapon_index, marker_name, markers, marker_count);
 	}
@@ -2098,7 +2098,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 						}
 					}
 				}
-				matrix4x3_from_position_and_axes(&base, &g_4b9da0, &g_4b9dac, &g_4b9db8);
+				matrix4x3_from_position_and_axes(&base, &g_render_view_storage.camera.position, &g_render_view_storage.camera.forward, &g_render_view_storage.camera.up);
 				if (TEST_FLAG(user->flags, _first_person_user_adjusted_bit))
 				{
 					matrix4x3_invert(&user->adjustment, &adjustment);
@@ -2149,7 +2149,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 
 					if (body->node_count == unit_model->node_count &&
 						*(long *)((byte *)body + 0x44) == *(long *)((byte *)unit_model + 0x44) &&
-						(*(real *)((byte *)body + 0x70) == 0.0f || *(real *)((byte *)body + 0x70) > g_4b9db4))
+						(*(real *)((byte *)body + 0x70) == 0.0f || *(real *)((byte *)body + 0x70) > g_render_view_storage.camera.forward.k))
 					{
 						first_person_model_build(body_render_model_index, unit_node_count, unit_nodes, unit_index, 0, NULL, NULL,
 							&models[count]);

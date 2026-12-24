@@ -176,7 +176,7 @@ void network_create_subsystems(void)
 			g_4d8ea8.link = g_510560;
 			memset(&g_4d8ecc, 0, 0x38);
 			memset(&g_4d8f04_globals, 0, sizeof(g_4d8f04_globals));
-			g_4d8eb0 = g_510568;
+			g_4d8ea8.gateway = g_510568;
 			g_4d8ea8.initialized = true;
 			g_4d8ecc.task_index = NONE;
 			g_4d8ecc.qos_handle = NONE;
@@ -186,7 +186,7 @@ void network_create_subsystems(void)
 			{
 				memset(&g_509450, 0, 0x70f8);
 				*(bool *)&g_509450 = true;
-				g_510530 = NONE;
+				g_online_round_state.task = NONE;
 				if (bandwidth_estimate_initialize(g_510570, &g_network_configuration.real10))
 				{
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup, (transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
@@ -198,9 +198,9 @@ void network_create_subsystems(void)
 					g_510554 = true;
 					pending_messages_reset();
 					voice_reset_globals();
-					memset(&g_510580, 0, 0x268);
-					g_510584 = NONE;
-					g_510588.registered_index = NONE;
+					memset(&g_online_result_cache.valid, 0, 0x268);
+					g_online_result_cache.server_list_task = NONE;
+					g_online_result_cache.list.registered_index = NONE;
 					g_4d8ba0 = true;
 					initialize = false;
 				}

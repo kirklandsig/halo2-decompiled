@@ -34,10 +34,6 @@ struct s_transaction_storage
 struct s_http_connection_ab;
 extern s_http_connection_ab g_546a8c;
 #define g_transaction_storage (*(s_transaction_storage *)((byte *)&g_546a8c + 0x30))
-#define g_546abc (g_transaction_storage.state.kind)
-#define g_5470cc (g_transaction_storage.state.content_type)
-#define g_5473f0 (g_transaction_storage.state.memory)
-#define g_5473f8 (g_transaction_storage.state.file_length)
 typedef char assert_transaction_offset_0[(offsetof(s_transaction_storage, state.kind) == 0x0) ? 1 : -1];
 typedef char assert_transaction_offset_610[(offsetof(s_transaction_storage, state.content_type) == 0x610) ? 1 : -1];
 typedef char assert_transaction_offset_934[(offsetof(s_transaction_storage, state.memory) == 0x934) ? 1 : -1];

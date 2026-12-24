@@ -27,8 +27,5 @@ struct s_cluster_partition
 
 extern s_cluster_partition g_4e0310_partition;
 
-#define g_4e0310 (g_4e0310_partition.cluster_first_data_references)
-#define g_4e0314 (g_4e0310_partition.data_references)
-#define g_4e0318 (g_4e0310_partition.cluster_references)
 
 #endif

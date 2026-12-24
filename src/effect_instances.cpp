@@ -1440,7 +1440,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 					if (minimum > upper * upper)
 						result = false;
 					else
-						result = (g_4c56c0[parameters->source->index >> 5] & (1 << (parameters->source->index & 31))) != 0;
+						result = ((*(dword (*)[64])g_cluster_mask_storage.bits)[parameters->source->index >> 5] & (1 << (parameters->source->index & 31))) != 0;
 				}
 			}
 		}
@@ -2846,7 +2846,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 		{
 			long index = effect->location_indices[part->location];
 			short mode;
-			if (effect->unknown58 != NONE && g_4b9ed8 == effect->unknown58 && !camera_get_view_type(effect->unknown58))
+			if (effect->unknown58 != NONE && g_render_view_storage.view_context.local_user == effect->unknown58 && !camera_get_view_type(effect->unknown58))
 				mode = 1;
 			else
 				mode = 2;
@@ -3320,7 +3320,6 @@ struct s_effect_menu_screen
 typedef char assert_effect_preview_focus[
     (offsetof(c_window_manager, windows_5) + 4 * sizeof(c_menu_window_channel)
      + offsetof(c_window_channel, focus) == 0x1c8) ? 1 : -1];
-#define g_54d760 ((s_effect_menu_screen *)g_54d598.windows_5[4].focus)
 
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible);
 
@@ -3336,15 +3335,15 @@ PRIVATE __forceinline long data_datum_index_176cb0(s_record_pool *array, long in
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {
-	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 3 && g_54d760)
+	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 3 && ((s_effect_menu_screen *)g_54d598.windows_5[4].focus))
 	{
-		s_effect_menu_screen *screen = g_54d760->child;
+		s_effect_menu_screen *screen = ((s_effect_menu_screen *)g_54d598.windows_5[4].focus)->child;
 		for (;;)
 		{
 			if (!screen)
 			{
-				if (!g_54d760->parent)
-					screen = g_54d760;
+				if (!((s_effect_menu_screen *)g_54d598.windows_5[4].focus)->parent)
+					screen = ((s_effect_menu_screen *)g_54d598.windows_5[4].focus);
 				break;
 			}
 			if (!screen->child)

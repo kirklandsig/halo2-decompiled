@@ -233,9 +233,9 @@ void __stdcall network_message_handler_handle_session_query(const s_network_mess
 {
 	const s_network_address_and_port *const *address_reference = &address;
 	(void)*address_reference;
-	if (message->identifier == 2 && g_4d8eb4.active)
+	if (message->identifier == 2 && g_4d8ea8.system_link.active)
 	{
-		s_session_id id = g_4d8eb4.session_id;
+		s_session_id id = g_4d8ea8.system_link.session_id;
 		if (memcmp(&message->session_id, &id, sizeof(s_session_id)) == 0)
 			system_link_search_store_reply(message);
 	}
@@ -257,9 +257,9 @@ void __stdcall network_message_handler_answer_search(c_session_message_dispatche
 	if (local_0->identifier == 2)
 	{
 		bool local_7 = false;
-		if (g_4d8eb4.active)
+		if (g_4d8ea8.system_link.active)
 		{
-			s_session_id local_1 = g_4d8eb4.session_id;
+			s_session_id local_1 = g_4d8ea8.system_link.session_id;
 			local_7 = memcmp(&local_0->session_id, &local_1, sizeof(local_1)) == 0;
 		}
 		c_network_game_session *local_2;

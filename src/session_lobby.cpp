@@ -996,7 +996,7 @@ long session_search_menu_next(long start)
 	{
 		long index;
 
-		for (index = start != NONE ? start + 1 : 0; index < g_4d8f14; index++)
+		for (index = start != NONE ? start + 1 : 0; index < g_4d8f04_globals.entry_count; index++)
 		{
 			if (session_search_results_get(index))
 			{

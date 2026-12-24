@@ -46,57 +46,57 @@ void new_hud_get_anchor_position(long a, point2f *point)
 	{
 	case 0:
 	{
-		real y = (real)g_4b9dd8.top;
-		point->x = (real)g_4b9dd8.right;
+		real y = (real)g_render_view_storage.camera.outer.top;
+		point->x = (real)g_render_view_storage.camera.outer.right;
 		point->y = y;
 		break;
 	}
 	case 1:
 	{
-		real y = (real)g_4b9dd8.top;
-		point->x = (real)g_4b9dd8.left;
+		real y = (real)g_render_view_storage.camera.outer.top;
+		point->x = (real)g_render_view_storage.camera.outer.left;
 		point->y = y;
 		break;
 	}
 	case 2:
 	{
-		real y = (real)g_4b9dd8.bottom;
-		point->x = (real)g_4b9dd8.left;
+		real y = (real)g_render_view_storage.camera.outer.bottom;
+		point->x = (real)g_render_view_storage.camera.outer.left;
 		point->y = y;
 		break;
 	}
 	case 3:
 	{
-		real y = (real)g_4b9dd8.bottom;
-		point->x = (real)g_4b9dd8.right;
+		real y = (real)g_render_view_storage.camera.outer.bottom;
+		point->x = (real)g_render_view_storage.camera.outer.right;
 		point->y = y;
 		break;
 	}
 	case 4:
 	{
 		long unit_index;
-		if (local_player_is_active(g_4b9ed8))
-			unit_index = *(long *)(g_4e8c24->data + (player_get_index(g_4b9ed8) & 0xffff) * 0x21c + 0x2c);
+		if (local_player_is_active(g_render_view_storage.view_context.local_user))
+			unit_index = *(long *)(g_4e8c24->data + (player_get_index(g_render_view_storage.view_context.local_user) & 0xffff) * 0x21c + 0x2c);
 		else
 			unit_index = NONE;
-		point->x = (real)((g_4b9dd8.left + g_4b9dd8.right) / 2);
-		point->y = (real)((g_4b9dd8.top + g_4b9dd8.bottom) / 2);
-		if (unit_index != NONE && !camera_get_view_type(g_4b9ed8))
+		point->x = (real)((g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2);
+		point->y = (real)((g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2);
+		if (unit_index != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
 		{
 			point3f eye;
-			eye.x = g_4b9da0.x + g_4b9dac.i;
-			eye.y = g_4b9da0.y + g_4b9dac.j;
-			eye.z = g_4b9da0.z + g_4b9dac.k;
-			byte *state = (byte *)camera_observer_player_get_view_state(g_4b9ed8);
+			eye.x = g_render_view_storage.camera.position.x + g_render_view_storage.camera.forward.i;
+			eye.y = g_render_view_storage.camera.position.y + g_render_view_storage.camera.forward.j;
+			eye.z = g_render_view_storage.camera.position.z + g_render_view_storage.camera.forward.k;
+			byte *state = (byte *)camera_observer_player_get_view_state(g_render_view_storage.view_context.local_user);
 			point3f feet;
-			feet.x = (0.0f - *(real *)(state + 0x48)) * g_4b9db8.i + eye.x;
-			feet.y = (0.0f - *(real *)(state + 0x48)) * g_4b9db8.j + eye.y;
+			feet.x = (0.0f - *(real *)(state + 0x48)) * g_render_view_storage.camera.up.i + eye.x;
+			feet.y = (0.0f - *(real *)(state + 0x48)) * g_render_view_storage.camera.up.j + eye.y;
 			real const &height = 0.0f - *(real *)(state + 0x48);
-			feet.z = g_4b9db8.k * height + eye.z;
+			feet.z = g_render_view_storage.camera.up.k * height + eye.z;
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_4b9e14, &feet, &transformed);
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &feet, &transformed);
 			point2f screen;
-			if (render_project_point_to_screen(&g_4b9e14, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_camera_storage))
+			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
 				point->y = screen.y;
 		}
 		point->x = (real)real_floor(point->x + 0.5f);
@@ -109,10 +109,10 @@ void new_hud_get_anchor_position(long a, point2f *point)
 		if (anchor->flag_ad || anchor->flag_ae)
 		{
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_4b9e14, &anchor->position, &transformed);
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &anchor->position, &transformed);
 			vector3f_normalize_get_length((vector3f *)&transformed);
 			point2f screen;
-			if (render_project_point_to_screen(&g_4b9e14, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_camera_storage))
+			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &screen, (s_view const *)&g_render_view_storage.camera))
 			{
 				point->x = (real)real_floor(screen.x + 0.5f);
 				point->y = (real)real_floor(screen.y + 0.5f);

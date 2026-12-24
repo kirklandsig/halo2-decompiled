@@ -11,7 +11,6 @@ struct s_render_depth_layer
 };
 
 extern s_render_depth_layer g_4850c4;
-#define g_4850c8 (g_4850c4.mode)
 
 typedef char assert_depth_parameters_size[(
     offsetof(s_render_depth_layer, mode) == 4 &&

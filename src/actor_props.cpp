@@ -1170,7 +1170,6 @@ real random_draw_fraction(dword *seed);
 
 struct s_object;
 s_object *object_try_get(long arg_0, dword arg_1);
-#define g_4f55ea (g_4f55dc[14])
 struct s_perception_origin_view;
 struct s_object_motion_view;
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
@@ -1208,7 +1207,7 @@ short prop_rate_audibility(long arg_0, long arg_1, short arg_2, void *arg_3, voi
 		if (local_3)
 		{
 			byte *local_4 = g_4e3b44[local_3->tag_index & 0xffff].bytes;
-			short local_5 = g_4e6948->state == 1 && g_4f55ea ? 2 : *(short *)(local_4 + 0xc2);
+			short local_5 = g_4e6948->state == 1 && g_4f55dc[14] ? 2 : *(short *)(local_4 + 0xc2);
 			result = actor_rate_audibility(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, arg_5, local_5, arg_6);
 		}
 	}

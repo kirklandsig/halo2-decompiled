@@ -66,7 +66,7 @@ void fonts_initialize(void)
 		g_4e28f4[local_0] = -2;
 	if (!g_4e3b40)
 	{
-		memset(g_4e2920, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
+		memset(g_font_loading_storage.entries, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
 		if (!fonts_copy_to_utility_drive())
 		{
 			g_51ea00 = true;

@@ -39,9 +39,9 @@ static __forceinline long marker_viewer_unit(void)
 {
 	long unit_index;
 
-	if (local_player_is_active(g_4b9ed8))
+	if (local_player_is_active(g_render_view_storage.view_context.local_user))
 	{
-		long player_index = player_get_index(g_4b9ed8);
+		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		unit_index = ((s_player_datum *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_player_datum)))->unit_index;
 	}
 	else
@@ -67,7 +67,7 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		short surface_index;
 	};
 	point3f const *position = &list->position;
-	real distance = distance3d(position, &g_4b9da0);
+	real distance = distance3d(position, &g_render_view_storage.camera.position);
 	real lift = list->r18;
 	if (lift > distance * 0.35)
 		lift = (real)(distance * 0.35);
@@ -89,18 +89,18 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	placement.fade = 0.0f;
 
 	point3f transformed;
-	transform4x3f_apply_point((transform4x3f const *)&g_4b9e14, &point, &transformed);
+	transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &point, &transformed);
 	vector3f_normalize_get_length((vector3f *)&transformed);
 
 	point2f offset;
 	point2f normalized;
 	bool on_screen = true;
-	if (render_project_point_to_screen(&g_4b9e14, 0, (vector3f const *)&transformed, &offset, (s_view const *)&g_camera_storage))
+	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed, &offset, (s_view const *)&g_render_view_storage.camera))
 	{
-		normalized.x = offset.x - (real)(g_4b9dd2 + (g_4b9dd6 - g_4b9dd2) / 2);
-		normalized.y = offset.y - (real)(g_4b9dd0 + (g_4b9dd4 - g_4b9dd0) / 2);
-		normalized.x /= (real)((g_4b9dd6 - g_4b9dd2) / 2);
-		normalized.y /= (real)((g_4b9dd4 - g_4b9dd0) / 2);
+		normalized.x = offset.x - (real)(g_render_view_storage.camera.left + (g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
+		normalized.y = offset.y - (real)(g_render_view_storage.camera.top + (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
+		normalized.x /= (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
+		normalized.y /= (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 	}
 	else
 	{
@@ -109,8 +109,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		on_screen = false;
 	}
 
-	real half_width = (real)(g_4b9dd8.right - g_4b9dd8.left) * 0.5f;
-	real half_height = (real)(g_4b9dd8.bottom - g_4b9dd8.top) * 0.5f;
+	real half_width = (real)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left) * 0.5f;
+	real half_height = (real)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top) * 0.5f;
 	real half_extents = half_height * half_width;
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;
@@ -131,23 +131,23 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	{
 		placement.forward_i = 0.0f;
 		placement.forward_j = 1.0f;
-		offset.x = (real)((g_4b9dd6 - g_4b9dd2) / 2) * normalized.x;
-		offset.y = (real)((g_4b9dd4 - g_4b9dd0) / 2) * normalized.y;
+		offset.x = (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2) * normalized.x;
+		offset.y = (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2) * normalized.y;
 		if (hud_marker_has_occlusion_variant(list))
 		{
 			s_marker_collision_result collision;
 			collision.unknown24 = NONE;
 			long unit_index = marker_viewer_unit();
-			if (collision_trace_between_points(0x16808c2d, &g_4b9da0, &point, unit_index, list->l20, (s_collision_test_result *)&collision))
+			if (collision_trace_between_points(0x16808c2d, &g_render_view_storage.camera.position, &point, unit_index, list->l20, (s_collision_test_result *)&collision))
 				placement.alternate = true;
 		}
 	}
 
-	offset.x += (real)((g_4b9dd6 - g_4b9dd2) / 2);
-	offset.y += (real)((g_4b9dd4 - g_4b9dd0) / 2);
+	offset.x += (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
+	offset.y += (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 	placement.position = offset;
-	placement.position.x = (real)g_4b9dd2 + placement.position.x;
-	placement.position.y = (real)g_4b9dd0 + placement.position.y;
+	placement.position.x = (real)g_render_view_storage.camera.left + placement.position.x;
+	placement.position.y = (real)g_render_view_storage.camera.top + placement.position.y;
 
 	real t = placement.unknown1c * 0.1f;
 	if (0.0f > t)

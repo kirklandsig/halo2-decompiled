@@ -967,7 +967,6 @@ struct s_cell_globals
 	s_cell_source *sources;
 };
 
-#define g_4f93bc (g_4f93b8.cell_field)
 
 void particle_direction_sample_noise(vector3f *out, real const *position, real scale, real time);
 
@@ -985,9 +984,9 @@ void particle_direction_sample_cell(short index, real const *position, byte flag
 {
 	byte const *flags_reference = &flags;
 	byte mode = *flags_reference;
-	if (index >= 0 && index < g_4f93bc.cell_count)
+	if (index >= 0 && index < g_4f93b8.cell_field.cell_count)
 	{
-		s_cell *cell = &g_4f93bc.cells[index];
+		s_cell *cell = &g_4f93b8.cell_field.cells[index];
 		if (cell->active)
 		{
 			s_cell_globals *globals = (s_cell_globals *)g_4e0348;
@@ -1049,12 +1048,12 @@ void particle_direction_cells_update(void)
 	s_cell_globals *globals = (s_cell_globals *)g_4e0348;
 	short i;
 
-	g_4f93bc.tick++;
+	g_4f93b8.cell_field.tick++;
 
 	for (i = 0; i < globals->count; i++)
 	{
 		s_cell_source *source = &globals->sources[i];
-		s_cell *cell = &g_4f93bc.cells[i];
+		s_cell *cell = &g_4f93b8.cell_field.cells[i];
 
 		if (source->tag_index != NONE)
 		{
@@ -1092,7 +1091,7 @@ void particle_direction_cells_update(void)
 		}
 	}
 
-	g_4f93bc.cell_count = (short)globals->count;
+	g_4f93b8.cell_field.cell_count = (short)globals->count;
 }
 /* seeds sample 0 of each of the table's 24 rows (three bands of eight) from
    the random direction table, then fills samples 1 to 7 of every row with a
@@ -1118,7 +1117,7 @@ void particle_direction_initialize_noise(void)
 		do
 		{
 			*seed = *seed * 0x19660d + 0x3c6ef35f;
-			g_4f93bc.noise[b * 8 + k][0] = g_4417f0[(short)(((*seed >> 16) * 0x402) >> 16)];
+			g_4f93b8.cell_field.noise[b * 8 + k][0] = g_4417f0[(short)(((*seed >> 16) * 0x402) >> 16)];
 			b++;
 		}
 		while (b < 3);
@@ -1159,11 +1158,11 @@ void particle_direction_initialize_noise(void)
 				knot_row = w0;
 				knot_row += row;
 
-				vector3f *p3 = g_4f93bc.noise[row3];
-				vector3f *p2 = g_4f93bc.noise[row2];
-				vector3f *p1 = &g_4f93bc.noise[b * 8 + k][0];
-				vector3f *p0 = g_4f93bc.noise[knot_row];
-				vector3f *out = &g_4f93bc.noise[b * 8 + k][m];
+				vector3f *p3 = g_4f93b8.cell_field.noise[row3];
+				vector3f *p2 = g_4f93b8.cell_field.noise[row2];
+				vector3f *p1 = &g_4f93b8.cell_field.noise[b * 8 + k][0];
+				vector3f *p0 = g_4f93b8.cell_field.noise[knot_row];
+				vector3f *out = &g_4f93b8.cell_field.noise[b * 8 + k][m];
 				real ta = t - (previous + 2.0f);
 				real tb = t - (previous + 1.0f);
 				real tc = t - previous;
@@ -1213,16 +1212,16 @@ void particle_direction_sample_noise(vector3f *out, real const *position, real s
 
 	for (i = 0; i < 3; i++)
 	{
-		real value = ((real)g_4f93bc.tick * frequencies[i] * time + position[i]) * 8.0f;
+		real value = ((real)g_4f93b8.cell_field.tick * frequencies[i] * time + position[i]) * 8.0f;
 		short index;
 
 		*(dword *)&value &= 0x7fffffff;
 		value += 8388608.0f;
 		index = *(dword *)&value & 0x3f;
 
-		out->i += g_4f93bc.noise[i * 8][index].i;
-		out->j += g_4f93bc.noise[i * 8][index].j;
-		out->k += g_4f93bc.noise[i * 8][index].k;
+		out->i += g_4f93b8.cell_field.noise[i * 8][index].i;
+		out->j += g_4f93b8.cell_field.noise[i * 8][index].j;
+		out->k += g_4f93b8.cell_field.noise[i * 8][index].k;
 	}
 
 	out->i *= scale;

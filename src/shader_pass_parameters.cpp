@@ -343,7 +343,6 @@ struct s_display_setup
 	short_rect_pair rects;
 };
 s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 
 // Copies the fixed vectors of a shader into the vertex attributes and constants, component by component.
 // @retail 0x17000
@@ -400,8 +399,8 @@ struct s_view_grid_point
 void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
 	s_view_grid_point const *span, short_rect *outer, short_rect *inner)
 {
-	short_rect full = g_485a8a.a;
-	short_rect bounds = g_485a8a.b;
+	short_rect full = g_unknown_485a88.rects.a;
+	short_rect bounds = g_unknown_485a88.rects.b;
 	s_view_grid_point step;
 	step.x = (bounds.v3 - bounds.v1) / grid->x;
 	step.y = (bounds.v2 - bounds.v0) / grid->y;
@@ -435,14 +434,14 @@ __declspec(noinline) void render_set_screen_bounds(real scale, long y, long x);
 // @retail 0x16a30
 void render_set_screen_bounds(real scale, long y, long x)
 {
-	g_485a8a.a.v1 = 0;
-	g_485a8a.a.v0 = 0;
-	g_485a8a.a.v3 = (short)(scale * g_45dd80);
-	g_485a8a.a.v2 = (short)(scale * g_45dd7c);
-	g_485a8a.b.v3 = g_485a8a.a.v3 - y;
-	g_485a8a.b.v1 = y;
-	g_485a8a.b.v0 = x;
-	g_485a8a.b.v2 = g_485a8a.a.v2 - x;
+	g_unknown_485a88.rects.a.v1 = 0;
+	g_unknown_485a88.rects.a.v0 = 0;
+	g_unknown_485a88.rects.a.v3 = (short)(scale * g_45dd80);
+	g_unknown_485a88.rects.a.v2 = (short)(scale * g_45dd7c);
+	g_unknown_485a88.rects.b.v3 = g_unknown_485a88.rects.a.v3 - y;
+	g_unknown_485a88.rects.b.v1 = y;
+	g_unknown_485a88.rects.b.v0 = x;
+	g_unknown_485a88.rects.b.v2 = g_unknown_485a88.rects.a.v2 - x;
 }
 
 byte g_485ac2;
@@ -462,7 +461,7 @@ byte render_is_widescreen()
 // @retail 0x16ac0
 bool frame_mode_omits_screen_effects()
 {
-	return g_485898 >= 5 && g_485898 <= 7;
+	return g_frame_parameters.mode >= 5 && g_frame_parameters.mode <= 7;
 }
 
 inline __declspec(noinline) long real_floored_to_long(real value);
@@ -488,22 +487,22 @@ long real_floored_to_long(real value)
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
-    g_485b78[0] |= g_485058.v74[0];
-    g_485b78[1] |= g_485058.v74[1];
-    g_485b78[2] |= g_485058.va4[0];
-    g_485b78[3] |= g_485058.va4[1];
-    g_485b78[4] |= g_485058.v58;
+    g_reset_storage.input_masks[0] |= g_485058.v74[0];
+    g_reset_storage.input_masks[1] |= g_485058.v74[1];
+    g_reset_storage.input_masks[2] |= g_485058.va4[0];
+    g_reset_storage.input_masks[3] |= g_485058.va4[1];
+    g_reset_storage.input_masks[4] |= g_485058.v58;
 }
 
 // Marks the shader inputs that depend on the current light as stale.
 // @retail 0x1be50
 void shader_inputs_mark_light_changed(void)
 {
-    g_485b78[0] |= g_485058.v84[0];
-    g_485b78[1] |= g_485058.v84[1];
-    g_485b78[2] |= g_485058.vb4[0];
-    g_485b78[3] |= g_485058.vb4[1];
-    g_485b78[4] |= g_485058.v64;
+    g_reset_storage.input_masks[0] |= g_485058.v84[0];
+    g_reset_storage.input_masks[1] |= g_485058.v84[1];
+    g_reset_storage.input_masks[2] |= g_485058.vb4[0];
+    g_reset_storage.input_masks[3] |= g_485058.vb4[1];
+    g_reset_storage.input_masks[4] |= g_485058.v64;
 }
 
 struct s_shader_external_vectors;
@@ -516,16 +515,16 @@ void shader_inputs_set_context(void *state)
     if (g_485a58 != state || !state)
     {
         g_485a58 = (s_shader_external_vectors *)state;
-        g_485b78[0] |= g_485058.v8c[0];
-        g_485b78[1] |= g_485058.v8c[1];
-        g_485b78[2] |= g_485058.vbc[0];
-        g_485b78[3] |= g_485058.vbc[1];
-        g_485b78[4] |= g_485058.v68;
-        g_485b78[0] |= g_485058.v7c[0];
-        g_485b78[1] |= g_485058.v7c[1];
-        g_485b78[2] |= g_485058.vac[0];
-        g_485b78[3] |= g_485058.vac[1];
-        g_485b78[4] |= g_485058.v60;
+        g_reset_storage.input_masks[0] |= g_485058.v8c[0];
+        g_reset_storage.input_masks[1] |= g_485058.v8c[1];
+        g_reset_storage.input_masks[2] |= g_485058.vbc[0];
+        g_reset_storage.input_masks[3] |= g_485058.vbc[1];
+        g_reset_storage.input_masks[4] |= g_485058.v68;
+        g_reset_storage.input_masks[0] |= g_485058.v7c[0];
+        g_reset_storage.input_masks[1] |= g_485058.v7c[1];
+        g_reset_storage.input_masks[2] |= g_485058.vac[0];
+        g_reset_storage.input_masks[3] |= g_485058.vac[1];
+        g_reset_storage.input_masks[4] |= g_485058.v60;
     }
 }
 
@@ -564,7 +563,7 @@ real shader_function_evaluate(s_shader_function_curve const *definition, long in
 	}
 	if (!input_index)
 	{
-		input = (real)(g_4858a0 / period);
+		input = (real)(g_frame_parameters.time / period);
 		if (definition->data[0] != 3)
 			input = (real)fmod((double)input, 1.0);
 	}

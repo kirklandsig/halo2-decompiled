@@ -76,7 +76,6 @@ c_game_havok_memory g_4798b0;
 
 /* the reference count of the game's Havok allocator g_4798b0: its field at +4, after its
    table pointer (verified at 0x4798b0: 0x45378c, then 1), which 0x146a20 increments at 0x146a97 */
-#define g_4798b4 (*(long *)((byte *)&g_4798b0 + 4))
 bool g_47f05a;
 bool g_47f05b;
 
@@ -90,7 +89,7 @@ void havok_memory_pools_initialize(void)
 	g_479880 = true;
 	g_479894 = new (g_479888) c_havok_fixed_memory(sizeof(s_havok_fixed_storage));
 	g_479898 = new ((byte *)g_479888 + 0x15040) c_havok_page_pool_allocator;
-	g_4798b4++;
+	(*(long *)((byte *)&g_4798b0 + 4))++;
 }
 
 

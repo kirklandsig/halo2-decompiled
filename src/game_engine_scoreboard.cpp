@@ -439,7 +439,6 @@ struct s_game_engine_player_iterator
 bool player_iterator_next(long *iterator);
 
 /* 0x162f89 walks four 0x20-byte rows in the state cleared at 0x1574df. */
-#define g_4e9b38 (g_4e9af0.talking_frames)
 
 // Selects the newest audible talker with at least four consecutive frames of speech, or -1.
 // @retail 0x162fd0
@@ -454,7 +453,7 @@ long voice_get_recent_talker(long index)
 	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		long value = g_4e9b38[index][iterator.datum_index & 0xffff];
+		long value = g_4e9af0.talking_frames[index][iterator.datum_index & 0xffff];
 
 		if (value >= 4 && value < best)
 		{
@@ -471,7 +470,6 @@ long voice_get_recent_talker(long index)
    include/network_voice.h) */
 class c_voice_xhv;
 extern c_voice_xhv g_476fc8;
-#define g_476fcc (*(bool *)((byte *)&g_476fc8 + 4))
 bool voice_player_is_speaking(long player_index);
 
 
@@ -508,7 +506,7 @@ static inline bool voice_listener_has_talker_route(long listener_index, long tal
 
 static inline bool voice_is_talker_audible(long listener_index, long talker_index)
 {
-	if (!g_4c99b8 || !g_476fcc)
+	if (!g_4c9878.initialized || !(*(bool *)((byte *)&g_476fc8 + 4)))
 		return false;
 	if (!voice_player_is_speaking(talker_index))
 		return false;
@@ -545,7 +543,7 @@ void voice_update_talking_frames(void)
 					{
 						if (voice_is_talker_audible(player_index & 0xffff, talker & 0xffff))
 						{
-							g_4e9b38[user_index][talker & 0xffff]++;
+							g_4e9af0.talking_frames[user_index][talker & 0xffff]++;
 							state.talking |= 1 << (talker & 0xffff);
 						}
 					}
@@ -554,7 +552,7 @@ void voice_update_talking_frames(void)
 				{
 					if (!((word)state.talking & (1 << other_index)))
 					{
-						g_4e9b38[user_index][other_index] = 0;
+						g_4e9af0.talking_frames[user_index][other_index] = 0;
 					}
 				}
 				state.users |= 1 << user_index;
@@ -563,7 +561,7 @@ void voice_update_talking_frames(void)
 	}
 	short (*row)[16];
 
-	for (user_index = 0, row = g_4e9b38; user_index < 4; user_index++, row++)
+	for (user_index = 0, row = g_4e9af0.talking_frames; user_index < 4; user_index++, row++)
 	{
 		if (!((word)state.users & (1 << user_index)))
 		{
@@ -1248,17 +1246,17 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		panel->time = g_4e6948->score_to_win != 1;
 		score_panel_set_score_columns(panel);
 	}
-	short width = (short)(g_4b9dd8.right - g_4b9dd8.left);
-	long screen_height = (short)(g_4b9dd8.bottom - g_4b9dd8.top);
+	short width = (short)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left);
+	long screen_height = (short)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top);
 	s_short_point2d origin;
-	origin.x = (short)(width / 2 - g_4b9dd2 + g_4b9dd8.left - 0x86);
+	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.outer.left - 0x86);
 	if (height < screen_height)
 		(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] = 0.0f;
 	else
 		(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] =
 			PIN((real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4], 0.0f, (real)(height - screen_height));
-	origin.y = (short)(g_4b9dd8.top -
-		(long)(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] - g_4b9dd0);
+	origin.y = (short)(g_render_view_storage.camera.outer.top -
+		(long)(real &)g_4e9af0.unknown04[4 + local_player->local_user_index * 4] - g_render_view_storage.camera.top);
 	s_short_point2d row_position = origin;
 	long row_number = 0;
 	word title[0x50];

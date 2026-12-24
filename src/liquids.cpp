@@ -86,7 +86,6 @@ struct s_liquid_callbacks
    0xc3a80, 0xc3aa0, 0xc3ab0, 0xc3ad0, 0xc3cc0, 0xc3f90); the name is that entry's storage, not a copy of it. */
 struct s_widget_type;
 extern s_widget_type g_467498[3];
-#define g_467510 (*(s_liquid_callbacks *)((byte *)g_467498 + 0x78))
 
 // Returns the noise state of an arc of a liquid, or null when there is no such liquid.
 // @retail 0xc4210

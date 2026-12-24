@@ -53,7 +53,7 @@ struct s_havok_ray_contact_array
 class c_ray_pair_storage : public c_sized_reference_base
 {
 public:
-	PAIR_AGENT_ALLOCATION()
+	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
 	explicit c_ray_pair_storage(long value) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), field_8(value) {}
 	long field_8;
 };

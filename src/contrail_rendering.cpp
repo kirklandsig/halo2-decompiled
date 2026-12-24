@@ -40,10 +40,10 @@ void light_build_projection_constants(
 		shape1 = &source->shape1;
 
 	bool special = ((0x20 & flags->flags)) && (0x40000 & flags->flags);
-	point3f v1 = special ? g_4b9da0 : source->v2c;
-	vector3f v2 = special ? g_4b9dac : camera->v28;
-	vector3f v3 = special ? g_4b9dac : (shape1 ? shape1->v4 : camera->v28);
-	vector3f v4 = special ? g_4b9db8 : camera->v34;
+	point3f v1 = special ? g_render_view_storage.camera.position : source->v2c;
+	vector3f v2 = special ? g_render_view_storage.camera.forward : camera->v28;
+	vector3f v3 = special ? g_render_view_storage.camera.forward : (shape1 ? shape1->v4 : camera->v28);
+	vector3f v4 = special ? g_render_view_storage.camera.up : camera->v34;
 	vector3f w;
 
 	if (special)
@@ -51,8 +51,8 @@ void light_build_projection_constants(
 		vector3f c;
 		cross3f_staged(&v4, &v2, &c);
 		/* retail 0x498a7-0x498d7 keeps x * 5.6 + y on the x87 stack up to fsin (no float rounding of the sum) */
-		real s1 = sinf(g_4b9da0.x * 5.6f + g_4b9da0.y);
-		real s0 = (real)((sin(g_4b9da0.x * 8.2f) * sin(g_4b9da0.x) * cos(g_4b9da0.y * 7.8f) + cos(g_4b9da0.y * 7.75f)) * 0.5f);
+		real s1 = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
+		real s0 = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) * sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) + cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
 		vector3f_add_scaled((vector3f const *)&v1, &v4, s0 * 0.03f, (vector3f *)&v1);
 		vector3f_add_scaled((vector3f const *)&v1, &c, s1 * 0.025f, (vector3f *)&v1);
 		cross3f_staged(&v2, &v4, &w);
@@ -128,7 +128,7 @@ void light_build_projection_constants(
 	{
 	case 1:
 	{
-		vector3f const * up = special ? &g_4b9dac : &camera->v28;
+		vector3f const * up = special ? &g_render_view_storage.camera.forward : &camera->v28;
 		if (source->type != 1)
 		{
 			result->v40.i = up->i * inv;
@@ -226,9 +226,9 @@ real contrail_point_get_angle_fade(point3f const *position, vector3f const *norm
 	real result = 1.0f;
 	if (mode)
 	{
-		real x = g_4b9da0.x - position->x;
-		real y = g_4b9da0.y - position->y;
-		real z = g_4b9da0.z - position->z;
+		real x = g_render_view_storage.camera.position.x - position->x;
+		real y = g_render_view_storage.camera.position.y - position->y;
+		real z = g_render_view_storage.camera.position.z - position->z;
 		result = (real)fabs((z * normal->k + y * normal->j + x * normal->i) / sqrt(z * z + y * y + x * x));
 		if (*flags & 0x40)
 			result = curve_evaluate_transition(result, 2);
@@ -487,7 +487,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 vector3f view, direction, side;
                 if (previous)
                 {
-                    view.i = g_4b9da0.x - previous->position.x; view.j = g_4b9da0.y - previous->position.y; view.k = g_4b9da0.z - previous->position.z;
+                    view.i = g_render_view_storage.camera.position.x - previous->position.x; view.j = g_render_view_storage.camera.position.y - previous->position.y; view.k = g_render_view_storage.camera.position.z - previous->position.z;
                     direction.i = point->position.x - previous->position.x;
                     direction.j = point->position.y - previous->position.y;
                     direction.k = point->position.z - previous->position.z;
@@ -495,7 +495,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unknown, s
                 else
                 {
                     s_ribbon_point *neighbor = (s_ribbon_point *)(g_4ea940->data + (point->next & 0xffff) * 0x38);
-                    view.i = g_4b9da0.x - point->position.x; view.j = g_4b9da0.y - point->position.y; view.k = g_4b9da0.z - point->position.z;
+                    view.i = g_render_view_storage.camera.position.x - point->position.x; view.j = g_render_view_storage.camera.position.y - point->position.y; view.k = g_render_view_storage.camera.position.z - point->position.z;
                     direction.i = neighbor->position.x - point->position.x;
                     direction.j = neighbor->position.y - point->position.y;
                     direction.k = neighbor->position.z - point->position.z;

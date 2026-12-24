@@ -33,8 +33,8 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 	long size = cpu_size + gpu_size;
 	void *memory = physical_memory_malloc_fixed(size, PAGE_READWRITE);
 
-	g_5020dc = (dword)memory;
-	g_5020e0 = size;
+	g_game_state_cache.memory = (dword)memory;
+	g_game_state_cache.size = size;
 	g_5020d8 = true;
 	return memory;
 }
@@ -52,16 +52,16 @@ void game_state_cache_files_open(void)
 		bool volatile success;
 
 		string_format_bounded(path, sizeof(path), g_470050, i);
-		async_open_queue_task(path, 3, 3, 0, 8, 6, &g_5020f8[i], &done);
+		async_open_queue_task(path, 3, 3, 0, 8, 6, &g_game_state_cache.files[i], &done);
 		async_wait_until_done(&done, false);
-		success = (long)(g_5020f8[i].handle != INVALID_HANDLE_VALUE);
+		success = (long)(g_game_state_cache.files[i].handle != INVALID_HANDLE_VALUE);
 		if (success)
 		{
-			async_resize_queue_task(g_5020f8[i], 0x40b000, 8, 6, (bool *)&success, &done);
+			async_resize_queue_task(g_game_state_cache.files[i], 0x40b000, 8, 6, (bool *)&success, &done);
 			async_wait_until_done(&done, false);
 		}
 	}
-	g_5020f4 = true;
+	g_game_state_cache.files_open = true;
 }
 
 // @retail 0x2150f0
@@ -71,7 +71,7 @@ void game_state_cache_files_close(void)
 	{
 		bool volatile done;
 
-		async_close_queue_task(g_5020f8[i], 8, 6, &done);
+		async_close_queue_task(g_game_state_cache.files[i], 8, 6, &done);
 		if (!done)
 		{
 			while (!done)
@@ -80,21 +80,21 @@ void game_state_cache_files_close(void)
 			}
 		}
 	}
-	g_5020f4 = false;
+	g_game_state_cache.files_open = false;
 }
 
 /* the write from the texture cache block has finished: give the block back */
 static __forceinline void game_state_cache_write_finish(void)
 {
-	g_5020f2[g_5020f0] = g_5020ec == g_5020e0;
-	texture_cache_take_back_block(g_5020e4);
-	g_5020e4 = 0;
+	g_game_state_cache.slot_valid[g_game_state_cache.slot] = g_game_state_cache.bytes_written == g_game_state_cache.size;
+	texture_cache_take_back_block(g_game_state_cache.lock);
+	g_game_state_cache.lock = 0;
 }
 
 // @retail 0x215140
 void __stdcall game_state_cache_lock_update(void *address, long user_data)
 {
-	if (g_5020e8)
+	if (g_game_state_cache.write_done)
 	{
 		game_state_cache_write_finish();
 	}
@@ -103,9 +103,9 @@ void __stdcall game_state_cache_lock_update(void *address, long user_data)
 // @retail 0x215180
 void __stdcall game_state_cache_lock_release(void *address, long user_data)
 {
-	while (g_5020e4)
+	while (g_game_state_cache.lock)
 	{
-		if (g_5020e8)
+		if (g_game_state_cache.write_done)
 		{
 			game_state_cache_write_finish();
 		}
@@ -123,33 +123,33 @@ void game_state_cache_write(short slot)
 	void const *source;
 	long priority;
 
-	if (g_5020e4)
+	if (g_game_state_cache.lock)
 	{
-		game_state_cache_lock_release((void *)g_5020e4, 0);
+		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
 	}
-	g_5020f2[slot] = false;
-	g_5020e4 = texture_cache_borrow_memory_with_timeout(0, g_5020e0, 0, (long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
-	g_5020f0 = slot;
-	source = (void const *)g_5020dc;
+	g_game_state_cache.slot_valid[slot] = false;
+	g_game_state_cache.lock = texture_cache_borrow_memory_with_timeout(0, g_game_state_cache.size, 0, (long)game_state_cache_lock_update, (long)game_state_cache_lock_release);
+	g_game_state_cache.slot = slot;
+	source = (void const *)g_game_state_cache.memory;
 	priority = 3;
-	if (g_5020e4)
+	if (g_game_state_cache.lock)
 	{
-		memcpy((void *)g_5020e4, (void const *)g_5020dc, g_5020e0);
-		source = (void const *)g_5020e4;
+		memcpy((void *)g_game_state_cache.lock, (void const *)g_game_state_cache.memory, g_game_state_cache.size);
+		source = (void const *)g_game_state_cache.lock;
 		priority = 2;
 	}
-	function_1a1050_no_flush(g_5020f8[slot], source, g_5020e0, 0, 8, priority, &g_5020ec, &g_5020e8);
-	if (!g_5020e4)
+	function_1a1050_no_flush(g_game_state_cache.files[slot], source, g_game_state_cache.size, 0, 8, priority, &g_game_state_cache.bytes_written, &g_game_state_cache.write_done);
+	if (!g_game_state_cache.lock)
 	{
-		if (!g_5020e8)
+		if (!g_game_state_cache.write_done)
 		{
-			while (!g_5020e8)
+			while (!g_game_state_cache.write_done)
 			{
 				SwitchToThread();
 				sound_system_update_while_waiting();
 			}
 		}
-		g_5020f2[slot] = g_5020ec == g_5020e0;
+		g_game_state_cache.slot_valid[slot] = g_game_state_cache.bytes_written == g_game_state_cache.size;
 	}
 }
 
@@ -158,16 +158,16 @@ bool game_state_cache_read(short slot)
 {
 	bool result = false;
 
-	if (g_5020e4)
+	if (g_game_state_cache.lock)
 	{
-		game_state_cache_lock_release((void *)g_5020e4, 0);
+		game_state_cache_lock_release((void *)g_game_state_cache.lock, 0);
 	}
-	if (g_5020f2[slot])
+	if (g_game_state_cache.slot_valid[slot])
 	{
 		dword bytes_read;
 		bool volatile done;
 
-		async_read_queue_task(g_5020f8[slot], (void *)g_5020dc, g_5020e0, 0, 8, 6, &bytes_read, &done);
+		async_read_queue_task(g_game_state_cache.files[slot], (void *)g_game_state_cache.memory, g_game_state_cache.size, 0, 8, 6, &bytes_read, &done);
 		if (!done)
 		{
 			while (!done)
@@ -175,7 +175,7 @@ bool game_state_cache_read(short slot)
 				SwitchToThread();
 			}
 		}
-		result = bytes_read == g_5020e0;
+		result = bytes_read == g_game_state_cache.size;
 	}
 	return result;
 }

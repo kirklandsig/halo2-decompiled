@@ -30,7 +30,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
     bool enabled = true;
     long group = g_43fa1c[mode].group;
     s_render_mode_pass const *settings = &g_43fa1c[mode];
-    s_record_sources *sources = &g_4c1a48[group];
+    s_record_sources *sources = &g_render_source_storage.groups[group];
     if ((1 << mode) & 0xbffdee) enabled = (sources->flags & (1 << mode)) != 0;
     if (enabled)
     {
@@ -48,7 +48,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
         g_467138 = sources;
         long target = settings->target;
         if (target == NONE)
-            target = mode == 10 ? ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1) ? 10 : 9) : g_4858b8;
+            target = mode == 10 ? ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 10 : 9) : g_4858b8;
         g_4858b4 = target;
         surface_select_with_viewport((short)target, 0, true);
         if (settings->clear_flags)
@@ -58,10 +58,10 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
         }
         else if (mode == 10)
         {
-            if ((bool)((g_4ba014 >> 4) & 1) && !(bool)((g_4ba014 >> 5) & 1)) render_target_clear(1, 0xffffff, 0.0f, 0);
+            if ((bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1)) render_target_clear(1, 0xffffff, 0.0f, 0);
             else render_target_clear(0x60, 0, 1.0f, 0);
         }
-        bool cull = g_485898 < 4 || g_485898 > 7;
+        bool cull = g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7;
         if (cull) render_state_set_stipple_mode(settings->cull_mode);
         else render_state_set_stipple_mode(0);
         switch (mode)

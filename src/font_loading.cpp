@@ -391,7 +391,7 @@ failed:
 // @retail 0x1222d0
 long __stdcall font_header_read_work(s_async_task *task)
 {
-	s_font_cache_entry *entry = &g_4e2920[task->font_header_load.font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[task->font_header_load.font_index];
 	bool finished = false;
 
 	if (entry->file.handle == INVALID_HANDLE_VALUE)
@@ -421,7 +421,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 // @retail 0x1223a0
 void font_header_load(long font_index, char const *name, bool wait)
 {
-	s_font_cache_entry *entry = &g_4e2920[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
 	s_async_task task;
 
 	*(volatile bool *)&entry->pending = true;
@@ -445,7 +445,7 @@ void font_header_load(long font_index, char const *name, bool wait)
 // @retail 0x1224c0
 s_font_header *font_get(long font_index)
 {
-	s_font_cache_entry *entry = &g_4e2920[font_index];
+	s_font_cache_entry *entry = &g_font_loading_storage.entries[font_index];
 	s_font_header *result = NULL;
 
 	if (font_index >= 0 && font_index < k_maximum_font_count && (entry->done || entry->pending))

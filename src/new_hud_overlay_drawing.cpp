@@ -93,16 +93,16 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *arg_0, long arg
 	case 1: local_4.x += arg_0->field_44[2]; local_4.y += arg_0->field_44[3]; break;
 	case 2: local_4.x += arg_0->field_44[4]; local_4.y += arg_0->field_44[5]; break;
 	}
-	real local_15 = 0.5f / (g_4b9dd6 - g_4b9dd2);
-	real local_16 = 0.5f / (g_4b9dd4 - g_4b9dd0);
-	real local_11 = (real)g_4b9dd2;
-	real local_13 = (real)g_4b9dd6;
+	real local_15 = 0.5f / (g_render_view_storage.camera.right - g_render_view_storage.camera.left);
+	real local_16 = 0.5f / (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
+	real local_11 = (real)g_render_view_storage.camera.left;
+	real local_13 = (real)g_render_view_storage.camera.right;
 	real local_21[9][4];
 	local_21[5][0] = local_21[2][0] = local_13;
-	real local_14 = (real)g_4b9dd4;
+	real local_14 = (real)g_render_view_storage.camera.bottom;
 	local_21[8][0] = local_13;
 	local_21[0][0] = local_11;
-	real local_12 = (real)g_4b9dd0;
+	real local_12 = (real)g_render_view_storage.camera.top;
 	local_21[6][0] = local_21[3][0] = local_11;
 	local_21[7][0] = local_21[4][0] = local_21[1][0] = local_4.x;
 	local_21[8][1] = local_21[7][1] = local_21[6][1] = local_14;

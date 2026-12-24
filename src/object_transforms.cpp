@@ -341,23 +341,23 @@ static __forceinline long object_cluster_next_ab(s_record_pool *array, s_object_
 // @retail 0xb8940
 long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-	iterator->next = ((long *)g_4de2e0)[(short)cluster_index];
-	return object_cluster_next_ab((s_record_pool *)g_4de2e4, iterator, record);
+	iterator->next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster_index];
+	return object_cluster_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
 }
 
 // Returns the next collidable object of a cluster walk and its record, or -1.
 // @retail 0xb89b0
 long cluster_next_collidable_object(s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-    return object_cluster_next_ab((s_record_pool *)g_4de2e4, iterator, record);
+    return object_cluster_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
 }
 
 // Starts a walk over the objects without a collision model in a cluster and returns the first, or -1.
 // @retail 0xb8a10
 long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
-	iterator->next = ((long *)g_4de2d4)[(short)cluster_index];
-	return object_cluster_next_ab((s_record_pool *)g_4de2d8, iterator, record);
+	iterator->next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[(short)cluster_index];
+	return object_cluster_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, iterator, record);
 }
 
 struct s_placement_defaults_ab
@@ -605,10 +605,10 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
     {
         if (radius > 0.0f)
         {
-            ++g_4e7414;
-            g_4e7411 = true;
+            ++g_cluster_marks_storage.field_4;
+            g_cluster_marks_storage.field_1 = true;
             cluster_count = structure_flood_from_sphere(cluster, position, radius, 0x200, clusters);
-            g_4e7411 = false;
+            g_cluster_marks_storage.field_1 = false;
         }
         else
         {
@@ -617,8 +617,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
         }
     }
     if (cluster_count > 0x200) cluster_count = 0x200;
-    ++g_4de2fc;
-    g_4de2f8 = true;
+    ++g_object_masks_storage.stamp;
+    g_object_masks_storage.active = true;
     for (short i = 0; i < cluster_count; ++i)
     {
         short cluster = clusters[i];
@@ -628,12 +628,12 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
         {
             s_object_cluster_reference *record = 0;
             for (long object = cluster_first_collidable_object(cluster, &record, &colliding_iterator); object != NONE;
-                 object = object_cluster_next_ab((s_record_pool *)g_4de2e4, &colliding_iterator, &record))
+                 object = object_cluster_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, &colliding_iterator, &record))
             {
                 if (!(type_mask & (1 << record->type))) continue;
                 long index = object & 0xffff;
-                if (g_4de300[index] == g_4de2fc) continue;
-                g_4de300[index] = g_4de2fc;
+                if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp) continue;
+                g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                 real combined = record->radius + radius;
                 real dx = record->center.x - position->x;
                 real dy = record->center.y - position->y;
@@ -642,7 +642,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
                 {
                     if (count >= maximum_count)
                     {
-                        g_4de2f8 = false;
+                        g_object_masks_storage.active = false;
                         return count;
                     }
                     objects[count] = object;
@@ -654,12 +654,12 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
         {
             s_object_cluster_reference *record = 0;
             for (long object = cluster_first_noncollidable_object(cluster, &record, &noncolliding_iterator); object != NONE;
-                 object = object_cluster_next_ab((s_record_pool *)g_4de2d8, &noncolliding_iterator, &record))
+                 object = object_cluster_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, &noncolliding_iterator, &record))
             {
                 if (!(type_mask & (1 << record->type))) continue;
                 long index = object & 0xffff;
-                if (g_4de300[index] == g_4de2fc) continue;
-                g_4de300[index] = g_4de2fc;
+                if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp) continue;
+                g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                 real combined = record->radius + radius;
                 vector3f delta;
                 vector3d_from_points3d(position, &record->center, &delta);
@@ -667,7 +667,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
                 {
                     if (count >= maximum_count)
                     {
-                        g_4de2f8 = false;
+                        g_object_masks_storage.active = false;
                         return count;
                     }
                     objects[count] = object;
@@ -676,7 +676,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
             }
         }
     }
-    g_4de2f8 = false;
+    g_object_masks_storage.active = false;
     return count;
 }
 
@@ -979,15 +979,15 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			if (((1 << ((byte *)header)[3]) & 3) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
-				memcpy(g_4dc2f0, object_orientations, node_count * sizeof(rigid_transform_scaled));
-				memcpy(g_4d8f20, input_matrices, node_count * sizeof(transform4x3f));
+				memcpy(g_orientations_storage.orientations, object_orientations, node_count * sizeof(rigid_transform_scaled));
+				memcpy(g_matrices_storage.matrices, input_matrices, node_count * sizeof(transform4x3f));
 				unit_animation_channel_blend_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
+					node_count, (real_quaternion_transform *)g_orientations_storage.orientations, (byte *)mask);
 				unit_animation_periodic_layer_sample(object_index, state, (long)render_model, 0,
-					node_count, (real_quaternion_transform *)g_4dc2f0, (byte *)mask);
-				matrices = g_4d8f20;
-				final_matrices = g_4d8f20;
-				orientations = g_4dc2f0;
+					node_count, (real_quaternion_transform *)g_orientations_storage.orientations, (byte *)mask);
+				matrices = g_matrices_storage.matrices;
+				final_matrices = g_matrices_storage.matrices;
+				orientations = g_orientations_storage.orientations;
 			}
 			if (matrices && orientations)
 			{
@@ -1133,7 +1133,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
         orientations = (rigid_transform_scaled *)(object + *(short *)(object + 0x112));
     else
     {
-        orientations = g_4dc2f0;
+        orientations = g_orientations_storage.orientations;
         stored = false;
     }
     long model_index = *(long *)(definition + 0x38);
@@ -1169,10 +1169,10 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     dword *sample_mask = 0;
                     if (stored && !((s_bit_vector const *)(model + 0xa4))->is_empty())
                     {
-                        memcpy(g_55eeb4, model + 0xa4, sizeof(g_55eeb4));
-                        ((s_bit_vector *)g_55eeb4)->invert_all_bits();
-                        ((s_bit_vector *)g_55eeb4)->clear_bits_from(node_count);
-                        sample_mask = g_55eeb4;
+                        memcpy(g_sample_mask_storage.mask, model + 0xa4, sizeof(g_sample_mask_storage.mask));
+                        ((s_bit_vector *)g_sample_mask_storage.mask)->invert_all_bits();
+                        ((s_bit_vector *)g_sample_mask_storage.mask)->clear_bits_from(node_count);
+                        sample_mask = g_sample_mask_storage.mask;
                     }
                     object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
                         (long)sample_mask, node_count, (byte *)orientations);

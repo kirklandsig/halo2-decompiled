@@ -278,7 +278,7 @@ void __stdcall liquid_draw(void *payload_data)
 
 	vector3f to_camera;
 	real fade = 1.0f;
-	vector3d_from_points3d(&payload->position, &g_4b9da0, &to_camera);
+	vector3d_from_points3d(&payload->position, &g_render_view_storage.camera.position, &to_camera);
 	real distance = vector3f_normalize_get_length(&to_camera);
 	if (definition->far_distance > definition->near_distance)
 	{
@@ -296,7 +296,7 @@ void __stdcall liquid_draw(void *payload_data)
 
 	g_46713c = true;
 	g_4670bc = true;
-	shader_state_reset((s_render_reset_state *)g_485b48);
+	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 
 	s_noise_point points[257];
 	s_liquid_collision collision;
@@ -422,8 +422,8 @@ void __stdcall liquid_draw(void *payload_data)
 					s_liquid_strip *strip = &arc->strips[m];
 					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
 					alpha = tag_function_evaluate((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
-					real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
-						g_4b9dac.k * first->k);
+					real facing = (real)fabs((double)g_render_view_storage.camera.forward.i * first->i + g_render_view_storage.camera.forward.j * first->j +
+						g_render_view_storage.camera.forward.k * first->k);
 					alpha = tag_function_evaluate((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
 					for (long k = 0; k < count; k++)
 					{

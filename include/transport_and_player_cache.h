@@ -29,12 +29,12 @@ struct s_transport_and_bandwidth_globals
 	byte field_15d[3];
 	long field_160[27];
 	bool field_1cc;
-	bool field_1cd;
+	bool field_1cd;  /* A bandwidth probe is pending until the next sample (0x7f260 and 0x7f2a0). */
 	byte field_1ce[2];
-	long field_1d0;
+	long field_1d0;  /* Start time of that sample. */
 	bool field_1d4;
 	byte field_1d5[3];
-	long field_1d8;
+	long field_1d8;  /* Estimated bandwidth reported at 0x7f410. */
 	long field_1dc;
 };
 

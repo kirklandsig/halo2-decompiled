@@ -234,8 +234,6 @@ const s_triangle_corner_tables g_triangle_corner_tables =
 	{-1, 0, 1, -6, 2, -7, -8, -1},
 	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
 };
-#define g_4136a8 (g_triangle_corner_tables.choices)
-#define g_4136b0 (g_triangle_corner_tables.indices)
 
 // the dot product of two vectors' first three terms
 __forceinline float dot3_308d90(__m128 const &a, __m128 const &b)
@@ -296,12 +294,12 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		}
 		return 0;
 	}
-	int index = g_4136a8[inside];
+	int index = g_triangle_corner_tables.choices[inside];
 	if (index < 0)
 	{
 		index += 8;
 		__m128 nearest;
-		havok_segment_find_closest_point(*point, corners[g_4136b0[index + 2]], corners[g_4136b0[index]], nearest);
+		havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index + 2]], corners[g_triangle_corner_tables.indices[index]], nearest);
 		__m128 const offset = _mm_sub_ps(*point, nearest);
 		__m128 const squares = _mm_mul_ps(offset, offset);
 		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
@@ -311,9 +309,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		return 1;
 	}
 	__m128 first;
-	havok_segment_find_closest_point(*point, corners[index], corners[g_4136b0[index + 2]], first);
+	havok_segment_find_closest_point(*point, corners[index], corners[g_triangle_corner_tables.indices[index + 2]], first);
 	__m128 second;
-	havok_segment_find_closest_point(*point, corners[g_4136b0[index]], corners[index], second);
+	havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index]], corners[index], second);
 	__m128 const first_offset = _mm_sub_ps(*point, first);
 	__m128 const second_offset = _mm_sub_ps(*point, second);
 	float const first_squared = dot3_308d90(first_offset, first_offset);

@@ -1305,7 +1305,6 @@ void online_team_member_get_details(long task_index, XUID const *arg_9da427, XON
 
 /* the seconds between refreshes of the team members list (0x4cf76c, lane D's
    region; not decompiled yet) */
-#define g_4cf76c (g_network_configuration.value172c)
 
 /* refills the team members list from the team members task (and the senders
    of the user's messages), or starts the task again */
@@ -1410,7 +1409,7 @@ void clan_members_update()
 	}
 	else
 	{
-		long timeout = g_4cf76c * 1000;
+		long timeout = g_network_configuration.value172c * 1000;
 
 		if (!player_slot_live_tasks_pending(g_global_4acf62.controller_index) &&
 			network_clock_elapsed(g_global_4acf62.clan_members_time) > timeout)

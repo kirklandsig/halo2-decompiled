@@ -148,8 +148,8 @@ void players_relocate_after_bsp_load()
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
 			offset.k = destination->z - origin->z;
-			++g_4de2fc;
-			g_4de2f8 = true;
+			++g_object_masks_storage.stamp;
+			g_object_masks_storage.active = true;
 			s_data_datum_iterator player_walk;
 			player_walk.data = g_4e8c24;
 			player_walk.index = NONE;
@@ -168,9 +168,9 @@ void players_relocate_after_bsp_load()
 					} while (unit != NONE);
 					long slot = root & 0xffff;
 
-					if (g_4de300[slot] != g_4de2fc)
+					if (g_object_masks_storage.marks[slot] != g_object_masks_storage.stamp)
 					{
-						g_4de300[slot] = g_4de2fc;
+						g_object_masks_storage.marks[slot] = g_object_masks_storage.stamp;
 						point3f translated;
 						object_get_world_position(root, &translated);
 						translated.x += offset.i;
@@ -180,7 +180,7 @@ void players_relocate_after_bsp_load()
 					}
 				}
 			}
-			g_4de2f8 = false;
+			g_object_masks_storage.active = false;
 		}
 		if (*(long *)g_4e8c20 > 1)
 		{

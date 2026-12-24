@@ -88,8 +88,8 @@ void __stdcall new_hud_draw_text_widget(long arg_0, byte const *arg_1, byte cons
 				break;
 			}
 			new_hud_apply_widget_transform((s_widget_transform_block const *)(arg_2 + 0x4c), &origin, &forward, &up);
-			origin.x -= g_4b9dd2;
-			origin.y -= g_4b9dd0;
+			origin.x -= g_render_view_storage.camera.left;
+			origin.y -= g_render_view_storage.camera.top;
 			clip.left = 0;
 			clip.top = 0;
 			clip.right = 1000;

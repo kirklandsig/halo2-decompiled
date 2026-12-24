@@ -34,6 +34,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Define an array that releases its owned buffer in units of the element size.
 #define ARRAY_310A70(name, type) \
 	struct name \
 	{ \

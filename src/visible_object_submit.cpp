@@ -149,18 +149,18 @@ bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3,
     local_5.field_1a0 = local_4->field_3c;
     // retail does these in SSE single precision: every product and sum is rounded to float
     point3f const *local_16 = &local_5.field_194;
-    real local_13 = local_16->y * g_4b9e2c;
-    real local_6 = local_16->z * g_4b9e38;
+    real local_13 = local_16->y * g_render_view_storage.projection.camera.up.k;
+    real local_6 = local_16->z * g_render_view_storage.projection.camera.forward.k;
     local_6 += local_13;
-    real local_14 = local_16->x * g_4b9e20;
+    real local_14 = local_16->x * g_render_view_storage.projection.camera.right.k;
     local_6 += local_14;
-    local_6 += g_4b9e44;
+    local_6 += g_render_view_storage.projection.camera.position.z;
     if (!(local_6 >= 0.0f)) local_6 = 0.0f - local_6;
     if (!(local_6 > 0.1f)) local_6 = 0.1f;
-    real local_7 = g_4b9ed0 / local_6;
+    real local_7 = g_render_view_storage.projection.scale.y / local_6;
     real local_8 = local_7 * local_5.field_1a0;
     local_5.field_1b4 = g_4ba028 * (local_8 * 2.0f);
-    *(real *)local_5.field_1b8 = visible_object_get_distance(&local_5.field_194, &g_4b9da0) * g_4b9dcc;
+    *(real *)local_5.field_1b8 = visible_object_get_distance(&local_5.field_194, &g_render_view_storage.camera.position) * g_render_view_storage.camera.scale;
     byte local_15;
     object_get_distance_fades(local_3, *(real *)local_5.field_1b8, &local_5.field_1bc, &local_15);
     local_2 = (s_visible_item_list_view *)arg_1->lists[2];
@@ -227,7 +227,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg
             {
                 vector3f delta;
                 vector3d_from_points3d(&this->center, &arg_2->field_194, &delta);
-                arg_2->field_1e0 = dot3f(&delta, &g_4b9dac);
+                arg_2->field_1e0 = dot3f(&delta, &g_render_view_storage.camera.forward);
                 local_1 = false;
                 if (!arg_2->field_1cc)
                 {
@@ -247,7 +247,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *arg
             {
                 vector3f delta;
                 vector3d_from_points3d(&this->center, &arg_2->field_194, &delta);
-                real local_3 = dot3f(&delta, &g_4b9dac);
+                real local_3 = dot3f(&delta, &g_render_view_storage.camera.forward);
                 local_1 = true;
                 if (!arg_2->field_1cc)
                 {

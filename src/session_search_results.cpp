@@ -31,9 +31,9 @@ s_session_search_result *session_search_results_get(long index)
 {
 	s_session_search_result *entry = 0;
 
-	if (index >= 0 && index < g_4d8f14)
+	if (index >= 0 && index < g_4d8f04_globals.entry_count)
 	{
-		s_session_search_result *candidate = &g_4d8f18[index];
+		s_session_search_result *candidate = &g_4d8f04_globals.sessions[index];
 		if (candidate->used && candidate->description.kind == 0)
 			entry = candidate;
 	}

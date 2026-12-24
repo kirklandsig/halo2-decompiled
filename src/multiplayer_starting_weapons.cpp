@@ -406,7 +406,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
     real perimeter, point3f const *color, real height)
 {
     real inner_radius = radius - 0.0001f;
-    real fade = planar_distance_19f((point2f const *)center, (point2f const *)&g_4b9da0) - radius;
+    real fade = planar_distance_19f((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
     if (fade < 0.0f)
         fade = 0.0f;
     else if (fade > g_47ff94 * radius)
@@ -446,13 +446,13 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
         {
             byte const *descriptor = g_43f408[59];
-            vertex_streams_reset(g_51f0f0);
-            *(byte const **)((byte *)g_51f0f0 + 0x8c) = descriptor;
-            if (*(byte const **)((byte *)g_51f0f0 + 0xcc) != descriptor)
-                *(bool *)((byte *)g_51f0f0 + 0x20c) = true;
-            vertex_shader_apply(g_51f0f0);
+            vertex_streams_reset(g_shader_storage.data);
+            *(byte const **)((byte *)g_shader_storage.data + 0x8c) = descriptor;
+            if (*(byte const **)((byte *)g_shader_storage.data + 0xcc) != descriptor)
+                *(bool *)((byte *)g_shader_storage.data + 0x20c) = true;
+            vertex_shader_apply(g_shader_storage.data);
         }
-        vertex_shader_apply(g_51f0f0);
+        vertex_shader_apply(g_shader_storage.data);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         real repetitions = perimeter / (height * 1.2f);
@@ -463,7 +463,7 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         for (long step = 0; step <= count; ++step)
         {
             long index = step == count ? 0 : step;
-            real alpha = (maximum_distance - planar_distance_19f(&vertices[index], (point2f const *)&g_4b9da0)) /
+            real alpha = (maximum_distance - planar_distance_19f(&vertices[index], (point2f const *)&g_render_view_storage.camera.position)) /
                 (maximum_distance - spread);
             if (alpha < 0.0f)
                 alpha = 0.0f;

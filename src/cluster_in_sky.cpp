@@ -32,9 +32,9 @@ __declspec(noinline) bool cluster_is_in_current_sky(long cluster_index);
 bool cluster_is_in_current_sky(long cluster_index)
 {
     bool result = false;
-    if (cluster_index != NONE && g_4b9ee9)
+    if (cluster_index != NONE && g_render_view_storage.view_context.kind)
     {
-        if (cluster_selection_matches(cluster_index, g_4b9eec))
+        if (cluster_selection_matches(cluster_index, g_render_view_storage.view_context.sky_index))
             result = true;
     }
     return result;

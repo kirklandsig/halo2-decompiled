@@ -89,7 +89,7 @@ void new_hud_render_current_view(void)
 {
 	if (new_hud_is_shown())
 	{
-		long index = g_4b9ed8;
+		long index = g_render_view_storage.view_context.local_user;
 		long player = player_get_index(index);
 		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_510c4c)->scale);
 		render_mode_begin_pass(0x18);
@@ -112,8 +112,8 @@ void new_hud_render_current_view(void)
 				point2f point;
 				new_hud_get_anchor_position(2, &point);
 				short origin[2];
-				origin[0] = (short)(long)((real)g_47ff40[mode].x + point.x - (real)g_4b9dd2);
-				origin[1] = (short)(long)((real)g_47ff40[mode].y + point.y - (real)g_4b9dd0);
+				origin[0] = (short)(long)((real)g_47ff40[mode].x + point.x - (real)g_render_view_storage.camera.left);
+				origin[1] = (short)(long)((real)g_47ff40[mode].y + point.y - (real)g_render_view_storage.camera.top);
 				if (index != NONE)
 					motion_sensor_render(index, origin);
 			}
@@ -127,6 +127,6 @@ void new_hud_render_current_view(void)
 	}
 	else
 	{
-		new_hud_clear_drawn_status(g_4b9ed8);
+		new_hud_clear_drawn_status(g_render_view_storage.view_context.local_user);
 	}
 }

@@ -265,11 +265,11 @@ long looping_sound_controller_find_or_new(long definition_index)
 bool looping_sound_controllers_initialize(void)
 {
 	g_51ebd8 = record_pool_new_in_static_memory(64, "sound playback controllers", sizeof(c_synchronized_sound_group));
-	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
+	byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
 	byte *memory = (byte *)(((dword)top + 3) & ~3);
 	long aligned_size = (memory - top) + sizeof(c_synchronized_sound_group);
-	g_510804_pool_size += aligned_size;
-	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	g_pool_storage.size += aligned_size;
+	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
 	g_51ebdc = memory;
 	if (g_51ebd8 && g_51ebdc)
 	{

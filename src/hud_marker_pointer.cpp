@@ -132,9 +132,9 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				g_4e6950.value24 = marker->value40;
 				real alpha;
 				if (marker->use_full_alpha)
-					alpha = g_4e69c0[g_4b9ed8] * marker->alpha;
+					alpha = g_4e6950.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else if (!placement->hidden)
-					alpha = (1.0f - placement->fade) * g_4e69c0[g_4b9ed8] * marker->alpha;
+					alpha = (1.0f - placement->fade) * g_4e6950.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
 				g_4e6950.value1c = alpha;

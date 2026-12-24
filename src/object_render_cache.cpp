@@ -30,7 +30,7 @@ bool object_can_be_rendered(long object_index, bool *out)
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		current = object_index == g_4c1bd0;
+		current = object_index == g_target_cache_storage.object_index;
 	}
 	else
 		current = fallback;

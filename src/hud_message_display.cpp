@@ -589,8 +589,8 @@ void hud_draw_player_messages(long local_player_index)
 		word text[0x100];
 
 		new_hud_get_anchor_position(1, &origin);
-		position.x = (short)((long)origin.x - g_4b9dd2);
-		position.y = (short)((long)origin.y - g_4b9dd0 + 0x3c);
+		position.x = (short)((long)origin.x - g_render_view_storage.camera.left);
+		position.y = (short)((long)origin.y - g_render_view_storage.camera.top + 0x3c);
 		top = position.y;
 		if (split_screen)
 			top -= 0x19;
@@ -658,7 +658,7 @@ void hud_draw_player_messages(long local_player_index)
 			}
 
 			bounds.left = position.x;
-			bounds.right = g_4b9dd8.right - g_4b9dd2;
+			bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;
 			bounds.top = top;
 			bounds.bottom = top + line_height * 5;
 			text_bounds = bounds;
@@ -761,10 +761,10 @@ void hud_draw_player_messages(long local_player_index)
 		color4f const *shadow = (color4f *)g_4686d4;
 		field_24 = *shadow;
 		long game_time = g_510c54->game_time;
-		long local_2 = g_4b9dd8.bottom - g_4b9dd0 - 0x28;
+		long local_2 = g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.top - 0x28;
 		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
-		bounds.left = g_4b9dd8.left - g_4b9dd2;
-		bounds.right = g_4b9dd8.right - g_4b9dd2;
+		bounds.left = g_render_view_storage.camera.outer.left - g_render_view_storage.camera.left;
+		bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;
 		bounds.bottom = local_2 + line_height * 5;
 		bounds.top = local_2;
 

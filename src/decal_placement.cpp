@@ -55,10 +55,10 @@ long decal_find_nearby_instances(long excluded, short cluster_index, point3f con
 	{
 		if (radius > 0.0f)
 		{
-			g_4e7414++;
-			g_4e7411 = true;
+			g_cluster_marks_storage.field_4++;
+			g_cluster_marks_storage.field_1 = true;
 			count = structure_flood_from_sphere(cluster_index, point, radius, 512, clusters);
-			g_4e7411 = false;
+			g_cluster_marks_storage.field_1 = false;
 		}
 		else
 		{

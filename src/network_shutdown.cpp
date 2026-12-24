@@ -108,16 +108,16 @@ void network_shut_down_subsystems(void)
 			pending_message_finish(index, 13);
 		pending_messages_reset();
 		online_result_registration_clear();
-		if (g_510584 != NONE)
+		if (g_online_result_cache.server_list_task != NONE)
 		{
-			online_task_close(g_510584);
-			g_510584 = NONE;
+			online_task_close(g_online_result_cache.server_list_task);
+			g_online_result_cache.server_list_task = NONE;
 		}
-		g_510580 = false;
+		g_online_result_cache.valid = false;
 		online_tasks_dispose();
 		g_4cf8e0 = false;
-		if (g_510518 && g_510530 != NONE)
-			online_task_close(g_510530);
+		if (g_online_round_state.state && g_online_round_state.task != NONE)
+			online_task_close(g_online_round_state.task);
 		memset(&g_509450, 0, 0x70f8);
 		memset(&g_4cd868, 0, 0x7d8);
 		network_session_manager_dispose();

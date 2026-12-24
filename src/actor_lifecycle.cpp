@@ -861,7 +861,6 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
 
 /* Actor equipment cleanup uses retail SSE arithmetic. */
 
-#define g_4f55e8 (g_4f55dc[12])
 long character_vitality_settings_get(long character_index);
 long character_general_settings_get(long character_index);
 void object_set_vitality_limits(long unit_index, real *body, real *shield);
@@ -1073,7 +1072,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 			shield = limits[2];
 			break;
 		}
-		if (g_4e6948->state == 1 && g_4f55e8)
+		if (g_4e6948->state == 1 && g_4f55dc[12])
 		{
 			body *= 2.0f;
 			shield *= 2.0f;
@@ -1433,7 +1432,6 @@ void c_actor_removal::actor_remove_with_objects(bool preserve)
 }
 
 #include "actor_shared_records.h"
-#define g_4f55e0 (g_4f55dc[4])
 real random_draw_fraction(dword *seed);
 long game_time_seconds_to_ticks(real seconds);
 void *character_grenade_settings_get(long character_index, short key);
@@ -1522,7 +1520,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					{
 						real fraction = random_real_between(&g_4e7408->unknown0, NULL, 0,
 							*(real *)(weapon_options + 0x8c), *(real *)(weapon_options + 0x90));
-						if (g_4e6948->state == 1 && g_4f55e0)
+						if (g_4e6948->state == 1 && g_4f55dc[4])
 							fraction *= 0.5f;
 						weapon_set_ammunition_fraction(weapons[i], fraction);
 					}
@@ -1533,7 +1531,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short rounds[2];
 						memset(rounds, 0, sizeof(rounds));
 						rounds[0] = (short)((((upper - minimum) * random_next(&g_4e7408->unknown0)) >> 16) + minimum);
-						if (g_4e6948->state == 1 && g_4f55e0)
+						if (g_4e6948->state == 1 && g_4f55dc[4])
 							rounds[0] = (short)(rounds[0] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[i], rounds);
 					}

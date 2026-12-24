@@ -85,7 +85,7 @@ bool __stdcall structure_change(short bsp_index, bool arg_1)
         if (bsp_index != requested_index)
             game_bsp_begin();
     local_5:
-        g_4e6398 = g_485ab0;
+        g_4e6398 = g_counters_storage.current;
         result = local_1;
     }
     return result;

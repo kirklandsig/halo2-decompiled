@@ -80,6 +80,7 @@ __forceinline void gather_overlaps_2e1090(c_havok_axis_sweep *sweep, long *first
 		{
 			if (found_bits & 0xf)
 			{
+// Test one candidate for overlap and append the pair or the matching entry.
 #define SEARCH_TEST_2E1090(k) \
 				if (found_bits & (1 << k)) \
 				{ \

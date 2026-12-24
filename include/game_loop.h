@@ -64,9 +64,6 @@ struct s_game_cluster_bsp
 typedef char assert_game_cluster_bsp_visibility[(offsetof(s_game_cluster_bsp, cluster_visibility) == 0x58) ? 1 : -1];
 typedef char assert_game_cluster_bsp_size[(sizeof(s_game_cluster_bsp) == 0xa0) ? 1 : -1];
 
-/* the dwords of one cluster's row in a cluster mask */
-#define GAME_CLUSTER_MASK_DWORDS(cluster_count) (((cluster_count) + 31) >> 5)
-
 /* the players globals (g_4e8c20) as the revert countdown reads them: two
    requests to run it, then the player index of each local player at +0xc */
 struct s_game_players_view

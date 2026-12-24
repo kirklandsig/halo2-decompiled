@@ -63,7 +63,6 @@ long sound_permutation_history_bit_offset(s_animation_state *state, s_animation_
 long log2_ceiling_plus_one(dword value);
 
 extern byte *g_51e9ec;
-#define g_4f55e1 (g_4f55dc[5])
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
 #define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
@@ -125,7 +124,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_51e9ec, bit_index + count + i));
 				}
 
-				mirror = g_4e6948->state == 1 ? g_4f55e1 : false;
+				mirror = g_4e6948->state == 1 ? g_4f55dc[5] : false;
 				reference->permutation_index = (char)sound_choose_unused_permutation((s_set_ref *)definition, 0, &used_mask, (short)previous, &g_4e7408->seed, all_used, mirror);
 
 				for (i = 0; i < previous_bits; i++)

@@ -18,9 +18,6 @@ struct s_profile_location_table
 
 
 void *g_51ea14;
-#define g_55c274 g_saved_game_file_lock.free
-#define g_55c278 g_saved_game_file_lock.file_index
-#define g_55c27c g_saved_game_file_lock.thread
 
 void saved_game_cache_allocate(void *ref);
 bool saved_game_file_get_location(long b, void *a);
@@ -203,7 +200,7 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 	long const *index_reference = &file_index;
 	bool result = false;
 	dword thread = GetCurrentThreadId();
-	if (g_55c274 || (g_55c278 == *index_reference && g_55c27c != thread))
+	if (g_saved_game_file_lock.free || (g_saved_game_file_lock.file_index == *index_reference && g_saved_game_file_lock.thread != thread))
 	{
 		void *files = g_51ea14;
 		if (files)

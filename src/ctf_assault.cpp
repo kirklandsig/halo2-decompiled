@@ -485,9 +485,9 @@ PRIVATE s_color_bits *marker_color()
 {
 	color4f *color = &g_468c80[0];
 
-	if (g_4b9ed8 != NONE)
+	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_4e8c20->entries[g_4b9ed8];
+		long player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 
 		if (player_index != NONE)
 		{
@@ -504,9 +504,9 @@ PRIVATE s_color_bits *marker_color()
 PRIVATE __forceinline s_color_bits *ctf_get_marker_color()
 {
     s_color_bits *local_0 = (s_color_bits *)((byte *)g_468c80 + 4);
-    if (g_4b9ed8 != NONE)
+    if (g_render_view_storage.view_context.local_user != NONE)
     {
-        long local_1 = g_4e8c20->entries[g_4b9ed8];
+        long local_1 = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
         if (local_1 != NONE)
         {
             s_player_view *local_2 = (s_player_view *)(g_4e8c24->data + (local_1 & 0xffff) * 0x21c);

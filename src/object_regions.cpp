@@ -445,8 +445,8 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
     short count = 0;
     if (!mask)
         mask = NONE;
-    ++g_4de2fc;
-    g_4de2f8 = true;
+    ++g_object_masks_storage.stamp;
+    g_object_masks_storage.active = true;
     for (short i = 0; i < cluster_count; i++)
     {
         short cluster = clusters[i];
@@ -455,46 +455,46 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 
         if (mask & 1)
         {
-            next = ((long *)g_4de2e0)[cluster];
-            object = cluster_link_next_ab((s_record_pool *)g_4de2e4, &next);
+            next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
+            object = cluster_link_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, &next);
             while (object != NONE)
             {
                 long index = object & 0xffff;
-                if (g_4de300[index] != g_4de2fc)
+                if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
                 {
-                    g_4de300[index] = g_4de2fc;
+                    g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                     if (count >= maximum)
                     {
-                        g_4de2f8 = false;
+                        g_object_masks_storage.active = false;
                         return count;
                     }
                     objects[count++] = object;
                 }
-                object = cluster_link_next_ab((s_record_pool *)g_4de2e4, &next);
+                object = cluster_link_next_ab((s_record_pool *)g_partition_colliding_storage.data_references, &next);
             }
         }
         if (mask & 2)
         {
-            next = ((long *)g_4de2d4)[cluster];
-            object = cluster_link_next_ab((s_record_pool *)g_4de2d8, &next);
+            next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[cluster];
+            object = cluster_link_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);
             while (object != NONE)
             {
                 long index = object & 0xffff;
-                if (g_4de300[index] != g_4de2fc)
+                if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
                 {
-                    g_4de300[index] = g_4de2fc;
+                    g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
                     if (count >= maximum)
                     {
-                        g_4de2f8 = false;
+                        g_object_masks_storage.active = false;
                         return count;
                     }
                     objects[count++] = object;
                 }
-                object = cluster_link_next_ab((s_record_pool *)g_4de2d8, &next);
+                object = cluster_link_next_ab((s_record_pool *)g_partition_noncolliding_storage.data_references, &next);
             }
         }
     }
-    g_4de2f8 = false;
+    g_object_masks_storage.active = false;
     return count;
 }
 

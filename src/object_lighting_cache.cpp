@@ -80,17 +80,17 @@ long camera_scripting_get_first_person_unit(void);
 // @retail 0x3d2c0
 void first_person_render_models_update()
 {
-    g_4c1bd0 = NONE;
-    g_4c1bd4 = 0;
-    g_4c1bd0 = camera_scripting_get_first_person_unit();
-    if (g_4c1bd0 == NONE)
+    g_target_cache_storage.object_index = NONE;
+    g_target_cache_storage.model_count = 0;
+    g_target_cache_storage.object_index = camera_scripting_get_first_person_unit();
+    if (g_target_cache_storage.object_index == NONE)
     {
-        g_4c1bd0 = g_4b72c0;
-        if (g_4c1bd0 == NONE && g_4b9ed8 != NONE && !camera_get_view_type(g_4b9ed8))
+        g_target_cache_storage.object_index = g_4b72c0;
+        if (g_target_cache_storage.object_index == NONE && g_render_view_storage.view_context.local_user != NONE && !camera_get_view_type(g_render_view_storage.view_context.local_user))
         {
-            long unit = local_player_is_active(g_4b9ed8) ? *(long *)(g_4e8c24->data + (g_4e8c20->entries[g_4b9ed8] & 0xffff) * 0x21c + 0x2c) : NONE;
-            g_4c1bd0 = unit;
-            g_4c1bd4 = first_person_weapons_get_models(g_4b9ed8, unit, 4, (s_first_person_model *)g_4c1bd8);
+            long unit = local_player_is_active(g_render_view_storage.view_context.local_user) ? *(long *)(g_4e8c24->data + (g_4e8c20->entries[g_render_view_storage.view_context.local_user] & 0xffff) * 0x21c + 0x2c) : NONE;
+            g_target_cache_storage.object_index = unit;
+            g_target_cache_storage.model_count = first_person_weapons_get_models(g_render_view_storage.view_context.local_user, unit, 4, (s_first_person_model *)g_target_cache_storage.models);
         }
     }
 }

@@ -1137,10 +1137,10 @@ void game_results_finish(void)
 		{
 			online_round_report_results(&g_510cb0);
 		}
-		else if (g_510518)
+		else if (g_online_round_state.state)
 		{
-			g_51051c = true;
-			g_51051d = false;
+			g_online_round_state.unknown_51051c = true;
+			g_online_round_state.unknown_51051d = false;
 		}
 		if (local)
 		{
@@ -1278,7 +1278,6 @@ struct s_record_sample
 	byte unknown03[0x24 - 3];
 };
 
-#define g_515c34 (*(s_game_results_event_words (*)[1000])g_game_results.samples)
 
 static inline s_record_player *record_player_try_get(long index)
 {
@@ -1323,7 +1322,7 @@ void game_results_rearrange_players(void)
 		s_input_counter groups[16][0x1b5];
 		s_record_device *current_devices = (s_record_device *)input_device(0);
 		s_counter_pair (*current_pairs)[16] = (s_counter_pair (*)[16])g_511bf4.pairs;
-		s_record_sample *sample = (s_record_sample *)g_515c34;
+		s_record_sample *sample = (s_record_sample *)(*(s_game_results_event_words (*)[1000])g_game_results.samples);
 		s_record_device *device;
 		long player_index;
 		long slot;

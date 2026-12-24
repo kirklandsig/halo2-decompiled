@@ -83,10 +83,10 @@ void visibility_find_clusters_in_sphere(s_visibility_sphere_view *data)
 	{
 		if (radius > 0.0f)
 		{
-			g_4e7414++;
-			g_4e7411 = true;
+			g_cluster_marks_storage.field_4++;
+			g_cluster_marks_storage.field_1 = true;
 			count = structure_flood_from_sphere(data->cluster_index, &data->point, radius, 0x200, clusters);
-			g_4e7411 = false;
+			g_cluster_marks_storage.field_1 = false;
 		}
 		else
 		{
@@ -174,7 +174,7 @@ void visibility_add_light(s_bit_vector_pool *data, long index, long section_inde
 	if (light_is_bright_enough(index))
 	{
 		s_visible_light_view *light = &((s_visible_light_view *)g_4e030c->data)[index & 0xffff];
-		if (((s_visible_light_view *)g_4e030c->data)[index & 0xffff].stamp != g_4e0308)
+		if (((s_visible_light_view *)g_4e030c->data)[index & 0xffff].stamp != g_light_marks_storage.stamp)
 		{
 			if (!visible)
 			{
@@ -586,13 +586,13 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *data, word flags)
 	{
 		result |= 1;
 	}
-	if (g_4b9ef0 == 3)
+	if (g_render_view_storage.view_context.mode == 3)
 	{
-		if (g_4b9f8c != NONE && g_4b9ffc == 0.0f && !(flags & 0x400) && !(*g_4e3b44[g_4b9f8c & 0xffff].bytes & 2))
+		if (g_render_view_storage.view_context.field_b8 != NONE && g_render_view_storage.view_context.field_128 == 0.0f && !(flags & 0x400) && !(*g_4e3b44[g_render_view_storage.view_context.field_b8 & 0xffff].bytes & 2))
 		{
 			result |= 0x100;
 		}
-		if (!g_4ba004 || (flags & 0x400))
+		if (!g_render_view_storage.view_context.field_130 || (flags & 0x400))
 		{
 			result |= 0x80;
 		}
@@ -628,7 +628,7 @@ struct s_visibility_object_header
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *data, long object_index, short section, bool flag_a, bool flag_b)
 {
-	if (g_4de300[object_index & 0xffff] != g_4de2fc)
+	if (g_object_masks_storage.marks[object_index & 0xffff] != g_object_masks_storage.stamp)
 	{
 		bool first = true;
 		bool second = true;
@@ -770,12 +770,12 @@ void visibility_submit_clusters(s_bit_vector_pool const *arg_1)
 		vector3f local_7;
 		vector3d_from_points3d(&local_6, &local_15, &local_7);
 		real local_10 = sqrt(local_7.k * local_7.k + local_7.j * local_7.j + local_7.i * local_7.i);
-		real local_11 = local_6.y * g_4b9e2c + local_6.x * g_4b9e20 + local_6.z * g_4b9e38 + g_4b9e44;
+		real local_11 = local_6.y * g_render_view_storage.projection.camera.up.k + local_6.x * g_render_view_storage.projection.camera.right.k + local_6.z * g_render_view_storage.projection.camera.forward.k + g_render_view_storage.projection.camera.position.z;
 		if (!(local_11 >= 0.0f))
 			local_11 = 0.0f - local_11;
 		if (!(local_11 > 0.1f))
 			local_11 = 0.1f;
-		real local_12 = (g_4b9ed0 / local_11) * local_10 * 2.0f;
+		real local_12 = (g_render_view_storage.projection.scale.y / local_11) * local_10 * 2.0f;
 		visible_geometry_add(local_4, local_3 | 0x40, NONE, NONE, 0, NONE, 0, NULL,
 			local_13, 0xff, NULL, NONE, local_12, NONE, NONE, false, false,
 			false, 0.0f, 0.0f, 0.0f, 0, g_468788, 0.0f);
@@ -795,12 +795,12 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *arg_1)
 		s_visible_instance *local_5 = &local_1->instances[(short)local_4];
 		dword local_6 = visibility_get_geometry_flags(arg_1, arg_1->lists[3]->shorts_b[(short)local_2]);
 		point3f const *local_12 = &local_5->center;
-		real local_7 = local_12->z * g_4b9e38 + local_12->y * g_4b9e2c + local_12->x * g_4b9e20 + g_4b9e44;
+		real local_7 = local_12->z * g_render_view_storage.projection.camera.forward.k + local_12->y * g_render_view_storage.projection.camera.up.k + local_12->x * g_render_view_storage.projection.camera.right.k + g_render_view_storage.projection.camera.position.z;
 		if (!(local_7 >= 0.0f))
 			local_7 = 0.0f - local_7;
 		if (!(local_7 > 0.1f))
 			local_7 = 0.1f;
-		real local_9 = (local_5->radius / local_7) * g_4b9ed0 * 2.0f;
+		real local_9 = (local_5->radius / local_7) * g_render_view_storage.projection.scale.y * 2.0f;
 		short local_8 = arg_1->lists[3]->shorts_d[(short)local_2];
 		if (local_5->radius < 0.13f)
 			local_9 *= 1.75f;
@@ -894,7 +894,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 				if (index == NONE)
 					continue;
 			}
-			short flags = (cluster_contains_fog(cluster_index, g_4b9f8c) ? 0x400 : 0) |
+			short flags = (cluster_contains_fog(cluster_index, g_render_view_storage.view_context.field_b8) ? 0x400 : 0) |
 				(behind ? 0x8000 : 0) | 0x3000;
 			c_entry_list *list = data->lists[0];
 			if ((word)list->count < list->maximum_count - 1)
@@ -912,7 +912,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 			s_visibility_bsp *current_bsp = (s_visibility_bsp *)g_4e0348;
 			s_visible_instance *instance = &current_bsp->instances[instance_index];
 			byte *definition = current_bsp->definitions + instance->definition * 0xc8;
-			if (g_4e7c20[(short)instance_index] != g_4e7c1c)
+			if (g_cluster_marks_storage.field_810[(short)instance_index] != g_cluster_marks_storage.field_80c)
 			{
 				c_entry_list *filter = visibility_filter_instance_list(data);
 				if (*(word *)(definition + 0x24) > 0)
@@ -924,13 +924,13 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 						bool behind;
 						bool in_front;
 						visibility_get_plane_sides(data, &instance->center, &behind, &in_front, instance->radius);
-						short flags = (cluster_contains_fog(item->value, g_4b9f8c) ? 0x400 : 0) |
+						short flags = (cluster_contains_fog(item->value, g_render_view_storage.view_context.field_b8) ? 0x400 : 0) |
 							(in_front ? 0x4000 : 0) | (second ? 0x2000 : 0) | (first ? 0x1000 : 0) |
 							(contained ? 0x800 : 0) | (behind ? 0x8000 : 0);
 						if (!(flags & 0x800))
 							entry = visibility_new_cluster_mask(data, (short)i);
 						if (visibility_append(data->lists[3], instance_index, flags, (short)entry))
-							g_4e7c20[(short)instance_index] = g_4e7c1c;
+							g_cluster_marks_storage.field_810[(short)instance_index] = g_cluster_marks_storage.field_80c;
 					}
 				}
 			}
@@ -949,7 +949,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *data)
 					short entry_slot = list->shorts_d[index];
 					data->entries[entry_slot][(short)i >> 5] |= 1 << ((short)i & 31);
 				}
-				if (cluster_contains_fog(item->value, g_4b9f8c))
+				if (cluster_contains_fog(item->value, g_render_view_storage.view_context.field_b8))
 					data->lists[3]->shorts_b[index] |= 0x400;
 			}
 		}
@@ -993,43 +993,43 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 		s_sort_context *context = (s_sort_context *)data->context;
 		s_sort_entry *entry = &context->entries[i];
 		long cluster = entry->value;
-		bool selected = cluster_contains_fog(cluster, g_4b9f8c);
+		bool selected = cluster_contains_fog(cluster, g_render_view_storage.view_context.field_b8);
 		long next;
 		long index;
 		if (!(data->flags2a60 & 0x40))
 		{
-			next = ((long *)g_4de2e0)[cluster];
-			for (index = visibility_next((s_record_pool *)g_4de2e4, &next); index != NONE; index = visibility_next((s_record_pool *)g_4de2e4, &next))
+			next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[cluster];
+			for (index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
 			{
 				if (!(data->flags2a60 & 0x400) || *((byte *)((s_visibility_object_header *)g_4e0300->data)[index & 0xffff].object + 0xaa) == 7)
 					visibility_add_object(data, index, (short)i, selected, false);
 			}
-			next = ((long *)g_4de2d4)[entry->value];
-			for (index = visibility_next((s_record_pool *)g_4de2d8, &next); index != NONE; index = visibility_next((s_record_pool *)g_4de2d8, &next))
+			next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[entry->value];
+			for (index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next))
 				visibility_add_object(data, index, (short)i, selected, false);
 		}
 		if (data->mode == 0 && !(data->flags2a60 & 0x10))
 		{
-			next = ((long *)g_4e0310)[entry->value];
-			for (index = visibility_next((s_record_pool *)g_4e0314, &next); index != NONE; index = visibility_next((s_record_pool *)g_4e0314, &next))
+			next = ((long *)g_4e0310_partition.cluster_first_data_references)[entry->value];
+			for (index = visibility_next((s_record_pool *)g_4e0310_partition.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_4e0310_partition.data_references, &next))
 				visibility_add_light(data, index, i, false);
 		}
-		if (extra_cluster == NONE && data->mode == 0 && g_4b9ee9 && g_4b9eec != NONE && g_4686c4 != NONE)
+		if (extra_cluster == NONE && data->mode == 0 && g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && g_4686c4 != NONE)
 		{
 			byte *bsp = (byte *)g_4e0348;
 			if (*(long *)(bsp + 0xac) > 0)
-				extra_cluster = (*(short **)(bsp + 0xb0))[g_4b9eec];
+				extra_cluster = (*(short **)(bsp + 0xb0))[g_render_view_storage.view_context.sky_index];
 		}
 	}
 	if (data->mode == 0 && !(data->flags2a60 & 0x10) && data->location.cluster_index != NONE)
 	{
 		long indices[4];
-		long count = lights_collect_first_person(g_4b9ed4, indices, 4);
+		long count = lights_collect_first_person(g_render_view_storage.view_context.player_index, indices, 4);
 		for (long i = 0; i < count; i++)
 		{
 			long index = indices[i];
 			s_visible_light_view *light = &((s_visible_light_view *)g_4e030c->data)[index & 0xffff];
-			if (((s_visible_light_view *)g_4e030c->data)[index & 0xffff].unknown48 == NONE && light_is_bright_enough(index) && light->stamp != g_4e0308)
+			if (((s_visible_light_view *)g_4e030c->data)[index & 0xffff].unknown48 == NONE && light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)
 			{
 				if (data->lists[1]->add(index, 0, 0, NONE))
 					light_mark_visited(index);
@@ -1038,12 +1038,12 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *data)
 	}
 	if (extra_cluster != NONE && !(data->flags2a60 & 0x40))
 	{
-		long next = ((long *)g_4de2e0)[extra_cluster];
+		long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[extra_cluster];
 		long index;
-		for (index = visibility_next((s_record_pool *)g_4de2e4, &next); index != NONE; index = visibility_next((s_record_pool *)g_4de2e4, &next))
+		for (index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
 			visibility_add_object(data, index, NONE, false, true);
-		next = ((long *)g_4de2d4)[extra_cluster];
-		for (index = visibility_next((s_record_pool *)g_4de2d8, &next); index != NONE; index = visibility_next((s_record_pool *)g_4de2d8, &next))
+		next = ((long *)g_partition_noncolliding_storage.cluster_first_data_references)[extra_cluster];
+		for (index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next); index != NONE; index = visibility_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &next))
 			visibility_add_object(data, index, NONE, false, true);
 	}
 }
@@ -1161,17 +1161,17 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, byte const *frust
 		visibility_find_potential_clusters(cluster, (s_visible_cluster_collection *)data->context, frusta);
 		break;
 	}
-	g_4e7c1c++;
-	g_4e7c18 = true;
+	g_cluster_marks_storage.field_80c++;
+	g_cluster_marks_storage.field_808 = true;
 	visibility_gather_clusters_and_instances(data);
-	g_4e7c18 = false;
-	g_4de2fc++;
-	g_4de2f8 = true;
-	g_4e0308++;
-	g_4e0304 = true;
+	g_cluster_marks_storage.field_808 = false;
+	g_object_masks_storage.stamp++;
+	g_object_masks_storage.active = true;
+	g_light_marks_storage.stamp++;
+	g_light_marks_storage.active = true;
 	visibility_gather_objects_and_lights(data);
-	g_4de2f8 = false;
-	g_4e0304 = false;
+	g_object_masks_storage.active = false;
+	g_light_marks_storage.active = false;
 	return data;
 }
 

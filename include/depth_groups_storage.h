@@ -25,8 +25,6 @@ struct s_depth_groups_storage
 
 /* in retail the entries at the end of the material records' positions, 0x4c152c */
 #define g_depth_groups_storage (*(s_depth_groups_storage *)g_material_records_storage.positions.entries)
-#define g_4c152c (g_depth_groups_storage.entries)
-#define g_4c19ac (g_depth_groups_storage.count)
 typedef char assert_depth_group_size[(sizeof(s_transparent_depth_group) == 0x24) ? 1 : -1];
 typedef char assert_depth_groups_count[(offsetof(s_depth_groups_storage, count) == 0x480) ? 1 : -1];
 typedef char assert_depth_groups_place[(offsetof(s_visible_geometry_globals, entries) == 0x4c152c - 0x4c0b78 &&

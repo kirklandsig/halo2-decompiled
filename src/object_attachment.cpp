@@ -955,7 +955,6 @@ struct s_melee_damage_message
     byte kind;
     byte unknown19[3];
 };
-#define g_4cef30 (g_network_configuration.entries_d20[23].value4)
 bool simulation_unit_is_local_on_client(long object_index, long flag);
 void __stdcall simulation_event_send_excluding_player(long player, long type, long count, long objects, long size, void const *data, long timeout);
 
@@ -981,7 +980,7 @@ void __stdcall simulation_event_request_melee_damage(long unit_index, s_unit_mel
     event.value10 = hit->material_index;
     event.amount = hit->unknown14;
     event.kind = hit->unknown18;
-    simulation_event_send_excluding_player(NONE, 0x17, 2, (long)objects, sizeof(event), &event, g_4cef30);
+    simulation_event_send_excluding_player(NONE, 0x17, 2, (long)objects, sizeof(event), &event, g_network_configuration.entries_d20[23].value4);
 }
 
 

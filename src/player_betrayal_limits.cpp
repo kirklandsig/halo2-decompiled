@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* PLAYER_BETRAYAL_LIMITS.CPP: two decaying per-console levels raised by the players
-   (g_510a0c, a real level, and g_510a10, a count), lowered over time, and
+   (global_preferences_globals.current.decaying_level, a real level, and global_preferences_globals.current.decaying_count, a count), lowered over time, and
    the times of their last changes (g_502124); a lifecycle callback (entry
    15, initialize) resets the times */
 
@@ -35,15 +35,8 @@ struct s_player_betrayal_slot
 };
 
 s_player_betrayal_timers g_502124;
-#define g_510a0c (global_preferences_globals.current.decaying_level)
-#define g_510a10 (global_preferences_globals.current.decaying_count)
 
 /* the tuning values */
-#define g_4cf74c (g_network_configuration.value170c)
-#define g_4cf750 (g_network_configuration.value1710)
-#define g_4cf754 (g_network_configuration.real1714)
-#define g_4cf758 (g_network_configuration.value1718)
-#define g_4cf75c (g_network_configuration.real171c)
 
 void player_slot_send_session_record(long gamepad_index);
 
@@ -93,28 +86,28 @@ void player_betrayal_limits_update(void)
 		{
 			bool changed = true;
 
-			if (g_510a0c > 0.0f && time - g_502124.level_time > g_4cf74c)
+			if (global_preferences_globals.current.decaying_level > 0.0f && time - g_502124.level_time > g_network_configuration.value170c)
 			{
-				real level = g_510a0c - 1.0f;
+				real level = global_preferences_globals.current.decaying_level - 1.0f;
 
 				if (!(level > 0.0f))
 					level = 0.0f;
 				g_502124.level_time = time;
-				g_510a0c = level;
+				global_preferences_globals.current.decaying_level = level;
 				global_preferences_globals.dirty = changed;
-				if (g_4cf754 > level)
+				if (g_network_configuration.real1714 > level)
 				{
 					((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = false;
 					player_slot_send_session_record(player->gamepad_index);
 				}
 			}
-			if (g_510a10 > 0 && time - g_502124.count_time > g_4cf750)
+			if (global_preferences_globals.current.decaying_count > 0 && time - g_502124.count_time > g_network_configuration.value1710)
 			{
-				long count = g_510a10 - 1;
+				long count = global_preferences_globals.current.decaying_count - 1;
 
 				g_502124.count_time = time;
 				global_preferences_globals.dirty = changed;
-				g_510a10 = count > 0 ? count : 0;
+				global_preferences_globals.current.decaying_count = count > 0 ? count : 0;
 			}
 			g_502124.update_time = time;
 			return;
@@ -135,13 +128,13 @@ void player_betrayal_record_kill(
 		long level;
 
 		state->level_time = GetTickCount();
-		level = (long)((long)g_510a0c + 1.0f);
-		if ((real)level >= g_4cf754)
+		level = (long)((long)global_preferences_globals.current.decaying_level + 1.0f);
+		if ((real)level >= g_network_configuration.real1714)
 		{
 			((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = true;
 			player_slot_send_session_record(player->gamepad_index);
 		}
-		g_510a0c = (real)level;
+		global_preferences_globals.current.decaying_level = (real)level;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -159,13 +152,13 @@ void player_betrayal_record_assist(
 		long level;
 
 		state->level_time = GetTickCount();
-		level = (long)((long)g_510a0c + g_4cf75c);
-		if ((real)level >= g_4cf754)
+		level = (long)((long)global_preferences_globals.current.decaying_level + g_network_configuration.real171c);
+		if ((real)level >= g_network_configuration.real1714)
 		{
 			((s_player_betrayal_slot *)g_54e8e0)[player->gamepad_index].level_reached = true;
 			player_slot_send_session_record(player->gamepad_index);
 		}
-		g_510a0c = (real)level;
+		global_preferences_globals.current.decaying_level = (real)level;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -179,10 +172,10 @@ void player_betrayal_record_boot(
 
 	if (state)
 	{
-		long count = g_510a10;
+		long count = global_preferences_globals.current.decaying_count;
 
 		state->count_time = GetTickCount();
-		g_510a10 = count + 1;
+		global_preferences_globals.current.decaying_count = count + 1;
 		global_preferences_globals.dirty = true;
 	}
 }
@@ -196,7 +189,7 @@ bool player_can_boot_betrayer(
 	s_player_betrayal_timers *state = player_betrayal_get_timers(player_index);
 	bool result = false;
 
-	if (state && g_510a10 <= g_4cf758)
+	if (state && global_preferences_globals.current.decaying_count <= g_network_configuration.value1718)
 		result = true;
 	return result;
 }

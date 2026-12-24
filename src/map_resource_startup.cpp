@@ -13,7 +13,6 @@ bool g_4e9bbc;
 dword g_4e9bc0;
 /* the main loop's request flag at 0x547f29 (main_globals + 1, include/main_globals.h) */
 #include "main_globals.h"
-#define g_547f29 (main_globals.unknown29)
 extern bool g_51ea00;
 extern bool g_4ed39d;
 extern bool g_4ed39e;
@@ -64,7 +63,7 @@ bool main_load_from_options(s_game_options_map_path const *arg_0)
 	case 4:
 	local_3:
 		g_51ea00 = true;
-		g_547f29 = true;
+		main_globals.unknown29 = true;
 		g_4ed39e = true;
 		g_4ed39d = true;
 		g_4ed3a0 = GetTickCount();

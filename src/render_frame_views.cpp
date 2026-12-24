@@ -42,7 +42,6 @@ struct s_local_player_camera_slot
 /* retail 0x4e9c8c is g_4e9bd4 + 0xb8: the local players' view state (g_4e9bd4[i].state,
    0x358 bytes apart), read here as an array of its own. One object, so a name for it, not a
    second definition (a separate array is never written, so view 0's camera stays zero). */
-#define g_4e9c8c ((s_local_player_camera_slot *)&g_4e9bd4[0].state)
 extern s_cutscene_globals *g_510c50;
 struct s_display_setup
 {
@@ -50,7 +49,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 extern long g_4e6470, g_4e64a0;
 extern byte g_485ac2;
 extern real g_5234dc;
@@ -129,7 +127,7 @@ void render_draw_game_views(void)
 		{
 			local_5 = 0;
 			if (g_4686c4 != NONE)
-				local_5 = g_4e9c8c[local_1].field_0;
+				local_5 = ((s_local_player_camera_slot *)&g_4e9bd4[0].state)[local_1].field_0;
 		}
 		render_view_initialize(0, local_0, local_1, (s_render_view_setup *)&g_47f210[local_0],
 			local_2, local_3, (s_render_camera_source const *)local_5);

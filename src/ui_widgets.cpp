@@ -97,7 +97,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 
 // Maintains parent and child links, bounds, animation, input and focus for UI elements.
 // @retail 0x22e27b abstract
@@ -1180,7 +1179,7 @@ c_ui_screen::c_ui_screen(long screen_id, long a, long b, word user_flags) :
 	type = 0;
 	value0c = ++next_widget_id;
 	value6d = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_485a8a.b;
+	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_unknown_485a88.rects.b;
 }
 
 // Manages a list of selectable items, their focus, skin and selection callbacks.

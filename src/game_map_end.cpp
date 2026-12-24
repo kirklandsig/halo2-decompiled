@@ -11,20 +11,19 @@ struct s_subsystem_map_end_entry
 	dword field_4[8];
 };
 
-#define g_440de4 (*(s_subsystem_map_end_entry const (*)[68])((byte const *)g_440dd8 + 0xc))
 
 // Marks the game as over and calls the leave map function of every subsystem, last to first.
 // @retail 0x137d00
 void game_map_end(void)
 {
 	g_4e6948->flag1120 = 0;
-	s_subsystem_map_end_entry const *entry = &g_440de4[67];
+	s_subsystem_map_end_entry const *entry = &(*(s_subsystem_map_end_entry const (*)[68])((byte const *)g_440dd8 + 0xc))[67];
 	do
 	{
 		if (entry->field_0)
 			entry->field_0();
 		entry--;
 	}
-	while ((long)entry >= (long)g_440de4);
+	while ((long)entry >= (long)(*(s_subsystem_map_end_entry const (*)[68])((byte const *)g_440dd8 + 0xc)));
 	g_4e6948->flag = 0;
 }

@@ -965,12 +965,12 @@ bool game_engine_view_is_blacked_out(void)
 	{
 		real timer = 1.0f;
 
-		if (g_4b9ed8 != NONE)
+		if (g_render_view_storage.view_context.local_user != NONE)
 		{
-			timer = game_engine_multiplayer_state()->timers[g_4b9ed8];
+			timer = game_engine_multiplayer_state()->timers[g_render_view_storage.view_context.local_user];
 		}
 
-		long local_user = g_4b9ed8;
+		long local_user = g_render_view_storage.view_context.local_user;
 
 		if (timer >= 1.0f)
 		{
@@ -1765,9 +1765,9 @@ long game_engine_find_swappable_weapon(long tag_index)
 // @retail 0x1595d0
 void game_engine_render_world_for_player(void)
 {
-	if (g_4b9ed8 != NONE)
+	if (g_render_view_storage.view_context.local_user != NONE)
 	{
-		long player_index = g_4e8c20->entries[g_4b9ed8];
+		long player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 
 		if (player_index != NONE)
 		{
@@ -4546,15 +4546,15 @@ public:
 void __stdcall player_name_draw_label(c_text_string const *text, real alpha, point2f const *point)
 {
     long font_index = (g_4ba04c <= 1) + 5;
-    short_rectangle2d bounds = g_4b9dd8;
+    short_rectangle2d bounds = g_render_view_storage.camera.outer;
     s_font_header *font = font_get(g_4e28f4[font_index]);
     long height = 10;
     if (font)
         height = font->leading_height + font->descending_height + font->ascending_height;
     color3f const *rgb = &score_text_color;
-    if (g_4b9ed8 != NONE)
+    if (g_render_view_storage.view_context.local_user != NONE)
     {
-        long player_index = g_4e8c20->entries[g_4b9ed8];
+        long player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
         if (player_index != NONE)
         {
             s_engine_player const *player = engine_player_get(player_index);
@@ -4565,12 +4565,12 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
     }
     color4f color;
     *(color3f *)&color.red = *rgb;
-    color.alpha = ((g_4b9ed8 >= 0 && g_4b9ed8 < 4) ? g_4e69c0[g_4b9ed8] : 1.0f) * alpha;
+    color.alpha = ((g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < 4) ? g_4e6950.user_values[g_render_view_storage.view_context.local_user] : 1.0f) * alpha;
     color4f shadow;
     *(point3f *)&shadow.red = *g_468718;
-    shadow.alpha = ((g_4b9ed8 >= 0 && g_4b9ed8 < 4) ? g_4e69c0[g_4b9ed8] : 1.0f) * alpha;
-    real x = point->x - g_4b9dd2;
-    real y = point->y - g_4b9dd0;
+    shadow.alpha = ((g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < 4) ? g_4e6950.user_values[g_render_view_storage.view_context.local_user] : 1.0f) * alpha;
+    real x = point->x - g_render_view_storage.camera.left;
+    real y = point->y - g_render_view_storage.camera.top;
     bounds.left = (short)(x - 300.0f);
     bounds.right = (short)(x + 300.0f);
     bounds.top = (short)(y - (short)height);
@@ -4678,7 +4678,7 @@ void player_name_draw_above_unit(long player_index, real alpha)
 		real x = position.x;
 		real y = position.y;
 		real z = position.z;
-		real scale = g_4b9e14.scale;
+		real scale = g_render_view_storage.projection.camera.scale;
 		if (scale != 1.0f)
 		{
 			x = scale * x;
@@ -4686,19 +4686,19 @@ void player_name_draw_above_unit(long player_index, real alpha)
 			z = scale * z;
 		}
 		vector3f transformed;
-		transformed.i = g_4b9e14.forward.i * z;
-		transformed.i += g_4b9e14.right.i * x;
-		transformed.i += g_4b9e14.up.i * y;
-		transformed.i += g_4b9e14.position.x;
-		transformed.j = g_4b9e14.forward.j * z;
-		transformed.j += g_4b9e14.right.j * x;
-		transformed.j += g_4b9e14.up.j * y;
-		transformed.j += g_4b9e14.position.y;
-		transformed.k = g_4b9e14.forward.k * z;
-		transformed.k += g_4b9e14.right.k * x;
-		transformed.k += g_4b9e14.up.k * y;
-		transformed.k += g_4b9e14.position.z;
-		if (render_project_point_to_screen((s_camera const *)&g_4b9e14, 0, &transformed, &point, (s_view const *)&g_camera_storage))
+		transformed.i = g_render_view_storage.projection.camera.forward.i * z;
+		transformed.i += g_render_view_storage.projection.camera.right.i * x;
+		transformed.i += g_render_view_storage.projection.camera.up.i * y;
+		transformed.i += g_render_view_storage.projection.camera.position.x;
+		transformed.j = g_render_view_storage.projection.camera.forward.j * z;
+		transformed.j += g_render_view_storage.projection.camera.right.j * x;
+		transformed.j += g_render_view_storage.projection.camera.up.j * y;
+		transformed.j += g_render_view_storage.projection.camera.position.y;
+		transformed.k = g_render_view_storage.projection.camera.forward.k * z;
+		transformed.k += g_render_view_storage.projection.camera.right.k * x;
+		transformed.k += g_render_view_storage.projection.camera.up.k * y;
+		transformed.k += g_render_view_storage.projection.camera.position.z;
+		if (render_project_point_to_screen((s_camera const *)&g_render_view_storage.projection.camera, 0, &transformed, &point, (s_view const *)&g_render_view_storage.camera))
 		{
 			text[0] = 0;
 			wcsncpy((wchar_t *)text, (wchar_t const *)((byte *)player + 0x44), 0xff);
@@ -5025,7 +5025,7 @@ void game_engine_render_overlay(void)
     s_game_engine_globals *globals = game_engine_multiplayer_state();
     if (game_engine_get())
     {
-        long local_user = g_4b9ed8;
+        long local_user = g_render_view_storage.view_context.local_user;
         long player_index = NONE;
         if (local_user != NONE)
         {
@@ -5069,8 +5069,8 @@ void game_engine_render_overlay(void)
             s_short_rectangle bounds;
             bounds.left = 0;
             bounds.top = 0;
-            bounds.right = (short)(g_4b9dd6 - g_4b9dd2);
-            bounds.bottom = (short)(g_4b9dd4 - g_4b9dd0);
+            bounds.right = (short)(g_render_view_storage.camera.right - g_render_view_storage.camera.left);
+            bounds.bottom = (short)(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
             solid_rectangle_begin();
             solid_rectangle_draw(&bounds, &color);
         }

@@ -45,8 +45,6 @@ extern long g_4d87c8;
 extern long g_4d87cc;
 
 /* the sizes of the page heap for the two kinds of stage */
-#define g_4cf760 (g_network_configuration.value1720)
-#define g_4cf764 (g_network_configuration.value1724)
 /* the size of the page heap at g_4d87fc */
 long g_4d87f4;
 
@@ -259,12 +257,12 @@ void __stdcall network_memory_initialize(long stage)
 	if (stage <= 1)
 	{
 		g_4d87e0 = g_4d87d0 = 15;
-		g_4d87f4 = g_4cf760;
+		g_4d87f4 = g_network_configuration.value1720;
 		g_4d87e4 = 1;
 	}
 	else
 	{
-		g_4d87f4 = g_4cf764;
+		g_4d87f4 = g_network_configuration.value1724;
 		g_4d87e0 = g_4d87d0 = 1;
 		g_4d87e4 = 0;
 	}

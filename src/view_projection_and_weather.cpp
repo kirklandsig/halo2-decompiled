@@ -99,9 +99,9 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *o
     out[1] = (view->right - center_x) * horizontal_scale;
     out[2] = (center_y - view->bottom) * vertical_scale;
     out[3] = (center_y - view->top) * vertical_scale;
-    g_4ba019 = view->crop || view->offset;
+    g_render_view_storage.field_279 = view->crop || view->offset;
     if (g_4e0350)
-        g_4ba019 |= *(short *)((byte *)g_4e0350 + 0x10) == 2;
+        g_render_view_storage.field_279 |= *(short *)((byte *)g_4e0350 + 0x10) == 2;
     if (view->crop)
     {
         real width = out[1] - out[0];
@@ -767,21 +767,21 @@ PRIVATE __forceinline void vector4f_set(real *vector, real i, real j, real k, re
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
-    if (g_4857b8 == NONE || !g_4857b8) return;
-    real time = (real)g_4858a0;
+    if (g_frame_storage.tag_index == NONE || !g_frame_storage.tag_index) return;
+    real time = (real)g_frame_parameters.time;
     s_layered_fog_state *state = g_4b9a04 + g_4b9a00;
-    s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_4b9c74 + 1;
-    byte *definition = g_4e3b44[g_4857b8 & 0xffff].bytes;
+    s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1;
+    byte *definition = g_4e3b44[g_frame_storage.tag_index & 0xffff].bytes;
     byte *bitmap = g_4e3b44[*(long *)(definition + 0x18) & 0xffff].bytes;
-    g_4b9a00 = g_485600;
-    if (g_485607) g_4b9a00 = 4;
+    g_4b9a00 = g_frame_storage.index;
+    if (g_frame_storage.scaled) g_4b9a00 = 4;
     /* retail takes the cosine of the unrounded product */
-    real blend = (cosf(g_485618.forward.k * 3.1415927f) + 1.0f) * 0.5f;
-    g_4b9d8c = 19;
-    g_4b9d90 = 0.5f;
-    g_4b9d94 = *(real *)(definition + 0x20) * (1.0f - blend) + *(real *)(definition + 0x1c) * blend;
-    g_4b9d98 = *(real *)(definition + 0x24) * (1.0f - blend) + blend;
-    g_4b9d9c = (definition[0] & 1) != 0;
+    real blend = (cosf(g_frame_storage.camera.forward.k * 3.1415927f) + 1.0f) * 0.5f;
+    g_filter_kernel_storage.field_118 = 19;
+    g_filter_kernel_storage.scale = 0.5f;
+    g_filter_kernel_storage.aspect = *(real *)(definition + 0x20) * (1.0f - blend) + *(real *)(definition + 0x1c) * blend;
+    g_filter_kernel_storage.multiplier = *(real *)(definition + 0x24) * (1.0f - blend) + blend;
+    g_filter_kernel_storage.field_128 = (definition[0] & 1) != 0;
     transform4x3f identity = *g_4687d0;
     transform4x3f *previous = &state->previous;
     if (!state->initialized)
@@ -791,28 +791,28 @@ void layered_fog_update(void)
         point2f_set_random_28580(&state->points[1]);
         point2f_set_random_28580(&state->points[2]);
         point2f_set_random_28580(&state->points[3]);
-        *previous = *(transform4x3f *)g_48568c;
+        *previous = *(transform4x3f *)g_frame_storage.projection;
         state->initialized = true;
     }
     vector3f motion;
-    layered_fog_update_wind(g_4857b8, time, &motion);
+    layered_fog_update_wind(g_frame_storage.tag_index, time, &motion);
     identity.position.x = *(real *)(definition + 0x44) + motion.i;
     identity.position.y = *(real *)(definition + 0x48) + motion.j;
     identity.position.z = *(real *)(definition + 0x4c) + motion.k;
     transform4x3f relative;
     matrix4x3_invert(previous, &relative);
     matrix4x3_concatenate(&identity, &relative, &relative);
-    matrix4x3_concatenate((transform4x3f *)g_48568c, &relative, &relative);
-    *previous = *(transform4x3f *)g_48568c;
-    real_bounds const *bounds = &g_frame_storage.field_1dc_bounds.value;
+    matrix4x3_concatenate((transform4x3f *)g_frame_storage.projection, &relative, &relative);
+    *previous = *(transform4x3f *)g_frame_storage.projection;
+    real_bounds const *bounds = &g_frame_storage.bounds;
     if (!(bounds->hi > bounds->lo)) return;
     real step = (bounds->hi - bounds->lo) * 0.25f;
     real inverse_span = 1.0f / (0.0001f > bounds->hi - bounds->lo ? 0.0001f : bounds->hi - bounds->lo);
-    real aspect = ((real)(short)g_48564c - (real)(short)g_485648) /
-        ((real)(short)g_48564e - (real)(short)g_48564a);
+    real aspect = ((real)(short)g_frame_storage.bottom - (real)(short)g_frame_storage.top) /
+        ((real)(short)g_frame_storage.right - (real)(short)g_frame_storage.left);
     real largest_distance = 0.0001f > bounds->hi ? 0.0001f : bounds->hi;
     real radius = (real)(*(real *)(definition + 0x10) * 0.5f /
-        (tan(g_485640 * 0.5f) * largest_distance * aspect));
+        (tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
     vector3f forward_axis = { 1.0f, 0.0f, 0.0f };
     vector3f heading;
     matrix_transform_vector(&relative, &forward_axis, &heading);
@@ -869,7 +869,7 @@ void layered_fog_update(void)
         real offset_from_center = centered >= 0.0f ? centered : 0.0f - centered;
         real cubed_offset = (real)pow((double)offset_from_center, 3.0);
         real weight = (real)pow((double)(1.0f - cubed_offset), 2.0);
-        weight *= g_4b9d98;
+        weight *= g_filter_kernel_storage.multiplier;
         real size = *(real *)(definition + 0x10) / (bounds->hi < 0.0001f ? 0.0001f : bounds->hi) * distance;
         point3f pt;
         real_point3d_set(&pt, 0.0f, 0.0f, 0.0f - distance);
@@ -877,27 +877,27 @@ void layered_fog_update(void)
         if (relative.scale != 1.0f) { x *= relative.scale; y *= relative.scale; z *= relative.scale; }
         real dx = relative.up.i * z + relative.left.i * y + relative.forward.i * x + relative.position.x;
         real dy = relative.up.j * z + relative.left.j * y + relative.forward.j * x + relative.position.y;
-        state->points[index].x -= (dy * sine * g_4b9d94 + dx * cosine) * *(real *)(definition + 8) * radius * 0.5f;
-        state->points[index].y -= (dy * cosine * g_4b9d94 - dx * sine) * *(real *)(definition + 8) * radius * 0.5f;
+        state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * *(real *)(definition + 8) * radius * 0.5f;
+        state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * *(real *)(definition + 8) * radius * 0.5f;
         if (*(real *)(definition + 0x28) != 0.0f)
         {
-            real t = ((s_layered_fog_sheet *)g_4b9c74 + 1)[index].fraction;
+            real t = ((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].fraction;
             real bounded = PIN(fraction, 0.0f, 1.0f);
             real weight_third = PIN(t * t * weight, 0.0f, 1.0f);
             real weight_second = PIN((t * 2.0f) * (1.0f - t) * weight, 0.0f, 1.0f);
             real weight_first = PIN(((1.0f - t) * (1.0f - t)) * weight, 0.0f, 1.0f);
-            vector4f_set(((s_layered_fog_sheet *)g_4b9c74 + 1)[index].weights, weight_first, weight_second, weight_third,
+            vector4f_set(((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].weights, weight_first, weight_second, weight_third,
                 bounded);
         }
         else
         {
             real bounded = PIN(fraction, 0.0f, 1.0f);
             real clamped = PIN(weight, 0.0f, 1.0f);
-            vector4f_set(((s_layered_fog_sheet *)g_4b9c74 + 1)[index].weights, 0.0f, clamped, 0.0f, bounded);
+            vector4f_set(((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].weights, 0.0f, clamped, 0.0f, bounded);
         }
-        vector4f_set(&((s_layered_fog_sheet *)g_4b9c74 + 1)[index].coordinates[0], size * cosine * 0.5f,
+        vector4f_set(&((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].coordinates[0], size * cosine * 0.5f,
             size * sine * aspect * 0.5f, 0.0f, state->points[index].x);
-        vector4f_set(&((s_layered_fog_sheet *)g_4b9c74 + 1)[index].coordinates[4], size * sine * -0.5f,
+        vector4f_set(&((s_layered_fog_sheet *)g_filter_kernel_storage.rows + 1)[index].coordinates[4], size * sine * -0.5f,
             size * cosine * aspect * 0.5f, 0.0f, state->points[index].y);
     }
 }
@@ -966,7 +966,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
     struct s_extent { real width, height, depth, field_14; };
     s_extent extent = *(s_extent *)(state + 8);
     real fade = 1.0f;
-    point3f camera = g_485618.position;
+    point3f camera = g_frame_storage.camera.position;
     long nearby_count = 0;
     if (remaining > 0.0f)
     {
@@ -980,7 +980,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
         s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
         short players = *(short *)((byte *)g_4e8c20 + 8);
         long count = records->count / PIN(players, 1, 4);
-        long start = g_485600 * count;
+        long start = g_frame_storage.index * count;
         long limit = (long)(count * g_4670fc);
         byte *structure = (byte *)g_4e0348;
         real radius = MAX(MAX(((s_extent const *)(state + 8))->width, ((s_extent const *)(state + 8))->height), ((s_extent const *)(state + 8))->depth);
@@ -990,9 +990,9 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
             for (long i = 0; i < ((s_volume_list const *)(structure + 0x8c))->count; ++i)
             {
                 s_sphere_plane_volume *volume = &((s_volume_list const *)(structure + 0x8c))->volumes[i];
-                real dx = volume->center.x - g_485618.position.x;
-                real dy = volume->center.y - g_485618.position.y;
-                real dz = volume->center.z - g_485618.position.z;
+                real dx = volume->center.x - g_frame_storage.camera.position.x;
+                real dy = volume->center.y - g_frame_storage.camera.position.y;
+                real dz = volume->center.z - g_frame_storage.camera.position.z;
                 real combined = volume->radius + radius;
                 real distance = dz * dz + dy * dy + dx * dx;
                 if (distance < combined * combined)
@@ -1062,7 +1062,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                 }
                 point_offset_along_vector(&vertex->position, &particle->velocity, delta, &vertex->position);
                 point3f local;
-                transform_point((transform4x3f const *)g_48568c, &vertex->position, &local);
+                transform_point((transform4x3f const *)g_frame_storage.projection, &vertex->position, &local);
                 if (extent.width > 0.0001f && extent.height > 0.0001f && extent.depth > 0.0001f)
                 {
                     local.x /= extent.width;
@@ -1095,16 +1095,16 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
                     }
                     else
                     {
-                        transform_point(&g_4856c0, &local, &vertex->position);
+                        transform_point(&g_frame_storage.transform, &local, &vertex->position);
                     }
                 }
                 bool inside = false;
                 real exclusion = *(real *)(state + 0x14);
                 if (exclusion > 0.0f)
                 {
-                    real dx = g_485618.position.x - vertex->position.x;
-                    real dy = g_485618.position.y - vertex->position.y;
-                    real dz = g_485618.position.z - vertex->position.z;
+                    real dx = g_frame_storage.camera.position.x - vertex->position.x;
+                    real dy = g_frame_storage.camera.position.y - vertex->position.y;
+                    real dz = g_frame_storage.camera.position.z - vertex->position.z;
                     real distance = dz * dz + dy * dy + dx * dx;
                     if (distance < exclusion * exclusion)
                         inside = true;
@@ -1189,9 +1189,9 @@ bool __stdcall weather_particles_render(void *state_address)
     {
         s_weather_particle_block *records = *(s_weather_particle_block **)(state + 0x68);
         g_4670bc = 1;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
         vertex_shader_select_global_variant(0, 0, 22);
-        render_view_set_constants(false, (byte *)&g_485618, g_48568c, g_4858b8);
+        render_view_set_constants(false, (byte *)&g_frame_storage.camera, g_frame_storage.projection, g_4858b8);
         result = weather_particles_set_shader(lines);
         if (!lines)
         {
@@ -1228,7 +1228,7 @@ bool __stdcall weather_particles_render(void *state_address)
         short players = *(short *)((byte *)g_4e8c20 + 8);
         long divisor = players < 1 ? 1 : players > 4 ? 4 : players;
         long count = records->count / divisor;
-        long first = g_485600 * count;
+        long first = g_frame_storage.index * count;
         for (long i = first; i < first + count; ++i)
         {
             s_weather_particle_vertex *vertex = records->vertices + i;
@@ -1259,7 +1259,7 @@ bool __stdcall weather_particles_render(void *state_address)
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
         D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
         g_4670bc = 1;
-        shader_state_reset((s_render_reset_state *)g_485b48);
+        shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     }
     return result;
 }

@@ -237,10 +237,6 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	return result;
 }
 
-#define g_4ced0c (g_network_configuration.realccc)
-#define g_4ced10 (g_network_configuration.realcd0)
-#define g_4ced14 (g_network_configuration.realcd4)
-#define g_4ced18 (g_network_configuration.realcd8)
 
 static inline real z_relevance_normalize(vector3f *v)
 {
@@ -267,12 +263,12 @@ real simulation_position_get_relevance(s_relevance_observers const *observers, p
   vector3f direction;
   vector3d_from_points3d(&observer->position, position, &direction);
   real distance = normalize3d(&direction);
-  if (distance < g_4ced0c)
+  if (distance < g_network_configuration.realccc)
    return 1.0f;
   real facing = dot3f(&observer->forward, &direction);
-  if (facing > g_4ced10)
+  if (facing > g_network_configuration.realcd0)
    return 1.0f;
-  if ((facing >= g_4ced14 && distance < maximum_distance) || distance < g_4ced18)
+  if ((facing >= g_network_configuration.realcd4 && distance < maximum_distance) || distance < g_network_configuration.realcd8)
   {
    real candidate = (maximum_distance - distance) / maximum_distance;
    result = result > candidate ? result : candidate;

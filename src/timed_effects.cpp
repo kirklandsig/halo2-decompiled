@@ -48,7 +48,7 @@ void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real 
 		globals->unknownd8 = (a < 0.0f) ? 0.0f : a;
 		if (d >= 0.0f)
 		{
-			real time = (real)g_4858a0;
+			real time = (real)g_frame_parameters.time;
 
 			globals->unknowne4 = time;
 			globals->unknowndc = b;
@@ -57,7 +57,7 @@ void timed_effect_start_depth_blur(real a, real b, real c, real d, real e, real 
 		}
 		if (g >= 0.0f)
 		{
-			real time = (real)g_4858a0;
+			real time = (real)g_frame_parameters.time;
 
 			globals->unknownf4 = time;
 			globals->unknownec = e;
@@ -135,10 +135,10 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
     if (globals && globals->unknownac)
     {
         real fraction0 = globals->unknownbc != globals->unknownb8
-            ? (real)PIN((g_4858a0 - globals->unknownb8) / (globals->unknownbc - globals->unknownb8), 0.0, 1.0)
+            ? (real)PIN((g_frame_parameters.time - globals->unknownb8) / (globals->unknownbc - globals->unknownb8), 0.0, 1.0)
             : 1.0f;
         real fraction1 = globals->unknownd4 != globals->unknownd0
-            ? (real)PIN((g_4858a0 - globals->unknownd0) / (globals->unknownd4 - globals->unknownd0), 0.0, 1.0)
+            ? (real)PIN((g_frame_parameters.time - globals->unknownd0) / (globals->unknownd4 - globals->unknownd0), 0.0, 1.0)
             : 1.0f;
 
         real &output_04 = globals->unknown04;
@@ -170,9 +170,9 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             real fraction2 = 1.0f;
             real fraction3 = 1.0f;
             if (globals->unknowne8 != globals->unknowne4)
-                fraction2 = (real)PIN((g_4858a0 - globals->unknowne4) / (globals->unknowne8 - globals->unknowne4), 0.0, 1.0);
+                fraction2 = (real)PIN((g_frame_parameters.time - globals->unknowne4) / (globals->unknowne8 - globals->unknowne4), 0.0, 1.0);
             if (globals->unknownf8 != globals->unknownf4)
-                fraction3 = (real)PIN((g_4858a0 - globals->unknownf4) / (globals->unknownf8 - globals->unknownf4), 0.0, 1.0);
+                fraction3 = (real)PIN((g_frame_parameters.time - globals->unknownf4) / (globals->unknownf8 - globals->unknownf4), 0.0, 1.0);
 
             real v1 = (1.0f - fraction2) * globals->unknowndc + globals->unknowne0 * fraction2;
             real v2 = (1.0f - fraction3) * globals->unknownec + globals->unknownf0 * fraction3;
@@ -189,7 +189,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
             finished = true;
         }
 
-        if ((globals->unknowne0 == 0.0f && globals->unknownf0 == 0.0f && globals->unknowne8 <= g_4858a0 && globals->unknownf8 <= g_4858a0) || finished)
+        if ((globals->unknowne0 == 0.0f && globals->unknownf0 == 0.0f && globals->unknowne8 <= g_frame_parameters.time && globals->unknownf8 <= g_frame_parameters.time) || finished)
         {
             globals->unknown3c = 0;
             globals->unknown40 = 0.0f;
@@ -208,7 +208,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 
         real fraction4 = 0.0f;
         if (globals->unknown128 != globals->unknown124)
-            fraction4 = (real)PIN((g_4858a0 - globals->unknown124) / (globals->unknown128 - globals->unknown124), 0.0, 1.0);
+            fraction4 = (real)PIN((g_frame_parameters.time - globals->unknown124) / (globals->unknown128 - globals->unknown124), 0.0, 1.0);
         real &output_4c = globals->unknown4c;
         timed_effect_interpolate(globals->unknownfc, globals->unknown100, fraction4, &output_4c);
         real &output_50_0 = globals->unknown50[0];
@@ -245,7 +245,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
         real fraction5 = 0.0f;
         if (globals->unknown17c != globals->unknown178)
         {
-            real elapsed = (real)PIN((g_4858a0 - globals->unknown178) / (globals->unknown17c - globals->unknown178), 0.0, 1.0);
+            real elapsed = (real)PIN((g_frame_parameters.time - globals->unknown178) / (globals->unknown17c - globals->unknown178), 0.0, 1.0);
             fraction5 = PIN(1.0f - elapsed, 0.0f, 1.0f);
             if (fraction5 > 0.0f && globals->unknown170)
             {

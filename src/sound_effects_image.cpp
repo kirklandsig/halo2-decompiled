@@ -233,13 +233,13 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 	if (XLoadSection("DSPImage"))
 	{
-		byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
+		byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
 		s_voice_effects *effects = (s_voice_effects *)(((dword)top + 3) & ~3);
 		long aligned_size = ((byte *)effects - top) + sizeof(s_voice_effects);
 		DSEFFECTIMAGELOC location;
 
-		g_510804_pool_size += aligned_size;
-		crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+		g_pool_storage.size += aligned_size;
+		crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		short *changed = (short *)&effects->changed;
 		*changed = 0;

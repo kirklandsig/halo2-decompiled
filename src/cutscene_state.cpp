@@ -250,20 +250,20 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	real letterbox = cutscene_letterbox_get_fraction();
 	real height;
 
-	height = (real)(g_4b9dd4 - g_4b9dd0);
-	screen->left = (short)real_to_long((real)g_4b9dd2);
-	screen->right = (short)real_to_long((real)g_4b9dd6);
+	height = (real)(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
+	screen->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	screen->right = (short)real_to_long((real)g_render_view_storage.camera.right);
 	letterbox *= height;
-	screen->top = (short)real_to_long((real)g_4b9dd0 + letterbox);
-	screen->bottom = (short)real_to_long((real)g_4b9dd4 - letterbox);
-	top_bar->left = (short)real_to_long((real)g_4b9dd2);
-	top_bar->right = (short)real_to_long((real)g_4b9dd6);
-	top_bar->top = (short)real_to_long((real)g_4b9dd0);
-	top_bar->bottom = (short)real_to_long((real)g_4b9dd0 + letterbox);
-	bottom_bar->left = (short)real_to_long((real)g_4b9dd2);
-	bottom_bar->right = (short)real_to_long((real)g_4b9dd6);
-	bottom_bar->top = (short)real_to_long((real)g_4b9dd4 - letterbox);
-	bottom_bar->bottom = (short)real_to_long((real)g_4b9dd4);
+	screen->top = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
+	screen->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
+	top_bar->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	top_bar->right = (short)real_to_long((real)g_render_view_storage.camera.right);
+	top_bar->top = (short)real_to_long((real)g_render_view_storage.camera.top);
+	top_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.top + letterbox);
+	bottom_bar->left = (short)real_to_long((real)g_render_view_storage.camera.left);
+	bottom_bar->right = (short)real_to_long((real)g_render_view_storage.camera.right);
+	bottom_bar->top = (short)real_to_long((real)g_render_view_storage.camera.bottom - letterbox);
+	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
 /* a player profile's subtitle setting (0x1e0 bytes; s_player_profile_settings

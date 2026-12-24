@@ -19,12 +19,12 @@ extern bool g_510c40;
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {
-	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
+	byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
 	byte *memory = (byte *)(((dword)top + 15) & ~15);
 	long aligned_size = (memory - top) + 0xcc;
 
-	g_510804_pool_size += aligned_size;
-	crc32_add_bytes(&g_510808_pool_checksum, &aligned_size, sizeof(aligned_size));
+	g_pool_storage.size += aligned_size;
+	crc32_add_bytes(&g_pool_storage.checksum, &aligned_size, sizeof(aligned_size));
 	g_510c3c = memory;
 	g_510c40 = false;
 }

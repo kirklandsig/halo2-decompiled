@@ -114,7 +114,7 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 // @retail 0x218a10
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
-	long index = physical_memory_allocator_reserve((s_physical_object *)g_50210c, SOUND_CHUNK_SIZE(chunk), 0);
+	long index = physical_memory_allocator_reserve((s_physical_object *)g_50210c, (chunk->size_flags & 0x3fffffff), 0);
 
 	if (index != NONE)
 	{
@@ -128,7 +128,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		entry->reference_count = 0;
 		entry->used = 0;
 
-		dword size = SOUND_CHUNK_SIZE(chunk);
+		dword size = (chunk->size_flags & 0x3fffffff);
 		if (size & 0x1ff)
 		{
 			size = (size | 0x1ff) + 1;

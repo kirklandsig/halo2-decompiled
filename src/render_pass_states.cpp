@@ -16,8 +16,6 @@ PRIVATE bool test_bit(dword flags, long bit)
 }
 
 extern dword g_4b81fc[];
-#define g_4b8464 (g_4b81fc[D3DRS_MULTISAMPLEMODE])
-#define g_4b846c (g_4b81fc[D3DRS_SHADOWFUNC])
 
 #if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 dword g_4b8344;
@@ -38,7 +36,6 @@ byte g_509416;
    0x27038, verified at 0x35ac4 and 0x35ad0) */
 struct s_render_memory_arena;
 extern s_render_memory_arena g_487b10;
-#define g_4aeb48 (*(bool *)((byte *)&g_487b10 + 0x27038))
 extern long g_4858b8;
 void surface_select_with_viewport(short index, short element, bool use_depth);
 
@@ -49,10 +46,10 @@ void sorted_records_draw_begin(void)
     g_4c1a14 = 0;
     g_509416 = 0;
     surface_select_with_viewport((short)g_4858b8, 0, true);
-    if (g_4aeb48)
+    if ((*(bool *)((byte *)&g_487b10 + 0x27038)))
     {
         __asm wbinvd
-        g_4aeb48 = false;
+        (*(bool *)((byte *)&g_487b10 + 0x27038)) = false;
     }
     g_4b8348 = 1;
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
@@ -120,11 +117,6 @@ struct s_render_target
     byte unknown96[2];
 };
 extern s_render_target g_4b4b58[39];
-#define g_4b5144 (*(byte *)&g_4b4b58[9].flag94)
-#define g_4b50c4 (*(dword *)&g_4b4b58[9].sub_header[4])
-#define g_4b50d8 (*(dword *)&g_4b4b58[9].elements[0][4])
-#define g_4b5130 (*(dword *)&g_4b4b58[9].width)
-#define g_4b5134 (*(dword *)&g_4b4b58[9].height)
 
 PRIVATE real normalize(real value, real lower, real upper)
 {
@@ -148,13 +140,13 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	g_4c9798[9] = 512.0f;
 	g_4c9798[32] = scale_x;
 	g_4c9798[33] = scale_y;
-	g_4b50d8 = g_4b50c4 = g_4b5144 ? 0x1f1ff1ff : 0;
-	g_4b5134 = g_4b5130 = 0x200;
+	(*(dword *)&g_4b4b58[9].elements[0][4]) = (*(dword *)&g_4b4b58[9].sub_header[4]) = (*(byte *)&g_4b4b58[9].flag94) ? 0x1f1ff1ff : 0;
+	(*(dword *)&g_4b4b58[9].height) = (*(dword *)&g_4b4b58[9].width) = 0x200;
 	g_4c9798[10] = 16777215.0f;
 	g_4c9798[11] = 1.0f;
 	g_4c9798[34] = scale_x * left * -512.0f;
 	g_4c9798[35] = scale_y * top * -512.0f;
-	g_4ba014 |= 0x48;
+	g_render_view_storage.flags |= 0x48;
 	D3DDevice_SetVertexShaderConstantFast(-56, g_4c9798, 9);
 }
 
@@ -162,11 +154,11 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 // @retail 0x495e0
 void shadow_map_states_begin(void)
 {
-	dword value = test_bit(g_4ba014, 4) ? 16 : 1;
+	dword value = test_bit(g_render_view_storage.flags, 4) ? 16 : 1;
 	g_4b8344 = value;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, value);
 	value = g_47fe84 ? 2 : 0;
-	g_4b8464 = value;
+	g_4b81fc[D3DRS_MULTISAMPLEMODE] = value;
 	D3DDevice_SetRenderState(D3DRS_MULTISAMPLEMODE, value);
 	g_4b8340 = 1;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
@@ -186,7 +178,7 @@ void shadow_map_states_end(void)
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 	g_4b8340 = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
-	g_4b8464 = 0;
+	g_4b81fc[D3DRS_MULTISAMPLEMODE] = 0;
 	D3DDevice_SetRenderState(D3DRS_MULTISAMPLEMODE, 0);
 	g_4b8450 = 0;
 	D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
@@ -196,7 +188,7 @@ void shadow_map_states_end(void)
 // @retail 0x496f0
 void shadow_compare_states_begin(void)
 {
-	g_4b846c = 0x204;
+	g_4b81fc[D3DRS_SHADOWFUNC] = 0x204;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
 	g_4b8344 = 0x10;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0x10);
@@ -208,7 +200,7 @@ void shadow_compare_states_begin(void)
 // @retail 0x49740
 void shadow_compare_states_end(void)
 {
-	g_4b846c = 0x200;
+	g_4b81fc[D3DRS_SHADOWFUNC] = 0x200;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
 	g_4b8344 = 0;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
@@ -224,7 +216,7 @@ real g_485b28[7];
 // @retail 0x1beb0
 void material_detail_update_scales(void)
 {
-    real height = (real)(g_4b9dd4 - g_4b9dd0);
+    real height = (real)(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top);
     g_485b28[0] = 1.0f / height;
     g_485b28[1] = 0.0f / height;
     g_485b28[2] = 0.0f / height;
@@ -285,7 +277,3 @@ bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
         texture_stage_set_sampler_flags(stage, flags);
     return result;
 }
-
-/* byte +0x183 of the reset storage (0x485a47, include/reset_storage.h), in the bytes after unknown_485a44 that its
-   own code does not name; 0x48ee0 stores its mode there (verified at 0x4914b) */
-#define g_485a47 (g_reset_storage.unknown_485a45[2])

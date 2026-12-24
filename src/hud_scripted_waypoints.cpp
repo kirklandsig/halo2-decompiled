@@ -285,14 +285,14 @@ void hud_nav_points_draw(long arg_0)
 					local_7.r18 = 0.0f;
 					local_7.r1c = 0.0f;
 					local_7.l20 = NONE;
-					local_7.color24 = *player_get_marker_color(g_4b9ed8);
-					local_7.color30 = *player_get_marker_color(g_4b9ed8);
+					local_7.color24 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					local_7.color30 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 					local_7.r3c = 1.0f;
 					local_7.r40 = 1.0f;
 					local_7.count = 1;
 					local_7.items[0].kind = 0;
-					local_7.items[0].a = *player_get_marker_color(g_4b9ed8);
-					local_7.items[0].b = *player_get_marker_color(g_4b9ed8);
+					local_7.items[0].a = *player_get_marker_color(g_render_view_storage.view_context.local_user);
+					local_7.items[0].b = *player_get_marker_color(g_render_view_storage.view_context.local_user);
 					local_7.items[0].r = 1.0f;
 					local_7.items[0].index = NONE;
 					hud_marker_draw_list(&local_7);

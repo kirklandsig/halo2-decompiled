@@ -1389,7 +1389,6 @@ struct s_squad_difficulty_values
 
 long character_get_difficulty_values(long index);
 #include "hud_messages.h"
-#define g_4f55df (g_4f55dc[3])
 
 // Determines whether to replace a character always, never or with a chance based on mode and difficulty.
 // @retail 0x2036c0
@@ -1436,7 +1435,7 @@ void squad_get_character_substitution_chance(long definition_index, short mode, 
 		*enabled = false;
 		*forced = false;
 	}
-	if (g_4e6948->state == 1 && g_4f55df)
+	if (g_4e6948->state == 1 && g_4f55dc[3])
 	{
 		*enabled = false;
 		*forced = true;

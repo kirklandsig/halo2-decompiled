@@ -109,12 +109,12 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 // @retail 0x21e4b0
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {
-	byte *top = (byte *)(g_510804_pool_size + g_510800_pool_base);
+	byte *top = (byte *)(g_pool_storage.size + g_pool_storage.base);
 	byte *memory = (byte *)(((dword)top + 3) & ~3);
 	long allocated_size = (memory - top) + sizeof(s_sound_driver_globals);
 	bool result = false;
-	g_510804_pool_size += allocated_size;
-	crc32_add_bytes(&g_510808_pool_checksum, &allocated_size, sizeof(allocated_size));
+	g_pool_storage.size += allocated_size;
+	crc32_add_bytes(&g_pool_storage.checksum, &allocated_size, sizeof(allocated_size));
 	memset(memory, 0, sizeof(s_sound_driver_globals));
 	g_51ebe4 = (s_bink_sound_settings *)memory;
 	SOUND_DRIVER_GLOBALS->unknown0000 = false;

@@ -40,25 +40,25 @@ D3DResource *g_485aec;
 // @retail 0x14a60
 void small_render_targets_dispose(void)
 {
-	if (g_509378)
+	if (g_surface_resource_pairs.pairs[0].surface)
 	{
-		D3DResource_Release(g_509378);
-		g_509378 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[0].surface);
+		g_surface_resource_pairs.pairs[0].surface = NULL;
 	}
-	if (g_509380)
+	if (g_surface_resource_pairs.pairs[1].surface)
 	{
-		D3DResource_Release(g_509380);
-		g_509380 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[1].surface);
+		g_surface_resource_pairs.pairs[1].surface = NULL;
 	}
-	if (g_509374)
+	if (g_surface_resource_pairs.pairs[0].texture)
 	{
-		D3DResource_Release(g_509374);
-		g_509374 = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[0].texture);
+		g_surface_resource_pairs.pairs[0].texture = NULL;
 	}
-	if (g_50937c)
+	if (g_surface_resource_pairs.pairs[1].texture)
 	{
-		D3DResource_Release(g_50937c);
-		g_50937c = NULL;
+		D3DResource_Release(g_surface_resource_pairs.pairs[1].texture);
+		g_surface_resource_pairs.pairs[1].texture = NULL;
 	}
 }
 
@@ -235,7 +235,7 @@ void lightmap_palettes_load(void)
 
 	for (stage = 0; stage < 4; stage++)
 	{
-		D3DDevice_SetPalette(stage, g_484dbc);
+		D3DDevice_SetPalette(stage, g_palette_storage.palette);
 		g_484dc0[stage] = NONE;
 	}
 
@@ -252,7 +252,7 @@ void lightmap_palettes_load(void)
 			{
 				if (g_5093ac >= 0 && g_5093ac < 32)
 				{
-					XGSetPaletteHeader(D3DPALETTE_256, &g_484dd0[g_5093ac], (group->palettes + i * 0x400) & 0x7fffffff);
+					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_5093ac], (group->palettes + i * 0x400) & 0x7fffffff);
 					g_5093ac++;
 				}
 			}
@@ -266,7 +266,7 @@ void lightmap_palette_select(long stage, long index)
 {
 	if (index != g_467000 && index >= 0 && index < g_5093ac && index != g_484dc0[stage])
 	{
-		D3DDevice_SetPalette(stage, &g_484dd0[index]);
+		D3DDevice_SetPalette(stage, &g_palette_cache_storage.palettes[index]);
 		g_484dc0[stage] = index;
 		g_467000 = index;
 	}
@@ -280,7 +280,7 @@ dword lightmap_palette_get_color(long index, dword entry)
 
 	if (index >= 0 && index < g_5093ac)
 	{
-		dword *palette = (dword *)(g_484dd0[index].Data | 0x80000000);
+		dword *palette = (dword *)(g_palette_cache_storage.palettes[index].Data | 0x80000000);
 		if (palette)
 		{
 			result = palette[entry & 0xff];

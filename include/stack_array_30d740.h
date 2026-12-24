@@ -22,6 +22,7 @@ inline void *stack_allocate_30d740(long size)
 	return block;
 }
 
+// Define a typed array that releases its buffer only when it owns it.
 #define ARRAY_30D740(name, T) \
 	struct name \
 	{ \
@@ -38,6 +39,7 @@ inline void *stack_allocate_30d740(long size)
 		} \
 	};
 
+// Add the original stack buffer and its capacity to the growable array.
 #define STACK_ARRAY_30D740(name, base, T) \
 	struct name : base \
 	{ \

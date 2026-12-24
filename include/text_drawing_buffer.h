@@ -15,6 +15,7 @@ struct s_short_rectangle
 	short right;
 };
 
+// Define a widget with room for the given number of text characters.
 #define TEXT_WIDGET(name, count) \
 struct name \
 { \

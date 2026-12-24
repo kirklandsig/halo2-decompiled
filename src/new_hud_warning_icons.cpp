@@ -23,7 +23,6 @@ struct s_shader_player_values
     real user_values[4];
 };
 extern s_shader_player_values g_4e6950;
-#define g_4e69c0 (g_4e6950.user_values)
 
 struct s_interface_pulse
 {
@@ -129,11 +128,11 @@ void new_hud_warning_icons_draw(long arg_0)
         local_27[2].y = local_14.y + local_25;
         local_27[3].x = local_14.x - local_24;
         local_27[3].y = local_14.y + local_25;
-        g_4e6950.field_0 = *player_get_marker_color(g_4b9ed8);
+        g_4e6950.field_0 = *player_get_marker_color(g_render_view_storage.view_context.local_user);
         g_4e6950.field_c = *g_468720;
         g_4e6950.value18 = 0.0f;
         g_4e6950.value20 = (real)local_22->delay * g_510c54->rate * g_45dc0c;
-        g_4e6950.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_4e69c0[g_4b9ed8];
+        g_4e6950.value1c = new_hud_icon_pulse_fraction(local_22, false) * g_4e6950.user_values[g_render_view_storage.view_context.local_user];
         interface_render_textured_widget((s_widget_quad const *)local_27, &local_19,
             *(long *)(local_16 + 4), bitmap_index, *(long *)(local_16 + 0xc));
         local_14.x += local_24 * local_23;

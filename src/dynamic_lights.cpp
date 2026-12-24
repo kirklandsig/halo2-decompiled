@@ -28,9 +28,9 @@ s_light_marks_storage g_light_marks_storage;
 // @retail 0xc0a50
 real light_fade_by_camera_distance(point3f const *point, long index, real range, real radius, real const *table)
 {
-	real x = point->x - g_4b9da0.x;
-	real y = point->y - g_4b9da0.y;
-	real z = point->z - g_4b9da0.z;
+	real x = point->x - g_render_view_storage.camera.position.x;
+	real y = point->y - g_render_view_storage.camera.position.y;
+	real z = point->z - g_render_view_storage.camera.position.z;
 	radius = (real)sqrt((z * z + x * x) + y * y) - radius - table[index];
 #define LIGHT_FADE_AB (radius / (range > 0.1f ? range : 0.1f))
 	return 1.0f - (LIGHT_FADE_AB < 0.0f ? 0.0f : LIGHT_FADE_AB > 1.0f ? 1.0f : LIGHT_FADE_AB);
@@ -56,9 +56,9 @@ void lights_reset()
 {
 	data_make_valid_inlined(g_4e030c);
 	g_5107e8->flag8 = true;
-	memset(g_4e0310, 0xff, 512 * sizeof(long));
-	data_make_valid_inlined((s_record_pool *)g_4e0318);
-	data_make_valid_inlined((s_record_pool *)g_4e0314);
+	memset(g_4e0310_partition.cluster_first_data_references, 0xff, 512 * sizeof(long));
+	data_make_valid_inlined((s_record_pool *)g_4e0310_partition.cluster_references);
+	data_make_valid_inlined((s_record_pool *)g_4e0310_partition.data_references);
 	g_5107e8->flag0 = false;
 	g_5107e8->time4 = 0;
 }
@@ -310,9 +310,9 @@ __declspec(noinline) bool light_mark_visited(long index);
 bool light_mark_visited(long index)
 {
 	s_light_ab *light = (s_light_ab *)g_4e030c->data + (index & 0xffff);
-	if (light->stamp != g_4e0308)
+	if (light->stamp != g_light_marks_storage.stamp)
 	{
-		light->stamp = g_4e0308;
+		light->stamp = g_light_marks_storage.stamp;
 		return true;
 	}
 	return false;
@@ -1358,7 +1358,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
                 point_add_scaled_c35a0(position, &direction, 0.001f, (point3f *)(light + 0x84));
             }
             light_update_color_and_intensity(result);
-            *(long *)(light + 0xc) = g_4e0308 - 1;
+            *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
             *(long *)(light + 0x10c) = NONE;
         }
     }
@@ -1632,7 +1632,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
         ((s_light_flag_bits *)(light + 2))->bit4 = 0;
         *(long *)(light + 0x10) = NONE;
         light_update_color_and_intensity(result);
-        *(long *)(light + 0xc) = g_4e0308 - 1;
+        *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
         *(long *)(light + 0x10c) = NONE;
     }
 done:
@@ -1727,7 +1727,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
             *(dword *)(object + 4) |= 0x40;
         }
         light_update_color_and_intensity(result);
-        *(long *)(light + 0xc) = g_4e0308 - 1;
+        *(long *)(light + 0xc) = g_light_marks_storage.stamp - 1;
         *(long *)(light + 0x10c) = NONE;
     }
     return result;

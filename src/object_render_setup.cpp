@@ -48,7 +48,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
     if (!object_or_parent_hidden(object_index))
     {
         eligible = true;
-        current = object_index == g_4c1bd0;
+        current = object_index == g_target_cache_storage.object_index;
     }
     if (cached) *cached = current;
     if (eligible)
@@ -83,7 +83,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
                     bool fixed_level = TEST_FIELD_BIT(((s_object_detail_flags const *)(object + 4))->flag19);
                     byte *object_definition = g_4e3b44[*(long *)object & 0xffff].bytes;
                     byte *level_definition = g_4e3b44[*(long *)(object_definition + 0x38) & 0xffff].bytes;
-                    if (g_4ba019) distance *= 0.3f;
+                    if (g_render_view_storage.field_279) distance *= 0.3f;
                     if (!fixed_level)
                     {
                         if (TEST_FIELD_BIT(((s_object_distance_flags const *)(object + 0x10a))->flag2)) distance *= 1.7f;

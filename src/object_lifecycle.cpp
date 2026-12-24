@@ -71,17 +71,17 @@ void objects_system_shut_down(void)
 		}
 	}
 
-	if (g_4e0310)
+	if (g_4e0310_partition.cluster_first_data_references)
 	{
-		g_4e0310 = 0;
+		g_4e0310_partition.cluster_first_data_references = 0;
 	}
-	if (g_4e0318)
+	if (g_4e0310_partition.cluster_references)
 	{
-		g_4e0318 = 0;
+		g_4e0310_partition.cluster_references = 0;
 	}
-	if (g_4e0314)
+	if (g_4e0310_partition.data_references)
 	{
-		g_4e0314 = 0;
+		g_4e0310_partition.data_references = 0;
 	}
 
 	if (g_4de2f0)
@@ -97,29 +97,29 @@ void objects_system_shut_down(void)
 
 	g_4e0300 = 0;
 	g_4de2ec = 0;
-	if (g_4de2e0)
+	if (g_partition_colliding_storage.cluster_first_data_references)
 	{
-		g_4de2e0 = 0;
+		g_partition_colliding_storage.cluster_first_data_references = 0;
 	}
-	if (g_4de2e8)
+	if (g_partition_colliding_storage.cluster_references)
 	{
-		g_4de2e8 = 0;
+		g_partition_colliding_storage.cluster_references = 0;
 	}
-	if (g_4de2e4)
+	if (g_partition_colliding_storage.data_references)
 	{
-		g_4de2e4 = 0;
+		g_partition_colliding_storage.data_references = 0;
 	}
-	if (g_4de2d4)
+	if (g_partition_noncolliding_storage.cluster_first_data_references)
 	{
-		g_4de2d4 = 0;
+		g_partition_noncolliding_storage.cluster_first_data_references = 0;
 	}
-	if (g_4de2dc)
+	if (g_partition_noncolliding_storage.cluster_references)
 	{
-		g_4de2dc = 0;
+		g_partition_noncolliding_storage.cluster_references = 0;
 	}
-	if (g_4de2d8)
+	if (g_partition_noncolliding_storage.data_references)
 	{
-		g_4de2d8 = 0;
+		g_partition_noncolliding_storage.data_references = 0;
 	}
 }
 
@@ -185,12 +185,12 @@ void objects_system_begin_map(void)
     pool->valid = true;
     record_pool_release_all(pool);
     memset(g_4de2d0, 0xff, 0x280 * sizeof(long));
-    memset(g_4de2e0, 0xff, 0x200 * sizeof(long));
-    data_make_valid_inlined((s_record_pool *)g_4de2e8);
-    data_make_valid_inlined((s_record_pool *)g_4de2e4);
-    memset(g_4de2d4, 0xff, 0x200 * sizeof(long));
-    data_make_valid_inlined((s_record_pool *)g_4de2dc);
-    data_make_valid_inlined((s_record_pool *)g_4de2d8);
+    memset(g_partition_colliding_storage.cluster_first_data_references, 0xff, 0x200 * sizeof(long));
+    data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.cluster_references);
+    data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.data_references);
+    memset(g_partition_noncolliding_storage.cluster_first_data_references, 0xff, 0x200 * sizeof(long));
+    data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
+    data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
     byte *state = (byte *)g_4de2f4;
     state[3] = 0;
     *(short *)(state + 4) = 0;
@@ -219,8 +219,8 @@ void objects_system_end_map(void)
         if (callback) callback();
     }
     g_4e030c->valid = false;
-    pool_invalidate_ab(g_4e0318);
-    pool_invalidate_ab(g_4e0314);
+    pool_invalidate_ab(g_4e0310_partition.cluster_references);
+    pool_invalidate_ab(g_4e0310_partition.data_references);
     s_record_pool *pool = g_4e0300;
     if (pool->valid)
     {
@@ -233,10 +233,10 @@ void objects_system_end_map(void)
         }
         pool->valid = false;
     }
-    pool_invalidate_ab(g_4de2e8);
-    pool_invalidate_ab(g_4de2e4);
-    pool_invalidate_ab(g_4de2dc);
-    pool_invalidate_ab(g_4de2d8);
+    pool_invalidate_ab(g_partition_colliding_storage.cluster_references);
+    pool_invalidate_ab(g_partition_colliding_storage.data_references);
+    pool_invalidate_ab(g_partition_noncolliding_storage.cluster_references);
+    pool_invalidate_ab(g_partition_noncolliding_storage.data_references);
 }
 
 struct s_object_tick_flags_ab

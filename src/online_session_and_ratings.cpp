@@ -492,15 +492,15 @@ long __stdcall matchmaking_rating_player_change(const s_match_player_rating_coll
 // @retail 0x73dc0
 void online_round_end(long value)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		if (g_510530 != NONE)
+		if (g_online_round_state.task != NONE)
 		{
-			online_task_close(g_510530);
-			g_510530 = NONE;
+			online_task_close(g_online_round_state.task);
+			g_online_round_state.task = NONE;
 		}
-		g_510518 = 0;
-		g_510514 = value;
+		g_online_round_state.state = 0;
+		g_online_round_state.end_reason = value;
 	}
 }
 
@@ -531,15 +531,15 @@ long __stdcall online_round_get_status(long a, long b)
 {
 	const long *a_reference = &a;
 	long result = 0;
-	if (g_510540.a == *a_reference && g_510540.b == b)
+	if (g_online_round_state.unknown_510540.a == *a_reference && g_online_round_state.unknown_510540.b == b)
 	{
-		switch (g_510518)
+		switch (g_online_round_state.state)
 		{
 		case 1: result = 1; break;
 		case 2: result = 2; break;
 		case 3: result = 3; break;
 		case 0:
-			switch (g_510514)
+			switch (g_online_round_state.end_reason)
 			{
 			case 0: result = 4; break;
 			case 1: result = 5; break;
@@ -560,33 +560,33 @@ long online_round_register(bool free_for_all, XNKID const *session_id, ULONGLONG
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 arg_2, bool free_for_all)
 {
-	if (g_510518)
+	if (g_online_round_state.state)
 	{
-		if (g_510530 != NONE)
+		if (g_online_round_state.task != NONE)
 		{
-			online_task_close(g_510530);
-			g_510530 = NONE;
+			online_task_close(g_online_round_state.task);
+			g_online_round_state.task = NONE;
 		}
-		g_510518 = 0;
-		g_510514 = 4;
+		g_online_round_state.state = 0;
+		g_online_round_state.end_reason = 4;
 	}
 	long task = online_round_register(free_for_all, (const XNKID *)session_id,
 		(const ULONGLONG *)round_key, g_network_configuration.value374);
-	g_510528 = *session_id;
-	memcpy(&g_510520, round_key, sizeof(g_510520));
-	g_510540 = *(const s_session_id *)&arg_2;
-	g_510514 = 4;
-	g_510534 = 0;
-	g_510538 = NONE;
-	g_51051c = false;
-	g_51051d = false;
-	g_510530 = task;
+	g_online_round_state.session_id = *session_id;
+	memcpy(&g_online_round_state.round_key, round_key, sizeof(g_online_round_state.round_key));
+	g_online_round_state.unknown_510540 = *(const s_session_id *)&arg_2;
+	g_online_round_state.end_reason = 4;
+	g_online_round_state.extend_time = 0;
+	g_online_round_state.extend_task = NONE;
+	g_online_round_state.unknown_51051c = false;
+	g_online_round_state.unknown_51051d = false;
+	g_online_round_state.task = task;
 	if (task != NONE)
-		g_510518 = 1;
+		g_online_round_state.state = 1;
 	else
 	{
-		g_510518 = 0;
-		g_510514 = 1;
+		g_online_round_state.state = 0;
+		g_online_round_state.end_reason = 1;
 	}
 }
 
@@ -743,7 +743,6 @@ struct s_search_value_globals
 	byte unknown70c4[0x70f8 - 0x70c4];
 };
 s_search_value_globals g_509450;
-#define g_509454 g_509450.groups
 #pragma pack(push, 1)
 struct s_session_interface_user
 {
@@ -799,7 +798,7 @@ extern s_session_interface_globals g_4cd868;
 bool matchmaking_statistics_get_value(long player, long group_index, long field, long *value)
 {
 	bool result = false;
-	s_search_value_group *group = &g_509454[group_index];
+	s_search_value_group *group = &g_509450.groups[group_index];
 	if (matchmaking_hopper_valid(player))
 	{
 		s_search_player_values *values = &group->players[player];
@@ -852,10 +851,10 @@ void matchmaking_statistics_set_value(long group, long player, long index, long 
 		value = g_46722c[index][0];
 	else if (value > g_46722c[index][1])
 		value = g_46722c[index][1];
-	if (!g_509454[group].players[player].values[index].valid || value != g_509454[group].players[player].values[index].value)
+	if (!g_509450.groups[group].players[player].values[index].valid || value != g_509450.groups[group].players[player].values[index].value)
 	{
-		g_509454[group].players[player].values[index].value = value;
-		g_509454[group].players[player].values[index].valid = true;
+		g_509450.groups[group].players[player].values[index].value = value;
+		g_509450.groups[group].players[player].values[index].valid = true;
 	}
 }
 
@@ -863,14 +862,14 @@ void matchmaking_statistics_set_value(long group, long player, long index, long 
 // @retail 0x74a00
 void matchmaking_statistics_add_value(long group, long player, long index, long amount)
 {
-	if (g_509454[group].players[player].values[index].valid && amount)
+	if (g_509450.groups[group].players[player].values[index].valid && amount)
 	{
-		long value = g_509454[group].players[player].values[index].value + amount;
+		long value = g_509450.groups[group].players[player].values[index].value + amount;
 		if (value < g_46722c[index][0])
 			value = g_46722c[index][0];
 		else if (value > g_46722c[index][1])
 			value = g_46722c[index][1];
-		g_509454[group].players[player].values[index].value = value;
+		g_509450.groups[group].players[player].values[index].value = value;
 	}
 }
 
@@ -878,7 +877,7 @@ void matchmaking_statistics_add_value(long group, long player, long index, long 
 // @retail 0x74a60
 void matchmaking_statistics_raise_value(long group, long player, long index, long value)
 {
-	if (g_509454[group].players[player].values[index].valid)
+	if (g_509450.groups[group].players[player].values[index].valid)
 	{
 		long bounded = g_46722c[index][0];
 		if (value >= bounded)
@@ -887,8 +886,8 @@ void matchmaking_statistics_raise_value(long group, long player, long index, lon
 			if (value <= bounded)
 				bounded = value;
 		}
-		if (bounded > g_509454[group].players[player].values[index].value)
-			g_509454[group].players[player].values[index].value = bounded;
+		if (bounded > g_509450.groups[group].players[player].values[index].value)
+			g_509450.groups[group].players[player].values[index].value = bounded;
 	}
 }
 
@@ -898,10 +897,10 @@ void matchmaking_statistics_mark_stale(long group, long player)
 {
 	for (long i = 0; i < 5; i++)
 	{
-		if ((group == NONE || group == i) && g_509454[i].players[player].state == 3)
+		if ((group == NONE || group == i) && g_509450.groups[i].players[player].state == 3)
 		{
-			g_509454[i].players[player].state = 4;
-			g_509454[i].players[player].time = g_510548 ? g_51054c : GetTickCount();
+			g_509450.groups[i].players[player].state = 4;
+			g_509450.groups[i].players[player].time = g_510548 ? g_51054c : GetTickCount();
 		}
 	}
 }
@@ -1267,8 +1266,8 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
                 long second = collection->player_counters[i].second;
                 for (long group = 0; group < 5; group++)
                 {
-                    if (g_509454[group].players[key].state == 3 &&
-                        memcmp((const byte *)&g_509454[group] + 4, (const byte *)player + 2, 12) == 0)
+                    if (g_509450.groups[group].players[key].state == 3 &&
+                        memcmp((const byte *)&g_509450.groups[group] + 4, (const byte *)player + 2, 12) == 0)
                     {
                         matchmaking_statistics_add_value(group, key, 0, change);
                         matchmaking_statistics_set_value(group, key, 1, level);
@@ -1415,7 +1414,7 @@ static __forceinline void query_restore_pending()
     for (long group = 0; group < 5; group++)
         for (long player = 0; player < 16; player++)
         {
-            long *state = &g_509454[group].players[player].state;
+            long *state = &g_509450.groups[group].players[player].state;
             if (*state == 2) *state = 1;
             else if (*state == 5) *state = 4;
         }
@@ -1433,7 +1432,7 @@ void matchmaking_statistics_update(void)
 	{
 		for (long user_index = 0; user_index < 4; user_index++)
 		{
-			s_search_value_group *group = &g_509454[user_index];
+			s_search_value_group *group = &g_509450.groups[user_index];
 			XUID xuid;
 			long controller_index;
 			s_user_properties properties;
@@ -1489,7 +1488,7 @@ void matchmaking_statistics_update(void)
 			long now = query_time_get();
 			for (long group_index = 0; group_index < 5; group_index++)
 			{
-				s_search_value_group *group = &g_509454[group_index];
+				s_search_value_group *group = &g_509450.groups[group_index];
 				long added = 0;
 				for (long player = 0; player < 16 && added < 4; player++)
 				{
@@ -1587,7 +1586,7 @@ void matchmaking_statistics_update(void)
 					{
 						for (long group_index = 0; group_index < 5; group_index++)
 						{
-							s_search_value_group *group = &g_509454[group_index];
+							s_search_value_group *group = &g_509450.groups[group_index];
 							for (long player = 0; player < 16; player++)
 							{
 								if (group->players[player].state == 2 || group->players[player].state == 5)
@@ -1705,7 +1704,7 @@ void matchmaking_statistics_update(void)
 	{
 		for (long group_index = 0; group_index < 5; group_index++)
 			for (i = 0; i < 16; i++)
-				g_509454[group_index].players[i].state = 0;
+				g_509450.groups[group_index].players[i].state = 0;
 		if (g_509450.read_state == 1)
 		{
 			online_task_close(g_509450.read_task);
@@ -1734,8 +1733,8 @@ void online_round_report_results(byte *results)
     if (results)
     {
         s_surface_description *variant = matchmaking_hopper_get(*(long *)(results + 4));
-        if (!variant || g_510540.a != *(long *)(results + 0x130) ||
-            g_510540.b != *(long *)(results + 0x134))
+        if (!variant || g_online_round_state.unknown_510540.a != *(long *)(results + 0x130) ||
+            g_online_round_state.unknown_510540.b != *(long *)(results + 0x134))
             valid = false;
         for (long i = 0; i < 16 && valid; i++) {}
         if (valid)
@@ -1755,12 +1754,12 @@ void online_round_report_results(byte *results)
         count = batch->operation_count;
         procedures = (const XONLINE_STAT_PROC *)batch->operations;
     }
-    long task = online_round_report((const XNKID *)&g_510528, (const ULONGLONG *)&g_510520,
-        count, procedures, local_host, g_51051d);
+    long task = online_round_report((const XNKID *)&g_online_round_state.session_id, (const ULONGLONG *)&g_online_round_state.round_key,
+        count, procedures, local_host, g_online_round_state.unknown_51051d);
     if (task != NONE)
     {
-        g_510530 = task;
-        g_510518 = 3;
+        g_online_round_state.task = task;
+        g_online_round_state.state = 3;
     }
     else
         online_round_end(2);
@@ -1779,12 +1778,12 @@ void online_round_update(void)
     {
     case 1:
     {
-        if (g_510518 == 2 && g_51051c)
+        if (g_online_round_state.state == 2 && g_online_round_state.unknown_51051c)
             online_round_report_results(NULL);
-        if (g_510518 == 3 || g_510518 == 1)
+        if (g_online_round_state.state == 3 || g_online_round_state.state == 1)
         {
-            long state = g_510518;
-            long task = g_510530;
+            long state = g_online_round_state.state;
+            long task = g_online_round_state.task;
             long status = online_task_poll(task);
             if (status < 0)
                 goto poll_failed;
@@ -1795,18 +1794,18 @@ void online_round_update(void)
                     switch (state)
                     {
                     case 1:
-                        g_510518 = 2;
-                        g_510534 = network_clock_now();
+                        g_online_round_state.state = 2;
+                        g_online_round_state.extend_time = network_clock_now();
                     default:
                         /* an unknown state still drops the pending task */
-                        online_task_close(g_510530);
-                        g_510530 = NONE;
+                        online_task_close(g_online_round_state.task);
+                        g_online_round_state.task = NONE;
                         break;
                     case 3:
-                        g_510518 = 0;
-                        g_510514 = 0;
-                        online_task_close(g_510530);
-                        g_510530 = NONE;
+                        g_online_round_state.state = 0;
+                        g_online_round_state.end_reason = 0;
+                        online_task_close(g_online_round_state.task);
+                        g_online_round_state.task = NONE;
                         break;
                     }
                 }
@@ -1814,8 +1813,8 @@ void online_round_update(void)
                 {
                 poll_failed:
                     online_task_close(task);
-                    g_510530 = NONE;
-                    switch (g_510518)
+                    g_online_round_state.task = NONE;
+                    switch (g_online_round_state.state)
                     {
                     case 1: online_round_end(1); break;
                     case 3: online_round_end(2); break;
@@ -1823,20 +1822,20 @@ void online_round_update(void)
                 }
             }
         }
-        if (g_510518 == 2)
+        if (g_online_round_state.state == 2)
         {
-            long task = g_510538;
+            long task = g_online_round_state.extend_task;
             if (task == NONE)
             {
                 long interval = g_network_configuration.value374 * 1000 / 3;
-                long last = g_510534;
+                long last = g_online_round_state.extend_time;
                 if (query_time_now() - last >= interval)
                 {
                     word seconds = (word)g_network_configuration.value374;
-                    long created = online_round_extend((const XNKID *)&g_510528,
-                        (const ULONGLONG *)&g_510520, seconds);
+                    long created = online_round_extend((const XNKID *)&g_online_round_state.session_id,
+                        (const ULONGLONG *)&g_online_round_state.round_key, seconds);
                     if (created != NONE)
-                        g_510538 = created;
+                        g_online_round_state.extend_task = created;
                 }
             }
             else
@@ -1856,9 +1855,9 @@ void online_round_update(void)
                         online_round_end(3);
                     time = query_time_now();
                 }
-                g_510534 = time;
-                online_task_close(g_510538);
-                g_510538 = NONE;
+                g_online_round_state.extend_time = time;
+                online_task_close(g_online_round_state.extend_task);
+                g_online_round_state.extend_task = NONE;
             }
         }
         break;

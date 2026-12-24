@@ -30,7 +30,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 extern char const *g_4e9bb8;
 long g_4ba030;
 long g_46701c = NONE;
@@ -58,49 +57,49 @@ void __stdcall render_view_passes(long first, bool second, bool enabled, bool fo
 /* Store each existing view fragment within its declared object. */
 PRIVATE __forceinline void store_current_view(byte const *view)
 {
-    g_4b9da0 = *(point3f const *)view;
-    g_4b9dac = *(vector3f const *)(view + 0xc);
-    g_4b9db4 = *(real const *)(view + 0x14);
-    g_4b9db8 = *(vector3f const *)(view + 0x18);
-    g_4b9dc4 = *(dword const *)(view + 0x24);
-    g_4b9dc8 = *(real const *)(view + 0x28);
-    g_4b9dcc = *(real const *)(view + 0x2c);
-    g_4b9dd0 = *(short const *)(view + 0x30);
-    g_4b9dd2 = *(short const *)(view + 0x32);
-    g_4b9dd4 = *(short const *)(view + 0x34);
-    g_4b9dd6 = *(short const *)(view + 0x36);
-    g_4b9dd8 = *(short_rectangle2d const *)(view + 0x38);
-    g_4b9de0 = *(real const *)(view + 0x40);
-    g_4b9de4 = *(real const *)(view + 0x44);
-    memcpy(g_4b9de8, view + 0x48, 0x10);
-    g_4b9df8 = *(dword const *)(view + 0x58);
-    g_4b9dfc = *(real const *)(view + 0x5c);
-    g_4b9e00 = *(real const *)(view + 0x60);
-    g_4b9e04 = *(real const *)(view + 0x64);
-    g_4b9e08 = *(real const *)(view + 0x68);
-    g_4b9e0c = *(real const *)(view + 0x6c);
-    g_4b9e10 = *(real const *)(view + 0x70);
+    g_render_view_storage.camera.position = *(point3f const *)view;
+    g_render_view_storage.camera.forward = *(vector3f const *)(view + 0xc);
+    g_render_view_storage.camera.forward.k = *(real const *)(view + 0x14);
+    g_render_view_storage.camera.up = *(vector3f const *)(view + 0x18);
+    g_render_view_storage.camera.field_24 = *(dword const *)(view + 0x24);
+    g_render_view_storage.camera.angle = *(real const *)(view + 0x28);
+    g_render_view_storage.camera.scale = *(real const *)(view + 0x2c);
+    g_render_view_storage.camera.top = *(short const *)(view + 0x30);
+    g_render_view_storage.camera.left = *(short const *)(view + 0x32);
+    g_render_view_storage.camera.bottom = *(short const *)(view + 0x34);
+    g_render_view_storage.camera.right = *(short const *)(view + 0x36);
+    g_render_view_storage.camera.outer = *(short_rectangle2d const *)(view + 0x38);
+    g_render_view_storage.camera.near_distance = *(real const *)(view + 0x40);
+    g_render_view_storage.camera.far_distance = *(real const *)(view + 0x44);
+    memcpy(g_render_view_storage.camera.field_48, view + 0x48, 0x10);
+    g_render_view_storage.camera.field_58 = *(dword const *)(view + 0x58);
+    g_render_view_storage.camera.center_x = *(real const *)(view + 0x5c);
+    g_render_view_storage.camera.center_y = *(real const *)(view + 0x60);
+    g_render_view_storage.camera.crop_scale = *(real const *)(view + 0x64);
+    g_render_view_storage.camera.field_68 = *(real const *)(view + 0x68);
+    g_render_view_storage.camera.offset_x = *(real const *)(view + 0x6c);
+    g_render_view_storage.camera.offset_y = *(real const *)(view + 0x70);
 }
 
 PRIVATE __forceinline void store_current_projection(byte const *projection)
 {
-    g_4b9e14 = *(s_camera const *)projection;
-    g_4b9e20 = *(real const *)(projection + 0xc);
-    g_4b9e2c = *(real const *)(projection + 0x18);
-    g_4b9e38 = *(real const *)(projection + 0x24);
-    g_4b9e44 = *(real const *)(projection + 0x30);
-    memcpy(g_4b9eb4, projection + 0xa0, sizeof(g_4b9eb4));
-    g_4b9ecc = *(point2f const *)(projection + 0xb8);
-    g_4b9ed0 = *(real const *)(projection + 0xbc);
+    g_render_view_storage.projection.camera = *(s_camera const *)projection;
+    g_render_view_storage.projection.camera.right.k = *(real const *)(projection + 0xc);
+    g_render_view_storage.projection.camera.up.k = *(real const *)(projection + 0x18);
+    g_render_view_storage.projection.camera.forward.k = *(real const *)(projection + 0x24);
+    g_render_view_storage.projection.camera.position.z = *(real const *)(projection + 0x30);
+    memcpy(g_render_view_storage.projection.field_a0, projection + 0xa0, sizeof(g_render_view_storage.projection.field_a0));
+    g_render_view_storage.projection.scale = *(point2f const *)(projection + 0xb8);
+    g_render_view_storage.projection.scale.y = *(real const *)(projection + 0xbc);
 }
 
 // Draws the full-screen interface over the players' views: scene bars, split-screen lines and windows.
 // @retail 0x2c790
 void __stdcall render_interface_view(byte const *source)
 {
-    g_4b9ed4 = NONE;
-    memcpy(&g_camera_storage, source + 0xc, sizeof(g_camera_storage));
-    view_compute_projection_matrices((s_view_camera_fields const *)&g_camera_storage, 0, (byte *)&g_projection_storage);
+    g_render_view_storage.view_context.player_index = NONE;
+    memcpy(&g_render_view_storage.camera, source + 0xc, sizeof(g_render_view_storage.camera));
+    view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0, (byte *)&g_render_view_storage.projection);
     s_saved_frame_view frame;
     memset(&frame, 0, sizeof(frame));
     memcpy(frame.view, source + 0x80, sizeof(frame.view));
@@ -110,13 +109,13 @@ void __stdcall render_interface_view(byte const *source)
     else { frame.location = 1; frame.position = *g_468718; }
     long saved_index = ++g_46701c;
     frame.index = NONE;
-    g_4850d0[saved_index] = frame;
-    view_stack_activate_frame(&g_4850d0[saved_index]);
+    g_saved_frames_storage.frames[saved_index] = frame;
+    view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     /* retail stores the view's mode to the stack and never reads it back */
     long volatile unused_view_mode = *(long const *)source;
     cutscene_draw_overlay();
     split_screen_draw_dividers();
-    window_manager_render(4, NONE, (c_render_window *)&g_4b9dd0);
+    window_manager_render(4, NONE, (c_render_window *)&g_render_view_storage.camera.top);
     view_stack_pop();
 }
 
@@ -145,12 +144,12 @@ void render_frame_with_callback(point3f const *position, t_aux_view_callback cal
     frame.position = *source;
     frame.location = 1;
     view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
-    memcpy(frame.view + 0x30, &g_485a8a, sizeof(g_485a8a));
+    memcpy(frame.view + 0x30, &g_unknown_485a88.rects, sizeof(g_unknown_485a88.rects));
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
     long saved_index = ++g_46701c;
-    g_camera_storage = *(s_camera_storage const *)frame.view;
-    g_4850d0[saved_index] = frame;
-    view_stack_activate_frame(&g_4850d0[saved_index]);
+    g_render_view_storage.camera = *(s_camera_storage const *)frame.view;
+    g_saved_frames_storage.frames[saved_index] = frame;
+    view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     if (callback) callback(context);
     view_stack_pop();
     render_device_unbind_resources();
@@ -223,22 +222,22 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     real clip[4];
     render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
     view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
-    g_4ba019 = true;
+    g_render_view_storage.field_279 = true;
     ++g_4ba038;
-    g_4b9ed4 = frame.index;
-    g_4b9ee4 = 0; g_4b9ee0 = 0; g_4b9ee8 = false;
-    g_4b9ed8 = NONE; g_4b9edc = NONE; g_4b9eec = NONE; g_4b9ee9 = false;
-    memcpy(g_view_context_storage.frame_records, frame.records, sizeof(frame.records));
-    g_4ba010 = true;
-    memcpy(&g_camera_storage, frame.view, sizeof(g_camera_storage));
-    view_compute_projection_matrices((s_view_camera_fields const *)&g_camera_storage, (box2f const *)clip, (byte *)&g_projection_storage);
+    g_render_view_storage.view_context.player_index = frame.index;
+    g_render_view_storage.view_context.cluster = 0; g_render_view_storage.view_context.leaf = 0; g_render_view_storage.view_context.invalid = false;
+    g_render_view_storage.view_context.local_user = NONE; g_render_view_storage.view_context.object_index = NONE; g_render_view_storage.view_context.sky_index = NONE; g_render_view_storage.view_context.kind = false;
+    memcpy(g_render_view_storage.view_context.frame_records, frame.records, sizeof(frame.records));
+    g_render_view_storage.field_270 = true;
+    memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));
+    view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, (box2f const *)clip, (byte *)&g_render_view_storage.projection);
     first_person_render_models_update(); sky_model_build_nodes(); lights_update_distance_fades();
     long saved_index = ++g_46701c;
-    g_4850d0[saved_index] = frame;
-    view_stack_activate_frame(&g_4850d0[saved_index]);
+    g_saved_frames_storage.frames[saved_index] = frame;
+    view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
     render_view_passes(2, 1, false, 0, 0, 0, 0.0f);
     view_stack_pop();
-    g_4ba010 = false;
+    g_render_view_storage.field_270 = false;
 }
 
 s_render_view_storage g_render_view_storage;

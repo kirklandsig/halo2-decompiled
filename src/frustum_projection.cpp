@@ -29,10 +29,10 @@ void score_row_draw_icon(s_text_widget_a const *widget)
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&widget->bounds;
 		byte *definition = g_4e3b44[g_4e034c->index & 0xffff].bytes;
 		byte *data = *(byte **)(definition + 0xc);
-		bounds.left += g_4b9dd2;
-		bounds.right += g_4b9dd2;
-		bounds.top += g_4b9dd0;
-		bounds.bottom += g_4b9dd0;
+		bounds.left += g_render_view_storage.camera.left;
+		bounds.right += g_render_view_storage.camera.left;
+		bounds.top += g_render_view_storage.camera.top;
+		bounds.bottom += g_render_view_storage.camera.top;
 		if (widget->text[0] == 0)
 			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(data + 0x54c),
 				*(long *)(data + 0x554), 0, *(long *)widget->unknown34, widget->color_b.alpha);

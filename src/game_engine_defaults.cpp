@@ -264,9 +264,9 @@ void team_marker_color(long team, s_color_bits *color)
 		{
 			s_color_bits *marker = (s_color_bits *)&g_468c80[0].red;
 
-			if (g_4b9ed8 != NONE)
+			if (g_render_view_storage.view_context.local_user != NONE)
 			{
-				long local_player_index = g_4e8c20->entries[g_4b9ed8];
+				long local_player_index = g_4e8c20->entries[g_render_view_storage.view_context.local_user];
 
 				if (local_player_index != NONE)
 				{

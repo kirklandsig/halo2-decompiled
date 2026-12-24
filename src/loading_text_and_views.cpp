@@ -125,7 +125,6 @@ struct s_display_setup
     short_rect_pair rects;
 };
 extern s_display_setup g_unknown_485a88;
-#define g_485a8a (g_unknown_485a88.rects)
 extern long g_4e64a0;
 
 long window_manager_away_from_main_menu(void);
@@ -172,8 +171,8 @@ void render_view_initialize(long arg_0, long arg_1, long arg_2, s_render_view_se
 	}
 	else
 	{
-		arg_3->field_b0 = g_485a8a.a;
-		arg_3->field_b8 = g_485a8a.b;
+		arg_3->field_b0 = g_unknown_485a88.rects.a;
+		arg_3->field_b8 = g_unknown_485a88.rects.b;
 		view_camera_from_placement((s_view_camera_fields *)arg_3->field_80, (s_camera_placement *)arg_6, 0, 0);
 	}
 	memcpy(arg_3->field_c, arg_3->field_80, sizeof(arg_3->field_c));

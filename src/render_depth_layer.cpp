@@ -52,7 +52,7 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
             depth_value_store(&g_485ae0, parameters->distance * (1.0f / g_485ad4.hi) * 16777215.0f);
             g_4858b8 = 18;
             surface_select_with_viewport(18, 0, true);
-            if (g_485607 && !g_4858b8) render_target_clear_full_screen();
+            if (g_frame_storage.scaled && !g_4858b8) render_target_clear_full_screen();
             D3DDevice_Clear(0, 0, 0xf3, 0, 1.0f, 0);
         }
     }

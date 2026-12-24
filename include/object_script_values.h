@@ -10,6 +10,7 @@
 #include <stddef.h>
 
 #ifndef NUMBEROF
+// Count elements while the array still has its declared size.
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 #endif
 
@@ -59,6 +60,7 @@ struct s_scripted_object_header
 	s_scripted_object *object;
 };
 
+// Read the object pointer from the slot used by the script.
 #define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_4e0300->data)[(index) & 0xffff].object)
 
 void object_interpolated_value_clear(long object_index, long name);

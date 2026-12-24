@@ -375,8 +375,8 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 void hud_draw_teammate_marker(long player_index)
 {
 	// Read the later camera and view values through const pointer views.
-	s_camera const *camera = (s_camera const *)&g_4b9e14;
-	s_view const *view = (s_view const *)&g_camera_storage;
+	s_camera const *camera = (s_camera const *)&g_render_view_storage.projection.camera;
+	s_view const *view = (s_view const *)&g_render_view_storage.camera;
 	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
 	point3f position, transformed;
 	point2f projected;
@@ -389,9 +389,9 @@ void hud_draw_teammate_marker(long player_index)
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
 		{
 			s_bitmap_screen_position screen;
-			screen.field_0 = (short)(real_to_long(projected.x) - g_4b9dd2);
-			screen.field_2 = (short)(real_to_long(projected.y) - g_4b9dd0);
-			real fraction = 1.0f - ((-transformed.z - g_4b9de0) * 100.0f) / (g_4b9de4 - g_4b9de0);
+			screen.field_0 = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
+			screen.field_2 = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
+			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) * 100.0f) / (g_render_view_storage.camera.far_distance - g_render_view_storage.camera.near_distance);
 			if (fraction < 0.075f) fraction = 0.075f;
 			else if (fraction > 1.0f) fraction = 1.0f;
 			{
@@ -416,7 +416,7 @@ struct s_hud_visibility_flags_view
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {
-    long local_player_index = g_4b9ed8;
+    long local_player_index = g_render_view_storage.view_context.local_user;
     long player_index = player_get_index(local_player_index);
     if (player_index != NONE && game_engine_hud_is_visible(player_index))
     {
@@ -429,12 +429,12 @@ void hud_draw_for_current_player(void)
             hud_update_action_prompt(local_player_index);
             if (draw)
             {
-                hud_draw_teammate_markers(g_4b9ed8);
-                hud_nav_points_draw(g_4b9ed8);
+                hud_draw_teammate_markers(g_render_view_storage.view_context.local_user);
+                hud_nav_points_draw(g_render_view_storage.view_context.local_user);
             }
         }
         if (((s_hud_visibility_flags_view *)g_510c98)->draw_messages)
-            hud_draw_player_messages(g_4b9ed8);
+            hud_draw_player_messages(g_render_view_storage.view_context.local_user);
     }
     new_hud_render_current_view();
 }

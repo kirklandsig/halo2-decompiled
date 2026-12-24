@@ -44,9 +44,9 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
     byte collision[0x5c];
     *(short *)(collision + 0x24) = NONE;
     long result = 2;
-    if (g_4b9ee9 && g_4b9eec != NONE)
+    if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
     {
-        long index = g_4b9eec;
+        long index = g_render_view_storage.view_context.sky_index;
         byte *sky = sky_surface_data((short)index);
         if (sky != NULL)
         {

@@ -69,7 +69,6 @@ extern c_packet_link *g_510560;
    0x259c, include/async.h), which 0x120ba0 and the other queue functions read and write at 0x4e28f0 as well (verified
    at 0x12b560 and 0x120ba1: both reach 0x4e28f0) */
 #include "async.h"
-#define g_4e28f0 (async_globals.tasks_added)
 
 // Runs one pass of the main loop: waiting requests, background work, game ticks, drawing and sound.
 // @retail 0x12b450
@@ -112,7 +111,7 @@ void main_loop_run_frame(void)
 	if (g_510819)
 		global_preferences_write_if_changed();
 	font_cache_update();
-	g_4e28f0 = async_count_pending_tasks();
+	async_globals.tasks_added = async_count_pending_tasks();
 	if (g_55b4f0.done)
 		cache_copy_advance();
 	map_load_request_update();

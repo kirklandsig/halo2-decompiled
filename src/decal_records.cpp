@@ -426,7 +426,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		decal->next_in_group_index = NONE;
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
-			g_4c8798[head->definition_index & 0xffff] = decal_index;
+			g_handles_storage.handles[head->definition_index & 0xffff] = decal_index;
 		if (permanent)
 		{
 			decal->flags = 2;
@@ -453,7 +453,7 @@ long decal_create(long definition_index, long first_index, short cluster_index, 
 		long index = definition_index & 0xffff;
 
 		if ((index < 0 ? 0 : (index > 0x3ff ? 0x3ff : index)) == index)
-			g_4c8798[index] = NONE;
+			g_handles_storage.handles[index] = NONE;
 	}
 	return decal_index;
 }

@@ -7,7 +7,6 @@
 
 extern short g_485ac0;
 extern s_connection_counter g_4e6398;
-#define g_4cf5d0 (g_network_configuration.real1590)
 
 bool network_observer_channel_has_host(s_network_observer *arg_0, long arg_1);
 bool network_observer_channel_has_voice(long arg_0, bool arg_1, long *arg_2);
@@ -124,7 +123,7 @@ bool s_network_observer::connection_v05(long arg_1,
 				else if (local_3->callback)
 					local_17 = ((s_channel_send_limits_view *)&arg_0->channels[local_0])->field_484;
 				else
-					local_17 = g_4cf5d0;
+					local_17 = g_network_configuration.real1590;
 			}
 			else if (!arg_2)
 				local_17 = arg_3 ? 4.0f : 0.0f;
