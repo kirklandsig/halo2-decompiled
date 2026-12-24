@@ -609,7 +609,7 @@ LONG_WRITES_PER_THOUSAND = 1
 LONGEST_WRITE_EVER_US = 500000
 # What each output keeps with its host ahead of what plays (its reserve,
 # in microseconds): the server's target fill and the kernel library's
-# latency, 50 ms; the wave output's ten blocks of 10 ms. A host runs dry
+# latency, 100 ms; the wave output's ten blocks of 10 ms. A host runs dry
 # only when the output's thread, or under Wine the stand-in DLL's own
 # device thread that gives the blocks back, is held up about that long.
 # The stand-in lists, with each dry spell, how long since the output's
@@ -625,7 +625,7 @@ LONGEST_WRITE_EVER_US = 500000
 # LONGEST_HOLD_UP_US and all together under HOLD_UPS_TOTAL_US; a queue
 # that held its frames back again after a dry spell would hold them for
 # its lead, 2 s in the minute.
-OUTPUT_RESERVE_US = {"alsa": 50000, "pulse": 50000, "windows": 100000}
+OUTPUT_RESERVE_US = {"alsa": 100000, "pulse": 100000, "windows": 100000}
 LONGEST_HOLD_UP_US = 200000
 HOLD_UPS_TOTAL_US = 1000000
 # The held host: the output's sixteenth host write held up HELD_HOST_MS
@@ -642,6 +642,14 @@ HELD_HOST_MS = 1000
 HELD_HOST_FRAMES = 124800
 HELD_HOST_ARGUMENTS = ["passes", str(HELD_HOST_FRAMES), "20"]
 HELD_HOST_SETTINGS = {"HALO2_PORT_SOUND_QUEUE_MS": "3000", "SOUND_STAND_IN_HOLD": f"15:{HELD_HOST_MS}"}
+# The same for SHORT_HOLD_MS through the default queue, as a PC whose
+# processors all draw does it to the output's thread now and then: the
+# host's reserve covers it, so the host never runs dry but where the
+# machine held the thread up for longer than the reserve itself.
+SHORT_HOLD_MS = 70
+SHORT_HOLD_FRAMES = 96000
+SHORT_HOLD_ARGUMENTS = ["passes", str(SHORT_HOLD_FRAMES), "10"]
+SHORT_HOLD_SETTINGS = {"SOUND_STAND_IN_HOLD": f"60:{SHORT_HOLD_MS}"}
 # A pause of the mixer longer than the queue's lead (the game's frames,
 # once a sound update each, can take 4 to 7 s in the menus of a very busy machine,
 # longer than an 8,000 ms queue's lead of 4 s): a first pass of 0.5 s,
@@ -704,9 +712,12 @@ CONTRAST_FRAMES = 15 * 48000
 # program's one CPU. follow_test.c holds the following itself to its
 # counts, on a clock no machine can hold up.) Not followed
 # (HALO2_PORT_SOUND_FOLLOW=0), the same minute runs the fast device dry from
-# about 33 s on (24 underruns through the kernel library) and has about 4,800
-# of the oldest frames skipped for the slow one (at about 47 s).
+# about 33 s on (24 underruns through the kernel library) and has the oldest
+# frames skipped for the slow one. That one goes through a queue of
+# DRIFT_LOOSE_QUEUE_MS, which is full after about 50 s; the default one, with
+# the device's own 100 ms before it, would be only after 66 s.
 DRIFT_PPM = 3000
+DRIFT_LOOSE_QUEUE_MS = "100"
 DRIFT_FRAMES = MINUTE_FRAMES
 DRIFT_ARGUMENTS = ["passes", str(DRIFT_FRAMES), "10"]
 DRIFT_LEAST_SHARE = 0.5
@@ -726,7 +737,7 @@ DRIFT_SPARE_FRAMES = 1000
 # every frame as the mixer made it, in order, nothing dropped, nothing
 # left out or repeated, nothing said but a busy machine's hold-ups.
 # Through the least, EDGE_LEAST_QUEUE_MS (a lead of 20 ms; the host's own
-# 50 ms holds most of the level), a device EDGE_SLOW_PPM slow is followed
+# 100 ms holds most of the level), a device EDGE_SLOW_PPM slow is followed
 # with single frames left out, DRIFT_LEAST_SHARE of the minute's 2,880
 # frames of drift or more (2,008 to 2,266 in six runs at a load near 120,
 # 2,053 to 2,348 in eight at once at 143 to 165), and nothing dropped. (A
@@ -1036,6 +1047,24 @@ def held_host_check(run, name, dry_note):
             f"{write_text(writes)}, the dry spell {held[0][0] // 1000 if held else '?'} ms with "
             f"{held[0][3] // 1000 if held else '?'} ms in hand, {underruns} underrun{'s' if underruns != 1 else ''}"
             f"{', ' + hold_up_text(others) if others else ''})", problems)
+
+
+def short_hold_check(run, name, dry_note):
+    """A hold-up the host's reserve covers (SHORT_HOLD_MS): every frame in
+    order, and no dry spell but one that began a whole reserve after the
+    write before it."""
+    problems = []
+    if run.frames != numbered(0, SHORT_HOLD_FRAMES):
+        problems.append(f"{len(run.frames)} frames taken, not the {SHORT_HOLD_FRAMES} sent in order")
+    if sum(c.startswith("hold ") for c in run.calls) != 1:
+        problems.append("the host was not held once")
+    spells = run.spells(dry_note)
+    short = [s for s in spells if s[2] < OUTPUT_RESERVE_US[name] - 5000]
+    if short:
+        problems.append(f"dry spells (us, frames, since the write before, in hand): {short[:5]}")
+    problems += hold_up_problems([s for s in spells if s not in short])
+    return (f"{name} host held {SHORT_HOLD_MS} ms in a write through the default queue ({SHORT_HOLD_FRAMES} frames in "
+            f"order, {hold_up_text(spells)})", problems)
 
 
 def long_pause_check(run, name, dry_note):
@@ -1639,8 +1668,8 @@ def outputs_linux(host, env, log):
         (failures if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
 
     reference = wave_samples(OUT / "mix-check.wav")
-    opened = {"alsa": ["open default 0 1", "wait 0", "shape 2 3 2 48000 1 50000"],
-              "pulse": ["connect -|Halo 2|-|Game sound 1 3 48000 2 - 9600"]}
+    opened = {"alsa": ["open default 0 1", "wait 0", "shape 2 3 2 48000 1 100000"],
+              "pulse": ["connect -|Halo 2|-|Game sound 1 3 48000 2 - 19200"]}
     ended = {"alsa": ["drain", "close {}"], "pulse": ["drain", "free {}"]}
     dry_note = {"alsa": "underrun", "pulse": "dry"}
 
@@ -1661,7 +1690,8 @@ def outputs_linux(host, env, log):
         paused[kind] = begin(LONG_PAUSE_ARGUMENTS, kind, **LONG_PAUSE_SETTINGS)
     # a device fast and slow against the host's clock, followed (and not, through the kernel library)
     drifting = [(kind, ppm, followed, begin(DRIFT_ARGUMENTS, kind, SOUND_STAND_IN_PPM=str(ppm),
-                                             **({} if followed else {"HALO2_PORT_SOUND_FOLLOW": "0"})))
+                                             **({} if followed else {"HALO2_PORT_SOUND_FOLLOW": "0"}),
+                                             **({} if followed or ppm > 0 else {"HALO2_PORT_SOUND_QUEUE_MS": DRIFT_LOOSE_QUEUE_MS})))
                 for kind in ("alsa", "pulse") for ppm in (DRIFT_PPM, -DRIFT_PPM)
                 for followed in ((True, False) if kind == "alsa" else (True,))]
     # the following at the queue's two limits (EDGE_MOST_QUEUE_MS's note)
@@ -1790,6 +1820,8 @@ def outputs_linux(host, env, log):
         # the host held up in one write: the mixer never waits for it
         check(*held_host_check(attempt(driver, HELD_HOST_ARGUMENTS, kind, **HELD_HOST_SETTINGS), kind,
                                dry_note[kind]))
+        check(*short_hold_check(attempt(driver, SHORT_HOLD_ARGUMENTS, kind, **SHORT_HOLD_SETTINGS), kind,
+                                dry_note[kind]))
         # a host that fails: said once, the frames before the failure were
         # taken, and the close does not wait for it to come back
         result = attempt(driver, ["gap"], kind, SOUND_STAND_IN_FAIL_AFTER="3")
@@ -2072,6 +2104,7 @@ def windows_outputs(host_env, log):
     problems, dropped, longest = drop_check(result, "windows", 24000)
     check(f"slow host ({dropped} of 24000 frames dropped, longest write {longest} us)", problems)
     check(*held_host_check(attempt(HELD_HOST_ARGUMENTS, "windows", **HELD_HOST_SETTINGS), "windows", "dry"))
+    check(*short_hold_check(attempt(SHORT_HOLD_ARGUMENTS, "windows", **SHORT_HOLD_SETTINGS), "windows", "dry"))
     result = attempt(["gap"], "windows", SOUND_STAND_IN_FAIL_AFTER="3", SOUND_STAND_IN_APPEND="1")
     check("a failing device is let go, and the output goes on without one",
           [] if "STOPPED" not in result.stdout and result.stderr[:1] == [LOST_LINE] and
@@ -2737,8 +2770,8 @@ def clock_windows(env, log):
 # drain and close, nothing between (the stand-in adds each device's to its
 # files: SOUND_STAND_IN_APPEND). A wave file (HALO2_PORT_SOUND_WAV) takes
 # the three devices' frames one after another, and starts no thread.
-ORDER_CALLS = {"alsa": (["open default 0 1", "wait 0", "shape 2 3 2 48000 1 50000"], "drain", "close"),
-               "pulse": (["connect -|Halo 2|-|Game sound 1 3 48000 2 - 9600"], "drain", "free"),
+ORDER_CALLS = {"alsa": (["open default 0 1", "wait 0", "shape 2 3 2 48000 1 100000"], "drain", "close"),
+               "pulse": (["connect -|Halo 2|-|Game sound 1 3 48000 2 - 19200"], "drain", "free"),
                "windows": (["open 4294967295 1 2 48000 192000 4 16 0 0 0 0"], "reset", "close")}
 ORDER_DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
 ORDER_DEVICES = 3
@@ -3075,8 +3108,8 @@ def speaker_checks(host, nm, objects, device_objects, env, log):
         check(f"six speakers: the device answers surround, a wave file of the extended format with the six-speaker "
               f"mask, each bin's {SPEAKER_FRAMES} samples in its own channel", problems)
         for label, order, opened in (
-                ("alsa", KERNEL_ORDER, "shape 2 3 6 48000 1 50000"),
-                ("pulse", tuple(range(6)), "connect -|Halo 2|-|Game sound 1 3 48000 6 map6:1,2,3,7,5,6 28800")):
+                ("alsa", KERNEL_ORDER, "shape 2 3 6 48000 1 100000"),
+                ("pulse", tuple(range(6)), "connect -|Halo 2|-|Game sound 1 3 48000 6 map6:1,2,3,7,5,6 57600")):
             result = results[label]
             data = result.record.read_bytes() if result.record.exists() else b""
             problems = answered(result, SPEAKERS_SURROUND) + speaker_problems(data, order)
@@ -3188,50 +3221,50 @@ def alsa_asked(fewest, most, maps, looked):
 HOST_SPEAKER_CASES = (
     ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
      6, (0, 1, 2, 3, 4, 5), PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],
-     PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
     ("auto (the server first, the setting auto): a sink with a side pair",
      {"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_SOUND_CHANNELS": "auto", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,10,11"},
      6, (0, 1, 2, 3, 4, 5), PULSE_ASKED, ["sound: auto output: pulse", HOST_SPEAKERS_SAID.format("pulse")],
-     PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
     ("pulse: a stereo sink", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2"},
-     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 9600"),
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 19200"),
     ("pulse: four speakers, no centre or low frequency",
      {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,5,6"},
-     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 9600"),
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 19200"),
     ("pulse: a server that never answers (the question gives up)",
      {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "never"},
-     2, None, PULSE_UNANSWERED, [], PULSE_OPENED + "2 - 9600"),
+     2, None, PULSE_UNANSWERED, [], PULSE_OPENED + "2 - 19200"),
     ("pulse: the setting 2 is not asked",
      {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "2", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
-     2, None, None, [], PULSE_OPENED + "2 - 9600"),
+     2, None, None, [], PULSE_OPENED + "2 - 19200"),
     ("pulse: the setting 6 is not asked",
      {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "6", "SOUND_STAND_IN_SPEAKERS": "1,2"},
-     6, (0, 1, 2, 3, 4, 5), None, [], PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+     6, (0, 1, 2, 3, 4, 5), None, [], PULSE_OPENED + "6 map6:1,2,3,7,5,6 57600"),
     ("alsa: a card that can carry six, with a map of the six",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/3,4,5,6,7,8"},
-     6, KERNEL_ORDER, alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 50000"),
+     6, KERNEL_ORDER, alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 100000"),
     ("alsa: a surround device in its own order (front pair, centre, low frequency, rear pair)",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "6-6/3,4,7,8,5,6"},
      6, (0, 1, 2, 3, 4, 5), alsa_asked(6, 6, 1, False), [HOST_SPEAKERS_SAID.format("alsa")],
-     "shape 2 3 6 48000 1 50000"),
+     "shape 2 3 6 48000 1 100000"),
     ("alsa: a side pair, centre and low frequency first",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/7,8,3,4,9,10"},
      6, (2, 3, 0, 1, 4, 5), alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")],
-     "shape 2 3 6 48000 1 50000"),
+     "shape 2 3 6 48000 1 100000"),
     ("alsa: a device of two (the mixing device's own channels)",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-2"},
-     2, None, alsa_asked(2, 2, 0, False), [], "shape 2 3 2 48000 1 50000"),
+     2, None, alsa_asked(2, 2, 0, False), [], "shape 2 3 2 48000 1 100000"),
     ("alsa: can carry six, offers no map",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8"},
-     2, None, alsa_asked(2, 8, 0, True), [], "shape 2 3 2 48000 1 50000"),
+     2, None, alsa_asked(2, 8, 0, True), [], "shape 2 3 2 48000 1 100000"),
     ("alsa: a busy device gives no answer",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "fail"},
-     2, None, [ALSA_OPEN_ASKED], [], "shape 2 3 2 48000 1 50000"),
+     2, None, [ALSA_OPEN_ASKED], [], "shape 2 3 2 48000 1 100000"),
     ("auto: the server refuses, the kernel library is asked next",
      {"HALO2_PORT_SOUND_OUTPUT": "auto", "SOUND_STAND_IN_REFUSE": "pulse",
       "SOUND_STAND_IN_SPEAKERS": "2-8/3,4,5,6,7,8"},
      6, KERNEL_ORDER, PULSE_UNANSWERED + alsa_asked(2, 8, 1, True),
-     ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 50000"),
+     ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 100000"),
 )
 COMPONENT_MAKE = ("make bcde0395-e52f-467c-8e3d-c4579291692e a95664d2-9614-4f35-a746-de8db63617e6 23 -")
 COMPONENT_ASKED = ["setup - 0", COMPONENT_MAKE, "default device 0 0",
@@ -4358,6 +4391,39 @@ def level_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
+# The game's thread in a long call of the graphics driver (waits.h): when the
+# clock's thread steps in with the game's own routine, for whom, and that the
+# two never run at once. waits_test.c makes the ticks itself and stands in for
+# the routine, so no load of the machine changes a count.
+def waits_checks(log):
+    passed, failed, notes = [], [], []
+    try:
+        out = OUT / "waits"
+        out.mkdir(parents=True, exist_ok=True)
+        binary = out / "waits_test"
+        run(RUNTIME_CC[:-2] + ["-Wall", "-Wextra", "-Werror", "-no-pie", "-o", binary, SOUND / "waits_test.c",
+                               SOUND / "waits.c", "-lpthread"], log)
+        programs = [("", [binary], None)]
+        exe, wine, why_not = windows_device_program(OUT / "waits-windows", SOUND / "waits_test.c", log, ["waits.c"])
+        if exe:
+            programs.append(("as a Windows program, ", [wine, exe], windows_device_env(dict(os.environ))))
+        else:
+            notes.append("Windows: " + why_not)
+        for where, command, env in programs:
+            p = subprocess.run(command, cwd=out, env=env, capture_output=True, text=True, errors="replace", timeout=120)
+            log.write(p.stdout + p.stderr)
+            found = re.findall(r"^CHECK (ok|FAIL) (.*?) \(\d+ calls\)\s*$", p.stdout, re.M)
+            for how, what in found:
+                (passed if how == "ok" else failed).append(where + what)
+            if p.returncode or "DONE" not in p.stdout.split() or not found:
+                failed.append(f"{where}status {p.returncode}: {(p.stdout + p.stderr)[-500:]}")
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"the game's waits: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed + notes)})"]
+    lines += ["FAIL the game's waits: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
 # The sound folder's two threads and a stack overflow. The
 # mixer's clock thread and the host outputs' queue thread are the folder's
 # own (pthread_create), so each takes the runtime's alternate signal stack
@@ -5270,6 +5336,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and threads_ok
+        lines, count, waits_ok = waits_checks(log)
+        report.extend(lines)
+        total += count
+        ok = ok and waits_ok
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")
