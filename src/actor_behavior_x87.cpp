@@ -45,7 +45,7 @@ short function_258a00(long actor_index, long unknown, long cs_index, short *resu
 /* the command script behavior's choice: while the behavior the script
    started one level down still runs, it keeps running; otherwise the
    script runs on, and the behavior finishes with it */
-/* (the volatile read of result is needed to match: round 39) */
+/* (the volatile read of result is needed to match) */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long active)
 {

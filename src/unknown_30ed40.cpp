@@ -78,11 +78,6 @@ inline long size_30ed40(pairs_30ed40 const &pairs)
 // the pairs of `destination` and `source` merged in order into
 // `destination`; a pair both hold is kept once, and its agent in `source`
 // told through its slots
-// Matched (was 69): the bodies' ids are read through the body's id getter in
-// both comparison helpers, the four cursors start after the destination is
-// resized, the ordering helper names the first body's id and both second
-// bodies, and the destination's first new size and the loop's source bound
-// read the size members directly.
 // @retail 0x30ed40
 static void __cdecl function_30ed40(pairs_30ed40 *destination, pairs_30ed40 const *source)
 {

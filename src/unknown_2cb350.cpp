@@ -45,20 +45,6 @@ public:
 	long index;
 };
 
-// score MATCH (was 7): the old 7 was that the two find_child results were allocated differently. Retail
-// copies each into ebx before testing it; ours tests eax and copies into ebx
-// inside the taken branch (function_2b10a3 takes the model in ebx). Separate
-// const locals for the two results measured the same 7. Permuter: 128 tries in
-// 300 s (seed 999), no form below 7.
-// b14I (11-17) walk against retail, fast build on r847: the 7 was not in this function's own statements. Retail copies
-// each find_child result into ebx right after the call (0x2cb3a6, 0x2cb3c7: `mov ebx, eax; test ebx, ebx`) and loads
-// the colors into eax only after the test (0x2cb3b3, 0x2cb3cf), i.e. the widget is the first declared parameter of
-// function_2b10a3 and the colors the second. Declared that way (widget, appearance, type; callee bytes unchanged,
-// still MATCH) this function matches. Forms that stayed 7 on the old order: volatile model, one local per model,
-// `!= NULL`, `else` branch, a base-type local with the cast at the call, a bool, a ternary, an assignment in the
-// condition, an inline helper (74 unless __forceinline, then 7), the address-taken local of 0x2c8d7c (7). Calls and
-// declarations updated in unknown_2b116a.cpp (definition and 0x2c8d7c), unknown_24a2e7.cpp (0x24a7ec) and
-// unknown_2523e3.cpp (0x252554, 55 -> 49).
 // @retail 0x2cb350
 void c_screen_45d398::v3()
 {

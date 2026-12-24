@@ -1,4 +1,4 @@
-// stubs for key lane 1, Havok round 6: Havok functions not decompiled yet
+// stubs for Havok functions not decompiled yet
 // whose addresses matched code takes
 
 #include "agent_table_2e5d50.h"
@@ -44,7 +44,7 @@ public:
 
 
 
-// Havok round 17: callees of matched functions not decompiled yet
+// callees of matched functions not decompiled yet
 
 
 
@@ -196,7 +196,7 @@ public:
 
 
 
-// Havok round 23: callees of the functions this round writes
+// callees of the functions this round writes
 
 // the walk that tests a tree's nodes against planes (3124 bytes, not decompiled)
 struct pending_2ddbd0;

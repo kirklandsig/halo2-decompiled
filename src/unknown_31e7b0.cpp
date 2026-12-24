@@ -60,9 +60,6 @@ static __forceinline void store_body_axis(__m128 &result, __m128 const &axis, so
 }
 
 // A single angular error row and its four-byte operation.
-// score 0 (was 70): write the first axis through the output-reference helper
-// and let the diagonal helper reload both stored axes. An explicit first-axis
-// reload changes SIMD temporaries and pointer allocation in this builder.
 // @retail 0x31e7b0
 void __cdecl build_angular_error_31e7b0(solver_angular_error_31e7b0 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -93,9 +90,6 @@ void __cdecl build_angular_error_31e7b0(solver_angular_error_31e7b0 const *input
 }
 
 // One row per supplied axis, with a scalar operation value for each row.
-// score 0 (was 15): retain the input pointer on the stack through a reference,
-// and initialize the output cursors before the values cursor. This reproduces
-// the initial cursor spill and the scalar multiply/store scheduling.
 // @retail 0x31e900
 void __cdecl build_angular_array_31e900(solver_angular_array_31e900 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -130,9 +124,6 @@ void __cdecl build_angular_array_31e900(solver_angular_array_31e900 const *input
 }
 
 // An angular row with lower/upper impulse bounds and half inverse mass.
-// score 0 (was 108): use the output-reference first-axis transform, initialize
-// body B after the output cursors, and compute both bounds before storing them.
-// This retains retail's pointer allocation and x87 calculation/store order.
 // @retail 0x31f000
 void __cdecl build_angular_range_31f000(solver_angular_range_31f000 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -168,9 +159,6 @@ void __cdecl build_angular_range_31f000(solver_angular_range_31f000 const *input
 
 // A linear velocity row at a common point, retaining its diagonal as well
 // as its reciprocal for the solver's velocity operation.
-// score 0 (was 8): keep the first-axis reload in each body-space branch and
-// inline the transform helper. Hoisting the reload changes pointer allocation;
-// allowing an out-of-line helper introduces a call absent from retail.
 // @retail 0x31ea90
 void __cdecl build_linear_velocity_31ea90(solver_linear_velocity_31ea90 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -213,9 +201,6 @@ void __cdecl build_linear_velocity_31ea90(solver_linear_velocity_31ea90 const *i
 }
 
 // Constrain the projected separation between two world-space points.
-// score 0 (was 7): explicitly reload the first axis before storing the second.
-// An ordinary vector copy retains the old value across the second transform;
-// the aligned load reproduces retail's reload and diagonal scheduling.
 // @retail 0x31ec30
 void __cdecl build_linear_axis_31ec30(solver_linear_axis_31ec30 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -247,8 +232,6 @@ void __cdecl build_linear_axis_31ec30(solver_linear_axis_31ec30 const *input,
 }
 
 // A projected separation row with lower and upper operation bounds.
-// score 0 (was 7): explicitly reload the first axis before storing the second,
-// retaining the output-reference transforms and scaled bound temporaries.
 // @retail 0x31ee10
 void __cdecl build_linear_range_31ee10(solver_linear_range_31ee10 const *input,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -290,8 +273,6 @@ extern __declspec(align(16)) const float g_461ea0[16];
 #define solver_identity_axes g_461ea0
 
 // Three Cartesian rows between world-space points.
-// score 0 (was 7): explicitly reload the first axis before storing the second,
-// retaining the output-reference transforms and operation-first increments.
 // @retail 0x31f3e0
 void __cdecl build_point_axes_31f3e0(__m128 const *point_a, __m128 const *point_b,
 	solver_pair_31e7b0 const *pair, solver_output_31e7b0 *output)
@@ -336,9 +317,6 @@ static inline __m128 transform_point(solver_transform_31f160 const *transform, _
 }
 
 // Transform local pivots and constrain their three world-space components.
-// score 0 (was 7): keep the first-axis reload in each body-space branch and
-// use the transform helper in the rotated path. This preserves the pointer
-// registers and delays the reload until after the second axis is transformed.
 // @retail 0x31f160
 void __cdecl build_transformed_points_31f160(solver_transform_31f160 const *transform_a,
 	solver_transform_31f160 const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
@@ -506,11 +484,6 @@ static __forceinline void advance_contact_cursor_31f620(unsigned long *volatile 
 
 // Contact normal rows, optional coupled pairs, a two-axis friction block,
 // and a radius-scaled angular friction row for a multi-point manifold.
-// score 0 (was 776): retain row-relative coupling, explicit axis reloads,
-// scalar-lane broadcasts, a single tangent retry loop, and separate friction
-// cursors. The final 12 -> 0 uses by-value negation, an inlined cursor advance,
-// and a radius-validity result that keeps the degenerate return after the
-// angular row. All 3182 bytes match retail after address normalization.
 // @retail 0x31f620
 void __cdecl lane_b_contact_build(void const *points_, long count,
 	void *properties_, void *solver_data_, void const *input_, void *output_)

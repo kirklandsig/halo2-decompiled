@@ -281,23 +281,6 @@ static __forceinline long font_table_language_121b00(void)
 	return g_4687f8;
 }
 
-// score 4 (was 4): the three font file arrays sit in the frame in another
-// order: retail puts the old directory's files first, then the source's,
-// ours puts the source's first and the old ones in the middle.
-// b14F (11-17) walk against retail, fast build on r847: the instructions match; the 4 differing lines are only the
-// three arrays' frame offsets (retail 0x121c5e, 0x121ca3, 0x121e4d: old 0xf70, source 0x1b20, destination 0x26d0).
-// Declaration order and scope of the arrays, the delete loop's spelling and the parse order change nothing. Only an
-// extra use of the old array in the pointer loop `old_file < old_files + old_count` (score 227) moves it first, with
-// different loop code.
-// source file address from the record byte displacement 4; destination file address from the record byte
-// displacement 4; shared per-file byte displacement for both copy lists 4; shared advancing record
-// displacement with the ordinal bound 6; single copy displacement bounded by the parsed byte extent 281; old-
-// file deletion by bounded record displacement 252; separate old-list and paired copy-list byte displacements
-// 252; copy result formed after the two guarded opens 178. The indexed byte forms tie at four and leave the
-// same slot exchange. The advancing displacement gains no slot and adds two differences. The extent bounds
-// and joined copy result regress. Opening executable source restored.
-// Matched in a full build with stand-in SDK headers (was 4): the language read with its lazy name load is one
-// file-local helper used at both sites, and the name buffer of the path lives in its own block.
 // @retail 0x121b00
 bool function_121b00(void)
 {

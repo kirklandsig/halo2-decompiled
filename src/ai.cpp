@@ -986,16 +986,6 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-// Matched in a full build with stand-in SDK headers (was 243): the prop nodes are walked through a 16-byte datum
-// iterator and a file-local inline next(), and the two prop tests read iterator.datum_index (no node_index local).
-// The earlier note said this form cost 0x54590 and 0xc2d00 in the full build; in this gate neither moved.
-// Before:
-// b5H (11-06) walk against retail, statement by statement: the tests, constants (15.0, 12.0, 5.0, 4.0, 3.0 seconds) and the
-// three returns of the actor index agree. Fixed (precision): the distance adds z, y, x as retail does ((dz^2 + dy^2) + dx^2,
-// 0x1ca499-0x1ca4c7, rounded once at 0x1ca4d1). Found: retail walks the prop nodes with a 16-byte datum iterator at +0x38
-// (datum_index +0x40, index +0x44; the pool re-read from g_502418 at 0x1ca30a and 0x1ca34d). Written with
-// data_datum_iterator_next_inlined (a new #include "data_iterator.h") the function MATCHES, but the full build then loses
-// the matched 0x54590 and 0xc2d00, so the index walk stays. s_record_pool_iterator 216; `ignore = !actor->unknown009` 209.
 // @retail 0x1ca2d0
 long function_1ca2d0(bool unknown)
 {
@@ -1207,17 +1197,6 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 
 long function_25d810(long object_index, long actor_index, bool create);
 
-// score 17 (was 17): the player loop keeps the player record and the object headers in the
-// other of esi and edi, with minor instruction ordering there, and the prop capsule call loads
-// its arguments in another order.
-// Round 530: direct header-table observations, native iterator current player, both, loop-scope
-// header workspace, its native-player pairing, complete player/header role names, native player
-// with role names and direct table with role names: 18 each on reduced control 18 (plain 17).
-// Original complete executable body restored; prop-call setup and player/header register split remain.
-// Matched in a full build with stand-in SDK headers (was 17), without the volatile read: retail's player loop tail
-// (0x1c8cb2..0x1c8d0d) is function_1c8940's body inlined. function_1c8940 is declared inline and called at all three
-// sites; the link expands it at the player loop's site only and calls it at the other two, as retail does. It stores
-// the height through a one-use pointer and takes (value, object_index, capsule).
 // @retail 0x1c89b0
 short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_capsule_view *capsules)
 {
@@ -1528,19 +1507,6 @@ long __stdcall function_1dfb90(long definition_index)
 
 long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
-// score MATCH (was 62): fast build on r841; frame 0x508 and exact length agree.
-// Round 530: result initialized at scan, blocker initialized at scan, native long ordinal,
-// both producers, result/ordinal, blocker/ordinal, all three and complete scan role names: 67/62/64/67/64/64/64/64.
-// Original executable body restored; the geometry-call register contracts remain.
-// b10J (11-17) walk against retail, fast build on r841: fields, offsets, jcc senses, loop guard (0x1c8d51-0x1c8d54)
-// and the 0x1c9290-style segment call agree with retail. Differences found: (1) the 0x11ea30 call took (center, axis,
-// origin, direction); retail loads ecx=&center (0x1c8d9b), edx=&value10 (0x1c8d97), esi=direction (0x1c8d31) and
-// edi=origin (0x1c8d2a, reloaded 0x1c8da4), as matched 0x1c9290 does (0x1c9451-0x1c9463): the ray comes first, so the
-// call is now (origin, direction, center, axis, radius) (swapped segments, behaviour unverified: 0x11ea30 is todo).
-// (2) retail's statement order: the result is cleared (0x1c8de3) before the blocker is stored (0x1c8de5).
-// (3) parameter order: the actor is in ecx, the direction in eax, the object to ignore is the first stack slot
-// (0x1c8d60) and the origin the second (0x1c8d2a); the caller pushes blocker, origin, ignore (0x1fd969-0x1fd980,
-// in disabled src/unknown_1fc7e0.cpp, updated). Fast scores: old order with (1)+(2) 3; (1)+(3) without (2) 15.
 // @retail 0x1c8d20
 bool function_1c8d20(long actor_index, long excluded_object, point3f const *origin,
     vector3f const *direction, long *blocking_index)

@@ -203,14 +203,6 @@ PRIVATE inline s_scenario_block *function_x6e4ccb(void *scenario, long type)
 }
 
 /* a scenario object of a type, NULL out of range */
-// The body is retail's up to registers: retail takes `type` in edx and keeps
-// NONE in edi, ours takes it in eax and keeps NONE in edx. The choice follows
-// the only caller, 0xd4e60 (score 74), whose call site loads the type into edx
-// in retail and eax here. Permuter (17 min, 262 tries, seed 999): no form
-// below 10.
-// Matched in a full build with stand-in SDK headers (was 10): there is no `definition` local; the type's placement
-// record is named through OBJECT_TYPE_PLACEMENT(type) at each of its four uses, and the datum size and block address
-// are written out instead of going through function_x71bcc9.
 // @retail 0xd5260
 s_type_4f0dcc *function_d5260(long type, long index)
 {
@@ -484,8 +476,6 @@ bool function_d5390(long object_index, long key)
 }
 
 /* whether an object placed on one structure bsp stays on another */
-// Matched in a full build with stand-in SDK headers (was 31): the previous bsp index is read from the placement
-// object again instead of from the local copy, which gives retail's branch and second load.
 // @retail 0xd5460
 bool function_d5460(short previous_bsp_index, short bsp_index, long object_index)
 {
@@ -645,13 +635,6 @@ void __stdcall function_d4e60(short bsp_index)
 }
 
 /* fills in the data a scenario object is made from */
-// Matched in a full build with stand-in SDK headers (was 135): type is a plain long (no volatile; the
-// caller 0xbf0f0 stays matched), the function has one return with the create / definition / palette
-// index tests nested around the rest (the two early returns gave another register convention: retail
-// has the palette in ecx and type on the stack), result is declared before definition, flag 8 is set
-// in two arms (the type mask, then the datum's flag byte tested as a byte) and cleared in the third,
-// and the rotation's address is held in a local that a const reference names, which keeps it out of
-// the call's argument evaluation.
 // @retail 0xd5060
 bool function_d5060(s_scenario_block *palette, long type, long unknown10,
 	s_type_4f0dcc const *datum, bool unknown, s_object_placement_data *data)
@@ -732,10 +715,6 @@ bool function_d5060(s_scenario_block *palette, long type, long unknown10,
 }
 
 /* makes the scenario's objects that come with the map */
-// Matched in a full build with stand-in SDK headers (was 64): the placement definition is read into two named locals;
-// the offset tests use the first and the palette address is computed from the second (written out, not through
-// function_x6e4ccb). The two share a register but are separate values to the compiler, so the palette's offset load
-// is not merged with the test's and the later re-read gets retail's `mov eax, ecx` copy.
 // @retail 0xd5560
 void function_d5560(bool skip_existing)
 {
@@ -803,27 +782,6 @@ PRIVATE __forceinline bool placement_creatable_d5640(s_type_4f0dcc const *datum,
 
 /* makes the scenario's objects that belong on a new structure bsp and
    don't exist yet */
-// score 184 (was 203; fast build): walked statement by statement against retail, no behaviour
-// difference left: every field offset, test direction, callee and argument order agrees (retail's
-// 0xd57da-0xd5857 is function_d5910(datum, false) inlined, with its name_index test folded into the
-// 0xd57a4 test before it). What changed is the form: the clear is a member of the bits struct,
-// because a plain memset of a local this large makes VC realign the frame (`and esp, -8`; retail's
-// prologue at 0xd5640 has none; same as 0x221a70); the block and palette come from the file's
-// function_x71bcc9/function_x6e4ccb (retail loads size, datums offset, palette offset in that order
-// at 0xd573d-0xd5745; written out by hand: 198); the `(char)` cast on g_4686c4 is gone (same code,
-// retail's byte load at 0xd581b comes from the plain `1 << g_4686c4`). Left: retail keeps -1 in ebx
-// the whole function (0xd5668, 0xd57c3, 0xd5837, 0xd5857 re-make it after the bool in bl) and the
-// loop's type in [esp+0x10] (0xd5712, 0xd587c); ours puts type in ebx and uses -1 as an immediate.
-// Retail also stores the iterator's object at [esp+0x28] (0xd56b9, 0xd5708), a slot in front of the
-// iterator; a struct { s_placement_object *object; s_type_f1af8e iterator; } gives 171 and a
-// 0x2e8 frame, but it is a stack-layout-only local, so not kept. Calling function_d5910(datum, false)
-// instead of the written-out body stays out of line (call, `push 0`; 258, 494 bytes) where retail
-// inlines it, so the body stays. Tried: type declared per loop (184, same), memset as an
-// initializer or a zeroing loop (still realigns).
-// Matched in a full build with stand-in SDK headers (was 184): the object iteration keeps the object in a struct in
-// front of the iterator (as matched 0x3d380 does; retail stores it at [esp+0x28]), the creatable test is an inlined
-// copy of 0xd5910 called with force false (retail's 0xd57da..0xd5857 is that function inlined), bit_count is zeroed
-// after existing.clear(), and the palette address comes from a second local of the placement definition.
 // @retail 0xd5640
 void function_d5640()
 {

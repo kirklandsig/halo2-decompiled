@@ -535,16 +535,6 @@ void session_searches_dispose(void);
 #define SESSION_OWNER ((s_session_owner *)&g_527330.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// MATCH (was 51): 0x6de50 is a member of s_session_owner and 0x70190 a member of
-// c_session_state_matchmaking (their bodies unchanged), called as
-// SESSION_OWNER->session_owner_initialize(...) and
-// g_527330.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER):
-// the member call leaves this caller without 0x70190's register summary, so it
-// reloads the owner constant after the call as retail does. Form by Roasted-Codes
-// (#1527, 2026-11-26); lane 2 r162 traced the cost to 0x70190's member form.
-// Alone it cost matched 0x54590 (since given up) and then the layout-sensitive
-// 0x185be0 and 0x24cf66; landed with the 0x391f0 and 0x146320 matches, which
-// keep both matched (0 lost). The earlier score notes are in git history.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long unknown40, long unknown44, void *unknown2c, c_class_58d20 *session_a, c_class_58d20 *session_c, c_class_58d20 *session_b)
 {

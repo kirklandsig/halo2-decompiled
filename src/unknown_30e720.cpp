@@ -263,56 +263,6 @@ static __forceinline body_30e720 *side_body_30e720(side_30e720 *side)
 	return ((linked_30e720 *)address)->body;
 }
 
-// Matched (was 87): the joins loop reads its start from the list through a
-// const-reference size accessor and each join's two bodies through helpers;
-// the accessor leaves the loop's `c >= 0` test as one more use of the shared
-// zero, which makes the zero's long piece cheaper to reload than to keep in
-// ebp (retail reloads it), and the two returned bodies are candidates that are
-// coloured before the counter, which then takes edi. In the island section
-// the bodies count is read through an accessor, the group count is named in
-// the single-group test, and the action is addressed through a helper.
-// Before, 80 (was 86): a linked pair's side gives its body through a helper and
-// the caller reads the island from it, the second side is read again from the
-// list, and the link counter starts before the loop's entry test: the second
-// side's loads, the address order and the entry test's place agree with retail.
-// Before, 86 (was 189): an island is appended by comparing its list's size
-// with its capacity through two const-reference accessors, the moved island is
-// read through the list's data pointer, the counter starts at the list's size
-// less one, and the bodies loop has its own entry test like the other lists:
-// the opening, the island creation and the empty-island arm now agree with
-// retail. Left: the zero register is not yet live before the outer loop, a
-// scratch register parity after the pair list, and the action section's
-// registers.
-// Before, 189 (was 216): a created island's index is stored through a helper taking
-// it by value; the value is one more candidate in the island-creation block,
-// which lifts the created island above the moved body in the colouring order,
-// so the created island takes ebp and the body ebx as in retail.
-// Before, 227 (was 345): the pair list's room comes from a constructor taking the
-// three counts (links, joins, actions), which loads all three before the sum as
-// retail does, and a link's island is found by stepping a byte pointer back from
-// the side, which gives retail's separate subtraction. Left: the second side's
-// load is still folded, ebx/ebp are swapped in the split section, and the opening
-// decrement.
-// Before, 345 (was 396): rewritten from retail: the joins loop reads each join's
-// owner through the join entry, the list and link loops are guarded by their own
-// entry tests (`if (0 < n)`), the single-group test is a file-local helper with a
-// named result, and the islands are appended by a file-local helper. The empty
-// grouping destructor is defined with its class (src/unknown_3720a0.cpp), so this
-// function calls it with its own EH state as retail does.
-// Before, 396 (was 396): Frame 0xc8 agrees; the initial counter load and
-// saved pointer slots differ, and the cleanup call is absent.
-// Byte result on owner tests 396; deletion guard 396; body while 396;
-// link reference 396; direct join reads 417; action cursor 461;
-// earlier transfer-buffer declaration 396; reference indexers 396.
-// Pair-list rename 396; action-buffer rename 396; grouping rename 396;
-// direct body array 461; join next-slot 397; direct owner tests 458;
-// group while 396. NOT kept: island next-slot 387 puts the size update
-// before the element store; retail updates it afterwards.
-// Outer postdecrement 461; counter scope 396; current pointer name 396;
-// action scan snapshots 396; capacity call plus size store 443;
-// group entry reference 456; reverse transfer postdecrements 494;
-// forced owner inline 396. Original body and helper restored.
-// a created island's place in the island list
 static __forceinline void set_index_30e720(island_30e720 *island, long index)
 {
 	island->index = index;

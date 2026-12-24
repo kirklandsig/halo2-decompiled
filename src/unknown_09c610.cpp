@@ -86,83 +86,6 @@ struct s_9cca0
     byte field_7e[10];
 };
 
-// score 0 (was 9): matches retail (m3 lane 4 round 193). The record is declared inside the `if` block (its scope
-// starts after the 0x122c10 call, so the flag test moves above the late stores) and the tag is stored before the
-// second vector copy: the tag then holds EAX across that copy, so the second vector goes through EDX and ECX only
-// and the first vector's k is stored last, as in retail. The marker before the tag gives retail's tail. Location,
-// first vector, marker, tag, second vector (kept) matches, and so does the marker moved to the front; found by
-// building all 720 orders of the six stores in both scopes in a two-file link harness with an external 0x184440
-// (0.5 s a variant): at function scope the best order is the old body (9), tag-then-marker ahead of the second
-// vector is 2 off. The escape through 0x184440 was not the cause, so the BLOCKED-BY below no longer holds.
-// Earlier (at 9): the two vector copies and the global's test are ordered
-// differently; retail sinks the k component's store past the global's test and
-// loads the tag after it, ours stores the tag before the test. The test can only
-// move above the event's stores when LTCG knows the event's address does not
-// escape: passing it to a small non-capturing callee instead of 0x184440 gives
-// retail's order, so this waits on 0x184440's body (BLOCKED-BY 0x184440).
-// Tried: the first zeroing through the member array 9; the tag in a local 58;
-// the tag test on the input 9; the vectors copied with memcpy 9; `&field_7e` 9.
-// Round 19: the global flag read into a named bool before the event 53; the marker stored
-// before the tag 10; the input as a typed struct 9 (same code); the vectors copied by component
-// through source pointers 50; the tag stored first after the zeroing 31. Diagnostics in 0x184440:
-// without its set_location call, or with a non-recursive stand-in for it, the test moves above
-// the k store as in retail but the vector copies then store i early (12), so the escape comes
-// through the recursive set_location and is not the whole difference.
-// Round 69 (lane 16, fast): the two vector copies in the other order 13; the call's test as nested
-// ifs 9 (same code); the two long fields copied after the vectors 29; the input pointer declared before
-// the event 9 (same code); the marker stored right after the zeroing 10. 0x184440's file is on another
-// lane's list this round.
-// Round 70: the callee's record type shared and used directly 9; the existing point setter 57;
-// the existing vector setter 57; an aggregate location copy 9; the local declarations swapped 9;
-// the global pointer saved at entry 70, between the vector copies 9, and after them 9.
-// Round 123 (lane 8, fast): the two long fields reversed 13; the first long after the first vector 26; the tag after the
-// second vector 9 (same count, other order); the marker before the second vector 10; the memsets swapped 16; references
-// to the input vectors 42. Diagnostic, not kept: 0x184440 giving the location setter a local copy of the location moves
-// the test above the stores as retail (12; 0x184440 1007, 4621 bytes). On that diagnostic: memcpy copies 12, the vectors
-// swapped 14, source pointers 44, the second vector by component 55 (209 bytes), the tag after the second vector 12,
-// marker before tag 10, marker after the zeroing 10, marker before the second vector 10; with marker before tag: longs
-// reversed 13, both longs after the first vector 21, the second long after it 22. The second copy's i store stays late,
-// so more than the escape differs. Retail's 0x184440 passes `arg_2 + 0x1c` to the same self-recursive setter, so the
-// setter's summary is the open question; its file is on another lane's list this round. Still BLOCKED-BY 0x184440.
-// Round 85 (m3 lane 9, fast): the flag read as `*(byte const *)`, `*(bool *)`, `*(bool const *)` 9 each (same code); the event through a non-const
-// cast 9; a forceinline helper for the flag and tag tests and the call 9; one filling the event through a pointer 9; both 9; the callee's arguments
-// read before the flag test 9; `inline` on the recursive location setter's definition 9 (0x175180 and 0x175100 still match). Still BLOCKED-BY 0x184440.
-// Round 109: global guard before the tag and marker stores 11, with their order reversed 11; marker before the guard 11;
-// tag before the guard 12; guard between the vectors 16; guard before both vectors 26; guard before event initialization 55
-// (204 bytes); combined early global/tag guard 60 (208). Original body restored; still BLOCKED-BY 0x184440.
-// Round 88 (m3 lane 16, fast): the recursive location setter taking a const reference (header, definition, every call) 9;
-// the tag lookup's result named 9; a bool result 9; the first vector copied as a point 9; the tag tested before the flag 17;
-// the flag pointer saved at entry 70 (as listed). Still BLOCKED-BY 0x184440.
-// Round 75 (m3 lane 11, fast): the event declared inside the `if` block, not at function scope, 12: the flag
-// test then moves above the late stores as in retail (the escape no longer orders it; the setter's escape need
-// not be the cause), and what is left is the vector copies' store schedule. On that scoped form: the marker
-// stored before the tag 10 (the tail then matches: tag load, marker, tag); the vector copies swapped 12; memcpy
-// copies 10 (same code); the location as one s_location member copied whole (object_queries.h) 10 (same code);
-// the location copied after the vectors 24; its two dwords reversed 13. Left on the 10 form: ours stores the
-// first vector's x before the location's second dword and sinks the second vector's y below the test, retail
-// stores the location dword first and sinks the first vector's z. Another lead: the build's stand-in callers pass
-// 0x184440 and the location setter pointers read from a volatile buffer, which retail's image has no equivalent of.
-// Round 71 (m3 lane 13, fast): all 48 orders of the two location dwords, the two vector copies and marker/tag on the
-// block-scoped record: best 10 (location 1, location 2, first vector, second vector, marker, tag), then 12, 12, 13, 14,
-// 15; that form without the named input pointer 10 (same code); one whole-record memset 75 (173 bytes); the first
-// vector by component with its k after the second copy 57 (movss, 209 bytes); the memsets swapped 17.
-// m3 lane 10 r87 (fast with 0x9c910/0x9f880/0x9ffa0): the input's two vectors through one array pointer (`vectors[1]`,
-// `vectors[0]`) 34 at function scope, 32 block-scoped, 33 block-scoped with the marker before the tag (the input pointer
-// takes a register of its own and the copies lose retail's `lea`); block-scoped with the location pair as one 8-byte
-// memcpy 12 (same code as the two longs), with the marker before the tag 10 (same code as the 10 form). Retail's 0x184440
-// passes `arg_2 + 0x1c` straight to 0x175180 as ours does (same call set), so the escape differs only by summary.
-// Block-scoped with the ten-byte zeroing moved after the vector copies 52 (201 bytes), after the marker 52.
-// Round 109 (m3 lane 16, fast; all with the event declared inside the `if` block, whose marker-before-tag form re-measures 10):
-// the tag stored first after the zeroing 31; marker and tag both first 29; the two vectors copied through references to the input
-// vectors 44; the flag pointer read into a local between the two copies 10 (same code); the marker right after the zeroing 10.
-// Retail's 0x175180 passes its own parameter on to the recursive call as ours does, and 0x184440 calls the same functions in both builds
-// (checked through the link map), so the escape that orders the flag test comes from 0x184440's body (965). Still BLOCKED-BY 0x184440.
-// Round 173 (m3 lane 6, fast): `if (!0x122c10(...)) return false;` before the fill, the record at function scope 9 (same
-// code), declared after that return 9; the record declared inside the `if` block as the matched sibling 0x9c610 does
-// 12 (the flag test then sits where retail's does; ours stores the first vector's i before the location's second dword
-// and its k early, retail sinks that k past the test), with the marker before the tag 10, plus the tag test on the
-// input 10; the early return with the record in a block after it 12; the record in a block that also encloses the 0x122c10
-// test 9 (function-scope code): the flag test moves only when the record's scope starts after that call.
 // @retail 0x9cca0
 bool c_breakable_surface_damage_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {
@@ -307,33 +230,6 @@ struct s_input_9c610
     byte field_34;
 };
 
-// score 2 (was 2): with 0xe4a20's parameters in its handle-first order, the call passes the biped (local_1)
-// as the handle, as retail does (`mov ecx, ebx`, with input->field_2e pushed as the contact). The source had
-// passed field_2e as the handle and the biped as the contact. Flag 7 of +0x20 is the plain
-// `input->field_20 & 0x80`, retail's `mov al / test al, al / jns`, now that the call setup is retail's.
-// Left: the contact's movsx goes to EAX where retail uses ECX. Also tried: `!= 0` 2, `(char)x < 0` 3,
-// TEST_FIELD_BIT(x & 0x80) 29, a (long) cast on the contact 2.
-// Before 0xe4a20's order was fixed: the plain test 23 (also as a char < 0 test or a byte mask),
-// TEST_FIELD_BIT((x >> 7) & 1) 13 (kept),
-// TEST_FIELD_BIT(x & 0x80) 13; flag 1 rewritten the same way 56, both 63; one flags local for
-// the copy and both tests 49. Earlier (at 23): the flags store first of the second copy group
-// 23 (kept); before the vector copy 67; first of all 67; before field_3c 27. Shared absolute
-// lookup inline 23, out of line 122; shared index reconstruction 107; both shared inline
-// operations 114; point local at notification 23, before guard 23, across dispatch 23; shared
-// lookup with point lifetime 23. Final validity predicate 129; byte success result 23; unsigned
-// reconstructed handle 23; signed-byte material 46; bool presence field 23; named validated tag
-// result 23; source-width pool index 112; unsigned salt word 24. Byte notification read 46; byte
-// tail read 23; both byte reads 46; word notification read 46; word tail read 23; both word
-// reads 46; signed-byte tail read 23; byte notification/signed tail 46.
-// Round 11 (lane 17): unchanged; 0xe4a20 (contributor code, src/bipeds.cpp) is still todo at 104.
-// MATCH (lane 16 round 99; the call line in 0xcaa60 changed with its owner's OK on #1109): with 0xe4a20's
-// parameters as (handle, contact, point, knocked) this function matches byte for byte, 0xe4a20 stays matched
-// and 0xcaa60 stays at 224. The point is then evaluated between the two
-// pushes, so its EAX is taken when the contact is loaded and the movsx goes to ECX. (handle, contact, knocked,
-// point) matches too; (point, handle, contact, knocked) 4 and loses 0xe4a20.
-// Before the order changed, in this body alone (all 2,
-// same code): a short contact local, a long contact local, a point local; a word contact field 2 (movzx);
-// the contact read back from the filled record 8 (430 bytes).
 // @retail 0x9c610
 bool c_damage_aftermath_event_definition::v11(long arg_0, long const *arg_1, long arg_2, void const *arg_3)
 {

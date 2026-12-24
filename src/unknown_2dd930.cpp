@@ -162,13 +162,6 @@ public:
 // collects what the planes touch: the planes moved into the tree's
 // coordinates four at a time (the last group padded with the first of its
 // planes), with their normals' magnitudes alongside
-// Matched (was 166): the groups are finished backwards from the first free one,
-// which the helper takes by reference and steps back in place, beside a pointer
-// to the last magnitudes that is stepped through a reference (so the mask and the
-// tree's origin are read again on every pass and the doubled distance twice);
-// the pending state's constructor stores its last field before its first two
-// fields; the root is taken first, the count after the fixed-point offset and
-// the planes last, just before the loop, which keeps the query in esi.
 // @retail 0x2dd930
 void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)
@@ -212,9 +205,6 @@ void __cdecl function_2dd930(void *data, s_visibility_plane_query const *query,
 	walk.function_2dc220(&pending, root, &fixed_point);
 }
 
-// Matched (was 30): the pending state's constructor is a body in store order, the tree's
-// root is bound by a constant reference before the scale store, the origin is read
-// straight from the tree, and the diameter is set after the centre copies.
 // @retail 0x2ddbd0
 void __cdecl function_2ddbd0(void *data, s_visibility_sphere_query const *query,
 	s_visibility_query_list *second, s_visibility_query_list *first)

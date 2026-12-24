@@ -1623,36 +1623,6 @@ long function_26a740(long object_index, s_clump_activity_view *clump)
 	return function_26a780(clump, &candidate);
 }
 
-// score 3 (was 3): the array cursor LEA precedes the initial JLE/MOVZX instead of following them.
-// Earlier: retail caches the generation in ebx (reloaded after each mark store and call) and reloads the prop pool at each use; ours caches the prop pool in ebx and loads the generation at each use.
-// frame 0xd8; entry generation scheduling, child-next register and count/end traversal differ; fresh destination head 171f; short plus fresh head 167 plain; short/end 216f; typed object views 192f; delayed source base 219f; source first 211f; masked slots 198f.
-// Round 280: remaining-count traversal 128 plain; current-child handle 164; collection write cursor 172; array scope 167; early active flag 199.
-// Child/countdown 125; short remaining 125; unsigned remaining 125 (each only three below the retained countdown).
-// Frame pointer 198; depth zero 313; later generation increment 130; native source slot 175; size preference 360; first-walk generation snapshot 178.
-// generation after destination 221; generation after head 126; read-only source 128; source reference 128.
-// read-only copy 128; read-only first walk 128; ordinary prop inline 128; separate copy noinline 128.
-// Entry group helper 128; fresh-head group helper 128; native prop field 128;
-// prop handle at use 128; child extension at use 128; owner extension at use 130;
-// native entry slots 219; direct populated-array index 160.
-// Round 69: existing inline datum lookup in the collected pass 288 (generation then cached as retail, but the
-// object query inlines there); short/long index loops 161/160; child next into the walking index 165;
-// child next with an else arm 167.
-// Round 247: generation comparison reversed / child for-header update / both 128/128/128; validation and cursor at latch, alone or with either/both 166/166/166/166; complete form with nullable child result 172. Generation/pool and child/countdown homes remain.
-// Round 263: shared datum validation with object-query inline/global-noinline/scoped-noinline
-// declarations 288/288/288; each with ordinary-inline prop iterator 288/288/288;
-// inline/global-noinline query with positive validation blocks 288/288. Frame 0xdc; all restored.
-// Round 299: shared member iterator, entry workspace/native prop-field subsets 130 each;
-// generation after destination/source/head on that graph 224/120/138; source timing
-// with complete twice-used mark slots 84 plain. Short/unsigned-long/word remaining
-// 81/84/81; positive validation with latch cursor and long/short/unsigned-long/word
-// remaining 80/3/80/3. Shared members, source timing, mark slots and short latch kept,
-// 3 plain at 737/737 bytes; counter/cursor declaration placements, const cursor and
-// joint copy-role names 3 each. All other forms restored.
-// Round 304: collected-count consumption/postdecrement 3/3; cursor consumption alone/with count 81/81;
-// word/long collection 4/12; populated-end traversal 85; collector write cursor 32.
-// Original body restored; cursor LEA still precedes the positive-count branch and extension.
-// Round 84: guarded signed/word do loops 40/93; comma and split for-initializers 3/3/3;
-// equality countdown 3; plain while 3; guarded signed inequality do 40. Original body restored.
 // @retail 0x269580
 void function_269580(long destination_index, long source_index)
 {
@@ -1773,7 +1743,7 @@ long function_26ace0(long object_index, long actor_index, short type)
 void function_269250(long clump_index, long actor_index);
 
 /* picks the clump group whose score beats the best so far for the actor; the score is computed and compared inside
-   the team test, and the shared datum step scans through data_find_index (lane 8 r230) */
+   the team test, and the shared datum step scans through data_find_index */
 // @retail 0x2689d0
 void function_2689d0(void)
 {

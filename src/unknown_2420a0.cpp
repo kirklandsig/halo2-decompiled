@@ -1296,134 +1296,6 @@ void function_2422d0(long slot)
 	}
 }
 
-// Matched in a full build with stand-in SDK headers (was 7): the free-slot assignment sits in its own else-if arm
-// with `continue`, and both failure arms set the result.
-// Before:
-// score 7 (was 7): the object index is kept in EDI and the object in EBP, retail keeps them the other
-// way round. Native index/eligibility/object reference 7; team-index/team-object/
-// other-count names 7; second-loop element address/nested accept 7; native slot table/
-// const object pointer/table-entry address 7; slot-field address 60; the object getter at each
-// use 86 (reloads after the call); index or object local renamed to sort first or last 7 each;
-// the reject arm first 7; the rejected count advanced in its own statement 7.
-// Round 53: function-scope object index reused for the second loop's element 7; permuter (58
-// variants) 7; lookup written without the inline getter 7 (diagnostic); a `long i` per loop 7;
-// `dword` object index 7; the eligibility result in a named bool 79.
-// Lane 15 round 42 (fast): object and slot declared before the index 7; no slot local 79 (index EDI and object EBP
-// stay); `short slot` 7; nested tests through a table-entry pointer with `continue` 7; one && test with `continue` 7;
-// a named team entry pointer 7; the table value named in the test 7; the flag cleared after the reject store 9
-// (with a named eligibility bool 9); `++i` 7.
-// This round: team-entry field reference 104 (267 bytes); register index/object/both 7 each;
-// accepted field reread 54; rejected field reread 50; both field rereads 104; nested two-use
-// table-entry pointer 7; force-inline object getter 7. Original body restored.
-// Round 31 (lane 18, fast): the object pointer defined from the team entry before the index local 7; the
-// accepted store through the slot local 31; the call on `object->slot` with the table test on the slot
-// local 31; the second loop's element in a named local 7; the rejected count copied to a loop bound 7.
-// Original body restored.
-// Round 61: diagnostics (reverted): one more real read of the object flips both registers to retail's (80, 300 bytes),
-// one read fewer of the index does too (50/54), so retail ranks the object at or above the index with the same final
-// reads. `__assume` on the object 7, on the index 7, on the slot 7, on a team-entry pointer 7, on a table-entry pointer in
-// the accepted arm 7, on one before the test 79 (268 bytes); on a header pointer 64. A dead object read 7; the slot read
-// twice 7; a late-folding ternary or switch around the slot read 7/7/7; separate reads of the team entry for the index and
-// the getter, either order, 7/7, through an entry pointer 7; inline list-append, table-set or claim helpers 7/7/7; the
-// object declared at function scope 7; an inline slot accessor at every read 79, with the slot local 7.
-// A copy of the index for both stores 7, across a pointer `__assume` 7; a second read of the team entry for the stores
-// across one 7; a pointer `__assume` between the getter and the slot read 7.
-// Round 75 (lane 1, fast): a compiled-out `do { } while (false);` at the loop top, after the index, object or slot, at
-// either end of each arm, at the loop end, or before or after the first loop 7 each (11 places); the index through an
-// inline getter 7; the index declared at function top 7; object then index declared bare at the loop top 7; the getter
-// taking the index by const reference 7, or filling an out parameter 7; a NULL object seed before the getter, in the
-// loop or at function top, 7/7; an accepted flag then a reject test 7; a named element pointer with `continue` in the
-// accepted arm 7.
-// Round 172 (m3 lane 4, fast): an accepted flag with the reject arm under `if (!accepted)` 7; the function-scope
-// declarations as result, arrays, count, i 7; count before result 9; i before result and count 7; the scalars
-// before the arrays 7; the table filled by `memset(..., 0xff, ...)` 7. Diagnostics: either second-loop call removed
-// 63/67 (the whole allocation moves).
-// Round 156 (m3 lane 6, fast): a per-iteration pool local (`objects = g_4e0300`) with the direct lookup 7; a named
-// masked index for the lookup 7; 30 random combinations of declaration order, function-scope index, getter/direct/pool
-// lookup, short slot, the three reject-arm orders and the inverted test 7 (12), 9 (14), 11 (4); the table initialised
-// by an initializer list 94; separate loop variables for the first and third loops and a named element in the second,
-// all seven combinations 7. 0xb8540 is still a stub here (retail calls the real function).
-// Round 80 (m3 lane 1, fast with 0x2447f0): a const object target 7; a function-scope team base pointer for the
-// index reads 82; the table test written `NONE == ...` 7; a named second-loop element with the rejected store
-// before the result store 9; a function-scope slot local 7.
-// Round 100 (m3 lane 9, fast): the stubbed 0xb8540 replaced by its disabled draft (diagnostic) 7, so the stub is
-// not the cause; one store of the index through a target pointer chosen per arm 100 (300 bytes); a `long const`
-// index 7; the second slot read named and used for the test and the store, with `continue` 7; index and object
-// at function scope with the index reused for the second loop's element 7.
-// Round 156 (m3 lane 8, fast): a function-scope team walker advanced in the for increment 82, advanced at the body's
-// end 81; the 0x243a80 rejection and the taken-slot rejection as separate arms 79; the accept nested under the
-// 0x243a80 test with `continue` and the reject code after it 7; a team entry pointer at the loop top 7 (same code);
-// the two arrays declared the other way round 7; the third loop's test as a `continue` 7; the first loop as `while`
-// with the increment at the body's end 7 (all the same code).
-// Round 86 (m3 lane 14, fast): loop 2 over a stepped `long *` element pointer 70; loop 3's test with the table read
-// before the 0x243a80 call 12; the team count through an inline reader 7 and the team entry through an inline
-// accessor 7 (both the same code); loop 2 as `while` with the increment at the body's end 7 (same code); no slot
-// local re-measured 79 (a repeat of round 42's form). Diagnostics: without loop 3 the swap stays (71); without loop 2
-// the whole allocation moves (108).
-// Round 174 (m3 lane 6, fast; the one-file harness does not reproduce this function): the getter given a second
-// read of the team entry through a `dword const` view, the index local before or after it 7/7 (merged, same
-// code); the object looked up by the entry's low word through a `word const` view 47 (`movzx eax, bx`: the object
-// takes EDI as in retail, but the index takes EBX and the team walker EBP); a header pointer local between the
-// index and the object 7 (same code); the absolute index as a named `word` local 81; the entry held as an
-// index/salt pair with the pair's index for the lookup 81.
-// Round 195 (m3 lane 4, fast): no index local, the team entry read for the lookup and both stores 104 (267 bytes, the
-// stores reload the entry after the call); a const object pointer and a const slot 7; the index assigned inside the
-// getter's argument 7; loop 3's result store ahead of the 0x2422d0 call 9; a short slot with `NONE == ...` 7.
-// Round 200 (m3 lane 4, fast): a 609 s permuter run (seed 2002, 66 tries) none below 7; the slot table as `dword` 7, the
-// others list as `dword` 7, the slot as `int` 7, the object index as `int` 7 (all the same code).
-// Round 184 (m3 lane 6, fast): the slot test through an inline predicate taking the object 79 (the no-slot-local code);
-// the accepted store indexed by a second getter lookup 141 (331 bytes); the rejected store reading the team entry again
-// 50 (the pair flips to retail's, but the entry reloads after the call); a team entry pointer for the index and the
-// getter 7; the object as a reference 7 (same code).
-// Round 128 (m3 lane 9, fast): the reject store and the increment as two statements 7; a `short` loop counter 92 (288
-// bytes); a `short` count 80 (284 bytes; the swap stays); result and count assigned after the memset 7 (same code); the
-// arrays declared slot table first, count before result 9. Re-measured: no slot local 79 (count then takes EBX and the
-// team walker a stack slot). The index/object pair stays EDI/EBP against retail's EBP/EDI in every form.
-// Round 129 (m3 lane 9, fast): a per-iteration team array base (`teams = ...->teams`, then `teams[i]`) 7; the reject arm
-// in retail's store order (`others[count] = index; result = false; count++;`) 7; a `byte` result 18 (289 bytes); a
-// `register` object pointer 7; the object looked up from the team entry first and the index read from the entry after
-// the slot read 7 (all the 7s the same code).
-// Round 94 (m3 lane 2, fast): a redundant `if (0 < team_count)` around the first loop 9 (the guard's jle moves ahead
-// of the i store, the pair stays); `if (0 < count)` around the second loop 71 (the NONE fill takes ECX), around both
-// 71; the slot passed to 0x243a80 through an inline `object_slot(*object)` with no slot local 79; the getter called
-// through an inline wrapper taking the index by const reference 7 (same code).
-// Round 116 (m3 lane 10, fast): the object pointer bound by const reference to the object header's field 64 (it is
-// reloaded after the call); the team entry bound by reference for the index read 7; the third loop's two tests
-// nested 7; the team view through an inline accessor 7; the team view read through a const view 7 (all the 7s the
-// same code). Re-measured by mistake (listed): object declared bare first 7, `NONE ==` 7, a named second-loop
-// element 7, `short slot` 7.
-// Round 110 (m3 lane 14, fast with 0x243a80, 0x2422d0, 0x15e130 and the caller 0x2447f0, all matched each time). The pair is
-// a weight contest, not a symbol-order tie: 0-30 dead initialised locals at the top 7 each, and 16 of them between the index
-// and the object with 0-30 more at the top 7 each. Diagnostics (value-wrong, reverted), registers as index / object / team
-// walker / rejected count: main's body EDI / EBP / EBX / stack; retail EBP / EDI / EBX / stack; one more object read in the
-// block after the 0x243a80 call (a third condition) EBP / EDI / EBX / stack, retail's whole assignment (54 with the extra
-// compare); the same read in the reject arm EBP / EDI / stack / EBX (77), in the accept arm EBP / EDI / stack / stack (98,
-// 295 bytes); no slot local EDI / EBP / stack / EBX (79). So retail's object carries one more reference than ours inside
-// the two blocks around the call, or its index one fewer, and the walker keeps EBX only while the object's range ends at the
-// table test. Tried: the slot through a `short const &` to the object's field for the call, the test and the store 60 at 284
-// bytes (retail's four registers, but the field address is formed, `add edi, 0x17e`, and the re-read is `[edi]`); a
-// `short *` to the field 60 (the same code); a second pointer local copied from the object, before or after the slot read,
-// 7/7 (copies fold); a named header pointer with the object read from it 7; a pointer or a reference to a zero-offset first
-// member of a view of the object 7/7, a derived view converted to its base 7 (all fold to the object); the slot local at
-// function scope and reused as the third loop's counter 7.
-// Round 211 (m3 lane 4, fast): the reference bindings that matched 0x2c5897's mask: the object pointer as
-// `s_slot_object *const &` 7; the slot as `long const &` 7; both 7 (all the same code); the index as a `long const &`
-// to a cast copy of the team entry 104 (267 bytes: the cast folds and the reference reads the entry again after the
-// call); the bound object with no slot local 79.
-// M3 lane 9 r139 (fast with 0x2447f0, 0x243a80, 0x2422d0 and 0x15e130): `__assume(object != NULL);` at the end of the
-// first loop's body 7, `__assume(object->slot >= NONE);` there 7 (diagnostics of reference weight at the join,
-// reverted); the accept test split with a `long *entry` to the table slot under the 0x243a80 test, `continue` after
-// the accept and the reject code after it 7 (all the same code); the team array base read into a local before the
-// first loop 82, at the function top 65.
-// M3 lane 9 r141 (fast with 0x2447f0, 0x243a80, 0x2422d0 and 0x15e130): the table test nested under the 0x243a80
-// test with the reject code written in both failing arms 79 (284 bytes); the lookup through a new inline getter with an
-// unused type-mask parameter 7; the object and slot in an inner block with an accept flag (reject under `if (!accepted)`
-// via an empty accept arm) 7; a `register` index 7; the three loop locals declared bare, then assigned 7 (all the 7s
-// the same code). Redundant parens, 1-3 deep, around the getter call, the table test or the stored index 7 each (9 forms).
-// Round 116 (m3 lane 13, fast with 0x2447f0, 0x243a80, 0x2422d0 and 0x15e130): the slot as a `short const &` bound to the
-// object's field and passed as `(long)slot` 79; the team entry copied whole into a local for the index 117 (316 bytes);
-// the accept test and store through one `long &` to the table element 79 (268 bytes); the first loop's body in its own
-// block 7; a `dword` index with a `short` slot 7 (both the same code).
 // @retail 0x2423f0
 bool function_2423f0()
 {
@@ -2370,16 +2242,6 @@ bool function_241900(long player_index)
 }
 
 #pragma inline_depth(1)
-// score 13 (was 13): the cause's team is loaded into EAX where retail loads it into EDX, and the
-// fields of the event are written in the other order.
-// Round 8: early/top team declarations and player-team name 13 each; early event player 54;
-// early players with direct score-call arguments 54; branched initializer/engine-first 37;
-// selected type 54; default then override 41; direct array with branched initializer 37;
-// defaulted type with if, ternary reassignment or +=7 33 each; Boolean/arithmetic type 54 each.
-// The defaulted type reaches retail's early ECX data load but keeps its type branch and late stores.
-// Original body restored.
-// Matched in a full build with stand-in SDK headers (was 13): the event is declared in a bare block around the event code
-// after the first test, with the statement order of 0x19ebe0 (cause player, cause team through event_player_get, effect team).
 // @retail 0x242e00
 void function_242e00(long player_index, long team)
 {
@@ -2523,31 +2385,6 @@ bool c_game_engine_markers::v16(dword flags, long, long update_)
 }
 void function_15e360(point3f const *point, long object_index);
 
-// score 12 (was 141): only the players' data pointer is loaded after the event's initializing stores
-// (retail loads it into EDX before them). The marker position goes through the existing y-first copy
-// helper function_2417a1 (retail's registers and argument convention throughout, the stored scale read
-// back for its zero test). Before: retail kept the player in EBP and the marker in EDI and spilled the
-// slot to the player's argument home; ours kept the slot in EBP, the marker in ESI and the player in
-// EDI. Tried: the stored scale read back 140; a named scale 140; that test without the player reference
-// 145; without the masked-index local 140; the team through the masked index 135 (603 B); the masked
-// index at entry 136; read through the player reference 140; the player-index reference removed 141.
-// An element pointer for the marker entry gave 32, 12 with the stored scale. Tried on 12: the players'
-// data pointer read before the initializer 13 (data/team registers swap EAX/EDX; also declared at the
-// block top, or const, 13), the cause player's pointer before it 149, the cause team before it 158,
-// the team stored first 144, the effect team first 32/42, the event declared at its use 12, the cause
-// team read through the event's index 12, the initializer and cause helpers called 178..212, the
-// players' data or the cause pointer read before the last change call 63/122 (before the flag store
-// 63/140), a named cause team stored after the effect team 14, the cause team before the cause index
-// 145, a word-cast index 156. Permuter (600 s, 15 tries): nothing below 12.
-// The existing cause setter / initializer / sender forced inline 178/181/107; the player getter forced
-// inline 12; the file-local player accessor 12; an event pointer 12; post-initializer player pointers
-// through either accessor 12/12.
-// 145, a word-cast index 156. Permuter (600 s, 15 tries): nothing below 12. Also tried on 12: an inline
-// cause-player setter 12, the existing out-of-line setter called 178 (565 B, not inlined), a chained
-// inline initializer returning the event with the inline setter 12, the event at function scope 12,
-// typed player-array indexing for the cause team 12.
-// Matched in a full build with stand-in SDK headers (was 12): the event is declared in a bare block around its five
-// statements instead of with the block's other declarations.
 // @retail 0x242ba0
 void function_242ba0(long marker_index, long object_index, long player_index)
 {

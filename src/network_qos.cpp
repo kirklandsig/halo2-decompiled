@@ -41,7 +41,7 @@ PRIVATE s_record_pool **qos_handle_array(void)
 }
 
 /* retail inlines this into all four callers; with __inline alone, LTCG stopped
-   inlining it once lane A round 3's unknown_272b70 code joined the program */
+   inlining it */
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
 	s_record_pool *data = g_4cf8d8;

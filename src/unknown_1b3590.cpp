@@ -576,42 +576,6 @@ long function_1e4a50(long index);
 void function_26c180(long actor_index);
 short actor_behavior_find_level(long owner_index, short type);
 
-// score 59 (was 59): the 0x270750 call passes scratch/sector/target in other registers (its own
-// convention; the extra byte also makes the loop's back-edge jump near, +5 bytes), and after the
-// loop the sector and unit loads and the pool/actor registers are scheduled the other way.
-// Earlier (frame 0x84 versus 0x88 and actor/scratch homes): source store order 145, movement result 142, positive membership scope 161,
-// role names 144, native zero initialization 144, combined setup/result 141.
-// frame 0x84 versus 0x88 and actor/scratch/best homes remain.
-// Double best distance 214; failure-default active result 172; inactive success exit 188;
-// ordered member rejection 144; native point memcpy 144.
-// Full-width result 157; setup-scope best distance 155; early native workspaces 144;
-// initialized query distance 167; shared member iterator 160 (frame 0x88).
-// Nearest-distance name alone 144; candidate-availability result 160;
-// identity after member lookup 144; nested query/distance scopes 144;
-// distance before initial member lookup 144.
-// frame 0x84 versus 0x88 and actor/scratch/best homes remain.
-// Round 110: radius aggregate 140 plain; redundant zero stores omitted 167; selected actor name 144; movement scope 144; search construction scope 144.
-// Library source clear 144; complete source aggregate 219; unsigned candidate 140, with clear 144;
-// slot state view 140, with clear 144; captured successor 143; aggregate and unsigned candidate 219.
-// Admission-result join 166; typed search buffer 140; both 166; candidate-first distance comparison 140;
-// comparison with admission/buffer/both 166/140/166; native settings initialization 215.
-// Native start/candidate/both/selected location receivers 159/139/161/139;
-// start-selected/candidate-selected/all receivers 158/138/160; all with query-output scope 160.
-// Round 70: element member iterator 142 (frame 0x88); with memset source 144; best index scoped in
-// the found branch 132; NONE test as result = false in an else-if chain 59 (kept). On that: location
-// pointer 62; getter at each use after the loop 88; loop member reused 59; best locals first 59;
-// inverted selection test 59; slot data block view (unknownc) 59.
-// Round 218: Chained source validity with data block/alone 64/64; chained sentinels 61;
-// both chains 66; complete point after sector alone/with either/both chains 86/87/85/86.
-// Data-block form does not apply; original body and source construction restored.
-// Round 144, recovered result-first/iterator frame: native slot data 59f; movement
-// result 154f, with slot 154f; search result 121f; search/movement 145f; selection/
-// movement 137f; all results 154f, with slot 154f. Original body restored.
-// Round 41: selected target-index snapshot 62; source-selected target index 62;
-// all-phase target index 85; candidate-selected target index 85; candidate-selected location 84;
-// all-phase location 84; source-selected location 62; source-selected target pointer 131.
-// Round 155: selected actor getter at each use 88; selected pointer at the top 59; inverted 0x1f4460
-// test 59; slot-state pointer local 59. BLOCKED-BY 0x270750 (its convention: target EAX, sector EDX, scratch ECX).
 // @retail 0x1b3fd0
 bool __stdcall function_1b3fd0(long actor_index, s_slot *slot)
 {

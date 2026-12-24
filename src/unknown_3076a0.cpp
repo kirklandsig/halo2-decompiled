@@ -197,11 +197,6 @@ void pair_305f60::function_307720(table_305f60 *table, int first_axis, int secon
 	function_3076a0(table, &key, distance);
 }
 
-// Matched (was 100): the newest contact is addressed once after the index, both transforms
-// are named before the axis reads, the first rotation's second row is formed before the second
-// rotation (so the second one's row is the value spilled), the splats are declared z, y, x, and
-// each side's sign bits are read through a reference to the float, which lets the mask's `and`
-// come before the float's store.
 // @retail 0x307840
 void pair_305f60::function_307840(table_305f60 *table, key_305f60 key)
 {	int const count = table->count;
@@ -314,34 +309,6 @@ void pair_305f60::function_307840(table_305f60 *table, key_305f60 key)
 	}
 	((pair_305790 *)this)->function_305790((manifold_305790 *)table, first_mask, second_mask);
 }
-// Matched: the loop is endless and its last statement returns 0 when the tries run
-// out, which puts the shared `return 2` after the first arm as retail has it.
-// Before, 5 (was 24): the answer is tested through its is_set() member, which
-// makes the one-byte result an aggregate for the frame (retail's esp+0x2c)
-// and lines up every four-byte home. Left: which arm's exit the third arm's
-// return shares.
-// Before, 24 (was 24): Frame 0x44 and extent 847 agree; the returned byte is
-// below the saved this instead of above the two side inputs. The remaining
-// 4-byte stack homes are shifted by four; two distance/return schedules
-// also differ. A prior common result gave 19 in the plain check, then was
-// restored under the exit rule.
-// Earlier: a temporary or early flag 51; flag rename unchanged.
-// SIMD buffers before count 24, before search 24; distinct side names 24;
-// shared side 31; face-index captures 156; backward key pointers 204;
-// named distances 24; common exit 19; direct byte test with it 47;
-// count before result 19; outer returned object with it 47.
-// the features of the axis of greatest separation, tried in turn up to eight
-// times: 1 when the manifold lists them already, 2 when they give a new
-// contact (its separation in the feature), 0 when none does
-// Common result 19 NOT kept: new goto exits require an exact match.
-// New: direct returned temporary 51; constructed/assigned result 51;
-// result before vectors, per pass or before loop 51; shorter vector or side
-// scopes 24; bounded for 282. Original returns and body restored.
-// Round 424: contact_found name 24; mutable returned object 24;
-// valid_contact name 24; encoded keys read through output 24; both side-bit
-// locals 31; both bound-test masks named 24; plain while attempts 282;
-// word edge axes 98. NOT kept: no gain; returned-byte home and the two
-// distance/return schedules still differ.
 // @retail 0x307c40
 int pair_305f60::function_307c40(table_305f60 *table, key_305f60 *key, feature_305f60 *feature)
 {

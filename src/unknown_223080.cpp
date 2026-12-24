@@ -138,28 +138,6 @@ void function_2f800(s_2f800_view *arg_3, s_2f800_source const *arg_0, s_2f800_si
 void function_2c490(long arg_0);
 void function_3f450(long arg_0);
 
-// MATCH (was 2; APPLIED 11-10 by the m3 coordinator, full check 0 lost): 0x2f640's parameters declared (index, dimensions,
-// extent, ...) at its definition, this declaration and this call match this function, 0x2f640 and 0x2f600 still
-// matched (m3 lane 12 r103, build/r103/held-223080.patch).
-// Earlier (was 71): the 0x2f640 call sets ecx before edx, retail edx first:
-// BLOCKED-BY 0x2f640, whose parameters retail declares (index, dimensions,
-// extent, ...): that order at its definition and this call matches this
-// function with 0x2f640 still matched, but its file is machine 1's. At 71
-// (since solved): the 0x2f6b0 convention, the 0x3f450 argument's pointer
-// register and the else-branch copy's rotation. Else copies swapped 71; dimensions through a pointer local 71;
-// menu guard split 71; grid locals declared separately 71; arg_6 through
-// a local 71; local_4 at function scope 71; arg_0 == 0 71; else rects
-// through a local pair 73. Struct-copy of the pair 58 but positional
-// only; field-by-field 146; arm swap 122 (earlier rounds).
-// Round 113: shared extent/dimensions/position pointers 2/2/2; all three pointers 2;
-// shared count/mode/both 2/2/2; early extent through three calls 2. Call tuples unchanged.
-// m3 lane 9 r76 (fast): grid locals declared local_2, local_1, local_3 2; local_0 declared in the if block 2; the
-// menu-count test as `> 0` first 31 (445 B); local_4 set in an if/else 126 (447 B); the header stores reversed 4.
-// Round 70 (m3 lane 1, fast): the dimensions argument cast to its const pointer 2; a `const &` local for it 2; the grid
-// locals as one struct and as one array 52/52 (447 B); an inline wrapper taking retail's order 2; the dimensions copied
-// to a const local 126 (466 B). Still BLOCKED-BY 0x2f640.
-// m3 lane 12 r103 (fast): the grid locals in the if block 2; each declared at its first use 2; declared local_3,
-// local_2, local_1 2; local_1, local_3, local_2 2; the two grid calls ahead of the menu copy block 130 (449 B).
 // @retail 0x223080
 void function_223080(long arg_0, long arg_1, long arg_2, s_223080 *arg_3,
 	long arg_4, long arg_5, s_223081 const *arg_6)

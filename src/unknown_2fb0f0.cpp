@@ -289,38 +289,6 @@ static __forceinline handler_2ed170 handler_for_2fb150(dispatcher_2ed170 const *
 // the triangles' contacts are gathered, sorted closest first, those that
 // only repeat a closer one's plane dropped, and the rest passed to the
 // collector with ids from the contact manager
-// Matched (was 21): the hit is appended through the hit list's own
-// next_slot(), so the collector is dereferenced once, and the dispatcher's
-// handler for the two shape kinds is looked up by a helper taking the kinds
-// as arguments instead of through two named kinds.
-// Before, 22 (was 244): rewritten in the shape of its sibling 0x2fa2f0: the part
-// body has a constructor and a set_shape member, the none-agent test reads the
-// entry directly, the entry count comes through an accessor, and the hit is
-// appended with the count stepped through the collector while the data is read
-// through the local list. Left: the append itself (retail derefs the collector
-// once and reloads the list from its home).
-// Before, 244 (was 276): the plane helper tests the fourth component first and
-// returns from each arm (retail's byte result with the along-normal arm out of
-// line).
-// Before, 276 (was 330): the plane test is a nested helper, the contact count is
-// raised before the new index is taken, the other branch re-reads the entry's
-// agent, and the third loop names the kept and the added contact.
-// Before, 330 (was 344): receiver register, body homes and plane branch still differ.
-// Object/entry/body/output/selection references 344; const list view 344; settings pointer 452;
-// one-exit answer 470; swap pointers 344; void vector assignment 330; direct plane tests 368;
-// shared contact type 345, with void assignment 332; parent-first and swap assignment 330.
-// On 330: body constructor 330; agent reads at use 427; shape reference
-// 330; reused selection pointer 423; declaration swap 330; tolerance
-// reference 369; vector-input references 330; implicit vector copy 496.
-// Equality operands exchanged 330, with agent reads at use 427.
-// New: immutable body/shape pointers 330; later receiver alias 330;
-// input argument at use 330; entry cursor 470; final contact reference 364;
-// minimum-search cursor 405; int dispatch ordinals 330.
-// P453: separate part-body scopes 330; separate child buffers 330; body
-// aggregate initialization 330; hit element reference 330; paired memcpy
-// 379; minimum field at use 600; output header at use 317; final cursor 383.
-// NOT kept: header reloads differ from the native saved header; the gain
-// comes with a different observation pattern. Original body retained.
 // @retail 0x2fb150
 void class_2fb150::function_2fb150(void const *a_, void const *b_, void const *input_, void *collector)
 {

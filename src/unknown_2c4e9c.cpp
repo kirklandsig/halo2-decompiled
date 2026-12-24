@@ -1588,39 +1588,6 @@ c_variant_parameter_setting_screen::c_variant_parameter_setting_screen(long a, l
 {
 }
 
-// score 15 (was 15):
-// (195 bytes against retail's 194): retail tests
-// `definition->string_list_index` through a register it loaded once
-// (`mov eax, [ebx + 0xc]; cmp eax, -1`) and reuses it for the first 0x1a0180
-// call, while ours folds the test into a memory compare and reloads for the
-// call. Nested ifs, a named index local, const locals and a `false` zero all
-// kept the same form. The permuter found 9 only with
-// `*(volatile long *)&buffer[0] = 0;`, a four-byte store into a two-byte
-// buffer element: a type-widening store, so it was not kept; a volatile word
-// store changes nothing.
-// Conditional list index with description refresh 51; guarded assignment, explicit fallback and memcpy
-// index with description refresh 69 each; one-word memset for both buffers 55 and title only 50; copy the
-// empty wide string 15; fetch the title string id before clearing 71.
-// Round 456: guarded title index in nested definition scope 69, guarded title index with shared refresh
-// exit 69, definition declared in guard with title index 69, index reassigned before description 69,
-// shared buffer scoped to valid index 71, title text receiver named at lookup 69, title index with
-// dereferenced buffer clears 69, guarded index reused on description-only path 93.
-// Round 140 (m3 lane 12, fast; control 15): LEAD, the cause of the reload. Any form that reads the list index ahead of
-// the buffer clear gives retail's `mov eax, [ebx + 0xc]; cmp eax, -1` with EAX reused by the first call, so retail
-// evaluates the call's arguments before the clear: a new inline helper (index, id, buffer) that clears and calls 74
-// (203 B), with the buffer first 74, forced inline 74; the index named ahead of the clear in both arms 70 (201 B), in the
-// title arm only 69, with the buffer declared inside the outer test 71, index and id both named in both arms 74; the index
-// assigned inside the outer test (diagnostic) 69. In each of them the title pointer takes ESI, `this` moves to EDI with a
-// stack home and the zero register is gone (`and word ptr`, `test`), where retail keeps `this` in ESI, zero in EDI and
-// spills title/description. Two block-scoped buffers as in 0x2c7c56 71.
-// String-list field reference 15; saved title index with child declaration or name changes 69 each;
-// admitted definition reference 69; buffer clear at list admission with reset after title 16;
-// shared validity at both widget tests 78, title tested first 94; shared or block-local output cursor 69 each.
-// NOT kept: title buffer clear before list admission 6, before the title test 4, before the list
-// load 8; retail clears it only after both guards. All three keep the native extent.
-// Matched in a full build with stand-in SDK headers (was 15): the setting index is read into a local before the
-// lookup, and the string list index is read once into a local that the NONE test and the title call share (the
-// definition test and the list test are two nested ifs).
 // @retail 0x2c8287
 void c_variant_parameter_setting_screen::v19()
 {
@@ -1716,79 +1683,6 @@ c_screen_45d2b8::c_screen_45d2b8(long screen_id, long a, long b, word user_flags
 	memcpy(settings, &g_54e5d0.settings, sizeof(settings));
 }
 
-// Matched in a full build with stand-in SDK headers (was 2): the base handler is called at one place and its result
-// returned through a reference-bound local (`handled`), which gives `event` retail's register.
-// Before:
-// score 2 (was 2): the event push and ECX receiver setup are reversed before the matched base call.
-// Earlier: the base-call argument push and this-pointer move are
-// reversed; the base handler already matches. Retry, 20 reduced variants:
-// flat/nested ifs and do exits 5; one shared call/return 26; direct returns,
-// this/base casts, event local/reference, initialized bool, guarded parameter
-// switch and saved event fields 2; long result 11; outer switch/early type
-// return 7; copy loop 26; memmove 27; changed-first guard 16. Original kept.
-// Copy-only forwarding 35, default-button forwarding 2, conditional button selector 27,
-// button equalities 9, typed settings assignment 2, non-button guard/shared result 2,
-// non-button switch default 2, named short-circuit cancellation 9.
-// inherited handler qualified through immediate base 2; base call inside the changed-
-// settings branch 29; button guard with base call inside the changed-settings branch
-// 29; copy sequenced in the changed-settings return 23; restore result assigned by
-// the button dispatch 28; back case before cancel case 2; non-cancel button breaks
-// the event case 9; combined restore predicate with copy-path return 28.
-// Base pointer in the button arm 2; event view before receiver 2;
-// receiver before event view 2; event value for dispatch 47;
-// unsigned button selector 2; early forwarding of unhandled events 9;
-// changed tested after event type 28; common qualified forwarding 28.
-// NOT kept: the best forms leave the final event push and receiver setup reversed.
-// Round 211 (m3 lane 4, fast): the one-call forms keep retail's push-then-receiver order, but with the button
-// switch the switch value takes EAX, the event EDX and `this` EBX (push/pop ebx, 64 bytes): the plain
-// `if (type == 5) { switch (param) ... break; } return base` 28, an outer switch on the type 28, the button
-// in a named long 28, the member typed as the profile settings with an aggregate assignment 28; the flat
-// `type == 5 && (param == 1 || param == 13) && changed` 7 (retail's registers, receiver order and tail, only
-// the button test is `cmp 1`/`cmp 0xd` where retail has the switch's `dec`/`sub 0xc`).
-// Round 193 (m3 lane 6; compile-only screen of this file, exact for this body; aligned instruction counts, the body
-// below = 2 and the one-call if/switch form = 12). Reading: with one base call the switch value (five references: the
-// load, `dec`, `sub`) outranks the event and `this` (four each) and takes EAX, pushing `this` to EBX; with two written
-// calls the event and `this` have five each and get retail's EAX/EDX, but the two identical call blocks are joined
-// before code generation and that joined block sets ECX ahead of the push. With two different callees (diagnostic) each
-// block has retail's `push eax; mov ecx, edx; call`, and so has each call of the form whose changed arm holds its own
-// call (4, 28 rows: its ESI/EDI restores follow the call, so the tails stay apart). Matched sibling 0x2c7ec0 has the
-// one-call form's EAX switch value in retail too, so this function's source differs from it in more than the copy.
-// One-call forms at 12: the copy through an inline member (with or without the changed test), through an inline
-// (settings) function, through one taking the controller index too; the base call through an inline member or an
-// inline (screen, event) function; qualified by the menu base; `sizeof(settings)` for the count; a `default: break;`;
-// the cases 13, 1; `if (!changed) break;`; a `do { } while (false)` for the type test; the selector as `param - 1`
-// with cases 0 and 12, as short, as byte, as dword, as a named or const long; the event bound by const reference; the
-// type and button in locals; `switch` on the type too; a `this` copy. Others: the two cases with their own bodies 14;
-// the button through an inline switch predicate 12, the event through one 12; the changed test outermost 19; the
-// button switch outermost 14; a flag set by the switch and tested after 8; `param + 1` with cases 2 and 14 14; a copy
-// of the event 24; a `goto` past the switch 15. Two-call forms at 2 (same code as the body): direct returns in the case
-// and at the end; a type mismatch returning first; `if (!changed) return base;` in the case; a `default:` returning;
-// either or both calls through the inline member or the inline function; an `__assume` ahead of or after the case's
-// call, or ahead of the last call. Three calls (one per case) 18; the case's call compared `!= false` 7, as `? true :
-// false` 6. Diagnostics, restored: a member store from the event's controller index after the switch gives retail's
-// registers and order with one call (3 extra rows); the same store ahead of the type test 18, inside the type test 9,
-// inside the case 11; a dead result store ahead of the case's call 2.
-// m3 lane 14 r111 (compile-only screen of this file, exact: body 2, one-call if/switch 12). With two different callees
-// (diagnostic) both call blocks have retail's push-then-receiver order; only the two identical calls, joined, set ECX
-// first. One-call forms, 12 each: inline accessors for the type, the button, both, `changed`, all three, the event
-// passed through an identity accessor; `__assume(event != 0)` / `(this != 0)` / both at the top, in the type block, in
-// the case, after the copy or before the call; `__assume` on the type or on the button pair; the button read into a
-// long ahead of the type test; the button switched as dword; a pointer copy of the event; an outer type switch with
-// `default: break;`; a self-assignment of `changed` after the copy. `changed` read into a bool first 11 (it takes BL).
-// The flat `event->type == 5 && (event->param == 1 || event->param == 13)` with one call and a bool result 2: retail's
-// registers, order and tail; only `cmp ecx, 1` / `cmp ecx, 13` where retail has the switch's `dec` / `sub 0xc`.
-// M3 lane 4 r216 (compile-only screen of this file, exact: body 2, one-call form 12; then fast). Diagnostic,
-// restored: one more read of the event (a probe store of its controller index to a scratch global in the case, after
-// the switch or before the call) gives retail's EAX event, EDX `this`, ECX switch value, one call and push-then-receiver
-// order (only the probe's two rows extra); a probe use of `this` instead 9, so only the event's count is short. Forms:
-// the copy source as a `dword const *` local at the case's top screen 11, fast 13 (switch value ECX as retail, but
-// `this` EAX, the event EDX); that local inside the changed block, typed `void const *` or `dword *`, with or without
-// a destination local, at the type block's or the function's top (36 forms) 8-13; the call in the changed arm and
-// after the switch screen 4, fast 23 (72 B, the calls stay apart); the parameter read once through its address at the
-// call, the type test, the switch or every use 12 each (the address folds); the type mismatch returning first 2, a
-// default arm returning 2, the call through a `c_class_1473c9 *` copy of `this` 2, `!!` on the case's call 7, the
-// not-changed arm breaking 4, the event or `this` bound by reference for the reads 12/12, the switch on
-// `type == 5 ? param : 0` 14, an else-if per button 20.
 // @retail 0x2c87fe
 bool c_screen_45d2b8::v10(s_widget_event *event)
 {
@@ -2275,25 +2169,6 @@ c_controller_settings_edit_list::c_controller_settings_edit_list(word user_flags
 	delegate_register(&item_handlers, &handler);
 }
 
-// Matched in a full build with stand-in SDK headers (was 7): the looked-up record is kept in a local read through a
-// reference (`kept`), so the test stays a register compare as in retail.
-// Before:
-// score 7 (was 7): retail clears ESI before the lookup-result comparison and uses that zero for field_c.
-// Early null return 7, typed pointer test 7, success-path request value initialization 62,
-// function-scope value initialization 64, callback local 49, separate request-mode test 54,
-// split selector dispatch 45, selector read after setup 58, shared word flag setter 14.
-// Retail clears ESI before comparing the pool result, then uses it in the parameter setup. Ours tests EAX
-// first. Parameter clear before lookup 58; saved lookup before unconditional clear 18; shared null-loader
-// tail 62; early guard with direct mask, short mask by value, unsigned mask, controller pointer local and
-// clear before selector 14 each.
-// Round 140 (m3 lane 12, fast; control 7): the lookup tested `!= NULL` 7; the field_c clear ahead of the index read 7; the
-// parameter block declared at function scope 7; the lookup result in a named byte pointer tested plainly 7; the index as
-// `short const` 7 (all the same code: the compare stays `test eax, eax` and the zero register starts at the field_c store).
-// Matched siblings that get retail's zero-register compare (0x2c51a2, 0x2c7b7d, 0x2c7f7f, 0x265680) use the zero again in
-// the same block or the null arm; here the null arm is the plain exit.
-// Common optional callback result 49; selector from one full item read 23; selector before lookup 22;
-// carried open decision 65; default first in ascending or descending case order 7 each;
-// named selected callback at invocation 7; callback table 73; alternate mode assigned after dispatch 50.
 // @retail 0x2c8719
 void c_controller_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {

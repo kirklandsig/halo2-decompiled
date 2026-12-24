@@ -39,13 +39,6 @@ PRIVATE __forceinline real function_29b32b(vector3f *arg_0, real *length = NULL)
     return 0.0f;
 }
 
-// MATCH (was 130), M3 lane 12 r221. Each turn delta is named and clamped in both arms of its reversal test:
-// retail copies the zero for the lower bound above the branch, which both arms computing the bound gives (one
-// clamp after the test leaves the copy below it, 3). The two pools are read through the existing DATUM and
-// OBJECT_DATUM_GET macros: the inline getters' parameters shift the inlined rotation's temporaries, and no form
-// with them matched (best 134). The second axis is the existing cross3f of the forward and up vectors through
-// the up pointer; the first turn's sine and cosine are named. The `(real)` on the pitch sum emits no code but
-// sets the first rotation's product order (166 without it).
 // @retail 0x29b2e0
 void function_29b2e0(long arg_0, long arg_1, vector3f const *arg_2,
     vector3f const *arg_3, real arg_4, vector3f *arg_5)

@@ -1087,17 +1087,6 @@ PRIVATE inline void rotate_vector_146320(vector3f *v, vector3f const *axis, real
 	v->k = v->k * cosine + projection * axis->k - cross_k * sine;
 }
 
-// MATCH (was 66), M3 lane 12 r205's form. (1) The result pointer is the last
-// parameter (definition, six declarations, seven calls; every caller's argument
-// setup is the same for either order): the loads through it then rank as retail's
-// and the rotation's dot comes out k, j, i (0x14644b). (2) The body goes through the
-// existing helpers (cross3f, normalize3d) on a pointer to the axis, so the axis
-// members are read late, as retail multiplies each one in place. (3) The rotation
-// takes the axis by pointer with the dot, versine, projection and cross terms named,
-// which leaves the one product that copies the axis (0x146488) where retail has it.
-// Alone it cost the layout-sensitive 0x1c4590 and 0x24cf66; landed with the 0x391f0
-// and 0x58ee0 matches, which keep them matched (0 lost). The earlier score notes are
-// in git history.
 // @retail 0x146320
 void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle, real max_angle, vector3f *result)
 {

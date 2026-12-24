@@ -108,11 +108,6 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
  result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// score 9 (was 123): in the point's x row retail multiplies forward first
-// and adds up last ((left + forward) + up); every order of the three
-// products tried keeps left.i in xmm0 only in up-left-forward order
-// Matched in a full build with stand-in SDK headers (was 9): in transform4x3f_apply_point the x result's three
-// products are named locals summed as up, forward, left.
 // @retail 0x1eff40
 bool function_1eff40(s_lookup *lookup, long flags, const point3f *point,
  const vector3f *direction, s_lookup_ray_result *result)

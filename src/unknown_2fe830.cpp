@@ -174,27 +174,6 @@ inline float dot3_2fe830(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// Matched: the moved body's constructor only links parent and placement; the key
-// (through the stored parent) and the shape (through the parameter) are then set by
-// set_key, the copy's source is named as a reference, and the move count is read
-// from the config in the loop's start.
-// Before, 8 (was 8): frame 0x128 and homes agree; placement-copy source and
-// body stores/configuration schedule differ. Earlier result name and input-first
-// declarations tied. Vector record copy 379; direct vector stores 8; distance
-// getter inlining 8; reset limit first 17; reset inlining 8; vector assignment
-// inlining 8; product-helper inlining 8; point/normal setter inlining 8.
-// the code matches retail but for the stack layout
-// (retail closest collector at esp+0x30 and the cast result at esp+0x60, here
-// the reverse) and esi and edi holding the first body and the input the other
-// way round; renaming the result and declaring the input first do not change
-// either.
-// Frame and homes agree; placement-source and child-body setup schedule differ.
-// Stored placement reference 20; complete body copy 186; source fields set at init 8; full member
-// initializers 10; collector after placement 21; final hit within workspace 123; parent-first body
-// copy 186; shape set at init 10.
-// Direct placement use 21; fieldwise/aggregate input copy 255/255; native
-// vector-assignment store 8; native move store 107; vector-value setter inputs 8;
-// virtual cleanup declaration 8; explicit local cleanup 8. NOT kept: no gain.
 // @retail 0x2fe830
 void __cdecl function_2fe830(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {
@@ -307,20 +286,6 @@ public:
 	virtual void get_closest(body_2fe830 const *a, body_2fe830 const *b, query_header_2fe830 const *header, closest_collector_2fe830 *collector) {}
 };
 
-// Matched (was 5): same body setup as 0x2fe830 (plain constructor, then set_key with
-// the key read through the stored parent and the shape through the parameter; the
-// setter takes the key first, so the shape is read first) and the move count read
-// from the config in the loop's start.
-// Before, 8 (was 8): frame and homes agree; setup reads still exchange registers.
-// Earlier 190 form exchanged the first collector/result homes; declaration order,
-// scopes and names tied; reset before translation 197.
-// Native body copy with placement/parent or parent/placement stores 171/171;
-// copy before configuration 183/183; copy before collector or placement 174/171;
-// configuration before the placement copy on either body lifetime 229/229.
-// Immutable local/parent link/placement link/config link 8/8/8/8;
-// native count and settings name 8/8; source-body setter by reference/pointer
-// 24/24. NOT kept: no gain.
-// The same cast, with the object's third virtual query slot.
 // @retail 0x2fec10
 void class_2fec10::function_2fec10(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
 {

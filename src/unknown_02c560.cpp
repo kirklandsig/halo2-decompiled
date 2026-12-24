@@ -121,8 +121,6 @@ void __stdcall function_2c790(byte const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
-// Matched in a full build with stand-in SDK headers (was 3): the source pointer is chosen in an if (!position) / else
-// instead of a default followed by an override.
 // @retail 0x2ca00
 void function_2ca00(point3f const *position, t_aux_view_callback callback, void *context)
 {

@@ -432,10 +432,6 @@ public:
 	void function_3072f0(class_308180 *manifold);
 };
 
-// Matched (was 12): compiled in one file after the four functions that receive the feature's
-// address (0x305bf0, 0x305ca0, 0x305d40, 0x305e10), the distance store sinks to just before the
-// branch; the entry is addressed from the index at the top of each pass, and each arm that keeps
-// its entry steps to the next one itself.
 // @retail 0x3072f0
 void box_pair_3072f0::function_3072f0(class_308180 *manifold)
 {

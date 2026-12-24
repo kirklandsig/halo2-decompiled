@@ -90,11 +90,6 @@ static inline void set_handler_30df80(dispatcher_3728c0 *dispatcher, pair_handle
 
 // Install the recorder on the current dispatcher, then reload the dispatcher
 // after callbacks before restoring its normal handler.
-// Matched (was 19): the collidable is taken once through get_collidable() and its shape
-// through get_shape(), the motion is read through the collidable, the fixed test is
-// immovable(), the recorder is installed and the dispatcher's own handler restored through
-// set_handler_30df80, the pending count comes from pending_count(), and the other branch
-// takes the group through owner_collector().
 // @retail 0x30df80
 void owner_30c8e0::function_30df80(member_30c8e0 *member)
 {

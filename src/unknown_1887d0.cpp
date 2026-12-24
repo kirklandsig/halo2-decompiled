@@ -162,7 +162,7 @@ void function_188d60(void)
 
 /* inline: retail's one caller (0x18cbc0, two sites) treats this call as clobbering ECX and xmm0 (it keeps its object in
    EBX and re-zeroes xmm0 after each call), which this build reproduces only with the definition marked inline; the function
-   itself stays out of line and byte-identical either way (round 191) */
+   itself stays out of line and byte-identical either way */
 // @retail 0x188790
 inline short function_188790(real angle)
 {

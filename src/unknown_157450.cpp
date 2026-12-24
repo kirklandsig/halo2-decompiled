@@ -931,15 +931,6 @@ real function_1591e0(long local_index)
 }
 
 
-// score 14 (was 14): retail compares the timer as a float with SSE: it loads
-// 1.0f into xmm1, copies it as the default and always runs comiss, even when
-// g_4b9ed8 is NONE. Our build folds the NONE path past the comparison in
-// every form. A float timer and 1.0f select SSE, but the shorter folded
-// sequence shifts the rest of the function (score 31); the double form's x87
-// sequence keeps it aligned (14), so it stays. A conditional expression, an
-// inline function, a 1.0f local and const or mutable references to the timer
-// or the constant all fold the same way; the 600 s permutation run found no
-// match.
 // @retail 0x159610
 bool function_159610(void)
 {
@@ -1680,49 +1671,6 @@ void function_15e460(long object_index, long value)
 	game_engine_get()->p24(object_index, value);
 }
 
-// Matched in a full build with stand-in SDK headers (was 26): the option compare is written in each arm (juggernaut
-// arm and the other modes) instead of once after them.
-// Before:
-// score 26 (was 26): retail keeps one in EDX and saves ESI/EDI; ours keeps
-// false in BL and one in EAX. False result after both guards 29, after engine
-// guard 27, after player guard 28; narrowed scope with options record reference
-// 29, mode field reference 29, flags field reference 29, final option reference
-// 29, both record and final option references 29.
-// True-first if/else with the compare in the else arm reproduces retail's branch
-// skeleton (compare block out of line, setne al) 30; the same with no assignment
-// on the special arm enregisters the one (shared by the shift and the compare)
-// but in EAX with the options in EDX 32; the options record read before the
-// guard moves the engine lookup to ESI/EDI (retail's) yet keeps one in EAX 29;
-// that plus the assignment on the special arm 29; the special arm as an early
-// return 30; a single || chain return 31. A permutation run's cold scratch
-// build outran its timeout before searching. Result true first with the special
-// arm returning true 30, returning result 30, setting true in an if/else 30;
-// three returns 30; the compare returned under the negated special case 30;
-// one guard with the negated special case 32. Compile-only screens (~110 forms,
-// exact against ours): result types bool/byte/char/long/int/short/dword, bool or
-// byte return, options local first/second/in the guard, all reads through
-// engine_options(), a split result: none holds the one apart from the result.
-// b13G (11-17) walk against retail, fast build on r846: no logic difference (jcc senses, 0x180/0x22c/0x1c4 fields,
-// the juggernaut_is bit test inlined as in retail, no unconditional false anywhere in retail). The 26 is the register
-// plan only: retail loads the one into EDX at 0x15eb37 and copies it to AL at 0x15eb3c and 0x15eb6e, before the first
-// `je`, and keeps the engine in EDI; ours emits `mov al, 1` or `xor bl, bl` there. Re-measured on r846 with the same
-// scores as above: single || chain assigned to a true-first result 31; true-first with the special arm negated 32;
-// nested ternary return 31; three early returns 30; a local engine pointer with true-first 30; a `long one = 1`
-// local compared against 30, and a long result reused as the comparand (103 bytes) 39: no form makes the early
-// `mov edx, 1` appear ahead of the first branch.
-// M3 lane 9 r142 (fast; a one-file compile-only screen of this body reproduces the fast build's code line for line,
-// ~500 forms screened): matched 0x15b2f0 (src/unknown_15b2f0.cpp) is the only other retail body with `mov edx, 1` ...
-// `mov al, dl`: a false-started result and three uses of 1 after its first test. Here retail's four uses (the
-// entry-path true, the special-case true, the shift base and the compare) share EDX from the entry block, with the
-// options record in EAX; every true-first form instead substitutes the result variable itself (EAX) for the shift
-// base and the compare, with the options in EDX. New: an uninitialised result set in an if / else-if / else chain 33;
-// `result = special || compare` under the guard with true in the else 33; one `||` guard for both trues with the
-// compare in the else 33; true-first with `return result` for the guard and the special case and the compare
-// returned 30; the options pointer declared first (re-measured) 29. Compile-only grid (no fit): five options
-// spellings x eight arm shapes x two compare spellings x bool/char/byte/long result x declaration order.
-// Round 636: EDX one and ESI/EDI saves still differ. Option first in the existing branch chain 27,
-// as the gate for the role result 29, as a short-circuit return 30, as a restriction conjunction 40;
-// flag before role 30, with role result 30, with the option gate 36; option-first assignment 31.
 // @retail 0x15eb20
 bool function_15eb20(long player_index)
 {
@@ -4060,12 +4008,6 @@ struct s_score_zone_view
     short count;
 };
 void function_15fe20(long team_index, color3f *color);
-// Not kept (MiniMax R, 11-01): the two team-color copies through one-use named color3f locals plus
-// the zone-presence shift count masked to a byte (`iterator.index & 0xff`, for retail's
-// `mov cl, byte ptr` reload) measured 433 after the merge with main (the lane reported 45); the
-// mask alone is 87 (was 88). One-use locals are kept only with a match.
-// The remaining differences are register homes (the mode global in EDX against retail's EAX, the
-// unit index and the -1 compares) and the zone-progress tail's byte load order.
 long function_14de70(long local_player_index);
 
 // @retail 0x15f3a0
@@ -4984,38 +4926,6 @@ void function_36580(void);
 void function_36880(s_short_rectangle const *rectangle, color4f const *color);
 void function_161420(long player_index, real alpha);
 
-// MiniMax D (11-10): no new form, no lower score (2); retail stores the x87 power (fstp dword ptr
-// [esp]) before the player copy (mov edx, ebx) in front of the 0x161420 call, and every argument
-// form tried here leaves the copy first; the callee's declaration is in another file.
-// MiniMax S (11-10): matches; the power is computed into a named real local (real power = pow(intensity, 1.9f);) and passed on, so the x87 argument store (fstp dword ptr [esp]) precedes the player copy (mov edx, ebx) before the 0x161420 call, as in retail; nothing differs any more.
-// MiniMax C (11-10): no new form, no lower score (2); the player copy (mov edx, ebx) still precedes the x87 argument store (fstp dword ptr [esp]) before the 0x161420 call where retail stores the power first, and a double power expression with a cast to real measures 2; the callee's declaration in src/unknown_1600f0.cpp fixes the argument order.
-// MiniMax D (11-06): no new form, no lower score (2); the only difference is still the order of the
-// player copy (mov edx, ebx) and the x87 argument store (fstp dword ptr [esp]) in front of the
-// 0x161420 call. This round a braced named power local (real and float), the power computed before
-// the test, a cast on the power and a cast on the index all measure 2 and leave the copy first.
-// MiniMax C (11-06): no new form, no lower score; a named power local still leaves the player copy
-// (mov edx, ebx) ahead of the x87 argument store (fstp dword ptr [esp]), where retail stores the
-// power argument first.
-// MiniMax H (11-04): no new form, no lower score; the x87 store still comes after the player register.
-// MiniMax R (11-01): no new form, no lower score; the single difference is that retail stores the
-// x87 power argument (`fstp dword ptr [esp]`) before it loads the player index into EDX, while
-// ours loads EDX first.
-// MiniMax R (11-01): no new form, no lower score; the two-instruction order before the 0x161420 call
-// stays as it is.
-// score 2 (was 2): final player register setup precedes the x87 argument store; frame and other instructions agree.
-// value-initialized iterator 158; entry workspaces 42; draw dimensions 24; immutable user 24;
-// frame pointer 173; global optimization disabled 242; float consistency 42; force-inline fraction 24.
-// Double power expression/result 24/51; shared RGB setter 130; alpha-last 24;
-// rectangle-first 118; setter/power 130; branch-assigned intensity 62; combined output fill 130.
-// Actual flag/tick/both lvalues, timer receiver/receiver with lvalues, shared mask,
-// mask with lvalues/mask with receiver 24/24/24/24/24/164/164/164.
-// Fade by if 127; nested target test 24; power into intensity 2; float pow overload 2;
-// early return for no intensity 4; fraction straight into intensity 52; noinline
-// 0x161420 declaration 2; a 600 s permuter run (39 tries), none below 2.
-// Wide fraction/intensity/both 101/136/136; independent clamps 2; upper first 8; entry intensity/both scalars 2/2; wide upper-first 136.
-// score 2 (was 2): final fstp/player order remains; force-inline panel declaration 2;
-// power-base/fraction names 2/2; const alpha 2; intensity declared first 2; scoped power 2;
-// power into alpha/assignment expression 2/2; terminal player guard 2; power declared first 2.
 // @retail 0x159880
 void function_159880(void)
 {
@@ -5090,10 +5000,6 @@ void function_159880(void)
 
 void __stdcall function_d6bc0(long object_index);
 
-// Matched from M3 lane 3 r330's form: a failed schedule test leaves `schedule` false and falls into the countdown
-// block (value04 stays 0) as retail does, the schedule's index test reads entries[i].index, and the 0x15aad0 call
-// reads `entries` once through a volatile view of the parameter's own address, which keeps the parameter in memory
-// as retail does (the single volatile read of a function's own parameter that the review rules allow).
 // @retail 0x15ae70
 void __stdcall function_15ae70(s_netgame_entry_state *entries)
 {

@@ -1098,10 +1098,6 @@ struct s_decal_mesh_record
     byte unknowna0[0xc8 - 0x70 - sizeof(s_decal_mesh_view)];
 };
 
-// Matched (machine 3 lane 5 r355) from a form by andrewnakas that read 14. Three things closed it. The collision record is
-// copied by 0x17ed70 with the destination first and returned. The impact point is read back from memory after the calls,
-// which the compiler does only when a callee stores through a pointer it can't trace to a parameter: 0x1428b0's stepped
-// store. The three results (world_hit, excluded, cluster) are set ahead of the deterministic test.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, bool deterministic, long unknown1, long unknown2)

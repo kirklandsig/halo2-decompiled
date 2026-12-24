@@ -1040,11 +1040,6 @@ PRIVATE bool function_271630(s_type_f17a25 *state)
 	return result;
 }
 
-// score 0 (was 8): old index and signed slot registers differ, including existing heap helper input;
-// native long insertion index 21; increment the count field 8; postincrement count at insertion 8; shared
-// native heap element pointer 16; guard return for full heap 8; name the next count expression 8; store
-// cost before node 10; native element pointer with postincrement count 16; consistent existing heap helper
-// parameter order 8.
 // @retail 0x271fd0
 PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost)
 {
@@ -1063,46 +1058,6 @@ PRIVATE void function_271fd0(s_type_f17a25 *state, short node_index, short cost)
    reject 0xffff. Only destination sector words have an effective NONE test.
    Link type stores write the low short; the upper short stays untouched. */
 // fills links with the moves out of a node: its surface links, then its edge ring
-// score 383 (was 383): Frame 0x30 versus retail 0x34; flag-mask, edge-index and endpoint homes differ.
-// Earlier surface word-bit view 452 (from 475).
-// Frame 0x2c/0x34, data/count registers and endpoint homes remain. Signed edge byte 464; direct parameter 452;
-// native surface bits 452; long surface cursor 483; output cursor 541; indexed vector helper 452; native
-// flags/direct parameter 464; paired cursors 555; ring-anchor reads at use 469; cached node array 474; reused
-// start vertices 485. All restored.
-// Frame 0x2c versus retail 0x34, root/count registers and endpoint spill ownership remain.
-// Earlier: flag 1 of the surface read through a word bitfield view gives retail's load-and-shift; the rest still differs.
-// DH round 254: both endpoints before copies in edge-surface/paired-surface/ring subsets
-// 449/452/449/450/447/450/447; all with consistent endpoint storage names 447. All restored: gains
-// are at most five, and the one-use end pointers require an exact match. Original guards and helpers retained.
-// Round 429: direct parameter, early count 452; case orders 0,2,5,1/6 original/early count
-// 456/456; 1/6,0,2,5 original/early 476/476; 2,5,1/6,0 original/early 461/461;
-// 5,2,0,1/6 early 463. Seven forms reach retail length; all bodies restored.
-// Earlier 256 (was 292): the ring walk names its two edge vertices so the point copy and the
-// vector difference share one pair of vertex pointers, and the edge flag byte is stored
-// before the two cleared flag bytes; the state and flag mask registers still differ.
-// Earlier 292 (was 312): the surface list is walked as retail's do-while and the ring walk stores
-// the edge flag byte in retail's order, so the loop tails and the ring entries now agree; the
-// state pointer and the flag mask still use swapped registers, the case 0 edge comparison uses
-// another register and the ring walk's edge pointer comes from a register, not retail's stack home.
-// Earlier 312 (was 427): retail's frame (0x34), argument offsets and length agree with ours, the
-// surface vertices are named locals so the link points and the segment ends land in retail's stack
-// homes, the node distance is three named components summed in z, y, x order and the link fields
-// are stored in retail's order; the state pointer and the flag mask still use swapped registers,
-// the case 0 edge comparison uses another register and the ring walk still differs.
-// Earlier 383 (was 452): retail's pathfinding, node-array, count and node-index registers and the
-// local homes now agree with ours, and the length matches retail's 1760 bytes; the frame is 0x30
-// against retail's 0x34, the flag mask and the edge index still use different registers, and the
-// two edge endpoints are not kept in retail's stack homes.
-// Coordinator review of the score-256 round: kept at 383 fast (main 452): the flat pathfinding fields (no stack copy
-// of the pointer), the do/while with the count test first, the signed char edge flags (retail loads them with movsx,
-// shr 7) and the shared vertex pointers. Case 0 must still write unknown2d = true and unknown2e = false: retail jumps
-// to the shared tail at 0x27258b that stores them, and callers read both. The round's form with those two writes added
-// back scores 256, but it hand-copies vector3d_from_points3d for the flag0d distance (three named components summed
-// z, y, x) and adds one-use segment_start/segment_end (declared end first) and link_end pointers; those are not kept
-// without a match. The swapped facing branch in 0x263810 alone scores 150 (was 152), not kept.
-// Round 320: shared movement mask/long movement ordinal/converted-point lexical homes,
-// nonempty subsets 448/392/448/383/448/392/448; all with entry point workspaces 448.
-// Mask capture recovers frame 0x34 but regresses; original observations, loops, copies and body restored.
 // @retail 0x272020
 PRIVATE short function_272020(s_pathfinding_data const *pathfinding,
 	s_path_node_key_view const *node, s_path_link_view *links, s_type_f17a25 const *state)
@@ -1349,16 +1304,6 @@ short function_272700(s_type_f17a25 *state, long node_index)
 	return result;
 }
 
-// score 16 (was 67): retail computes the segment i, j, k and sums (i + j) + k for the length and (j + k) + i for the projection, ours j, k, i and (k + j) + i for both; tried: `dot3f(&delta, &delta)` for the length 16, `dot3f(&delta, &offset)` 16, the projection written out in y, z, x order 36, all three written out 67, parameters reordered (start, end, attractor, out) 16; compile-only harness: every written-out sum order and grouping 27-64, all 24 parameter orders and the offset computed at the top no better.
-// Complete output object/early admissions/uninitialized offset scope/role names/indexed interpolation/native output aggregate/parallel projection
-// products/combined indexed projection 111/49/16/16/21/99/85/85; all restored.
-// Indexed unit-scale segment/offset differences 16; all three named squares 62; native point publication 31;
-// complete start/end values 139/131; named projection 16; indexed segment plus all named squares 62;
-// all named squares plus named projection 62. Original complete body and noinline declaration retained.
-// score 0 (was 16): matches retail: the point on the segment from start to end closest to the attractor, or the
-// nearer end when the projection falls outside the segment; the segment's squared length is summed in the order
-// i, j, k and the projection in the order j, k, i, the orders retail uses.
-// score 16 (was 67): retail computes the segment i, j, k and sums (i + j) + k for the length and (j + k) + i for the projection, ours j, k, i and (k + j) + i for both; tried: `dot3f(&delta, &delta)` for the length 16, `dot3f(&delta, &offset)` 16, the projection written out in y, z, x order 36, all three written out 67, parameters reordered (start, end, attractor, out) 16; compile-only harness: every written-out sum order and grouping 27-64, all 24 parameter orders and the offset computed at the top no better.
 /* Squared length of a vector, with the components summed in the order i, j, k. */
 static inline real squared_length_ijk(vector3f const *v)
 {
@@ -1397,18 +1342,6 @@ PRIVATE void function_272740(point3f const *attractor,
 	}
 }
 
-// score 0 (was 8): matches retail: the weight of the point on the segment closest to the attractor, and that point's
-// distance to the attractor; the segment's squared length is summed in the order k, i, j, the order retail uses.
-// score 8 (was 97): retail computes the segment i, k, j and sums its square as (k + i) + j; ours computes j, k, i and sums
-// (k + j) + i. Tried: the weight in float (no double local) 88 -> 82; weight declared first 81; written-out sums in every order
-// 79-94; the segment, offset and both lengths through vector3d_from_points3d/length_sq3f/dot3f 21; the length test against g_45dbd8
-// (retail reads 0x45dbd8; weight's zero is then not shared) 8; dot3f for either length and the swapped projection 8; separate
-// segment/delta vectors 8; a `0.0` double test 102; the permuter (86 tries) found nothing below 8; distance_sq3f for the segment
-// 132 fast/100 plain; vector3f_assign 8; offset or t at function scope 8 each; delta renamed segment 8; closest declared first 8;
-// input declared later 8; length declaration split 8; aggregate segment initialization 83.
-// Indexed unit-scale difference helper for the segment or all differences 8/8; all three named segment squares 83;
-// all three named component differences plus the native setter 8; complete start-point value 117; named projection 8;
-// complete native point publication 30; complete start-point value plus named projection 117. All restored.
 /* Squared length of a vector, with the components summed in the order k, i, j. */
 static inline real squared_length_kij(vector3f const *v)
 {

@@ -361,15 +361,6 @@ short function_120850(vector3f const *v);
 real *function_120810(real const *point, short axis, byte side, real *out);
 short function_296230(long object_index);
 
-// Matched in a full build with stand-in SDK headers (was 63): the two file-local callees take their parameters in
-// the order (tree, index, unknown) and (index, point, tree), which gives the caller's register-argument moves
-// retail's order; the range test of case 3 is split into its own arms; the leaf value is read through a
-// reference-bound local.
-// Before:
-// score 63 (was 79): the plane lookup is the argument of the axis call, so the plane and the
-// projected point no longer share a stack slot and the frame is retail's 0x18. Left: retail has
-// the result in edi and the structure index in ebx (here reversed), and passes the projected
-// point's address with a fresh lea where ours forwards function_120810's return value.
 // @retail 0x1fa3a0
 long function_1fa3a0(long structure_index, long surface_index, long object_index,
     long node_index, point3f const *point)
@@ -530,9 +521,6 @@ bool function_1faf80(long object_index, void const *settings_pointer, vector3f *
     return true;
 }
 
-// Matched with the forward vector as the first parameter, the global up named for the first call, the length of the
-// axis named and the double cosine and sine in both arms: the named length and the conversions each add a value that
-// the operand ranks of the later products follow (with the parameters in the old order 8).
 // @retail 0x1faa20
 void function_1faa20(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {

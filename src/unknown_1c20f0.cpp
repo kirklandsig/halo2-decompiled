@@ -67,59 +67,6 @@ static inline void point_along_vector_1c19b0(point3f const *point, vector3f cons
 	result->z = vector->k * t + point->z;
 }
 
-// score 23 (was 23): frame 0xd4 and registers agree; the end point sits at 0x40 below the second
-// rounded tick count (0x4c) and the actor-position temp (0x50), where retail has 0x48 above 0x40/0x44,
-// and its stores are scheduled before the call pushes. Round 152: full 0x5c collision buffer 69;
-// point-along-vector steps in place 163, through an `ahead` point 54; single exit 23; end/ahead
-// declarations swapped 23; tick locals at loop scope 23; end or delta at function scope 23/30.
-// Final call after the loop behind a found flag 337; function-scope ticks,
-// endpoint lexical names and location/node declarations 23.
-// A compile-only frame probe puts both 4-byte slots below end only with the final call after the
-// loop (a found flag); that real form changes the convention and scores 337.
-// Earlier: frame 0xc4 versus 0xd4; direction/counter roles and endpoint scheduling differ.
-// The collision workspace remains 16 bytes smaller; local offsets and loop layout differ.
-// Reused step scale 228; with shared delta 228, endpoint setter 220, both 220;
-// with start setter 228, start/delta 228, both setters 227, all three 227.
-// Reused actor-position pointer, first-use lifetime, origin/start declarations
-// and common-exit combinations 114, 82, 114, 82, 190, 154, 190, 154.
-// Round 219: Complete per-step direction snapshot with short/char/byte/long induction
-// 240/240/240/226; direct char/byte/long/word induction 210/210/164/81. All restored; frame
-// 0xc4/0xd4 and direction/counter roles remain.
-// Round 266: existing point producer point/vector/both inputs by value 310/310/453;
-// output-pointer return 23; with point/vector/both values 310/310/453;
-// complete point-value result 316. Original helper and every producer restored.
-// Round 31: force-inlined point helper, delta/end and function-scope tick declarations,
-// sample_end/contact_end names, location/node and start/origin declaration orders 23 each.
-// Round 393: origin input/trace/collision library copies in seven subsets 23 each;
-// native initial origin with both output copies 215. Original producers and complete body restored.
-// Round 90: end named below/ground/target 23/26/23; both conversions passed straight to the call 26;
-// a position pointer for the final call 160; the step scale written in the call 23; tick names 23.
-// Round 40: helper storing a local point once 316; end from a by-value point producer 226;
-// end/delta/start/origin renamed 23 each (frame unchanged); ticks and call as an inline/forceinline
-// helper 267/335.
-// Round 91: a position pointer for origin/trace/final, origin/final, trace/final and origin/trace
-// 23/23/131/23; its early declaration 52; height/origin/final and height/trace/final 24/24;
-// reversed rounded-count productions 30; all restored.
-// Round 61: the cause is 0x26d100's `&point` read: it makes the end point escape, so its stores are ordered
-// against the up-vector loads and get a later frame slot. 0x26d100 reading `point` directly 4 (its callers'
-// setup then moves point into ECX); 0x26d100's parameters as (up, point, output, collision), the order its
-// own bytes give (point the only stack argument), with start computed before direction and result first:
-// this function and 0x26d100 match (fast) with every matched caller kept. BLOCKED-BY 0x270400 (two of
-// the call lines are in contributor code); without the reorder start/result first 37 on 0x26d100.
-// Round 195 (lane 3, fast): the point helper storing through x/y/z temporaries 164 (907 bytes); the end point
-// from the existing vector3f_add_scaled 23; end declared first in the loop block 23; node_index declared at
-// its call 23; the direction read through a pointer to the parameter dropped 23 (same code, kept).
-// 0x26d100's file is on another lane's list this round, so its reorder was not retried.
-// Round 138: node_index/location/ahead-and-end at function scope 23/23/23; the collision buffer before origin 23;
-// the final distance from `scale` 217 (923 bytes). 0x26d100's file was again on another lane's list.
-// Round 103: all three point productions through the existing scaled-add helper 23; scale at function
-// scope 23; trace at function scope 23; result first 23; height/distance declarations swapped 23;
-// pathfinding declared after the points 23; counter declared before the points 23; direct final-call
-// return 234. Original body restored.
-// Round 70 (m3 lane 1, fast; 0x26d100's body, its signature kept): point read directly with result and start first 4,
-// with the output and hit views first 4, a named local at every read 4 (each loses 0x2702a0, 0x270400, 0x26bfa0, 0x26c2d0
-// and 0x26d0e0); its address read once into that local 23; its address taken only for the else arm's copy 23. Still
-// BLOCKED-BY 0x270400.
 // @retail 0x1c19b0
 bool __stdcall function_1c19b0(long actor_index, vector3f const *direction, s_type_f17a25 *path)
 {
@@ -316,10 +263,6 @@ bool __stdcall function_1c2120(long actor_index, s_slot *slot)
 }
 
 // The post-header slot state and output-before-clear initialization match retail.
-// score 0 (was 64): the object pointer is kept in ESI here and reloaded from
-// the stack
-// there, and the flag byte is written from AL here and as a constant 0 in
-// retail.
 // @retail 0x1c2130
 bool __stdcall function_1c2130(long actor_index, s_slot *slot)
 {

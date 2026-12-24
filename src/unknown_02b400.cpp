@@ -86,21 +86,6 @@ struct s_short_bounds_3f660
 	short top, left, bottom, right;
 };
 
-// The volatile crop pointer, the two volatile out[3] reads and the reference that delays the offset arm's out[1]
-// store stand for retail's reloads after the g_4ba019 store: in retail the flag lives in a larger address-taken
-// aggregate (0x13c20 copies 0x120 bytes to 0x4b9ef0, ending at 0x4ba010), so its store may alias view and out.
-// Without each of them: crop pointer 77, crop out[3] 30, offset out[3] 51, reference 19, all four 88 (492 B).
-// Earlier forms (score 33 before the match): 0.5f in XMM4 (retail XMM5) and crop arm schedule; caller 0x13c20 passes
-// global &g_4b9da0 as view. Tried (22 trials, 14 matched peers MATCH): splitting `new_width = view->crop_scale * width;` and
-// `new_height = view->crop_scale * height;` with `out[0..3] = x/y +/- new_w/h * 0.5f` fixes 0.5f in XMM5 and all crop
-// arithmetic/stores (6, first +0x106); ordering x before height and dropping crop_scale's volatile and right_result hits
-// 0 (MATCH, not kept: still uses main's volatile crop pointer through view); same clean body with zero volatile and a
-// diagnostic escaped g_4ba019 hits 0 (MATCH, not kept); clean body without escape 86-88 (492-494 B), only out[3]
-// volatile 77 (503 B, +0xbd); early return in crop 40; x-then-y crop 55; inline width/height 74; box2f view 55;
-// vertical_scale first 129; inline crop helper 61; local box2f copy 166; scenario helper 123 (loses 0x3f660).
-// M3 lane 15 r149 (MATCH): the crop sizes named once (new_width/new_height, each read twice) with the crop_scale volatiles
-// dropped 21; the half step parenthesised, `((center + 1.0f) * 0.5f) * size`, 9 (the chain no longer reassociates
-// the size ahead of 0.5f); the four outputs in index order 0 (every other order of the four 10-25).
 // @retail 0x2f970
 bool function_2f970(s_2f970_view const *view, real *out)
 {
@@ -540,8 +525,6 @@ void function_146b80(void);
 extern byte *g_510c44;
 extern bool g_510c48;
 
-// Matched in a full build with stand-in SDK headers (was 97), without the five volatile reads: the rectangle is
-// copied as a struct and the cluster index is a named local behind a barrier reference.
 // @retail 0x3f660
 void function_3f660(transform4x3f const *matrix)
 {
@@ -651,16 +634,6 @@ static __forceinline real random_real_range_28580(real lower, real upper)
 long g_4b9a00;
 s_28580_view g_4b9a04[5];
 
-// Matched (was 151): M3 lane 12 r224, finishing lane 4 r288's held form at 13 (its turn block read by lanes 16 r216, 3
-// r339 and 8 r268, and GB r45's changed_time move). What its bytes need: the first normalize written out with its own
-// result (`length` scaled in place or zeroed, then copied into `magnitude` for the test at the join, as retail's zero
-// arm copies 0.0f into the result register; the second stays a call to 0x2b400); `target` taken after the x read (the x
-// blend row then loads the target ahead of the frame push); the x blend product parenthesized (it ranks the speed
-// lerp's blend above the target speed load); the perpendicular's y member written through a pointer to that member
-// ahead of `side`, so the member is numbered at its later direct use: the allocator then sees it live with the sign and
-// gives the sign xmm2, and the y product puts the member ahead of `side` while the x product puts `side` ahead of the x
-// member; the two members scaled in place (retail copies `side` before the x product); changed_time stored after the
-// new target speed.
 // @retail 0x28580
 void function_28580(long tag, real time, vector3f *out)
 {
@@ -969,25 +942,6 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
     out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Matched (was 822): M3 lane 11 r275, the body written again from retail's listing. The old body's first differing
-// row was the state pointer: it stayed on the stack because 0x38390 was expanded here, where retail calls it. What
-// the bytes need:
-// - the volume count tested once ahead of the gather loop (retail has a zero test before the unrolled loop's own);
-//   without that test 0x38390 is expanded and the state no longer arrives in EBX;
-// - both point transforms in place through one helper with 0x142570's body (its own file never expands it); the
-//   second matrix is a transform of its own at 0x4856c0 in the frame storage, not nine reals from 0x4856c4;
-// - each jitter step reads the field into a named value, adds the draw, then stores the clamped value through a
-//   pointer to the field; steps in the order z, x, y;
-// - the force's k product named, and that variable used again for the inverse of a new lifetime, stored after it;
-// - the wrap flag declared after x's first whole part is taken off, and the arm that did not wrap written first;
-// - the exclusion distance named like the gather's, and the exclusion scan a loop with a break;
-// - the definition's jitter and force triples, the extents, the volume list and the spawn spread read through
-//   typed groups. The code is the same, but each group's address counts as a value of its own, and the operand
-//   order in the first transform's sums and in the speed limit follows those numbers (without one of the groups
-//   17).
-// On the way: 78 and 7 (3483 B each). The guard, the pointers to a jitter field and the values used once stay
-// because the bytes match with them. The shared random helpers stay as they were: with the record passed to them
-// this function matched too, but 0x28580 fell to 104.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
@@ -1177,94 +1131,6 @@ bool __stdcall function_38450(byte *state, byte const *definition, real remainin
     return true;
 }
 
-// Disabled: the shared camera is a 0x24-byte prefix, but 0x12fa0 reads through +0x36; shared addresses prohibited.
-#if 0
-#include <xtl.h>
-extern byte g_4670bc;
-extern byte *g_485a80;
-extern long g_4858b8;
-struct s_render_reset_state;
-struct s_shader_cache;
-void function_16b10(s_render_reset_state *);
-void function_1c590(s_shader_cache *, long, long);
-void function_12fa0(bool, byte const *, real const *, long);
-bool function_39780(bool);
-void function_1cf80();
-bool function_143c0(long, short, short, real);
-
-// Retail 0x391f0
-bool __stdcall function_391f0(byte *state)
-{
-    bool lines = *(short *)(state + 0x6c) == 2;
-    if (!function_12de70((s_geometry_block_info *)(state + 0x40), 3)) return true;
-    s_38450_records *records = *(s_38450_records **)(state + 0x68);
-    g_4670bc = 1;
-    function_16b10((s_render_reset_state *)g_485b48);
-    function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0xb4), 0);
-    function_12fa0(false, (byte *)&g_485618, g_48568c, g_4858b8);
-    bool result = function_39780(lines);
-    if (!lines)
-    {
-        D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, TRUE);
-        D3DDevice_SetRenderState(D3DRS_POINTSCALEENABLE, TRUE);
-        D3DDevice_SetRenderState(D3DRS_POINTSCALE_A, 0);
-        D3DDevice_SetRenderState(D3DRS_POINTSCALE_B, 0);
-        real scale = 1.0f;
-        D3DDevice_SetRenderState(D3DRS_POINTSCALE_C, *(dword *)&scale);
-    }
-    dword first_alpha = (dword)(long)(*(real *)(state + 0x70) * 256.0f) << 24;
-    dword second_alpha = (dword)(long)(*(real *)(state + 0x74) * 256.0f) << 24;
-    D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-    D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-    D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-    D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
-    D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0);
-    D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
-    D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-    D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
-    D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-    if (!lines) function_143c0(*(long *)(state + 4), 0, 3, 0.0f);
-    function_1cf80();
-    if (lines) D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)(state + 0x7c));
-    D3DDevice_Begin(lines ? D3DPT_LINELIST : D3DPT_POINTLIST);
-    short players = *(short *)((byte *)g_4e8c20 + 8);
-    long divisor = players < 1 ? 1 : players > 4 ? 4 : players;
-    long count = records->count / divisor;
-    long first = g_485600 * count;
-    for (long i = first; i < first + count; ++i)
-    {
-        s_38450_vertex *vertex = records->vertices + i;
-        s_38450_particle *particle = records->particles + i;
-        if (!(particle->age > 0.0f)) continue;
-        if (!lines)
-        {
-            D3DDevice_SetVertexDataColor(1, vertex->color);
-            D3DDevice_SetVertexData4f(0, vertex->position.x, vertex->position.y,
-                vertex->position.z, vertex->size * 16777215.0f);
-        }
-        else
-        {
-            real scale = g_509418;
-            point3f previous;
-            previous.x = vertex->position.x - particle->velocity.i * scale * *(real *)(state + 0x78);
-            previous.y = vertex->position.y - particle->velocity.j * scale * *(real *)(state + 0x78);
-            previous.z = vertex->position.z - particle->velocity.k * scale * *(real *)(state + 0x78);
-            D3DDevice_SetVertexDataColor(1, (vertex->color & 0xffffff) | first_alpha);
-            D3DDevice_SetVertexData4f(0, previous.x, previous.y, previous.z, 1.0f);
-            D3DDevice_SetVertexDataColor(1, (vertex->color & 0xffffff) | second_alpha);
-            D3DDevice_SetVertexData4f(0, vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
-        }
-    }
-    D3DDevice_End();
-    D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, FALSE);
-    D3DDevice_SetRenderState(D3DRS_POINTSCALEENABLE, FALSE);
-    D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-    D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
-    g_4670bc = 1;
-    function_16b10((s_render_reset_state *)g_485b48);
-    return result;
-}
-#endif
 
 
 #include <xtl.h>
@@ -1292,13 +1158,6 @@ static __forceinline dword real_bits_391f0(real value)
     return *(dword *)&value;
 }
 
-// MATCH (M3 lane 6 r263, built on lane 3's 348 form; landed together with the 0x58ee0 and 0x146320 matches): the
-// shader slot is set through the existing 0x1cbe0(0, 0, 22); point-scale A and B take a float zero's bits by value
-// (retail stores the zero straight from an SSE register); the begin arms test the mode word again (`!= 2`, point arm
-// first); the player count is a short; and the geometry call's result is named in a bool ahead of its test. Without
-// any one of these pieces the function did not match (the earlier notes, in git history, list each form's score).
-// Alone this form drops the matched 0x185be0 and 0x24cf66 in the whole-image link; with the 0x58ee0 and 0x146320
-// matches in the same build all of them stay matched (0 lost).
 /* draws the weather particles of one state as points or as lines
    (lines from each particle's previous position, faded by two alphas) */
 // @retail 0x391f0

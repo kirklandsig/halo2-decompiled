@@ -33,13 +33,6 @@ void cache_copy_forget(char const *map_name);
 bool map_copy_request(char const *map_name, long priority);
 void __stdcall cache_copy_record_use(char const *map_name);
 
-// score 0 (was 29): matches retail (m3 lane 1 r99, Fable 5.2 xhigh; applied by the coordinator 11-13 under the
-// maintainer's standing OK for held changes that reach into another owner's file). Four things together: the cache-copy
-// globals 0x55b4f0..0x55c02c as members of one object (include/cache_copy_globals.h; src/unknown_12be90.cpp's g_55bd04 and
-// g_55bd08 become its state and result members, 0x12bf40 still matches), state 19 in retail's order (release, then the
-// slot store), state 7's slot handle read after the header clear (now by the shared option-less write's by-value parameter), and state 11's chunk as
-// `g_55bd1c <= remaining ? g_55bd1c : remaining`. The scratch register of each state's temporaries carries from block to
-// block, so states 7, 9 and 11 are one chain. Earlier score history: git log of this file before this change.
 // @retail 0x2141f0
 bool function_2141f0(void)
 {

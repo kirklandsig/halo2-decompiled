@@ -300,16 +300,6 @@ __forceinline __m128 spread_weighted_309b50(__m128 const *points, float const *w
 // distance in `arg_0` (or nothing found by the first step), 2 when the
 // simplex can't grow or the hull fails too often, and from the hull, 1 when
 // it ran out of room
-// Matched (was 104): the simplex cases fall through a switch; the result
-// pointer is taken inside the retry loop; the one-point case reads its point
-// through a reference; the first step's success jumps to the separated
-// triangle's return; the collapsed segment has its own difference vector and
-// takes sizes with fabsf; the separated triangle's point spreads its weights
-// after reading all three; in the hull loop the face's points are bound by
-// reference and the first two copied before the next is fetched, the height
-// mask is named, the face room is counted in steps, and both hull failures
-// leave the loop by `break`, told from the out-of-room exit by one test of
-// `failed`; the found point names only the first weight and second product.
 // @retail 0x309b50
 long class_309b50::function_309b50(long arg_0)
 {

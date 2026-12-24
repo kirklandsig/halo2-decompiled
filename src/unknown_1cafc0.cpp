@@ -755,7 +755,6 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 	}
 }
 
-// MATCH (was 150): the admission test is a named bool; with it 0xb6760 stays out of line at its call here, as in retail.
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {

@@ -1422,7 +1422,7 @@ PRIVATE __forceinline void score_text_161420(byte const *widget, long valid)
 
 // The text drawer 0x1fa50 is a free function taking the bounds before the text (0x1fa30's own register
 // convention: bounds in EAX, text in ECX), so each text call loads the text before the bounds push, and the
-// team-text loop is indexed like the other three (lane 5 round 110's finding).
+// team-text loop is indexed like the other three.
 // @retail 0x161420
 void function_161420(long player_index, real alpha)
 {

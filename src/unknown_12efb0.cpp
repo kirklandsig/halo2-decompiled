@@ -134,9 +134,6 @@ static inline s_12eb00 *entry_at_index(s_12ed00 *table, long index)
 	return entry;
 }
 
-// Matched (GA21's form, found again by M3 lane 4 r266): the 0-1 clamps and the three fog publishes are written in
-// place, as retail inlines them; with the file's function_12efb1 clamp at those sites it scores 677, with
-// function_12efb4's publish 206, with both 670.
 // @retail 0x12efb0
 void function_12efb0(long arg_0, point3f const *arg_1, vector3f const *arg_2, s_12efb0 *arg_3)
 {

@@ -236,7 +236,7 @@ s_slot_handler *g_46eeb8[k_slot_type_count] =
 /* the level a behavior of the given type goes to below the given level: one
    below the nearest level that holds the type's parent (or type 4), or
    NONE when that is past the last level */
-/* (the plain loop with a break does not match: round 39) */
+/* (the plain loop with a break does not match) */
 // @retail 0x1a8080
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {

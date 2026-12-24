@@ -197,27 +197,6 @@ __forceinline void report_removed_2e29b0(class_2e1090 *sweep, long *owner, unsig
 	}
 }
 
-// Matched (was 39): the y/z test accumulates in the scan's own `apart` (the
-// helper takes it by reference), and the scan declares the word before the group.
-// Before, 39 (was 49): the marking helper's cell walk counts down through a reference bound
-// to its counter, and its y/z test takes the box first. Left: in the pair scan's preheader
-// retail allocates the end pointer before the word pointer (ours the reverse), and the
-// y/z test's four loads come in another order.
-// Before, 49 (was 106): the y/z test reads the box's lower word first
-// (apart_yz_2e1090; 75 reading it last, every other user unchanged), and the
-// held count is read before the held list (77 the other way). Earlier: the
-// quantizing (two-level helper, its steps as separate
-// statements), the appends, the bit setter and the y/z test (in-place
-// statements) now match retail's code. Still: in the grid cell's walk ours
-// reloads the cell pointer into edx where retail uses ecx, and in the pair
-// scan the word pointer and the scanned box take ecx and edx the other way
-// round.
-// Existing XOR helper 257; existing AND helper 198; indexed held list 95;
-// count-based descent 205; indexed outer scan 279; branch-local pair 77;
-// consumed bit cursor 77; read-only cell-element pointer 77. All restored.
-// Round 426: array-end loop 214; word countdown 116; pair next_slot 100;
-// short next_slot 119; direct call test 102; read-only input 77; separate
-// stop locals 81; cell branch first 88. NOT kept: no improvement.
 // @retail 0x2e24b0
 void class_2e1090::function_2e24b0(long *owner, bounds_2e0020 const *bounds, pairs_2e1090 *pairs)
 {
@@ -254,46 +233,6 @@ __forceinline void drop_endpoints_2e29b0(class_2e1090 *sweep, element_2e1090 *da
 // takes a box out of the sweep: every box it overlaps loses its pair (or,
 // for a grid cell's box, the cell loses it), its endpoints leave each axis,
 // and the last box moves into its place
-// Matched (was 102): the y/z test accumulates in the scan's own `apart`, and
-// the removal scan takes the pair list by const reference.
-// Before, 102 (was 130): the scan's end pointer takes the box count through
-// box_count_2e29b0, and the overlaps size and the mark call use the count directly instead
-// of a second local. Left: retail keeps `this` in esi and the box index in edi (ours the
-// reverse), and the scan's word and end pointers as in 0x2e24b0.
-// Before, 130 (was 160): the grid test is one condition, the element array is
-// read before the endpoints are dropped (a helper takes it), and the cell's box
-// is removed at the index a lookup returns. this and the box pointer still take
-// each other's registers.
-// Before, 160 (was 312): the moved box's grid test is kept in a flag set only
-// when cells are used (folded into one condition, 261), the moved box's old
-// index is named inside the cell walk (222 computed in the call), and
-// the cell lookup reads the list's count first and
-// returns its index from inside the loop, as both of retail's lookups do (a
-// pointer walk 312; the count and data both held 390; a guarded loop 372),
-// and the held count is read before the held list (263 the other way).
-// Before: 312 (was 328): remaining index/receiver slots, scan loads and tail
-// differ. Earlier 328 at retail length retained the in-place y/z test; its
-// count, index, receiver and array slots differed, the second x walk saved
-// the receiver instead of the word index, and the scan kept its box in a
-// register.
-// New: a guarded pointer-range lookup 312 (1467 bytes); post-search data
-// snapshot 350, reused snapshot 347, late pair 328, read-only scan input
-// 328, force-inline lookup 328, group step in body 328, cached lookup data
-// and count 409. With the pointer range: a single lookup result 348, late
-// pair or input constness 312, inequality 312, count/index renames 312,
-// ordinal plus cursor 338, uncached count 362. Count and array-address slots now agree; the
-// index and saved receiver slots, later scan and final loop still differ.
-// On 312: scan-input rename, list/cell references, int lookup result,
-// unsigned-int count and scan-local renames 312; array reference 452;
-// direct array-data inputs 325. Original code restored.
-// New: pointer-stop conditional result 452; moved-box memcpy 312;
-// combined scan guard 309 NOT kept (three-point gain); word step in body
-// 313; persistent cell cursor 325; read-only scan bits 312; late box
-// binding 345; fixed scratch base 312. Original body restored.
-// List base/count arguments 339; returned entry pointer 472; next-slot
-// pair copy 311 NOT kept (one-point gain); one count 312; scan count
-// argument 448; exclusive upper loop bound 343; existing list erase
-// with pointer search 312; twice-used endpoint slot 437. All restored.
 // @retail 0x2e29b0
 void class_2e1090::function_2e29b0(long *owner, pairs_2e1090 *pairs)
 {

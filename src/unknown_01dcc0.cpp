@@ -192,10 +192,6 @@ bool function_01de20(long index)
 dword function_1d6f0(bool linear, bool alternate, dword format, long width, long height);
 long g_55e6c0;
 
-// MATCH (was 29): the size word packed from signed parts, `((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1)`
-// with `pitch = width * sizeof(dword) / 64` (retail's unfolded shifts and subtractions), and the linear flag and the
-// header's first word stored ahead of that packing (the clamped level count then takes EDX and the height EAX, as in
-// retail). The earlier score notes are in git history.
 // @retail 0x1df20
 bool function_1df20(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {

@@ -21,9 +21,6 @@ struct bounds_2fe350
 	__m128 upper;
 };
 
-// score 0 (was 31): matched in the shape of 0x1ce210: the third column read into the variable that
-// then holds the z term, the tolerance broadcast with _mm_set1_ps, and the
-// y term written over the z product's variable.
 // @retail 0x2fe350
 void __cdecl function_2fe350(void const *query, const __m128 *half_extents, float tolerance, void *out)
 {

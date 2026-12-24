@@ -8,9 +8,6 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), axis);
 }
 
-// The unordered case follows retail into normalization, as does equality.
-// Matched: each error is computed before the axis is scaled, which places the
-// reciprocal temporaries in retail's stack cells.
 // @retail 0x312e00
 void lane_a_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 	lane_a_solver_input const *input, lane_a_solver_output *output) const
@@ -49,8 +46,6 @@ void lane_a_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone,
 	}
 }
 
-// Matched: in the twist range the cross product is held through a reference and the
-// sine is computed before the cosine.
 // @retail 0x312fe0
 void lane_a_ragdoll::build(lane_a_solver_input const *input, lane_a_solver_output *output)
 {

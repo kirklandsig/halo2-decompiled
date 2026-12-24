@@ -122,36 +122,6 @@ inline reporter_2ff210 *reporter_2ff8b0()
 // range to a child cell, split the walk where the range spans both sides of a
 // plane (the first side by recursion), cut it off where the range misses a
 // slab, move the key base, or give a key to add to the list
-// Matched (was 132): the four times-three cases (0x19..0x1c) bind each product to a
-// constant reference before copying it to the shared bound, so each product is a
-// value of its own case and the byte is read into eax and multiplied into the
-// bound's register, as in retail.
-// Before, 132 (was 197): the default case reads the error reporter through a small
-// accessor, so it is loaded before the command is pushed, as retail does.
-// Before, 197 (was 216): cases 0x23..0x25 read the
-// upper bound from the range, as retail does (it was read from the query's own
-// bounds, a different value), and the corner case adds one to each upper bound and
-// takes the corner off in a second statement (retail's inc before sub); with the
-// second change the first no longer costs a frame slot.
-// Before, 216 (was 234): cases 0x60..0x63 read the byte before stepping and
-// storing, as in 0x300290.
-// Before, 234 (was 466): each case continues the loop itself instead of breaking
-// to a shared step (the compiler merges the copies where retail has its step),
-// and the second bound test of cases 0x23..0x25 reads its bounds again.
-// Before, 466 (was 466): Frame 0x3c versus 0x38; the two-child case takes
-// the saved-object register for a bound instead of using the argument homes.
-// Byte command 542; copy rename 466; memcpy 466; corner loop 466;
-// bounds loop 482; byte OR 515; shared bound tuple 466; positive branch 469;
-// case-local bounds 466; range cursor 467; command cursor 466; both 467;
-// both byte bounds loaded first 492.
-// Shared value block with inner switch 476, ascending width tests 587,
-// descending width tests 515; trailing update 503; on trailing update:
-// two-word decode 503, next-slot key 508, value cases first 556, saved-value
-// rename 503. All restored.
-// Base input type 466; four bound names 466; inner diagonal switch 706;
-// sole void exit 466; recursion before second step 463; separate bound loops
-// 466; low value-slot bits 466; append by reference 466. All restored.
-// NOT kept: the recursion change gains three and moves farther from the size.
 // @retail 0x2ff8b0
 void class_300150::function_2ff8b0(cell_range_2ff8b0 const *range, unsigned char const *node)
 {
@@ -634,10 +604,6 @@ public:
 // child cell, split the walk where the sphere spans both sides of a plane
 // (the first side by recursion), cut it off where the sphere misses a slab,
 // move the key base, or give a key to add to the list
-// Matched (was 3): the command byte is kept as a byte and the switch value made from it;
-// cases 0x26 and 0x29 name the radius after the position along the axis; and case 0x29's
-// first three-byte read takes its address from a named pointer. With those values defined
-// before it, the read gathers into the middle byte's register as in retail.
 // @retail 0x300290
 void class_3008d0::function_300290(cell_box_300290 const *box, unsigned char const *node)
 {
@@ -958,23 +924,6 @@ found:
 
 // the sphere's centre and radius in the tree's fixed-point grid, and the
 // walk of the tree from its root
-// score 0 (was 65): matched with the node array bound by a constant reference
-// to the tree's member (retail forms its address early in esi), the keys stored
-// after it, and the box filled in field order.
-// Before, 65 (was 65): Frame 0x28 and extent 213 agree; first +4 exchanges
-// argument registers, followed by different saved registers and spill homes.
-// Tree view after publication 65; direct vector lanes 65; box declared first 65;
-// command pointer renamed 65; direct command argument 65; const helper input
-// 65; helper result renamed 65; coordinate stores together 65.
-// NOT kept: none improves the original body.
-// Indexed coordinate loop 87; scale captured once 66; vector copied once 84;
-// ordinary conversion inline 84; long conversion result 65; chained clearing 65;
-// aggregate zero initialization 80; mutable node pointer 65.
-// NOT kept: all eight forms tie or regress; original executable text restored.
-// Round 426: float input renamed, shared conversion call, complete scaled
-// expressions, immutable tree pointer, tree reference, root-array reference,
-// earlier root address and separate radius increment all 65.
-// NOT kept: no improvement; original helper and body restored.
 // @retail 0x3008d0
 void class_3008d0::function_3008d0(void const *tree_, const __m128 *sphere, s_surface_key_array *keys_)
 {

@@ -381,9 +381,6 @@ bool function_17ce60(void)
 	return false;
 }
 
-// Matched in a full build with stand-in SDK headers (was 105): the definition index is the first parameter (retail
-// receives first_index in EAX and the definition in ECX), the globals pointer is a local assigned once in each arm of
-// the first_index test (retail loads it into ESI in each arm, after first_index dies), and the group head is named.
 // @retail 0x17cfa0
 long function_17cfa0(long definition_index, long first_index, short cluster_index, short decal_type, bool permanent)
 {

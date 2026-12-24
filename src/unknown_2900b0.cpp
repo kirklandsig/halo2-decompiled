@@ -11,15 +11,6 @@ bool function_fa1a0(real arg_0, real arg_1, point3f const *arg_2, point3f const 
 	real *arg_9, real *arg_10, real *arg_11, real *arg_12, real *arg_13);
 real function_30bf0(vector3f *arg_0);
 
-// score 13 (was 13): our call to the arc-aiming helper 0xfa1a0 passes its time-scale pointer
-// in edx where retail pushes it (retail's callee loads its gravity pointer into edx at entry,
-// ours into ebx, so ours has edx free for a parameter). The callee's body decides the registers
-// (src/projectiles.cpp, unmatched). Tried in the callee: the high-arc flag and the time-scale
-// pointer read once through their addresses 13/13; horizontal tests with the constant first 13;
-// the horizontal length computed after the gravity value 13; the gravity operands swapped 13.
-// Round 49: magnitude between vectors 13; split result declaration 13; retry-speed local 13;
-// separate retry result 13; vector assignment helper 13; array component outputs 13;
-// copy then scale 67; scaled local 101. Starting body restored.
 // @retail 0x2900b0
 bool function_2900b0(long arg_0, point3f const *arg_1, real arg_2, real arg_3, vector3f *arg_4)
 {
@@ -193,8 +184,6 @@ PRIVATE __forceinline void function_28f5b7(vector3f *arg_0)
     arg_0->k = PIN(arg_0->k, -1.0f, 1.0f);
 }
 
-// score 60 (was 56): the function is the same length but the first branch's
-// block is laid out differently.
 // @retail 0x28f3b0
 void function_28f3b0(long arg_0, long arg_1)
 {
