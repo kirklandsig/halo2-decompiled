@@ -364,7 +364,7 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 
 /* ----------------------------------------------------------------- print
 
-   printf: the debug output's text ("%s", src/c_havok_debug_writer.cpp).
+   printf: the debug output's text ("%s", src/havok_debug_writer.cpp).
    sprintf: the network address as text, two hex digits and a separator a
    byte ("%02x%c", the last separator a zero; src/player_configuration_checks.cpp).
    vsprintf: the game's own variadic wrapper (src/havok_string_format_and_compare.cpp),

@@ -669,8 +669,10 @@ def run_cases(cases, check, play, films, drive):
               said.get("open") == "no" and ends(said) and said["errors"].count(line) == 1 and
               said["errors"].count("\n") == 1)
     said = play(films / "none.film", "memory=1")
-    check("a film that is not there: not opened, one line",
-          said.get("open") == "no" and ends(said) and said["errors"].count("the file is not there") == 1)
+    check("a film that is not there: not opened, one line, and one that says what a start looks like then",
+          said.get("open") == "no" and ends(said) and said["errors"].count("the file is not there") == 1 and
+          said["errors"].count("film: with no film to show, each start has the game's loading screen ") == 1 and
+          said["errors"].count("\n") == 2)
     refused_film("an empty file", b"", "not a film of a kind the port plays")
     refused_film("a file cut inside its header", whole_bytes[:20], "not a film of a kind the port plays")
     refused_film("another kind of file", b"KB2g" + whole_bytes[4:], "not a film of a kind the port plays")
@@ -752,8 +754,10 @@ def run_cases(cases, check, play, films, drive):
           0 < len(system) <= len(versions) and system == ["libavcodec.so.%d" % v for v in versions[:len(system)]])
     said = play(plain, "repeat=3", environment={"LD_PRELOAD": cases.shim, "PORT_TEST_FILM_NO_LIBRARY": "1"})
     lines = [line for line in said["errors"].splitlines() if line.startswith("film: ")]
-    check("without the decoder the film is skipped, and one line says why and what to install, once for three films",
-          said.get("open") == "no" and said["done"] and len(lines) == 1 and
+    check("without the decoder the film is skipped: one line says why and what to install, and one what a start looks like, "
+          "once for three films",
+          said.get("open") == "no" and said["done"] and len(lines) == 2 and
+          lines[1].startswith("film: with no film to show, each start has the game's loading screen ") and
           lines[0].startswith("film: the game's films are skipped: the 32-bit libavcodec is not installed. Install ") and
           said.get("device", {}).get("streams") == "0")
 

@@ -1,0 +1,138 @@
+/* port: muting where several players share a PC, in the full house
+   (PORT_TEST_MUTE 1, with the talk). full_house_test.cpp includes this file
+   and nothing else does.
+
+   The first player of each PC has the headset; its guests hear the others on
+   the speakers, which everybody at that PC hears. The game's rule
+   (voice_route_apply_port_state 0x57d60): of two players of whom one has
+   muted the other neither hears the other; and a talker that anybody at the
+   PC has muted does not come from its speakers. A talker's frames go to the
+   PC as long as one player there may hear them (voice_player_values_update
+   0x55990), so what the headset and the speakers leave out is decided there.
+
+   Three parts in the lobby, each with every headset talking at once: the
+   first client's own player mutes the host's; then its first guest does, and
+   its player hears the host again; then nobody. The list of the online account
+   is written as the service would have given it (mute_list,
+   system_link_game_test.cpp). Every copy holds what its headset and its
+   speakers did with each talker against the rule, by the marks its own game
+   has. The first mute stays for the map, where the turns of talk are judged by
+   it too (house_voice_frame). */
+
+enum { HOUSE_MUTE_PARTS = 3 };
+static bool house_mutes;	/* PORT_TEST_MUTE */
+
+/* whether this copy's headset is to play a talker, and its speakers */
+static bool mute_headset_plays(long talker)
+{
+	return house_own_talker != NONE && !muted_pair(house_own_talker, talker);
+}
+
+static bool mute_speakers_play(long talker)
+{
+	dword here = voice_get_local_player_mask();
+	bool plays = false;
+	for (long i = 0; i < PLAYERS; i++)
+	{
+		if (!(here >> i & 1))
+			continue;
+		if (voice_test_mute_mask(i, talker))
+			return false;
+		plays = plays || (i != house_own_talker && !muted_pair(i, talker));
+	}
+	return plays;
+}
+
+static void house_mute(long part, long host_player)
+{
+	/* the first client's player, then its guest */
+	for (long controller = 0; controller < 2; controller++)
+		mute_list(part == controller ? host_player : NONE, controller);
+	frame();
+	mute_list_read(0);
+	mute_list_read(1);
+}
+
+static void house_muting_in_the_lobby(const char *directory, bool hosting)
+{
+	static const char *const parts[HOUSE_MUTE_PARTS] = {"the first client's player mutes the host's", "its guest does", "nobody does"};
+	if (!house_mutes)
+		return;
+	step("voice: muting with guests in the lobby");
+	bool muter = !hosting && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	house_find_talkers();
+	s_network_session_player *players = (s_network_session_player *)voice_get_players();
+	long host_player = NONE;
+	for (long k = 0; players && k < house_talker_count; k++)
+		if (players[house_talkers[k]].member_index == voice_get_member_index())
+			host_player = house_talkers[k];
+	char file[1024];
+	unsigned int begin = 0, waited = port_link_test_milliseconds();
+	path(file, directory, "mute-from");
+	if (hosting)
+	{
+		begin = port_link_test_shared_milliseconds() + 1500;
+		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
+	}
+	while (!begin && port_link_test_milliseconds() - waited < 15000)
+	{
+		frame();
+		pace();
+		if (port_link_test_read(file, &begin, sizeof(begin)) != sizeof(begin))
+			begin = 0;
+	}
+	check(begin != 0 && host_player != NONE, "mute: every copy knows when, and which player is the host's");
+	if (!begin || host_player == NONE)
+		return;
+	for (long part = 0; part < HOUSE_MUTE_PARTS; part++)
+	{
+		unsigned int from = begin + (unsigned int)part * MUTE_PART;
+		house_frames_until(from);
+		if (muter)
+			house_mute(part, host_player);
+		house_frames_until(from + MUTE_SETTLE);
+		port_voice_heard mark[PLAYERS];
+		long loud[PLAYERS] = {0}, count = 0, right = 0, others = 0, silent = 0;
+		for (long k = 0; k < house_talker_count; k++)
+			house_mark(house_talkers[k], &mark[house_talkers[k]]);
+		port_voice_talk(0, 1);
+		while ((int)(port_link_test_shared_milliseconds() - (from + MUTE_SETTLE + MUTE_TALK)) < 0)
+		{
+			frame();
+			pace();
+			if ((int)(port_link_test_shared_milliseconds() - (from + MUTE_SETTLE + MUTE_LISTEN)) < 0)
+				continue;		/* the first talk has come by now */
+			count++;
+			for (long k = 0; k < house_talker_count; k++)
+				loud[house_talkers[k]] += port_voice_speakers_on((unsigned int)house_talkers[k]) != 0;
+		}
+		port_voice_talk(0, 0);
+		house_frames_until(from + MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN);
+		for (long k = 0; k < house_talker_count; k++)
+		{
+			long talker = house_talkers[k];
+			if (talker == house_own_talker)
+				continue;
+			port_voice_heard now;
+			memset(&now, 0, sizeof(now));
+			port_voice_heard_from((unsigned int)talker, &now);
+			bool headset = mute_headset_plays(talker), speakers = mute_speakers_play(talker);
+			unsigned int came = now.frames - mark[talker].frames, played = came - (now.off[0] - mark[talker].off[0]);
+			unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;
+			bool good = (headset ? (played + house_frames_lost) * 10 > most * 9 : played == 0) && (speakers ? loud[talker] * 10 > count * 9 : loud[talker] == 0);
+			printf("%smuting with guests, part %ld, %s: player %ld: %u frames came of %u, the headset played %u (%s), the speakers had it in %ld of %ld "
+				"looks (%s)%s\n", who, part, parts[part], talker, came, most, played, headset ? "is to" : "is not to", loud[talker], count,
+				speakers ? "are to" : "are not to", good ? "" : " - NOT as it should be");
+			others++;
+			right += good;
+			silent += !headset || !speakers;
+		}
+		check(others == house_talker_count - 1 && right == others, "mute: with guests, the headset and the speakers play each talker by the game's rule");
+		/* a guest has no headset to talk with, so its mute takes nobody's voice from the host */
+		if (muter || hosting)
+			check((silent > 0) == (part < (muter ? 2 : 1)), "mute: and somebody is silent here while one of the two is muted, and nobody after it");
+	}
+	if (muter)
+		house_mute(0, host_player);
+	frames(MUTE_SETTLE, NULL);
+}

@@ -203,6 +203,18 @@ static void film_say(const char *name, const char *why)
         fprintf(stderr, "film: %s: %s\n", name, why);
 }
 
+/* The start had no film to show (NONE), or has shown one. Without one the
+   game copies its menu's map under its loading screen, at every start, where
+   the film would have hidden it; a player who sees that each time finds the
+   reason in the log. */
+static void film_say_start(int none)
+{
+    static int said;
+    if (!__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED) && none)
+        fprintf(stderr, "film: with no film to show, each start has the game's loading screen for some seconds, and then "
+                "a dark picture before the title: that is as it should be\n");
+}
+
 /* Memory of the game's, where it has given its two calls, cleared: with
    16 more bytes than asked, so that what is used starts on a boundary
    whatever the game's call gives. *BLOCK is what to give back. */
@@ -688,11 +700,14 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
         return NULL;
     if (!film_file_open(&file, name, &why)) {
         film_say(name, why);
+        if (!strcmp(why, "the file is not there"))
+            film_say_start(1);
         return NULL;
     }
     if ((why = film_library_ready()) != NULL) {
         film_file_close(&file);
         film_say("the game's films are skipped", why);
+        film_say_start(1);
         return NULL;
     }
     film = film_room(sizeof(*film) + film_file_index_bytes(&file), &block);
@@ -736,6 +751,7 @@ void *__stdcall bink_open_movie(const char *name, DWORD flags)
     if (!film_listed(NULL, film))
         goto bad;
     film->opened = film_host_seconds();
+    film_say_start(0);
     if (film_has(port_gamepad_film))
         port_gamepad_film(1);
     film_sound_start(film);

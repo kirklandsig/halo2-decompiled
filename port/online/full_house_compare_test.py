@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/online/full_house_compare_test.py: full_house_test.py's comparison
 of what the copies' games say of a ball, a flag or a hill, and of where a
-flag, a vehicle or a machine is, has to find a copy that is wrong. Made-up lists take the place of
+flag, a vehicle or a machine is, and of who hit whom, has to find a copy that is wrong. Made-up lists take the place of
 the copies', most with one thing wrong, and some with nothing wrong.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
@@ -157,6 +157,8 @@ WORLDS = (
     ("a crate that sank 3", False, world(crate=lambda clock: 3.0)),
     ("a crate that falls from the rim of a pit", True, world(crate=falls), world(rim=1)),
     ("a crate that rolls on down a slope", True, world(rolls=lambda clock: max(0, clock - 80000) / 4000, crate=lambda clock: max(0, clock - 80000) / 9000)),
+    ("a crate that rolls to a rim and falls deep", True, world(rolls=lambda clock: min(3.0, max(0, clock - 80000) / 600),
+                                                               crate=lambda clock: max(0, clock - 80000) ** 2 * 1.2e-6)),
     ("a crate that fell from the rim between two looks", True, world(crate=lambda clock: 3.0 * (clock >= 70000)), world(rim=1)),
     ("two weapons of 40 that fell through the floor", True, world(fallen=2)),
     ("ten weapons of 40 that fell through the floor", False, world(fallen=10)),
@@ -183,6 +185,62 @@ def world_judged_right(good, client, host=world()):
             return house.same_world(exchange, ["host", "client"]) == good, said.getvalue()
 
 
+def meetings(change=lambda name, number, row: row):
+    """Six meetings of the host's player 0 and the client's player 1 as both
+    copies saw them, the client 90 ms later; each row as change makes it."""
+    text = {"host": "", "client": ""}
+    for number in range(1, 7):
+        fires, at = number % 2, 10000 * number
+        for name, late in (("host", 0), ("client", 90)):
+            shot = at + (90 if fires and name == "host" else 0)
+            row = [fires, 1 - fires, 0, at, shot, at + 150 + late, at + 1900 + late, 20, 12, 2.5, 1]
+            row = change(name, number, row)
+            text[name] += " ".join(map(str, [number] + row)) + "\n" if row else ""
+    return text
+
+
+def without_a_hit(which):
+    return lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1] if name == which and number == 3 else row
+
+
+MEETINGS = (
+    ("both saw every hit and death", True, meetings()),
+    ("a hit that the client never saw", False, meetings(without_a_hit("client"))),
+    ("a hit that never counted on the host", False, meetings(without_a_hit("host"))),
+    ("a death the client never saw", False, meetings(lambda name, number, row: row[:6] + [0] + row[7:] if name == "client" and number == 2 else row)),
+    ("a meeting the client heard of too late", True, meetings(lambda name, number, row: None if name == "client" and number == 4 else row)),
+    ("nobody hit in any", False, meetings(lambda name, number, row: row[:5] + [0, 0, 20, 0, 2.5, 1])),
+)
+
+
+def meetings_judged_right(good, text):
+    said = io.StringIO()
+    with tempfile.TemporaryDirectory() as exchange:
+        for member, name in enumerate(("host", "client")):
+            with open(os.path.join(exchange, name + "-hits"), "w") as f:
+                f.write(text[name])
+            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
+                f.write((0).to_bytes(4, sys.byteorder) + (1 << member).to_bytes(4, sys.byteorder))
+        with contextlib.redirect_stdout(said):
+            return house.same_hits(exchange, ["host", "client"], []) == good, said.getvalue()
+
+
+def jumps_counted_right():
+    """Of the host's player 0 the client saw a teleporter's jump, which the
+    host has too, and one that nobody else has: one jump is to be told."""
+    said = io.StringIO()
+    with tempfile.TemporaryDirectory() as exchange:
+        for name, own, extra in (("host", 1, ""), ("client", 2, "50000 0 0 1.40 0 0 0 1.4 0 0\n")):
+            with open(os.path.join(exchange, name + "-samples"), "wb") as f:
+                f.write((0).to_bytes(4, sys.byteorder) + own.to_bytes(4, sys.byteorder))
+            with open(os.path.join(exchange, name + "-jumps"), "w") as f:
+                f.write("%d 0 %d 9.00 0 0 0 9 0 0\n%s0 -1 3600 3600 0 0 0 0 0 0\n" % (20000 if own == 1 else 20100, own == 1, extra))
+        with contextlib.redirect_stdout(said):
+            good = house.same_jumps(exchange, ["host", "client"])
+    told = said.getvalue()
+    return good and told.count(" jumped on its screen 0 times") == 3 and "client: others' players jumped on its screen 1 times" in told, told
+
+
 def main():
     random.seed(5)
     wrong = 0
@@ -194,6 +252,12 @@ def main():
             print(said)
     for name, good, *lists in WORLDS:
         right, said = world_judged_right(good, *lists)
+        wrong += not right
+        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
+        if not right:
+            print(said)
+    for name, good, text in MEETINGS + (("a player who jumps on one screen alone", True, None),):
+        right, said = meetings_judged_right(good, text) if text else jumps_counted_right()
         wrong += not right
         print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
         if not right:

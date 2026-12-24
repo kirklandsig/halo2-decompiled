@@ -1,6 +1,7 @@
 """port/runtime/saves_test.py: starts saves_test.cpp, the test of a save on the disk (saves.c), again and again: a
-program that ends at a host call of a save, or at any moment, and the next one that looks at what it left. test.py builds the
-program for each host and calls checks(); `test.py --kills N` says how many ends at any moment there are.
+program that ends at a host call of a save, or at any moment, and the next one that looks at what it left; and a program that starts
+on each disk a power cut can leave (power_cut.py). test.py builds the program for each host and calls checks(); `test.py --kills N`
+says how many ends at any moment there are, and `--every-cut` has the Windows program start on every such disk too.
 """
 
 import concurrent.futures
@@ -9,6 +10,8 @@ import re
 import shutil
 import subprocess
 import time
+
+import power_cut
 
 # the linker's --wrap for the runtime's calls of the host (saves_test.cpp puts its own in their place)
 LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
@@ -29,6 +32,9 @@ HOSTS = {"plain": "at each host call of a save",
          "server": "at each host call of a save in a server's folder that replaces no file",
          "full": "at each host call of a save on a full disk",
          "no room": "at each host call of a save with no room for a second file, nor any kept for it"}
+CUTS = {"plain": "a save made, changed, renamed and deleted",
+        "refused": "the same while another program holds the save's name",
+        "held": "the same while another program holds the new file too"}
 LISTED = re.compile(r"^LISTED (\d+) of (\d+) folders$", re.M)
 LOOK = re.compile(r"^LOOK (\w+) (\d+), begun (\d+), done (\d+): (\w+)$", re.M)
 
@@ -49,14 +55,14 @@ class Part:
 
     def __init__(self, name, command, env, folder, prefix, mark):
         self.command, self.env, self.root = command, env, folder / ("saves_" + name.replace(" ", "-"))
-        self.prefix, self.found, self.outputs, self.tally = prefix, [], [], {}
+        self.prefix, self.mark, self.found, self.outputs, self.tally = prefix, mark, [], [], {}
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True)
         mark(self.root)
 
     def begin(self, settings, name="lines.txt"):
         with open(self.root / name, "wb") as out:
-            return subprocess.Popen(self.command, env=dict(self.env, HALO2_PORT_ROOT=self.prefix + str(self.root), **settings),
+            return subprocess.Popen(self.command, env={**self.env, "HALO2_PORT_ROOT": self.prefix + str(self.root), **settings},
                                     stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
 
     def end(self, program, name="lines.txt"):
@@ -176,7 +182,29 @@ def pair(part):
                   ", ".join("%s %s" % state[:2] for state in states) or "none"))
 
 
-def checks(command, env, folder, mark, prefix="", kills=None):
+def power(host, kind, one_in=1, first=0):
+    """the power cut after each call of a save: a start on every disk that can leave, or on one in so many"""
+    def run(part):
+        record = part.root / "record.bin"
+        part.end(part.begin({"HALO2_PORT_TEST_MODE": "record", "HALO2_PORT_TEST_HOST": host,
+                             "HALO2_PORT_TEST_RECORD": part.prefix + str(record)}))
+        disks = power_cut.cuts(record, kind) if "done ok" in part.outputs[-1] else []
+        tried, faults = disks[first::one_in], []
+        for number, (disk, after, told) in enumerate(tried):
+            root = part.root / str(number)
+            power_cut.make(disk, root / "u", time.time() - 2 * 86400)
+            part.mark(root)
+            output, _ = part.end(part.begin({"HALO2_PORT_TEST_MODE": "after", "HALO2_PORT_TEST_STEP": "77",
+                                             "HALO2_PORT_ROOT": part.prefix + str(root)}))
+            faults += ["%s (cut after call %s)" % (fault, after) for fault in power_cut.faults(output, told)]
+            shutil.rmtree(root, ignore_errors=True)
+        part.note(len(disks) > 50 and not faults, "WriteFile", "%s, the power cut after each call, on a %s disk: of %d disks %s has the "
+                  "save before or the new one, and none that was done is missing%s" % (
+                      CUTS[host], kind, len(disks), "each" if one_in == 1 else "each of %d" % len(tried), "; WRONG: " + ", ".join(sorted(set(faults))[:6]) if faults else ""))
+    return run
+
+
+def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     """The checks, each (state, call, what), and the program's lines. mark: puts test.py's mark into a folder made here; prefix: goes
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
@@ -184,10 +212,14 @@ def checks(command, env, folder, mark, prefix="", kills=None):
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]
+    # Windows has no flush of a folder, so the strict disk is Linux's alone. A start under Wine takes a second or two: there one
+    # disk in four is tried, another four for each host
+    parts += [("power %s %s" % (host, kind), power(host, kind, *((4, i) if prefix and not every_cut else ())))
+              for i, host in enumerate(CUTS) for kind in power_cut.KINDS if kind == "journal" or not prefix]
     parts += [("kill%d" % i, kill(range(i + 1, kills + 1, SERIES))) for i in range(min(kills, SERIES))]
     made = [Part(name, command, env, folder, prefix, mark) for name, _ in parts]
     try:
-        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        with concurrent.futures.ThreadPoolExecutor(4 if prefix else 6) as pool:
             list(pool.map(lambda one: one[1][1](one[0]), zip(made, parts)))
     finally:
         for part in made:

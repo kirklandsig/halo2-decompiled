@@ -74,8 +74,8 @@
 
    The library presents some pads only. PlayStation pads can describe
    their own reports (gamepad_playstation.c), which also lets us compare
-   their sticks with those of a possible copy. With button maps or lists
-   of devices to ignore, the joystick reader applies those choices instead.
+   their sticks with those of a possible copy. One that has a line in the
+   port's own settings goes to the joystick reader instead.
 
    Two kinds. Any other pad that Windows
    lists, a Nintendo pad say, is read through the system's
@@ -350,6 +350,7 @@ static void PORT_HOST_CALL port_winpad_before_read(int port)
 static void PORT_HOST_CALL port_winpad_send_rumble(void)
 {
 	int number;
+	port_playstation_send_rumble();
 	if (!port_winpad_set)
 		return;
 	pthread_mutex_lock(&port_winpad_send_lock);
@@ -379,8 +380,8 @@ static void PORT_HOST_CALL port_winpad_send_rumble(void)
 
 /* every motor off at once, for the start-up's ways out that run no
    exit-time function (its crash report and its time limit,
-   windows/start.c): zero speeds sent to each of the library's gamepad
-   numbers whose speeds last sent were not zero. No lock is taken, since
+   windows/start.c): zero speeds sent to each PlayStation pad and to each
+   of the library's gamepad numbers whose speeds last sent were not zero. No lock is taken, since
    the thread that crashed may hold one; the speeds last sent are read as
    they are (a send that another thread has under way may come after this
    one, and the process ends right after either way) */
@@ -389,6 +390,7 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 	struct port_winpad_motors motors;
 	int number;
 	port_winpad_set_call send = __atomic_load_n(&port_winpad_set, __ATOMIC_ACQUIRE);
+	port_playstation_motors_off();
 	if (!send)
 		return;
 	motors.left = 0;
@@ -563,8 +565,11 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 	}
 }
 
-/* A pad must go to just one reader. The joystick reader alone knows the
-   player's maps and the launcher's lists of pads it keeps for itself. */
+/* A pad must go to just one reader. A PlayStation pad goes to the joystick
+   reader where a line in the port's own settings says how to read it, since
+   that one alone knows such lines. What a launcher sets is no reason: the joystick
+   calls have no motors, and say nothing of a pad without a cable once the
+   launcher has it report in the maker's own form. */
 static void port_winpad_others(void)
 {
 	void *library = port_winpad_named ? port_winpad_library : NULL;
@@ -572,12 +577,9 @@ static void port_winpad_others(void)
 	unsigned long models[PORT_WINPAD_ALL];
 	int listed = port_host_other_gamepads(library, pads, PORT_WINPAD_ALL);
 	int i, count = 0, playing = 0, reports = 0;
-	const int mapped = port_setting("HALO2_PORT_GAMEPAD_MAP") || port_setting("HALO2_PORT_GAMEPAD_MAP_FILE") ||
-		port_setting("SDL_GAMECONTROLLERCONFIG") || port_setting("SDL_GAMECONTROLLERCONFIG_FILE") ||
-		port_setting("SDL_GAMECONTROLLER_IGNORE_DEVICES") || port_setting("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT");
 	for (i = 0; i < listed && i < PORT_WINPAD_ALL; i++)
 	{
-		if (!mapped && port_host_playstation_pad(pads[i].model))
+		if (port_host_playstation_pad(pads[i].model) && !port_joypad_chosen(pads[i].model))
 			reports = 1;
 		else
 			models[count++] = pads[i].model;

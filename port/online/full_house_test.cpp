@@ -47,6 +47,9 @@
    the games that follow the first (and_another below), and PORT_TEST_PRESET
    takes one of the ready-made variants of the kind (choose_the_variant below).
 
+   PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_HITS and PORT_TEST_MUTE at 1
+   add what full_house_test_world.h, _board.h, _hits.h and _mute.h tell of.
+
    After the frames in the map each copy writes where it had every player
    (DIR/NAME-samples: the count, a word with bits for the players of this
    copy, three words more, then the samples: the game time, the wall clock,
@@ -166,6 +169,7 @@ static void wait_for_files(const char *directory, const char *what, long from, l
 #include "full_house_test_objective.h"
 #include "full_house_test_world.h"
 #include "full_house_test_board.h"
+#include "full_house_test_hits.h"
 
 /* ---- voice in the full house (PORT_TEST_VOICE 1) ----
 
@@ -375,6 +379,18 @@ static void house_voice_in_the_lobby(const char *directory, bool hosting, long m
 	check(spoiled_in_all == 0, "voice: no frame comes changed or after a later one");
 }
 
+#include "full_house_test_mute.h"
+
+static long house_turns_twice;		/* a talker near by that the headset played too */
+
+static unsigned int now_off(long talker)
+{
+	port_voice_heard now;
+	memset(&now, 0, sizeof(now));
+	port_voice_heard_from((unsigned int)talker, &now);
+	return now.off[0];
+}
+
 /* a turn in the map is over: what came of its talkers */
 static void house_turn_ends(void)
 {
@@ -396,6 +412,8 @@ static void house_turn_ends(void)
 		house_ms_heard += heard;
 		if (maybe == 0)
 			house_ms_far_heard += heard;
+		/* a map's talk without the radio is for the speakers: the headset is not to play it a second time */
+		house_turns_twice += !house_turn.radio && now_off(talker) - house_turn.mark[t].off[0] != frames_heard;
 		if (!right)
 			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u\n", who,
 				house_turn.turn, talker, heard, spoiled, sure, maybe);
@@ -451,7 +469,7 @@ static void house_voice_frame(void)
 		bool sure = false, maybe = false, known = voice_position(talker, there), talker_lives = voice_player_is_alive(talker);
 		for (long i = 0; i < PLAYERS; i++)
 		{
-			if (!(house.own_mask >> i & 1))
+			if (!(house.own_mask >> i & 1) || muted_pair(i, talker))
 				continue;
 			bool lives = voice_player_is_alive(i);
 			if (!known || !voice_position(i, here) || (!lives && !talker_lives))
@@ -470,7 +488,7 @@ static void house_voice_frame(void)
 		house_turn.near[t] = house_turn.near[t] || maybe;
 		house_turn.cut[t] = house_turn.cut[t] || !talker_lives;
 		for (long i = 0; house_turn.radio && i < PLAYERS; i++)
-			if ((house.own_mask >> i & 1) && voice_players_on_same_side(i, talker))
+			if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
 			{
 				house_turn.mate[t] = maybe = true;
 				sure = sure || (!house_turn.cut[t] && voice_player_is_alive(i));
@@ -500,6 +518,8 @@ static void house_voice_report(void)
 	check(house_turns_heard > 0, "voice: the game held whole turns of other talkers");
 	check(house_turns_wrong == 0, "voice: this copy heard who was in reach and nobody who was not");
 	check(house_ms_far_heard == 0, "voice: and not one frame of a talker that was never in reach");
+	check(house_turns_twice == 0, "voice: who talks near by comes from the speakers, and not from the headset as well");
+	house_turns_twice = 0;
 	if (objective_teams)
 		printf("%svoice by radio: a talker of the own team that was never near was heard in %ld turns\n", who, house_turns_radio);
 	house_turns_heard = house_turns_near = house_turns_far = house_turns_wrong = house_turns_radio = 0;
@@ -534,6 +554,7 @@ static void house_pads(unsigned int now)
 		objective_pad(i, now, &pad);
 		switch_pad(i, &pad);
 		board_pad(i, &pad);
+		hits_pad(i, &pad);
 		if (i == 0 && house_radio_down)
 			pad.analog[5] = 255;				/* white */
 		port_gamepad_set_state((int)i, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
@@ -794,6 +815,7 @@ static void play_the_house(unsigned int milliseconds)
 		world_frame();
 		switch_frame();
 		board_frame();
+		hits_frame();
 		if (objective_looks())
 			objective_frame();
 		house_voice_frame();
@@ -822,6 +844,7 @@ static void play_the_house(unsigned int milliseconds)
 static void forget_the_walks(void)
 {
 	world_anew();
+	hits_anew();
 	house.count = house.own_mask = 0;
 	house_most = 0;
 	memset(house_path, 0, sizeof(house_path));
@@ -858,6 +881,7 @@ static void house_walks(const char *directory, long players)
 	world_ends(directory);
 	switch_ends();
 	board_ends(directory);
+	hits_ends(directory);
 	if (leads())
 		tell(directory, house_file("leads"));
 }
@@ -1230,6 +1254,7 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		return;
 	wait_for_files(directory, "in-lobby", 0, machines, 30000);
 	house_voice_in_the_lobby(directory, hosting, machines);
+	house_muting_in_the_lobby(directory, hosting);
 	frames(3000, NULL);
 
 	if (scene == SCENE_LOBBY)
@@ -1411,7 +1436,10 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
 	board_asked = port_link_test_setting_number("PORT_TEST_BOARD", 0) != 0;
 	switch_asked = port_link_test_setting_number("PORT_TEST_SWITCH", 0) != 0;
+	hits_asked = port_link_test_setting_number("PORT_TEST_HITS", 0) != 0;
+	hits_directory = argv[2];
 	house_talks = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
+	house_mutes = house_talks && locals > 1 && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
 	house_frames_lost = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
 	objective_kind = port_link_test_setting_number("PORT_TEST_VARIANT", KIND_SLAYER);
 	objective_teams = objective_kind >= KIND_FLAG;

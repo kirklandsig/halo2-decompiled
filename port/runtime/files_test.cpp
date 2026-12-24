@@ -54,11 +54,14 @@ static bool host_same_path(const char *a, const char *b)
 #endif
 
 /* the host's flush, counted, and made to fail when asked (the linker puts it
-   in the runtime's way) */
-static int g_flushes;
-static bool g_fail_flush;
-static int g_flush_ms = -1; /* what a flush takes, in place of the host's own, */
-static int g_megabyte_ms, g_megabytes; /* and more for each one written since the last */
+   in the runtime's way). The runtime calls it on two threads */
+static volatile LONG g_flushes, g_flushes_here, g_flushes_done; /* all, those on the game's own thread, those at their end */
+static volatile bool g_fail_flush;
+static volatile int g_flush_ms = -1; /* what a flush takes, in place of the host's own */
+static volatile bool g_flush_held;   /* and one beside the game that takes until this is taken back, */
+static volatile bool g_held_fails;   /* and then fails */
+static volatile LONG g_written, g_on_disk; /* megabytes: written, and written before a flush that is done began */
+static DWORD g_game_thread;
 enum { HOST_FAILS = 5 }; /* EIO on both */
 #ifdef __ELF__
 #define HOST_FLUSH(prefix) prefix##fsync
@@ -75,18 +78,40 @@ static void host_fails()
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 {
-	g_flushes++;
+	const LONG covers = g_written;
+	_InterlockedIncrement(&g_flushes);
+	const bool beside = GetCurrentThreadId() != g_game_thread;
+	if (!beside)
+		_InterlockedIncrement(&g_flushes_here);
 	if (!g_fail_flush && g_flush_ms >= 0)
 	{
-		if (g_flush_ms + g_megabyte_ms * g_megabytes)
-			Sleep(g_flush_ms + g_megabyte_ms * g_megabytes);
-		g_megabytes = 0;
+		if (g_flush_ms)
+			Sleep(g_flush_ms);
+		while (beside && g_flush_held)
+			Sleep(1);
+		if (beside && g_held_fails)
+		{
+			g_held_fails = false;
+			host_fails();
+			return -1;
+		}
+		if (covers > g_on_disk)
+			g_on_disk = covers;
+		_InterlockedIncrement(&g_flushes_done);
 		return 0;
 	}
 	if (!g_fail_flush)
 		return HOST_FLUSH(__real_)(file);
 	host_fails();
 	return -1;
+}
+
+/* lets the held flush go on, three tenths of a second later */
+static DWORD WINAPI disk_goes_on(void *)
+{
+	Sleep(300);
+	g_flush_held = false;
+	return 0;
 }
 
 #ifndef __ELF__
@@ -242,45 +267,69 @@ int main()
 	DeleteFileA("z:\\test\\shared.bin"); /* the search below counts the folder's files */
 
 	/* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
-	   its end. On the console the bytes are on the disk as they are
-	   written; here at most 8 MB wait for a flush, on a slow disk fewer, and a
-	   flush that fails is the write's own failure. A file opened the usual
+	   its end. On the console the bytes are on the disk as they are written;
+	   here a thread of the runtime's flushes them beside the game's, which
+	   reads the textures and sounds too, 4 MB and more at a time. The write
+	   that begins a flush waits for its end where the disk is quick about it.
+	   On a slow disk a write waits a moment once 16 MB more are behind, and
+	   for the flush only at 32. A file opened the usual
 	   way is flushed when the game asks, and not before */
 	{
 		static unsigned char piece[1 << 20];
-		/* a quick disk, any other file, a slow disk, and one that another program keeps busy */
-		enum { QUICK, OTHER, SLOW, BUSY, WAYS };
+		/* a quick disk, any other file, a slow disk, and one that is held up for as long as the test likes */
+		enum { QUICK, OTHER, SLOW, STOPPED, WAYS };
+		enum { BEGINS = 4, MOST = 32 }; /* megabytes: a flush's least, and a write's wait for its end */
 		const DWORD ways[WAYS] = {FILE_FLAG_NO_BUFFERING, FILE_FLAG_SEQUENTIAL_SCAN, FILE_FLAG_NO_BUFFERING, FILE_FLAG_NO_BUFFERING};
-		int flushes[WAYS], last[WAYS], apart[WAYS];
+		int beside[WAYS], here[WAYS], last[WAYS], left[WAYS], begun_by_a_write = 0, done_with_it = 0;
+		DWORD longest[WAYS];
 		bool wrote = true;
+		g_game_thread = GetCurrentThreadId();
 		for (int way = 0; way < WAYS; way++)
 		{
+			/* (the held disk: up to the last write that may go on without it) */
+			const int pieces = way == STOPPED ? BEGINS + MOST - 1 : 30;
 			file = create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, ways[way]);
-			g_flushes = apart[way] = g_megabytes = 0;
-			g_flush_ms = way == BUSY ? 170 : 0;
-			g_megabyte_ms = way == SLOW ? 100 : 0;
-			for (int i = 0, since = 0, before; i < 30; i++)
+			g_flushes = g_flushes_here = g_flushes_done = g_written = g_on_disk = 0;
+			g_flush_ms = way == SLOW ? 600 : way == QUICK ? 20 : 0;
+			g_flush_held = way == STOPPED;
+			longest[way] = 0;
+			for (int i = 0; i < pieces; i++)
 			{
-				before = g_flushes;
-				g_megabytes++;
+				const DWORD begun = GetTickCount();
+				const LONG before = g_flushes;
+				_InterlockedIncrement(&g_written);
 				wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && count == sizeof(piece) && wrote;
-				since = g_flushes == before ? since + 1 : 0;
-				if (since > apart[way])
-					apart[way] = since;
+				if (GetTickCount() - begun > longest[way])
+					longest[way] = GetTickCount() - begun;
+				if (way == QUICK && g_flushes != before)
+				{
+					begun_by_a_write++;
+					done_with_it += g_flushes_done == g_flushes;
+				}
 			}
-			flushes[way] = g_flushes;
+			here[way] = g_flushes_here;
+			beside[way] = g_flushes - here[way];
+			g_flush_held = false;
 			FlushFileBuffers(file);
-			last[way] = g_flushes - flushes[way];
+			last[way] = g_flushes_here - here[way];
+			left[way] = g_written - g_on_disk;
 			g_flush_ms = -1;
-			g_megabyte_ms = 0;
 			if (way == QUICK)
 			{
+				/* on the way, on the other thread: one of the next writes tells it */
 				g_fail_flush = true;
+				for (int i = 0; i < BEGINS; i++)
+					WriteFile(file, piece, sizeof(piece), &count, NULL);
 				bool failed = false;
-				for (int i = 0; i < 8 && !failed; i++)
-					failed = !WriteFile(file, piece, sizeof(piece), &count, NULL);
+				for (int i = 0; i < 400 && !failed; i++)
+				{
+					Sleep(5);
+					failed = !WriteFile(file, piece, 0x800, &count, NULL);
+				}
 				g_fail_flush = false;
-				TEST_CHECK("WriteFile", "an unbuffered file: the write whose flush fails is the one that fails", failed);
+				FlushFileBuffers(file);
+				WriteFile(file, piece, 0x800, &count, NULL);
+				TEST_CHECK("WriteFile", "an unbuffered file: a flush on the way that fails makes a later write fail", failed);
 			}
 			/* the header that calls a map's copy whole comes after a flush
 			   the game does not ask the result of */
@@ -293,15 +342,54 @@ int main()
 				TEST_CHECK("WriteFile", way == QUICK ? "an unbuffered file: after a flush that failed the next write fails, and the one after it does not"
 					: "any other file: a flush that failed fails no later write", first == (way == OTHER) && second);
 			CloseHandle(file);
-			DeleteFileA("z:\\test\\copy.bin");
+			TEST_CHECK("DeleteFileA", "the file of a copy, closed right after its last flush", DeleteFileA("z:\\test\\copy.bin"));
 		}
-		printf("     30 MB: %d flushes on a quick disk, %d on a slow one, %d on a busy one\n", flushes[QUICK], flushes[SLOW], flushes[BUSY]);
-		/* (a slow moment of the PC's makes some of the quick ones slow) */
-		TEST_CHECK("WriteFile", "30 MB into an unbuffered file: flushed on the way, less often on a quick disk, and once more when the game asks",
-			wrote && flushes[QUICK] >= 5 && flushes[QUICK] < 20 && apart[QUICK] < 8 && last[QUICK] == 1);
-		TEST_CHECK("WriteFile", "on a slow disk: after every 1 MB, and now and then after 2", flushes[SLOW] >= 20 && flushes[SLOW] < 30 && apart[SLOW] == 1);
-		TEST_CHECK("WriteFile", "on a disk that is slow whatever a flush is for: no more often than on a quick one", flushes[BUSY] >= 5 && flushes[BUSY] < 20);
-		TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", flushes[OTHER] == 0 && last[OTHER] == 1);
+		printf("     30 MB: %d flushes beside the game on a quick disk, %d on a slow one; the longest write %lu, %lu and %lu ms on one that is held up\n",
+			beside[QUICK], beside[SLOW], longest[QUICK], longest[SLOW], longest[STOPPED]);
+		TEST_CHECK("WriteFile", "30 MB into an unbuffered file: flushed on the way, and never by the thread that writes",
+			wrote && beside[QUICK] >= 5 && beside[SLOW] >= 1 && beside[STOPPED] == 1 && !here[QUICK] && !here[SLOW] && !here[STOPPED]);
+		/* (more than half: a busy PC may make a quick flush a slow one) */
+		TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", begun_by_a_write >= 5 && 2 * done_with_it > begun_by_a_write);
+		TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, nor for one that never ends", longest[SLOW] < 500 && longest[STOPPED] < 500);
+		TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
+			last[QUICK] == 1 && last[SLOW] == 1 && last[STOPPED] == 1 && !left[QUICK] && !left[SLOW] && !left[STOPPED]);
+		TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", beside[OTHER] + here[OTHER] == 0 && last[OTHER] == 1);
+
+		/* 32 MB ahead of a disk that is held up: the next write waits for it */
+		file = create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+		g_flush_ms = 0;
+		g_flush_held = true;
+		for (int i = 0; i < BEGINS + MOST - 1; i++)
+			wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && wrote;
+		const DWORD begun = GetTickCount();
+		HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
+		wrote = WriteFile(file, piece, sizeof(piece), &count, NULL) && wrote;
+		TEST_CHECK("WriteFile", "32 MB ahead of a disk that is held up: the next write waits until it goes on", wrote && !g_flush_held && GetTickCount() - begun >= 250);
+		WaitForSingleObject(disk, INFINITE);
+		CloseHandle(disk);
+		FlushFileBuffers(file); /* and none of this file's runs on into the next check */
+		CloseHandle(file);
+		DeleteFileA("z:\\test\\copy.bin");
+
+		/* the game's flush comes while one runs beside it that will fail */
+		file = create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+		g_flushes = 0;
+		g_flush_held = g_held_fails = true;
+		for (int i = 0; i < BEGINS; i++)
+			WriteFile(file, piece, sizeof(piece), &count, NULL);
+		for (int i = 0; i < 1000 && !g_flushes; i++)
+			Sleep(1);
+		disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
+		FlushFileBuffers(file);
+		const bool header = WriteFile(file, piece, 0x800, &count, NULL) && count == 0x800;
+		const bool again = WriteFile(file, piece, 0x800, &count, NULL) && count == 0x800;
+		TEST_CHECK("FlushFileBuffers", "waits for the flush beside it: when that one fails, the header after the copy is not written", !header && again);
+		WaitForSingleObject(disk, INFINITE);
+		CloseHandle(disk);
+		g_flush_held = g_held_fails = false;
+		g_flush_ms = -1;
+		CloseHandle(file);
+		DeleteFileA("z:\\test\\copy.bin");
 	}
 
 	/* names that differ only in case */

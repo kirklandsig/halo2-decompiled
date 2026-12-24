@@ -82,17 +82,104 @@ EXPECTED = {
     "both_arms": ("b56acf57", "b56acf57"),
     "sign_cleared": ("f530bbd5", "4f10db39"),
     "method_between": ("c05b357f", "280738ea"),
+    "two_roots_by_one_number": ("de6ea0cd", "6e8c522b"),
+    "root_again_behind_branch": ("4e46b85b", "6f2454fe"),
+    "angles_as_direction": ("49253c08", "49253c08"),
+    "quotient_and_root": ("a147454f", "e8ea009f"),
+    "two_quotients_under_roots": ("96fb5b74", "96fb5b74"),
+    "sum_by_number_under_root": ("8f855b75", "d72a3bbc"),
+    "sum_under_root_and_beside": ("abf30e9c", "0bb0c721"),
+    "quotients_by_equal_roots": ("a2f50f44", "a2f50f44"),
+    "quotients_by_a_named_root": ("03b4b074", "a2f50f44"),
+    "product_by_shared_number": ("0a3aab37", "88604e78"),
+    "sum_in_product_by_number": ("a4db57b5", "c1da0d3e"),
+    "two_factors_by_number": ("68db9ced", "7d2274b9"),
+    "product_for_two_sines": ("23d5d74f", "23d5d74f"),
+    "inverse_for_two_sines": ("c09ccb96", "c09ccb96"),
+    "sum_for_sines_and_branch": ("043ec27d", "043ec27d"),
+    "squares_under_two_roots": ("0f4ea24d", "60e6d02a"),
+    "sum_for_a_sine_and_sse": ("4e78d5ef", "44343072"),
+    "two_products_for_sines": ("67cc0828", "13a6f094"),
+    "field_for_two_sines": ("eceb0f58", "eceb0f58"),
+    "two_fields_turned": ("6d108e1a", "5d0cadb0"),
+    "field_beside_sine": ("5471624a", "4568909c"),
+    "difference_of_root_in_sse": ("9c6a2a12", "8e1b7928"),
+    "sine_in_long_loop": ("a371a44c", "7811efc2"),
+    "root_before_and_behind_call": ("5211b8b2", "5211b8b2"),
+    "two_results_and_one_again": ("7d702e43", "7d702e43"),
+    "two_sines_around_call": ("c8c0acde", "c8c0acde"),
+    "root_used_in_arm_too": ("0a127e7a", "0d12efd0"),
+    "root_for_sines_behind_branch": ("799a71f1", "799a71f1"),
+    "root_against_limit_and_arms": ("e297b032", "dd09691b"),
+    "limit_against_root": ("edbdd02f", "b669bf7b"),
+    "two_sines_in_two_arms": ("3f9ffe4e", "3f9ffe4e"),
+    "three_values_in_turn": ("8a2b46fd", "8a2b46fd"),
+    "three_values_last_first": ("a4d45cc8", "a4d45cc8"),
+    "three_sums_of_three": ("e5993f50", "5f279ba5"),
+    "two_sines_in_arms_again": ("427f5841", "427f5841"),
+    "root_stored_behind_sum": ("920e71f4", "437df53e"),
+    "root_behind_products": ("ed33f7ea", "0b49c78e"),
+    "two_values_for_one_arm": ("c563a8be", "bed77594"),
+    "value_two_branches_on": ("201a8f74", "7dd38bfe"),
+    "two_values_two_branches_on": ("568dbf99", "a8d47146"),
+    "value_behind_two_ifs": ("1146b5b0", "84b8d60a"),
+    "value_down_a_ladder": ("0287d492", "7061742c"),
+    "limit_down_a_ladder": ("bab57a13", "2af92e3a"),
+    "value_and_its_difference": ("3a50b413", "b12d9b72"),
+    "sum_under_root_and_in_arm": ("5af73b3a", "5dfa7a14"),
+    "sum_and_its_root_in_arm": ("ecc1d611", "86ab1da8"),
+    "distance_used_three_times": ("e1ce3175", "5d9e578b"),
+    "larger_of_two_distances": ("9eb608b6", "9eb608b6"),
+    "root_in_limit_and_arm": ("a8eee6a1", "9e622020"),
+    "distance_in_limit_and_arm": ("cdfc0f2f", "481588cf"),
+    "root_in_sum_and_arm": ("027c0627", "4ec96818"),
+    "sine_behind_call": ("1f2bd6c1", "1f2bd6c1"),
+    "cosine_and_sine_behind_call": ("5f677c66", "5f677c66"),
+    "own_vector_by_sine": ("dfeb8847", "dfeb8847"),
+    "own_vector_by_stored_sine": ("32b24e84", "32b24e84"),
+    "own_vector_scaled": ("0c4aa7af", "fa913da9"),
+    "two_own_vectors_turned": ("d3fbc016", "ab05e8cd"),
+    "sine_by_number_of_arms": ("f063d43a", "9fba9f0f"),
+    "tangent_added_in_arm": ("e4b14fd0", "e4b14fd0"),
+    "root_and_sine_of_arms": ("36fdff65", "36fdff65"),
+    "root_set_in_arm": ("82181c9c", "7d9fca62"),
+    "root_with_a_limit": ("43041a32", "d8fbce81"),
+    "two_returns": ("6c22798f", "6c22798f"),
+    "sums_in_two_returns": ("1365a07d", "1365a07d"),
+    "variable_of_arms_returned": ("7f712582", "1365a07d"),
+    "two_shrunk_to_a_limit": ("664884ca", "056d60b6"),
+    "shrunk_by_its_size": ("be75c3dc", "5d2399e1"),
+    "two_shrunk_in_a_loop": ("7dd1e010", "4bfd5e82"),
+    "error_below_or_above": ("cbecb6d7", "6d4b2de3"),
+    "error_below_and_above": ("0c95f8ff", "66076a67"),
+    "one_for_each_arm": ("1964275c", "7c1a4801"),
+    "one_for_both_arms_above": ("924aa07f", "10b4d224"),
+    "worked_on_with_another": ("429fd51b", "092ac07f"),
+    "set_to_zero_in_an_arm": ("52daf746", "227c8fef"),
+    "set_anew_in_two_arms": ("0c7d2a72", "2e49c8c6"),
+    "field_summed_in_a_loop": ("dfd8a143", "5db4920f"),
+    "two_fields_summed_in_a_loop": ("1bc33e2f", "81bb91fb"),
+    "variable_stored_in_a_loop": ("720d2450", "785d8a97"),
+    "variable_for_two_roots": ("133ed192", "253d1b8a"),
+    "roots_of_an_equation": ("200e0a71", "bb9af66a"),
+    "by_a_divisor_written_out": ("1ff5eeb4", "fda5024b"),
+    "by_a_divisor_with_a_name": ("4818d96c", "fda5024b"),
+    "parameters_by_a_sum": ("e45e295b", "1751aa96"),
+    "product_with_its_sign_turned": ("c1202f47", "f9c98618"),
 }
 PROGRAM = r"""
 #include <stdio.h>
 #include <string.h>
 struct s_fields;
+struct v3;
 extern "C" double test_callee(float x) __asm__("?callee@@YAMM@Z");
 extern "C" double test_callee(float x) { return (double)x * 1.1 + 0.3; }
 extern "C" void test_other(void) __asm__("?other_call@@YAXXZ");
 extern "C" void test_other(void) {}
 static unsigned state;
 static float next(void) { state = state * 1664525u + 1013904223u; return (float)((state >> 8) / 16777216.0 * 3.0 + 0.01); }
+extern "C" void test_fill(float *p) __asm__("?fill@@YAXPAUv3@@@Z");
+extern "C" void test_fill(float *p) { p[0] = next(); p[1] = next(); p[2] = next(); }
 static unsigned sum;
 static void add(void const *p, unsigned n) { for (unsigned i = 0; i < n; i++) sum = (sum ^ ((unsigned char const *)p)[i]) * 16777619u; }
 #define RUN(name, call) { state = 12345; sum = 2166136261u; for (int q = 0; q < 20000; q++) { \
@@ -113,7 +200,7 @@ def program(prefix=""):
     declared, calls = [], []
     for kind, name, types in patterns():
         numbers = iter("abcd")
-        values = ["o" if t == "float *" else "(s_fields *)(o + 8)" if t == "s_fields *" else "in" if t == "float const *" else
+        values = ["o" if t == "float *" else "(v3 *)o" if t == "v3 *" else "(s_fields *)(o + 8)" if t == "s_fields *" else "in" if t == "float const *" else
                   next(numbers) + " * 1.000000123" if t == "double" else next(numbers) for t in types]
         declared.append('extern "C" %s %s(%s) __asm__("%s%s");' % ("double" if kind == "R" else "void", name, ", ".join(types),
                                                                   prefix, name))

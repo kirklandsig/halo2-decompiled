@@ -1012,7 +1012,8 @@ static int port_write_whole(int file, const char *data, size_t length)
 	return 0;
 }
 
-static void port_settings_new(void)
+/* LOST: the file there is has nothing in it (port_settings_start) */
+static void port_settings_new(int lost)
 {
 	struct port_text text = {NULL, 0, 0, 0};
 	char folder[sizeof(port_settings_path)], *slash = NULL, *at;
@@ -1038,12 +1039,13 @@ static void port_settings_new(void)
 		port_make_folders(folder);
 	}
 	/* never over a file that came in between */
-	file = open(port_settings_path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+	file = open(port_settings_path, O_WRONLY | O_CREAT | (lost ? O_TRUNC : O_EXCL) | O_CLOEXEC, 0666);
 	if (file < 0)
 		e = errno == EEXIST ? 0 : errno;
 	else
 	{
 		e = port_write_whole(file, text.data, text.length);
+		fsync(file); /* (it is written once: a power cut must not leave the name alone) */
 		close(file);
 		if (e)
 			unlink(port_settings_path); /* half a file would pass for the player's */
@@ -1122,6 +1124,7 @@ static void port_settings_add(const char *bytes, size_t length)
 			if (e && ftruncate(file, (off_t)length) == 0)
 				fprintf(stderr, "port runtime: settings: the settings that are new in this version could not be added to %s (%s)\n",
 					port_settings_path, strerror(e));
+			fsync(file);
 			close(file);
 		}
 	}
@@ -1132,16 +1135,20 @@ static void port_settings_add(const char *bytes, size_t length)
 
 void port_settings_start(void)
 {
-	size_t length;
+	size_t length, zeros = 0;
 	char *bytes;
 	int e, saved = errno;
 	if (!port_settings_path[0])
 		return;
 	bytes = port_file_bytes(port_settings_path, &length, &e);
-	if (bytes)
+	/* an empty file, or one of zeros alone, is what a power cut leaves of one
+	   that was on its way to the disk */
+	while (bytes && zeros < length && !bytes[zeros])
+		zeros++;
+	if (bytes && zeros < length)
 		port_settings_add(bytes, length);
-	else if (e == ENOENT || e == ENOTDIR)
-		port_settings_new();
+	else if (bytes || e == ENOENT || e == ENOTDIR)
+		port_settings_new(bytes != NULL);
 	free(bytes);
 	errno = saved;
 }

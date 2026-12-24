@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """port/online/online_host_test.py: two to four copies on one PC, each
-stopped between choosing its ports and binding them. Nothing is sent.
-For a network with all four ranges free:
+stopped between choosing its ports and binding them; and a copy that tries
+for its ports again and again, which has to say so once and not at every
+try. Nothing is sent. For a network with all four ranges free:
 
     unshare -Urn python3 port/online/online_host_test.py
 """
@@ -21,8 +22,8 @@ PROGRAM = os.path.join(OUT, "online_host_test")
 
 
 @contextlib.contextmanager
-def copy():
-    with subprocess.Popen([PROGRAM], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1"),
+def copy(*words, **more):
+    with subprocess.Popen([PROGRAM, *words], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1", **more),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
             yield process
@@ -72,6 +73,52 @@ def copies(count):
         return True
 
 
+def holds(port):
+    other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    other.bind(("", port))
+    return other
+
+
+def said(player, base):
+    """What a copy that tried again and again has said, a word a line, once it
+    has the ports from base."""
+    if player.stdout.readline() != "%d\n" % base:
+        return None
+    lines = player.communicate("\n")[1].splitlines()
+    kinds = {"cannot bind the game's port": "refused", " came free: this copy takes ": "free", "another program on this PC": "passed over"}
+    return [next((kind for words, kind in kinds.items() if words in line), line) for line in lines]
+
+
+def refused_once():
+    """A copy whose ports are taken: one line, whatever it tries, another when
+    the reason is another, and one when it gets them."""
+    good = []
+    # every set is taken, and then the third is not
+    others = [holds(30000 + 100 * k + 1003) for k in range(4)]
+    with copy("again") as player:
+        waited = player.stdout.readline() == "refused\n"
+        others[2].close()
+        good.append(waited and said(player, 30200) == ["refused", "free"])
+    for other in others:
+        other.close()
+    # the setting's own set: two of its ports, one after the other
+    first, second = holds(31000), holds(31006)
+    with copy("again", PORT_ONLINE_PORT_BASE="30000") as player:
+        waited = player.stdout.readline() == "refused\n"
+        first.close()
+        lines = player.stderr.readline(), player.stderr.readline(), player.stderr.readline()
+        waited = waited and "port 31000)" in lines[0] and "came free" in lines[1] and "port 31006)" in lines[2]
+        second.close()
+        good.append(waited and said(player, 30000) == ["free"])
+    # nothing is taken: nothing is said
+    with copy("again") as player:
+        good.append(said(player, 30000) == [])
+    for name, passed in zip(("every set taken", "two ports of the setting's set", "all free"), good):
+        if not passed:
+            print("FAIL: what a copy says while it waits: %s" % name)
+    return good
+
+
 def main():
     test_settings.own(os.path.join(OUT, "root"))
     sources = build_test.PORT_HOST_SOURCES + ("online_host_test.c",)
@@ -88,6 +135,7 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
+    passed += refused_once()
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

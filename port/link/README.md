@@ -77,8 +77,9 @@ image needs about 4.5 GB more, for the files copied out of it.
 game: the terminal counts the files, and the window opens when the program is linked. The terminal prints the controls
 and the first steps in the game, and at the end how it ended.
 
-- With the films in the copy the game begins with one, about 19 seconds long. A press ends it. The title then waits for
-  the start button (Escape on the keyboard).
+- With the films in the copy the game begins with one, about 19 seconds long, which a press ends. Without them or their
+  decoder it shows its loading screen for some seconds, at every start: it copies the menu's map then, which the film
+  would hide. After three dark seconds the title waits for the start button (Escape on the keyboard).
 - The opening scene of a campaign level is skipped with A (the space bar or Enter), but only once the game has copied the
   next level to its cache: up to 3.5 minutes at a level's first start, at once later.
 - The main menu has no line that ends the program: close the window, or press Ctrl+C in the terminal (twice: at once).

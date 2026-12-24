@@ -4078,26 +4078,26 @@ static bool voice_is_off(long player)
 	return (voice_get_port_flags(player) >> 1 & 1) != 0;
 }
 
-/* the list of the first controller's account: the player, or nobody. The
+/* the list of a controller's account: the player, or nobody. The
    game reads it in its next frame, and only for a player signed in with an
    account (the slot's flag). It would ask the online service too whether
    that account may talk, and there is none: so the caller takes the flag
    back after that frame (mute_list_read), and the marks stay */
-static void mute_list_read(void)
+static void mute_list_read(long controller = 0)
 {
-	g_player_slots[0].is_live_user = false;
+	g_player_slots[controller].is_live_user = false;
 }
 
-static void mute_list(long player)
+static void mute_list(long player, long controller = 0)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
-	g_player_slots[0].is_live_user = true;
-	memset(g_online_mutelist_globals.users[0], 0, sizeof(g_online_mutelist_globals.users[0]));
-	g_online_mutelist_globals.user_counts[0] = 0;
+	g_player_slots[controller].is_live_user = true;
+	memset(g_online_mutelist_globals.users[controller], 0, sizeof(g_online_mutelist_globals.users[0]));
+	g_online_mutelist_globals.user_counts[controller] = 0;
 	if (player != NONE && players)
 	{
-		memcpy(&g_online_mutelist_globals.users[0][0], &players[player], 12);
-		g_online_mutelist_globals.user_counts[0] = 1;
+		memcpy(&g_online_mutelist_globals.users[controller][0], &players[player], 12);
+		g_online_mutelist_globals.user_counts[controller] = 1;
 	}
 }
 

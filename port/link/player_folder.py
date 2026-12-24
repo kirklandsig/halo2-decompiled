@@ -349,8 +349,10 @@ To play
 4. The next time the game starts at once.
 
 The game begins with a film of about 19 seconds. A key that is a button of the
-gamepad ends it (Escape, Enter), once the menu behind it is loaded. At the title,
-when its words are there, press Escape. Then the arrow keys move, Enter chooses
+gamepad ends it (Escape, Enter), once the menu behind it is loaded. Where the films
+or their decoder are missing it begins with its loading screen instead, for some
+seconds at every start. After three dark seconds the title comes. When its words are
+there, press Escape. Then the arrow keys move, Enter chooses
 and Backspace goes back. A new profile's name is picked on the screen's own
 keyboard, not typed; Escape there takes the name offered. When the game then asks
 about an account for online play, take the first line, "Don't Sign In": Enter.

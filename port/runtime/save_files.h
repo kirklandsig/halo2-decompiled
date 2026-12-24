@@ -14,12 +14,11 @@ struct port_file
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */
 	int failed;      /* a write did not work */
-	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_WriteFile) */
-	DWORD behind;    /* of such a file: the bytes written since its last flush, */
-	DWORD behind_most; /* how many there may be, */
-	int behind_rest; /* for how many flushes that is not tried with more, */
-	int64_t behind_took; /* and the milliseconds a flush of half as many took */
-	int owed;        /* and the errno of a flush that failed, for the next write to give */
+	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_behind_add) */
+	int beside;      /* such a file's descriptor for the flushes beside the game, or -1 */
+	DWORD behind;    /* under port_flusher_lock: its bytes written since its last flush began, */
+	int owed;        /* the errno of a flush that failed, for the next write to give, */
+	int no_wait;     /* and how many flushes no write waits for (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
 	enum { PORT_WAS_WHOLE, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */

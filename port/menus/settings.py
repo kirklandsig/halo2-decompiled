@@ -48,7 +48,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 PROBE_RE = re.compile(r"\{(?:probe ([a-z0-9-]+)|(variant (?:begins|kept|plays|places|puts) [a-z0-9-]+(?: [0-9a-f]+-[0-9a-f]+)*|"
-                      r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|round) \d+|page [1-6]|"
+                      r"game (?:ends|holds|near|places) [a-z0-9-]+|game (?:dies|kills|spares|hits|fires|runs|takes|stands|drives|boards|drops|returns|round) \d+|page [1-6]|"
                       r"session \d+(?: host| guest)?|film (?:comes|(?:ends|stays) [a-z0-9-]+)|program stops|campaign [a-z]+(?: [0-3])?))\}")
 TICKLESS = ("variant ", "page ", "game ends", "game places", "game near over", "session ", "film ")   # what is read with no level running, too
 KEPT_FILE = "settings.json"  # in a folder of kept saves: the profile as the last run left it

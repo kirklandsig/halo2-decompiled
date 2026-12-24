@@ -15,10 +15,22 @@
    jumps off (unit_action_complete_boarding_transfer, 0xeb270). Who drives gets
    out with X some seconds later. Nobody shoots meanwhile.
 
+   Every second time the driver drives on meanwhile, a push of the stick
+   each second, and the other is put on its way, beside where it passes: X takes
+   the seat only while the two are nearly as fast (the seat's +0xa4,
+   vehicle_seat_accepts_approach 0xc9040). And in between the host lays a free
+   vehicle on its roof and puts a player beside it, whose X turns it over
+   (player_interaction_flip_vehicle 0x151c10; a client asks the host,
+   simulation_event_request_vehicle_flip 0xa90e0).
+
    Every copy writes down who sits where, each time it changes (DIR/NAME-rides:
    the clock all copies share, the player, and -1 or the vehicle's number for
-   all copies times 64 and the seat; the last line has -1 for the player), and
-   the script lays them side by side. */
+   all copies times 64 and the seat; and for each vehicle, 100 and its place in
+   the table of what the copies share, 1 while it lies on its roof; the last line
+   has -1 for the player), and the script lays them side by side. */
+
+bool vehicle_is_overturned(long object_index);
+void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear, vector3f const *angular);
 
 enum
 {
@@ -27,6 +39,11 @@ enum
 	BOARD_WAITS = 7000,	/* has so long to drive, */
 	BOARD_LEAVES = 3000,	/* and gets out so long after */
 	BOARD_RESTS = 2500,
+	BOARD_PUSH = 450,	/* of each second a driver who drives on pushes the stick for so long */
+	BOARD_ROOF = 1500,	/* so long after a vehicle was laid on its roof a player is put there, */
+	BOARD_TURNS = 7000,	/* and has so long to turn it over */
+	BOARD_SHARED = 1024,	/* the table's places */
+	BOARD_VEHICLE = 100,	/* the keys of the vehicles in the list begin here */
 	BOARD_NOTES = 8000
 };
 
@@ -36,6 +53,7 @@ static struct { unsigned int clock; long player; long value; } board_notes[BOARD
 static long board_note_count;
 static long board_was[PLAYERS];
 static bool board_known;
+static signed char board_roof[BOARD_SHARED];	/* each vehicle: 1 on its wheels, 2 on its roof, 0 not looked at yet */
 static unsigned int board_seen_until;
 
 /* the tag's seat, or NULL: seat_definition; which seat attacks another */
@@ -126,7 +144,9 @@ static bool board_place(long vehicle, long seat_index, real *place)
    a time that is kept as "not 0" is the odd millisecond at or before now: one
    after now would be a whole turn of the clock ago */
 
-static struct { real at[3]; bool known; unsigned int asked; unsigned int drives; short offered; real marker; } board_local[4];
+static struct { real at[3]; bool known; unsigned int asked; unsigned int drives; bool goes_on; short offered; real marker; } board_local[4];
+static bool board_goes_on = true;	/* this copy's next driver drives on */
+static long board_turned;	/* the vehicles that this copy's players asked to turn over: X with one on offer */
 
 static void board_pad(long local, s_pad_state *pad)
 {
@@ -149,10 +169,19 @@ static void board_pad(long local, s_pad_state *pad)
 		board_local[local].known = false;
 		board_local[local].asked = 0;
 		if (!board_local[local].drives)
+		{
 			board_local[local].drives = (now - 1) | 1;
+			board_local[local].goes_on = board_goes_on;
+			board_goes_on = !board_goes_on;
+		}
 		pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
 		memset(pad->analog, 0, sizeof(pad->analog));
 		unsigned int since = now - board_local[local].drives;
+		if (board_local[local].goes_on && since < BOARD_DRIVES + BOARD_WAITS && since % 1000 < BOARD_PUSH)
+		{
+			pad->left_y = 32767;
+			pad->right_x = 3000;		/* and round, to stay on the map */
+		}
 		if (since > BOARD_DRIVES + BOARD_WAITS + BOARD_LEAVES && since % 1500 < 700)
 			pad->analog[2] = 255;		/* X */
 		return;
@@ -188,6 +217,23 @@ static void board_pad(long local, s_pad_state *pad)
 	memset(pad->analog, 0, sizeof(pad->analog));
 	if (!object)
 		return;
+	if (vehicle_is_overturned(best))
+	{
+		/* any side will do: it is offered to who stands near it */
+		unsigned int into = (now - board_local[local].asked) % 900;
+		if (into >= 100 && into < 700)
+			pad->analog[2] = 255;
+		struct { short priority; byte more[0x1e]; } flip;
+		memset(&flip, 0, sizeof(flip));
+		player_find_interaction_target(player, &flip);
+		static unsigned int counted;
+		if (flip.priority == 8 && into >= 100 && now - counted > 2000)
+		{
+			counted = now;
+			board_turned++;
+		}
+		return;
+	}
 	long driver = board_seat_of(object, true);
 	const byte *seat = seat_definition(object, board_rider(best, driver) == NONE ? driver : board_seat_of(object, false));
 	s_object_marker markers[SEAT_ENTRY_MARKERS];
@@ -225,17 +271,25 @@ static void board_pad(long local, s_pad_state *pad)
 
 static struct
 {
-	int step;			/* 0 rests, 1 waits for the driver, 2 lets it drive, 3 waits for the other */
+	int step;			/* 0 rests, 1 waits for the driver, 2 lets it drive, 3 waits for the other, */
+					/* 4 a vehicle lies on its roof, 5 waits for who turns it over */
 	unsigned int since;
 	unsigned int rest;		/* this step lasts so long */
 	long vehicle;
 	long driver;
 	long other;
 	long seat;			/* where the other got on, or NONE */
+	real speed;			/* of the vehicle, when the other was put on its way */
+	bool too_fast;			/* and it was faster than the seat takes at some time since */
 } board_plan;
 static long board_tries, board_seated, board_boarded, board_taken, board_thrown;
 static long board_between[3];		/* done: by the host's player, to the host's player, between clients */
+static long board_moving[3];		/* tries at one that drove on, those that got on, and those where it went too fast for the seat */
+static long board_roofs[4];		/* vehicles laid on their roofs, turned over, by the host's player, by a client's */
+static real board_speeds[2];		/* the slowest and the fastest one somebody got on, */
+static real board_limit;		/* and how much faster than its rider-to-be a vehicle may be, by its seat */
 static long board_turn;
+static long board_rounds;		/* every third time a vehicle is laid on its roof */
 
 static bool board_puts(long player, long vehicle, long seat)
 {
@@ -258,6 +312,82 @@ static long board_player(long turn, long not_with)
 	return NONE;
 }
 
+static real board_speed(long vehicle, real *along)
+{
+	vector3f linear, angular;
+	object_root_read_velocities(vehicle, &linear, &angular);
+	along[0] = linear.i;
+	along[1] = linear.j;
+	return sqrtf(linear.i * linear.i + linear.j * linear.j);
+}
+
+/* the other goes to the seat's side, or, when the vehicle drives, to where
+   that side will be in half a second */
+static bool board_puts_other(void)
+{
+	byte *object = object_data(board_plan.vehicle);
+	real place[3], along[2];
+	board_plan.speed = board_speed(board_plan.vehicle, along);
+	if (!board_place(board_plan.vehicle, board_seat_of(object, false), place))
+		return false;
+	if (board_plan.speed > 0.3f)
+	{
+		place[0] += along[0] * 0.5f;
+		place[1] += along[1] * 0.5f;
+		if (!ground_at(place[0], place[1], place[2], &place[2]) || kill_volume_at(place) != NONE)
+			return false;
+	}
+	return objective_put(board_plan.other, place);
+}
+
+/* a free vehicle that stands on its wheels is laid on its roof where it is */
+static long board_overturn(void)
+{
+	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
+	for (long k = 0; k < count; k++)
+	{
+		long vehicle = vehicles[(board_turn + k) % count];
+		byte *object = object_data(vehicle);
+		bool free = object && !vehicle_is_overturned(vehicle);
+		for (long seat = 0; free && seat < vehicle_seats(object); seat++)
+			free = board_rider(vehicle, seat) == NONE;
+		if (!free || board_seat_of(object, true) == NONE)
+			continue;
+		point3f place;
+		vector3f down = {0.0f, 0.0f, -1.0f}, forward = *(const vector3f *)(object + 0x70);
+		object_get_world_position(vehicle, &place);
+		place.z += 0.8f;
+		real across = sqrtf(forward.i * forward.i + forward.j * forward.j);
+		if (across < 0.5f)
+			continue;
+		forward.i /= across;
+		forward.j /= across;
+		forward.k = 0.0f;
+		object_set_position_and_axes(vehicle, &place, &forward, &down, NULL, false);
+		vector3f push = {0.0f, 0.0f, -0.5f};
+		object_change_velocities_and_wake(vehicle, &push, NULL);
+		return vehicle;
+	}
+	return NONE;
+}
+
+/* a place on the ground beside a vehicle, near enough to turn it over */
+static bool board_beside(long vehicle, real *place)
+{
+	point3f middle;
+	object_get_world_position(vehicle, &middle);
+	for (long k = 0; k < 32; k++)
+	{
+		double angle = (double)((board_turn * 3 + k) % 16) * 0.3926991;
+		real apart = k < 16 ? 1.2f : 0.9f;
+		place[0] = middle.x + apart * (real)cos(angle);
+		place[1] = middle.y + apart * (real)sin(angle);
+		if (ground_at(place[0], place[1], middle.z, &place[2]) && fabsf(place[2] - middle.z) < 1.0f && kill_volume_at(place) == NONE)
+			return true;
+	}
+	return false;
+}
+
 static void board_next(int step)
 {
 	board_plan.step = step;
@@ -272,8 +402,41 @@ static void board_host_frame(void)
 	long driver_seat = object ? board_seat_of(object, true) : NONE;
 	if (board_plan.step && !object)
 		board_next(0);
+	else if (board_plan.step == 0 && since >= board_plan.rest && board_rounds % 3 == 2)
+	{
+		board_plan.vehicle = board_overturn();
+		board_rounds++;
+		if (board_plan.vehicle == NONE)
+			return;
+		board_next(4);
+	}
+	else if (board_plan.step == 4 && since >= BOARD_ROOF)
+	{
+		real place[3];
+		board_plan.other = board_player(board_rounds / 3 % session()->player_count, NONE);
+		bool lies = vehicle_is_overturned(board_plan.vehicle);
+		bool put = lies && board_plan.other != NONE && board_beside(board_plan.vehicle, place) && objective_put(board_plan.other, place);
+		board_roofs[0] += put;
+		board_next(put ? 5 : 0);
+	}
+	else if (board_plan.step == 5)
+	{
+		s_network_session_player *players = (s_network_session_player *)voice_get_players();
+		if (!vehicle_is_overturned(board_plan.vehicle) && *(const real *)(object + 0x84) > 0.5f)
+		{
+			board_roofs[1]++;
+			board_roofs[players[board_plan.other].member_index == voice_get_member_index() ? 2 : 3]++;
+			board_next(0);
+		}
+		else if (since > BOARD_TURNS)
+		{
+			printf("%sthe vehicle %lx: player %ld did not turn it over\n", who, (unsigned long)*(long *)(object + 0xd4), board_plan.other);
+			board_next(0);
+		}
+	}
 	else if (board_plan.step == 0 && since >= board_plan.rest)
 	{
+		board_rounds++;
 		/* everybody drives in turn, and the one who comes for it is another each time round */
 		long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), players = session()->player_count;
 		for (long k = 0; k < count && players > 1; k++)
@@ -305,10 +468,13 @@ static void board_host_frame(void)
 	}
 	else if (board_plan.step == 2 && since >= BOARD_DRIVES)
 	{
-		if (board_puts(board_plan.other, board_plan.vehicle, board_seat_of(object, false)))
+		if (board_puts_other())
 		{
 			board_tries++;
+			board_moving[0] += board_plan.speed > 0.3f;
+			board_limit = *(const real *)(seat_definition(object, board_seat_of(object, false)) + 0xa4);
 			board_plan.seat = NONE;
+			board_plan.too_fast = false;
 			board_next(3);
 		}
 		else
@@ -316,12 +482,21 @@ static void board_host_frame(void)
 	}
 	else if (board_plan.step == 3)
 	{
+		real along[2];
+		board_plan.too_fast = board_plan.too_fast || (board_plan.seat == NONE && board_speed(board_plan.vehicle, along) > board_limit);
 		long parent = NONE, unit = player_unit(board_plan.other, &parent);
 		long sits = unit != NONE && parent == board_plan.vehicle ? *(const short *)(object_data(unit) + 0x1fc) : NONE;
 		if (sits != NONE && sits != driver_seat && board_plan.seat == NONE)
 		{
+			real speed = board_speed(board_plan.vehicle, along);
 			board_plan.seat = sits;
 			board_boarded++;
+			if (board_plan.speed > 0.3f)
+			{
+				board_speeds[0] = board_moving[1] && board_speeds[0] < speed ? board_speeds[0] : speed;
+				board_speeds[1] = board_speeds[1] > speed ? board_speeds[1] : speed;
+				board_moving[1]++;
+			}
 		}
 		bool takes = board_plan.seat != NONE && (*(const dword *)seat_definition(object, board_plan.seat) >> 13 & 1);
 		bool out = board_rider(board_plan.vehicle, driver_seat) != board_plan.driver;
@@ -336,8 +511,16 @@ static void board_host_frame(void)
 		}
 		else if (since > BOARD_WAITS)
 		{
-			printf("%sthe vehicle %lx: player %ld %s\n", who, (unsigned long)*(long *)(object + 0xd4), board_plan.other,
-				board_plan.seat == NONE ? "did not get on" : "got on, and it did not end as the seat has it");
+			const byte *seat = seat_definition(object, board_seat_of(object, false));
+			printf("%sthe vehicle %lx, at a speed of %.1f (its seat takes %.1f): player %ld %s\n", who, (unsigned long)*(long *)(object + 0xd4),
+				board_plan.speed, seat ? *(const real *)(seat + 0xa4) : 0.0f, board_plan.other,
+				board_plan.seat != NONE ? "got on, and it did not end as the seat has it" : board_plan.too_fast ? "did not get on, it went too fast" : "did not get on");
+			if (board_plan.seat == NONE && board_plan.too_fast)
+			{
+				board_tries--;
+				board_moving[0]--;
+				board_moving[2]++;
+			}
 			board_next(0);
 		}
 	}
@@ -369,6 +552,21 @@ static void board_frame(void)
 		board_notes[board_note_count].player = i;
 		board_notes[board_note_count++].value = value;
 	}
+	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
+	for (long k = 0; k < count; k++)
+	{
+		const byte *object = object_data(vehicles[k]);
+		long shared = *(const long *)(object + 0xd4), slot = shared & (BOARD_SHARED - 1);
+		real up = *(const real *)(object + 0x84);
+		/* between the two it is on its way */
+		signed char lies = up < -0.3f ? 2 : up > 0.5f ? 1 : board_roof[slot];
+		if (shared == NONE || !lies || lies == board_roof[slot] || board_note_count >= BOARD_NOTES)
+			continue;
+		board_roof[slot] = lies;
+		board_notes[board_note_count].clock = board_seen_until;
+		board_notes[board_note_count].player = BOARD_VEHICLE + slot;
+		board_notes[board_note_count++].value = lies - 1;
+	}
 	board_known = true;
 }
 
@@ -391,9 +589,19 @@ static void board_ends(const char *directory)
 			board_thrown, board_between[0], board_between[1], board_between[2]);
 		check(board_boarded > 0 && board_boarded * 3 >= board_tries * 2, "a player gets at one who drives a vehicle, two times of three at least");
 		check(board_taken + board_thrown >= board_boarded - 1, "and each time it ends as the seat has it, but for one at the very end");
+		printf("%svehicles that drove on: %ld tries, %ld got on, at a speed of %.1f to %.1f (the seat takes %.1f), and it went too fast %ld times; laid on their roofs: %ld, turned over %ld times, %ld by "
+			"the host's player, %ld by a client's\n", who, board_moving[0], board_moving[1], board_speeds[0], board_speeds[1], board_limit, board_moving[2], board_roofs[0], board_roofs[1],
+			board_roofs[2], board_roofs[3]);
+		check(board_roofs[1] > 0 && board_roofs[1] * 3 >= board_roofs[0] * 2, "a player turns a vehicle over, two times of three at least");
 	}
+	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_turned);
 	board_tries = board_seated = board_boarded = board_taken = board_thrown = board_note_count = 0;
 	memset(board_between, 0, sizeof(board_between));
+	memset(board_moving, 0, sizeof(board_moving));
+	memset(board_roofs, 0, sizeof(board_roofs));
+	memset(board_roof, 0, sizeof(board_roof));
+	board_speeds[0] = board_speeds[1] = 0.0f;
+	board_turned = 0;
 	memset(&board_plan, 0, sizeof(board_plan));
 	board_known = false;
 }

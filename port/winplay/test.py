@@ -11601,6 +11601,9 @@ def driven_loose_arms():
         def where(self, p):
             return "(%.1f %.1f)" % p[:2]
 
+        def enemy(self, team):
+            return team not in (1, 9)
+
         def dry(self):
             return self.s["rounds"] == (0, 0) and not self.s.get("fresh")
 
@@ -11608,10 +11611,13 @@ def driven_loose_arms():
             self.calls.append("sample")
 
         def later_level(self):
-            return {"waits": {"there": (("wait", ("ticks", 9)), ("hold", ("ticks", 9)))}}
+            return {"waits": {"there": (("wait", ("ticks", 9)), ("hold", ("ticks", 9))), "car": (("board", (137,)),)}}
 
         def later_walk(self, seconds, tick, reads, pos, fw, goal):
             self.calls.append("walk")
+
+        def push(self, pos, fw, to, n, tick, why):
+            self.calls.append(("push", to[0]))
 
         def later_go(self, seconds, tick, reads, pos, fw, key, to):
             self.calls.append((key, to["point"][0]))
@@ -11626,8 +11632,11 @@ def driven_loose_arms():
         def later_safe(self, pos, to, reach):
             return to[0] != 2.5                 # (a hole before the one at 2.5)
 
+        def throw(self, f, tick, pos, d, a):
+            return "own"
+
         def take(self, tick, pos, fw):
-            self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else None
+            self.s["take"] = {"t0": tick, "place": self.s["fallen"].pop()[0]} if self.s["fallen"] else getattr(self, "take_own", None)
             return bool(self.s["take"])
 
         def fight(self, seconds, tick, pos, fw, stand=False):
@@ -11667,17 +11676,41 @@ def driven_loose_arms():
         d.calls[:] = []
         got.append((d.s["loose"] and round(d.s["loose"][1][0], 1), bool(d.s["fallen"]), d.fight(0.0, tick + 1, here, here)))
         d.calls[:] = []
-        for goal, step in ((9001, 0), ("there", 0), ("there", 1)):      # (a volume; a wait; and a step that says stand still)
-            d.s["later_step"] = {"there": (step, 0)}
+        # (a volume; a wait; a car that is away; and one in reach, and a step that says stand still)
+        for goal, step, car in ((9001, 0, None), ("there", 0, None), ("car", 0, None), ("car", 0, 5), ("there", 1, None)):
+            d.s["later_step"], d.s["car_since"] = {"there": (step, 0)}, car
             d.later_walk(0.0, tick + 2, reads, here, here, goal)
         ways.append(d.calls[:])
         d.later_walk(0.0, tick + 2 + arms.LONG + 1, reads, here, here, 9001)     # (never come to: given up)
     assert got == [(6.0, False, True), (2.5, False, False), (None, False, True)], got
     assert [[c if isinstance(c, str) else round(c[1], 1) for c in w] for w in ways] == [
-        [6.0, 6.0, "walk"], [2.5, 2.5, "walk"], ["walk"] * 3], ways
+        [6.0] * 3 + ["walk"] * 2, [2.5] * 3 + ["walk"] * 2, ["walk"] * 5], ways
     d.s["take"] = None
     d.later_sample(0.0, 102 + arms.AGAIN, reads, None, here, here)
     assert round(d.s["fallen"][0][0][0], 1) == 3.0, d.s
+    # a straight walk to one behind a rim is given up once it comes no nearer; one that comes nearer, or is there, goes on
+    g, kept = Own(), []
+    g.send, g.take_own = g.calls.extend, {"t0": 100, "place": (4.0, 0.0, 0.0), "held": None}
+    for tick, x in ((100, 0.0), (180, 1.0), (260, 1.1), (280, 1.1)):
+        g.s["take"], g.s["fallen"] = g.take_own, []
+        kept.append(g.take(tick, (x, 0.0, 0.0), here))
+    assert kept == [True, True, True, False] and "take" not in g.s and g.calls == ["+0 stick left 0 0"], (kept, g.calls)
+    g.take_own = {"t0": 300, "place": (4.0, 0.0, 0.0), "held": None}
+    for tick in (300, 300 + 2 * arms.STUCK):
+        g.s["take"] = g.take_own
+        assert g.take(tick, (3.4, 0.0, 0.0), here), "beside it"
+    # after so many that gave it nothing it goes on without one, until it has something in hand again or time has passed
+    v, went = Own(), []
+    v.s["loose_tried"] = dict((n, 90) for n in range(arms.VAIN))
+    for tick, left in ((100, 0), (100 + arms.EVERY, 5), (100 + 2 * arms.EVERY, 0)):
+        v.s.update({"rounds": (left, 0), "take": None})
+        v.later_sample(0.0, tick, reads, None, here, here)
+        went.append(bool(v.s["loose"]))
+    assert went == [False, True, True] and len(v.s["loose_tried"]) == 1, (went, v.s)
+    # one carried along by a car is where its body is, not where the game noted it last; one that walks is let be
+    g.middle_of_actor = lambda reads, a: {1: (2.0, 0.0, 6.4), 2: (3.0, 0.0, 4.2)}[a[0]]
+    g.s["actors"] = [(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), (2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)]
+    assert arms.carried(g, {}) == [(1, 137, 4, (2.0, 0.0, 6.4), 3, 2.0), g.s["actors"][1]], arms.carried(g, {})
     # between two it stays with the one it chose, until the other is nearer by more than a step
     two = [(1, (2.0, 0.0, 0.0), 50, True), (2, (-2.5, 0.0, 0.0), 50, True)]
     assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last)[0] for x, last in ((0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
@@ -11695,14 +11728,66 @@ def driven_loose_arms():
     # a weapon in hand that ten pulls of the trigger cost nothing: as good as none, and no other of its kind is gone to
     b = Own()
     lay(13, (0.4, 0.0, 0.0), (0, 80), kind=33)
-    for tick, pulls, left in ((100, 0, 50), (110, 9, 49), (120, 18, 49), (130, 19, 49)):
+    few = arms.PULLS - 1
+    for tick, pulls, left in ((100, 0, 50), (110, few, 49), (120, 2 * few, 49), (130, 2 * few + 1, 49)):
         b.s.update({"rounds": (left, 0), "weapon": 7, "pulls": pulls, "looked_round": -100})
         b.later_sample(0.0, tick, dict(reads, held=2, kind2=33), None, here, here)
-        assert b.dry() is (pulls == 19) and b.s["fallen"] == [((1.0, 1.0, 0.0), 5)] or pulls == 19, (tick, b.s)
+        assert b.dry() is (pulls > 2 * few) and b.s["fallen"] == [((1.0, 1.0, 0.0), 5)] or pulls > 2 * few, (tick, b.s)
     assert b.dry() and b.s["no_guns"] == {33} and b.s["fallen"][0][0][0] == 0.5, b.s
+    # (and a gun after all, as soon as one of the kind loses rounds; but a blade loses some of its charge too, at a stroke
+    # that meets an enemy, and not twice at once)
+    for tick, left, foe, blade in ((140, 48, 2.0, True), (200, 47, 2.0, True), (204, 46, 2.0, False), (300, 46, 9.0, True), (340, 45, 9.0, False)):
+        if blade and foe == 9.0:
+            b.s["no_guns"].add(33)
+        b.s.update({"rounds": (left, 0), "looked_round": -100, "actors": [[5, 9, 3, (foe, 0.0, 0.0), 3, 1.0]]})
+        b.later_sample(0.0, tick, dict(reads, held=2, kind2=33), None, here, here)
+        assert b.dry() is blade and b.s["no_guns"] == ({33} if blade else set()), (tick, b.s)
+    b.s["actors"] = []
+    # one that fires from a charge is counted by that alone: the other count holds what it likes
+    kinds, raw = {33: True}, bytearray(0x240)
+    struct.pack_into("<I", raw, 0, 33)
+    struct.pack_into("<f", raw, arms.SPENT, 0.25)
+    struct.pack_into("<2h", raw, arms.COUNTS, 42, 0)
+    assert arms.left_in(bytes(raw), kinds) == (75, True) and arms.left_in(bytes(raw), {}) == (75, True), arms.left_in(bytes(raw), {})
+    read = arms.counted({"rounds": lambda reads, blade=None: [reads.get(k) for k in ("c0", "c1", "c2", "c3")],
+                         "weapon_specs": lambda i: ("h%d" % i, "c%d" % i, "s%d" % i), "charged": lambda reads, i: reads.get("charged%d" % i)})
+    assert read({"c0": 42, "c1": 42, "charged0": True, "charged1": False}) == [0, 42, 0, None][:2] + [None, None], "not by its charge"
+    # a grenade at an armoured one, as long as the unit has any, and not beside a friend
+    d.s.update({"armoured": {62}, "grenades": (0, 2), "actors": [[5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8]]})
+    foe, thrown = d.s["actors"][0], [d.throw({}, tick, here, 4.0, d.s["actors"][0]) for tick in (100, 110, 100 + arms.THROWN)]
+    assert thrown == ["press left-trigger 4t", None, "press left-trigger 4t"], thrown
+    for more in ({"grenades": (0, 0)}, {"grenades": (1, 0), "actors": [foe, [6, 9, 1, (4.5, 0.5, 0.0), 0, 1.0]]}, {"armoured": set(), "actors": [foe]}):
+        d.s.update(more)
+        assert d.throw({}, 300, here, 4.0, foe) == (None if d.s["armoured"] else "own"), more
+    # a hold on a firm floor is no ship
+    f = Own()
+    f.later_level = lambda: {"waits": {"there": (("hold", 1),), arms.FIRM[0]: (("hold", 1),)}}
+    assert [arms.step_of(f, g) for g in ("there", arms.FIRM[0], 9001)] == ["hold", "stand", None]
+    # with an armoured one about and hardly a grenade left the nearest that lies there is gone to, before the fight; the
+    # unit takes it up as it walks over it, and it is not gone to again
+    lay(20, (3.0, 0.0, 0.0), sort=arms.GRENADE)
+    lay(21, (2.0, 0.0, 0.0), sort=arms.GRENADE, parent=0x1230005)
+    lay(22, (1.0, 0.0, 3.0), sort=arms.GRENADE)
+    m, hard = Own(), [5, 62, 3, (0.0, 6.0, 0.0), 3, 0.8]
+    m.s.update({"armoured": {62}, "grenades": (1, 0), "actors": [hard], "rounds": (90, 90), "bombs_looked": -100})
+    m.later_sample(0.0, 100, reads, None, here, here)
+    assert m.s["bomb"][1] == (3.0, 0.0, 0.0) and "1 lie near" in m.said[-1] and m.fight(0.0, 101, here, here) is False, (m.s, m.said)
+    m.calls[:] = []
+    m.later_walk(0.0, 102, reads, here, here, 9001)
+    hard[3] = (0.0, 2.0, 0.0)
+    assert m.calls == [("push", 3.0)] and m.fight(0.0, 103, here, here) is True, m.calls      # (one at its side: that first)
+    m.later_walk(0.0, 104, reads, (2.8, 0.0, 0.0), here, 9001)
+    assert m.s["bomb"] is None and list(m.s["bombs_went"].values()) == [104], m.s
+    for change in ({"grenades": (2, 0)}, {"grenades": (0, 0), "armoured": set()}, {"armoured": {62}}):
+        m.s.update(change, bombs_looked=-100)
+        m.later_sample(0.0, 200, reads, None, here, here)
+        assert m.s["bomb"] is None, change          # (enough of them; none armoured; and the one gone to)
+    for i in (20, 21, 22):
+        del held[i]
+    armoured.clear()
     # blows that take nothing: the enemy is left out of the fight while the unit has nothing, and back in it after
     d.s.update({"loose": None, "take": None, "fight": {"blows": 0, "target": 5}})
-    far, reach = [], []
+    far, reach, listed = [], [], []
     seen, foe, soft = [], [5, 62, 3, (1.0, 0.0, 0.0), 3, 0.8], [6, 68, 7, (2.0, 0.0, 0.0), 3, 0.9]
     d.s["actors"] = [foe, soft]
     struck, Own.goals, d.s["goal"] = Own.fight, ("here", "there", 9001), 1
@@ -11711,6 +11796,7 @@ def driven_loose_arms():
     def blow(self, *more):
         seen.append([a[0] for a in self.s["actors"]])
         far.append(self.o["step_away"])
+        listed.append(armoured.get("there"))
         reach.append(self.o["fight_range"])
         self.s["fight"]["blows"] += 1
         self.s["fight"]["target"] = seen[-1][0] if seen[-1] else None
@@ -11723,10 +11809,12 @@ def driven_loose_arms():
     n = arms.BLOWS + 1
     assert n == 6 and seen == [[5, 6]] * n + [[6]] * (8 - n) and d.s["actors"] == [foe, soft], seen
     assert sum("blows took nothing from actor 5" in l for l in d.said) == 1 and not any("actor 6" in l for l in d.said), d.said
-    assert far == [2.2] * n + [arms.APART] + [2.2] * (7 - n) and d.o["step_away"] == 2.2, far
+    assert far == [2.2] * 8 and armoured == {"there": (62,)}, far
+    # with rounds in hand it is fired at as far as any, stepped back from, and for that out of the driver's own table
     d.s["rounds"] = (30, 0)
     e.fight(d, 0.0, 3090, here, here)
-    assert seen[-1] == [5, 6] and Own.fight is struck and armoured == {"there": (62,)}, (seen[-1], armoured)
+    assert seen[-1] == [5, 6] and Own.fight is struck and (far[-1], listed[-1]) == (arms.APART, ()), (seen[-1], far, listed)
+    assert armoured == {"there": (62,)} and d.o["step_away"] == 2.2 and listed[-2] == (62,), (armoured, listed)
     d.s["rounds"] = (0, 0)
     e.fight(d, 0.0, 3090 + arms.PAST, here, here)
     assert seen[-1] == [6] and d.s["armoured"] == {62}, "forgotten"
@@ -11759,6 +11847,177 @@ def driven_loose_arms():
     d.later_sample(0.0, 9000, {}, None, here, here)
     assert d.s["fallen"] == [], "a list that is not read gives none"
     return "of 9 things that lie there the one with 60 left, then 90, then the unknown"
+
+
+@check
+def driven_boarding():
+    """boarding.py: at the ninth level's last fight the unit goes for the car
+    as long as that is low and near, past its guards and with a falling shield,
+    and strikes at one at arm's length; on the car it does nothing but strike;
+    a car it does not come upon is let go for a while; and at any other goal
+    nothing changes."""
+    boarding = load_script("winplay_boarding_test", os.path.join(HERE, "boarding.py"))
+
+    class Own:
+        """What add() finds of the driver, and what it calls."""
+        goals = [6089, boarding.GOAL, "board15", 6080, 10033]
+
+        def __init__(self):
+            self.s, self.said, self.calls, self.sent = {"later": 112, "goal": 1, "restored": {"tick": 1}}, [], [], []
+
+        def log(self, line):
+            self.said.append(line)
+
+        def where(self, p):
+            return "(%.1f %.1f)" % p[:2]
+
+        def dry(self):
+            return bool(self.s.get("spent_all"))
+
+        def send(self, lines):
+            self.sent.append(list(lines))
+
+        def enemy(self, team):
+            return team == 3
+
+        def middle_of_actor(self, reads, a):
+            return reads.get(a[0], a[3])
+
+        def later_level(self):
+            return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),), "board15": (("board", (60,), ("runs", 1)),)}}
+
+        def later_sample(self, seconds, tick, reads, scripts, pos, fw):
+            self.calls.append("sample")
+
+        def later_board(self, seconds, tick, reads, pos, fw, squads):
+            self.calls.append("board")
+
+        def fight(self, seconds, tick, pos, fw, stand=False):
+            self.calls.append("fight")
+            return True
+
+        def later_walk(self, seconds, tick, reads, pos, fw, goal):
+            self.calls.append("walk")
+
+        def later_go(self, seconds, tick, reads, pos, fw, key, to):
+            self.calls.append(("go", to["point"]))
+
+        def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
+            self.calls.append("hunt")
+            return True
+
+        def later_stop(self):
+            self.calls.append("stop")
+
+        def passed(self, seconds, tick, pos, why):
+            self.calls.append("passed")
+
+        def fight_end(self, tick, why):
+            self.s["fight"]["on"] = False
+            self.calls.append("end")
+
+        def shield(self, seconds, tick, pos, fw):
+            self.calls.append("back")
+            return True
+
+        def restored(self, seconds, tick, pos):
+            self.calls.append("stand")
+            return True
+
+        def take(self, tick, pos, fw):
+            self.calls.append("take")
+            return True
+    levels = type("Later", (), {"LEVELS": {112: {"goals": (6073, 6080, 6081, 6082, 6089), "waits": {}}, 79: {"goals": (8000,)}}})
+    assert not boarding.add(type("Other", (), {})) and boarding.add(Own, {"later": levels}) and not boarding.add(Own), \
+        "added to one that has no such step, or twice"
+    level = levels.LEVELS[112]
+    assert level["goals"] == (6073, 6080, "foot9", 6081, 6082, 6089) and level["waits"]["foot9"][0][0] == "fall", level
+    assert levels.ALL_GOALS == level["goals"] + (8000,)
+    here = (0.0, 0.0, 0.0)
+
+    def tried(d, tick, car, *guards):
+        """What the driver does at a tick, the car's place given and those of its guards."""
+        d.s["actors"] = [(7, 137, 3, (0.0, 0.0, 50.0), 3, 1.5)] + [(8 + i, 156, 3, g, 3, 1.0) for i, g in enumerate(guards)]
+        d.later_sample(0.0, tick, {7: car}, None, here, here)
+        d.calls[:] = []
+        got = (d.shield(0.0, tick, here, here), d.fight(0.0, tick, here, here), d.take(tick, here, here), d.restored(0.0, tick, here))
+        return got, d.calls
+    d = Own()
+    d.s["fight"], d.s["retreat"] = {"on": True}, 5
+    got, calls = tried(d, 100, (5.0, 0.0, 1.0), (3.0, 0.0, 0.0))
+    assert got == (False,) * 4 and calls == ["end"] and "retreat" not in d.s and "restored" not in d.s, (got, calls, d.s)
+    assert len(d.said) == 1 and "1.50 of body and shield, 5.0 away and +1.0 high" in d.said[0], d.said
+    assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is let be"
+    for car in ((5.0, 0.0, 3.0), (12.0, 0.0, 0.0), (5.0, 0.0, -3.0)):
+        assert tried(d, 120, car, (3.0, 0.0, 0.0))[0] == (True,) * 4, "a car out of reach at %s" % (car,)
+    # (no longer than GIVE_UP for one it does not come upon; and after PAUSE again)
+    seen = [tried(d, 200 + k, (5.0, 0.0, 1.0))[0][1] for k in (0, boarding.GIVE_UP, boarding.GIVE_UP + 1,
+                                                              boarding.GIVE_UP + boarding.PAUSE + 1)]
+    assert seen == [False, False, True, False], seen
+    assert tried(d, 50, (5.0, 0.0, 1.0))[0][1] is False and d.s["car_since"] == 50, "a time of before a set back kept"
+    # on the car: blows, as often as BLOW, and nothing else, its shield low or not
+    d.s["seat"], d.s["fight"], d.sent[:] = {"seat": 1}, {"on": True}, []
+    got, calls = tried(d, 60, (0.5, 0.0, 0.5), (0.5, 0.0, 0.0))
+    assert got[:2] == (False, False) and calls[0] == "end", (got, calls)
+    for tick in range(60, 60 + 3 * boarding.BLOW, 2):
+        d.later_board(0.0, tick, {}, here, here, (137,))
+    assert len(d.sent) == 3 and all(x[-1] == "+0 press b-button 4t" for x in d.sent) and "board" not in d.calls, d.sent
+    assert d.s["later_on"] == 60 and "seat 1" in d.said[-1], d.said
+    # on the way to the hall: past them, wherever the car is
+    d.s.update(goal=0, seat=None)
+    assert tried(d, 65, (50.0, 0.0, 1.0), (3.0, 0.0, 0.0))[0] == (False, False, False, True) and \
+        not tried(d, 66, (50.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0][1], "not past them before the hall"
+    d.s["later_way"] = {"best": (1, 2.0, 66)}
+    assert [tried(d, 66 + k, (50.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0][1] for k in (1, boarding.HELD)] == [False, True], "held up, and it does nothing"
+    # (but the pair with blades is fought by the driver's own rules, where it is near and the unit has something to fire)
+    d.s.pop("later_way")
+    got = []
+    for squad, place, dry in ((149, (4.0, 0.0, 0.0), False), (149, (12.0, 0.0, 0.0), False), (149, (4.0, 0.0, 0.0), True), (150, (4.0, 0.0, 0.0), False)):
+        d.s["actors"], d.s["spent_all"] = [[9, squad, 3, place, 3, 2.0]], dry
+        got.append(d.fight(0.0, 67, here, here))
+    assert got == [True, False, False, False], got
+    # before the ramp, and before the volume behind which they do not end: after those near until nobody has been for a while
+    foe, seen = [9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0], []
+    d.s.update(actors=[foe], spent_all=False)
+    for tick, actors in ((1000, [foe]), (1050, []), (1050 + boarding.CLEAR_FOR - 1, []), (1000 + boarding.CLEAR_FOR, [])):
+        d.s["actors"], d.calls[:] = actors, []
+        d.later_walk(0.0, tick, {}, here, here, "foot9")
+        seen += d.calls
+    d.s["actors"] = [foe]
+    for tick, goal in ((1100, 6082), (1101, 6081), (1100 + boarding.CLEAR_MOST, 6082)):
+        d.calls[:] = []
+        d.later_walk(0.0, tick, {}, here, here, goal)
+        seen += d.calls
+    d.s["later_threads"], d.calls[:] = {boarding.ENDLESS: 1}, []
+    d.later_walk(0.0, 1102, {}, here, here, 6082)
+    d.s.pop("later_threads")
+    assert seen == ["hunt", "hunt", "walk", "walk", "hunt", "walk", "walk"] and d.calls == ["walk"], (seen, d.calls)
+    # (and one that went up the ramp after them does not come down again for its foot)
+    d.s["actors"], d.calls[:] = [], []
+    for tick in (9000, 9000 + boarding.CLEAR_FOR):
+        d.later_walk(0.0, tick, {}, (-9.0, 134.0, 20.5), here, "foot9")
+    assert d.calls == ["hunt", "stop", "passed"], d.calls
+    # a group of the twelfth level is waited for a step back and not gone after, and not for ever
+    back = boarding.AWAIT[9075]
+    beside = (back[0] + 3.0, back[1], back[2])
+    d.s["actors"], d.calls[:] = [[9, 222, 3, (back[0] + 9.0, back[1], back[2]), 3, 1.0]], []
+    far = (back[0] + boarding.CLEAR_NEAR + 1.0, back[1], back[2])       # (set down beyond it by a checkpoint: on, and not back)
+    for tick, at in ((20000, beside), (20010, back), (20020, far), (20000 + boarding.AWAIT_MOST, back)):
+        d.later_walk(0.0, tick, {}, at, here, 9075)
+    assert d.calls == [("go", back), "stop", "walk", "walk"], d.calls
+    # one stretch is run only below a height: above it the unit fights as anywhere
+    d.s.update(goal=4, seat=None)
+    d.s.pop("later_way", None)
+    d.s["actors"] = [(8, 63, 3, (3.0, 0.0, 0.0), 3, 1.0)]
+    runs = [d.shield(0.0, 70, (0.0, 0.0, z), here) for z in (boarding.BELOW[10033] + 1.0, boarding.BELOW[10033] - 1.0)]
+    assert runs == [True, False], runs
+    # another level's boarding, and any other goal: as it was
+    for goal, seat in ((2, {"seat": 1}), (2, None), (3, None)):
+        d.s.update(goal=goal, seat=seat)
+        assert tried(d, 70, (5.0, 0.0, 1.0), (3.0, 0.0, 0.0))[0] == (True,) * 4, goal
+        d.later_board(0.0, 70, {}, here, here, (60,))
+        assert d.calls[-1] == "board" and len(d.sent) == 3
+    return "the car first, then blows alone every %d ticks" % boarding.BLOW
 
 
 @check
