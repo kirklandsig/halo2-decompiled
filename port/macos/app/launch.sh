@@ -15,8 +15,11 @@ choose() {
     if [ -n "${HALO2_APP_CHOOSER:-}" ]; then
         "$HALO2_APP_CHOOSER" "$1"
     else
+        # (one dialog cannot offer both a file and a folder)
         /usr/bin/osascript -e 'on run argv' -e 'activate' \
-            -e 'return POSIX path of (choose folder with prompt (item 1 of argv))' -e 'end run' "$1"
+            -e 'set kind to button returned of (display dialog (item 1 of argv) with title "Halo 2 Port" buttons {"Cancel", "A folder", "A disc image (ISO)"} default button 3 cancel button 1)' \
+            -e 'if kind is "A folder" then return POSIX path of (choose folder with prompt "The folder with the maps folder and default.xbe")' \
+            -e 'return POSIX path of (choose file with prompt "Your Xbox disc image of the game")' -e 'end run' "$1"
     fi
 }
 
@@ -69,7 +72,7 @@ Choose it again."
     fi
 fi
 while [ -z "$folder" ]; do
-    if ! folder=$(choose "Choose the folder with your own copy of the game: the one that contains the maps folder and default.xbe." \
+    if ! folder=$(choose "Where is your own copy of the game? Pick its disc image, or a folder that holds the maps folder and default.xbe." \
         2>"$support/logs/chooser.log"); then
         # -128: the player pressed Cancel
         grep -q -- '-128' "$support/logs/chooser.log" && exit 0
@@ -80,6 +83,24 @@ $(tail -n 3 "$support/logs/chooser.log" | cut -c 1-300)"
     fi
     folder=${folder%/}
     [ -n "$folder" ] || exit 0
+    # a disc image: copy the game out of it once, into the app's own folder
+    if [ -f "$folder" ]; then
+        rm -rf "$support/game.part"
+        printf '%s\n' "Copying the game out of $folder" >>"$support/logs/dialog.log"
+        [ -n "${HALO2_APP_MESSAGE:-}" ] || /usr/bin/osascript -e 'display notification "This takes a minute or two. The game starts when it is done." with title "Halo 2 Port: copying your disc image"' >/dev/null 2>&1
+        if "$contents/MacOS/xiso" "$folder" "$support/game.part" >"$support/logs/xiso.log" 2>&1; then
+            rm -rf "$support/game"
+            mv "$support/game.part" "$support/game"
+            folder=$support/game
+        else
+            rm -rf "$support/game.part"
+            tell_player "That disc image could not be read: $folder
+
+$(tail -n 1 "$support/logs/xiso.log" | cut -c 1-300)"
+            folder=
+            continue
+        fi
+    fi
     why=$(wrong_with "$folder")
     if [ -n "$why" ]; then
         tell_player "That folder cannot be used: $folder

@@ -49,6 +49,9 @@ From the repository's folder, with `llvm@22` and `lld@22` first on `PATH` (as `r
 or later (`bundle.py` prints it).
 
 It needs Homebrew's `sdl2-compat`, `molten-vk` and `ffmpeg` to be built, not to run: their libraries are copied in.
+The first start also takes your own disc image (ISO): `app/xiso.c` copies the game out of it once, into
+`~/Library/Application Support/Halo 2 Port/game` (about 4 GB).
+
 The first start asks for the folder with your own copy of the game (`maps` and `default.xbe` in it; `bink` beside
 them for the films) and remembers it. A window, Vulkan and sound are on; the keyboard and the first gamepad are one
 player's.

@@ -209,11 +209,13 @@ def main():
         minimum = lowest_system(libraries + [loader])
         run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
             APP / "stub.c", "-o", macos / NAME)
+        run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
+            APP / "xiso.c", "-o", macos / "xiso")
         icon(resources / "icon.icns", work)
         with open(app / "Contents/Info.plist", "wb") as destination:
             plistlib.dump(information(minimum), destination)
         # inside first, the application last
-        for path in libraries + [macos / "loader", app]:
+        for path in libraries + [macos / "loader", macos / "xiso", app]:
             run("codesign", "--force", "--sign", "-", path)
         run("codesign", "--verify", "--deep", "--strict", app)
         if output.exists():
