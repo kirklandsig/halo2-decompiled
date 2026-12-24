@@ -11,7 +11,7 @@ struct s_havok_step_timing;
 class c_havok_world_stepper
 {
 public:
-	void function_30fcb0(s_havok_step_timing const *description);
+	void havok_world_detect_collisions(s_havok_step_timing const *description);
 	void havok_world_integrate_islands(s_havok_step_timing const *description);
 	void havok_world_simulate_step(s_havok_step_timing const *timing);
 };
@@ -21,6 +21,6 @@ public:
 // @retail 0x311100
 void c_havok_world_stepper::havok_world_simulate_step(s_havok_step_timing const *timing)
 {
-	function_30fcb0(timing);
+	havok_world_detect_collisions(timing);
 	havok_world_integrate_islands(timing);
 }

@@ -63,7 +63,7 @@ covered by the wide setting unless it says so.
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x16a30 | shader_pass_parameters.cpp | the screen's and the safe area's rectangle from `g_45dd80` (640) and `g_45dd7c` (480): **the one place to change the size for most of the game** | HUD and windows stay left | they stay in the top left ninth | - |
+| 0x16a30 | shader_pass_parameters.cpp | the screen's and the safe area's rectangle from `g_render_screen_base_width` (640) and `g_render_screen_base_height` (480): **the one place to change the size for most of the game** | HUD and windows stay left | they stay in the top left ninth | - |
 | 0x12560 | render_device.cpp | the safe area's margins: 48 at the sides, 36 above and below; progressive 32 and 24 | margins of a television, more than a monitor needs; fewer change the angle of view (0x2f970) | a third as wide | - |
 | 0x2f600, 0x2f640, 0x2f6b0 | view_projection_and_weather.cpp, shader_pass_parameters.cpp | windows on a grid of halves with a gap of 4 dots | - | thin gap | - |
 | 0x223080 | loading_text_and_views.cpp | one player's window from grid and layout | - | - | - |

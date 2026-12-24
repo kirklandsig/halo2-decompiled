@@ -10,12 +10,12 @@
 #include <math.h>
 #include <string.h>
 
-extern real const g_45df64;
+extern real const g_unit_animation_weight_scale;
 
 // The weights of both layers are stored as bytes in which 128 stands for 1. These scales, 1/128, are set when
 // the game starts.
-real g_unit_animation_periodic_weight_scale = g_45df64;
-real g_unit_animation_channel_weight_scale = g_45df64;
+real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;
+real g_unit_animation_channel_weight_scale = g_unit_animation_weight_scale;
 
 /* the unit definition: the part of its weights that the sound layer keeps each tick, 0 for the default of
    0.9 */

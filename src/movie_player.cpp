@@ -37,10 +37,10 @@ void bink_render_movie_quad(void);
 void __stdcall interface_quad_set_material(void *material);
 void __stdcall interface_quad_draw_corners(void *vertices);
 void __stdcall immediate_draw_begin_world(long a);
-int __stdcall function_3e2330(void *movie);
-int __stdcall function_3e2870(void *movie);
-void __stdcall function_3e2e50(void *movie);
-int __stdcall function_3e2830(void *movie, void *destination, long pitch, long height, long x, long y, dword flags);
+int __stdcall bink_is_frame_pending(void *movie);
+int __stdcall bink_decode_current_frame(void *movie);
+void __stdcall bink_advance_movie_frame(void *movie);
+int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch, long height, long x, long y, dword flags);
 
 byte g_immediate_draw_interrupted;
 
@@ -76,11 +76,11 @@ bool cache_copy_is_pending(real *progress);
 struct D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	void *(__stdcall *allocate)(long size, long alignment), long *size, void **data, struct D3DTexture *header);
 short bitmap_format_bit_count(short format);
-void __stdcall function_3e0450(void *open, void *direct_sound);
-void *__stdcall function_3e0af0(char const *name, dword flags);
-int __stdcall function_3e2630(void *movie, dword track, dword *bins, dword count);
-int __stdcall function_3e2680(void *movie, dword track, dword *bins, long *volumes, dword count);
-void *__stdcall function_3e3c90(void *a);
+void __stdcall bink_register_sound_opener(void *open, void *direct_sound);
+void *__stdcall bink_open_movie(char const *name, dword flags);
+int __stdcall bink_track_set_mix_bins(void *movie, dword track, dword *bins, dword count);
+int __stdcall bink_track_set_bin_volumes(void *movie, dword track, dword *bins, long *volumes, dword count);
+void *__stdcall bink_on_direct_sound_open(void *a);
 
 /* Both memory callbacks sample the free physical memory in kilobytes. */
 PRIVATE inline void bink_update_memory_available(void)
@@ -126,7 +126,7 @@ void bink_close_movie(void)
 	{
 		if (g_movie_player_state.movie)
 		{
-			function_3e2ff0(g_movie_player_state.movie);
+			bink_close_decoder(g_movie_player_state.movie);
 			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
@@ -147,7 +147,7 @@ void __stdcall bink_on_memory_release(dword a, dword b)
 	{
 		if (g_movie_player_state.movie)
 		{
-			function_3e2ff0(g_movie_player_state.movie);
+			bink_close_decoder(g_movie_player_state.movie);
 			g_movie_player_state.movie = NULL;
 		}
 		bink_release_memory();
@@ -292,11 +292,11 @@ void bink_decode_frame(void)
 {
 	D3DLOCKED_RECT locked;
 
-	function_3e2870(g_movie_player_state.movie);
-	function_3e2e50(g_movie_player_state.movie);
+	bink_decode_current_frame(g_movie_player_state.movie);
+	bink_advance_movie_frame(g_movie_player_state.movie);
 	g_movie_player_state.texture->LockRect(0, &locked, NULL, 0);
 	if (locked.pBits)
-		function_3e2830(g_movie_player_state.movie, locked.pBits, locked.Pitch, g_movie_player_state.height, 0, 0, g_movie_player_state.copy_flags | 0x80000000);
+		bink_copy_decoded_frame(g_movie_player_state.movie, locked.pBits, locked.Pitch, g_movie_player_state.height, 0, 0, g_movie_player_state.copy_flags | 0x80000000);
 }
 
 // Without vertical sync, the synchronous poll waits for the next frame.
@@ -310,11 +310,11 @@ void bink_playback_poll_frame_and_skip(bool synchronous)
 		if (main_time_is_synced_to_vblank())
 		{
 			if (!synchronous)
-				g_movie_player_state.needs_frame_decode = !function_3e2330(g_movie_player_state.movie);
+				g_movie_player_state.needs_frame_decode = !bink_is_frame_pending(g_movie_player_state.movie);
 		}
 		else if (synchronous)
 		{
-			while (function_3e2330(g_movie_player_state.movie))
+			while (bink_is_frame_pending(g_movie_player_state.movie))
 				;
 			g_movie_player_state.needs_frame_decode = true;
 		}
@@ -419,13 +419,13 @@ void bink_playback_open_movie(char const *name, dword flags)
 		if (direct_sound)
 		{
 			bink_refresh_available_memory();
-			function_3e0450(function_3e3c90, direct_sound);
+			bink_register_sound_opener(bink_on_direct_sound_open, direct_sound);
 			bink_refresh_available_memory();
 		}
 		if (flags & 0x100)
-			g_movie_player_state.movie = function_3e0af0(name, 0x8002000);
+			g_movie_player_state.movie = bink_open_movie(name, 0x8002000);
 		else
-			g_movie_player_state.movie = function_3e0af0(name, 0);
+			g_movie_player_state.movie = bink_open_movie(name, 0);
 		bink_refresh_available_memory();
 		if (g_movie_player_state.movie)
 		{
@@ -443,8 +443,8 @@ void bink_playback_open_movie(char const *name, dword flags)
 				volumes[2] = 0x5472;
 				bins[3] = 5;
 				volumes[3] = 0x5472;
-				function_3e2630(g_movie_player_state.movie, 0, bins, 4);
-				function_3e2680(g_movie_player_state.movie, 0, bins, volumes, 4);
+				bink_track_set_mix_bins(g_movie_player_state.movie, 0, bins, 4);
+				bink_track_set_bin_volumes(g_movie_player_state.movie, 0, bins, volumes, 4);
 			}
 			else
 			{
@@ -455,8 +455,8 @@ void bink_playback_open_movie(char const *name, dword flags)
 				volumes[0] = 0x8000;
 				bins[1] = 1;
 				volumes[1] = 0x8000;
-				function_3e2630(g_movie_player_state.movie, 0, bins, 2);
-				function_3e2680(g_movie_player_state.movie, 0, bins, volumes, 2);
+				bink_track_set_mix_bins(g_movie_player_state.movie, 0, bins, 2);
+				bink_track_set_bin_volumes(g_movie_player_state.movie, 0, bins, volumes, 2);
 			}
 			s_bink_movie *movie = (s_bink_movie *)g_movie_player_state.movie;
 			long texture_size;

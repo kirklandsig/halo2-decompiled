@@ -407,7 +407,7 @@ void shader_load_fixed_vertex_values(byte *context, word const *range)
 	}
 }
 
-const real g_45dd7c = 480.0f, g_45dd80 = 640.0f;
+const real g_render_screen_base_height = 480.0f, g_render_screen_base_width = 640.0f;
 
 struct s_view_grid_point
 {
@@ -459,8 +459,8 @@ void render_set_screen_bounds(real scale, long y, long x)
 {
 	g_render_display_setup.screen_rectangles.a.v1 = 0;
 	g_render_display_setup.screen_rectangles.a.v0 = 0;
-	g_render_display_setup.screen_rectangles.a.v3 = (short)(scale * g_45dd80);
-	g_render_display_setup.screen_rectangles.a.v2 = (short)(scale * g_45dd7c);
+	g_render_display_setup.screen_rectangles.a.v3 = (short)(scale * g_render_screen_base_width);
+	g_render_display_setup.screen_rectangles.a.v2 = (short)(scale * g_render_screen_base_height);
 	g_render_display_setup.screen_rectangles.b.v3 = g_render_display_setup.screen_rectangles.a.v3 - y;
 	g_render_display_setup.screen_rectangles.b.v1 = y;
 	g_render_display_setup.screen_rectangles.b.v0 = x;

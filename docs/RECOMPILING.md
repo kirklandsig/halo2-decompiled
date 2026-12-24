@@ -209,7 +209,7 @@ On 2026-12-16 (batch r1538 and #2151), of 2734 named globals, 2635 held
 retail's starting value, 89 matched except for a pointer value that was not
 verified yet, 3 differed, and 7 were zero where retail's value is not.
 `tools/game_build.py` printed 2630 and 8 that differ: five more
-globals (`g_vertex_stream_descriptor_table`, `g_render_mode_pass_table`, `g_surface_lighting_ray_table`, `g_actor_default_team_table` and `g_44f6a4`) are
+globals (`g_vertex_stream_descriptor_table`, `g_render_mode_pass_table`, `g_surface_lighting_ray_table`, `g_actor_default_team_table` and `g_hs_no_operation_910_signature`) are
 each followed in the link by an object the link map does not name, so the
 check compares past their end into it. Their own bytes match retail's; the
 check takes each global's size from where the next named object starts, and
@@ -323,7 +323,7 @@ the other seven, as retail does.
 `g_havok_shared_deactivator` no longer differs since #1992: retail's is zero in the image and
 built by a startup initializer that calls `0x3192c0`, and ours now is too,
 because it is defined in `src/havok_entity_deactivator_selection.cpp` beside the function that
-uses it. `g_44f6a4`, a script function definition, no longer counts as
+uses it. `g_hs_no_operation_910_signature`, a script function definition, no longer counts as
 differing: retail's definition is 20 bytes (its fixed fields and three
 parameter types), and the 6 bytes after it that differed are the start of
 the next definition. The 7 that are zero where retail's are not are

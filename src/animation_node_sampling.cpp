@@ -42,7 +42,7 @@ void animation_codec_uncompressed_rotation_sample(void);
 void animation_codec_uncompressed_translation_sample(void);
 void animation_codec_uncompressed_scale_sample(void);
 /* the last callback of every codec; it always returns 0 */
-char __stdcall function_28d170(long a, long b, long c, long d);
+char __stdcall animation_codec_noop(long a, long b, long c, long d);
 
 extern char const g_animation_codec_blend_screen_name[] = "_blend_screen_codec";
 extern char const g_animation_codec_reverse_word_keyframe_name[] = "reverse_word_keyframe_lightly_quantized";
@@ -58,31 +58,31 @@ extern char const g_animation_codec_no_compression_name[] = "_no_compression_cod
    samples one frame, the second interpolates between two. */
 s_animation_codec const g_animation_codec_table[9] =
 {
-	{ g_animation_codec_no_compression_name, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, function_28d170 },
+	{ g_animation_codec_no_compression_name, 1, 0, { { NULL, NULL, NULL }, { NULL, NULL, NULL } }, animation_codec_noop },
 	{ g_animation_codec_static_uncompressed_name, 0, 0,
 		{ { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample }, { animation_codec_static_rotation_sample, animation_codec_static_translation_sample, animation_codec_static_scale_sample } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_animated_uncompressed_name, 1, 0,
 		{ { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_uncompressed_rotation_sample, animation_codec_uncompressed_translation_sample, animation_codec_uncompressed_scale_sample } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_quantized_rotation_name, 1, 0,
 		{ { animation_codec_quantized_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_quantized_rotation_interpolate, animation_codec_quantized_translation_interpolate, animation_codec_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_byte_keyframe_name, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_word_keyframe_name, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_reverse_byte_keyframe_name, 2, 1,
 		{ { animation_codec_byte_keyframe_rotation_sample, animation_codec_byte_keyframe_translation_sample, animation_codec_byte_keyframe_scale_sample }, { animation_codec_byte_keyframe_rotation_interpolate, animation_codec_byte_keyframe_translation_interpolate, animation_codec_byte_keyframe_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_reverse_word_keyframe_name, 2, 2,
 		{ { animation_codec_word_keyframe_rotation_sample, animation_codec_word_keyframe_translation_sample, animation_codec_word_keyframe_scale_sample }, { animation_codec_word_keyframe_rotation_interpolate, animation_codec_word_keyframe_translation_interpolate, animation_codec_word_keyframe_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 	{ g_animation_codec_blend_screen_name, 1, 0,
 		{ { animation_codec_blend_screen_rotation_sample, animation_codec_translation_sample, animation_codec_uncompressed_scale_sample }, { animation_codec_blend_screen_rotation_interpolate, animation_codec_blend_screen_translation_interpolate, animation_codec_scale_interpolate } },
-		function_28d170 },
+		animation_codec_noop },
 };
 
 /* the settings of the current sampling, which the codecs' decoders read too */

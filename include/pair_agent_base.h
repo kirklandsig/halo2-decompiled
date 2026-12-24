@@ -16,12 +16,12 @@ public:
 };
 
 // Adds the queries that sweep one shape of the pair along a line. The constructor leaves the reference
-// count as it is. function_2dae30 does nothing; agents without a filter to update use it.
+// count as it is. callback_ignore_three_arguments does nothing; agents without a filter to update use it.
 class c_havok_pair_cast_agent : public c_havok_pair_agent_base
 {
 public:
 	c_havok_pair_cast_agent() : c_havok_pair_agent_base(count_untouched) {}
-	void function_2dae30(void const *a, void const *b, void const *input);
+	void callback_ignore_three_arguments(void const *a, void const *b, void const *input);
 	void havok_pair_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 	void havok_convex_multiray_agent_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 };

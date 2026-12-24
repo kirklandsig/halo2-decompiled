@@ -51,7 +51,7 @@ public:
 	virtual void process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *out);
 	virtual void cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
+	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 
 	// Destroys the agent, and also frees its memory when bit 0 of flags is set.
 	void slot0(int flags)

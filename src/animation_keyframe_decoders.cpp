@@ -13,7 +13,7 @@
 
 // Does nothing and returns 0. All codecs of g_animation_codec_table have it in their last slot.
 // @retail 0x28d170
-char __stdcall function_28d170(
+char __stdcall animation_codec_noop(
 	long a,
 	long b,
 	long c,
@@ -23,7 +23,7 @@ char __stdcall function_28d170(
 }
 
 typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
-t_animation_codec_callback g_codec_noop = function_28d170;
+t_animation_codec_callback g_codec_noop = animation_codec_noop;
 
 /* Byte keyframe codecs: the rotation of the node at a whole frame, blended between the keys around it. Past
    the last key it would read on without a check, so the run must have a key at or after the frame. */

@@ -19,9 +19,9 @@ class c_havok_shape_type
 {
 public:
  virtual void havok_component_create_rigid_body() = 0;
- virtual void function_1d70d1() = 0;
- virtual void function_1d70d2() = 0;
- virtual void function_1d70d3() = 0;
+ virtual void havok_shape_copy_name() = 0;
+ virtual void havok_shape_set_name() = 0;
+ virtual void havok_shape_get_type_descriptor() = 0;
  virtual void function_1d70d4() = 0;
  virtual long havok_shape_get_kind() = 0;
 };

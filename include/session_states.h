@@ -134,7 +134,7 @@ public:
 	virtual void leave(long a);
 	virtual const char *describe_session_state();
 
-	void function_072950();
+	void network_session_host_reseed_match();
 
 	long mode;
 	byte has_settled_host;

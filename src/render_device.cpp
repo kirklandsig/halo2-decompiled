@@ -540,8 +540,8 @@ D3DTexture *g_frame_buffer_textures[2];
 D3DSurface *g_frame_buffer_surfaces[2], *g_frame_buffer_depth_surface, *g_frame_buffer_depth_color_surface;
 D3DTexture *g_frame_buffer_depth_texture, *g_frame_buffer_depth_alternate_texture;
 D3DSurface *g_shadow_map_color_surface;
-D3DTexture *g_50938c;
-D3DSurface *g_509390, *g_509394, *g_509398, *g_50939c, *g_5093a0, *g_5093a4, *g_5093a8;
+D3DTexture *g_render_shared_target_texture;
+D3DSurface *g_render_target_33_surface, *g_render_target_34_surface, *g_render_target_35_surface, *g_render_target_36_surface, *g_render_target_37_surface, *g_render_target_38_surface, *g_render_shared_depth_surface;
 
 void texture_stages_apply(void);
 
@@ -906,12 +906,12 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 	case 23: depth = NULL; break;
 	case 5: case 6: case 7: case 8: case 15:
 		target = (D3DSurface *)render_target_get_surface(index); depth = g_frame_buffer_depth_surface; break;
-	case 33: target = g_509390; depth = g_5093a8; break;
-	case 34: target = g_509394; depth = g_5093a8; break;
-	case 35: target = g_509398; depth = g_5093a8; break;
-	case 36: target = g_50939c; depth = g_5093a8; break;
-	case 37: target = g_5093a0; depth = g_5093a8; break;
-	case 38: target = g_5093a4; depth = g_5093a8; break;
+	case 33: target = g_render_target_33_surface; depth = g_render_shared_depth_surface; break;
+	case 34: target = g_render_target_34_surface; depth = g_render_shared_depth_surface; break;
+	case 35: target = g_render_target_35_surface; depth = g_render_shared_depth_surface; break;
+	case 36: target = g_render_target_36_surface; depth = g_render_shared_depth_surface; break;
+	case 37: target = g_render_target_37_surface; depth = g_render_shared_depth_surface; break;
+	case 38: target = g_render_target_38_surface; depth = g_render_shared_depth_surface; break;
 	case 22: target = (D3DSurface *)render_target_get_surface(22); depth = NULL; break;
 	case 21: target = (D3DSurface *)render_target_get_surface(21); depth = NULL; break;
 	case 14: break;
@@ -986,7 +986,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case 23: texture = g_frame_buffer_textures[(g_render_frame_count - 1) % 2]; break;
 	case 13: texture = (D3DBaseTexture *)render_target_get_texture(13); break;
 	case 20: texture = (D3DBaseTexture *)render_target_get_texture(20); break;
-	case 33: case 34: case 35: case 36: case 37: case 38: texture = g_50938c; break;
+	case 33: case 34: case 35: case 36: case 37: case 38: texture = g_render_shared_target_texture; break;
 	case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 15: case 21: case 22: case 25: case 26: case 27:
 		texture = (D3DBaseTexture *)render_target_get_texture(index); break;
 	case 14: break;
@@ -5147,8 +5147,8 @@ void material_pass_select(long tag, long first, long third, long second, long fo
 
 #include "geometry_cache.h"
 dword g_placement_quads_sizes_initialized, g_placement_flat_shapes_sizes_initialized;
-real g_55e6cc, g_55e6d0, g_55e6d4, g_55e6d8, g_55e6dc, g_55e6e0;
-real g_55e6e4, g_55e6e8, g_55e6ec, g_55e6f0, g_55e6f4, g_55e6f8;
+real g_placement_quad_small_minimum_size, g_placement_quad_small_middle_size, g_placement_quad_small_maximum_size, g_placement_quad_large_minimum_size, g_placement_quad_large_middle_size, g_placement_quad_large_maximum_size;
+real g_placement_flat_small_minimum_size, g_placement_flat_small_middle_size, g_placement_flat_small_maximum_size, g_placement_flat_large_minimum_size, g_placement_flat_shape_middle_size, g_placement_flat_shape_largest_size;
 real g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 
 struct s_octree_output { long node; point3f center; };
@@ -5417,16 +5417,16 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
     if (!(g_placement_quads_sizes_initialized & 1))
     {
         g_placement_quads_sizes_initialized |= 1;
-        g_55e6dc = 128.0f;
-        g_55e6d8 = 64.0f;
-        g_55e6e0 = 512.0f;
+        g_placement_quad_large_middle_size = 128.0f;
+        g_placement_quad_large_minimum_size = 64.0f;
+        g_placement_quad_large_maximum_size = 512.0f;
     }
     if (!(g_placement_quads_sizes_initialized & 2))
     {
         g_placement_quads_sizes_initialized |= 2;
-        g_55e6cc = 16.0f;
-        g_55e6d0 = 32.0f;
-        g_55e6d4 = 64.0f;
+        g_placement_quad_small_minimum_size = 16.0f;
+        g_placement_quad_small_middle_size = 32.0f;
+        g_placement_quad_small_maximum_size = 64.0f;
     }
     byte *table = *(byte **)((byte *)g_loaded_level_section + 0x238);
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;
@@ -5482,16 +5482,16 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
     if (!(g_placement_flat_shapes_sizes_initialized & 1))
     {
         g_placement_flat_shapes_sizes_initialized |= 1;
-        g_55e6f4 = 128.0f;
-        g_55e6f0 = 64.0f;
-        g_55e6f8 = 512.0f;
+        g_placement_flat_shape_middle_size = 128.0f;
+        g_placement_flat_large_minimum_size = 64.0f;
+        g_placement_flat_shape_largest_size = 512.0f;
     }
     if (!(g_placement_flat_shapes_sizes_initialized & 2))
     {
         g_placement_flat_shapes_sizes_initialized |= 2;
-        g_55e6e4 = 16.0f;
-        g_55e6e8 = 32.0f;
-        g_55e6ec = 64.0f;
+        g_placement_flat_small_minimum_size = 16.0f;
+        g_placement_flat_small_middle_size = 32.0f;
+        g_placement_flat_small_maximum_size = 64.0f;
     }
     byte *table = placement_table_get();
     byte *record = *(byte **)(table + 0x1c) + ((handle >> 8) & 0x3fffff) * 24;

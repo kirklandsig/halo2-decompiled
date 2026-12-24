@@ -59,7 +59,7 @@ public:
 	virtual void havok_box_box_agent_update(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, long contact_output);
 	virtual void havok_box_box_agent_cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
+	virtual void update_filter(void const *a, void const *b, void const *input) { callback_ignore_three_arguments(a, b, input); }
 };
 
 typedef char assert_manifold_pair_2ef2f0_manifold[(offsetof(c_havok_box_pair_agent, manifold) == 0x10) ? 1 : -1];

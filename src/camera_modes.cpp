@@ -426,7 +426,7 @@ struct s_camera_axis_defaults
 };
 typedef char assert_camera_axis_defaults_size[(sizeof(s_camera_axis_defaults) == 0x20) ? 1 : -1];
 
-extern real const g_4408a4, g_real_math_lowest_float, g_44aed4;
+extern real const g_camera_secondary_axis_scale, g_real_math_lowest_float, g_real_math_highest_float;
 s_camera_axis_defaults g_camera_axis_defaults_table[4] = { { { 5, 4, -1 }, 0.15f } };
 
 /* The table itself holds only the indices and the scale of the first axis. This fills in the rest before the
@@ -443,12 +443,12 @@ struct c_camera_axis_defaults_initializer
         for (long i = 1; i < 4; i++)
         {
             g_camera_axis_defaults_table[i].indices[2] = -1;
-            g_camera_axis_defaults_table[i].scale = g_4408a4;
+            g_camera_axis_defaults_table[i].scale = g_camera_secondary_axis_scale;
         }
         for (long i = 0; i < 4; i++)
         {
             g_camera_axis_defaults_table[i].minimum = g_real_math_lowest_float;
-            g_camera_axis_defaults_table[i].maximum = g_44aed4;
+            g_camera_axis_defaults_table[i].maximum = g_real_math_highest_float;
             g_camera_axis_defaults_table[i].enabled = i != 1;
         }
     }

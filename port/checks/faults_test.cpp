@@ -15,7 +15,7 @@
    of the file's own globals starts from before main */
 s_tag_instance *g_tag_instances;
 s_sound_globals *g_sound_globals_definition;
-extern const real g_45e634 = 1.0f;
+extern const real g_sound_milliseconds_per_unit = 1.0f;
 
 extern "C" int __cdecl main(void)
 {

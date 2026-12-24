@@ -412,11 +412,11 @@ real camera_track_find_pitch_time(s_camera_track_list const *camera, real angle,
 bool unit_seat_transform_look_vector(long unit_index, vector3f *vector);
 real player_control_zoomed_view_angle(long player_index);
 real g_camera_first_person_fov_scale = 1.f;
-extern real const g_math_degrees_to_radians, g_45e098;
+extern real const g_math_degrees_to_radians, g_camera_first_person_fov_limit;
 
 // The range of the field of view in first person, 1 to 110 degrees. Both are set when the game starts.
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
-real g_camera_maximum_field_of_view = g_45e098;
+real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
 /* a player, with the unit it controls */
 struct s_camera_player_unit_view

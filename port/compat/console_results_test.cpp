@@ -311,7 +311,7 @@ s_tag_instance *g_tag_instances = port_tags;
 transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
 /* what the file's start-up line reads and the function below calls */
-extern real const g_45e628 = 1.0f;
+extern real const g_view_fallback_horizontal_fov = 1.0f;
 s_frame_storage g_frame_storage;
 s_render_frame_parameters g_frame_parameters;
 
@@ -499,14 +499,14 @@ s_record_pool *g_particle_pool = &port_particles;
 class c_port_definition : public c_particle_child_systems
 {
 public:
-	void function_248228() {}
-	void function_248229() {}
-	void function_24822a() {}
-	void function_24822b() {}
-	void function_24822c() {}
-	void function_24822d() {}
-	long function_24822e() { return 0; }
-	s_effect_particle_system_definition *function_24822f(word) { return 0; }
+	void particle_get_impact_effect_group() {}
+	void particle_get_impact_effect_index() {}
+	void particle_expiration_tag_class() {}
+	void particle_expiration_effect_tag() {}
+	void particle_spawn_tag_class() {}
+	void particle_spawn_effect_tag() {}
+	long particle_count_attached_systems() { return 0; }
+	s_effect_particle_system_definition *particle_point_child_system_definition(word) { return 0; }
 };
 static c_port_definition port_no_systems;
 
@@ -1704,7 +1704,7 @@ static void port_direct(vector3f *out, real const *given)
 }
 #elif PORT_RESULT_TEST == 20
 /* the file's start-up reads these */
-extern real const g_45dc10 = 1.0f, g_45dc98 = 1.0f;
+extern real const g_placement_default_leaf_radius = 1.0f, g_placement_default_search_radius = 1.0f;
 static void port_direct(vector3f *out, real const *given) { direction_from_angle_pair((s_angle_pair const *)given, out); }
 #elif PORT_RESULT_TEST == 21
 void unit_control_state_set_defaults(s_unit_control_input *) {}

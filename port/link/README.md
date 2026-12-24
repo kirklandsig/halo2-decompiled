@@ -608,7 +608,7 @@ Wine's drive Z:. The run's files are in `windows/`, in the Linux run's form.
 are for measuring: they show what the source takes from Microsoft's compiler. They cannot play the game, and the
 player's build does not use them.
 
-In such a link the game asks for `_Z15function_3e2ff0Pv` and the port defines `?function_3e2ff0@@YGXPAX@Z`. link.py
+In such a link the game asks for `_Z18bink_close_decoderPv` and the port defines `?bink_close_decoder@@YGXPAX@Z`. link.py
 writes a jump from one name to the other when a unit compiled with the link's own compiler shows that both sides
 agree on the calling convention and the bytes of the arguments (`linux-names.tsv` has every name, with what was
 found). It bridges members, constructors, data and tables of virtual functions the same way, and the other way round

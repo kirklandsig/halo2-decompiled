@@ -65,24 +65,24 @@ struct s_particle_position_bounds
     real maximum_z;
 };
 
-/* The interface of a particle tag. function_247157 tells whether its particles die when they come to rest. */
+/* The interface of a particle tag. particle_is_rest_fatal tells whether its particles die when they come to rest. */
 class c_particle_rest_policy
 {
 public:
     virtual void function_24714a() = 0;
     virtual void function_24714b() = 0;
     virtual void function_24714c() = 0;
-    virtual void function_24714d() = 0;
-    virtual void function_24714e() = 0;
-    virtual void function_24714f() = 0;
+    virtual void particle_get_expiry_tag() = 0;
+    virtual void particle_spawn_response_type() = 0;
+    virtual void particle_birth_effect_index() = 0;
     virtual void function_247150() = 0;
-    virtual void function_247151() = 0;
-    virtual void function_247152() = 0;
-    virtual void function_247153() = 0;
-    virtual void function_247154() = 0;
-    virtual void function_247155() = 0;
-    virtual void function_247156() = 0;
-    virtual bool function_247157() = 0;
+    virtual void particle_get_child_system() = 0;
+    virtual void particle_attachment_name_count() = 0;
+    virtual void particle_location_string_ids() = 0;
+    virtual void particle_material_parameter_source() = 0;
+    virtual void particle_draw_system_at_location() = 0;
+    virtual void particle_is_first_variant_forced() = 0;
+    virtual bool particle_is_rest_fatal() = 0;
 };
 
 struct s_particle_velocity_view;
@@ -168,7 +168,7 @@ void particle_emitter_update_particles(s_particle_emitter_chain_entry *emitter,
                     particle->rotation_phase += particle->rotation_rate * dt;
                 }
             }
-            else if ((bool)((particle->flags >> 3) & 1) && rest_policy->function_247157())
+            else if ((bool)((particle->flags >> 3) & 1) && rest_policy->particle_is_rest_fatal())
                 particle->flags |= 1;
             if (!(particle->flags & 1))
             {
@@ -212,30 +212,30 @@ struct s_248751
     real field_8;
 };
 
-/* The interface of a particle tag. function_248763 gives the largest size of its particles. */
+/* The interface of a particle tag. particle_get_maximum_size gives the largest size of its particles. */
 class c_particle_size_interface
 {
 public:
     virtual void particle_location_update_particles() = 0;
-    virtual void function_248751() = 0;
-    virtual void function_248752() = 0;
-    virtual void function_248753() = 0;
-    virtual void function_248754() = 0;
-    virtual void function_248755() = 0;
-    virtual void function_248756() = 0;
-    virtual void function_248757() = 0;
-    virtual void function_248758() = 0;
-    virtual void function_248759() = 0;
-    virtual void function_24875a() = 0;
-    virtual void function_24875b() = 0;
-    virtual void function_24875c() = 0;
-    virtual void function_24875d() = 0;
-    virtual void function_24875e() = 0;
-    virtual void function_24875f() = 0;
+    virtual void particle_get_collision_tag() = 0;
+    virtual void particle_get_death_effect_group() = 0;
+    virtual void particle_get_death_effect_index() = 0;
+    virtual void particle_get_birth_effect_group() = 0;
+    virtual void particle_get_birth_effect_index() = 0;
+    virtual void particle_attached_system_total() = 0;
+    virtual void particle_attached_system_at() = 0;
+    virtual void particle_get_attachment_name_count() = 0;
+    virtual void particle_get_attachment_names() = 0;
+    virtual void particle_get_shader_reference() = 0;
+    virtual void particle_render_location_pass() = 0;
+    virtual void particle_has_fixed_material_variant() = 0;
+    virtual void particle_is_killed_at_rest() = 0;
+    virtual void particle_is_surface_hit_fatal() = 0;
+    virtual void particle_has_object_death_flag() = 0;
     virtual void function_248760() = 0;
-    virtual void function_248761() = 0;
-    virtual void function_248762() = 0;
-    virtual real function_248763() = 0;
+    virtual void particle_is_color_multiplied() = 0;
+    virtual void particle_is_tinted() = 0;
+    virtual real particle_get_maximum_size() = 0;
 };
 
 class c_particle_location_updater : public s_effect_particle_system_definition
@@ -289,6 +289,6 @@ void c_particle_location_updater::particle_location_update_particles(s_particle_
     half_extents.j = bounds.maximum_y - *(real *)(location + 0x24);
     half_extents.k = bounds.maximum_z - *(real *)(location + 0x28);
     c_particle_size_interface *size_interface = (c_particle_size_interface *)particle_object_for_tag(definition->tag_index);
-    *(real *)(location + 0x2c) = size_interface->function_248763() * maximum_scale +
+    *(real *)(location + 0x2c) = size_interface->particle_get_maximum_size() * maximum_scale +
         (real)sqrt(half_extents.i * half_extents.i + half_extents.j * half_extents.j + half_extents.k * half_extents.k);
 }

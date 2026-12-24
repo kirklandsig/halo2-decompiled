@@ -12,12 +12,12 @@ struct s_ai_direction_sample
 	vector3f direction;
 };
 
-extern real const g_45e64c, g_45dcd4, g_45e650;
+extern real const g_ai_forward_cone_half_angle, g_ai_inner_radial_angle, g_ai_outer_radial_angle;
 
 // the half angle of the forward cone: 3 degrees
-real g_ai_central_cone_angle = g_45e64c;
+real g_ai_central_cone_angle = g_ai_forward_cone_half_angle;
 // the angles between the forward axis and the two outer rings: 30 and 55 degrees
-real g_ai_outward_ring_angles[2] = { g_45dcd4, g_45e650 };
+real g_ai_outward_ring_angles[2] = { g_ai_inner_radial_angle, g_ai_outer_radial_angle };
 // The nine forward samples: the center, an inner ring of four and an outer ring of four. The tables give the
 // offset and the angle of each as a share of the largest one, and its place on the ring.
 real const g_ai_direction_offset_scale_table[9] = { 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };

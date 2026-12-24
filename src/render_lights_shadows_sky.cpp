@@ -2049,7 +2049,7 @@ void sky_queue_light_flares()
 
 
 extern void *g_placement_visible_node_count;
-extern real const g_45dc10;
+extern real const g_placement_default_leaf_radius;
 real g_placement_octree_leaf_radius;
 struct s_octree_output
 {
@@ -2063,11 +2063,11 @@ class c_octree_radius_view_ab
 public:
     void octree_gather_visible_leaves(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
-extern real const g_45dc98;
+extern real const g_placement_default_search_radius;
 real g_placement_octree_search_radius;
 // The two radii are set when the program starts, as in the original.
 static bool const initialize_octree_radii =
-    (g_placement_octree_leaf_radius = g_45dc10, g_placement_octree_search_radius = g_45dc98, true);
+    (g_placement_octree_leaf_radius = g_placement_default_leaf_radius, g_placement_octree_search_radius = g_placement_default_search_radius, true);
 
 // Collects the octree's cells that are near the camera and in view, for drawing the placed models.
 // @retail 0x3f830

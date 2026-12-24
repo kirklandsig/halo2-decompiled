@@ -33,7 +33,7 @@ void __stdcall player_slots_list_local_players(void *c, void *a, void *b);
 void __stdcall players_rebind_to_controllers(void *a, void *c);
 void camera_modes_reset(void);
 void __stdcall camera_scripting_set_enabled(byte value);
-void __stdcall function_3e2ff0(void *p);
+void __stdcall bink_close_decoder(void *p);
 void bink_release_memory(void);
 void location_find_for_position(s_location *location, point3f const *point);
 void __stdcall camera_observer_reset(void *player);

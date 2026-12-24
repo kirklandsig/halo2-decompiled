@@ -119,7 +119,7 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 	}
 }
 
-PRIVATE real const volatile g_45dc5c = 0.2f;
+PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 extern real const g_math_real_one;
 
 // At the end of a multiplayer game, fades all sounds out over one second, but three ambient classes to 0.2
@@ -132,11 +132,11 @@ void sound_classes_fade_on_finish(void)
 		long decibels = sound_gain_to_decibels(0.0f);
 		long const &value = decibels;
 		sound_classes_fade_by_name("", value, 1.0f);
-		decibels = sound_gain_to_decibels(g_45dc5c);
+		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
 		sound_classes_fade_by_name("ambient_nature", decibels, 1.0f);
-		decibels = sound_gain_to_decibels(g_45dc5c);
+		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
 		sound_classes_fade_by_name("ambient_machinery", decibels, 1.0f);
-		decibels = sound_gain_to_decibels(g_45dc5c);
+		decibels = sound_gain_to_decibels(g_sound_match_end_ambient_gain);
 		sound_classes_fade_by_name("ambient_computers", decibels, 1.0f);
 	}
 }

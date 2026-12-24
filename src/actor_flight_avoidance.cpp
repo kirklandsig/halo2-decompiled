@@ -36,7 +36,7 @@ typedef char assert_collision_result_2922b0_size[(sizeof(s_collision_test_result
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 real vector3f_normalize_get_length(vector3f *vector);
-extern real const g_44aed4;
+extern real const g_real_math_highest_float;
 
 PRIVATE __forceinline real actor_flight_clamp_value(real value, real minimum, real maximum)
 {
@@ -76,7 +76,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 	s_slot_object_view *object = (s_slot_object_view *)OBJECT_DATUM_GET(object_index);
 	s_actor_flight_avoidance_settings const *settings = (s_actor_flight_avoidance_settings const *)actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	vector3f steered_direction = *direction;
-	real nearest_distance = g_44aed4;
+	real nearest_distance = g_real_math_highest_float;
 	*urgency_out = 0.0f;
 	bool is_ray_blocked[4] = { false, false, false, false };
 	point3f ray_origins[4];
@@ -151,7 +151,7 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 			real ray_work = 0.0f;
 			/* A nonpositive limit allows a quarter turn. */
 			real maximum_angle = settings->maximum_turn_angle > 0.0f ? settings->maximum_turn_angle * 0.01745329238474369f : 1.5707963705062866f;
-			if (g_44aed4 > nearest_distance)
+			if (g_real_math_highest_float > nearest_distance)
 			{
 				/* As clearance shrinks, the speed scale falls from 1 toward 0.3 and urgency rises toward 1. */
 				real ratio = nearest_distance / lookahead;

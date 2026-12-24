@@ -559,10 +559,10 @@ void particle_spawn_effect(s_particle_velocity_view const *particle, s_particle_
 void particle_play_sound(s_particle_velocity_view const *particle, volatile long tag_index);
 void particle_play_material_effects(s_particle_velocity_view const *particle, s_particle_impact const *impact, long definition_index, long tag_index);
 
-extern real const g_45dca8;
+extern real const g_particle_immediate_impact_fraction;
 
 // The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
-real g_particle_collision_sweep_fraction = g_45dca8;
+real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 
 /* Lets the particles bounce. Each is swept along twelve steps of its motion, from one step behind it. A hit
    in the first sixth, so before its next step, puts it on the surface and turns its velocity: property 0 is

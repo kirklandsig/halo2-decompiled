@@ -7499,7 +7499,7 @@ struct s_object_base_type_definition;
 extern s_object_base_type_definition g_object_type_base;
 
 /* The unit type leaves this callback empty. */
-void __stdcall function_2dae30(long first_input, long second_input, long third_input)
+void __stdcall callback_ignore_three_arguments(long first_input, long second_input, long third_input)
 {
 }
 
@@ -7517,7 +7517,7 @@ s_unit_type_definition_view g_object_type_unit =
 		NULL, NULL, (void *)unit_on_creation_finished, (void *)unit_on_removal,
 		(void *)unit_on_update, NULL, NULL, (void *)unit_get_function_value,
 		NULL, (void *)unit_clear_replicated_assignments, (void *)unit_on_object_removed, (void *)unit_on_player_removed,
-		(void *)function_2dae30, NULL, NULL, (void *)unit_adjust_node_orientations,
+		(void *)callback_ignore_three_arguments, NULL, NULL, (void *)unit_adjust_node_orientations,
 		(void *)unit_adjust_root_matrix, (void *)unit_adjust_node_matrices, NULL, (void *)unit_dialogue_adopt_sound,
 		(void *)callback_ignore_argument
 	},

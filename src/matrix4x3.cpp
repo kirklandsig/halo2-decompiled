@@ -325,7 +325,7 @@ void matrix4x3_from_position_and_quaternion(
 	out->position = *position;
 }
 
-static real const g_45dbdc = 0.0001f;
+static real const g_matrix4x3_quaternion_norm_squared_epsilon = 0.0001f;
 extern const real g_math_real_one;
 __declspec(align(16)) static const unsigned long g_matrix4x3_quaternion_sign_mask[4] = {0x80000000, 0, 0, 0x80000000};
 
@@ -336,7 +336,7 @@ void __stdcall matrix4x3_to(
 	transform4x3f *out,
 	rigid_transform_scaled const *orientation)
 {
-	static real epsilon = g_45dbdc;
+	static real epsilon = g_matrix4x3_quaternion_norm_squared_epsilon;
 	__asm
 	{
 		mov eax, orientation

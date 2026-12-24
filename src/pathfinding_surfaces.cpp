@@ -480,9 +480,9 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
     return result;
 }
 
-extern real const g_45e638;
+extern real const g_character_flight_rest_threshold;
 // The angular velocity below which a flying character counts as at rest: 2 degrees a second, in radians.
-real g_character_physics_flight_rest_turn_rate = g_45e638;
+real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
 real vector3f_normalize_get_length(vector3f *v);
 void unit_turn_direction_within_limits(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);

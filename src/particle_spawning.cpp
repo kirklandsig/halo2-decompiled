@@ -54,19 +54,19 @@ struct s_particle_spawn_record
 	dword color;
 };
 
-// The interface of a particle tag: function_24822e counts the particle systems attached to each particle and
-// function_24822f returns one of them.
+// The interface of a particle tag: particle_count_attached_systems counts the particle systems attached to each particle and
+// particle_point_child_system_definition returns one of them.
 class c_particle_child_systems
 {
 public:
-	virtual void function_248228() = 0;
-	virtual void function_248229() = 0;
-	virtual void function_24822a() = 0;
-	virtual void function_24822b() = 0;
-	virtual void function_24822c() = 0;
-	virtual void function_24822d() = 0;
-	virtual long function_24822e() = 0;
-	virtual s_effect_particle_system_definition *function_24822f(word index) = 0;
+	virtual void particle_get_impact_effect_group() = 0;
+	virtual void particle_get_impact_effect_index() = 0;
+	virtual void particle_expiration_tag_class() = 0;
+	virtual void particle_expiration_effect_tag() = 0;
+	virtual void particle_spawn_tag_class() = 0;
+	virtual void particle_spawn_effect_tag() = 0;
+	virtual long particle_count_attached_systems() = 0;
+	virtual s_effect_particle_system_definition *particle_point_child_system_definition(word index) = 0;
 };
 
 struct s_particle_spawn_definition;
@@ -132,11 +132,11 @@ void particle_emitter_spawn_at_point(s_particle_list_head *emitter, s_particle_s
 		new_particle->color = packed_color;
 		++emitter->particle_count;
 		c_particle_child_systems *child_systems = (c_particle_child_systems *)particle_get_tag_interface(system_definition->tag_index);
-		for (long child_index = 0; child_index < child_systems->function_24822e(); ++child_index)
+		for (long child_index = 0; child_index < child_systems->particle_count_attached_systems(); ++child_index)
 		{
 			long tag_index = system_definition->tag_index;
 			long effect_index = emitting_system->effect_index;
-			long child_system_index = particle_system_create(child_systems->function_24822f((word)child_index), effect_index,
+			long child_system_index = particle_system_create(child_systems->particle_point_child_system_definition((word)child_index), effect_index,
 				tag_index, (short)child_index, NONE);
 			child_systems = (c_particle_child_systems *)particle_object_for_tag(system_definition->tag_index);
 			if (child_system_index != NONE)
@@ -218,19 +218,19 @@ struct s_placement
 	short material_index;
 };
 
-// The interface of a particle tag: function_247956 returns the group of the birth effect, function_247958
-// counts the particle systems attached to each particle and function_247959 returns one of them.
+// The interface of a particle tag: particle_birth_effect_group returns the group of the birth effect, particle_child_system_count
+// counts the particle systems attached to each particle and particle_shape_child_system_definition returns one of them.
 class c_particle_birth_interface
 {
 public:
-	virtual void function_247952() = 0;
-	virtual void function_247953() = 0;
-	virtual void function_247954() = 0;
-	virtual void function_247955() = 0;
-	virtual dword function_247956() = 0;
+	virtual void particle_impact_effect_group() = 0;
+	virtual void particle_impact_effect_index() = 0;
+	virtual void particle_death_effect_group() = 0;
+	virtual void particle_death_effect_index() = 0;
+	virtual dword particle_birth_effect_group() = 0;
 	virtual long particle_get_birth_effect() = 0;
-	virtual long function_247958() = 0;
-	virtual s_effect_particle_system_definition *function_247959(word index) = 0;
+	virtual long particle_child_system_count() = 0;
+	virtual s_effect_particle_system_definition *particle_shape_child_system_definition(word index) = 0;
 };
 
 struct s_particle_velocity_view;
@@ -395,11 +395,11 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		{
 			s_placement placement;
 			placement.material_index = NONE;
-			for (long child_index = 0; child_index < tag_interface->function_247958(); ++child_index)
+			for (long child_index = 0; child_index < tag_interface->particle_child_system_count(); ++child_index)
 			{
 				long tag_index = system_definition->tag_index;
 				long effect_index = emitting_system->effect_index;
-				long child_system_index = particle_system_create(tag_interface->function_247959((word)child_index), effect_index, tag_index, child_index, NONE);
+				long child_system_index = particle_system_create(tag_interface->particle_shape_child_system_definition((word)child_index), effect_index, tag_index, child_index, NONE);
 				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *tag_obj = 0;
 				byte const *group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];
@@ -430,7 +430,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				system_definition = emitting_system->particle_system_lookup_source_block();
 				long definition_tag_index = system_definition->tag_index;
 				long birth_effect_index = tag_interface->particle_get_birth_effect();
-				dword birth_effect_group = tag_interface->function_247956();
+				dword birth_effect_group = tag_interface->particle_birth_effect_group();
 				particle_trigger_effect((s_particle_velocity_view const *)new_particle, definition_tag_index, birth_effect_group, birth_effect_index, (s_particle_impact const *)&placement);
 			}
 		}
