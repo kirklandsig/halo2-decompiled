@@ -138,7 +138,7 @@ struct film {
 
 /* ---- what the game gave before any film ---- */
 
-typedef void *(__stdcall *film_allocate)(unsigned long);
+typedef void *(__stdcall *film_allocate)(DWORD);
 typedef void (__stdcall *film_release)(void *);
 static film_allocate film_take;
 static film_release film_give;
@@ -209,7 +209,7 @@ static void film_say(const char *name, const char *why)
 static void *film_room(size_t bytes, void **block)
 {
     size_t all = bytes + 16;
-    *block = all > 0x7fffffff ? NULL : film_take ? film_take((unsigned long)all) : malloc(all);
+    *block = all > 0x7fffffff ? NULL : film_take ? film_take((DWORD)all) : malloc(all);
     if (!*block)
         return NULL;
     memset(*block, 0, all);
@@ -674,9 +674,9 @@ void *__stdcall bink_on_direct_sound_open(void *device)
     return NULL;
 }
 
-void *__stdcall bink_open_movie(const char *name, unsigned long flags)
+void *__stdcall bink_open_movie(const char *name, DWORD flags)
     __asm__("?bink_open_movie@@Y" PORT_CC("G") "PAXPBDK@Z");
-void *__stdcall bink_open_movie(const char *name, unsigned long flags)
+void *__stdcall bink_open_movie(const char *name, DWORD flags)
 {
     struct film_file file;
     struct film *film;
@@ -748,13 +748,13 @@ bad:
 
 /* The outputs of a film's sound track: the device's mix bins it plays
    to, each at full level. The films have one track, the first. */
-int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, DWORD *bins, unsigned long count)
+int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWORD count)
     __asm__("?bink_track_set_mix_bins@@Y" PORT_CC("G") "HPAXKPAKK@Z");
-int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, DWORD *bins, unsigned long count)
+int __stdcall bink_track_set_mix_bins(void *movie, DWORD track, DWORD *bins, DWORD count)
 {
     struct film *film = film_of(movie);
     DSMIXBINS outputs;
-    unsigned long i;
+    DWORD i;
     if (!film || track || !bins || !film->stream)
         return 0;
     if (count > sizeof(film->outputs) / sizeof(film->outputs[0]))
@@ -774,15 +774,13 @@ int __stdcall bink_track_set_mix_bins(void *movie, unsigned long track, DWORD *b
    sets them once, as it opens a film; a change while the film plays is
    taken as well, and the device carries the sound over to the new level
    without a step. */
-int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, DWORD *bins,
-                              LONG *volumes, unsigned long count)
+int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, LONG *volumes, DWORD count)
     __asm__("?bink_track_set_bin_volumes@@Y" PORT_CC("G") "HPAXKPAKPAJK@Z");
-int __stdcall bink_track_set_bin_volumes(void *movie, unsigned long track, DWORD *bins,
-                              LONG *volumes, unsigned long count)
+int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, LONG *volumes, DWORD count)
 {
     struct film *film = film_of(movie);
     DSMIXBINS outputs;
-    unsigned long i;
+    DWORD i;
     unsigned j;
     if (!film || track || !bins || !volumes || !film->stream)
         return 0;

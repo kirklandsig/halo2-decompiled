@@ -7,7 +7,15 @@
 static unsigned present;
 static int enabled, swap;
 
-static void read_pad(int port)
+void port_android_film(int shown)
+{
+	pthread_mutex_lock(&session->input);
+	session->film = shown;
+	session->tap = 0;
+	pthread_mutex_unlock(&session->input);
+}
+
+static void update_pad(int port, int reading)
 {
 	pthread_mutex_lock(&session->input);
 	struct port_pad_slot *slot = &session->pads[port];
@@ -20,6 +28,12 @@ static void read_pad(int port)
 			port_gamepad_connect(port);
 			port_gamepad_device(port);
 			present |= bit;
+		}
+		/* A connection poll must not spend the tap before the game reads it. */
+		if (reading && port == 0 && session->tap)
+		{
+			pad.analog[0] = 255;
+			session->tap = 0;
 		}
 		if (swap)
 		{
@@ -38,6 +52,11 @@ static void read_pad(int port)
 	pthread_mutex_unlock(&session->input);
 }
 
+static void read_pad(int port)
+{
+	update_pad(port, 1);
+}
+
 static void motors(void)
 {
 	pthread_mutex_lock(&session->input);
@@ -54,7 +73,7 @@ void port_android_changes(void)
 {
 	if (enabled)
 		for (int i = 0; i < 4; i++)
-			read_pad(i);
+			update_pad(i, 0);
 }
 
 void port_android_pads(void)

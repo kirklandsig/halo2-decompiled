@@ -29,6 +29,7 @@ METHOD(jint, launch)(CLASS, jbyteArray game, jbyteArray saves)
 	return result;
 }
 
+METHOD(jboolean, film)(CLASS, jboolean tap) { return port_film(tap); }
 METHOD(jint, pause)(CLASS) { return port_pause(); }
 METHOD(jint, resume)(CLASS) { return port_resume(); }
 METHOD(jint, stop)(CLASS) { return port_stop(); }

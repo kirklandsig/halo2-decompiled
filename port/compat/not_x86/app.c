@@ -175,6 +175,7 @@ int port_stop(void)
 		port_window(NULL);
 		pthread_mutex_lock(&app.input);
 		memset(app.pads, 0, sizeof(app.pads));
+		app.film = app.tap = 0;
 		pthread_mutex_unlock(&app.input);
 #endif
 		started = 0;
@@ -208,6 +209,16 @@ void port_pad(unsigned slot, const struct port_pad_state *state)
 	else
 		app.pads[slot] = (struct port_pad_slot){0};
 	pthread_mutex_unlock(&app.input);
+}
+
+int port_film(int tap)
+{
+	pthread_mutex_lock(&app.input);
+	int film = app.film;
+	if (tap && film)
+		app.tap = 1;
+	pthread_mutex_unlock(&app.input);
+	return film;
 }
 
 struct port_motors port_rumble(unsigned slot)

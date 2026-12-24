@@ -10,11 +10,16 @@ def symbols(nm, path, option):
     return {line.split()[0].split("@")[0]: line.split()[1] for line in rows.splitlines()}
 
 
-def check(compiler, path, game=None):
+def check(compiler, path, bundled=None):
     tools = Path(compiler).parent
     nm = tools / "llvm-nm"
     stubs = tools.parent / "sysroot/usr/lib/aarch64-linux-android/30"
-    dynamic = subprocess.check_output([tools / "llvm-readelf", "-lWd", path], text=True)
+    dynamic = subprocess.check_output([tools / "llvm-readelf", "-hlWd", path], text=True)
+    if "AArch64" not in dynamic or "TEXTREL" in dynamic:
+        sys.exit("%s: expected AArch64 without text relocations" % path.name)
+    decoder = path.name in ("libavcodec.so", "libavutil.so")
+    soname = None
+    needed = set()
     available = set()
     writable, executable = set(), set()
     for line in dynamic.splitlines():
@@ -29,14 +34,24 @@ def check(compiler, path, game=None):
                 writable.update(pages)
             if "E" in flags:
                 executable.update(pages)
+        if "(SONAME)" in line:
+            soname = line.split("[")[1].split("]")[0]
         if "(NEEDED)" in line:
             library = line.split("[")[1].split("]")[0]
-            if game and library == "libgame.so":
-                available.update(symbols(nm, game, "--defined-only"))
-                continue
-            if not (stubs / library).is_file() or library == "libc++_shared.so":
-                sys.exit("%s: unexpected dependency %s" % (path.name, library))
-            available.update(symbols(nm, stubs / library, "--defined-only"))
+            needed.add(library)
+            if bundled and library in bundled:
+                source = bundled[library]
+            else:
+                source = stubs / library
+                allowed = not decoder or library in {"libc.so", "libm.so", "libdl.so"}
+                if not allowed or "/" in library or library == "libc++_shared.so" or not source.is_file():
+                    sys.exit("%s: unexpected dependency %s" % (path.name, library))
+            available.update(symbols(nm, source, "--defined-only"))
+    if decoder and soname != path.name:
+        sys.exit("%s: unexpected SONAME %s" % (path.name, soname))
+    for name in bundled or ():
+        if name not in needed:
+            sys.exit("%s: missing dependency %s" % (path.name, name))
     if writable & executable:
         sys.exit("%s: code and writable data on the same page" % path.name)
     imports = symbols(nm, path, "--undefined-only")

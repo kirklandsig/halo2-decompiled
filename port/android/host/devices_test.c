@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "../../runtime/runtime.h"
+#include "../../runtime/host_input.h"
 #include "../../window/window_backend.h"
 #include <assert.h>
 #include <stdatomic.h>
@@ -129,6 +130,21 @@ int main(void)
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == 8);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
+	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, 0, NULL);
+	assert(device && !port_film(1));
+	port_gamepad_film(1);
+	assert(port_film(0));
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(port_film(1) && port_film(0));
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone);
+	assert(!XInputGetState(device, &got) && got.Gamepad.bAnalogButtons[0] == 255);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(port_film(1));
+	port_gamepad_film(0);
+	assert(!XInputGetState(device, &got) && !got.Gamepad.bAnalogButtons[0]);
+	assert(!port_film(1));
+	XInputClose(device);
+	puts("PASS a tap presses A once during a film and never carries over");
 	assert(!port_stop());
 	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
 	return 0;

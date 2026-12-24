@@ -22,7 +22,7 @@ public final class Main extends Activity {
     private File parent;
     private Copy copy;
     private boolean installed, busy;
-    private String last = "", message;
+    private String last = "", message, decoder;
     private long nextUpdate;
 
     protected void onCreate(Bundle state) {
@@ -41,7 +41,27 @@ public final class Main extends Activity {
         findViewById(R.id.delete).setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setMessage(R.string.confirm).setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.delete, (dialog, which) -> delete()).show());
+        decoder = decoderTexts();
+        findViewById(R.id.licences).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.licences).setMessage(getString(R.string.port_licence) + decoder)
+                .setPositiveButton(android.R.string.ok, null).show());
         findViewById(R.id.share).setOnClickListener(v -> share());
+    }
+
+    private String decoderTexts() {
+        StringBuilder text = new StringBuilder();
+        char[] buffer = new char[4096];
+        for (String name : new String[] {"film-decoder.txt", "film-decoder-licence.txt"}) {
+            try (Reader in = new InputStreamReader(getAssets().open(name), StandardCharsets.UTF_8)) {
+                text.append("\n\n");
+                int count;
+                while ((count = in.read(buffer)) != -1)
+                    text.append(buffer, 0, count);
+            } catch (IOException missing) {
+                return "";
+            }
+        }
+        return text.toString();
     }
 
     protected void onResume() {
@@ -83,7 +103,8 @@ public final class Main extends Activity {
         copy = null;
         checking();
         worker.execute(() -> {
-            String note = getString(R.string.instructions);
+            String note = getString(R.string.instructions) + " "
+                    + getString(decoder.isEmpty() ? R.string.no_decoder : R.string.films);
             boolean valid = false;
             try {
                 if (parent == null) {

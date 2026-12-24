@@ -82,6 +82,8 @@ struct port_motors { uint16_t left, right; };
    Cancel vibration on disconnect, pause and stop. */
 void port_pad(unsigned slot, const struct port_pad_state *state);
 struct port_motors port_rumble(unsigned slot);
+/* Return whether a film is open. A tap during a film presses A for one read. */
+int port_film(int tap);
 #endif
 #pragma GCC visibility pop
 #ifdef __cplusplus

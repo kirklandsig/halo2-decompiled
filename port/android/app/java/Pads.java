@@ -161,7 +161,9 @@ final class Pads implements InputManager.InputDeviceListener {
         return true;
     }
 
-    void rumble() {
+    void poll() {
+        // Keep receiving releases for fingers already down when a film opens.
+        overlay.setAlpha(Bridge.film(false) ? 0 : 1);
         for (int i = 0; i < 4; i++) {
             if (devices[i] == null)
                 continue;

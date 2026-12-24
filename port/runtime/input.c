@@ -433,6 +433,10 @@ void PORT_HOST_CALL port_gamepad_film(int shown)
 	if (shown)
 		port_input_forget();
 	pthread_mutex_unlock(&port_input_lock);
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern void port_android_film(int shown);
+	port_android_film(shown);
+#endif
 }
 
 int port_gamepad_film_shown(void)

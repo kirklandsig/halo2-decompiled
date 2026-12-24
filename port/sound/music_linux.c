@@ -1,9 +1,7 @@
-/* The game's music on Linux: the system's 32-bit decoding library
-   (libavcodec, part of most desktops, and of Wine and Steam), loaded at
-   run time. Its calls are found by name. Of its records only the first
+/* The game's music on Linux and Android: libavcodec, loaded at run
+   time. Its calls are found by name. Of its records only the first
    fields are read, which have kept their places in every version named
-   here; everything after them is set by the library's own setting names.
-   Linux only. */
+   here; everything after them is set by the library's own setting names. */
 #ifndef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -76,10 +74,15 @@ static int usable(void *loaded)
    where the packages' names come from. */
 static const char *load(void)
 {
+#ifdef __ANDROID__
+    static const char *const names[] = {"libavcodec.so"};
+    const char *path = NULL;
+#else
     static const char *const names[] = {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
                                         "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
                                         "libavcodec.so.58.134"};
     const char *path = getenv("HALO2_PORT_SOUND_MUSIC_LIBRARY");
+#endif
     const char *const *name = path && *path ? &path : names;
     int found = 0;
     for (unsigned left = name == names ? sizeof(names) / sizeof(names[0]) : 1; left; --left, ++name) {
@@ -91,7 +94,7 @@ static const char *load(void)
         found |= loaded != NULL;
     }
 #ifdef __ANDROID__
-	return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
+    return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
 #else
     return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
                    "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
@@ -188,6 +191,12 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
     return 1;
 }
 
-const struct sound_music_host sound_music_host = {"libavcodec, the 32-bit one", load, open_decoder, decode,
-                                                  close_decoder};
+const struct sound_music_host sound_music_host = {
+#ifdef __ANDROID__
+    "the app's libavcodec",
+#else
+    "libavcodec, the 32-bit one",
+#endif
+    load, open_decoder, decode, close_decoder
+};
 #endif

@@ -60,8 +60,9 @@ sheet with the build, phone model, Android version, page size, Vulkan
 details and filtered recent diagnostics. A memory placement failure can
 include low address ranges without file names. Nothing is sent automatically.
 
-There are no keyboard controls, network play, disc image
-import or bundled decoders for music and films. Sound effects use AAudio.
+Sound uses AAudio. With the decoder included, the game plays music and
+any films in `bink`. Tap anywhere or press a gamepad button to skip a film.
+There are no keyboard controls, network play or disc image import.
 The app can pause a live game. If Android kills its process, play starts
 again from the game's own saves.
 
@@ -108,11 +109,28 @@ same signing key for updates.
 
 The script also accepts `--sdk DIR --jdk DIR --ndk DIR` and `--library FILE`
 (default `build/port/arm64-android/libgame.so`). It builds the JNI bridge
-against that library, checks both libraries' dependencies, packages
+against that library, checks the native libraries and their imports, packages
 only `arm64-v8a`, aligns for 16 KB pages, signs, verifies and reads the
 manifest back. The minimum API is 30 and the target is 35. The version
-name identifies the game library and app sources. Generated Java and
-intermediates stay in a temporary build folder.
+name identifies the game library, app sources and any decoder files.
+Generated Java and intermediates stay in a temporary build folder.
+
+### Music and films
+
+Without `--decoder` the app has sound effects alone. To include music and
+films, export `NDK` and use a checked FFmpeg release archive (tested with
+8.1.4). Give the script a new or empty work folder.
+
+    sh port/library/film_decoder_build.sh android ffmpeg-8.1.4.tar.xz build/ffmpeg build/decoder
+    python3 port/android/build_app.py "$out" --decoder build/decoder
+
+**Licences** on the first page shows the port's licence and source address.
+With the decoder it also shows the build note and the LGPL 2.1 text.
+To replace FFmpeg, rebuild the [public port](https://github.com/kirklandsig/halo2-decompiled)
+with `--decoder FOLDER` pointing to your own compatible arm64-v8a build.
+Supply `libavcodec.so`, `libavutil.so`, `film-decoder.txt` and
+`film-decoder-licence.txt` under those names. Sign and install as above.
+Keep the same signing key to update in place.
 
 ## The app's calls
 
@@ -191,7 +209,9 @@ port_last(tail, sizeof tail);
   is sampled, so a tap entirely between reads can be missed. Poll
   both motor strengths, scale them to the available vibrator and
   cancel vibration on disconnect, pause or stop. Touch uses the same
-  snapshots.
+  snapshots. `port_film(0)` tells the app when to hide the controls.
+  On touch down, `port_film(1)` returns true if a film takes the tap and
+  gives the game one press of A on its next read.
 * Read `port_last` at any time. The same diagnostics go to logcat
   under `halo2-port`. A fixed address in use ends the start with result
   2. A loader failure gives 125 and a permanent presentation failure
@@ -232,7 +252,7 @@ to ignore that file. The app need not modify its environment.
 
 The app needs no desktop window system, input devices in the file system,
 home directory, temporary directory or installed fonts. Use absolute
-paths for optional files too. No film or music decoder library is included.
+paths for optional files too.
 
 ## Headless checks
 
@@ -259,6 +279,7 @@ Use `--devices` to run the stand-ins alone.
 
 The tests cover surface ownership and fitting, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
-four pad slots and rumble. A phone is still needed for touch feel, the system linker,
-runtime address layout, page permissions, graphics driver and display,
-sound routing, real controllers, backgrounding and sustained level play.
+a tap during a film, four pad slots and rumble. A phone is still needed
+for touch feel, the system linker, runtime address layout, page permissions,
+graphics driver and display, film sync, sound routing, real controllers,
+backgrounding and sustained level play.
