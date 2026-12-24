@@ -528,7 +528,7 @@ enum
 	PORT_U_BLEND = 19,       /* the blend colour (port_word_color's parts) */
 	                         /* 20: not used (the texel reads make their coordinates texels
 	                            themselves, PORT_U_TEXEL) */
-	PORT_U_TESTS = 21,       /* the alpha test's reference (a byte), the depth clip planes */
+	PORT_U_TESTS = 21,       /* the alpha test's reference (a byte), the depth clip planes, the depth offset on w */
 	PORT_U_LOD = 22,         /* 8: each stage's eight numbers for its level of detail (port_stage_lod_numbers) */
 	PORT_U_TEXEL = 30,       /* 12: each stage's three vectors for its texel reads (graphics_vulkan.c):
 	                            level 0's width and height and the two address modes; the magnifying
@@ -2437,7 +2437,8 @@ void port_shader_depth_float(int on)
    row (the place less a half), summed as the software rasteriser sums it
    (port_triangle_depth_plane; each step kept as it is written, never
    joined into one: the NoContraction decoration), then w itself, the pixel
-   left out beyond the depth clip planes; 0 at or below 0, the largest at
+   left out beyond the depth clip planes, and the depth offset added where
+   one is on; 0 at or below 0, the largest at
    or past it, else w plus a half, then its whole part. Since round 346 on
    z (key->depth 1) from the triangle's plane (port_triangle_z_plane: the
    window z, with the depth offset where it is on; input 22, the place
@@ -2469,6 +2470,10 @@ static uint32_t port_depth_whole_ids(struct port_fragment *f, uint32_t loaded[PO
 		uint32_t outside = port_id(s);
 		PORT_OP(s, &s->code, OP_NOT, s->t_bool, outside, inside);
 		*block = port_kill_if(s, outside);
+		/* the depth offset on w (graphics_pixel.c: what is laid on a
+		   surface), added to the pixel's w as the software rasteriser adds
+		   it; 0 without one, and w plus 0 is w */
+		w = port_xadd(s, w, port_uniform(f, PORT_U_TESTS, 3));
 		whole = port_ext1(s, GLSL_FLOOR, port_xadd(s, w, port_f(s, 0.5f)));
 		whole = port_select(s, port_cmp(s, OP_FGREATEREQUAL, w, port_f(s, 16777215.0f)), port_f(s, 16777215.0f),
 			whole);
@@ -3029,7 +3034,8 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		   (port_pixel_shade's order) */
 		for (c = 0; c < PORT_TEXTURE_STAGES; c++)
 			if (key->kill & (1u << c))
-				port_kill_if(s, port_cmp(s, OP_FEQUAL, f->regs[8 + c][3], zero));
+				port_kill_if(s, port_bool2(s, OP_AND, port_cmp(s, OP_FLESS, f->regs[8 + c][3], port_f(s, PORT_ALPHA_KILLED)),
+					port_cmp(s, OP_FGREATEREQUAL, f->regs[8 + c][3], port_f(s, -PORT_ALPHA_KILLED))));
 		/* R0 starts with stage 0's alpha */
 		f->regs[12][3] = f->regs[8][3];
 		/* the general combiners (port_combine) */

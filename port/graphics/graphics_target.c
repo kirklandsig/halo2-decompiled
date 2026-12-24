@@ -799,6 +799,8 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
 {
 	port_time_enter(PORT_TIME_DRAW);
 	port_stop_begin();
+	if (port_passed_asked())
+		port_passed_draw(primitive);
 	port_target_draw_timed(primitive, vertices, count);
 	port_stop_end();
 	port_time_leave();

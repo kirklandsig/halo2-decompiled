@@ -85,8 +85,13 @@ enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
    the game's own code is compiled with, say) would hand the loader
    structures it reads wrongly, so such a build stops here. The sizes are
    counted from the specification's member lists, each for its host's
-   rule: PORT_VULKAN_SIZE(type, Linux, Windows). */
-#if defined(_WIN32)
+   rule: PORT_VULKAN_SIZE(type, Linux, Windows). (The 64-bit test program
+   under the loader's checking layer has the 64-bit loader's own rule,
+   every member at its natural place, which its compiler follows: the
+   layer reads each structure there.) */
+#if defined(__x86_64__)
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes)
+#elif defined(_WIN32)
 #define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
 	typedef char port_vulkan_size_of_##type[sizeof(type) == (windows_bytes) ? 1 : -1];
 #else
@@ -3585,7 +3590,7 @@ static int port_vk_shader(uint32_t const *words, size_t bytes, VkShaderModule *o
 	VkShaderModuleCreateInfo info;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-	info.codeSize = (uint32_t)bytes;
+	info.codeSize = bytes;
 	info.pCode = words;
 	{
 		int made;
@@ -6159,7 +6164,9 @@ static int port_vk_texture_fours_on(void)
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
-	if (!(port_vk_texture_bytes_on() || port_vk_texture_fours_on()) || s->volume || s->format >= 256 || port_vk_bytes_refused[s->format])
+	/* (signed parts are no whole number over a divisor) */
+	if (!(port_vk_texture_bytes_on() || port_vk_texture_fours_on()) || s->volume || s->signs || s->format >= 256 ||
+		port_vk_bytes_refused[s->format])
 		return 16;
 	switch (s->format)
 	{
@@ -6312,7 +6319,7 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 	texture->bits = s->bits;
 	texture->palette = s->palette;
 	texture->format = s->format;
-	texture->kind = s->kind;
+	texture->kind = s->kind | (int)(s->signs << 8);
 	texture->width = s->width;
 	texture->height = s->height;
 	texture->pitch = s->pitch;
@@ -6682,7 +6689,7 @@ static inline int port_vk_texture_has_key(struct port_vulkan_texture const *entr
 	DWORD levels, DWORD texel_bytes)
 {
 	return entry->used && !entry->target && !entry->snapshot && entry->bits == s->bits && entry->palette == s->palette &&
-		entry->format == s->format && entry->kind == s->kind &&
+		entry->format == s->format && entry->kind == (s->kind | (int)(s->signs << 8)) &&
 		entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
 		entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
 		entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
@@ -6738,8 +6745,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		raw.shadow_function = PORT_SHADOW_RAW;
 		s = &raw;
 	}
-	/* a render target read from its own image */
-	texture = port_vk_target_texture(s, draw, drawing);
+	/* a render target read from its own image (not under a colour sign:
+	   its bytes are then decoded from the memory, as any texture's) */
+	texture = s->signs ? NULL : port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
 	/* round 360: the bytes of a texel: 4 an image of bytes, else 16 */
@@ -7248,7 +7256,7 @@ static void *port_vk_shapes_main(void *number)
 		words = port_shader_fragment(&record.shape, &count);
 		memset(&info, 0, sizeof(info));
 		info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-		info.codeSize = (uint32_t)(count * sizeof(uint32_t));
+		info.codeSize = count * sizeof(uint32_t);
 		info.pCode = words;
 		if (words && vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
 		{
@@ -8413,6 +8421,9 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 	u[4 * 21] = (float)pixel->alpha_reference;
 	u[4 * 21 + 1] = pixel->depth_near_test;
 	u[4 * 21 + 2] = pixel->depth_far;
+	/* the depth offset on w, which the shader adds to the pixel's w (on z
+	   it is in the triangle's plane already) */
+	u[4 * 21 + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
 	/* each stage's eight numbers for its level of detail at a pixel
 	   (port_stage_lod_numbers), two vectors a stage from 22 */
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
@@ -8451,10 +8462,9 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 		   mode 6), 42 to 45, a vector a stage */
 		if (pixel->texture_modes[k] == 6)
 		{
-			memcpy(u + 4 * (42 + k), &D3D__TextureState[k][D3DTSS_BUMPENVMAT00], sizeof(float));
-			memcpy(u + 4 * (42 + k) + 1, &D3D__TextureState[k][D3DTSS_BUMPENVMAT01], sizeof(float));
-			memcpy(u + 4 * (42 + k) + 2, &D3D__TextureState[k][D3DTSS_BUMPENVMAT10], sizeof(float));
-			memcpy(u + 4 * (42 + k) + 3, &D3D__TextureState[k][D3DTSS_BUMPENVMAT11], sizeof(float));
+			DWORD words[PORT_TEXTURE_STAGES][4];
+			port_pixel_push_words(words);
+			memcpy(u + 4 * (42 + k), words[k], sizeof(words[k]));
 		}
 	}
 	/* the blend colour (19), for the shaders that blend themselves */

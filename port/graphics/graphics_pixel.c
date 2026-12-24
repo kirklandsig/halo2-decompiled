@@ -393,12 +393,14 @@ static int port_shadow_test(DWORD function, DWORD depth, float reference)
 }
 
 /* one texel's bytes at p (a format that is not compressed) */
-/* a byte of a pair as a signed number: two's complement over 127, no less
-   than -1 (as the public rule for a signed byte has it) */
+/* a byte as a signed number: two's complement, and twice the value over 255
+   (public tests on the console's hardware read 2, 128 and 254 of 255 for
+   the bytes 1, 0x40 and 0x7f), so 0x7f is a little short of 1 and 0x80 a
+   little below -1 */
 static inline float port_pair_part(BYTE byte)
 {
 	int value = byte >= 128 ? (int)byte - 256 : (int)byte;
-	return value <= -127 ? -1.0f : (float)value / 127.0f;
+	return (float)(2 * value) / 255.0f;
 }
 
 static void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
@@ -481,19 +483,45 @@ static void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float 
 	}
 }
 
+/* the colour sign of a texture that is not a pair (D3DTSS_COLORSIGN's top
+   four bits, the alpha's the lowest, then the red's, the green's and the
+   blue's): which parts of its texel are signed numbers. Public tests on the
+   console's hardware, for each kind of format the game has, the compressed
+   ones too: each bit changes its own part alone, after the format is
+   decoded and before the filter; and a part the format does not hold (an
+   alpha that is always 1, the white of an alpha alone) is the byte 255 and
+   so read as -1 over 127.5. A depth stays as it is (not tested there, and
+   the game sets no sign for one). A map's material asks for it: the water's
+   sets the sign for its ripples, which are a pair, and draws a few times
+   under it with a compressed texture in their place while the level is new */
+static unsigned port_sampler_signs(int kind, DWORD sign)
+{
+	return kind == PORT_TEXEL_DEPTH24 ? 0 : sign >> 28;
+}
+
+/* those parts of a texel read as signed numbers, each by its byte as a
+   pair's are (a part of fewer bits by the byte it stands for) */
+static __attribute__((noinline)) void port_texel_signs(unsigned signs, float out[4])
+{
+	int c;
+	for (c = 0; c < 4; c++)
+		if (signs & (c == 3 ? 1u : 2u << c))
+			out[c] = port_pair_part((BYTE)lrintf(out[c] * 255.0f));
+}
+
 /* one texel, at whole texel x and y (already inside the level) */
 static inline __attribute__((always_inline)) void port_texel(struct port_sampler const *s, DWORD x, DWORD y,
 	float out[4])
 {
-	if (s->kind >= PORT_TEXEL_DXT1)
-	{
-		port_block_texel(s, x, y, out);
-		return;
-	}
 	/* a swizzled volume read as a flat texture: its first slice, in the
 	   volume's order */
-	port_texel_bytes(s, s->bits + (s->swizzled ? (s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height,
-		s->depth) : port_swizzle(x, y, s->width, s->height)) * s->bytes : y * s->pitch + x * s->bytes), out);
+	if (s->kind >= PORT_TEXEL_DXT1)
+		port_block_texel(s, x, y, out);
+	else
+		port_texel_bytes(s, s->bits + (s->swizzled ? (s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height,
+			s->depth) : port_swizzle(x, y, s->width, s->height)) * s->bytes : y * s->pitch + x * s->bytes), out);
+	if (s->signs)
+		port_texel_signs(s->signs, out);
 }
 
 /* one texel of a volume, at whole texel x, y and slice z (already inside
@@ -510,6 +538,8 @@ static void port_texel3(struct port_sampler const *s, DWORD x, DWORD y, DWORD z,
 		return;
 	}
 	port_texel_bytes(s, s->bits + port_swizzle3(x, y, z, s->width, s->height, s->depth) * s->bytes, out);
+	if (s->signs)
+		port_texel_signs(s->signs, out);
 }
 
 /* a whole texel coordinate through the stage's address mode; 0 when it
@@ -999,6 +1029,8 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	   port_format_table) */
 	if (s->kind == PORT_TEXEL_PAIR)
 		s->kind += (int)(D3D__TextureState[stage][D3DTSS_COLORSIGN] >> 28);
+	else
+		s->signs = port_sampler_signs(s->kind, D3D__TextureState[stage][D3DTSS_COLORSIGN]);
 	s->width = level.width;
 	s->height = level.height;
 	s->pitch = level.pitch;
@@ -1232,7 +1264,7 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 		return;
 	}
 	s.bits += (size_t)face * s.face_bytes;
-	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && port_decode_blocks())
+	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && !s.signs && port_decode_blocks())
 	{
 		/* each block once, its texels inside the level put in their places
 		   (the rows of WIDTH texels, as below) */
@@ -1472,7 +1504,10 @@ int port_pixel_begin(struct port_pixel_state *state)
 		}
 	}
 	/* a stage's alpha kill (D3DTSS_ALPHAKILL 4): a pixel whose texel's
-	   alpha is 0 is left out, whatever the mode the stage reads it by. The
+	   alpha is 0 is left out, whatever the mode the stage reads it by: 0 as
+	   the byte nearest to it, after the filter, so half a step of a byte
+	   either way (public tests on the console's hardware draw every texel
+	   but the byte 0, and leave out the filtered ones nearest to it). The
 	   game's draws with it on that write no colour (the light passes'
 	   casters into the shadow map) have no alpha test of their own, so
 	   theirs is the test: one combiner whose alpha is the texel's, kept
@@ -1570,9 +1605,21 @@ int port_pixel_begin(struct port_pixel_state *state)
 				   steps, before it is tested and written: the casters'
 				   depths lie a little further from the light than the
 				   surfaces themselves, so a surface that reads the map is
-				   not in its own shadow. Not on w (no pass of the game's
-				   sets it there) */
-				if (state->depth == 1 && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE])
+				   not in its own shadow. With the depth test on w the pass
+				   that draws what is laid on a surface sets it
+				   (function_43a40: for every mode but 6 the depth test on
+				   w, less or equal, not written, and the offset on at
+				   -200.0 with the slope 0.0): a mark lies in its surface's
+				   own plane, its depth worked out from other triangles
+				   than the surface's and so a last bit apart from it at
+				   every other pixel, and the offset brings it 200 steps of
+				   the depth word nearer, before the surface everywhere.
+				   There the depth word is the pixel's w, and the offset is
+				   added to that w as it is tested and written
+				   (graphics_raster.c's loops and the backend's shader, the
+				   depth clip planes tested on the pixel's own w); the
+				   slope is not read on w, where the game sets none */
+				if ((state->depth == 1 || state->depth == 2) && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE])
 				{
 					float units, slope;
 					memcpy(&units, &D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET], sizeof(units));
@@ -2327,9 +2374,15 @@ DWORD port_pixel_fog_word(void)
    h); the other way round (m01 and m10 changed over) would turn it by
    twice the heading. a is the texel's low byte and b the next one: the
    game's own reading of a bitmap of format 22 (function_135ca0) gives
-   the low byte as its first part, the high one as its second. Choices:
-   the stage's coordinates are over q as a flat read's are; and its level
-   of detail is that of its own coordinates, without the push.
+   the low byte as its first part, the high one as its second. Public
+   tests on the console's hardware agree with both (the first part is the
+   texel's blue, by 00 across), and find a part's push its signed byte over
+   128, where the same part read as a colour is over 127.5: so the four
+   numbers are taken times 255 / 256. They also find the byte taken as
+   signed whether the colour sign asks for it or not; the game's water
+   always asks, and here a part without the sign is its byte over 255.
+   Choices: the stage's coordinates are over q as a flat read's are; and
+   its level of detail is that of its own coordinates, without the push.
 
    A queued draw is drawn after the game has gone on and may have set
    other numbers, so graphics_raster.c keeps the four of each stage as
@@ -2338,17 +2391,26 @@ DWORD port_pixel_fog_word(void)
    holding none reads the device's state. */
 static __thread DWORD const (*port_pixel_push_held)[4];
 
-/* the four numbers' words of every stage as the device has them, in the
-   order 00, 01, 10, 11 */
+/* the four numbers of every stage as the device has them, in the order 00,
+   01, 10, 11, times 255 / 256 (a part's push is its signed byte over 128),
+   as words. Both paths take them from here */
 void port_pixel_push_words(DWORD words[PORT_TEXTURE_STAGES][4])
 {
 	DWORD stage;
+	int i;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		words[stage][0] = D3D__TextureState[stage][D3DTSS_BUMPENVMAT00];
 		words[stage][1] = D3D__TextureState[stage][D3DTSS_BUMPENVMAT01];
 		words[stage][2] = D3D__TextureState[stage][D3DTSS_BUMPENVMAT10];
 		words[stage][3] = D3D__TextureState[stage][D3DTSS_BUMPENVMAT11];
+		for (i = 0; i < 4; i++)
+		{
+			float number;
+			memcpy(&number, &words[stage][i], sizeof(number));
+			number *= 255.0f / 256.0f;
+			memcpy(&words[stage][i], &number, sizeof(number));
+		}
 	}
 }
 
@@ -2548,7 +2610,8 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 		}
 	}
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if ((state->kill & (1u << stage)) && registers[PORT_REG_T0 + stage][3] == 0.0f)
+		if ((state->kill & (1u << stage)) && registers[PORT_REG_T0 + stage][3] < PORT_ALPHA_KILLED &&
+			registers[PORT_REG_T0 + stage][3] >= -PORT_ALPHA_KILLED)
 			return 0;
 	/* R0 starts with stage 0's alpha */
 	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
@@ -3843,15 +3906,26 @@ static int port_final_sum_open(struct port_pixel_state const *state)
 	return 0;
 }
 
+/* 1 when a stage's texture has signed parts (port_sampler_signs) */
+static int port_pixel_signs(struct port_pixel_state const *state)
+{
+	unsigned signs = 0, stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		signs |= state->texture_modes[stage] && state->samplers[stage].on ? state->samplers[stage].signs : 0;
+	return signs != 0;
+}
+
 static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	int mode = port_pixel_plan_mode();
 	unsigned spreads = port_pixel_spreads(state);
 	DWORD i, stage;
 	float k[4];
-	/* (a pixel's alpha kill and a V1 + R0 past 1 are port_pixel_shade's
-	   alone so far: such a draw goes a pixel at a time) */
-	if (!mode || state->kill || port_final_sum_open(state) || __sync_lock_test_and_set(&plan->busy, 1))
+	/* (a pixel's alpha kill, a V1 + R0 past 1 and a colour sign on a
+	   texture that is not a pair are port_pixel_shade's alone so far: such
+	   a draw goes a pixel at a time) */
+	if (!mode || state->kill || port_final_sum_open(state) || port_pixel_signs(state) ||
+		__sync_lock_test_and_set(&plan->busy, 1))
 		return NULL;
 	plan->check = mode == 2;
 	plan->nearest = port_pixel_rounds_nearest();

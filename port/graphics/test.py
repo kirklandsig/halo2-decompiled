@@ -170,7 +170,35 @@ DEPTH_FRAMES = 6        # presented in the run with the check
 # that does not read the mode (lane 2's part) is reported and no failure
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
-WATER_CHECKS = 3
+WATER_CHECKS = 5
+# the backend under the graphics loader's checking layer (run_layer_test), which comes for 64-bit programs alone: some
+# of the tests above built for 64 bits, where the console's 32-bit words keep their size and the memory the tests ask
+# for stays below 4 GB, so that the game's 32-bit addresses hold. (name, test, its words, the run's settings)
+LAYER_START = "host/layer_start.c"
+LAYER_TARGET = ["--target=x86_64-linux-gnu", "-O1", "-g", "-w", "-fno-pic"]
+LAYER_CC = ["clang", "-std=c99"] + LAYER_TARGET
+LAYER_CXX = ["clang++", "-std=gnu++11", "-fms-extensions", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics",
+             "-fshort-wchar", "-fno-builtin", "-DGAME_BUILD=1"] + LAYER_TARGET
+LAYER_WORDS = {"DWORD": "unsigned int", "LONG": "int", "HRESULT": "int"}
+# what the game's own C++ names are here
+LAYER_NAMES = {"_ZN3D3D18MakeRequestedSpaceEjj": "?MakeRequestedSpace@D3D@@YGPCKKK@Z",
+               "_ZN3D3D7CDevice17m_PushSegmentSizeE": "?m_PushSegmentSize@CDevice@D3D@@2KA",
+               "_ZN3D3D8SetFenceEj": "?SetFence@D3D@@YGKK@Z"}
+# the tests name some of the C library's calls themselves, with 32-bit sizes, so its own headers stay out
+LAYER_STRING = """#pragma once
+extern "C" void *memcpy(void *to, const void *from, unsigned long size) throw();
+extern "C" void free(void *block) throw();
+"""
+LAYER_STRING_MORE = LAYER_STRING + 'extern "C" int memcmp(const void *a, const void *b, unsigned long size) throw();\n'
+LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
+              ("pixels-checked", "pixel_test.cpp", [], {"HALO2_PORT_GRAPHICS_CHECK": "1"}),
+              ("pixels-host-blend", "pixel_test.cpp", [], {"HALO2_PORT_VULKAN_HOST_BLEND": "1"}),
+              ("water", "water_test.cpp", [], {}),
+              ("merge", "merge_test.cpp", [], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}),
+              ("levels", "levels_test.cpp", ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
+                                                            "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
+LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
+LAYER_AT_ONCE = 3
 WATER_FRAMES = 7        # the rule's and the six random ones
 # textures seen at a slant, read several times along it (spread_test.cpp):
 # the software path, the same with one read, the backend, and the backend
@@ -2953,6 +2981,118 @@ def run_water_test(objs, log, report):
     return status
 
 
+def build_layer_tests(log):
+    """the device and the tests of LAYER_RUNS built for 64 bits, under OUT/layer; returns {test: program}, or None with
+    what did not build"""
+    folder = OUT / "layer"
+    platform, objdir = folder / "platform", folder / "obj"
+    for made in (platform, objdir):
+        shutil.rmtree(made, ignore_errors=True)
+        made.mkdir(parents=True)
+    for header in sorted((ROOT / "port" / "platform").glob("*.h")):
+        text = header.read_text()
+        if header.name == "system_types.h":
+            for name, kind in LAYER_WORDS.items():
+                text, count = re.subn(r"(?m)^typedef (?:unsigned )?long %s;" % name, "typedef %s %s;" % (kind, name), text)
+                if count != 1:
+                    return None, "port/platform/system_types.h has no %s as this test knows it" % name
+        (platform / header.name).write_text(text)
+    for words, text in (("words", LAYER_STRING), ("more", LAYER_STRING_MORE)):
+        (folder / words).mkdir(exist_ok=True)
+        (folder / words / "string.h").write_text(text)
+        (folder / words / "stdlib.h").write_text("#pragma once\n")
+    sources = [src for where in (GRAPHICS, ROOT / "port" / "runtime", WINDOW) for src in sorted(where.glob("*.c"))
+               if "_test" not in src.name] + [GRAPHICS / LAYER_START]
+
+    def one(src):
+        obj = objdir / ("%s_%s.o" % (src.parent.name, src.stem))
+        p = run(LAYER_CC + ["-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        return obj if p.returncode == 0 else None
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        objs = list(pool.map(one, sources))
+    if None in objs:
+        return None, "%s did not compile for 64 bits" % sources[objs.index(None)].relative_to(ROOT)
+    # the device's names are the console's (_Name@16): the 64-bit compiler writes the game's calls without that
+    names = dict(LAYER_NAMES)
+    for obj in objs:
+        for name in symbols(obj, True):
+            plain = re.match(r"^[_@](\w+)@\d+$", name)
+            if plain:
+                names[plain.group(1)] = name
+    (folder / "names.txt").write_text("".join("%s %s\n" % pair for pair in sorted(names.items())))
+    rename = next((tool for tool in ("llvm-objcopy", "llvm-objcopy-18", "objcopy") if shutil.which(tool)), None)
+    if rename is None:
+        return None, "no tool here that renames an object's symbols"
+
+    def program(test):
+        stem = pathlib.Path(test).stem
+        obj, exe = folder / (stem + ".o"), folder / stem
+        for words in ("words", "more"):
+            p = run(LAYER_CXX + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
+                    ["-c", str((GRAPHICS / test).relative_to(ROOT)), "-o", str(obj)], log)
+            if p.returncode == 0:
+                break
+        if p.returncode == 0:
+            p = run([rename, "--redefine-syms=" + str(folder / "names.txt"), str(obj)], log)
+        if p.returncode == 0:
+            p = run(["clang", LAYER_TARGET[0], "-no-pie", str(obj)] + [str(o) for o in objs] +
+                    ["-lpthread", "-ldl", "-lm", "-o", str(exe)], log)
+        return exe if p.returncode == 0 else None
+    tests = sorted({test for _, test, _, _ in LAYER_RUNS})
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        programs = dict(zip(tests, pool.map(program, tests)))
+    missing = [test for test, exe in programs.items() if exe is None]
+    return (None, "%s did not build for 64 bits" % ", ".join(missing)) if missing else (programs, "")
+
+
+def run_layer_test(objs, log, report):
+    """the backend's drawing under the graphics loader's checking layer, in 64-bit programs of this folder's tests
+    (LAYER_RUNS): returns 0 when the layer reports nothing, or is not on this computer, and the tests pass"""
+    probe = OUT / "layer-probe"
+    if run(LAYER_CC + ["-x", "c", "-", "-o", str(probe)], log, input="#include <stdio.h>\nint main(void) { return 0; }\n").returncode:
+        report.append("the checking layer: NOT RUN: this computer builds no 64-bit programs")
+        return 0
+    programs, why = build_layer_tests(log)
+    if programs is None:
+        report.append("the checking layer: %s" % why)
+        return 1
+    clean = test_settings.fresh()
+    # the 32-bit code writers stay out, and so do the driver's and the shapes' stores of other runs
+    clean.update(MALLOC_ARENA_MAX="1", MALLOC_MMAP_MAX_="0", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2",
+                 HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
+                 HALO2_PORT_VERTEX_CODE="0", HALO2_PORT_PIXEL_CODE="0", HALO2_PORT_DRIVER_CODE="0",
+                 VK_INSTANCE_LAYERS="VK_LAYER_KHRONOS_validation", VK_KHRONOS_VALIDATION_VALIDATE_SYNC="1",
+                 VK_LAYER_ENABLES="VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT")
+    clean.setdefault("LP_NUM_THREADS", "2")
+    # one call wrong on purpose: a layer that is there says so
+    wrong = run_built(programs["water_test.cpp"], log, dict(clean, PORT_LAYER_WRONG="1"), "layer-wrong")
+    if not LAYER_MESSAGE.search(wrong["output"]):
+        report.append("the checking layer: NOT RUN: no layer here that reports a wrong call")
+        return 0
+
+    def one(job):
+        name, test, words, settings = job
+        return run_built(programs[test], log, dict(clean, **settings), "layer-" + name, words=words)
+    with concurrent.futures.ThreadPoolExecutor(LAYER_AT_ONCE) as pool:
+        results = list(pool.map(one, LAYER_RUNS))
+    status, checks_pass, told = 0, 0, []
+    for (name, test, _, _), result in zip(LAYER_RUNS, results):
+        messages = LAYER_MESSAGE.findall(result["output"])
+        states = [state for checks in result["calls"].values() for state, _ in checks]
+        checks_pass += states.count("PASS")
+        backend = re.search(r"^backend vulkan", result["output"], re.M)
+        if messages or "FAIL" in states or not states or result["status"] != 0 or not result["done"] or not backend:
+            status = 1
+            told.append("  FAIL layer %s (%s): %d messages%s; %d checks fail; exit %s%s" % (
+                name, test, len(messages), " (%s)" % ", ".join(sorted(set(messages))[:6]) if messages else "",
+                states.count("FAIL"), result["status"], "" if backend else "; not on the backend"))
+    report.append("the checking layer over the backend's calls (%s, 64 bits): %d runs, %d checks pass, %d runs with something to "
+                  "say; the wrong call made on purpose is reported" % (
+                      ", ".join(sorted({test for _, test, _, _ in LAYER_RUNS})), len(LAYER_RUNS), checks_pass, len(told)))
+    report.extend(told)
+    return status
+
+
 def build_watch(name, log, report):
     """the stand-in for the host's Vulkan loader, in a folder of its own; None when it does not build"""
     folder = OUT / name
@@ -4154,6 +4294,131 @@ def run_faults_test(objs, log, report):
     return 1 if failed else 0
 
 
+# what the game sets and the device passes over (passed_test.cpp,
+# graphics_passed.c): the scene with the count on, on the headless device
+# and on the backend, each with the list in a file and on the standard
+# error, and with the count off (unset, and "0"); the two must draw the same
+# pixels. Then the program ended without its exit-time functions, as a run
+# the port stops is: the list is in its file when it is written as the run
+# goes, and (the control) not there when it is written at the end alone. And
+# the rules the count goes by, held against the other files: a state a rule
+# calls read is read from the tables by its name there, one it calls not
+# read is not
+PASSED_TEST = "passed_test.cpp"
+PASSED_FILE = "graphics_passed.c"
+PASSED_SETTING = "HALO2_PORT_PASSED_OVER"
+PASSED_MODES = ("headless", "vulkan")
+PASSED_NOT_READ = ("HOW_FIXED", "HOW_OWN", "HOW_UNUSED", "HOW_NEVER")
+PASSED_ROWS = (("render state", "D3DRS_FILLMODE", "not read", "0x1b01: 2 sets, 5 draws"),
+               ("render state", "D3DRS_SRCBLEND", "read, but not with this value", "0x309: 2 sets, 2 draws"),
+               ("render state", "a state the game's source does not name", "not read", "0x7: 1 sets, 1 draws"),
+               ("stage state 0", "D3DTSS_COLORKEYOP", "not read", "0x1: 2 sets, 3 draws"),
+               ("stage state 0", "D3DTSS_ADDRESSU", "read, but not with this value", "0x7: 1 sets, 1 draws"),
+               ("render state", "D3DRS_DEPTHCLIPCONTROL", "read before the game set it", "draws 2"))
+
+
+def passed_rules():
+    """graphics_passed.c's rules against the other files: (rules, the names that differ)"""
+    text = (GRAPHICS / PASSED_FILE).read_text()
+    others = "\n".join(path.read_text() for path in sorted(GRAPHICS.glob("graphics*.[ch]")) if path.name != PASSED_FILE)
+    rules, differ = 0, []
+    for table, read in (("render", r"D3D__RenderState\[%s\]"), ("stage", r"D3D__TextureState\[[^\]]*\]\[%s\]")):
+        body = re.search(r"port_passed_%s_rules\[\] = \{(.*?)\n\};" % table, text, re.S)
+        for name, how in re.findall(r"\{ (D3D[A-Z0-9_]+), (HOW_[A-Z]+),", body.group(1) if body else ""):
+            if how == "HOW_PROGRAM":
+                continue        # a word of the pixel program: the state's setter moves it there by its number
+            rules += 1
+            if bool(re.search(read % name, others)) != (how not in PASSED_NOT_READ):
+                differ.append(name)
+    return rules, differ
+
+
+def run_passed_test(objs, log, report):
+    """passed_test.cpp with the count on and off, and the rules' screen; returns 0 when all of it holds"""
+    rules, differ = passed_rules()
+    report.append("what the device passes over, its rules against the files that read the states (%s): %d rules, "
+                  "differing: %s" % (PASSED_FILE, rules, ", ".join(differ) or "none"))
+    failed = 1 if differ or rules < 40 else 0
+    exe = build_test(PASSED_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % PASSED_TEST)
+        return 1
+    for mode in PASSED_MODES:
+        runs = {}
+        for name, word, setting, every in (("file", "on", str(OUT / ("passed-%s.txt" % mode)), None),
+                                           ("error", "on", "1", None), ("unset", "off", None, None),
+                                           ("zero", "off", "0", None),
+                                           ("going", "stop", str(OUT / ("passed-%s-going.txt" % mode)), "1"),
+                                           ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0")):
+            env = test_settings.fresh()
+            if mode == "vulkan":
+                env["HALO2_PORT_GRAPHICS"] = "vulkan"
+                env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+                env.setdefault("LP_NUM_THREADS", "4")
+            if setting is not None:
+                env[PASSED_SETTING] = setting
+            if every is not None:
+                env[PASSED_SETTING + "_EVERY"] = every
+            if setting not in (None, "0", "1"):
+                for old in (pathlib.Path(setting), pathlib.Path(setting + ".part")):
+                    old.unlink(missing_ok=True)
+            try:
+                p = subprocess.run([str(exe), word], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                                   timeout=120, env=env)
+                runs[name] = (p.stdout, p.stderr, p.returncode)
+            except subprocess.TimeoutExpired:
+                runs[name] = ("", "", "timeout")
+            (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
+                runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
+        if mode == "vulkan" and not any("\nbackend vulkan" in "\n" + out for out, _, _ in runs.values()):
+            report.append("what the device passes over (%s, vulkan): NOT RUN: no Vulkan here" % PASSED_TEST)
+            continue
+        lines, good, bad = [], 0, 0
+        for name, (out, err, status) in runs.items():
+            checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
+            good += sum(1 for state, _ in checks if state == "PASS")
+            bad += sum(1 for state, _ in checks if state != "PASS")
+            lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
+            if status != 0 or "\ndone 0" not in out or not checks:
+                lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
+        # the list: whole in the file and on the standard error, each line marked, the scene's rows in it; none
+        # with the count off
+        listed = OUT / ("passed-%s.txt" % mode)
+        in_file = listed.read_text().splitlines() if listed.exists() else []
+        on_error = [line for line in runs["error"][1].splitlines() if line.startswith("passed over\t")]
+        # a stopped program: the list written as it went is whole and has the scene's rows (every state was set
+        # before the last draw); written at the end alone there is none, which is what the writes as it goes are for
+        going, at_end = OUT / ("passed-%s-going.txt" % mode), OUT / ("passed-%s-end.txt" % mode)
+        stopped = going.read_text().splitlines() if going.exists() else []
+        if at_end.exists():
+            lines.append("  control: a program stopped with the list written at its end alone left one all the same")
+        if pathlib.Path(str(going) + ".part").exists():
+            lines.append("  a stopped program left the half-written list beside its file")
+        for where, got in (("the file", in_file), ("the standard error", on_error), ("a stopped program's file", stopped)):
+            if (len(got) < 10 or not got[0].startswith("passed over\tthe list") or got[-1] != "passed over\tend of the list"
+                    or any(not line.startswith("passed over\t") for line in got)):
+                lines.append("  the list in %s is not whole (%d lines)" % (where, len(got)))
+            for table, state, kind, counted in PASSED_ROWS:
+                if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counted in line
+                           for line in got):
+                    lines.append("  the list in %s has no row: %s, %s, %s, %s" % (where, table, state, kind, counted))
+        if in_file != on_error:
+            lines.append("  the list in the file and on the standard error differ")
+        for name in ("unset", "zero"):
+            if "passed over\t" in runs[name][0] + runs[name][1]:
+                lines.append("  %s: a list was written with the count off" % name)
+        pixels = {name: re.findall(r"^note pixel (.*)$", out, re.M) for name, (out, _, _) in runs.items()}
+        if not pixels["file"] or any(pixels[name] != pixels["file"] for name in pixels):
+            lines.append("  the scene's pixels differ between the runs: %s" % pixels)
+        report.append("what the device passes over (%s, %s): %d runs, %d checks pass, %d fail; the list's file and "
+                      "its rows, the same pixels counted or not, the list of a stopped program: %s" % (
+                          PASSED_TEST, mode, len(runs), good, bad, "FAIL" if lines else "fine"))
+        report += lines
+        if lines or bad:
+            failed = 1
+    return failed
+
+
 def run_frames_test(objs, log, report):
     """frames_test.cpp in its ten runs (FRAMES_TEST above); returns 0 when its checks pass and each file left is
     the frame it should be"""
@@ -4584,7 +4849,11 @@ def main():
         status = 1
     if run_faults_test(objs, log, report):
         status = 1
+    if run_passed_test(objs, log, report):
+        status = 1
     if run_frames_test(objs, log, report):
+        status = 1
+    if run_layer_test(objs, log, report):
         status = 1
     for test, sources in GAME_TESTS.items():
         game_objs, error = build_game_sources(sources, log)

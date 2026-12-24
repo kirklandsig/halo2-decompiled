@@ -74,7 +74,7 @@ Contents:
 | `graphics_own.c` | the shapes of the passes the game draws with no material |
 | `graphics_frames.c` | which presented frames are drawn |
 | `graphics_time.c` | where a frame's time goes |
-| `graphics_record.c` | a record of the words the game writes into the push buffer itself |
+| `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification, so that a build needs no Vulkan package |
 | `test.py`, `test.h`, `*_test.cpp`, `host/` | the tests ("Building and testing") |
 
@@ -141,7 +141,8 @@ one's size for both hosts as it is compiled.
    window transform themselves, so what comes out is a place in the window,
    the depth in 24-bit steps, w, colours, texture coordinates and fog.
 4. **Triangles** (`graphics_raster.c`, `graphics_target.c`). Strips, fans,
-   quads, lines and points become triangles; those that need it are cut at the
+   quads, strips of quads, lines and points become triangles (any other kind is
+   named once on the error output); those that need it are cut at the
    near plane, the depth range, the eye's plane or the guard lines; those that
    turn the wrong way or lie outside the draw's rectangle go.
 5. **The path.** `port_target_draw_on` offers the draw to the backend when
@@ -221,17 +222,23 @@ corners differ in w, and evenly on the screen where they do not.
 
 **Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D
 draws test w itself (it scales its projection so that w is in depth steps);
-its light passes test z. In both cases the depth comes from one plane a
-triangle, worked in the same order by both paths, and the depth offset and the
-depth bias are part of the plane.
+its light passes test z. Either way the depth comes from one plane a triangle,
+worked in the same order by both paths, with the depth bias in it; the depth
+offset is in the plane on z and moves each pixel's w on w (marks on surfaces).
 
 **Textures.** The formats of the game's own table, swizzled and in rows,
 palettes and compressed blocks, cube maps, volumes, the depth buffer and the
-shadow maps read as textures, and pairs of signed bytes for the water. A
-texture coordinate that is no number is a place far off the texture. A
-texture of the wrong kind for a stage's mode is still read: a cube map where a
-flat texture is asked for gives its first face, a flat one on a cube stage is
-every face, a volume gives its first slice.
+shadow maps read as textures, and pairs of signed bytes for the water. The
+colour sign holds for every format but a depth: each part it names is its byte
+as a signed number, twice the value over 255, also a part the format does not
+hold (which is 255, so -1 over 127.5; `port_sampler_signs`). Public tests on
+the console's hardware read it so for every kind of format the game has. The
+game sets it for the water's ripples, a pair, and draws a few times under it
+with a compressed texture in their place while a level is new. A texture
+coordinate that is no number is a place far off the texture. A texture of the
+wrong kind for a stage's mode is still read: a cube map where a flat texture is
+asked for gives its first face, a flat one on a cube stage is every face, a
+volume gives its first slice.
 
 **Levels of detail.** One number a triangle and stage where the corners' w are
 the same, one at each pixel where they are not.
@@ -645,15 +652,19 @@ Steps counted in ticks or seconds are not touched.
 ## Choices the game's code does not settle
 
 - A quad is two triangles over its first corner's diagonal.
-- A line is a parallelogram whose ends are square to its longer axis, one pixel
-  in each column or row it crosses; its last pixel belongs to the next line. A
-  point is a square round its place.
+- A line is a rectangle, its ends square to it, as wide as the width times
+  (long + short / 2) / length, for its extents along its longer and shorter axis:
+  the rule public pictures of the console's lines follow (`port_line_triangles`),
+  with their one or two pixels in a thousand apart. A width finer than an eighth
+  of a pixel is kept as it is. A point is a square, 63.875 pixels at most, with
+  the pixels whose centres lie on its edges when it is larger than a pixel (one
+  of a pixel: on the top and left ones), as the console's are.
 - A colour byte exactly half-way between two goes to the lower.
 - A volume on a cube stage gives its first slice for every face.
 - The depth clip control's lowest bit cuts at the depth range; its value 0x10
   holds a depth at the range's ends.
 - The depth offset is the offset plus the slope times the depth's largest
-  change across a pixel, in steps of the depth word.
+  change across a pixel, in steps of the depth word; on w the offset alone.
 - A fog factor that is no finite number is 1 or 0 (above).
 - Frame buffers of an old size live until the device goes or a buffer of that
   size is made again, as the game keeps views of them.
@@ -666,8 +677,11 @@ Steps counted in ticks or seconds are not touched.
   the same at the pixel's neighbours when the texture's size is chosen
   (`graphics_lod.h`).
 - Texture mode 6 pushes the coordinates by the pair of bytes of the stage before
-  it through the stage's two by two matrix. That it is this mode is taken from
-  the shape of the matrix the game sets, not proved.
+  it through the stage's two by two matrix, a part's signed byte over 128 as
+  public tests on the console's hardware read it. That the water uses this mode
+  is taken from the shape of the matrix the game sets, not proved. The console
+  takes the byte as signed without the colour sign too; here it needs the sign,
+  which the game sets on every such pair.
 
 ## Settings
 
@@ -705,9 +719,7 @@ runs both ways, compares and tells a difference on the standard error.
 | `HALO2_PORT_FRAME_NOTES` | `1`: the notes alone, no picture |
 | `HALO2_PORT_WINDOW_FRAME_FILE` | the frame the window was handed, as a picture (with `HALO2_PORT_FRAME_NUMBER`) |
 | `HALO2_PORT_GRAPHICS_TIMES` | a file with a row for each frame: its time by parts, waits, draws, passes, copies |
-| `HALO2_PORT_VISIBILITY_LOG` | a file with a line for each visibility test ended and read |
-| `HALO2_PORT_PUSH_RECORD` | a file with a table of the words the game writes into the push buffer itself |
-| `HALO2_PORT_RASTER_CENSUS` | a file with the software path's draws by shape, their pixels and time |
+| `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | a file each: a line for each visibility test ended and read; a table of the words the game writes into the push buffer itself; the software path's draws by shape, their pixels and time; and (a file, or `1` for the standard error) at the end of a run what the game set and the device did not carry out, each with its sets and the draws made under it: a state nothing reads set to something the device does not do anyway, a value its reader does not know, a state read before the game set it (the tables start at 0), the clears, draws and calls outside what the device knows, the draws under a colour sign by the format of the texture read (it is carried out for all but a depth), those with a depth offset's slope on w, and the draws with fog on whose vertex program wrote no fog output; a list in a file is also written anew every so many draws (unset a million, `0` at the end alone), because a run that is stopped runs no exit-time function |
 | **Checking one path against the other** | |
 | `HALO2_PORT_GRAPHICS_CHECK` | `1`, with Vulkan: both paths draw everything, and every presented frame, depth buffer and swizzled target is compared |
 | **Finding a fault: vertices and draws, both paths** | |
@@ -782,13 +794,13 @@ pictures and depth words.
 | host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `fraction_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; every depth word to a depth buffer's fraction and back; the exact quotient, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
-| geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives, lines, points, push words, streams, reused vertices |
+| geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
 | the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests |
 | behind | `behind_test.cpp` | the drawing thread is behind at a present, a lock and a busy test: nothing is handed on or written over too early |
-| stipple | `stipple_test.cpp` | random patterns, with depth, stencil and counts |
 | equal depth | `depth_test.cpp`, eight runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal |
+| stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
-| water | `water_test.cpp` | texture mode 6 against its rule |
+| water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign |
 | made-up cards | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, twenty runs | three cards that answer as the three big makers' usual ones do, and one whose first memory the processor sees is not coherent: the same pictures, and nothing asked past what each promises |
 | what a player is told | `draw_test.cpp` under the watch, eight runs | no loader, no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |
 | what hangs on a quotient | `division_test.cpp`, seven runs | places on the lines between texels, levels half-way between two, a shadow at its own depth, eleven kinds of read: the same pictures from a driver that divides exactly and from a card that multiplies by the reciprocal |
@@ -799,9 +811,8 @@ pictures and depth words.
 | the game's own passes | `own_test.cpp`, eleven runs | all 84 drawn, made ahead, given back and made again, also beside a file that is longer than the room |
 | time and memory | `room_test.cpp` under the watch, about thirty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level |
 | the watch | `watch_test.cpp`, `levels_test.cpp`, `own_test.cpp` and seven other programs under the watch, about a hundred runs; `host/rules_test.c`, about sixty | order between commands, layouts, nothing let go in use; a card lost at every kind of moment, other cards, a PC that slept, counts that come round after days, pipelines refused, the program ending while it draws; each rule the watch holds broken once and reported, and nothing reported where all are kept |
-| outside | `outside_test.cpp` | triangles left out change no pixel |
-| merge | `merge_test.cpp` | like draws made one; more textures than there is room for; 96 kinds of texture read |
-| faults | `faults_test.cpp` | rules that were once wrong in one path: the alpha kill, final sums past 1, the depth range, casters, odd wraps |
+| merge, faults, passed | `merge_test.cpp`, `faults_test.cpp`, `passed_test.cpp` | like draws made one, more textures than there is room for, 96 kinds of texture read; rules that were once wrong in one path: the alpha kill, final sums past 1, the depth range, casters, odd wraps; the list of what is passed over: each kind counted in a small scene, the same pixels counted or not, the list a stopped program leaves, and its rules held against the files that read the states |
+| the loader's checking layer | `pixel_test.cpp` three ways, `water_test.cpp`, `merge_test.cpp` and `levels_test.cpp`, built for 64 bits with `host/layer_start.c` | the layer that reads every call against the interface's rules, waits between commands included, reports nothing; one call wrong on purpose is reported first. Left out where the computer has no such layer |
 | frames left out | `frames_test.cpp`, ten runs | what a frame left out still does, and what the next drawn one finds |
 | the game's code | `game_graphics_test.cpp` | two of the game's own source files on the device |
 
@@ -819,8 +830,10 @@ rule no test notices is lost at the next change.
 
 **On the whole game**, run with the check for some levels
 (`HALO2_PORT_GRAPHICS_CHECK=1`): the notes beside the frame file count the
-frames and depth buffers compared and those that differ. A few blended pixels a
-step apart in one byte are expected only with the card's own blend. A film's
+frames and depth buffers compared and those that differ. A few pixels a step
+apart in one byte are expected, in one frame of ten on one level and of three
+on another: each path rounds a place inside a triangle for itself.
+A film's
 pictures reach the window in order and bit for bit, also from a made-up card
 that is behind; after its end, or a button, come black frames, then the game's.
 
@@ -870,13 +883,21 @@ level's shapes, 20 seconds of waiting) are judged, not measured.
 **Never compared with a console.** What the game's code does not settle is a
 choice (above). The stipple's leftmost bit, the water's texture mode, what a
 fog factor of no number draws and the levels of detail are the ones a player
-could see.
+could see. Where this text names public tests on the console's hardware, their
+published pictures were read; the game's own picture was not beside them.
+
+*To settle the colour sign, photograph* a level that opens beside water, in its
+first second and a minute later: the water must bend what lies under it alike.
+Seen in a frame here: the water with its ripples loaded. Only from the code: the
+first second, when a compressed picture stands in for them under the same sign.
 
 **Known gaps:**
 
 - on a card that does not divide exactly a pixel now and then is one step of 255
   from the software path's, by the two quotients left to it: in a level, where
   all are made with the reciprocal, one a frame (30 without the exact steps);
+- a dot-product mode reading a texture under a colour sign gets the signed
+  numbers; the console gives it the bytes. The game was not seen to do it;
 - 32-bit colour targets alone are drawn into; a clear or a draw on another kind
   is counted in the notes and not done;
 - the floating-point depth format (0x2b) is counted and not cleared; the game

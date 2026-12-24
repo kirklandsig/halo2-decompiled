@@ -266,6 +266,12 @@ static DWORD half_clear_texel(int x, int y)
 	return x < 32 ? 0x00ff0000u : 0xff00ff00u;
 }
 
+static DWORD faint_texel(int x, int y)
+{
+	(void)y;
+	return x < 32 ? 0x00ff0000u : 0x0100ff00u;
+}
+
 /* BLENDS: with the blend on (one, zero: the same colours), so the draw is
    one of each kind the pixel's steps have */
 static void kill_part(void)
@@ -297,6 +303,22 @@ static void kill_part(void)
 		TEST_CHECK("kill", "on, a texel of alpha 1 is drawn", seen[1][1] == 0xff00ff00);
 		TEST_CHECK("kill", "on, a texel of alpha 0 leaves the pixel", seen[1][0] == 0xff102030);
 	}
+	/* from the middle of the last texel of alpha 0 to that of the first of
+	   alpha 1 (of 255) over 100 pixels, filtered */
+	fill(t, 64, faint_texel);
+	clear_all(0xff102030);
+	stage_states(D3DTEXF_LINEAR, 3);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 4);
+	D3DDevice_SetTexture(0, t);
+	sheet(100, 100, 200, 164, 0.5f, 0xffffffff, 31.5f, 0, 32.5f, 64);
+	read_back();
+	long left = 0, last = -1;
+	for (int x = 0; x < 100; x++)
+		if (g_pixels[130 * WIDTH + 100 + x] == 0xff102030)
+			left++, last = x;
+	printf("note of 100 pixels from alpha 0 to 1 of 255: %ld left out, the last the %ldth\n", left, last);
+	TEST_CHECK("kill", "on, a filtered alpha is left out where it is nearest to 0, half the way to 1", left >= 49 &&
+		left <= 51 && last == left - 1);
 }
 
 static void caster_part(void)

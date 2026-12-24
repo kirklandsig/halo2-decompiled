@@ -608,6 +608,8 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 {
 	port_graphics.back_buffer_scale[0] = x;
 	port_graphics.back_buffer_scale[1] = y;
+	if ((x != 1.0f || y != 1.0f) && port_passed_asked())
+		port_passed_other(PORT_PASSED_SCALE);
 }
 
 /* D3DDevice_SetGammaRamp(flags, ramp): function_12a50 builds a 0x300-byte
@@ -739,6 +741,8 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	port_vulkan_level();
 	/* round 349: the clear's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_CLEAR);
+	if (port_passed_asked())
+		port_passed_clear(flags);
 	port_target_clear(flags, color, z, stencil);
 	port_time_leave();
 	port_graphics.clears++;

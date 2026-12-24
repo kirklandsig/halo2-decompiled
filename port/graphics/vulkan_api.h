@@ -718,7 +718,7 @@ typedef struct VkShaderModuleCreateInfo
 	uint32_t sType;
 	const void *pNext;
 	VkFlags flags;
-	uint32_t codeSize;              /* a size_t: bytes */
+	size_t codeSize;                /* bytes */
 	const uint32_t *pCode;
 } VkShaderModuleCreateInfo;
 

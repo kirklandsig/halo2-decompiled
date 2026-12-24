@@ -95,14 +95,6 @@
 #include "graphics.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
-/* texture mode 6's four numbers a stage (graphics_pixel.c, "the water"),
-   kept with a queued draw as the fog colour's word is: what the device has
-   now, the numbers a thread is to hold (none: the device's), and those it
-   holds */
-void port_pixel_push_words(DWORD words[PORT_TEXTURE_STAGES][4]);
-void port_pixel_push_hold(DWORD const (*words)[4]);
-DWORD const (*port_pixel_push_holding(void))[4];
-
 /* a check's last counts at the end of a run. The port's end of a run
    (port/link/start.cpp) ends the process before the image's destructors
    run, so in the whole game a destructor of this file never does; a
@@ -771,52 +763,58 @@ unsigned port_clip_guard(struct port_triangle const *triangles, unsigned count, 
 	return made;
 }
 
-/* A line from a to b, as two triangles: the parallelogram whose two long
-   sides run beside the line, half the width either way across its major
-   axis (up and down for a line more across the window than down it,
-   left and right for one more down it), and whose two ends are on its
-   ends, square to that axis. Each end's two corners carry that end's
-   vertex (its place in the depth, colours, coordinates and fog), so a
-   value changes along the line alone. The rasteriser's rules then decide
-   its pixels as for any triangle (a centre on the start's end is drawn,
-   one on the far end not, as a left or top edge is): a line one pixel
-   wide gets one pixel in each column it crosses (each row, for a line
-   more down than across), from its start up to its end. Both paths draw
-   the same triangles, so the drawing backend and the software path give
-   a line the same pixels. The width is the line width state's float
-   (D3DRS_LINEWIDTH: function_1ee60 sets 1.0 for its lines and
-   function_1ef70 puts the size it kept back; the weather's streaks,
-   function_39780's callers in unknown_02b400.cpp, set their tag's width);
-   a width not above 0 or not a number (a state never set) draws one
-   pixel wide, a working device's start. A choice: the game's code shows
-   no rule for the pixels of a line. A line with its ends at one place
-   makes none. */
+/* A line from a to b, as two triangles: a rectangle about the line, its two
+   ends square to it and on the line's ends. The rule is read out of public
+   pictures of lines of widths from an eighth of a pixel to 8, made on the
+   console's hardware: an end's place is cut down to a sixteenth of a pixel;
+   the rectangle is not the width across but the width times (long + short /
+   2) / length, for the line's extents along its longer and its shorter axis
+   and its own length (a quick stand-in for the length: right for a line
+   along an axis, up to an eighth more for a slanting one); and a pixel's
+   centre right on the right-hand side is drawn, on the left-hand side not,
+   the other way round from a triangle's (above and below as a triangle's:
+   the top is drawn, the bottom not). Hence the step of the rasteriser to
+   the right, which turns its rule for a left and a right side round. With
+   these a picture's sixteen lines have their pixels but for one or two in a
+   thousand. Each end's two corners carry that end's vertex (its place in
+   the depth, colours, coordinates and fog), so a value changes along the
+   line alone. Both paths draw the same triangles, so the drawing backend
+   and the software path give a line the same pixels. The width is the line
+   width state's float (D3DRS_LINEWIDTH: function_1ee60 sets 1.0 for its
+   lines and function_1ef70 puts the size it kept back; the weather's
+   streaks, function_391f0, set their tag's width); a width not above 0 or
+   not a number (a state never set) draws one pixel wide, a working device's
+   start. A line with its ends at one place makes none. */
 static unsigned port_line_triangles(struct port_triangle *out, struct port_vertex_out const *a,
 	struct port_vertex_out const *b, float width)
 {
 	struct port_vertex_out corner[4];
 	float half = (width > 0.0f && width < 4096.0f ? width : 1.0f) * 0.5f;
-	float dx = b->x - a->x, dy = b->y - a->y;
-	int across = fabsf(dx) >= fabsf(dy);
-	if (dx == 0.0f && dy == 0.0f)
-		return 0;
+	float dx, dy, across, down, reach;
+	int i;
 	corner[0] = *a;
 	corner[1] = *b;
-	corner[2] = *b;
-	corner[3] = *a;
-	if (across)
+	for (i = 0; i < 2; i++)
 	{
-		corner[0].y -= half;
-		corner[1].y -= half;
-		corner[2].y += half;
-		corner[3].y += half;
+		corner[i].x = floorf(corner[i].x * 16.0f) * 0.0625f;
+		corner[i].y = floorf(corner[i].y * 16.0f) * 0.0625f;
 	}
-	else
+	dx = corner[1].x - corner[0].x;
+	dy = corner[1].y - corner[0].y;
+	if (dx == 0.0f && dy == 0.0f)
+		return 0;
+	across = fabsf(dx);
+	down = fabsf(dy);
+	reach = half * (across > down ? across + down * 0.5f : down + across * 0.5f) / (dx * dx + dy * dy);
+	corner[0].x += 1.0f / (float)PORT_RASTER_STEP;
+	corner[1].x += 1.0f / (float)PORT_RASTER_STEP;
+	corner[2] = corner[1];
+	corner[3] = corner[0];
+	for (i = 0; i < 4; i++)
 	{
-		corner[0].x += half;
-		corner[1].x += half;
-		corner[2].x -= half;
-		corner[3].x -= half;
+		float side = i < 2 ? reach : -reach;
+		corner[i].x += dy * side;
+		corner[i].y -= dx * side;
 	}
 	port_triangle_of(&out[0], &corner[0], &corner[1], &corner[2]);
 	port_triangle_of(&out[1], &corner[0], &corner[2], &corner[3]);
@@ -835,23 +833,35 @@ static unsigned port_line_triangles(struct port_triangle *out, struct port_verte
    program reads its texture on stage 3 alone for points
    (function_39780: stage 3's mode the flat texture's, its texel times the
    colour), so that stage is the sprite's. A size not above 0 or not a
-   number draws nothing. Choices: the game's code shows no rule for a
-   point's pixels, and the point scale states (A, B and C,
-   unknown_02b400.cpp) are left to the vertex program, which works out the
-   size. */
+   number draws nothing. A size above the console's largest is drawn at the
+   largest, PORT_POINT_LARGEST: the weather's program gives a flake its size
+   over its distance, hundreds of pixels for one before the eye, and the
+   console draws no point wider than its point size word holds (511 eighths
+   of a pixel; public tests on the console's hardware read, for a point at
+   a pixel's centre, 63 by 63 pixels for every size a program writes from
+   62.5 up, and find the size the program's alone while the point scale
+   switch is on, as the game has it for every point it draws, whatever the
+   scale's factors: A, B and C, unknown_02b400.cpp, are not read here).
+   The same tests' pictures have, for a point at a whole pixel's corner,
+   one pixel for the size 1, the one before it, but 4 by 4 for 3 and 6 by
+   6 for 5: a pixel's centre right on the square's right or bottom edge is
+   the point's too when the point is larger than a pixel. Hence the step of
+   the rasteriser those two edges lie further out. */
+#define PORT_POINT_LARGEST 63.875f
 static unsigned port_point_triangles(struct port_triangle *out, struct port_vertex_out const *point, int sprites)
 {
 	static float const across[4] = { 0.0f, 1.0f, 1.0f, 0.0f }, down[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 	struct port_vertex_out corner[4];
-	float half = point->point_size * 0.5f;
+	float half = (point->point_size < PORT_POINT_LARGEST ? point->point_size : PORT_POINT_LARGEST) * 0.5f;
+	float far_half = half > 0.5f ? half + 1.0f / (float)PORT_RASTER_STEP : half;
 	int i;
-	if (!(point->point_size > 0.0f && point->point_size < 4096.0f))
+	if (!(point->point_size > 0.0f))
 		return 0;
 	for (i = 0; i < 4; i++)
 	{
 		corner[i] = *point;
-		corner[i].x += across[i] ? half : -half;
-		corner[i].y += down[i] ? half : -half;
+		corner[i].x += across[i] ? far_half : -half;
+		corner[i].y += down[i] ? far_half : -half;
 		if (sprites)
 		{
 			corner[i].texture[3][0] = across[i];
@@ -868,7 +878,7 @@ static unsigned port_point_triangles(struct port_triangle *out, struct port_vert
 int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 {
 	return primitive == D3DPT_TRIANGLELIST || primitive == D3DPT_TRIANGLESTRIP || primitive == D3DPT_TRIANGLEFAN ||
-		primitive == D3DPT_QUADLIST;
+		primitive == D3DPT_QUADLIST || (int)primitive == PORT_PRIMITIVE_QUADSTRIP;
 }
 
 /* (the near plane and the depth clip as the pixel stage and the device
@@ -1064,7 +1074,19 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 2], &vertices[i + 3]);
 		}
 		break;
+	case PORT_PRIMITIVE_QUADSTRIP:
+		/* two corners a step, each two after the first making a quad with
+		   the two before them (function_37a60's fog layers: the window's
+		   left and right corners, the top's, then the bottom's), which is
+		   split over its first corner's diagonal as a list's quad is */
+		for (i = 0; i + 3 < count && made + 1 < room; i += 2)
+		{
+			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 1], &vertices[i + 3]);
+			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 3], &vertices[i + 2]);
+		}
+		break;
 	default:
+		port_graphics_note("graphics: a kind of primitive the device does not know: not drawn");
 		break;
 	}
 	/* the triangles left out are the cull's (counted as it counts them); a
@@ -1170,6 +1192,13 @@ int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out cons
 		{
 			kept += port_place_one(vertices, places[kept], i, i + 1, i + 2, culls, mode, none);
 			kept += port_place_one(vertices, places[kept], i, i + 2, i + 3, culls, mode, none);
+		}
+		break;
+	case PORT_PRIMITIVE_QUADSTRIP:
+		for (i = 0; i + 3 < count && kept + 1 < room; i += 2, all += 2)
+		{
+			kept += port_place_one(vertices, places[kept], i, i + 1, i + 3, culls, mode, none);
+			kept += port_place_one(vertices, places[kept], i, i + 3, i + 2, culls, mode, none);
 		}
 		break;
 	default:
@@ -3122,9 +3151,11 @@ static __attribute__((noinline)) int port_raster_coarse_read(void)
 static int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 {
 	int mode = port_raster_coarse_value >= 0 ? port_raster_coarse_value : port_raster_coarse_read();
+	/* (not with the depth offset on: a pixel's word is then not its w,
+	   which is what a block's test reads) */
 	if (!mode || pixel->depth != 2 || pixel->depth_function < 0x201 || pixel->depth_function > D3DCMP_LESSEQUAL ||
 		!(pixel->depth_near_test > 0.0f) || pixel->depth_width > 8 * PORT_COARSE_COLUMNS ||
-		pixel->depth_height > 8 * PORT_COARSE_ROWS)
+		pixel->depth_height > 8 * PORT_COARSE_ROWS || pixel->depth_offset)
 		return 0;
 	return pixel->stencil && (pixel->stencil_fail != D3DSTENCILOP_KEEP || pixel->stencil_depth_fail != D3DSTENCILOP_KEEP) ? 0 : mode;
 }
@@ -3900,6 +3931,11 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 								pixel->counts->depth_clipped++;
 								continue;
 							}
+							/* the depth offset on w (graphics_pixel.c: what is
+							   laid on a surface): the word tested and written
+							   is the pixel's w moved by it */
+							if (pixel->depth_offset)
+								d += pixel->depth_offset_units;
 						}
 						/* below 16777215.5 the conversion through a signed whole
 						   number cuts the same */
@@ -9526,6 +9562,9 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 						if (bits & ~kept)
 							clipped += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
 						bits &= kept;
+						/* the depth offset on w, as the loop above adds it */
+						if (pixel->depth_offset)
+							d += port_w_splat(pixel->depth_offset_units);
 					}
 					/* held at 0 and the largest, else to the nearest */
 					inside = d > port_w_splat(0.0f);
