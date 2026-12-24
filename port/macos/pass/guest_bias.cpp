@@ -25,8 +25,14 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
     }
 
     static Value *move(IRBuilder<NoFolder> &b, Value *pointer) {
-        Value *low = b.CreateZExt(b.CreatePtrToInt(pointer, b.getInt32Ty()), b.getInt64Ty());
-        return b.CreateIntToPtr(b.CreateOr(low, b.getInt64(GUEST_BIAS)), b.getPtrTy(272));
+        /* In assembly, so that the code writer learns nothing about the result. It takes a game address's upper half
+           to be zero; but an address made by code that runs inside the window (adrp, the stack) has the base in it
+           already, and an "or" turned into an "add" on that belief would add the base twice. */
+        FunctionType *type = FunctionType::get(b.getInt64Ty(), {b.getInt32Ty()}, false);
+        std::string text = "mov ${0:w}, ${1:w}\n\torr ${0:x}, ${0:x}, #" + std::to_string(GUEST_BIAS);
+        Value *moved = b.CreateCall(type, InlineAsm::get(type, text, "=r,r", false),
+                                    {b.CreatePtrToInt(pointer, b.getInt32Ty())});
+        return b.CreateIntToPtr(moved, b.getPtrTy(272));
     }
 
     static void operand(Instruction &at, unsigned index) {
