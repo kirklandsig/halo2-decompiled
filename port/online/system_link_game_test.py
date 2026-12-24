@@ -588,6 +588,9 @@ def main():
                     "the lobby, and in the map the players take turns of eight seconds to talk; each copy "
                     "counts the frames it hears through the game's own voice code (give it --map-seconds 62 "
                     "or more with two copies, 85 with three, 110 with four)")
+    ap.add_argument("--radio", action="store_true",
+                    help="with --voice and a game of teams (--variant 4, 5 or 6): who talks out of the others' reach "
+                    "holds the white button, so its team must hear it and nobody else")
     ap.add_argument("--speak", default=None, metavar="FILE",
                     help="the sound headset: the host speaks this sound file (16-bit samples, one channel, "
                     "8,000 a second, at most five minutes) in the lobby, and every client must hear it; with "
@@ -659,6 +662,10 @@ def main():
         if not 10 <= len(spoken) <= SPEECH_BLOCKS_MOST:
             sys.exit("--speak needs a sound file of 0.2 to %d seconds at 8,000 samples a second"
                      % (SPEECH_BLOCKS_MOST // 50))
+    if args.radio and (not args.voice or args.variant < 4 or args.actions):
+        sys.exit("--radio needs --voice, a game of teams (--variant 4, 5 or 6) and no --actions")
+    if args.radio:
+        args.map = args.map or "tables"
     if args.speakers and not args.speak:
         sys.exit("--speakers needs --speak FILE")
     if args.host_sound and (not args.speak or args.mixed):
@@ -804,6 +811,7 @@ def main():
         run_env["PORT_TEST_SECOND_GAME"] = "0" if args.no_end or args.one_game else "1"
         run_env["PORT_TEST_SSE_FIXUP"] = "0" if args.no_sse_fixup else "1"
         run_env["PORT_TEST_VOICE"] = "1" if args.voice else "0"
+        run_env["PORT_TEST_RADIO"] = "1" if args.radio else "0"
         run_env.pop("PORT_ONLINE_HEADSET", None)
         run_env.pop("PORT_ONLINE_HEADSET_TALK", None)
         run_env.pop("PORT_ONLINE_LAG", None)

@@ -498,6 +498,133 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 	memcpy(encoder->angles, coded, sizeof(coded));
 }
 
+/* ---- the voice mask ----
+   A block is taken apart as the encoder does it: the mouth's shape (the
+   predictor) and the throat's sound (what is left without it). The
+   throat's sound is read on at another pace, which changes its pitch, and
+   the mouth's shape is put back, so that the words stay clear. A reader
+   that is slower than the speech falls behind, and one that is faster runs
+   out of it: it then jumps to where the sound goes on alike, which is a
+   whole number of pitch periods on. Breath is noise as loud as the
+   throat's sound. How the console's library made its masks is not in the
+   game's source; the numbers are the game's, the way is the port's own. */
+
+static float line_at(const float *line, float place)
+{
+	int i = (int)place;
+	float part = place - (float)i;
+	return line[i] + part * (line[i + 1] - line[i]);
+}
+
+/* the jump between least and most samples from place after which the line
+   goes on most alike */
+static int alike_jump(const float *line, float place, int least, int most)
+{
+	enum { LONG = 2 * PART };
+	int start = (int)place, jump, best = least;
+	float most_alike = -1.0e30f;
+	for (jump = least; jump <= most; jump++)
+	{
+		float across, own;
+		int count = LONG;
+		if (start + jump < 0)
+			continue;
+		if (start + (jump > 0 ? jump : 0) + count > PORT_VOICE_MASK_LINE)
+			count = PORT_VOICE_MASK_LINE - start - (jump > 0 ? jump : 0);
+		if (count < PART / 2)
+			break;
+		across = dot(line + start, line + start + jump, count);
+		own = dot(line + start + jump, line + start + jump, count);
+		across = across * fabsf(across) / (own + 1.0f) / (float)count;
+		if (across > most_alike)
+		{
+			most_alike = across;
+			best = jump;
+		}
+	}
+	return best;
+}
+
+void port_voice_mask_block(struct port_voice_mask *mask, float pitch, float whisper, const short *in, short *out)
+{
+	enum { MIX = PART / 2, NEWEST = PORT_VOICE_MASK_LINE - SAMPLES };
+	float angles[ORDER], a[ORDER], memory[ORDER], voice[SAMPLES], made[SAMPLES], loud, breath, energy, gain;
+	int i, jump = 0;
+	if (pitch < 0.0f)
+		pitch = 1.0f;
+	else if (pitch < 0.25f)
+		pitch = 0.25f;
+	else if (pitch > 2.0f)
+		pitch = 2.0f;
+	whisper = whisper < 0.0f ? 0.0f : whisper > 1.0f ? 1.0f : whisper;
+
+	memmove(mask->speech, mask->speech + SAMPLES, sizeof(float) * PART);
+	for (i = 0; i < SAMPLES; i++)
+	{
+		float x = (float)in[i];
+		float y = x - mask->high_pass[0] + 0.95f * mask->high_pass[1];
+		mask->high_pass[0] = x;
+		mask->high_pass[1] = y;
+		mask->speech[PART + i] = y;
+	}
+	analyse(mask->speech, angles);
+	predictor_of(angles, a);
+	for (i = 0; i < ORDER; i++)
+		memory[i] = mask->speech[PART - 1 - i];
+	memmove(mask->line, mask->line + SAMPLES, sizeof(float) * NEWEST);
+	all_zero(a, mask->speech + PART, mask->line + NEWEST, SAMPLES, memory);
+
+	/* the reader's place moved with the line; far enough from both ends it
+	   reads on, or else it jumps, and the two are mixed for a moment */
+	mask->place -= (float)SAMPLES;
+	if (mask->place < (float)SAMPLES)
+	{
+		int least = SAMPLES - (int)mask->place;
+		if (mask->place < 0.0f)
+			mask->place = 0.0f;            /* the first block */
+		jump = alike_jump(mask->line, mask->place, least < LAG_MIN ? LAG_MIN : least, NEWEST - (int)mask->place - 2);
+	}
+	else if (mask->place + pitch * (float)SAMPLES + 2.0f > (float)PORT_VOICE_MASK_LINE)
+	{
+		int least = PORT_VOICE_MASK_LINE - 2 - (int)(pitch * (float)SAMPLES) - (int)mask->place;
+		jump = alike_jump(mask->line, mask->place, -(int)mask->place, least > -LAG_MIN ? -LAG_MIN : least);
+	}
+	for (i = 0; i < SAMPLES; i++)
+	{
+		float from = mask->place + pitch * (float)i, value;
+		if (!jump || i >= MIX)
+			value = line_at(mask->line, from + (float)jump);
+		else
+		{
+			float part = ((float)i + 0.5f) / (float)MIX;
+			value = (1.0f - part) * line_at(mask->line, from) + part * line_at(mask->line, from + (float)jump);
+		}
+		voice[i] = value;
+	}
+	mask->place += (float)jump + pitch * (float)SAMPLES;
+
+	loud = sqrtf(dot(voice, voice, SAMPLES) / (float)SAMPLES);
+	for (i = 0; i < SAMPLES; i++)
+	{
+		breath = ((float)(next_random(&mask->noise) & 0x7fff) / 16384.0f - 1.0f) * 1.7f * loud;
+		voice[i] = (1.0f - whisper) * voice[i] + whisper * breath;
+	}
+	all_pole(a, voice, made, SAMPLES, mask->synthesis);
+
+	/* as loud as it was spoken */
+	energy = dot(made, made, SAMPLES);
+	gain = energy > 1.0f ? sqrtf(dot(mask->speech + PART, mask->speech + PART, SAMPLES) / energy) : 0.0f;
+	if (gain > 4.0f)
+		gain = 4.0f;
+	for (i = 0; i < SAMPLES; i++)
+	{
+		float part = ((float)i + 0.5f) / (float)SAMPLES;
+		float value = made[i] * (mask->gain + part * (gain - mask->gain));
+		out[i] = (short)(value > 32767.0f ? 32767.0f : value < -32768.0f ? -32768.0f : value);
+	}
+	mask->gain = gain;
+}
+
 /* ---- the decoder ---- */
 
 void port_voice_decoder_start(struct port_voice_decoder *decoder)

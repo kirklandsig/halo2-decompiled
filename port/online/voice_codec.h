@@ -47,6 +47,25 @@ void port_voice_encoder_start(struct port_voice_encoder *encoder);
 void port_voice_encode(struct port_voice_encoder *encoder, const short *samples, unsigned char *frame);
 
 void port_voice_decoder_start(struct port_voice_decoder *decoder);
+/* The game's voice mask, which a player picks in the profile's settings so
+   that nobody knows the voice: a block of speech as another throat would
+   have said it. pitch: what the voice's pitch is multiplied by (the game's
+   mask has a half); whisper: how much of the voice is breath, from 0 to 1.
+   Less than 0 leaves either as it is (the game's word for "off"). Starts
+   from zeroes */
+#define PORT_VOICE_MASK_LINE 640
+struct port_voice_mask
+{
+	float high_pass[2];
+	float speech[PORT_VOICE_CODEC_PART + PORT_VOICE_CODEC_SAMPLES];
+	float line[PORT_VOICE_MASK_LINE];                /* the throat's sound alone, the newest last */
+	float place;                                     /* where in the line the masked voice reads on */
+	float synthesis[PORT_VOICE_CODEC_ORDER];
+	float gain;
+	unsigned int noise;
+};
+void port_voice_mask_block(struct port_voice_mask *mask, float pitch, float whisper, const short *in, short *out);
+
 /* frame NULL: the frame was lost; the samples then go on from the last
    one's, and fade out over the next lost ones */
 void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *frame, short *samples);

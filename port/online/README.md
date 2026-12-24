@@ -51,37 +51,41 @@ Friends on the same PC press START on their own gamepads in the lobby and
 take "Default", all of them if they like. A profile of one's own is made
 before that, with A on the sign-in screen. 16 players is the most.
 
-**4. The firewall** has to let in UDP ports 31000, 31001, 31002, 31005 and
-31006. Windows asks at the first start: allow private networks. Or type, as
-administrator, and on Linux where a firewall is on, one of the others:
+**4. The firewall** has to let in UDP ports 31000 to 31006. Windows asks at
+the first start: allow private networks. Whoever said no gets no second
+question: Windows Security, "Allow an app through firewall", tick the game.
+Or type, as administrator, and on Linux where a firewall is on, one of the
+others (a second copy on the PC has 31100 to 31106):
 
     netsh advfirewall firewall add rule name="Halo 2 port" dir=in action=allow protocol=UDP localport=31000-31006
     sudo ufw allow 31000:31006/udp
     sudo firewall-cmd --add-port=31000-31006/udp
 
-**5. Two copies on one PC.** The second needs drives and ports of its own.
-Linux, in two terminals:
+**5. Two copies on one PC.** The second needs a folder of its own for the
+files it keeps; it finds ports by itself. Linux: put
+`HALO2_PORT_ROOT=$HOME/halo2-second` in front of the second `sh play.sh`.
+Windows: copy the port's folder and start `play.cmd` in each.
 
-    PORT_ONLINE_LINK_BASES=30100 sh play.sh /path/to/copy
-    HALO2_PORT_ROOT=$HOME/halo2-second PORT_ONLINE_PORT_BASE=30100 PORT_ONLINE_LINK_BASES=30000 sh play.sh /path/to/copy
+**6. When it does not work.** With no network, or in a folder made without
+`--online-native`, "System Link" answers "Network Problems: we could not
+detect a network connection". When there is only "Create New Game" in the
+list, look at both PCs' terminals (on Windows `log.txt` beside `play.cmd`).
+Each copy that hears another writes a line "heard another copy of the game":
 
-Windows: copy the game's folder, and in a command prompt in each of the two
-type `set PORT_ONLINE_LINK_BASES=30100` in the first,
-`set PORT_ONLINE_PORT_BASE=30100` and `set PORT_ONLINE_LINK_BASES=30000` in
-the second, then `play.cmd C:\path\to\copy` in both.
-
-**6. When it does not work.** With no network, in a folder made without
-`--online-native`, or when another program has one of the ports, "System
-Link" answers "Network Problems: we could not detect a network connection".
-For a taken port the terminal (on Windows `log.txt` beside `play.cmd`) has
-a line "cannot bind the game's port" with its number; close the other
-program, and the menu works a second later. When the others see nothing but
-"Create New Game", it is a firewall, or two networks (a guest Wi-Fi is one).
+- Neither has one: they are on two networks (a guest Wi-Fi is one), both
+  firewalls said no, or the router keeps back what is sent to everybody.
+  For the last, name the other PC's address on one of them:
+  `PORT_ONLINE_BROADCAST=203.0.113.11` (put in the address its system shows).
+- One has it and the other has not: the firewall of the one without it.
+- A line "built from another state of the port": make both folders anew.
 
 **7. A headset.** Set `PORT_ONLINE_HEADSET=0`,
 `PORT_ONLINE_HEADSET_MICROPHONE=host` and `PORT_ONLINE_HEADSET_EARPIECE=host`
 the same way: the PC's microphone and sound are then the first gamepad's
 headset. Without them you hear the others on the speakers and cannot talk.
+The profile's "voice mask" makes your voice another's, half as high. In a map
+only players near you hear you; in a team game, hold the white button and
+your whole team does.
 
 ## The files
 
@@ -95,7 +99,7 @@ headset. Without them you hear the others on the speakers and cannot talk.
 | `online_host_windows.c` | The part for a Windows host ("On Windows: the host side"). |
 | `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file. The host's sound is four calls, here for a POSIX host's sound server. |
 | `voice_sound_windows.c` | The same four calls on a Windows host's wave devices. |
-| `voice_codec.h`, `voice_codec.c` | The speech codec: 20 ms of speech in nine bytes. |
+| `voice_codec.h`, `voice_codec.c` | The speech codec: 20 ms of speech in nine bytes; the voice mask. |
 | `menu_pad.c` | Up to four gamepads that a script outside the program drives, for `menu_run.py`. Without its setting it does nothing. |
 | `build_test.py` | Builds and runs the two unit tests below; also as Windows programs. |
 | `online_offline_test.cpp` | The offline test: every stand-in's answer, and the record of online service calls. |
@@ -109,7 +113,8 @@ headset. Without them you hear the others on the speakers and cannot talk.
 | `system_link_game_test.*` | A system link game from the lobby to its end and back, with the game's maps. |
 | `network_away_test.py` | That game, with a network that goes away again and again. |
 | `poor_network_test.py` | That game, over a relay that delays, loses and swaps datagrams. |
-| `full_house_test.*` | Up to four copies with up to four players each, a game to its own end, and somebody who leaves. |
+| `full_house_test.*` | Up to 16 players on up to 16 copies, a game to its own end, and somebody who leaves. |
+| `home_network_test.py` | Copies that find and join each other on the networks people have at home. |
 | `stranger_test.py` | A stranger on the network against copies of the game. |
 | `menu_run.py`, `menu_fight.py` | Copies driven from the title through the game's own menus, and a player that fights. |
 | `menu_run_test.py` | Checks `menu_run.py --windows-desktop` with a small stand-in for Wine. |
@@ -148,9 +153,20 @@ then succeed and the game starts its transport. The secure layer takes the
 number of keys and peers the game asks for, 8 and 40. Clean-up drops them
 all.
 
-**The machine's address.** The game's address of a machine is made from its
-host address and its port base, and the game uses it as the machine's
-name. Two copies that can reach each other cannot have both alike.
+**The machine's address.** The game's address of a machine holds its host
+address, its port base and six bytes that the game takes as the machine's
+name. A PC with a virtual machine's network or a VPN has several cards, and
+another PC's virtual card can have the very same address. So the name is
+made from the hardware addresses of all the PC's cards and the port base
+(from the host address and the base when a setting gives the address), and
+the machine's address also carries the addresses of up to four other cards.
+
+**The ways to a machine.** While a machine is heard, what is for it goes to
+the address its datagrams come from. Before that, and once it has been
+silent for 3 seconds, it goes to each address it may have: the last one,
+and those it names that are on a network of this PC's cards. Each datagram
+carries a mark of the machine it is for, so another PC with the same
+address drops it, and a number, so one that came two ways is read once.
 
 **Secure addresses.** The game takes only 0.x.y.z as a peer's address, and
 127.0.0.1 as its own. Turning a machine's address into one to send to
@@ -162,10 +178,12 @@ the last key it was used under is released. For two seconds more it takes
 what the game sends to it: a copy that leaves a session releases the key
 first, and tells the others a frame later that its connections are closed.
 
-**Datagrams.** Each carries a header of 52 bytes in front: a marker, the
-kind, the sender's machine address and, for a secure one, the key. The far
-end drops what has no header, nothing after it, a key not registered
-there, or a sender it cannot come from. The game's datagram ports are the
+**Datagrams.** Each carries a header of 60 bytes in front: a marker, the
+kind, the number and the mark, the sender's machine address and, for a
+secure one, the key. The far end drops what has no header, nothing after
+it, another machine's mark, a key not registered there, or a sender it
+cannot come from. The marker has the header's version: a copy with another
+one is named on the standard error. The game's datagram ports are the
 host's less the port base, at both ends.
 
 **Reading.** The game reads a socket until it is empty. Nothing outside may
@@ -197,9 +215,12 @@ in. No bandwidth is measured: the result gives the rates the two games
 asked for.
 
 **Broadcasts.** The game broadcasts on its port 1001: the search for games,
-and a host's answer. The port sends each to its network's broadcast
-address, once for its own base and once for each other base the settings
-list.
+and a host's answer. The port sends each to the broadcast address of every
+network the PC has a card on, and to each copy of the port it heard in the
+last ten minutes, at the address it was heard from. A router that hands
+broadcasts on one way only is no hindrance so, and a second copy on the PC
+is reached at its own ports. A copy in a session, or on other ports than
+the usual ones, also says every 5 seconds that it is there.
 
 **The online service.** Its start-up and clean-up succeed. Its probe
 (`qos_service_lookup`, 0x7b5e0) ends at once with a target that nobody
@@ -224,13 +245,18 @@ the game sends them with its own datagrams about 12 times a second.
   with 15 waiting at most. A frame 32 or more away from the expected
   number, or the first after half a second, begins a new run.
 - *A flood.* A talker gets one frame for each 20 ms, with 512 saved up.
-- *Talking.* A talker counts as talking for a quarter of a second after its
-  last frame.
+- *Talking.* A talker counts as talking until 0.25 seconds after its last frame.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's
   own format, and plays it back. Another format does not play.
-- *The processing modes* are not told apart: the game's table of them
-  (`g_52731c`) holds no values in a build from source.
-- *Voice masks* and a headset's mix bins are kept and not used.
+- *The processing modes* are not told apart. The game itself drops the
+  frames of a port that is off (`function_53a20`).
+- *The voice mask* of the player's profile changes what the microphone
+  sends, in talk and in voice mail: the pitch is halved and a third of the
+  voice is breath, by the numbers of the game's own table (`g_43fe48`). How
+  the console's library did it is not in the game's source, so it will not
+  sound the same. A voice under 108 hertz comes out rougher, since the codec
+  holds no pitch under 54.
+- *A headset's mix bins* are kept and not used.
 
 **The scripted headset** makes numbered frames and no sound, so a test can
 count what arrived, what is missing and what came out of order.
@@ -239,14 +265,12 @@ count what arrived, what is missing and what came out of order.
 earpiece, each the host's sound or a file. Nothing listens to a microphone
 unless its setting names the host's sound. The microphone sends frames only
 while somebody speaks, with the 40 ms before a word and the 300 ms after
-it. The earpiece plays every talker at once; a talker's sound starts with
-120 ms or more in hand.
+it. The earpiece plays every talker at once, each with 120 ms or more in hand.
 
 **The speakers** are the engine's port 4. The game turns a talker on there
 when a player has no headset, and in the map for everyone within reach.
 Each talker's speech is decoded and fed to the sound device's voice source
-(`port/sound/voice_source.h`) with the priority and the mix bins the game
-gave.
+(`port/sound/voice_source.h`) with the game's priority and mix bins.
 
 **The codec** packs 160 samples into 72 bits: a ten-step predictor (30
 bits), and for each half the pitch period, its gain and five pulses. On
@@ -259,12 +283,14 @@ code.
 | Table | Room | The game's use | One past it |
 | --- | --- | --- | --- |
 | Session keys | 8 | the game asks for 8 and uses one a session | registering a ninth fails |
+| Copies heard lately | 32 | 15 in a full session | the one silent for longest gives way |
+| Network cards | 32, and four others named to a peer | | left out |
 | Peers | 40, as the game asks | 15 machines in a full session | the peer that only a datagram made longest ago gives way, or one the game asked for that has been silent for a minute; when there is none, the new one is refused and its datagram dropped |
 | Sockets | the host's own limit; 256 on Windows | four for datagrams, and one stream | the call that makes it fails |
 | Sockets a frame's read is timed for | 8 | 4 | the last place is shared |
 | Sockets in one wait | 3 times 64 | 1 | |
 | Ports the host refused | the last one | the four it binds | the link stays down until that one is free; another then shows when the game binds it |
-| Other port bases | 16 | | left out |
+| Other port bases; addresses named for broadcasts | 16 each | | left out |
 | Accounts | 16 | the game's list holds 16 | left out |
 | Sign-in tasks | 4 | 1 | the sign-in fails |
 | Probe listeners | 8 | one a key | the call fails |
@@ -276,9 +302,8 @@ code.
 | Local headsets | 4 | 4 | |
 | Datagrams kept by the worse link of a test | 4,096 | | the rest are read later |
 
-A session holds 16 machines and 16 players, by the game's own rules. The
-port's tables leave room for that, and for the machines whose searches and
-answers are seen beside it.
+The port's tables leave room for a full session, and for the machines whose
+searches and answers are seen beside it.
 
 ## What a stranger on the network can send
 
@@ -322,11 +347,13 @@ writes a line on the standard error:
 
     port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): ...
 
-While the port is taken the link reads as down, so the main menu's system
-link item says that there is no network. Once a second the port is tried
-again; when it is free the link comes up and the game opens its ports.
-**Two copies on one machine need a base each** (`PORT_ONLINE_PORT_BASE`),
-and each other's in `PORT_ONLINE_LINK_BASES`.
+Without `PORT_ONLINE_PORT_BASE` the port does not come to that: it looks
+whether the game's five ports are free with the base 30000, or else takes
+30100, 30200 or 30300, with a line that says so. Four copies on one PC find
+each other. With a base of the settings' own, or none of the four free, the
+link reads as down while the port is taken, so the main menu's system link
+item says that there is no network. Once a second the port is tried again;
+when it is free the link comes up and the game opens its ports.
 
 ## When the network goes away
 
@@ -336,6 +363,8 @@ once a second and keeps the address it has for as long as it can:
 
 - While an interface that is up holds the address, it stays. With no
   session, a better interface takes its place; with one, nothing does.
+- With a session it also stays while any other card is up: the game goes on
+  by that one (a cable pulled out of a notebook that has wireless too).
 - When no interface holds it, it stays for 3 seconds longer, and for 10
   while there is a session.
 - After that the link is down for one look, so that the game stops its
@@ -348,6 +377,12 @@ While the address is kept with no network under it, a send finds no route.
 The game would close the peer's connection at the first of those, so the
 port calls the datagram lost and leaves the connection to the game's own
 limits.
+
+**A PC that sleeps** is a machine that goes without a word. After a few
+seconds it plays on. After a minute the others have left it out, 22 seconds
+after it went, and play on; awake again it stands in the game as it was for
+22 seconds, until its own game finds that nobody answers. Its player leaves,
+and can join the same game again.
 
 A loss of 8 seconds ends no game. After 40 seconds the two copies have lost
 each other. A game of two copies that each lost their network for a second
@@ -372,36 +407,27 @@ These are the game's, in its own code, and the port changes none of them:
 | A new host leads, when the host went without a word | about 40 seconds after it went | |
 | The longest datagram | 1,304 bytes | `network_link_send_packet` |
 | Voice in a map | to players within 9.5 of the talker | `function_57080` |
+| Voice by radio, in a team game with white held | to the talker's team, however far, for 10 seconds at a time | `function_57620`, `function_57360` |
 
 **A join takes frames.** It is six datagrams that go back and forth, and
 each waits for the next frame of the copy that reads it. A copy that draws
 a frame in 2 seconds or less joins nearly always; one that takes more than
-2.7 does not. `PORT_ONLINE_TEST_JOIN_FRAME_MS` runs the join test at a
-slower frame.
+2.7 does not. `PORT_ONLINE_TEST_JOIN_FRAME_MS` slows the join test's frame.
 
 **A game drops out of the list** when two answers come more than 2 seconds
 apart, with frames of a second or more on either copy or with a lost
 datagram, and comes back with the next answer. Its going puts the list's
-focus back on "Create New Game". So a script that joins must press A in the
-read right after the move onto the game, and check whether it joined or
-made a game of its own; `menu_run.py` does both.
+focus back on "Create New Game".
 
 ## The online service past start-up
 
 With the native families the transport starts, so the calls the game makes
 after start-up reach the stand-ins. `online_service_test.cpp` checks what
-the game does with them:
-
-- Its frames make no online service call: the tasks' update runs only with
-  a sign-in task.
-- Signing in without an account fails at once, frees its task slot and
-  piles nothing up.
-- The list of accounts is empty (the test sets none), the signed-in users
-  are cleared, and no invitation was accepted outside the game.
-- A game's name shows as "?", and no friend's or message's game is this one.
-- Friends, messages, mute lists, statistics, arbitration and the server
-  list are behind the game's own sign-in test and make no call. Storage
-  asks for its server path first, which fails.
+the game does with them: its frames make no online service call, signing in
+without an account fails at once and piles nothing up, the lists of
+accounts, users and invitations are empty, and friends, messages, mute
+lists, statistics, arbitration and the server list are behind the game's
+own sign-in test and make no call.
 
 ## The online service from the menus
 
@@ -418,9 +444,8 @@ one more when the main menu's Xbox Live item is chosen:
 
 The sign-in ends at the network problems dialog, with the focus on Cancel.
 Cancel gives the title again. Start Troubleshooter leaves for the
-console's dashboard, which ends the program. Getting further takes answers
-that only a service can give: a connected status, the list of services and
-the signed-in users.
+console's dashboard, which ends the program. Getting further takes a
+service.
 
 **Profiles.** The title's list starts with "create new profile", then the
 drive's profiles in the order of their folders' names, then the game's own
@@ -482,15 +507,10 @@ which the port's loader reads in place from the player's own executable
 
 What stopped such a game, by the numbers that other notes use:
 
-- **2, 7, 8** (class tables declared too short, and a count kept in a
-  `bool`): answered in the game source.
-- **5. The physics solver's scratch area.** `function_31c100` writes through
-  `g_484b38`. The game makes it at start-up through a registration (record
-  0x466dd8, create function 0x3724b0), and the game source has it.
 - **6. The physics library's start-up values.** `function_31c7d0` reads
   data that the source leaves out on purpose. Without `HALO2_PORT_XBE` a
   copy faults there on a map's first tick. `port/link/README.md` numbers
-  this stop 9, and stop 5 its 8.
+  this stop 9.
 - **9. A player hangs at the top of a jump.** Not a fault: the console does
   it too. A player that jumps with its gamepad otherwise still can stop near
   the top until its stick moves. The physics library puts the player's body
@@ -513,16 +533,11 @@ only its lowest bit.
 
 ### The host's moves of a client's player
 
-A client's machine owns its own player's movement. When a test moves a
-player on the host (`function_a9f70`, 0xa9f70, decides both ways):
-
-- the host keeps the move only when the new place is more than 2 from where
-  the client has its player (5 for a vehicle the client drives);
-- the client follows only when it is more than 3 away (8 for a vehicle).
-
-So a test's move of a client's player must be longer than 3 to hold on both
-copies. In between the two copies have the player in different places until
-the next move.
+A client's machine owns its own player's movement. When a test moves that
+player on the host, the host keeps the move only when the new place is more
+than 2 from where the client has it (5 for a vehicle), and the client
+follows only when it is more than 3 away (8 for a vehicle;
+`function_a9f70`). So a test's move must be longer than 3 to hold on both.
 
 ### The end of a game
 
@@ -551,25 +566,53 @@ the next move.
   machine that killed it (`function_14d3a0`), and a host can boot itself so.
   The tests press X only while their player lives.
 
+## The networks people have at home
+
+`home_network_test.py` puts two copies on made-up networks of these kinds,
+with no setting but where the table says so. The client has to find the
+host's game with the game's own search, keep it on its list, and join it:
+
+| The network | They meet |
+| --- | --- |
+| One card each; or each PC twice on one network, by cable and wireless | yes |
+| A virtual machine's card on both PCs, with the same address, and no router | yes |
+| A VPN that looks like any card and that the system sends everything through, on both, on the host or on the client | yes, past it |
+| One PC on two networks, whose way out is the network the other is not on | yes |
+| No broadcast reaches one of the two | yes |
+| No broadcast reaches either | no; yes once a setting of one names the other |
+| A firewall told no, on the client | no; yes once its setting names the host |
+| A firewall told no, on the host | no: its game is on nobody's list, which holds "Create New Game" alone |
+| Two copies on one PC, also with a virtual card and a VPN | yes |
+
+A search is answered within a frame or two, so the game stands in the list
+1.3 seconds after the list opens, which is when the game first asks. All of
+it holds as well with either of the two a Windows program, and six of them
+were tried with both.
+
 ## A full house
 
 A session holds 16 machines and 16 players, by the game's own rules.
-`full_house_test.py` fills the players' places with four copies of four
-players each (split screen). Everybody runs, jumps, shoots and throws
+`full_house_test.py` fills it: 16 copies with a player each, eight with two,
+or four with four (split screen). Everybody runs, jumps, shoots and throws
 grenades, so players die and come back.
 
-- **To the end.** The game ends by itself at its time limit and all 16 come
-  back to the lobby. Every copy has every player, 0.02 to 0.03 from where
-  the host has it in the middle, 0.10 at 95 of 100 and 0.4 at most. With
-  60 ms one way and 3 in 100 lost these are 0.09, 0.24 and 1.2.
-- **What it sends.** The host sends 42 KB a second in all and at most 58,
-  each client 5 KB. The lobby's announcement of a full session is 1 KB,
-  which is the longest datagram the game broadcasts.
-- **A member leaves in the game** with its four players and joins it again
-  while it runs. The others notice in 0.1 seconds, and all 16 play on.
-- **The host leaves in the game.** Another copy leads within half a second,
-  in the same game, and the 12 players left keep their places. The new host
-  ends the game and takes everybody back to the lobby.
+- **To the end.** The game ends by itself at its time limit and everybody
+  comes back to the lobby. Every copy has every player 0.02 to 0.04 from
+  where the host has it in the middle, 0.12 at 95 of 100 and 0.7 at most,
+  with four copies or with 16; one that is all at once somewhere else (a
+  new life) is there on the others 0.1 seconds later. Every copy's results
+  screen shows the same: names, scores, places, kills, deaths and medals.
+  Eight copies with 60 ms one way and 3 in 100 lost end the same too.
+- **What it sends.** With four copies the host sends 49 KB a second in all,
+  with 16 copies 385 KB and at most 532, which is 4 Mbit; each client 5 KB.
+  The lobby's announcement of a full session is 1 KB, which is the longest
+  datagram the game broadcasts.
+- **A member leaves in the game** with its players and joins it again while
+  it runs. The others notice in 0.1 seconds, and all 16 play on.
+- **The host leaves in the game.** Another copy leads within 0.6 seconds, in
+  the same game, also with 16 machines, and the players left keep their
+  places. The new host ends the game and takes everybody back to the lobby;
+  the results keep the row of the one that left.
 - **The host leaves in the lobby.** Another copy leads after 0.2 seconds,
   and starts the game.
 - **What a copy takes.** Without drawing, 43 MB and a tenth of a processor.
@@ -606,8 +649,7 @@ copy walked its player for half a minute:
 The places are the worst run's, with two copies or four, in the game's own
 units. A player covered up to 2.3 of them a second.
 
-- **Once in, nobody was thrown out** in any of the 20 games, with two
-  copies or with four.
+- **Once in, nobody was thrown out** in any of the 20 games.
 - **The places differ by the delay**, not by the loss. The host sees a
   client's player as late as the network is slow, and the client sees the
   others so. Shifted by that time the two walks agree within 0.05 to 0.18.
@@ -621,14 +663,12 @@ units. A player covered up to 2.3 of them a second.
   100 lost, and one in four or five with 10. The player tries again. The
   port hands the game every datagram that comes and changes none of those
   limits.
-- **A machine that leaves can join again at once.** A second after leaving,
-  all 159 tries of three clients held on a perfect network, all 126 at 150
-  ms (1.4 seconds each), and all 44 at 60 ms with 3 in 100 lost. It takes
-  the leaver's last word, "connection closed", which the game sends a frame
-  after it gave up the session's key (see "Secure addresses"). When a bad
-  network loses that word, the host's game may keep the old connection for
-  some seconds and give it to the same machine's next join. That join ends
-  without an answer after 8 seconds, and the player tries again.
+- **A machine that leaves can join again at once**: all 329 tries a second
+  after leaving held, on a perfect network and on two poor ones. When a bad
+  network loses the leaver's last word, the host's game may keep the old
+  connection for some seconds and give it to the same machine's next join.
+  That join ends without an answer after 8 seconds, and the player tries
+  again.
 
 ## Settings
 
@@ -637,10 +677,10 @@ the secure layer starts up.
 
 | Setting | What it does |
 | --- | --- |
-| `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, or `off` for none. Without it: an interface that is up and running and not the loopback one, first one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. |
-| `PORT_ONLINE_PORT_BASE` | Added to the game's datagram ports, 1000 to 1006, and to the port's own, 1002. 30000 without it. Copies that find each other by broadcast need the same base, or each other's in the next setting. |
-| `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. |
-| `PORT_ONLINE_BROADCAST` | Where a broadcast goes. Without it: the interface's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
+| `PORT_ONLINE_ADDRESS` | The host's IPv4 address to use, and no other card's, or `off` for none. Without it: all of the PC's cards, and first in the machine's address one that is up and running and not the loopback one, by preference one that can broadcast, then the one the system sends to far hosts from, then one whose address was given rather than its own choice. |
+| `PORT_ONLINE_PORT_BASE` | Added to the game's datagram ports, 1000 to 1006, and to the port's own, 1002. Without it 30000, or the first of 30100, 30200 and 30300 whose ports are free. |
+| `PORT_ONLINE_LINK_BASES` | The bases of other copies on the same network, a comma list of up to 16. Each broadcast goes to them too. Needed only for a base that was set and is not 30000. |
+| `PORT_ONLINE_BROADCAST` | Where a broadcast goes, a comma list of up to 16 addresses: other PCs', where a router lets no broadcast through. Without it: each card's own broadcast address, 127.255.255.255 for a 127 address, or 255.255.255.255. |
 | `PORT_ONLINE_ACCOUNTS` | The machine's accounts: up to 16 gamertags with commas between them, each of 1 to 15 letters, digits and spaces. One that does not read so is left out. |
 | `PORT_ONLINE_HEADSET` | The controllers that have a headset: numbers 0 to 3 with commas between them. |
 | `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | Either makes the headset the sound one. `host` is the host's own sound (`pulse` means the same); anything else names a sound file of 16-bit samples, one channel, 8,000 a second, which is spoken or written. There is one of each, for the first controller with a headset. **To talk, set both to `host`.** |
@@ -659,19 +699,16 @@ the test programs alone, whose first comment lists them.
 
 ## The socket set
 
-The game waits on sockets in one place: it watches a connection being made,
-and gives the wait 0 for the number of sockets to look at. The host's wait
-would then look at none, and its error set does not report a failed
-connection. So `xtl_net.h` declares the console's own set, or sends the
-game's wait to a function of the port's when the host's set is already
-declared. A failed connection shows in the error set and a made one in the
-write set, as the game's test expects.
+The game waits on sockets in one place, for a connection being made, and
+gives the wait 0 for the number of sockets to look at. The host's wait
+would look at none. So `xtl_net.h` declares the console's own set, or sends
+the game's wait to a function of the port's. A failed connection shows in
+the error set and a made one in the write set, as the game's test expects.
 
 ## Calling convention
 
-The game calls every function of these libraries as a standard call: the
-callee removes the arguments. The headers declare each one so, whatever
-default the compiler is given. The calls between `online_native.cpp` and
+The game calls every function of these libraries as a standard call, and
+the headers declare each one so. The calls between `online_native.cpp` and
 `online_host.c` are plain C calls with the cdecl convention written out.
 
 ## On Windows: the host side
@@ -746,17 +783,18 @@ Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
-| `build_test.py` | Offline answers: 158 checks, or 157 with the host's socket set. `--native`: 103 offline checks on the native build and 364 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 67 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
-| `changing_network_test.py` | 13 parts, 20 seconds: which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, floods. | Linux with user namespaces |
+| `build_test.py` | Offline answers: 158 checks, or 157 with the host's socket set. `--native`: 103 offline checks on the native build and 368 native ones, the name rule, and a stack overflow on each of the headset's threads. `--windows` builds both as Windows programs, with 67 checks of a real PC's ways, `--wine` runs them, `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
+| `changing_network_test.py` | 14 parts, 20 seconds: which card is taken, a cable out, another address, a network away for 1.5 to 13 seconds, a datagram that comes twice or to the wrong machine, floods. | Linux with user namespaces |
+| `home_network_test.py` | 17 layouts of two PCs' networks, 10 seconds each, below. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with `nft` |
 | `headset_server_test.py` | The sound server goes and comes back. 6 seconds. | Linux |
 | `online_service_test.py` | 66 checks of the online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. 59 checks. `--no-join` finds only. | the link |
 | `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. | the link; Linux |
 | `system_link_game_test.py` | A game, below. | the link, the maps |
-| `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--away`, `--every`, `--map-seconds` and `--expect` set how. | the same; Linux |
+| `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the same; Linux |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the same |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy, the option is refused where it means nothing. | nothing |
-| `full_house_test.py` | Four copies with four players each. `--scene` says who leaves, and when; `--scene joins` has the clients join and leave a lobby again and again and counts the joins that hold. | the same |
+| `full_house_test.py` | Up to 16 players on 2 to 16 copies (`--copies`, `--players`), and the results each copy holds at the end. `--scene` says who leaves, or whose PC sleeps, and when; `--scene joins` has the clients join and leave a lobby again and again and counts the joins that hold. | the same |
 
 Run one whole-game test at a time on a busy machine: a copy whose frames
 take seconds meets the game's own limits.
@@ -781,6 +819,7 @@ has its own player's walk. A `stop:` line says where a copy stopped.
 | `--actions 4` | The players take turns to fire from a vehicle's gunner seat at the others. At least 100 seconds. |
 | `--kill-edge` | With 4: a vehicle at the edge of a place that kills, so that the rules for places must refuse some. |
 | `--voice` | Everybody talks in the lobby, then in turns in the map, in reach and out of it, and the host records and plays voice mail. At least 62 seconds with two machines, 85 with three, 110 with four. |
+| `--radio` | With it, and `--variant 4` to 6: who talks out of reach holds the white button. Its team must hear it, and with two clients or more there is a player of another team, who must not. |
 | `--speak FILE` | The host speaks a sound file (16-bit samples, one channel, 8,000 a second, five minutes at most), and each earpiece's sound must follow it. |
 | `--speakers` | With it: the last client has no headset and must play the talk on its speakers. |
 | `--host-sound [system]` | With it: the sound output and the headset go through the host's own sound calls, on a stand-in library or, on Windows, the system's. |
@@ -857,13 +896,12 @@ test files stay out (`*_test.*`, `*_test_*.c`).
 - **A real Windows PC.** Every Windows run was under Wine, whose sockets
   never send the notice of a datagram that was not delivered; a made-up
   socket library stands in for that in `online_windows_test.c`.
-- **More than four machines in a game.** Four copies with four players each
-  fill a session's 16 players; its 16 machines were never filled. The
-  tables' ends are tested with made-up peers.
+- **Windows's own firewall.** What a "no" to its question does was tried
+  with a Linux filter that lets in only answers. Windows may let in more.
 - **Real networks.** Every run had its copies on one machine, on the
   loopback interface or in private networks.
-- **The internet.** Copies find each other by broadcast on one network, and
-  nothing here gets through a router.
+- **The internet.** Copies find each other on one network, and nothing here
+  gets through a router with address translation.
 - **Protection.** Nothing is signed or encrypted ("What a stranger on the
   network can send").
 - **IPv6** works for the socket calls and carries no game: a machine's

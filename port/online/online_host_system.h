@@ -60,10 +60,12 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
-/* What an interface is worth to the port, from its own address, whether it
-   can broadcast, and whether it is the one the system sends to far hosts
-   from; the first of the best is taken. The search for system link games
-   and its answers are broadcasts, so one that cannot (a private network's
+/* What an interface is worth as the first of the machine's addresses, from
+   its own address, whether it can broadcast, and whether it is the one the
+   system sends to far hosts from; the first of the best is taken. (A
+   search for games goes out on all of them, and the machine's others are
+   told beside this one, so another machine finds it by any.) One that
+   cannot broadcast (a private network's
    tunnel) comes last, though the system may send everything through it;
    then the way out, which is not a virtual machine's network; then an
    address that was given, before one an interface gave itself
@@ -72,14 +74,40 @@ static __inline int port_net_interface_worth(const unsigned char *own, int broad
 {
 	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
 }
-/* the address of the best IPv4 interface that is up (on a POSIX host: and
-   running) and is not the loopback one. 0 with it (4 bytes, network
-   order), -1 with none */
+/* A network card with an IPv4 address that is up (on a POSIX host: and
+   running) and is not the loopback one. The broadcast address is worked
+   out from the mask, and is zeros for one that cannot broadcast or whose
+   network has no room for one */
+struct port_net_card
+{
+	unsigned char address[4];
+	unsigned char mask[4];
+	unsigned char broadcast[4];
+};
+#define PORT_NET_CARDS_MAX 32
+
+/* ---- the host's part ---- */
+/* the cards, at most room of them: how many, or -1 when the host does not
+   say */
+int port_net_host_cards(struct port_net_card *cards, int room);
+/* the address the system would send from to a far host: 0 with it, or -1
+   when there is no way there */
+int port_net_host_way_out(unsigned char *address);
+/* the hardware addresses of the cards that have an IPv4 address, 6 bytes
+   each, at most room of them: how many (0 when the host does not say) */
+int port_net_host_hardware(unsigned char *addresses, int room);
+
+/* ---- the shared part, over those ---- */
+/* fills in a card's broadcast address from its other two and whether it
+   can broadcast */
+void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
+/* the address of the best card. 0 with it (4 bytes, network order), -1
+   with none */
 int port_net_host_scan(unsigned char *address);
-/* 1 while an interface that port_net_host_scan could take holds address */
+/* 1 while a card holds address */
 int port_net_host_holds(const unsigned char *address);
-/* the broadcast address of the interface that holds address, or
-   255.255.255.255 when no interface does or it has none */
+/* the broadcast address of the card that holds address, or
+   255.255.255.255 when no card does or it has none */
 void port_net_host_broadcast_of(const unsigned char *address, unsigned char *broadcast);
 
 /* an IPv4 address in dotted form: 1 with the 4 bytes (network order)

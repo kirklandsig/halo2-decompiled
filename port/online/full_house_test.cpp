@@ -1,7 +1,7 @@
-/* port: a full house: a system link game of up to four copies of the game
-   with up to four players each (split screen), which is the most a session
-   takes, 16. full_house_test.py builds it and runs the copies, each in a
-   network of its own.
+/* port: a full house: a system link game of up to 16 copies of the game
+   with up to four players each (split screen), and up to 16 players in
+   all, which is the most a session takes. full_house_test.py builds it and
+   runs the copies, each in a network of its own.
 
    It is the system link game test (system_link_game_test.cpp, included
    here whole: its start-up, frame, sign-in, join and end of a game) with
@@ -29,12 +29,19 @@
         is a join that held), with PORT_TEST_REST milliseconds between
         two tries. A failed join fails no check: how many a bad network
         costs is what the scene measures
+     5  as 1, but the last client does not leave: its PC goes to sleep.
+        The script stops the program and takes its network away once it
+        has written NAME-tired, and goes on with both after a while. It
+        looks at what became of its game, leaves what is left of it, and
+        joins again
 
    After the frames in the map each copy writes where it had every player
    (DIR/NAME-samples: the count, a word with bits for the players of this
    copy, three words more, then the samples: the game time, the wall clock,
    a word with bits for the players with a unit, a word unused, and 16
-   places).
+   places). After the game each copy writes what its results screen shows
+   (DIR/NAME-results, a line of text for each player): the script compares
+   them.
 
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
    too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS, _CLIENT,
@@ -50,6 +57,12 @@ void function_199e3c(long controller);
 long function_199f34(void);
 void function_190d4b(long index);
 
+/* what the results screen shows (function_232d77 0x232d77 makes it as the
+   game ends; the record it comes from goes when the main menu's map loads) */
+#include "postgame_statistics_storage.h"
+extern long g_51ec08;	/* the players on it */
+extern long g_50224c;	/* the game's type */
+
 enum
 {
 	PLAYERS = 16,
@@ -58,7 +71,8 @@ enum
 	SCENE_CLIENT_LEAVES = 1,
 	SCENE_HOST_LEAVES = 2,
 	SCENE_LOBBY = 3,
-	SCENE_JOINS = 4
+	SCENE_JOINS = 4,
+	SCENE_SLEEPS = 5
 };
 
 struct s_house_sample
@@ -414,6 +428,41 @@ static void house_walks(const char *directory, long players)
 		"this copy's samples are written");
 }
 
+/* the results of the game as this copy's results screen shows them: a line
+   for each player with its identifier, name, score, place, the four
+   numbers of its row, its medals, and how often it killed each of the
+   others in the rows' order */
+static void write_results(const char *directory)
+{
+	static char text[0x4000];
+	long count = g_51ec08;
+	int at = sprintf(text, "type %ld\n", g_50224c);
+	for (long i = 0; i < count && i < PLAYERS; i++)
+	{
+		const s_postgame_player *row = &g_55caf0[i];
+		const unsigned char *identifier = (const unsigned char *)&row->id;
+		at += sprintf(text + at, "player ");
+		for (unsigned k = 0; k < sizeof(row->id); k++)
+			at += sprintf(text + at, "%02x", identifier[k]);
+		at += sprintf(text + at, " name ");
+		for (int k = 0; k < 32 && row->name[k]; k++)
+			text[at++] = row->name[k] > ' ' && row->name[k] < 127 ? (char)row->name[k] : '_';
+		at += sprintf(text + at, " score ");
+		for (int k = 0; k < 16 && row->team_name[k]; k++)
+			text[at++] = row->team_name[k] > ' ' && row->team_name[k] < 127 ? (char)row->team_name[k] : '_';
+		at += sprintf(text + at, " place %d numbers %ld %ld %ld %ld medals %ld %08lx against", row->value70, row->value60, row->value64,
+			row->value68, row->value6c, row->medal_count, (unsigned long)row->medals);
+		for (long other = 0; other < count && other < PLAYERS; other++)
+			at += sprintf(text + at, " %ld", row->values[other]);
+		text[at++] = '\n';
+	}
+	printf("%sthe results: %ld player(s)\n", who, count);
+	check(count > 0, "this copy shows the game's results once the game is over");
+	char file[1024];
+	path(file, directory, client_file("results"));
+	check(port_link_test_write(file, text, at) == 0, "and they are written");
+}
+
 /* the leader's map, variant and countdown, as the lobby sets them */
 static bool start_the_game(long map_id, const char *map_path)
 {
@@ -434,7 +483,7 @@ static bool start_the_game(long map_id, const char *map_path)
 
 /* the game's end: the leader asks for it, unless it is over by itself;
    then everybody goes back to the lobby together */
-static void end_the_house(long members, long players, bool by_itself)
+static void end_the_house(const char *directory, long members, long players, bool by_itself)
 {
 	if (by_itself)
 		check(g_527330.state != 3, "the game ends by itself, at its time limit");
@@ -454,6 +503,7 @@ static void end_the_house(long members, long players, bool by_itself)
 	check(g_527330.state != 3 && menu_is_loaded(), "the game is over and the main menu's map is loaded again");
 	frames(5000, NULL);
 	check(house_is(members, players), "the session still has its members and players after the game");
+	write_results(directory);
 	if (leads())
 	{
 		step("the leader: back to the lobby (function_19a942 0x19a942)");
@@ -467,6 +517,45 @@ static void end_the_house(long members, long players, bool by_itself)
 	}
 	check(g_527330.state == 1, "the session is back in the lobby");
 	check(house_is(members, players), "with its members and players");
+}
+
+/* the PC of this copy sleeps: the script holds the program and takes its
+   network away once the file is there. Awake again, half a minute of
+   frames shows what became of its game */
+static void sleep_and_wake(const char *directory)
+{
+	step("the PC goes to sleep");
+	house_pads_still();
+	unsigned int start = port_link_test_milliseconds(), last_frame = start, longest = 0;
+	tell(directory, client_file("tired"));
+	while (longest < 2000 && port_link_test_milliseconds() - start < 60000)
+	{
+		frame();
+		pace();
+		unsigned int now = port_link_test_milliseconds();
+		if (now - last_frame > longest)
+			longest = now - last_frame;
+		last_frame = now;
+	}
+	check(longest >= 2000, "the script put this copy to sleep");
+	printf("%sslept for %u ms\n", who, longest);
+	long state = -2, owner = -2, count = -2;
+	start = port_link_test_milliseconds();
+	while (port_link_test_milliseconds() - start < 30000)
+	{
+		c_class_58d20 *s = session();
+		if (!s || s->state != state || g_527330.state != owner || s->member_count != count)
+		{
+			state = s ? s->state : -1;
+			owner = g_527330.state;
+			count = s ? s->member_count : -1;
+			printf("%s%u ms after waking: session state %ld (5 leads), members %ld, owner state %ld (3 in the game)\n", who,
+				port_link_test_milliseconds() - start, state, count, owner);
+			fflush(NULL);
+		}
+		frame();
+		pace();
+	}
 }
 
 /* waits until the machines from to to - 1 (the host is 0) have written
@@ -574,11 +663,13 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 	play_the_house(whole ? 900000 : seconds * 1000);
 	house_walks(directory, players);
 
-	if (scene == SCENE_CLIENT_LEAVES)
+	if (scene == SCENE_CLIENT_LEAVES || scene == SCENE_SLEEPS)
 	{
 		long before = g_510c54 ? g_510c54->game_time : 0;
 		if (last)
 		{
+			if (scene == SCENE_SLEEPS)
+				sleep_and_wake(directory);
 			check(leave_the_house(), "the member that left is out of the session and at its main menu");
 			/* the leaver's last word can be lost on the way: the host then
 			   keeps its channel for some seconds, and a join that comes
@@ -649,7 +740,7 @@ static void full_house(const char *directory, bool hosting, long map_id, const c
 		tell(directory, client_file("played"));
 		wait_for_files(directory, "played", machines - members, machines, 60000);
 	}
-	end_the_house(members, players, whole);
+	end_the_house(directory, members, players, whole);
 	tell(directory, client_file("done"));
 	if (leads())
 		wait_for_files(directory, "done", machines - members, machines, 60000);
@@ -669,7 +760,7 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	locals = port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
-	if (members_expected < 2 || members_expected > 4 || locals < 1 || locals > 4)
+	if (members_expected < 2 || locals < 1 || locals > 4 || members_expected * locals > PLAYERS)
 		return 2;
 	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	if (hosting)

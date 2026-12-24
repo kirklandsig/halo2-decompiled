@@ -175,7 +175,7 @@ static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XN
 {
 	port_net_frame frame;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.magic, "port", 4);
+	memcpy(frame.magic, PORT_NET_MAGIC, 4);
 	frame.kind = (unsigned char)kind;
 	memcpy(frame.sender, host, 4);
 	frame.sender[8] = (unsigned char)(base >> 8);
@@ -604,12 +604,57 @@ static void probes(void)
 	XNetQosListen(&kid, NULL, 0, 0, 0x10);
 }
 
+/* ---- doubles: a datagram that comes two ways, one for another machine, one of another state of the port ---- */
+
+static unsigned read_after(int s, const BYTE *data, int length, int times)
+{
+	members_read = 0;
+	for (int i = 0; i < times; i++)
+		cn_socket_send(s, "127.0.0.1", 1001 + (int)test_base, data, length);
+	cn_sleep(50);
+	receive_frame(take_any);
+	transport_frame();
+	return members_read;
+}
+
+static void doubles(void)
+{
+	static const BYTE other[4] = { 127, 0, 0, 3 };
+	BYTE data[80];
+	port_net_frame frame;
+	cn_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	transport_frame();
+	int s = cn_socket("127.0.0.3", 40999), length = header(data, PORT_NET_FRAME_PLAIN, other, test_base, NULL);
+	memcpy(data + length, "word", 4);
+	length += 4;
+	memcpy(&frame, data, sizeof(frame));
+	frame.number[0] = 7;
+	memcpy(data, &frame, sizeof(frame));
+	check(read_after(s, data, length, 2) == 2, "two datagrams that were sent once each are both read");
+	frame.again = 1;
+	memcpy(data, &frame, sizeof(frame));
+	check(read_after(s, data, length, 3) == 1, "one that was sent three ways is read once");
+	check(read_after(s, data, length, 1) == 0, "and not when it comes again later");
+	frame.number[0] = 8;
+	memcpy(data, &frame, sizeof(frame));
+	check(read_after(s, data, length, 1) == 1, "the next one is read");
+	frame.again = 0;
+	frame.for_whom[0] = 1;
+	memcpy(data, &frame, sizeof(frame));
+	check(read_after(s, data, length, 1) == 0, "one with another machine's mark is not");
+	frame.for_whom[0] = 0;
+	memcpy(frame.magic, "port", 4);
+	memcpy(data, &frame, sizeof(frame));
+	check(read_after(s, data, length, 2) == 0, "nor one of another state of the port, which is told of (below)");
+	cn_socket_close(s);
+}
+
 int __cdecl main(int argc, char **argv)
 {
 	const char *part = argc > 1 ? argv[1] : "";
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "cards", cards }, { "tunnel", tunnel }, { "cable", cable }, { "late", late }, { "moved", moved }, { "gap", gap }, { "long-gap", long_gap },
-		{ "gap-after-a-wait", gap_after_a_wait }, { "gone", gone }, { "none", none },
+		{ "gap-after-a-wait", gap_after_a_wait }, { "gone", gone }, { "none", none }, { "doubles", doubles },
 		{ "flood", flood }, { "drown", drown }, { "probes", probes } };
 	for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
 	{

@@ -60,14 +60,14 @@ sys.path.insert(0, HERE)
 import network_away_test as away                  # noqa: E402  (the private networks, the program)
 
 ROOT = away.ROOT
-NAMES = ("host", "client", "client2", "client3")
+NAMES = ("host", "client") + tuple("client%d" % k for k in range(2, 16))
 ADDRESS = "203.0.113.%d"                          # 11 and up
 START_SECONDS = 150                               # from the start to the map, at most
 END_SECONDS = 150                                 # from the last frame in the map to the end
 SWAP_SECONDS = 0.05
 GRID = [(delay, loss) for delay in (20, 60, 150) for loss in (1, 3, 10)]
 IP_AND_UDP = 28                                   # the network's own bytes in front of a datagram
-HEADER = 52                                       # the port's (PORT_NET_FRAME_SIZE, online_host.h)
+HEADER = 60                                       # the port's (PORT_NET_FRAME_SIZE, online_host.h)
 SAMPLE_HEAD = 5                                   # the words in front of a copy's samples
 
 
@@ -375,7 +375,8 @@ def main():
                     help="the folder with the game's maps/ (default: HALO2_PORT_DRIVE_D)")
     ap.add_argument("--map", default=None, help="the map's name (default: the first multiplayer map there)")
     ap.add_argument("--map-seconds", type=int, default=30, metavar="S", help="how long the game is played (default: 30)")
-    ap.add_argument("--copies", type=int, default=2, choices=(2, 3, 4), help="the host and its clients (default: 2)")
+    ap.add_argument("--copies", type=int, default=2, choices=range(2, 17), metavar="N",
+                    help="the host and its clients: 2 to 4 (default: 2); more for full_house_test.py's relay")
     ap.add_argument("--delay", type=float, default=60, metavar="MS", help="one way (default: 60)")
     ap.add_argument("--spread", type=float, default=None, metavar="MS", help="more or less by so much (default: a quarter of the delay)")
     ap.add_argument("--loss", type=float, default=3, metavar="PERCENT", help="(default: 3)")

@@ -15,6 +15,8 @@ that nothing leaves the machine and nothing of its is changed:
   (a better one comes in the menus), moved (the card gets another address),
   gap, long-gap, gap-after-a-wait and gone (the network is away for 1.5, 8,
   1.5 and 13 seconds with a session on), none (no card at first);
+- what comes twice, or to the wrong machine, or from another state of the
+  port: doubles;
 - what a stranger sends: flood (5,000 and 10,000 datagrams a second beside
   a member's), drown (all four ports, as fast as four senders can), probes
   (one machine asks for a session's data again and again).
@@ -33,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.append(os.path.join(ROOT, "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
-WAITING = ["cards", "tunnel", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none"]
+WAITING = ["cards", "tunnel", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles"]
 MEASURING = ["flood", "drown", "probes"]
 GAME_SIDE = ("online_offline.cpp", "online_native.cpp", "changing_network_test.cpp")
 HOST_SIDE = ("online_host.c", "voice_codec.c", "voice_sound.c", "voice_speakers_test_stand_in.c",
@@ -86,7 +88,7 @@ def build(online, out):
 
 def run(program, part):
     """One part in a network of its own: (its exit status, what it printed)."""
-    loopback = "ip link set lo up; " if part in MEASURING else ""
+    loopback = "ip link set lo up; " if part in MEASURING + ["doubles"] else ""
     env = {k: v for k, v in test_settings.fresh().items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     try:
         p = subprocess.run(["unshare", "-Urn", "sh", "-c", loopback + 'exec "$@"', "sh", program, part], env=env,

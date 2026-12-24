@@ -816,6 +816,48 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 	return 0;
 }
 
+/* the pitch of what is said in a sound file, in hertz: the middle one of
+   those of every loud 60 ms. The pitch of a piece is the shortest time
+   after which it is nearly as alike as it ever gets. 0 when nothing is loud */
+int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
+{
+	static short b[PORT_TEST_RATE * 12];
+	int found[PORT_TEST_RATE], count = port_test_sound(name, skip, b, PORT_TEST_RATE * 12), pieces = 0, at, i, j;
+	const int piece = PORT_TEST_RATE * 60 / 1000, shortest = PORT_TEST_RATE / 260, longest = PORT_TEST_RATE / 38;
+	for (at = 0; at + piece + longest <= count && pieces < PORT_TEST_RATE; at += piece)
+	{
+		double alike[PORT_TEST_RATE / 38 + 1], own = 0, most = 0;
+		for (i = 0; i < piece; i++)
+			own += (double)b[at + i] * b[at + i];
+		if (own < 1.0e6 * piece)
+			continue;
+		for (j = shortest; j <= longest; j++)
+		{
+			double across = 0, other = 1;
+			for (i = 0; i < piece; i++)
+			{
+				across += (double)b[at + i] * b[at + i + j];
+				other += (double)b[at + i + j] * b[at + i + j];
+			}
+			alike[j] = across / sqrt(own * other);
+			if (alike[j] > most)
+				most = alike[j];
+		}
+		for (j = shortest; j < longest && !(alike[j] > 0.85 * most && alike[j] >= alike[j + 1]); j++)
+			;
+		if (most > 0.3)
+			found[pieces++] = PORT_TEST_RATE / j;
+	}
+	for (i = 1; i < pieces; i++)
+		for (j = i; j > 0 && found[j] < found[j - 1]; j--)
+		{
+			int other = found[j];
+			found[j] = found[j - 1];
+			found[j - 1] = other;
+		}
+	return pieces ? found[pieces / 2] : 0;
+}
+
 /* samples in a heard file, and how many of them are not 0 */
 int PORT_TEST_CALL port_test_sound_size(const char *name, int skip, int *sounding)
 {

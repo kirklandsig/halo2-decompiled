@@ -7,6 +7,8 @@ nobody may be thrown out.
     python3 port/online/network_away_test.py --drive-d DIR --reuse --map-seconds 3600 --every 180   # an hour
     python3 port/online/network_away_test.py --drive-d DIR --reuse --away 8 --every 16 --map-seconds 85 --expect still-in
     python3 port/online/network_away_test.py --drive-d DIR --reuse --away 40 --every 10 --map-seconds 65 --expect thrown-out
+    python3 port/online/network_away_test.py --drive-d DIR --reuse --how sleep --away 4 --every 12 --expect still-in
+    python3 port/online/network_away_test.py --drive-d DIR --reuse --how address --second-card --away 20 --every 5 --map-seconds 60
 
 The program is the system link game test's (system_link_game_test.cpp,
 built from port/link.py's whole-game link as system_link_game_test.py
@@ -22,7 +24,10 @@ first, loses its network for --away seconds: the cable (the switch's end
 of it goes down: the card stays up without a carrier and keeps its
 address), and the next time round the address (the card goes down and its
 address with it, as a wireless network's does while it changes its
-station).
+station). --how names the ways it goes, in turn; there is one more, sleep:
+the program stands still as well, as when the PC sleeps for so long. With
+--second-card each PC has another card on the same switch, which stays up:
+the game then has to go on by that one, for as long as the first is away.
 
 It passes when every check of both copies passes (the players where the
 other copy has them, both members there after the game) and neither copy's
@@ -39,6 +44,7 @@ import argparse
 import importlib.util
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -48,11 +54,13 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.append(os.path.join(ROOT, "port"))
 import test_settings  # noqa: E402  (port/test_settings.py)
 ADDRESSES = {"host": "203.0.113.11", "client": "203.0.113.12"}
+SECOND = {"host": "203.0.113.21", "client": "203.0.113.22"}    # --second-card
 CARD = "%s/26 brd 203.0.113.63"
 START_SECONDS = 150                     # from the start to the map, at most
 END_SECONDS = 150                       # from the last frame in the map to the end
 # the checks that compare the players' walks on the two copies (system_link_game_test.cpp)
-WALKS = ("player walk with that client's stick", "has the players where the host has them", "has the walk the")
+WALKS = ("player walk with that client's stick", "player walks on the client's ground", "has the players where the host has them",
+         "has the walk the")
 
 
 def load(name, file):
@@ -97,7 +105,7 @@ def build(args, work, test, source="system_link_game_test.cpp"):
 
 def text_of(folder):
     with open(os.path.join(folder, "output.txt"), errors="replace") as f:
-        return f.read()
+        return f.read().replace("\r", "")
 
 
 def play(args, program, work):
@@ -115,6 +123,10 @@ def play(args, program, work):
                "ip link set %s-card netns %d" % (name, name, name, name, holders[name].pid))
             sh("ip link set lo up; ip link set %s-card name card0; ip addr add %s dev card0; ip link set card0 up"
                % (name, CARD % ADDRESSES[name]), holders[name])
+            if args.second_card:
+                sh("ip link add %s-end2 type veth peer name card1 netns %d; ip link set %s-end2 master switch0 up"
+                   % (name, holders[name].pid, name))
+                sh("ip addr add %s dev card1; ip link set card1 up" % (CARD % SECOND[name]), holders[name])
         return play_on(args, program, work, holders)
     finally:
         for holder in holders.values():
@@ -155,7 +167,8 @@ def play_on(args, program, work, holders):
     in_map = time.monotonic()
     away = []
     # each turn: whose network, and which way it goes
-    turns = [("host", "cable"), ("client", "cable"), ("host", "address"), ("client", "address")]
+    turns = [(name, how) for how in args.how.split(",") for name in ADDRESSES]
+    process = {name: copy for name, _, copy in copies}
     while running() and all(os.path.exists(os.path.join(exchange, name + "-loaded")) for name in ADDRESSES):
         due = args.every * (len(away) + 1)
         if due + args.away + 5 > args.map_seconds:
@@ -165,6 +178,8 @@ def play_on(args, program, work, holders):
             continue
         name, how = turns[len(away) % len(turns)]
         gone = time.monotonic()
+        if how == "sleep":
+            process[name].send_signal(signal.SIGSTOP)      # nsenter became the program
         if how == "cable":
             sh("ip link set %s-end down" % name)
         else:
@@ -174,6 +189,8 @@ def play_on(args, program, work, holders):
             sh("ip link set %s-end up" % name)
         else:
             sh("ip addr add %s dev card0; ip link set card0 up" % (CARD % ADDRESSES[name]), holders[name])
+        if how == "sleep":
+            process[name].send_signal(signal.SIGCONT)
         away.append("%.1f s in the map: the %s's %s, away for %.2f s" % (gone - in_map, name, how, time.monotonic() - gone))
         with open(os.path.join(work, "away.txt"), "a") as f:
             f.write(away[-1] + "\n")
@@ -217,11 +234,15 @@ def main():
     ap.add_argument("--map-seconds", type=int, default=45, metavar="S", help="how long the game is played (default: 45)")
     ap.add_argument("--every", type=float, default=8.0, metavar="S", help="the seconds from one loss to the next (default: 8)")
     ap.add_argument("--away", type=float, default=1.0, metavar="S", help="how long the network stays away (default: 1)")
+    ap.add_argument("--how", default="cable,address", metavar="WAY,WAY", help="cable, address, sleep (default: cable,address)")
+    ap.add_argument("--second-card", action="store_true", help="each PC has another card on the switch, which stays up")
     ap.add_argument("--expect", choices=("nobody-out", "still-in", "thrown-out"), default="nobody-out",
                     help="still-in: the players' walks may differ; thrown-out: a copy's transport has to stop")
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the program
     args = ap.parse_args()
+    if not set(args.how.split(",")) <= {"cable", "address", "sleep"}:
+        ap.error("--how takes cable, address and sleep")
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=("HALO2_PORT_XBE",))
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
@@ -233,8 +254,8 @@ def main():
     program = build(args, work, "network away test")
     if program is None:
         return 1
-    status = subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program] +
-                            sys.argv[1:]).returncode
+    status = subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--built", program,
+                             "--drive-d", args.drive_d] + sys.argv[1:]).returncode
     if args.expect == "thrown-out":
         status = 0 if status == 1 else 1
     print("network away test (%s): %s" % (args.expect, "pass" if status == 0 else "FAIL"))

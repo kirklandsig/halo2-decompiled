@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-r"""port/online/full_house_test.py: a full system link game: up to four
-copies of the game with up to four players each, and somebody who leaves.
+r"""port/online/full_house_test.py: a full system link game: up to 16
+players on 2 to 16 copies of the game, and somebody who leaves.
 
     python3 port/online/full_house_test.py --drive-d DIR --reuse                       # four copies, 16 players, 3 minutes
     python3 port/online/full_house_test.py --drive-d DIR --reuse --time-limit 480      # the game's own 8 minutes
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene client-leaves # in the game, and comes back
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene host-leaves   # in the game
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene lobby         # the host leaves in the lobby
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --scene sleeps        # a client's PC sleeps for a minute in the game
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 16 --players 1
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 2 --players 1
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 1 --scene joins \
         --map-seconds 180 --delay 150 --loss 10      # no game: each client joins the lobby and leaves it, again and again
@@ -15,19 +17,23 @@ The program is full_house_test.cpp (its head says what each copy does);
 the copies run as poor_network_test.py's do, each in a network of its own
 with that file's relay between them, which delays and loses nothing unless
 asked to (--delay, --loss, --swap). It passes when every check of every
-copy passes and no copy's transport stopped. It also says what each copy
-sent a second in the map, how fast each copy's game ran, how far the
-copies had the players from where the host had them, and the most memory
-each copy held.
+copy passes, no copy's transport stopped, and every copy that saw the game
+to its end shows the same results: each player's identifier, name, score,
+place, numbers, medals, and whom it killed how often. (In the scene in which a PC sleeps its
+transport may stop and start.) It also says what each copy sent a second
+in the map, how fast each copy's game ran, how far the copies had the
+players from where the host had them, and the most memory each copy held.
 
 A copy draws nothing, so four of them take less than one processor. Needs
 Linux with user namespaces, the ip and nsenter commands, and the game's
 maps. HALO2_PORT_XBE names the player's executable, as for the other
 whole-game runs. Output: build/port/TAG/full-house/ (--name)."""
 import argparse
+import itertools
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -37,9 +43,35 @@ sys.path.insert(0, HERE)
 import network_away_test as away                  # noqa: E402
 import poor_network_test as poor                  # noqa: E402
 
-SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins")
+SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
+
+
+def same_results(exchange, names, players):
+    """Whether these copies hold the same results of the game; says who
+    has what."""
+    held = {}
+    for name in names:
+        try:
+            with open(os.path.join(exchange, name + "-results")) as f:
+                held[name] = f.read().splitlines()
+        except OSError:
+            print("  %s has no results" % name)
+    if not held:
+        return False
+    first = next(iter(held))
+    scores = [re.search(r" score (\S*) place (-?\d+) numbers (-?\d+) (-?\d+) (-?\d+) ", line) for line in held[first]]
+    print("  the results, a player's score and its row's numbers: " + ", ".join("%s (%s %s %s)" % m.group(1, 3, 4, 5) for m in scores if m))
+    good = len(held) == len(names)
+    for name, lines in held.items():
+        other = [(a, b) for a, b in itertools.zip_longest(held[first], lines, fillvalue="(nothing)") if a != b]
+        good = good and not other
+        for a, b in other[:4]:
+            print("  %s has: %s\n  %s has: %s" % (first, a[:300], name, b[:300]))
+    rows = sum(l.startswith("player ") for l in held[first])
+    print("  the results of %d copies: %s, %d players" % (len(held), "the same" if good else "NOT the same", rows))
+    return good and rows >= players
 
 
 def play(args, program, work, names, holders, between):
@@ -80,14 +112,29 @@ def play(args, program, work, names, holders, between):
     def text(folder):
         return away.text_of(folder)
 
+    def sleep():
+        """The last client's PC sleeps: its program stands still and its
+        card is down, then both go on, the card first."""
+        name, _, copy = copies[-1]
+        inside = holders[name]
+        # nsenter became the program itself: it is this process
+        copy.send_signal(signal.SIGSTOP)
+        away.sh("ip link set card0 down; ip addr flush dev card0", inside)
+        time.sleep(args.sleep)
+        away.sh("ip addr add %s/26 brd 203.0.113.63 dev card0; ip link set card0 up" % (poor.ADDRESS % (10 + len(names))), inside)
+        copy.send_signal(signal.SIGCONT)
+
     played = args.time_limit if args.scene == "whole" else args.map_seconds
     limit = time.monotonic() + START_SECONDS + played + END_SECONDS
-    in_map = None
+    in_map, slept = None, args.scene != "sleeps"
     while any(copy.poll() is None for _, _, copy in copies) and time.monotonic() < limit:
         look()
         if in_map is None and all("into the map: there" in text(folder) for name, folder, _ in copies
                                   if not (args.scene == "lobby" and name == "host")):
             in_map = time.time()
+        if not slept and os.path.exists(os.path.join(exchange, names[-1] + "-tired")):
+            slept = True
+            sleep()
         time.sleep(0.5)
     print("%d copies with %d player(s) each, scene %s; load %.0f" % (len(names), args.players, args.scene, os.getloadavg()[0]))
     good = in_map is not None or args.scene == "joins"
@@ -99,12 +146,15 @@ def play(args, program, work, names, holders, between):
         starts, stops = (words.count("port online: call %s " % call) for call in ("XOnlineStartup", "XOnlineCleanup"))
         checks = [l for l in words.splitlines() if l.endswith("checks pass")]
         failed = [l for l in words.splitlines() if l.startswith("FAIL")]
+        if args.scene == "sleeps" and name == names[-1] and starts > 1:
+            print("  %s: its transport stopped and started again %d time(s)" % (name, stops))
+            starts, stops = 1, 0
         good = good and bool(checks) and code == 0 and starts == 1 and stops == 0
         print("  %s: %s%s; %d MB at most" % (
             name, checks[-1].split(") ", 1)[-1] if checks else "no end, exit %s: %s" % (code, words.strip()[-600:]),
             "" if starts == 1 and stops == 0 else "; the transport started %d time(s) and stopped %d" % (starts, stops),
             most.get(name, 0)))
-        for line in failed + [l for l in words.splitlines() if re.search(r"\) played for |noticed after|\) joins: |\) try \d+ .* ended with (?!2 )", l)]:
+        for line in failed + [l for l in words.splitlines() if re.search(r"\) played for |noticed after|\) slept for |after waking: |\) joins: |\) try \d+ .* ended with (?!2 )", l)]:
             print("    " + line.split(") ", 1)[-1] if line not in failed else "    " + line)
         if not args.keep_drives:
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
@@ -122,6 +172,9 @@ def play(args, program, work, names, holders, between):
         if apart:
             print("  %s has the %d players from where the host has them: %.2f in the middle, %.2f at 95 of 100, %.2f at most" % (
                 name, len(set(theirs) & set(here)), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
+    if args.scene != "joins":
+        good = same_results(exchange, [n for n in names if not (n == "host" and args.scene in ("host-leaves", "lobby"))],
+                            (len(names) - (args.scene in ("host-leaves", "lobby"))) * args.players) and good
     print("full house test: %s" % ("pass" if good else "FAIL"), flush=True)
     return 0 if good else 1
 
@@ -136,8 +189,9 @@ def main():
                     help="the folder with the game's maps/ (default: HALO2_PORT_DRIVE_D)")
     ap.add_argument("--map", default=None, help="the map's name (default: the first multiplayer map there)")
     ap.add_argument("--scene", choices=SCENES, default="whole", help="who leaves, and when (default: nobody)")
-    ap.add_argument("--copies", type=int, default=4, choices=(2, 3, 4), help="the host and its clients (default: 4)")
-    ap.add_argument("--players", type=int, default=4, choices=(1, 2, 3, 4), help="the players of each copy (default: 4)")
+    ap.add_argument("--copies", type=int, default=4, choices=range(2, 17), metavar="N", help="the host and its clients, 2 to 16 (default: 4)")
+    ap.add_argument("--players", type=int, default=4, choices=(1, 2, 3, 4), help="the players of each copy, 16 in all at most (default: 4)")
+    ap.add_argument("--sleep", type=float, default=60, metavar="S", help="--scene sleeps: how long the PC sleeps (default: 60)")
     ap.add_argument("--time-limit", type=int, default=180, metavar="S", help="the game's own end, for --scene whole (default: 180)")
     ap.add_argument("--map-seconds", type=int, default=30, metavar="S", help="the play before somebody leaves, or how long --scene joins goes on (default: 30)")
     ap.add_argument("--rest", type=float, default=12, metavar="S",
@@ -152,6 +206,8 @@ def main():
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the program
     args = ap.parse_args()
+    if args.copies * args.players > 16:
+        ap.error("a session takes 16 players at most")
     if args.spread is None:
         args.spread = args.delay / 4
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):

@@ -46,6 +46,7 @@ void __attribute__((cdecl)) port_test_exit(int code);
 int __attribute__((cdecl)) port_test_speech(const char *name, int rate);
 int __attribute__((cdecl)) port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud);
 int __attribute__((cdecl)) port_test_sound_size(const char *name, int skip, int *sounding);
+int __attribute__((cdecl)) port_test_pitch(const char *name, int skip);
 void __attribute__((cdecl)) port_test_remove(const char *name);
 int __attribute__((cdecl)) port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing);
 int __attribute__((cdecl)) port_test_overflow_run(void);
@@ -1028,13 +1029,13 @@ static bool send_forged(DWORD source, unsigned port, int kind, const XNADDR *sen
 	BYTE whole[sizeof(port_net_frame) + 64];
 	port_net_frame frame;
 	memset(&frame, 0, sizeof(frame));
-	memcpy(frame.magic, "port", 4);
+	memcpy(frame.magic, PORT_NET_MAGIC, 4);
 	frame.kind = (unsigned char)kind;
 	memcpy(frame.sender, sender, sizeof(frame.sender));
 	memcpy(frame.kid, kid, sizeof(frame.kid));
 	memcpy(whole, &frame, sizeof(frame));
-	if (length)
-		memcpy(whole + sizeof(frame), body, (unsigned)length);
+	for (int i = 0; i < length; i++)
+		whole[sizeof(frame) + i] = ((const BYTE *)body)[i];
 	return port_test_send_from(source, (unsigned short)port, whole, (int)sizeof(frame) + length, times) == 0;
 }
 
@@ -2296,6 +2297,30 @@ static void voice_sound(void)
 	sound_settings(engine, spoken, NULL);
 	check(test_order(5).given_up == 3, "sound: three lost frames are given up");
 	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
+
+	/* the voice mask of the profile's settings, which the game sets by its
+	   table's second entry (function_53810 0x53810): the words are heard at
+	   half the pitch, about as loud, and at their own again without it */
+	{
+		static const XHV_VOICE_MASK anonymous = XHV_VOICE_MASK_ANONYMOUS, none = XHV_VOICE_MASK_NONE;
+		int masked = 0, after = 0, masked_sound = 0;
+		for (int turn = 0; turn < 2; turn++)
+		{
+			sound_settings(engine, spoken, heard);
+			engine->UnregisterRemoteTalker(five);
+			engine->RegisterRemoteTalker(five);
+			check(SUCCEEDED(engine->SetVoiceMask(0, turn ? &none : &anonymous)), "sound: a voice mask is taken");
+			run = sound_run(engine, five, 2200, 1700, 0, 0);
+			sound_settings(engine, spoken, NULL);
+			*(turn ? &after : &masked) = port_test_pitch(heard, 44);
+			if (!turn)
+				port_test_sound_size(heard, 44, &masked_sound);
+		}
+		check(after >= 85 && after <= 150 && masked >= after * 40 / 100 && masked <= after * 68 / 100,
+			"sound: with the game's voice mask the word is heard at half the pitch it has without");
+		check(masked_sound >= 800 * 8 && masked_sound <= 1400 * 8, "sound: and whole");
+		printf("note: the voice mask: a voice heard at %d hertz is heard at %d with it\n", after, masked);
+	}
 
 	/* voice mail with the sound headset */
 	sound_settings(engine, spoken, heard);
