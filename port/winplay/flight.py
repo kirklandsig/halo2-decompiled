@@ -435,8 +435,10 @@ def add(driver, later):
     if HALL in level["waits"] and len(level["waits"][HALL]) == 1:
         level["waits"][HALL] = HALL_STEPS
     later.ALL_GOALS = tuple(g for lv in later.LEVELS.values() for g in lv["goals"])
-    own = dict((name, getattr(driver, name)) for name in ("rides", "by_road", "unwanted", "later_walk", "later_ground",
-                                                          "fight", "shield", "restored", "hidden"))
+    own = dict((name, getattr(driver, name)) for name in ("rides", "by_road", "unwanted", "later_walk", "fight", "shield",
+                                                          "restored", "hidden"))
+    # (not every driver looks at the floor round the unit; here it only serves to write a jump's way down)
+    own["later_ground"] = getattr(driver, "later_ground", lambda self, tick, reads, pos: None)
 
     def fight(self, seconds, tick, pos, fw, stand=False):
         self.s["at_floor"] = pos if on_floor(self.s, self.goals, pos) else None

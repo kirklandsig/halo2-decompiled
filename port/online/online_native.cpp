@@ -152,7 +152,7 @@ port_key port_keys[port_key_room];
 
 /* The game has a key registered from the moment it makes or joins a system
    link lobby until it is back in the main menu, and none in its menus:
-   function_07a920 0x7a920 is called for network_session_host 0x59bd0 (not
+   transport_security_register_key 0x7a920 is called for network_session_host 0x59bd0 (not
    for a session of this machine alone, mode 0), for a join and for an
    online match. This machine's address then stays (port_net_keep) */
 bool port_key_in_use(void)
@@ -1562,7 +1562,7 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    before that: online_search_update 0xb3200 reads one at the first answer and
    again at the end. A probe's round trip is from its own sending to the
    frame its answer is read in, so it includes up to a frame at each end
-   (the one user of the median, function_64480, clamps it to 50 to 2000
+   (the one user of the median, network_session_get_member_latency 0x64480, clamps it to 50 to 2000
    ms). The port measures no bandwidth: a result gives the
    lookup's own rate upstream and the rate the target set downstream (the
    game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the

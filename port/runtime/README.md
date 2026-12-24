@@ -274,6 +274,9 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
   (`map_request_and_wait`); with a copy both run unseen behind it (`main_play_intro_movie`). The copies
   of the levels stay, so a level played before loads faster; whether a console's start finds them
   is not known.
+- **The copies go to the disk as they are written**, as on the console: `port_WriteFile` flushes a
+  file the game opened unbuffered after every 8 MB, and a flush that fails is that write's failure.
+  One flush of up to 545 MB at the end would hold up the game's one thread for files for seconds.
 
 ## Saved games
 

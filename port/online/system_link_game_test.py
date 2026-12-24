@@ -246,16 +246,18 @@ def load(name, path):
     return module
 
 
-def first_multiplayer_map(folder):
-    """The first map file in folder, by name, that is neither one of the
-    maps the game's source names itself (the main menu and the two shared
-    maps) nor a campaign level (their names begin with a digit)."""
+def multiplayer_maps(folder):
+    """The map files in folder, by name, that are neither one of the maps
+    the game's source names itself (the main menu and the two shared maps)
+    nor a campaign level (their names begin with a digit)."""
     own = ("mainmenu", "shared", "single_player_shared")
-    for name in sorted(os.listdir(folder)):
-        stem, extension = os.path.splitext(name)
-        if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha():
-            return stem
-    return None
+    names = (os.path.splitext(name) for name in sorted(os.listdir(folder)))
+    return [stem for stem, extension in names if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha()]
+
+
+def first_multiplayer_map(folder):
+    """The first of them, or None."""
+    return next(iter(multiplayer_maps(folder)), None)
 
 
 SPEECH_RATE = 8000

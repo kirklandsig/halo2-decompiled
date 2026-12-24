@@ -14,6 +14,8 @@ players on 2 to 16 copies of the game, and somebody who leaves.
     python3 port/online/full_house_test.py --drive-d DIR --reuse --windows host        # a Windows program leads
     python3 port/online/full_house_test.py --drive-d DIR --reuse --type flag           # or ball, juggernaut, hill, bomb, territories
     python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --one-pc  # four copies on one PC
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --map every --time-limit 75 --type flag --then hill,ball
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --players 2 --copies 8 --houses 2 --voice
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 1 --scene joins \
         --map-seconds 180 --delay 150 --loss 10      # no game: each client joins the lobby and leaves it, again and again
 
@@ -49,7 +51,23 @@ territories); those may be of teams or not, and go in rounds of --time-limit
 each: three, where the game would go on until somebody has won three.
 
 With --then the same people play on: a game of each kind it names, one after
-another, each judged as the first.
+another, each judged as the first. --map can name a map for each game, and
+"every" takes all the multiplayer maps there; the shorter of the two lists goes
+round. Each copy also writes down where it has the map's own vehicles and
+crates and how far its machines have moved (full_house_test_world.h).
+
+With --houses 2 half of the copies play a session of their own beside the
+others', on the same network: every client has to find both on its list and
+join its own, and no session may hear or see anything of the other.
+
+With --lacks the last client's folder has no file of the first map: the lobby
+has to say so on every copy and start nothing, and all play on the next map.
+
+With --switch a player presses the map's switch, on another machine in each
+game, and the gate has to open on every copy (full_house_test_world.h). With
+--board players take vehicles from each other, and every copy has to have the
+same player in the same seat (full_house_test_board.h). The map has to have a
+switch, or vehicles with a seat for that.
 
 With --one-pc the copies share one PC and start at the same moment: each has
 to find ports of its own.
@@ -89,10 +107,14 @@ BY_TEAMS = KINDS[4:]
 WITH_THINGS = ("ball", "flag", "bomb")
 ROUNDS = 4                                        # a ready-made variant is cut to three rounds; their overtime comes on top
 PLACE = 0.5                                       # and have a thing that lies still so far from where the host has it, in world units
+SANK = 2.0                                        # what a crate that came before the one below it is off by, at most
+TURNED = 0.05                                     # a machine may be so far from where it has to be, of its whole way
 LATE = 1.5                                        # a client may be so many seconds behind the host with what it says of the game
+WORLD = {1: "vehicle", 2: "weapon", 3: "grenade", 6: "scenery", 7: "machine", 8: "control", 11: "crate"}      # the types of the map's own things
 SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
+GAMES = 16                                        # one after another, at most
 ANOTHER_SECONDS = 150                             # the lobby, the map's loading and the results of each game after it
 
 
@@ -165,18 +187,20 @@ def wrong_for(host, client, end):
     return wrong / 1000, behind
 
 
-def same_objective(exchange, names, kind, later=""):
+def same_objective(exchange, names, kind, later="", what="-objective"):
     """Whether the clients' games said of the objective what the host's
-    did; says what happened in it."""
+    did; says what happened in it. With what "-rides" the same about who sits
+    in which vehicle (full_house_test_board.h)."""
     lists = {}
     for name in names:
         try:
-            lists[name] = objective_notes(os.path.join(exchange, name + "-objective" + later))
+            lists[name] = objective_notes(os.path.join(exchange, name + what + later))
         except OSError:
             print("  %s wrote nothing about the objective" % name)
             return False
     leader = next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
-    host = lists[leader]
+    host, rides = lists[leader], what == "-rides"
+    about = (lambda player: "where player %d sits" % player) if rides else key_name
     # as long as every copy looked: one that froze has to be found wrong, and not to end the comparison
     end = min(notes.pop(-1)[0][0] for notes in lists.values())
     good, behind = True, []
@@ -184,15 +208,18 @@ def same_objective(exchange, names, kind, later=""):
         for key in sorted(set(host) | set(lists[name])):
             if key not in host or key not in lists[name]:
                 good = False
-                print("  only %s says anything of %s" % (leader if key in host else name, key_name(key)))
+                print("  only %s says anything of %s" % (leader if key in host else name, about(key)))
                 continue
             wrong, late = wrong_for(host[key], [c for c in lists[name][key] if c[0] < end], end)
             behind += late
             if wrong > 0:
                 good = False
-                print("  %s was wrong about %s for %.1f s" % (name, key_name(key), wrong))
-    carriers = [v for key, changes in host.items() if 24 <= key < 33 for _, v in changes if v >= 0]
+                print("  %s was wrong about %s for %.1f s" % (name, about(key), wrong))
     says = ["%d changes on the leader, %s" % (sum(len(c) for c in host.values()), leader)]
+    if rides:
+        says.append("somebody took a seat %d times" % sum(v >= 0 for changes in host.values() for _, v in changes))
+        host = {}
+    carriers = [v for key, changes in host.items() if 24 <= key < 33 for _, v in changes if v >= 0]
     if carriers:
         says.append("a thing taken %d times, by %d players" % (len(carriers), len(set(carriers))))
     if 43 in host:
@@ -202,8 +229,9 @@ def same_objective(exchange, names, kind, later=""):
         says.append("a territory taken %d times, by %d players" % (len(holders), len(set(holders))))
     if 44 in host:
         says.append("%d changes of the juggernaut" % (len(host[44]) - 1))
-    says.append("points: " + ", ".join("%s %d" % (key_name(key).replace("'s score", ""), max(v for _, v in changes))
-                                       for key, changes in sorted(host.items()) if key < 24 and max(v for _, v in changes) > 0))
+    if not rides:
+        says.append("points: " + ", ".join("%s %d" % (key_name(key).replace("'s score", ""), max(v for _, v in changes))
+                                           for key, changes in sorted(host.items()) if key < 24 and max(v for _, v in changes) > 0))
     behind.sort()
     if behind:
         says.append("the others behind by %.2f s in the middle, %.2f at 95 of 100, %.2f at most" % (
@@ -228,6 +256,43 @@ def places(path):
     return lists
 
 
+def lists_of(exchange, names, what, read):
+    """What each copy wrote in its file of that name, or None."""
+    lists = {}
+    for name in names:
+        try:
+            lists[name] = read(os.path.join(exchange, name + what))
+        except OSError:
+            print("  %s wrote no %s" % (name, name + what))
+            return None
+    return lists
+
+
+def leader_of(exchange, names, later):
+    return next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
+
+
+def all_looked(lists):
+    """From when to when every copy looked, one that joined the running game
+    too; takes each list's last line out."""
+    end = min(slots.pop(-1)[0][0] for slots in lists.values())
+    return max(min(rows[0][0] for rows in slots.values()) if slots else end for slots in lists.values()), end
+
+
+def lay_still(rows, begin, end):
+    """The rows of a thing that had not moved for LATE seconds and did not
+    for as long after."""
+    margin, still = int(LATE * 1000), []
+    for i, row in enumerate(rows):
+        if not begin + margin <= row[0] <= end - margin:
+            continue
+        near = [r for r in rows[max(0, i - 8):i + 9] if abs(r[0] - row[0]) <= margin + 300]
+        if near[0][0] <= row[0] - margin and near[-1][0] >= row[0] + margin and all(b[0] - a[0] < 1000 for a, b in zip(near, near[1:])) and \
+                all(math.dist(row[1], r[1]) < 0.1 for r in near):
+            still.append(row)
+    return still
+
+
 def same_places(exchange, names, later=""):
     """Whether a thing that lies still on the leader (a dropped flag, a ball,
     one at its home) lies at the same place on the others. A thing that came
@@ -236,27 +301,13 @@ def same_places(exchange, names, later=""):
     in this order (0xa2140), which wakes it. Whoever takes it next puts that
     right. So one that falls straight down from where the leader has it with
     no ground under it is counted, and is not wrong."""
-    lists = {}
-    for name in names:
-        try:
-            lists[name] = places(os.path.join(exchange, name + "-lies" + later))
-        except OSError:
-            print("  %s wrote nothing about where the things lay" % name)
-            return False
-    leader = next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
-    margin, good, apart, spots, fell = int(LATE * 1000), True, [], set(), set()
-    # as long as every copy looked: one that joined the running game began later
-    end = min(slots.pop(-1)[0][0] for slots in lists.values())
-    begin = max(min(rows[0][0] for rows in slots.values()) if slots else end for slots in lists.values())
+    lists = lists_of(exchange, names, "-lies" + later, places)
+    if not lists:
+        return False
+    leader, good, apart, spots, fell = leader_of(exchange, names, later), True, [], set(), set()
+    begin, end = all_looked(lists)
     for slot, host in lists[leader].items():
-        still = []
-        for i, (at, place, ground) in enumerate(host):
-            if not begin + margin <= at <= end - margin:
-                continue
-            near = [(c, p) for c, p, _ in host[max(0, i - 8):i + 9] if abs(c - at) <= margin + 300]
-            if near[0][0] <= at - margin and near[-1][0] >= at + margin and all(b[0] - a[0] < 1000 for a, b in zip(near, near[1:])) and \
-                    all(math.dist(place, p) < 0.1 for _, p in near):
-                still.append((at, place, ground))
+        still = lay_still(host, begin, end)
         spots |= {(slot,) + tuple(round(x) for x in place) for _, place, _ in still}
         for name in (n for n in names if n != leader):
             its, k, worst = lists[name].get(slot, []), 0, (0.0, 0)
@@ -282,6 +333,172 @@ def same_places(exchange, names, later=""):
             len(spots), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
     for name, slot, *place in sorted(fell):
         print("  on %s thing %d fell from the edge at %s, where it lay on %s: the game's own" % (name, slot, tuple(place), leader))
+    return good
+
+
+def world_rows(path):
+    """What a copy wrote of the map's own things: for each number the clock,
+    the values, the type and whether there is ground under it, twice a second."""
+    lists = {}
+    with open(path) as f:
+        for clock, number, kind, x, y, z, ground in (line.split() for line in f):
+            lists.setdefault(int(number), []).append((int(clock), (float(x), float(y), float(z)), int(kind), ground == "1"))
+    return lists
+
+
+def goes_round(rows):
+    """Whether a machine is a wheel: one of its motions falls from near 1 to
+    near 0 and rises before and after that, where a gate stops at either."""
+    for i in (0, 1):
+        steps = [two[1][i] - one[1][i] for one, two in zip(rows, rows[1:])]
+        if any(step < -0.5 and before > 0 and after > 0 for before, step, after in zip(steps, steps[1:], steps[2:])):
+            return True
+    return False
+
+
+def turned_by(a, b, wheel):
+    """How far two values of a machine's motion are apart."""
+    return min(abs(a - b), 1 - abs(a - b)) if wheel else abs(a - b)
+
+
+def had_turned(rows, at, k, wheel):
+    """How far a machine's motions had come at a time between two looks, the
+    k-th of rows and the next; a wheel takes the shorter way round."""
+    (before, first), (after, then) = rows[k][:2], rows[k + 1][:2]
+    part = (at - before) / max(1, after - before)
+    return [(a + part * ((b - a + 0.5) % 1 - 0.5)) % 1 if wheel and abs(b - a) > 0.5 else a + part * (b - a) for a, b in zip(first, then)]
+
+
+def on_its_way(rows, k, values):
+    """How far the values are from what a machine passes between two looks, the
+    k-th of rows and the next, when it starts or stops between them: nobody
+    saw when. Else None."""
+    ends = [row[1] for row in rows[max(0, k - 1):k + 3]]
+    still = [max(abs(a - b) for a, b in zip(one, two)) < 0.01 for one, two in zip(ends, ends[1:])]
+    if len(still) < 2 or still[min(k, 1)] or not any(still):
+        return None
+    return max(max(min(a, b) - v, v - max(a, b), 0) for a, b, v in zip(rows[k][1], rows[k + 1][1], values))
+
+
+def passed_by(one, two, place):
+    """How near the straight way from one look's place to the next goes."""
+    way = [b - a for a, b in zip(one, two)]
+    length = sum(w * w for w in way)
+    part = min(1, max(0, sum((p - a) * w for p, a, w in zip(place, one, way)) / length)) if length else 0
+    return math.dist(place, [a + part * w for a, w in zip(one, way)])
+
+
+def went_on(host, its, at, place, there, item, ground):
+    """Whether a thing was where the leader's came to rest, and has gone on
+    from there. A weapon or a grenade may fall, also through the floor, and
+    may have done so before anybody looked. A crate may roll down a slope or
+    fall from a rim, but not through the ground the leader has under it."""
+    dropped, across = place[2] - there[2], math.dist(place[:2], there[:2])
+    if item and dropped > 0:
+        return True
+    since = at
+    for row in reversed(host):
+        if row[0] <= at:
+            if math.dist(row[1], place) >= 0.1:
+                break
+            since = row[0]
+    return not (ground and dropped > max(across, PLACE)) and any(
+        since - 1100 <= one[0] <= at and passed_by(one[1], two[1], place) <= PLACE for one, two in zip(its, its[1:]))
+
+
+def same_world(exchange, names, later=""):
+    """Whether the vehicles, crates, weapons and grenades that lie still on the
+    leader lie there on the others too (the game itself puts one right that is more than 0.2
+    off, 0xa9f70), and the machines are where the leader's were half a second
+    before at the most.
+
+    Two differences are the game's own, and are counted and not wrong. A thing
+    that comes to rest on the leader may still spin. A client's is laid to rest
+    first and then given that spin (0xa2140), which wakes it (0xb77d0), and an
+    item that is awake looks for the floor from a hair under it (0x10b850): it
+    falls through, on every client alike. The leader sends only what has moved
+    again (0xa5e70), so nothing puts it right until somebody moves the leader's.
+    That is one in some 160; more than one in twenty is wrong. Crates can
+    go on too, down a slope or over a rim (went_on). And a new round's crates come
+    to a client one by one, the nearest first (0x8a460), so one that stands on
+    another may be there before it, and sinks."""
+    lists = lists_of(exchange, names, "-world" + later, world_rows)
+    if not lists:
+        return False
+    leader, good, apart, turned, moved, has = leader_of(exchange, names, later), True, [], [], {}, {}
+    begin, end = all_looked(lists)
+    late, sank, fell = int(LATE * 1000), [], set()
+    for number, host in sorted(lists[leader].items()):
+        kind = WORLD.get(host[0][2], "thing")
+        machine = kind in ("machine", "control")
+        wheel = machine and goes_round(host)
+        has[kind] = has.get(kind, 0) + 1
+        moved[kind] = moved.get(kind, 0) + (max(math.dist(host[0][1], row[1]) for row in host) > (0.02 if machine else PLACE))
+        rows = [row for row in host if begin + late <= row[0] <= end - late] if machine else lay_still(host, begin, end)
+        for name in (n for n in names if n != leader):
+            its, k, h, wrong, worst, missing, slept = lists[name].get(number, []), 0, 0, 0, 0.0, 0, 0.0
+            for at, place, _, ground in rows:
+                while k + 1 < len(its) and abs(its[k + 1][0] - at) <= abs(its[k][0] - at):
+                    k += 1
+                if not its or abs(its[k][0] - at) > 1100:
+                    missing += 1
+                    continue
+                away_by = math.dist(place, its[k][1])
+                if machine:
+                    ways = []
+                    for before in range(-100, 501, 50):     # both copies' looks may be a frame or two off
+                        then = its[k][0] - before
+                        while h > 0 and host[h][0] > then:
+                            h -= 1
+                        while h + 2 < len(host) and host[h + 1][0] < then:
+                            h += 1
+                        ways.append(max(turned_by(a, b, wheel) for a, b in zip(had_turned(host, then, h, wheel), its[k][1])))
+                        way = on_its_way(host, h, its[k][1])
+                        if way is not None:
+                            ways[-1] = min(ways[-1], way)
+                    away_by = min(ways)
+                    turned.append(ways[2])
+                elif away_by > PLACE and kind == "crate" and host[0][0] > begin + late and math.dist(host[0][1], place) < 0.05 and \
+                        away_by < SANK and (at < host[0][0] + 2 * late or
+                                            max(math.dist(its[k][1], row[1]) for row in its[max(0, k - 3):k + 4]) < 0.1):
+                    slept = max(slept, away_by)
+                    continue
+                elif away_by > PLACE and kind != "vehicle" and went_on(host, its, at, place, its[k][1], kind in ("weapon", "grenade"), ground):
+                    fell.add((name, kind, number & 0xffffffff))
+                    continue
+                else:
+                    apart.append(away_by)
+                wrong += away_by > (TURNED if machine else PLACE)
+                worst = max(worst, away_by)
+            if slept:
+                sank.append((name, number & 0xffffffff, slept))
+            if wrong or missing:
+                good = False
+                print("  %s: the %s %x was somewhere else in %d of %d looks, by %.2f at most, and not there in %d" % (
+                    name, kind, number & 0xffffffff, wrong, len(rows), worst, missing))
+    for name in (n for n in names if n != leader):
+        for number, its in sorted(lists[name].items()):
+            clocks = [row[0] for row in lists[leader].get(number, [])]
+            # its number is new for each thing, so the leader had it all the time from its first look to its last
+            left = [at for at, *_ in its if begin + late <= at <= end - late and not (clocks and clocks[0] - late <= at <= clocks[-1] + late)]
+            if len(left) > 2:       # what lay there for a moment can fall between two of the leader's looks
+                good = False
+                print("  %s has a %s %x in %d looks from %d on that %s has not" % (
+                    name, WORLD.get(its[0][2], "thing"), number & 0xffffffff, len(left), left[0], leader))
+    print("  the map's own things: " + (", ".join("%d %s%s, %d moved" % (n, kind, "" if n == 1 or kind == "scenery" else "s", moved[kind])
+                                                  for kind, n in sorted(has.items())) or "none"))
+    if fell:
+        few = len({number for _, _, number in fell}) <= 2 + sum(has.get(kind, 0) for kind in ("weapon", "grenade", "crate")) / 20
+        good = good and few
+        print("  what rests on the leader and went on from there: %s: %s" % (", ".join(
+            "%s %x on %s" % (kind, number, name) for name, kind, number in sorted(fell)), "the game's own" if few else "TOO MANY"))
+    if sank:
+        print("  crates of a later round that settled lower or beside: %s: the game's own" % ", ".join("%x on %s, by %.2f" % (n, c, by) for c, n, by in sank))
+    for what, by in (("what lay still did so on the others", apart), ("the machines had come as far there", turned)):
+        if by:
+            by.sort()
+            print("  %s, %.2f apart in the middle, %.2f at 95 of 100, %.2f at most, in %d looks" % (
+                what, by[len(by) // 2], by[int(len(by) * 0.95)], by[-1], len(by)))
     return good
 
 
@@ -319,16 +536,61 @@ def frames_lost(percent, packets=15, frames=5):
     return most * frames
 
 
+def without(drive, lacks, folder):
+    """A folder with links to everything of the player's folder but one map."""
+    os.makedirs(os.path.join(folder, "maps"))
+    for part in ("", "maps"):
+        for name in os.listdir(os.path.join(drive, part)):
+            if name != "maps" and name.lower() != lacks + ".map":
+                os.symlink(os.path.abspath(os.path.join(drive, part, name)), os.path.join(folder, part, name))
+    return folder
+
+
+def same_games(args, exchange, names):
+    """Whether the copies of one session agree about all its games."""
+    good, first = True, os.path.join(exchange, "host-samples")
+    for name in names[1:]:
+        mine = os.path.join(exchange, name + "-samples")
+        if not (args.scene == "whole" and os.path.exists(first) and os.path.exists(mine)):
+            continue
+        theirs, here = poor.samples_of(first, 16), poor.samples_of(mine, 16)
+        apart = sorted(d for player in set(theirs) & set(here) for d in poor.apart(here[player], theirs[player]))
+        if apart:
+            print("  %s has the %d players from where the host has them: %.2f in the middle, %.2f at 95 of 100, %.2f at most" % (
+                name, len(set(theirs) & set(here)), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
+    if args.scene == "joins":
+        return good
+    if args.scene in ("host-leaves", "lobby"):
+        names = names[1:]
+    for number, kind in enumerate(args.kinds, 1):
+        later = "-%d" % number if number > 1 else ""
+        if number > 1:
+            print("  game %d%s:" % (number, ", " + kind if kind != "slayer" else ""))
+        if kind != "slayer":
+            good = same_objective(exchange, names, kind, later) and good
+        if kind_of(kind) in WITH_THINGS:
+            good = same_places(exchange, names, later) and good
+        if args.board:
+            good = same_objective(exchange, names, "who sits in which vehicle", later, "-rides") and good
+        good = same_world(exchange, names, later) and good
+        good = same_results(exchange, names, len(names) * args.players, later) and good
+    return good
+
+
 def play(args, programs, work, names, holders, between):
-    exchange = os.path.join(work, "exchange")
-    os.makedirs(exchange)
+    # one folder for each session's copies, which take their roles by the first names
+    each = len(names) // args.houses
+    exchanges = [os.path.join(work, "exchange%s" % (house or "")) for house in range(args.houses)]
+    for folder in exchanges:
+        os.makedirs(folder)
+    exchange = exchanges[0]
     copies, most, prefixes = [], {}, []
     map_id = "0"
     link_test = away.load("online_system_link_test", "system_link_test.py")
     on_windows = windows_names(args.windows, names)
     wine, no_randomisation = link_test.wine_command()[:2] if on_windows else (None, None)
     played = args.time_limit if args.scene == "whole" else args.map_seconds
-    after = args.then.split(",") if args.then else []
+    after = args.kinds[1:]
     # a ready-made variant may be played in rounds, each with its own time
     seconds = START_SECONDS + END_SECONDS + len(after) * ANOTHER_SECONDS + sum(
         played * (ROUNDS if ":" in kind else 1) for kind in [args.type] + after)
@@ -341,22 +603,27 @@ def play(args, programs, work, names, holders, between):
             env["HALO2_PORT_XBE"] = os.environ["HALO2_PORT_XBE"]
         env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0",
                    HALO2_PORT_DRIVE_D=os.path.abspath(args.drive_d), PORT_ONLINE_TRACE="1",
-                   PORT_TEST_MEMBERS=str(len(names)), PORT_TEST_CLIENT=str(number), PORT_TEST_LOCAL=str(args.players),
+                   PORT_TEST_MEMBERS=str(each), PORT_TEST_CLIENT=str(number % each), PORT_TEST_LOCAL=str(args.players),
+                   PORT_TEST_HOUSES=str(args.houses),
                    PORT_TEST_SCENE=str(SCENES.index(args.scene)), PORT_TEST_MAP_SECONDS=str(args.map_seconds),
                    PORT_TEST_TIME_LIMIT=str(args.time_limit if args.scene == "whole" else 0))
         env["PORT_TEST_REST"] = str(int(args.rest * 1000))
-        env["PORT_TEST_VARIANT"] = str(KINDS.index(kind_of(args.type)))
-        env["PORT_TEST_THEN"] = "".join(str(KINDS.index(kind_of(kind)) + 1) for kind in reversed(after)) or "0"
         for game, kind in enumerate([args.type] + after, 1):
+            env["PORT_TEST_VARIANT%s" % (game if game > 1 else "")] = str(KINDS.index(kind_of(kind)))
             env["PORT_TEST_PRESET%s" % (game if game > 1 else "")] = kind.partition(":")[2] or "0"
         if args.trace:
             env["PORT_ONLINE_TRACE_PACKETS"] = "1"
+        env.update(PORT_TEST_SWITCH=str(int(args.switch)), PORT_TEST_BOARD=str(int(args.board)))
+        if args.lacks:
+            env["PORT_TEST_LACKS"] = "1"
+            if number % each == each - 1:
+                env["HALO2_PORT_DRIVE_D"] = without(args.drive_d, args.map.partition("/")[2].split(",")[0], os.path.join(folder, "d"))
         if args.voice:
             env.update(PORT_TEST_VOICE="1", PORT_ONLINE_HEADSET="0", PORT_TEST_VOICE_LOST=str(frames_lost(args.loss)))
-        command, shared, more = [programs.get("posix")], exchange, {}
+        command, shared, more = [programs.get("posix")], exchanges[number // each], {}
         if name in on_windows:
             prefixes.append(wine_layer(args.wine_base, os.path.join(work, "wine", name)))
-            command, shared = [wine, programs["windows"]], link_test.windows_path(exchange)
+            command, shared = [wine, programs["windows"]], link_test.windows_path(shared)
             for key in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE"):
                 if key in env:
                     env[key] = link_test.windows_path(env[key])
@@ -365,7 +632,7 @@ def play(args, programs, work, names, holders, between):
         with open(os.path.join(folder, "output.txt"), "w") as output:
             copies.append((name, folder, subprocess.Popen(
                 ["nsenter", "--net=/proc/%d/ns/net" % holders["host" if args.one_pc else name].pid, "--"] + command +
-                ["host" if number == 0 else "client", shared, map_id, args.map],
+                ["host" if number % each == 0 else "client", shared, map_id, args.map],
                 cwd=folder, env=env, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **more)))
 
     def look():
@@ -433,7 +700,7 @@ def play(args, programs, work, names, holders, between):
         near = sum(int(n) for _, folder, _ in copies for n in re.findall(r"surely in reach in (\d+)", text(folder)))
         print("  voice: %d turns on all copies with a talker surely in reach%s" % (near, "" if near else ": nobody met anybody for long"))
         # few players may never meet on a large map
-        good = good and (near > 0 or len(names) < 8)
+        good = good and (near > 0 or each < 8)
         if kind_of(args.type) in BY_TEAMS:
             radio = sum(int(n) for _, folder, _ in copies for n in re.findall(r"never near was heard in (\d+) turns", text(folder)))
             print("  voice: %d turns heard by radio alone, from a talker of the team who was never near" % radio)
@@ -452,30 +719,10 @@ def play(args, programs, work, names, holders, between):
     elif in_map:
         for name in names:
             print("  %s sent in the map: %s" % (name, poor.SENT % poor.sent(relayed, name, int(in_map) + 2, int(in_map) + min(played, 600) - 2)))
-    first = os.path.join(exchange, "host-samples")
-    for name in names[1:]:
-        mine = os.path.join(exchange, name + "-samples")
-        if not (args.scene == "whole" and os.path.exists(first) and os.path.exists(mine)):
-            continue
-        theirs, here = poor.samples_of(first, 16), poor.samples_of(mine, 16)
-        apart = sorted(d for player in set(theirs) & set(here) for d in poor.apart(here[player], theirs[player]))
-        if apart:
-            print("  %s has the %d players from where the host has them: %.2f in the middle, %.2f at 95 of 100, %.2f at most" % (
-                name, len(set(theirs) & set(here)), apart[len(apart) // 2], apart[int(len(apart) * 0.95)], apart[-1]))
-    if args.scene != "joins":
-        if args.type != "slayer":
-            good = same_objective(exchange, names[args.scene == "host-leaves":], args.type) and good
-        if kind_of(args.type) in WITH_THINGS:
-            good = same_places(exchange, names[args.scene == "host-leaves":]) and good
-        good = same_results(exchange, [n for n in names if not (n == "host" and args.scene in ("host-leaves", "lobby"))],
-                            (len(names) - (args.scene in ("host-leaves", "lobby"))) * args.players) and good
-    for number, kind in enumerate(after, 2):
-        print("  game %d:" % number)
-        if kind != "slayer":
-            good = same_objective(exchange, names, kind, "-%d" % number) and good
-        if kind_of(kind) in WITH_THINGS:
-            good = same_places(exchange, names, "-%d" % number) and good
-        good = same_results(exchange, names, len(names) * args.players, "-%d" % number) and good
+    for house, exchange in enumerate(exchanges):
+        if house or args.houses > 1:
+            print("  session %d, %s:" % (house + 1, ", ".join(names[house * each:(house + 1) * each])))
+        good = same_games(args, exchange, poor.NAMES[:each]) and good
     print("full house test: %s" % ("pass" if good else "FAIL"), flush=True)
     return 0 if good else 1
 
@@ -488,12 +735,15 @@ def main():
     ap.add_argument("--name", default="full-house", help="the run's folder under the tag's (default: full-house)")
     ap.add_argument("--drive-d", default=os.environ.get("HALO2_PORT_DRIVE_D"), metavar="DIR",
                     help="the folder with the game's maps/ (default: HALO2_PORT_DRIVE_D)")
-    ap.add_argument("--map", default=None, help="the map's name (default: the first multiplayer map there)")
+    ap.add_argument("--map", default=None, metavar="NAME,NAME", help="the map's name, or one for each game, or \"every\": "
+                    "a game on each multiplayer map there (default: the first of them)")
     ap.add_argument("--scene", choices=SCENES, default="whole", help="who leaves, and when (default: nobody)")
     ap.add_argument("--type", default="slayer", metavar="KIND", help="the kind of game: %s; KIND:N is the N-th of the "
                     "game's own ready-made variants of it, from 1 (default: slayer)" % ", ".join(KINDS))
     ap.add_argument("--then", default="", metavar="KIND,KIND", help="games of these kinds after the first, by the same people (default: none)")
     ap.add_argument("--copies", type=int, default=4, choices=range(2, 17), metavar="N", help="the host and its clients, 2 to 16 (default: 4)")
+    ap.add_argument("--houses", type=int, default=1, metavar="N", help="so many sessions on the one network at once, each with "
+                    "as many of the copies and a game of its own (default: 1)")
     ap.add_argument("--players", type=int, default=4, choices=(1, 2, 3, 4), help="the players of each copy, 16 in all at most (default: 4)")
     ap.add_argument("--sleep", type=float, default=60, metavar="S", help="--scene sleeps: how long the PC sleeps (default: 60)")
     ap.add_argument("--time-limit", type=int, default=180, metavar="S", help="the game's own end, for --scene whole (default: 180)")
@@ -509,13 +759,20 @@ def main():
     ap.add_argument("--trace", action="store_true", help="a line for each datagram in each copy's output.txt")
     ap.add_argument("--voice", action="store_true", help="the first player of every copy has a headset, and they all talk")
     ap.add_argument("--windows", default="", metavar="COPY,COPY|N", help="these copies are Windows programs, under Wine (default: none)")
+    ap.add_argument("--lacks", action="store_true", help="the last client's folder lacks the first map of --map: the lobby has "
+                    "to say so, and everybody plays on the next one")
+    ap.add_argument("--board", action="store_true", help="players take vehicles from each other, on a map that has some; nobody shoots")
+    ap.add_argument("--switch", action="store_true", help="a player uses the map's switch, on a map that has one: in each game one of "
+                    "the next copy's, the first client's in the first")
     ap.add_argument("--one-pc", action="store_true",
                     help="every copy runs on the same PC, four at most, with no setting but its own folder (default: a PC each)")
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
     ap.add_argument("--built", default=None, help=argparse.SUPPRESS)      # inside the network: the program
     args = ap.parse_args()
-    if args.copies * args.players > 16:
-        ap.error("a session takes 16 players at most")
+    if args.copies % args.houses or args.copies // args.houses < 2 or args.copies // args.houses * args.players > 16:
+        ap.error("a session takes 2 copies at least and 16 players at most, and --houses as many copies each")
+    if args.houses > 1 and (args.scene != "whole" or args.one_pc):
+        ap.error("--houses goes with whole games, and a PC for each copy")
     on_windows = windows_names(args.windows, poor.NAMES[:args.copies])
     if on_windows is None:
         ap.error("--windows takes host, client, client2 and so on, or how many of the last clients")
@@ -529,13 +786,19 @@ def main():
         args.spread = args.delay / 4
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):
         sys.exit("--drive-d (or HALO2_PORT_DRIVE_D) must name a folder with the game's maps/")
-    kinds = [args.type] + (args.then.split(",") if args.then else [])
-    if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or len(kinds) > 8 or args.then and args.scene != "whole":
-        ap.error("--type takes one of %s, or one of them and :N; --then up to seven, after a whole game" % ", ".join(KINDS))
-    if any(kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
+    there = away.load("online_system_link_game_test", "system_link_game_test.py").multiplayer_maps(os.path.join(args.drive_d, "maps"))
+    if args.map == "every":
+        args.map = ",".join(there)
+    maps, kinds = args.map.split(",") if args.map else [], [args.type] + (args.then.split(",") if args.then else [])
+    if args.lacks and (len(maps) < 2 or args.scene != "whole"):
+        ap.error("--lacks takes a --map of two maps or more, and a whole game")
+    games = max(len(maps) - args.lacks, len(kinds))
+    args.kinds = [kinds[i % len(kinds)] for i in range(games)]
+    if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or games > GAMES or games > 1 and args.scene != "whole":
+        ap.error("--type takes one of %s, or one of them and :N; --then and --map up to %d games, after a whole one" % (", ".join(KINDS), GAMES))
+    if len(maps) > 1 or any(kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
         args.map = "tables/" + args.map if args.map else "tables"      # they say how many teams a map takes
-    args.map = args.map or away.load("online_system_link_game_test", "system_link_game_test.py").first_multiplayer_map(
-        os.path.join(args.drive_d, "maps"))
+    args.map = args.map or there[0]
     work = os.path.join(away.ROOT, "build", "port", args.tag, args.name)
     args.wine_base = os.path.join(away.ROOT, "build", "port", args.tag, "full-house-wine")
     if args.built:
