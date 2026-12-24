@@ -806,8 +806,6 @@ real function_259a0(dword *seed);
 void *function_1e5380(long actor_index);
 bool function_255b10(long actor_index, s_type_c3b527 const *point, long target_index, bool unknown);
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x1b54d0
 short __stdcall function_1b54d0(long actor_index, s_slot *slot)
 {
@@ -831,12 +829,13 @@ short __stdcall function_1b54d0(long actor_index, s_slot *slot)
                 real distance = function_30bf0(&direction);
                 if (distance > 0.0f)
                 {
-                    real range = *(real *)(entry + 0x18);
-                    distance = distance > range * 2.0f ? distance * 0.5f : *(real const volatile *)(entry + 0x18);
+                    if (distance > *(real *)(entry + 0x18) * 2.0f)
+                        distance *= 0.5f;
+                    else
+                        distance = *(real *)(entry + 0x18);
                     s_type_c3b527 point;
                     point.point.x = actor->position.x + direction.i * distance;
                     point.point.y = actor->position.y + direction.j * distance;
-                    _ReadWriteBarrier();
                     point.point.z = actor->position.z + direction.k * distance;
                     point.output_index = NONE;
                     function_255b10(actor_index, &point, NONE, false);
@@ -846,4 +845,3 @@ short __stdcall function_1b54d0(long actor_index, s_slot *slot)
     }
     return g_46fbe4;
 }
-#pragma function(_ReadWriteBarrier)

@@ -228,9 +228,6 @@ void function_226050(void)
 			}
 			else
 			{
-				real seconds;
-				long ticks;
-
 				if (function_226190())
 				{
 					if (++g_4701ec.unknownc >= 3)
@@ -240,13 +237,7 @@ void function_226050(void)
 				{
 					g_4701ec.unknownc = 0;
 				}
-				seconds = game_time->field_2_3 * 0.33f;
-				__asm
-				{
-					fld seconds
-					fistp ticks
-				}
-				g_4701ec.unknown4 = ticks;
+				g_4701ec.unknown4 = real_to_long(game_time->field_2_3 * 0.33f);
 			}
 		}
 

@@ -193,8 +193,6 @@ long g_47004c = NONE;
 // @retail 0x21357d
 void __stdcall function_21357d(long address, long unused)
 {
-    (void)&address;
-    (void)&unused;
     long local_0 = g_51ea04;
     if (address == local_0)
     {

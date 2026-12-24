@@ -527,12 +527,12 @@ void function_1e68a0(s_character_physics_update_input_datum_a *datum, s_source_a
 	datum->unknown08 = source->unknown0c;
 	datum->unknown0c = a3;
 	long source_mode = source->unknown00;
-	*(long volatile *)&datum->unknown00 = a1;
+	datum->unknown00 = a1;
 	datum->unknown40 = a2;
 	datum->unknown10 = source_mode;
-	*(dword volatile *)&datum->flags = 0;
+	datum->flags = 0;
 	datum->unknown14 = 0;
-	if (b0) datum->flags = 1; else datum->flags = 0;
+	if (b0) datum->flags |= 1; else datum->flags &= ~1;
 	if (b1) datum->flags |= 2; else datum->flags &= ~2;
 	if (b2) datum->flags |= 4; else datum->flags &= ~4;
 	if (b3) datum->flags |= 8; else datum->flags &= ~8;

@@ -6,6 +6,7 @@
 #include "unknown_11c920.h"
 #include "camera_storage.h"
 #include "globals.h"
+#include "slot_handler.h"
 #include "engine_peer.h"
 #include "network_voice_state.h"
 #include <string.h>
@@ -320,17 +321,8 @@ void function_162a30(long player_index)
 		{
 			if (info->next_state != 0)
 			{
-				real ticks;
-				long ticks_long;
-
 				info->state = info->next_state;
-				ticks = g_510c54->field_2_3 * 0.5f;
-				__asm
-				{
-					fld ticks
-					fistp ticks_long
-				}
-				info->state_ticks = (byte)ticks_long;
+				info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
 				info->next_state = 0;
 			}
 			else
@@ -678,27 +670,10 @@ struct s_game_engine_player_time_view
 // @retail 0x161f30
 void function_161f30(long player_index)
 {
-	struct
-	{
-		long fast_ticks;
-		real ticks;
-		long slow_ticks;
-	} rounding;
 	s_game_engine_player_time_view *player = (s_game_engine_player_time_view *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c);
 	long target_index = NONE;
-
-	rounding.ticks = 256.0f / (g_510c54->field_2_3 * 0.25f);
-	__asm
-	{
-		fld rounding.ticks
-		fistp rounding.fast_ticks
-	}
-	rounding.ticks = 256.0f / g_510c54->field_2_3;
-	__asm
-	{
-		fld rounding.ticks
-		fistp rounding.slow_ticks
-	}
+	long fast_ticks = real_to_long(256.0f / (g_510c54->field_2_3 * 0.25f));
+	long slow_ticks = real_to_long(256.0f / g_510c54->field_2_3);
 	if (player->local_user_index != NONE)
 	{
 		target_index = function_187450(player->local_user_index);
@@ -707,11 +682,11 @@ void function_161f30(long player_index)
 	{
 		if (player->target_time > 0 && target_index == NONE)
 		{
-			player->target_time = player->target_time - rounding.slow_ticks > 0 ? player->target_time - rounding.slow_ticks : 0;
+			player->target_time = player->target_time - slow_ticks > 0 ? player->target_time - slow_ticks : 0;
 		}
 		else if (player->target_time > 0 && target_index != NONE)
 		{
-			player->target_time = player->target_time - rounding.fast_ticks > 0 ? player->target_time - rounding.fast_ticks : 0;
+			player->target_time = player->target_time - fast_ticks > 0 ? player->target_time - fast_ticks : 0;
 		}
 		if (player->target_time == 0)
 		{
@@ -722,13 +697,13 @@ void function_161f30(long player_index)
 	{
 		long time = player->target_time;
 
-		if (time + rounding.fast_ticks > 0x100)
+		if (time + fast_ticks > 0x100)
 		{
 			time = 0x100;
 		}
 		else
 		{
-			time += rounding.fast_ticks;
+			time += fast_ticks;
 		}
 		player->target_time = (short)time;
 	}
@@ -752,14 +727,7 @@ void function_1628f0(long player_index, char state)
 		else if (info->state == 0)
 		{
 			info->state = state;
-			real duration_0 = g_510c54->field_2_3 * 0.5f;
-			long converted_0;
-			__asm
-			{
-				fld duration_0
-				fistp converted_0
-			}
-			info->state_ticks = (byte)converted_0;
+			info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
 		}
 		else if (state != info->state)
 		{
@@ -774,14 +742,7 @@ void function_1628f0(long player_index, char state)
 					if (info->state != 3)
 					{
 						info->state = info->next_state;
-						real duration_1 = g_510c54->field_2_3 * 0.5f;
-			long converted_1;
-						__asm
-						{
-							fld duration_1
-							fistp converted_1
-						}
-						info->state_ticks = (byte)converted_1;
+						info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
 					}
 					info->next_state = state;
 				}
@@ -789,14 +750,7 @@ void function_1628f0(long player_index, char state)
 		}
 		else if (state == 3 || info->next_state != 3)
 		{
-			real duration_2 = g_510c54->field_2_3 * 0.5f;
-			long converted_2;
-			__asm
-			{
-				fld duration_2
-				fistp converted_2
-			}
-			info->state_ticks = (byte)converted_2;
+			info->state_ticks = (byte)real_to_long(g_510c54->field_2_3 * 0.5f);
 		}
 		if (previous != info->state && game_engine_get())
 		{

@@ -135,7 +135,7 @@ bool function_22a9bc(s_text_widget const *widget, long unused,
 {
 	long const *local_0 = &unused;
 	(void)local_0;
-	volatile bool result = true;
+	bool result = true;
 	if (widget->text && widget->font_tag != NONE)
 	{
 		word text[256];

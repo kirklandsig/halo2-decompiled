@@ -203,7 +203,6 @@ void function_20ff50(long object_index)
 	{
 		s_audio_queue_node *node = audio_queue_node(index);
 		long next = node->next;
-		(void)&next;
 		if (node->object_index == *object_reference && function_20f8b0(queue, index))
 			release_audio_queue_node(index);
 		index = next;

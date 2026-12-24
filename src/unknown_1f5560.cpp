@@ -92,8 +92,6 @@ done:
     return result;
 }
 
-extern "C" void _ReadWriteBarrier(void);
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x1f5390
 bool function_1f5390(point2f const *heading, long actor_index, real distance,
     short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
@@ -126,11 +124,8 @@ bool function_1f5390(point2f const *heading, long actor_index, real distance,
             attempts = 2;
             if (*(byte *)((byte *)actor + 0x5d0))
             {
-                real forward = heading->x;
-                _ReadWriteBarrier();
-                real side_direction = 0.0f - heading->y;
-                real side = *(real *)((byte *)actor + 0x5f0) * forward;
-                side += *(real *)((byte *)actor + 0x5ec) * side_direction;
+                vector2f perp = { 0.0f - heading->y, heading->x };
+                real side = dot_product2d((vector2f const *)((byte *)actor + 0x5ec), &perp);
                 if (side > 0.5f)
                 {
                     selected = 0;
@@ -182,7 +177,6 @@ local_1:
     *mode = local_0 ? selected : NONE;
     return local_0;
 }
-#pragma function(_ReadWriteBarrier)
 
 long function_1e4a50(long index);
 real function_26f290(short type);

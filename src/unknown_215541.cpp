@@ -23,7 +23,6 @@ void __stdcall function_1a4826(void *pointer);
 // @retail 0x215641
 void __stdcall function_215641(c_slots_215541 *slots)
 {
-	(void)&slots;
 	slots->~c_slots_215541();
 	function_1a4826(slots);
 }
@@ -82,7 +81,6 @@ long c_slots_215541::function_215561(void)
 // @retail 0x215651
 long __stdcall function_215651(dword elapsed)
 {
-	(void)&elapsed;
 	long result;
 	if (elapsed > 500 && elapsed < 3000)
 		result = 0;
@@ -148,7 +146,6 @@ void __stdcall function_2155dc(void *context)
 // @retail 0x2154cd
 void function_2154cd(long controller, s_storage_request *request, long title)
 {
-	(void)&title;
 	request->controller = (char)controller;
 	long index;
 	if (game_loop_running() && g_4e6948->state == 3)
@@ -162,21 +159,18 @@ void function_2154cd(long controller, s_storage_request *request, long title)
 // @retail 0x215454
 s_storage_request *__stdcall function_215454(c_slots_215541 *slots, byte option)
 {
-	(void)&slots;
-	(void)&option;
 	s_storage_request *request = NULL;
 	if (game_loop_running())
 	{
 		request = (s_storage_request *)function_1a47fd(sizeof(s_storage_request));
 		if (request)
 		{
-			s_storage_request volatile *initializing = request;
 			g_51ea10++;
-			initializing->done = true;
-			initializing->cancelled = false;
-			initializing->result = 4;
-			initializing->option = option;
-			initializing->started = g_54d5b8;
+			request->done = true;
+			request->cancelled = false;
+			request->result = 4;
+			request->option = option;
+			request->started = g_54d5b8;
 		}
 		if (slots && request)
 			slots->function_215541(request);
@@ -187,10 +181,6 @@ s_storage_request *__stdcall function_215454(c_slots_215541 *slots, byte option)
 // @retail 0x2155f4
 long __stdcall function_2155f4(c_slots_215541 *slots, long *description, real *fraction, long *error)
 {
-	(void)&slots;
-	(void)&description;
-	(void)&fraction;
-	(void)&error;
 	c_slots_215541 *const *slots_reference = &slots;
 	long result = 0;
 	bool done = (*slots_reference)->function_215561() == 1;

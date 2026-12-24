@@ -42,7 +42,6 @@ void function_22a664(s_widget_quad_2b11 const *arg_0, s_float_rect const *arg_1,
 	long arg_2, long arg_3, long arg_4)
 {
 	s_22a664 local_0[4];
-	(void)&arg_2; (void)&arg_3; (void)&arg_4;
 	byte *local_1 = *(byte **)(g_4e3b44[arg_2 & 0xffff].bytes + 0x48) + arg_3 * 0x74;
 	D3DTexture *local_8 = function_3bcb0((s_bitmap_data *)local_1);
 	if (local_8)
