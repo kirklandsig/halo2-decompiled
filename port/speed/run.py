@@ -36,6 +36,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SAMPLER_SOURCE = os.path.join(HERE, "host", "sampler.c")
+QUIET_SOURCE = os.path.join(HERE, "host", "quiet_card.c")
 PLAY = os.path.join(ROOT, "port", "play", "run.py")
 OUT = os.path.join(ROOT, "build", "speed")
 
@@ -51,6 +52,16 @@ LIB_32 = os.path.join("lib", "i386-linux-gnu")
 LIB_64 = os.path.join("lib", "x86_64-linux-gnu")
 SAMPLER_CC = ["clang", "--target=i686-linux-gnu", "-shared", "-fPIC", "-O2", "-std=c99", "-Wall", "-Wextra"]
 EMPTY_CC = ["clang", "-shared", "-fPIC", "-x", "c"]
+QUIET_CC = ["clang", "--target=i686-linux-gnu", "-shared", "-fPIC", "-O2", "-std=gnu99", "-Wall", "-Wextra",
+            "-I" + os.path.join(ROOT, "port", "platform")]
+# the same for the Windows program: every function a standard-call one unless it says otherwise, and the calls it
+# makes, by the library they come from
+QUIET_WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-mrtd", "-ffreestanding", "-O2", "-std=gnu99", "-Wall",
+                    "-Wextra", "-c"]
+QUIET_WINDOWS_CALLS = {
+    "kernel32": ["VirtualAlloc@16", "VirtualFree@12"],
+    "msvcrt": ["_snprintf", "calloc", "fclose", "fopen", "fprintf", "free", "getenv", "memcpy", "memset", "strcmp",
+               "strcpy", "strtoul"]}
 
 # the stages, by the source file a function of the run's image comes from
 # (addr2line on the image's debug lines) or the shared library the code
@@ -110,6 +121,51 @@ def build_sampler(out_dir, cc=None, empty_cc=None):
     if p.returncode != 0:
         raise SystemExit("speed: the 64-bit stand-in did not build:\n" + p.stdout)
     return os.path.join(os.path.abspath(out_dir), "$LIB", "sampler.so")
+
+
+def llvm_tool(name):
+    """One of LLVM's tools by its plain name, or as Debian names it, with the
+    release behind it."""
+    for n in (name, name + "-18", name + "-19", name + "-20"):
+        if shutil.which(n):
+            return n
+    return name
+
+
+def build_quiet_card(out_dir, windows=False):
+    """Build host/quiet_card.c, a graphics card that takes no time and
+    draws nothing, as OUT_DIR/quiet/libvulkan.so.1 (the name the Vulkan
+    path loads); returns its folder, the first of the run's library path.
+    For the Windows program: OUT_DIR/vulkan-1.dll, to stand beside the
+    program, where the system looks first; returns OUT_DIR."""
+    folder = os.path.abspath(out_dir) if windows else os.path.join(os.path.abspath(out_dir), "quiet")
+    os.makedirs(folder, exist_ok=True)
+    commands = [QUIET_CC + ["-o", os.path.join(folder, "libvulkan.so.1"), QUIET_SOURCE]]
+    if windows:
+        work = os.path.join(folder, "quiet")
+        os.makedirs(work, exist_ok=True)
+        commands = []
+        for library, names in sorted(QUIET_WINDOWS_CALLS.items()):
+            with open(os.path.join(work, library + ".def"), "w") as f:
+                f.write("LIBRARY %s.dll\nEXPORTS\n%s\n" % (library, "\n".join(names)))
+            commands.append([llvm_tool("llvm-dlltool"), "-m", "i386", "-k", "-d", os.path.join(work, library + ".def"),
+                             "-l", os.path.join(work, library + ".lib")])
+        commands += [QUIET_WINDOWS_CC + ["-o", os.path.join(work, "card.obj"), QUIET_SOURCE],
+                     [llvm_tool("lld-link"), "/NOLOGO", "/MACHINE:X86", "/DLL", "/ENTRY:DllMain@12", "/NODEFAULTLIB", "/SAFESEH:NO",
+                      "/OUT:" + os.path.join(folder, "vulkan-1.dll"), "/IMPLIB:" + os.path.join(work, "card.lib"),
+                      os.path.join(work, "card.obj")] +
+                     [os.path.join(work, library + ".lib") for library in sorted(QUIET_WINDOWS_CALLS)]]
+    for command in commands:
+        if "lld-link" in command[0]:
+            # each of its calls under its plain name, as a loader's are (the object has _NAME@BYTES)
+            names = subprocess.run([llvm_tool("llvm-nm"), "--defined-only", os.path.join(work, "card.obj")], stdout=subprocess.PIPE,
+                                   universal_newlines=True).stdout
+            command = command + ["/EXPORT:%s=%s" % (m.group(1), m.group(0))
+                                 for m in re.finditer(r"_(vk\w+)@\d+", names)]
+        p = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        if p.returncode != 0:
+            raise SystemExit("speed: the quiet card did not build:\n" + p.stdout)
+    return folder
 
 
 def read_samples(path):
@@ -1897,8 +1953,11 @@ def compare(names, out=OUT, part=None):
 
 
 def play_command(args, preload, samples):
+    # (the quiet card is the Vulkan path with a card of our own: main has
+    # put its folder among the settings)
+    graphics = "vulkan" if args.graphics == "quiet" else args.graphics
     cmd = [sys.executable, args.play, "--name", "speed-" + args.name, "--tag", args.tag or "speed-" + args.name,
-           "--seconds", "%g" % args.seconds, "--graphics", args.graphics, "--port-opt", args.port_opt,
+           "--seconds", "%g" % args.seconds, "--graphics", graphics, "--port-opt", args.port_opt,
            "--no-trace", "--env", "LD_PRELOAD=" + preload, "--env", "HALO2_SPEED_SAMPLES=" + samples,
            "--env", "HALO2_SPEED_INTERVAL_US=%d" % args.interval_us]
     if args.script:
@@ -1911,6 +1970,9 @@ def play_command(args, preload, samples):
         cmd += ["--stand-in", s]
     for e in args.env:
         cmd += ["--env", e]
+    # the game's own files optimised, as a player's build has them
+    if args.game_opt != "0":
+        cmd += ["--link-arg=--game-opt=" + args.game_opt]
     for a in args.link_arg:
         cmd += ["--link-arg=" + a]
     for d in args.define:
@@ -1987,7 +2049,7 @@ def run_image_direct(args, run_dir, preload, samples):
         env["HALO2_PORT_DRIVE_D"] = args.data
     if script:
         env["HALO2_PORT_GAMEPAD_SCRIPT"] = script
-    if args.graphics == "vulkan":
+    if args.graphics in ("vulkan", "quiet"):
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     else:
         env.pop("HALO2_PORT_GRAPHICS", None)
@@ -2049,8 +2111,12 @@ def main(argv=None):
     ap.add_argument("--tag", help="link.py's tag (default: speed-NAME); runs at once need tags of their own")
     ap.add_argument("--script", default="title", help="port/play's gamepad script (title, campaign) or a path")
     ap.add_argument("--seconds", type=float, default=120)
-    ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan")
+    ap.add_argument("--graphics", choices=("vulkan", "software", "quiet"), default="vulkan",
+                    help="the drawing path; quiet: the Vulkan path on a card that takes no time and draws nothing "
+                    "(host/quiet_card.c), so what is left is the game's thread")
     ap.add_argument("--port-opt", default="3")
+    ap.add_argument("--game-opt", choices=("0", "1", "2", "3", "s"), default="2",
+                    help="the game's own files at this level (2, a player's build; 0: not optimised, half as long again)")
     ap.add_argument("--data", default=os.environ.get("HALO2_PORT_DRIVE_D"))
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--stand-in", action="append", default=[])
@@ -2157,6 +2223,9 @@ def main(argv=None):
         if os.path.isfile(p):
             os.unlink(p)
     preload = build_sampler(run_dir)
+    if args.graphics == "quiet":
+        args.env.append("LD_LIBRARY_PATH=" + os.pathsep.join(
+            [build_quiet_card(run_dir)] + [p for p in (os.environ.get("LD_LIBRARY_PATH"),) if p]))
     if args.image:
         image = os.path.join(run_dir, "image-run.elf")
         if os.path.abspath(args.image) != os.path.abspath(image):

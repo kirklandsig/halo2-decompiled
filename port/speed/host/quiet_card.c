@@ -1,0 +1,654 @@
+/* quiet_card.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) with
+   a graphics card behind it that takes no time and draws nothing.
+
+   On a computer without a graphics card the Vulkan path is drawn by a driver
+   that works on the processor itself. It takes the processors, the caches and
+   the memory from the game, so what the game's own thread needs for a frame
+   cannot be read beside it. With this file in the loader's place every call
+   comes back at once: a submission is finished as it is given, a pipeline is
+   made as it is asked for, a copy moves nothing. What is left on the game's
+   thread is the port's own work.
+
+   What it says it is: a discrete card with memory of its own, memory of the
+   computer's the card reads, and a part of its own the processor writes, as
+   cards have; every format can do everything; the colours and depths of a pass
+   can be read in the order the pixels are drawn (QUIET_NOORDER=1: not). A
+   memory the program maps is plain memory, so what the program writes for the
+   card costs what a write past the processor's caches does and not what a
+   real card's bus adds.
+
+   A visibility test is answered with QUIET_PIXELS pixels (unset: 1000), so
+   what the game draws only when a test saw something is drawn.
+
+   QUIET_LOG names a file with how often each call was made and the bytes given
+   to buffers and images, written anew every 256 submissions and at the
+   program's end (a run that is stopped has no end of its own).
+
+   run.py builds it (--graphics quiet) into a folder of the run's own and puts
+   that folder first in the program's library path. It is no part of the port. */
+#define _GNU_SOURCE
+#include <stddef.h>
+#ifndef _WIN32
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#else
+/* for the Windows program: the few calls it needs, from the system's own C
+   library (run.py names them to the linker). The file is compiled so that a
+   function is a standard-call one unless it says otherwise, as Vulkan's are
+   there, and these say otherwise */
+typedef struct port_file FILE;
+void *__cdecl calloc(size_t count, size_t size);
+void __cdecl free(void *memory);
+void *__cdecl memset(void *to, int value, size_t size);
+void *__cdecl memcpy(void *to, const void *from, size_t size);
+int __cdecl strcmp(const char *a, const char *b);
+char *__cdecl strcpy(char *to, const char *from);
+int __cdecl _snprintf(char *to, size_t size, const char *format, ...);
+char *__cdecl getenv(const char *name);
+unsigned long __cdecl strtoul(const char *text, char **end, int base);
+FILE *__cdecl fopen(const char *path, const char *mode);
+int __cdecl fprintf(FILE *file, const char *format, ...);
+int __cdecl fclose(FILE *file);
+void *VirtualAlloc(void *at, size_t size, unsigned long type, unsigned long protection);
+int VirtualFree(void *at, size_t size, unsigned long type);
+#define snprintf _snprintf
+#define strtoull strtoul
+#define PROT_READ 0
+#define PROT_WRITE 0
+#define MAP_PRIVATE 0
+#define MAP_ANONYMOUS 0
+#define MAP_FAILED ((void *)-1)
+static void *mmap(void *at, size_t size, int protection, int flags, int file, long offset)
+{
+	void *got = VirtualAlloc(at, size, 0x3000, 4);
+	(void)protection, (void)flags, (void)file, (void)offset;
+	return got ? got : MAP_FAILED;
+}
+static int munmap(void *at, size_t size)
+{
+	(void)size;
+	return VirtualFree(at, 0, 0x8000) ? 0 : -1;
+}
+#endif
+#include "../../graphics/vulkan_api.h"
+
+/* ---- how often each call was made ---- */
+
+enum
+{
+#define X(name, result, arguments) AT_##name,
+	PORT_VULKAN_CALLS(X)
+#undef X
+	CALLS
+};
+static char const *const names[] = {
+#define X(name, result, arguments) #name,
+	PORT_VULKAN_CALLS(X)
+#undef X
+};
+/* (a call from two threads at once may lose a count: they are for reading) */
+static unsigned long long made[CALLS];
+static unsigned long long image_bytes, buffer_bytes;
+#define COUNT(name) (made[AT_##name]++)
+
+static uint64_t pixels_seen = 1000;
+static int no_order;
+
+#ifndef _WIN32
+__attribute__((constructor))
+#endif
+static void start(void)
+{
+	char const *v = getenv("QUIET_PIXELS");
+	if (v && *v)
+		pixels_seen = strtoull(v, NULL, 10);
+	no_order = getenv("QUIET_NOORDER") != NULL;
+}
+
+#ifndef _WIN32
+__attribute__((destructor))
+#endif
+static void write_log(void)
+{
+	char const *path = getenv("QUIET_LOG");
+	FILE *f = path && *path ? fopen(path, "w") : NULL;
+	int i;
+	if (!f)
+		return;
+	for (i = 0; i < CALLS; i++)
+		if (made[i])
+			fprintf(f, "%s\t%llu\n", names[i], made[i]);
+	fprintf(f, "bytes copied to images\t%llu\nbytes copied between buffers\t%llu\n", image_bytes, buffer_bytes);
+	fclose(f);
+}
+
+#ifdef _WIN32
+int _fltused;       /* (the compiler asks for it where a file uses fractions) */
+
+/* the library's start and end in the Windows program */
+int DllMain(void *library, unsigned long why, void *reserved)
+{
+	(void)library, (void)reserved;
+	if (why == 1)
+		start();
+	else if (why == 0)
+		write_log();
+	return 1;
+}
+#endif
+
+/* ---- handles: each a number of its own, or a small block ---- */
+
+static uint64_t next_handle = 0x1000;
+static uint64_t handle(void)
+{
+	return __sync_add_and_fetch(&next_handle, 16);
+}
+
+struct memory { size_t size; void *at; };
+struct buffer { uint64_t size; struct memory *memory; uint64_t offset; };
+struct image { uint64_t size; };
+
+static int instance_place, physical_place, device_place, queue_place;
+
+/* ---- the instance and the device ---- */
+
+VkResult vkCreateInstance(const VkInstanceCreateInfo *info, const void *a, VkInstance *out)
+{
+	(void)info; (void)a;
+	COUNT(vkCreateInstance);
+	*out = (VkInstance)(void *)&instance_place;
+	return VK_SUCCESS;
+}
+void vkDestroyInstance(VkInstance i, const void *a) { (void)i; (void)a; COUNT(vkDestroyInstance); }
+
+VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *count, VkPhysicalDevice *out)
+{
+	(void)i;
+	COUNT(vkEnumeratePhysicalDevices);
+	if (out && *count)
+		out[0] = (VkPhysicalDevice)(void *)&physical_place;
+	*count = 1;
+	return VK_SUCCESS;
+}
+
+static VkResult one_extension(char const *name, uint32_t *count, VkExtensionProperties *out)
+{
+	if (out && *count)
+	{
+		memset(out, 0, sizeof(*out));
+		snprintf(out->extensionName, sizeof(out->extensionName), "%s", name);
+		out->specVersion = 1;
+	}
+	*count = 1;
+	return VK_SUCCESS;
+}
+VkResult vkEnumerateInstanceExtensionProperties(const char *layer, uint32_t *count, VkExtensionProperties *out)
+{
+	(void)layer;
+	COUNT(vkEnumerateInstanceExtensionProperties);
+	return one_extension("VK_KHR_get_physical_device_properties2", count, out);
+}
+VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice p, const char *layer, uint32_t *count, VkExtensionProperties *out)
+{
+	(void)p; (void)layer;
+	COUNT(vkEnumerateDeviceExtensionProperties);
+	if (no_order)
+	{
+		*count = 0;
+		return VK_SUCCESS;
+	}
+	return one_extension("VK_EXT_rasterization_order_attachment_access", count, out);
+}
+
+void vkGetPhysicalDeviceProperties(VkPhysicalDevice p, port_vk_physical_device_properties *out)
+{
+	port_vk_limits_start *l = &out->rest.limits;
+	(void)p;
+	COUNT(vkGetPhysicalDeviceProperties);
+	/* (the real structure ends before the room the declaration leaves) */
+	memset(out, 0, offsetof(port_vk_physical_device_properties, rest) + sizeof(*l));
+	out->apiVersion = VK_API_VERSION_1_1;
+	out->vendorID = 0x7175;
+	out->deviceID = 1;
+	out->deviceType = VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+	snprintf(out->deviceName, sizeof(out->deviceName), "quiet card (draws nothing)");
+	l->maxImageDimension1D = l->maxImageDimension2D = l->maxImageDimensionCube = 16384;
+	l->maxImageDimension3D = l->maxImageArrayLayers = 2048;
+	l->maxTexelBufferElements = l->maxUniformBufferRange = 65536;
+	l->maxStorageBufferRange = 0x40000000;
+	l->maxPushConstantsSize = 256;
+	l->maxMemoryAllocationCount = l->maxSamplerAllocationCount = 65536;
+	l->bufferImageGranularity = 1;
+	l->maxBoundDescriptorSets = 8;
+	l->maxPerStageDescriptorSamplers = l->maxPerStageDescriptorUniformBuffers = l->maxPerStageDescriptorStorageBuffers =
+		l->maxPerStageDescriptorSampledImages = l->maxPerStageDescriptorInputAttachments = l->maxPerStageResources = 128;
+	l->maxVertexInputAttributes = 32;
+	l->maxVertexOutputComponents = l->maxFragmentInputComponents = 128;
+}
+void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice p, uint32_t *count, VkQueueFamilyProperties *out)
+{
+	(void)p;
+	COUNT(vkGetPhysicalDeviceQueueFamilyProperties);
+	if (out && *count)
+	{
+		memset(out, 0, sizeof(*out));
+		out->queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+		out->queueCount = 1;
+	}
+	*count = 1;
+}
+void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice p, VkPhysicalDeviceMemoryProperties *out)
+{
+	(void)p;
+	COUNT(vkGetPhysicalDeviceMemoryProperties);
+	memset(out, 0, sizeof(*out));
+	out->memoryTypeCount = 4;
+	out->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	out->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+	out->memoryTypes[1].heapIndex = 1;
+	out->memoryTypes[2].propertyFlags = out->memoryTypes[1].propertyFlags | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+	out->memoryTypes[2].heapIndex = 1;
+	out->memoryTypes[3].propertyFlags = out->memoryTypes[1].propertyFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	out->memoryHeapCount = 2;
+	out->memoryHeaps[0].size = (VkDeviceSize)8 << 30;
+	out->memoryHeaps[0].flags = 1;
+	out->memoryHeaps[1].size = (VkDeviceSize)16 << 30;
+}
+void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice p, uint32_t format, VkFormatProperties *out)
+{
+	(void)p; (void)format;
+	COUNT(vkGetPhysicalDeviceFormatProperties);
+	out->linearTilingFeatures = out->optimalTilingFeatures = out->bufferFeatures = 0x0001ffff;
+}
+void vkGetPhysicalDeviceFeatures(VkPhysicalDevice p, port_vk_physical_device_features *out)
+{
+	unsigned i;
+	(void)p;
+	COUNT(vkGetPhysicalDeviceFeatures);
+	for (i = 0; i < sizeof(out->words) / sizeof(out->words[0]); i++)
+		out->words[i] = 1;
+}
+VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *info, const void *a, VkDevice *out)
+{
+	(void)p; (void)info; (void)a;
+	COUNT(vkCreateDevice);
+	*out = (VkDevice)(void *)&device_place;
+	return VK_SUCCESS;
+}
+void vkDestroyDevice(VkDevice d, const void *a) { (void)d; (void)a; COUNT(vkDestroyDevice); }
+void vkGetDeviceQueue(VkDevice d, uint32_t family, uint32_t index, VkQueue *out)
+{
+	(void)d; (void)family; (void)index;
+	COUNT(vkGetDeviceQueue);
+	*out = (VkQueue)(void *)&queue_place;
+}
+VkResult vkDeviceWaitIdle(VkDevice d) { (void)d; COUNT(vkDeviceWaitIdle); return VK_SUCCESS; }
+
+/* ---- objects that are a number alone ---- */
+
+#define MAKES(name, info_type, handle_type) \
+	VkResult name(VkDevice d, const info_type *info, const void *a, handle_type *out) \
+	{ (void)d; (void)info; (void)a; COUNT(name); *out = handle(); return VK_SUCCESS; }
+#define DROPS(name, handle_type) \
+	void name(VkDevice d, handle_type h, const void *a) { (void)d; (void)h; (void)a; COUNT(name); }
+MAKES(vkCreateCommandPool, VkCommandPoolCreateInfo, VkCommandPool)
+DROPS(vkDestroyCommandPool, VkCommandPool)
+MAKES(vkCreateFence, VkFenceCreateInfo, VkFence)
+DROPS(vkDestroyFence, VkFence)
+MAKES(vkCreateImageView, VkImageViewCreateInfo, VkImageView)
+DROPS(vkDestroyImageView, VkImageView)
+MAKES(vkCreateRenderPass, VkRenderPassCreateInfo, VkRenderPass)
+DROPS(vkDestroyRenderPass, VkRenderPass)
+MAKES(vkCreateFramebuffer, VkFramebufferCreateInfo, VkFramebuffer)
+DROPS(vkDestroyFramebuffer, VkFramebuffer)
+MAKES(vkCreateShaderModule, VkShaderModuleCreateInfo, VkShaderModule)
+DROPS(vkDestroyShaderModule, VkShaderModule)
+MAKES(vkCreatePipelineLayout, VkPipelineLayoutCreateInfo, VkPipelineLayout)
+DROPS(vkDestroyPipelineLayout, VkPipelineLayout)
+MAKES(vkCreateDescriptorSetLayout, VkDescriptorSetLayoutCreateInfo, VkDescriptorSetLayout)
+DROPS(vkDestroyDescriptorSetLayout, VkDescriptorSetLayout)
+DROPS(vkDestroyPipeline, VkPipeline)
+MAKES(vkCreatePipelineCache, VkPipelineCacheCreateInfo, VkPipelineCache)
+DROPS(vkDestroyPipelineCache, VkPipelineCache)
+MAKES(vkCreateSampler, VkSamplerCreateInfo, VkSampler)
+DROPS(vkDestroySampler, VkSampler)
+MAKES(vkCreateDescriptorPool, VkDescriptorPoolCreateInfo, VkDescriptorPool)
+DROPS(vkDestroyDescriptorPool, VkDescriptorPool)
+MAKES(vkCreateQueryPool, VkQueryPoolCreateInfo, VkQueryPool)
+DROPS(vkDestroyQueryPool, VkQueryPool)
+
+VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t count, const VkGraphicsPipelineCreateInfo *info,
+	const void *a, VkPipeline *out)
+{
+	(void)d; (void)c; (void)info; (void)a;
+	COUNT(vkCreateGraphicsPipelines);
+	while (count--)
+		*out++ = handle();
+	return VK_SUCCESS;
+}
+VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t count, const VkComputePipelineCreateInfo *info,
+	const void *a, VkPipeline *out)
+{
+	(void)d; (void)c; (void)info; (void)a;
+	COUNT(vkCreateComputePipelines);
+	while (count--)
+		*out++ = handle();
+	return VK_SUCCESS;
+}
+VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *size, void *out)
+{
+	(void)d; (void)c; (void)out;
+	COUNT(vkGetPipelineCacheData);
+	*size = 0;
+	return VK_SUCCESS;
+}
+VkResult vkResetDescriptorPool(VkDevice d, VkDescriptorPool p, VkFlags f)
+{
+	(void)d; (void)p; (void)f;
+	COUNT(vkResetDescriptorPool);
+	return VK_SUCCESS;
+}
+VkResult vkAllocateDescriptorSets(VkDevice d, const VkDescriptorSetAllocateInfo *info, VkDescriptorSet *out)
+{
+	uint32_t i;
+	(void)d;
+	COUNT(vkAllocateDescriptorSets);
+	for (i = 0; i < info->descriptorSetCount; i++)
+		out[i] = handle();
+	return VK_SUCCESS;
+}
+void vkUpdateDescriptorSets(VkDevice d, uint32_t writes, const VkWriteDescriptorSet *w, uint32_t copies, const void *c)
+{
+	(void)d; (void)writes; (void)w; (void)copies; (void)c;
+	COUNT(vkUpdateDescriptorSets);
+}
+
+/* ---- memory, buffers and images: a buffer is a block that knows its memory,
+   for the answers of the visibility tests, which the card would write there;
+   an image has a size alone ---- */
+
+VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *info, const void *a, VkDeviceMemory *out)
+{
+	struct memory *m = calloc(1, sizeof(*m));
+	(void)d; (void)a;
+	COUNT(vkAllocateMemory);
+	if (!m)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	m->size = (size_t)info->allocationSize;
+	/* the card's own memory takes no addresses of the program */
+	if (info->memoryTypeIndex != 0)
+	{
+		m->at = mmap(NULL, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+		if (m->at == MAP_FAILED)
+		{
+			free(m);
+			return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+		}
+	}
+	*out = (VkDeviceMemory)(uintptr_t)m;
+	return VK_SUCCESS;
+}
+void vkFreeMemory(VkDevice d, VkDeviceMemory memory, const void *a)
+{
+	struct memory *m = (struct memory *)(uintptr_t)memory;
+	(void)d; (void)a;
+	COUNT(vkFreeMemory);
+	if (!m)
+		return;
+	if (m->at)
+		munmap(m->at, m->size);
+	free(m);
+}
+VkResult vkMapMemory(VkDevice d, VkDeviceMemory memory, VkDeviceSize offset, VkDeviceSize size, VkFlags f, void **out)
+{
+	struct memory *m = (struct memory *)(uintptr_t)memory;
+	(void)d; (void)size; (void)f;
+	COUNT(vkMapMemory);
+	if (!m->at)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	*out = (char *)m->at + offset;
+	return VK_SUCCESS;
+}
+void vkUnmapMemory(VkDevice d, VkDeviceMemory m) { (void)d; (void)m; COUNT(vkUnmapMemory); }
+
+VkResult vkCreateBuffer(VkDevice d, const VkBufferCreateInfo *info, const void *a, VkBuffer *out)
+{
+	struct buffer *b = calloc(1, sizeof(*b));
+	(void)d; (void)a;
+	COUNT(vkCreateBuffer);
+	if (!b)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	b->size = info->size;
+	*out = (VkBuffer)(uintptr_t)b;
+	return VK_SUCCESS;
+}
+void vkDestroyBuffer(VkDevice d, VkBuffer b, const void *a)
+{
+	(void)d; (void)a;
+	COUNT(vkDestroyBuffer);
+	free((void *)(uintptr_t)b);
+}
+void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequirements *out)
+{
+	(void)d;
+	COUNT(vkGetBufferMemoryRequirements);
+	out->size = (((struct buffer *)(uintptr_t)b)->size + 255) & ~(VkDeviceSize)255;
+	out->alignment = 256;
+	out->memoryTypeBits = 15;
+}
+VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize offset)
+{
+	(void)d;
+	COUNT(vkBindBufferMemory);
+	((struct buffer *)(uintptr_t)b)->memory = (struct memory *)(uintptr_t)m;
+	((struct buffer *)(uintptr_t)b)->offset = offset;
+	return VK_SUCCESS;
+}
+
+VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *info, const void *a, VkImage *out)
+{
+	struct image *i = calloc(1, sizeof(*i));
+	uint32_t level, texel = info->format == VK_FORMAT_R32G32B32A32_SFLOAT || info->format == VK_FORMAT_R32G32B32A32_SINT ? 16 :
+		info->format == VK_FORMAT_D32_SFLOAT_S8_UINT ? 8 : 4;
+	(void)d; (void)a;
+	COUNT(vkCreateImage);
+	if (!i)
+		return VK_ERROR_OUT_OF_HOST_MEMORY;
+	for (level = 0; level < info->mipLevels; level++)
+	{
+		uint32_t w = info->extent.width >> level, h = info->extent.height >> level, z = info->extent.depth >> level;
+		i->size += (uint64_t)(w ? w : 1) * (h ? h : 1) * (z ? z : 1) * info->arrayLayers * texel;
+	}
+	*out = (VkImage)(uintptr_t)i;
+	return VK_SUCCESS;
+}
+void vkDestroyImage(VkDevice d, VkImage i, const void *a)
+{
+	(void)d; (void)a;
+	COUNT(vkDestroyImage);
+	free((void *)(uintptr_t)i);
+}
+void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *out)
+{
+	(void)d;
+	COUNT(vkGetImageMemoryRequirements);
+	out->size = (((struct image *)(uintptr_t)i)->size + 65535) & ~(VkDeviceSize)65535;
+	out->alignment = 65536;
+	out->memoryTypeBits = 1;
+}
+VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize offset)
+{
+	(void)d; (void)i; (void)m; (void)offset;
+	COUNT(vkBindImageMemory);
+	return VK_SUCCESS;
+}
+
+/* ---- commands: done as they are given, which for this card is nothing ---- */
+
+VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo *info, VkCommandBuffer *out)
+{
+	uint32_t i;
+	(void)d;
+	COUNT(vkAllocateCommandBuffers);
+	for (i = 0; i < info->commandBufferCount; i++)
+		out[i] = (VkCommandBuffer)calloc(1, 16);
+	return VK_SUCCESS;
+}
+VkResult vkBeginCommandBuffer(VkCommandBuffer c, const VkCommandBufferBeginInfo *info)
+{
+	(void)c; (void)info;
+	COUNT(vkBeginCommandBuffer);
+	return VK_SUCCESS;
+}
+VkResult vkEndCommandBuffer(VkCommandBuffer c) { (void)c; COUNT(vkEndCommandBuffer); return VK_SUCCESS; }
+VkResult vkQueueSubmit(VkQueue q, uint32_t count, const VkSubmitInfo *info, VkFence f)
+{
+	(void)q; (void)count; (void)info; (void)f;
+	if ((COUNT(vkQueueSubmit) & 255) == 255)
+		write_log();
+	return VK_SUCCESS;
+}
+VkResult vkQueueWaitIdle(VkQueue q) { (void)q; COUNT(vkQueueWaitIdle); return VK_SUCCESS; }
+VkResult vkResetFences(VkDevice d, uint32_t count, const VkFence *f)
+{
+	(void)d; (void)count; (void)f;
+	COUNT(vkResetFences);
+	return VK_SUCCESS;
+}
+VkResult vkWaitForFences(VkDevice d, uint32_t count, const VkFence *f, VkBool32 all, uint64_t limit)
+{
+	(void)d; (void)count; (void)f; (void)all; (void)limit;
+	COUNT(vkWaitForFences);
+	return VK_SUCCESS;
+}
+VkResult vkGetFenceStatus(VkDevice d, VkFence f) { (void)d; (void)f; COUNT(vkGetFenceStatus); return VK_SUCCESS; }
+
+void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags from, VkFlags to, VkFlags f, uint32_t n, const void *m, uint32_t bn,
+	const void *b, uint32_t in, const VkImageMemoryBarrier *i)
+{
+	(void)c; (void)from; (void)to; (void)f; (void)n; (void)m; (void)bn; (void)b; (void)in; (void)i;
+	COUNT(vkCmdPipelineBarrier);
+}
+void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo *info, uint32_t what)
+{
+	(void)c; (void)info; (void)what;
+	COUNT(vkCmdBeginRenderPass);
+}
+void vkCmdEndRenderPass(VkCommandBuffer c) { (void)c; COUNT(vkCmdEndRenderPass); }
+void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAttachment *a, uint32_t rn, const VkClearRect *r)
+{
+	(void)c; (void)n; (void)a; (void)rn; (void)r;
+	COUNT(vkCmdClearAttachments);
+}
+void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uint32_t layout, uint32_t n, const VkBufferImageCopy *r)
+{
+	(void)c; (void)b; (void)i; (void)layout;
+	COUNT(vkCmdCopyBufferToImage);
+	for (; n; n--, r++)
+		image_bytes += (uint64_t)r->imageExtent.width * r->imageExtent.height * r->imageExtent.depth *
+			r->imageSubresource.layerCount * 4;
+}
+void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout, VkBuffer b, uint32_t n, const VkBufferImageCopy *r)
+{
+	(void)c; (void)i; (void)layout; (void)b; (void)n; (void)r;
+	COUNT(vkCmdCopyImageToBuffer);
+}
+void vkCmdCopyImage(VkCommandBuffer c, VkImage a, uint32_t la, VkImage b, uint32_t lb, uint32_t n, const VkImageCopy *r)
+{
+	(void)c; (void)a; (void)la; (void)b; (void)lb; (void)n; (void)r;
+	COUNT(vkCmdCopyImage);
+}
+void vkCmdCopyBuffer(VkCommandBuffer c, VkBuffer a, VkBuffer b, uint32_t n, const VkBufferCopy *r)
+{
+	(void)c; (void)a; (void)b;
+	COUNT(vkCmdCopyBuffer);
+	for (; n; n--, r++)
+		buffer_bytes += r->size;
+}
+void vkCmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z) { (void)c; (void)x; (void)y; (void)z; COUNT(vkCmdDispatch); }
+void vkCmdPushConstants(VkCommandBuffer c, VkPipelineLayout l, VkFlags f, uint32_t at, uint32_t size, const void *p)
+{
+	(void)c; (void)l; (void)f; (void)at; (void)size; (void)p;
+	COUNT(vkCmdPushConstants);
+}
+void vkCmdBindPipeline(VkCommandBuffer c, uint32_t point, VkPipeline p) { (void)c; (void)point; (void)p; COUNT(vkCmdBindPipeline); }
+void vkCmdBindVertexBuffers(VkCommandBuffer c, uint32_t first, uint32_t n, const VkBuffer *b, const VkDeviceSize *at)
+{
+	(void)c; (void)first; (void)n; (void)b; (void)at;
+	COUNT(vkCmdBindVertexBuffers);
+}
+void vkCmdSetViewport(VkCommandBuffer c, uint32_t first, uint32_t n, const VkViewport *v)
+{
+	(void)c; (void)first; (void)n; (void)v;
+	COUNT(vkCmdSetViewport);
+}
+void vkCmdSetScissor(VkCommandBuffer c, uint32_t first, uint32_t n, const VkRect2D *r)
+{
+	(void)c; (void)first; (void)n; (void)r;
+	COUNT(vkCmdSetScissor);
+}
+void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t instances, uint32_t first, uint32_t instance)
+{
+	(void)c; (void)n; (void)instances; (void)first; (void)instance;
+	COUNT(vkCmdDraw);
+}
+void vkCmdBindDescriptorSets(VkCommandBuffer c, uint32_t point, VkPipelineLayout l, uint32_t first, uint32_t n,
+	const VkDescriptorSet *s, uint32_t dn, const uint32_t *d)
+{
+	(void)c; (void)point; (void)l; (void)first; (void)n; (void)s; (void)dn; (void)d;
+	COUNT(vkCmdBindDescriptorSets);
+}
+void vkCmdSetBlendConstants(VkCommandBuffer c, const float *b) { (void)c; (void)b; COUNT(vkCmdSetBlendConstants); }
+void vkCmdSetStencilCompareMask(VkCommandBuffer c, VkFlags f, uint32_t m) { (void)c; (void)f; (void)m; COUNT(vkCmdSetStencilCompareMask); }
+void vkCmdSetStencilWriteMask(VkCommandBuffer c, VkFlags f, uint32_t m) { (void)c; (void)f; (void)m; COUNT(vkCmdSetStencilWriteMask); }
+void vkCmdSetStencilReference(VkCommandBuffer c, VkFlags f, uint32_t r) { (void)c; (void)f; (void)r; COUNT(vkCmdSetStencilReference); }
+
+/* ---- the visibility tests: the same answer to each ---- */
+
+void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool p, uint32_t first, uint32_t n)
+{
+	(void)c; (void)p; (void)first; (void)n;
+	COUNT(vkCmdResetQueryPool);
+}
+void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q, VkFlags f) { (void)c; (void)p; (void)q; (void)f; COUNT(vkCmdBeginQuery); }
+void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (void)p; (void)q; COUNT(vkCmdEndQuery); }
+
+/* the answers as the specification lays them out: 1 asks for 64 bits, 4 for a
+   word that says the answer is there */
+static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
+{
+	uint32_t i;
+	for (i = 0; i < n; i++, to += step)
+	{
+		uint64_t wide[2];
+		uint32_t narrow[2];
+		wide[0] = pixels_seen;
+		wide[1] = 1;
+		narrow[0] = (uint32_t)pixels_seen;
+		narrow[1] = 1;
+		if (f & 1)
+			memcpy(to, wide, f & 4 ? sizeof(wide) : sizeof(wide[0]));
+		else
+			memcpy(to, narrow, f & 4 ? sizeof(narrow) : sizeof(narrow[0]));
+	}
+}
+VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool p, uint32_t first, uint32_t n, size_t size, void *out, VkDeviceSize step,
+	VkFlags f)
+{
+	(void)d; (void)p; (void)first; (void)size;
+	COUNT(vkGetQueryPoolResults);
+	answer(out, n, step, f);
+	return VK_SUCCESS;
+}
+void vkCmdCopyQueryPoolResults(VkCommandBuffer c, VkQueryPool p, uint32_t first, uint32_t n, VkBuffer to, VkDeviceSize at,
+	VkDeviceSize step, VkFlags f)
+{
+	struct buffer *b = (struct buffer *)(uintptr_t)to;
+	(void)c; (void)p; (void)first;
+	COUNT(vkCmdCopyQueryPoolResults);
+	if (b->memory && b->memory->at && n)
+		answer((unsigned char *)b->memory->at + b->offset + at, n, step, f);
+}

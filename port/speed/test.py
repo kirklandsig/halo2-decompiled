@@ -14,6 +14,7 @@ writes goes under build/speed/test/.
 
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -23,6 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+import few  # noqa: E402
 import run  # noqa: E402
 import turns  # noqa: E402
 sys.path.append(os.path.join(ROOT, "port"))
@@ -334,6 +336,7 @@ def test_command():
     a.play, a.name, a.tag, a.seconds, a.graphics, a.port_opt = "play.py", "x", None, 60.0, "software", "3"
     a.interval_us, a.script, a.no_data, a.data, a.stand_in, a.env = 2000, "title", False, "/data", ["g_1"], ["A=1"]
     a.link_arg, a.define, a.notes, a.play_option = [], [], True, ["--drive", "--difficulty=easy"]
+    a.game_opt = "2"
     cmd = run.play_command(a, "/s/$LIB/sampler.so", "/r/samples.bin")
     joined = " ".join(cmd)
     check("port/play's command: no file trace, the sampler, the script, stand-ins and settings",
@@ -341,6 +344,176 @@ def test_command():
           and "--script title" in joined and "--stand-in g_1" in joined and "--graphics software" in joined
           and "--data /data" in joined and "A=1" in cmd and "HALO2_PORT_FRAME_FILE=/r/frame.bmp" in cmd, joined)
     check("port/play's command: its own words as they are given", "--drive --difficulty=easy" in joined, joined)
+    a.graphics, a.game_opt = "quiet", "0"
+    quiet = " ".join(run.play_command(a, "/s/$LIB/sampler.so", "/r/samples.bin"))
+    check("port/play's command: the game's files optimised as a player's build, or not; the quiet card a Vulkan run",
+          "--link-arg=--game-opt=2" in joined and "--game-opt" not in quiet and "--graphics vulkan" in quiet, quiet)
+
+
+def test_quiet_card():
+    """The card that takes no time and draws nothing (host/quiet_card.c):
+    it builds as run.py builds it, and has every call the Vulkan path asks
+    its loader for, under the names the path's own list gives."""
+    out = os.path.join(OUT, "quiet-test")
+    shutil.rmtree(out, ignore_errors=True)
+    try:
+        folder = run.build_quiet_card(out)
+    except SystemExit as e:
+        check("the quiet card builds", False, str(e)[-300:])
+        return
+    p = subprocess.run(["nm", "-D", "--defined-only", os.path.join(folder, "libvulkan.so.1")], capture_output=True,
+                       text=True)
+    there = set(line.split()[-1] for line in p.stdout.splitlines() if line.strip())
+    with open(os.path.join(ROOT, "port", "graphics", "vulkan_api.h")) as f:
+        text = f.read()
+    calls = set(re.findall(r"^\s*X\((vk\w+),", text, re.M))
+    missing = sorted(calls - there)
+    check("the quiet card builds, and has every call the Vulkan path asks its loader for", len(calls) > 80 and not missing,
+          "%d calls; not there: %s" % (len(calls), missing[:8]))
+    shutil.rmtree(out, ignore_errors=True)
+
+
+def test_quiet_card_windows():
+    """The same card for the Windows program: a library with the loader's
+    name there and every call under its plain name, made with LLVM's tools
+    alone; nothing runs it here."""
+    if not have(run.llvm_tool("lld-link")) or not have(run.llvm_tool("llvm-dlltool")) or \
+            not have(run.llvm_tool("llvm-readobj")):
+        print("speed test: no lld-link or llvm-dlltool here: the quiet card for Windows is not built")
+        return
+    out = os.path.join(OUT, "quiet-windows-test")
+    shutil.rmtree(out, ignore_errors=True)
+    try:
+        folder = run.build_quiet_card(out, windows=True)
+    except SystemExit as e:
+        check("the quiet card builds for Windows", False, str(e)[-300:])
+        return
+    p = subprocess.run([run.llvm_tool("llvm-readobj"), "--coff-exports", os.path.join(folder, "vulkan-1.dll")],
+                       capture_output=True, text=True)
+    there = set(re.findall(r"^\s*Name: (vk\w+)$", p.stdout, re.M))
+    with open(os.path.join(ROOT, "port", "graphics", "vulkan_api.h")) as f:
+        calls = set(re.findall(r"^\s*X\((vk\w+),", f.read(), re.M))
+    check("the quiet card builds for Windows, with every call under its plain name", len(calls) > 80 and
+          not calls - there, "%d calls; not there: %s" % (len(calls), sorted(calls - there)[:8]))
+    shutil.rmtree(out, ignore_errors=True)
+
+
+def test_bytes():
+    """A texture's level straight to the bytes a card's image takes
+    (graphics_pixel.c's port_sampler_bytes) against the numbers
+    port_sampler_decode gives, for every kind of texel, and the texels four
+    together: the C test host/bytes_test.c, which takes the pixel stage in
+    whole; once with the stage's own check of each level too."""
+    failed, ended = host_test("bytes", "bytes_test.c", [], [
+        (["2500", "0"], {}), (["2500", "1"], {}), (["2500", "2"], {}),
+        (["300", "3"], {"HALO2_PORT_PIXEL_DECODE": "check"})])
+    if failed:
+        check("a level as bytes: the test builds", False, failed)
+        return
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    check("a level as bytes: each over its divisor is the texel's value to the bit, nothing past the level is written, "
+          "and four together are the texel and its neighbours",
+          all(code == 0 for code, _ in ended) and all(len(w) == 5 and w[4] == 0 for w in words), str(ended))
+    check("a level as bytes: every kind of texel, millions of texels, and what has no such bytes refused",
+          all(len(w) == 5 and w[2] == 14 and w[1] > 300000 and w[3] == 3 * w[0] for w in words), str(words))
+
+
+def test_few():
+    """few.py on a made-up run: the choice of processors, the settings of a
+    Linux and a Windows program, the times' file and what its table says."""
+    text = "cpu  9 9 9 9\ncpu0 100 0 100 700 100 0 0 0\ncpu1 0 0 0 1000 0 0 0 0\nintr 5\n"
+    hz = float(os.sysconf("SC_CLK_TCK"))
+    check("few.py: a processor's time at work and in all", few.processor_times(text) ==
+          {0: (200 / hz, 1000 / hz), 1: (0.0, 1000 / hz)}, str(few.processor_times(text)))
+    before = {c: (0.0, 0.0) for c in range(8)}
+    after = {c: (w, 2.0) for c, w in enumerate((0.0, 1.5, 0.1, 2.0, 0.3, 0.2, 0.4, 0.1))}
+    nodes = [[0, 1, 2, 3], [4, 5, 6, 7]]
+    check("few.py: the quietest processors, all beside one memory",
+          few.quietest(before, after, 2, range(8), nodes) == [0, 2] and
+          few.quietest(before, after, 3, range(8), nodes) == [4, 5, 7] and
+          few.quietest(before, after, 2, [1, 3, 4, 6], nodes) == [4, 6] and
+          few.quietest(before, after, 5, range(8), nodes) == [0, 2, 4, 5, 7],
+          str([few.quietest(before, after, n, range(8), nodes) for n in (2, 3, 5)]))
+    try:
+        few.quietest(before, after, 3, [0, 1], nodes)
+        check("few.py: more processors than there are is an error", False)
+    except ValueError:
+        check("few.py: more processors than there are is an error", True)
+
+    places = os.path.join(OUT, "few-processors")
+    shutil.rmtree(places, ignore_errors=True)
+    first, kept = few.hold(places, 2, [0, 1, 2, 3], lambda free: free[:2])
+    second, more = few.hold(places, 2, [0, 1, 2, 3], lambda free: free[:2])
+    third, none = few.hold(places, 2, [0, 1, 2, 3], lambda free: free[:2])
+    for f in list(kept.values()) + list(more.values()):
+        f.close()
+    fourth, last = few.hold(places, 2, [0, 1, 2, 3], lambda free: free[:2])
+    for f in last.values():
+        f.close()
+    check("few.py: two runs begun together get processors of their own, and an ended run's are free again",
+          (first, second, third, fourth) == ([0, 1], [2, 3], [0, 1], [0, 1]) and not none, str((first, second, third, fourth)))
+
+    class Arguments:
+        root, data, xbe, script, graphics, seconds, env = None, "/d/data", "/d/x", "title", "quiet", 60, ["A=b=c"]
+        wine_prefix, processors = "/w/prefix", 4
+    linux = few.environment(Arguments, "/r/one", False, {"DISPLAY": ":0", "HALO2_PORT_RASTER_HALF": "1", "HOME": "/h"})
+    windows = few.environment(Arguments, "/r/one", True, {"DISPLAY": ":0", "HOME": "/h"})
+    check("few.py: a run's settings: no display, none of the caller's own, the Vulkan path for the quiet card",
+          "DISPLAY" not in linux and "HALO2_PORT_RASTER_HALF" not in linux and linux["HALO2_PORT_GRAPHICS"] == "vulkan" and
+          linux["HALO2_PORT_GRAPHICS_TIMES"] == "/r/one/times.tsv" and linux["A"] == "b=c" and "WINEPREFIX" not in linux,
+          str(sorted(linux.items())))
+    check("few.py: the Windows program's: paths on drive Z:, its Wine folder, the card's library its own, a time of its own",
+          windows["HALO2_PORT_DRIVE_D"] == "Z:\\d\\data" and windows["WINEPREFIX"] == "/w/prefix" and
+          "vulkan-1=n" in windows["WINEDLLOVERRIDES"] and windows["HALO2_PORT_WINDOWS_SECONDS"] == "60" and
+          windows["HALO2_PORT_RASTER_THREADS"] == "4" and "HALO2_PORT_RASTER_THREADS" not in linux and
+          "DISPLAY" not in windows, str(sorted(windows.items())))
+
+    folder = os.path.join(OUT, "few-test")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    # ten seconds at 30 a second, then two seconds of 50 ms frames; the last line is cut short
+    rows = [(33333, 13333)] * 300 + [(50000, 0)] * 40
+    with open(os.path.join(folder, "times.tsv"), "w") as f:
+        f.write("frame\tus\tgame\traster\tpace\twaits\tdraws\ttriangles\n")
+        for i, (us, pace) in enumerate(rows):
+            f.write("%d\t%d\t%d\t%d\t%d\t0\t%d\t9\n" % (i + 1, us, 2000, us - pace - 2000, pace, 700 if i < 300 else 100))
+        f.write("341\t50")
+    with open(os.path.join(folder, "looks.tsv"), "w") as f:
+        f.write("seconds\tframes\tran\twaited\tbusy\tmain\tmemory\taddresses\tload\n")
+        for s in range(3, 16):
+            t = s - 3.0
+            done = int(t * 30) if t <= 10 else 300 + int((t - 10) * 20)
+            # its own two processors' worth; others take one more in the sixth and the seventh second
+            f.write("%.3f\t%d\t%.3f\t0\t%.3f\t%.3f\t100\t400\t%d\n" % (
+                s, min(done, 340), 2 * t, 2 * t + max(0.0, min(t - 5, 2.0)), t, 40 + s))
+    parts, got = few.read_times(os.path.join(folder, "times.tsv"))
+    looks = few.read_looks(os.path.join(folder, "looks.tsv"))
+    few.set_times(got, looks)
+    check("few.py: the times' file: its parts, every whole line, each frame's second of the run",
+          parts == ["game", "raster", "pace"] and len(got) == 340 and abs(got[299]["at"] - 13.0) < 0.05 and
+          abs(got[-1]["at"] - 15.0) < 0.05, "%s %d %s" % (parts, len(got), [r["at"] for r in (got[0], got[299], got[-1])]))
+    steady = few.summary(parts, few.of_window(got, few.parse_window("steady:=700")), looks, "steady")
+    slow = few.summary(parts, few.of_window(got, few.parse_window("slow:13.02-16")), looks, "slow")
+    check("few.py: a steady scene: 30 frames a second, none late, its work without the wait for the blank",
+          steady["frames"] == 300 and abs(steady["fps"] - 30) < 0.01 and steady["late"] == 0 and
+          abs(steady["work"] - 20.0) < 0.01 and [p for _, p in steady["parts"]] == ["raster", "game"] and
+          abs(steady["got"][0] - 2.0) < 0.01, str(steady))
+    check("few.py: a slow one: 20 a second, all late, its longest part first",
+          abs(slow["fps"] - 20) < 0.01 and slow["late"] == 1.0 and slow["parts"][0] == (48.0, "raster"), str(slow))
+    quiet = few.quiet_frames(got, looks, 0.2)
+    check("few.py: only the frames of seconds in which other programs left the processors alone",
+          len(quiet) in range(278, 283) and not [r for r in quiet if 8.05 < r["at"] < 9.95], str(len(quiet)))
+    table = few.analyse(folder, [few.parse_window("slow:13.02-16")], by=5)
+    check("few.py: the table: a line for every five seconds and one for the window",
+          len([x for x in table.splitlines() if x.startswith("| ")]) == 2 + 3 + 1 and "| slow | 13 to 15 |" in table, table)
+    bad = 0
+    for text in ("slow", "slow:9-3", ":1-2", "a:=x"):
+        try:
+            few.parse_window(text)
+        except ValueError:
+            bad += 1
+    check("few.py: a window that is none is an error", bad == 4)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def test_compare():
@@ -569,6 +742,93 @@ def test_places():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_named():
+    """A draw made from its different vertices (graphics_raster.c's
+    port_assemble_named) against the device's whole way with the list
+    written out, on random draws, cuts among them, and three faults put in
+    on purpose, each of which must be told: the C test host/named_test.c,
+    linked with the raster stage alone."""
+    failed, ended = host_test("named", "named_test.c", ["graphics_raster.c"],
+                              [(["200000", str(fault)], {}) for fault in range(4)])
+    if failed:
+        check("the different vertices: the test builds", False, failed)
+        return
+    code, line = ended[0]
+    words = [int(x) for x in line.replace(",", "").split() if x.isdigit()]
+    # draws, given, with a cut, triangles, past a side, refused, wrong
+    check("the different vertices: the same triangles, cuts, counts and order as the list written out, draw by draw",
+          code == 0 and len(words) == 7 and words[0] == 200000 and words[1] > 150000 and words[2] > 20000 and
+          words[4] > 100000 and words[6] == 0, line)
+    check("the different vertices: each fault put in on purpose is told",
+          all(code != 0 and line.startswith("named: 200000 draws, ") and not line.endswith(", 0 wrong")
+              for code, line in ended[1:]), str(ended[1:]))
+
+
+def test_kill():
+    """Draws that leave a pixel out where a texel's alpha is 0, side by
+    side (graphics_pixel.c's port_plan_kill_of) against a pixel at a time, on
+    random draws of every kind of texture, and two faults put in on purpose:
+    the C test host/kill_test.c, which takes the pixel stage in whole and
+    links with the raster stage."""
+    forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
+             ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}, "0", "0"),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}, "0", "0"),
+             ("no level kept", {"HALO2_PORT_PIXEL_KEPT": "0"}, "0", "0"),
+             ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"}, "0", "0"),
+             ("a stage forgotten", {}, "0", "1"), ("a stage more", {}, "0", "2")]
+    failed, ended = host_test("kill", "kill_test.c", ["graphics_raster.c"],
+                              [(["2000", row, fault], environment) for _, environment, row, fault in forms])
+    if failed:
+        check("the pixels an alpha of 0 leaves out: the test builds", False, failed)
+        return
+    # draws, side by side, pixels shaded, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:7], ended, words)
+           if code != 0 or len(w) != 4 or w[0] != 2000 or w[3]]
+    check("the pixels an alpha of 0 leaves out: colour, depth and counts as a pixel at a time, in seven forms", not bad,
+          "; ".join(bad))
+    check("the pixels an alpha of 0 leaves out: most draws side by side, none with the setting off, over a million pixels",
+          all(len(w) == 4 for w in words) and all(w[1] > 1000 and w[2] > 1000000 for w in words[:6]) and
+          words[6][1] == 0, str(words))
+    check("the pixels an alpha of 0 leaves out: each fault put in on purpose is told",
+          all(len(w) == 4 and w[3] > 20 for w in words[7:]), str(ended[7:]))
+
+
+def test_dark():
+    """Draws that leave a pixel as it was where a texel, two of them or a
+    corner's colour is 0 (graphics_pixel.c's port_pixel_plan_dark) against
+    the same draws with every span worked out, on random programs, blends and
+    textures, and four faults put in on purpose: the C test
+    host/dark_test.c, which takes the pixel stage in whole and links with
+    the raster stage. Its bands drawn both ways also hold the stages that go
+    a pixel at a time against the walk that always does."""
+    forms = [("as set", {}, "0", "0"), ("other draws", {}, "3", "0"),
+             ("four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "4"}, "0", "0"),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}, "0", "0"),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}, "0", "0"),
+             ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}, "0", "0"),
+             ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"}, "0", "0"),
+             ("the alpha forgotten", {}, "0", "1"), ("another blend", {}, "0", "2"),
+             ("any program", {}, "0", "3"), ("one of two", {}, "0", "4")]
+    failed, ended = host_test("dark", "dark_test.c", ["graphics_raster.c"],
+                              [(["3000", row, fault], environment) for _, environment, row, fault in forms])
+    if failed:
+        check("the pixels a draw leaves as they were: the test builds", False, failed)
+        return
+    # draws, with such a texel, pixels shaded, left as they were, wrong
+    words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
+    bad = ["%s: %s" % (form[0], line) for form, (code, line), w in zip(forms[:7], ended, words)
+           if code != 0 or len(w) != 5 or w[0] != 3000 or w[4]]
+    check("the pixels a draw leaves as they were: colour, depth and counts as with every span worked out, in seven forms",
+          not bad, "; ".join(bad))
+    check("the pixels a draw leaves as they were: hundreds of such draws, none with the setting off",
+          all(len(w) == 5 for w in words) and all(w[1] > 500 and w[3] > 500000 for w in words[:6]) and words[6][1] == 0,
+          str(words))
+    check("the pixels a draw leaves as they were: each fault put in on purpose is told",
+          all(len(w) == 5 and w[4] > 2 for w in words[7:]), str(ended[7:]))
+
+
 def test_levels():
     """The bound that gives a triangle's stage level 0 on a whole
     band (graphics_pixel.c's port_pixel_plan_near) against the level at
@@ -771,7 +1031,7 @@ def test_spread():
     (the anisotropic filter the maps' materials ask for) and the alpha
     state of a stage of mode 6, against the rule worked out in double and
     in another way, over whole triangles and meshes of small ones: the C
-    test host/spread_test.c, in eight forms that must give the same bits.
+    test host/spread_test.c, in nine forms that must give the same bits.
     One read a pixel (the setting for a comparison) must not pass."""
     forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
              ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
@@ -779,6 +1039,7 @@ def test_spread():
              ("no plan", {"HALO2_PORT_PIXEL_PLAN": "0"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"}),
              ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}),
              ("the levels' planes both ways", {"HALO2_PORT_RASTER_SETUP": "check"}),
+             ("a read after another", {"HALO2_PORT_PIXEL_SPREAD_TOGETHER": "0"}),
              ("one read", {"HALO2_PORT_PIXEL_SPREAD": "0"})]
     failed, ended = host_test("spread", "spread_test.c", ["graphics_raster.c"],
                               [(["210"], environment) for _, environment in forms])
@@ -788,7 +1049,7 @@ def test_spread():
     single = ended.pop()
     bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
            if code != 0 or not line.startswith("spread: 210 draws, ") or " 0 wrong, " not in line]
-    check("several reads a pixel and a moved stage's alpha state: every pixel by the rule, in eight forms",
+    check("several reads a pixel and a moved stage's alpha state: every pixel by the rule, in nine forms",
           not bad, "; ".join(bad))
     check("several reads a pixel: the same bits in every form", len(set(line for _, line in ended)) == 1)
     words = [int(x) for x in ended[0][1].replace(",", "").split() if x.isdigit()]
@@ -875,8 +1136,8 @@ def test_still():
 
 def test_even():
     """A pass whose stages step a texel a pixel reads straight
-    from the textures' rows, one that steps another power of two from rows
-    weighed along themselves once, a pass with a moved read does so with its
+    from the textures' rows, one that steps another power of two, or anything
+    else, from rows weighed along themselves once, a pass with a moved read does so with its
     other pictures, a stage whose texture is one colour is a number, and
     places millions of texels away are read with the others of their span:
     every pixel as the way without any of these draws it, on random passes
@@ -895,16 +1156,16 @@ def test_even():
            if code != 0 or not line.startswith("even: 10000 draws, ") or not line.endswith(", 0 wrong")]
     check("the simple reads: by rows, of one colour and far away, every pixel as its own reads give it, in eight forms",
           not bad, "; ".join(bad))
-    # draws, by rows, of these larger or smaller, with a moved read, of one colour, far away, pixels, wrong
+    # draws, by rows, of these larger or smaller, off the grid, with a moved read, of one colour, far away, pixels, wrong
     words = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for _, line in ended]
     if bad:
         return
     eight = "avx2" in open("/proc/cpuinfo").read().split()
     check("the simple reads: each way taken often, and none where it is turned off",
           (not eight or min(words[0][1], words[1][1]) > 150 and min(words[0][2], words[1][2]) > 100 and
-           min(words[0][3], words[1][3]) > 70) and
-          min(words[0][4], words[1][4], words[2][4]) > 150 and
-          min(words[0][5], words[1][5]) > 100 and words[7][1:5] == [0, 0, 0, 0], str(words))
+           min(words[0][3], words[1][3]) > 150 and min(words[0][4], words[1][4]) > 70) and
+          min(words[0][5], words[1][5], words[2][5]) > 150 and
+          min(words[0][6], words[1][6]) > 100 and words[7][1:6] == [0, 0, 0, 0, 0], str(words))
 
 
 def test_queue_counts():
@@ -1637,6 +1898,12 @@ def main():
         test_sampler()
         test_sampler_end()
         test_places()
+        test_named()
+        test_kill()
+        test_dark()
+        test_quiet_card()
+        test_quiet_card_windows()
+        test_bytes()
         test_levels()
         test_reads()
         test_stipple()
@@ -1673,6 +1940,7 @@ def main():
     test_lines()
     test_threads_busy()
     test_turns()
+    test_few()
     failed = [n for n, ok in results if not ok]
     print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
     return 1 if failed else 0
